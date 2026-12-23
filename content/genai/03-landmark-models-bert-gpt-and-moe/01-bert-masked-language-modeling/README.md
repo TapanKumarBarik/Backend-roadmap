@@ -1,591 +1,367 @@
 # Module 01: BERT: Masked Language Modeling
 
-> **Prerequisites:** [Module 00: The Pretraining Paradigm](../00-the-pretraining-paradigm/README.md), [Track 02, Module 07: Attention Masks and Causal Masking](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md), [Track 01, Module 09: Special Tokens](../../01-tokens-and-language-modeling/09-special-tokens/README.md)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, NLP Systems Engineers, Search & Retrieval Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 40m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Masked Language Modeling:** BERT achieves bidirectional self-attention without "cheating" only because target tokens are physically corrupted in the input using a **15% selection rate** and an **80/10/10 split** (`[MASK]` / random token / unchanged)—forcing the encoder to build strong representations for *all* tokens, while making MLM structurally unsuitable for open-ended autoregressive generation.
+> **The Golden Rule of Masked Language Modeling:**
+> **Hide the answer in the input, not behind an attention mask.** A model that sees both sides of every word cannot be trained to predict the next word (it would read it). BERT instead corrupts about 15% of the input words, predicts the originals from the full surrounding context, and so gets a bidirectional encoder without any cheating. The price is that it scores only that 15% per pass and cannot generate text left to right.
+
+**The question this lesson answers:** how can a model use the words on both sides of a blank without cheating, what exactly does BERT do to the input, what does that choice buy, and why can you not simply use it as a text generator? You should leave able to write the 15% and 80/10/10 rule from memory, to run the test that proves a model is bidirectional, and to say what the paper's ablations do and do not show.
 
 ---
 
-## Why This Matters
+## 1. Visual Mental Models: Why the Corruption Is in the Input
 
-[Module 00](../00-the-pretraining-paradigm/README.md) established that self-supervised pretraining needs an objective raw text can supply labels for automatically. BERT's specific choice—**masked language modeling (MLM)**: hide some tokens and predict them using context from *both directions*—is what makes BERT's bidirectional self-attention ([Track 02, Module 16](../../02-transformer-architecture/16-encoder-only-vs-decoder-only-vs-encoder-decoder/README.md)'s "encoder-only, no causal mask" case) both possible and necessary at the same time.
+**Why bidirectional attention plus next-word prediction fails**
 
-This module verifies MLM directly against a real, pretrained `bert-base-uncased` model: predicting a masked token accurately, and—the more revealing check—confirming that changing context *after* the mask alters BERT's prediction. That gives direct, checkable proof that BERT genuinely fuses left- and right-side information rather than merely guessing from the words before the blank.
+```mermaid
+flowchart TD
+    A["Every position sees every other position"] --> B["Position t can read word t+1"]
+    B --> C["The answer is in the input"]
+    C --> D["Loss falls without any learning"]
+```
+
+**BERT's fix: change the input, predict the original**
+
+```mermaid
+flowchart TD
+    A["Choose 15% of the word pieces"] --> B{"What does the input get?"}
+    B -- 80% --> C["[MASK]"]
+    B -- 10% --> D["a random word"]
+    B -- 10% --> E["the original word"]
+    C --> F["Bidirectional encoder"]
+    D --> F
+    E --> F
+    F --> G["Score the chosen positions only"]
+```
+
+In Module 00 the causal objective needed the mask from Track 02 so that position `t` could not see `t+1`. BERT drops that mask: the encoder is "unmasked", every position attends to every position, and the thing hidden is the answer itself. The paper's Appendix A.1 gives the example `my dog is hairy` with the fourth token chosen: 80% of the time it becomes `my dog is [MASK]`, 10% of the time `my dog is apple`, and 10% of the time it stays `my dog is hairy`. In all three cases the model is asked to output `hairy`.
+
+Two details are easy to miss. Only the chosen 15% of positions contribute to the loss; the other 85% are ignored (their label is `-100` in common libraries). And the model is never told which positions were chosen, so it cannot trust any word: the paper says the encoder "is forced to keep a distributional contextual representation of every input token".
+
+The paper counts the damage: random replacement touches only 1.5% of all tokens (10% of 15%), which it reports "does not seem to harm" language understanding.
 
 ---
 
-## 1. Visual Mental Models & Verified Bidirectional Experiments
+## 2. Reference: Masked Language Modelling at a Glance
 
-### Why GPT's Causal Objective Fails in a Bidirectional Encoder
-
-Causal language modeling (predict the next token from only what came before) strictly *requires* the causal attention mask ([Track 02, Module 07](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md))—without it, the model trivially "cheats" by looking directly at the answer. Yet BERT's entire architectural advantage is *bidirectional* self-attention ([Track 02, Module 16](../../02-transformer-architecture/16-encoder-only-vs-decoder-only-vs-encoder-decoder/README.md)): every token sees every other token, both before and after.
-
-**Masked language modeling solves this paradox:** instead of predicting the next token, BERT hides a random `15%` subset of input tokens (replacing most with `[MASK]`, [Track 01, Module 09](../../01-tokens-and-language-modeling/09-special-tokens/README.md)) and predicts *those corrupted positions* using unrestricted bidirectional context. There is no "future" hidden by an attention mask, because the target token has been physically replaced inside the input sequence itself.
-
-**Why Bidirectional + Next-Token Prediction Fails**
-
-```mermaid
-flowchart TD
-    C1["Input Sequence Visible Everywhere"] --> C2["Token t sees Token t+1<br/>via Unmasked Attention"]
-    C2 --> C3["Trivial Identity Leak:<br/>Loss hits 0 without Understanding"]
-```
-
-**BERT Solution: 80/10/10 Input Corruption + Bidirectional Attention**
-
-```mermaid
-flowchart TD
-    M1["The capital of France is paris ."] --> M2["Select 15% of Tokens"]
-    M2 -->|"80%"| R1["MASK Token"]
-    M2 -->|"10%"| R2["Random Token"]
-    M2 -->|"10%"| R3["Keep Original"]
-    R1 --> M3["Unmasked Bidirectional Stack"]
-    R2 --> M3
-    R3 --> M3
-    M3 --> M4["Predict Original at Selected 15% Only"]
-```
-
-### Verified: Real BERT Correctly Fills In a Masked Token Using Context
-
-```python
-from transformers import AutoTokenizer, AutoModelForMaskedLM
-import torch
-
-tok = AutoTokenizer.from_pretrained("bert-base-uncased")
-model = AutoModelForMaskedLM.from_pretrained("bert-base-uncased")
-
-text = "The capital of France is [MASK]."
-enc = tok(text, return_tensors="pt")
-mask_idx = (enc["input_ids"][0] == tok.mask_token_id).nonzero(as_tuple=True)[0].item()
-
-with torch.no_grad():
-    logits = model(**enc).logits[0, mask_idx]
-top5 = torch.topk(logits, 5)
-for score, idx in zip(top5.values, top5.indices):
-    print(tok.decode([idx]), round(score.item(), 2))
-```
-
-**Verified output:**
-
-```text
-paris      12.35
-lille      10.58
-lyon       10.46
-marseille   10.11
-tours       9.72
-```
-
-`"paris"` is the clear top prediction by a real margin (`12.35` logit)—and every runner-up is also a real French city, showing the model narrowed the slot to the exact geographic category even across uncertainty.
-
-### Verified: Changing Context *After* the Mask Changes the Prediction
-
-This check directly separates genuine bidirectional understanding from models restricted solely to words *before* the blank (as a causal GPT-style model is):
-
-```mermaid
-flowchart TD
-    Prefix["Identical Left Structure:<br/>He verb ... the MASK and"] --> Split{"Right-Side Context"}
-    Split -->|"watched the fish swim in water"| WaterPred["Top Logits:<br/>pool, water, lake"]
-    Split -->|"withdrew cash from the teller"| BankPred["Top Logits:<br/>bank, lobby, office"]
-```
-
-```python
-def predict_mask(text):
-    enc = tok(text, return_tensors="pt")
-    mask_idx = (enc["input_ids"][0] == tok.mask_token_id).nonzero(as_tuple=True)[0].item()
-    with torch.no_grad():
-        logits = model(**enc).logits[0, mask_idx]
-    return [tok.decode([i]) for i in torch.topk(logits, 3).indices]
-
-print(predict_mask("He sat by the [MASK] and watched the fish swim in the water."))
-print(predict_mask("He walked into the [MASK] and withdrew some cash from the teller."))
-```
-
-**Verified output:**
-
-```text
-"...watched the fish swim in the water."  -> ['pool', 'water', 'lake']
-"...withdrew some cash from the teller."   -> ['bank', 'lobby', 'office']
-```
-
-The text **before** `[MASK]` has nearly identical structure (`He [verb] ... the [MASK] and ...`), yet changing only the context **after** the blank (`"fish swim in the water"` versus `"withdrew cash from the teller"`) shifts predictions completely from water-related nouns to banking locations. That is direct, checkable evidence that BERT's representation at the mask position depends genuinely on right-side context.
-
-### The Actual Training Setup: 15% Masking Rate and the 80/10/10 Rule
-
-BERT's original pretraining selects **15%** of input tokens for prediction (excluding special tokens like `[CLS]` and `[SEP]`). Of those selected `15%` positions, a deliberate mixture applies:
-- **80%** are replaced with `[MASK]`
-- **10%** are replaced with a random vocabulary token
-- **10%** are left unchanged
-
-All three subsets still count toward the cross-entropy loss (with unmasked non-selected `85%` positions masked out via `label = -100`). Why not replace all `15%` with `[MASK]`? Because `[MASK]` **never appears during real downstream fine-tuning ([Module 03](../03-fine-tuning-bert-for-classification/README.md)) or production inference**. Training exclusively to predict `[MASK]` tokens would let the encoder ignore real, unmasked tokens; forcing it to predict corrupted random words (`10%`) and verify unchanged words (`10%`) guarantees high-quality contextual representations at *every* token position.
-
----
-
-## 2. Systematic Reference & Comparison Matrix
-
-### Core MLM Mechanics Reference
-
-| Concept | Verified Value / Meaning |
+| Item | Value in the BERT paper |
 | :--- | :--- |
-| **Masked Language Modeling (MLM)** | Hide/corrupt selected input tokens; predict original IDs using full bidirectional context |
-| **Selection Rate** | **15%** of non-special input tokens selected as prediction targets in original BERT |
-| **80/10/10 Split** | Of the selected $15\%$: $80\%$ become `[MASK]`, $10\%$ become a random token, $10\%$ stay unchanged (all predicted) |
-| **Why Not Causal LM for BERT** | Bidirectional attention + next-token prediction leaks the target directly ([Track 02, Module 07](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md) cheating problem); physical input replacement prevents the leak |
+| **Tokens chosen for prediction** | 15% of WordPiece tokens in each sequence, at random |
+| **Of the chosen** | 80% `[MASK]`, 10% random token, 10% unchanged; all are predicted |
+| **Loss** | Cross-entropy over the vocabulary, at the chosen positions only |
+| **Special tokens** | `[CLS]` and `[SEP]` are not chosen in the usual implementations |
+| **Attention** | Full, in both directions |
+| **Cost to know** | Only 15% of positions score per pass, so it "does converge slightly slower" than left-to-right (Appendix C.1) |
 
-### Pretraining Objective & Attention Compatibility Matrix
-
-| Pretraining Setup | Attention Pattern | Target Token Availability | Train/Inference Mismatch Mitigation | Suited Downstream Tasks |
-| :--- | :--- | :--- | :--- | :--- |
-| **BERT Static 80/10/10 MLM** | Full bidirectional (unmasked) | Replaced in input (`80% [MASK]`, `10%` rand, `10%` orig) | `10%` random + `10%` unchanged forces clean token states | Classification, NER, semantic search, cloze fill |
-| **Naive 100% `[MASK]` MLM** | Full bidirectional | All targets become `[MASK]` | None (degrades unmasked token representations) | Suboptimal fine-tuning transfer |
-| **Causal LM (GPT Preview)** | Lower-triangular causal mask | Hidden via attention mask | None needed (`[MASK]` absent) | Open-ended text generation & autoregressive completion |
-
----
-
-## 3. Production War Story Post-Mortem: Left-to-Right `[MASK]` Autocomplete Outage
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Query Autocomplete Relevance Collapse & p99 Latency Spike) |
-| **Detection / Resolution Time** | Detected in 22 minutes via click-through-rate drop & GPU p99 latency alert / Resolved in 35 minutes via rollback |
-| **Impact** | `18%` of multi-word search autocomplete suggestions returned nonsensical punctuation/filler repeats; inference latency jumped **$4.3\times$** |
-
-### What Happened
-
-To ship an in-house search autocomplete widget without deploying a new decoder model, a backend team attempted to reuse an existing `BertForMaskedLM` checkpoint for multi-token suffix generation. Their inference handler appended six trailing `[MASK]` tokens after the user's partial query and filled them left-to-right across six sequential passes. Unlike BERT pretraining—where only `15%` of tokens are masked and flanked by real context on *both* sides—a dense wall of `[MASK]` tokens on the right provided zero anchor context, causing BERT to emit degenerate filler phrases (`"and and the . ."`) while burning $6\times$ full-encoder forward passes with no KV-caching.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Client
-    participant API as Autocomplete API
-    participant BERT as BertForMaskedLM
-
-    User->>API: Query "best coffee grinder for"
-    API->>BERT: Append 6 MASK tokens (pass 1)
-    Note over BERT: Right context is 100% MASK
-    loop 6 Bidirectional Passes
-        BERT-->>API: Emits filler without KV reuse
-    end
-    API-->>User: Degraded result at 4.3x latency
-    Note over API,BERT: Rolled back to trie + causal decoder
-```
-
-### Root Cause Analysis
-
-1. **Pretraining-to-inference mask density mismatch:** MLM expects `~85%` real bidirectional tokens around isolated `15%` targets, not `100%` masked future sequences.
-2. **Lack of autoregressive KV-cache architecture:** Bidirectional self-attention recomputes every key/value pair across all positions whenever a single token changes, scaling generation cost poorly compared to causal decoders.
-
-### The Fix & Architectural Hardening
-
-- Retired `BertForMaskedLM` from multi-token open-ended generation and routed autocomplete to a small causal decoder model with prefix caching.
-- Retained `BertForMaskedLM` strictly for single-slot cloze completion, OCR post-correction, and bidirectional encoder pretraining.
-- Added an inference guard rejecting any MLM request where more than `25%` of non-padding tokens are `[MASK]`.
+| Setup | Sees | Has a leak to guard against? | Can generate left to right? |
+| :--- | :--- | :--- | :--- |
+| **Masked LM (BERT)** | Both sides | No, the answer is replaced in the input | Not naturally |
+| **Causal LM (GPT)** | Left side only | Yes, needs the causal mask and the label shift | Yes |
 
 ---
 
-## 4. Multi-Language Production Implementation: 80/10/10 MLM Data Collator & Cloze Verifier
+## 3. Worked Example: Using a Masked Model as a Text Generator
 
-````carousel
-```go
-package mlm
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup is invented. It names no real company or team, and no latency or traffic figure is claimed. The model outputs below are real: they were produced by running `bert-base-uncased` as shown in the lab.
 
-import (
-	"errors"
-	"math/rand"
-)
+**Setup (assumptions).** A team wants search-box autocomplete and already has a masked language model. They propose to append a few `[MASK]` tokens to the partial query and fill them left to right: one forward pass per new word.
 
-// MaskedBatch holds corrupted input token IDs and loss target labels (-100 ignores unmasked tokens).
-type MaskedBatch struct {
-	MaskedInputIDs []int
-	Labels         []int
-}
+**What happens, measured.** Greedy filling (take the top word at the first remaining `[MASK]`, repeat), with the remaining masks still to the right:
 
-// ApplyBert801010Masking selects ~15% of non-special tokens and applies the 80/10/10 rule.
-func ApplyBert801010Masking(
-	inputIDs []int,
-	maskTokenID int,
-	vocabSize int,
-	specialTokenIDs map[int]bool,
-	rng *rand.Rand,
-) (MaskedBatch, error) {
-	if len(inputIDs) == 0 || vocabSize <= 0 || rng == nil {
-		return MaskedBatch{}, errors.New("invalid MLM masking arguments")
-	}
+| Partial query | Masks appended | Result | Forward passes |
+| :--- | :--- | :--- | :--- |
+| best coffee grinder for | 1 | best coffee grinder for . | 1 |
+| best coffee grinder for | 3 | best coffee grinder for kids ! ! | 3 |
+| best coffee grinder for | 6 | best coffee grinder for a new york city restaurant . | 6 |
+| how to reset a forgotten | 3 | how to reset a forgotten world ? ' | 3 |
 
-	masked := make([]int, len(inputIDs))
-	labels := make([]int, len(inputIDs))
-	copy(masked, inputIDs)
+The text is not what a search box needs. Two things went wrong, and both follow from how the model was trained:
 
-	for i, tok := range inputIDs {
-		labels[i] = -100 // Cross-entropy ignore_index for unselected tokens
-		if specialTokenIDs[tok] {
-			continue
-		}
-		if rng.Float64() < 0.15 {
-			labels[i] = tok // Predict original token regardless of 80/10/10 branch
-			p := rng.Float64()
-			if p < 0.80 {
-				masked[i] = maskTokenID
-			} else if p < 0.90 {
-				masked[i] = rng.Intn(vocabSize)
-			}
-			// Remaining 10% leave masked[i] unchanged
-		}
-	}
+1. **Training and use do not match.** In pretraining about 15% of positions are corrupted and real words surround them. Here the right-hand side is nothing but `[MASK]`, which the model never saw as context in that quantity. With real words on the right (`best coffee grinder for [MASK] beans`) the top five are `green, coffee, red, fresh, baked`, which is sensible.
+2. **Nothing can be reused.** The lab measures what happens to the *earlier* positions when a later word changes: in BERT every earlier position moves (by 0.63 to 1.2 in the final-layer values), while in GPT-2 every earlier position moves by exactly 0.0. A model whose earlier states depend on later words cannot keep a cache of them, so each new word costs a full pass over the whole sequence.
 
-	return MaskedBatch{MaskedInputIDs: masked, Labels: labels}, nil
-}
-```
-<!-- slide -->
-```typescript
-export interface MaskedLMResult {
-  readonly maskedInputIds: number[];
-  readonly labels: number[];
-  readonly selectedCount: number;
-  readonly maskTokenCount: number;
-  readonly randomTokenCount: number;
-  readonly unchangedCount: number;
-}
+The fix is the one the paradigm suggests: use the masked model where it is strong, filling one blank with real context on both sides, and use a causal decoder for generation.
 
-/**
- * Implements BERT's 15% masking rate and 80/10/10 corruption split deterministically.
- */
-export function createBertMlmSample(
-  inputIds: readonly number[],
-  maskTokenId: number,
-  vocabSize: number,
-  specialTokenIds: ReadonlySet<number>,
-  randomFn: () => number = Math.random
-): MaskedLMResult {
-  if (inputIds.length === 0 || vocabSize < 1) {
-    throw new Error("Non-empty inputIds and positive vocabSize are required.");
-  }
+---
 
-  const maskedInputIds = [...inputIds];
-  const labels = new Array<number>(inputIds.length).fill(-100);
-  let selectedCount = 0;
-  let maskTokenCount = 0;
-  let randomTokenCount = 0;
-  let unchangedCount = 0;
+## 4. Runnable Python Example: BERT's Input Corruption, Counted
 
-  for (let i = 0; i < inputIds.length; i++) {
-    const tokenId = inputIds[i];
-    if (specialTokenIds.has(tokenId)) continue;
+The program below uses only the standard library (Run button). It implements the 15% selection and the 80/10/10 replacement with `[CLS]` and `[SEP]` never chosen, shows it on one sentence, and counts the three branches over a stream of 100,000 words. The output shown was produced by running it.
 
-    if (randomFn() < 0.15) {
-      selectedCount++;
-      labels[i] = tokenId;
-      const draw = randomFn();
-      if (draw < 0.8) {
-        maskedInputIds[i] = maskTokenId;
-        maskTokenCount++;
-      } else if (draw < 0.9) {
-        maskedInputIds[i] = Math.floor(randomFn() * vocabSize);
-        randomTokenCount++;
-      } else {
-        unchangedCount++;
-      }
-    }
-  }
+### Python (`bert_masking.py`)
 
-  return {
-    maskedInputIds,
-    labels,
-    selectedCount,
-    maskTokenCount,
-    randomTokenCount,
-    unchangedCount,
-  };
-}
-```
-<!-- slide -->
 ```python
-"""
-verify_mlm_bidirectionality.py
-Verifies right-context sensitivity on bert-base-uncased and demonstrates
-BERT's 15% / 80-10-10 masking collator with -100 ignore_index labels.
-"""
+import random
 
-import torch
-from transformers import AutoModelForMaskedLM, AutoTokenizer
+MASK = "[MASK]"
+SPECIAL = {"[CLS]", "[SEP]"}
+VOCAB = ("the capital of france is paris and its largest river seine a cat sat on mat "
+         "dog ran in park he she it they bank water fish swim cash teller").split()
 
 
-def mask_tokens_80_10_10(inputs: torch.Tensor, tokenizer, mlm_prob: float = 0.15):
-    labels = inputs.clone()
-    prob_matrix = torch.full(labels.shape, mlm_prob)
-    special_mask = [
-        tokenizer.get_special_tokens_mask(val, already_has_special_tokens=True)
-        for val in labels.tolist()
-    ]
-    prob_matrix.masked_fill_(torch.tensor(special_mask, dtype=torch.bool), value=0.0)
-    masked_indices = torch.bernoulli(prob_matrix).bool()
-    labels[~masked_indices] = -100  # Compute loss ONLY on the selected 15%
-
-    # 80% -> [MASK]
-    indices_replaced = torch.bernoulli(torch.full(labels.shape, 0.8)).bool() & masked_indices
-    inputs[indices_replaced] = tokenizer.mask_token_id
-
-    # 10% -> random token (half of the remaining 20%)
-    indices_random = torch.bernoulli(torch.full(labels.shape, 0.5)).bool() & masked_indices & ~indices_replaced
-    random_words = torch.randint(len(tokenizer), labels.shape, dtype=torch.long)
-    inputs[indices_random] = random_words[indices_random]
+def corrupt(tokens, rng, rate=0.15):
+    """BERT-style input corruption. Returns (model input, labels); label None means 'not scored'."""
+    inputs, labels = list(tokens), [None] * len(tokens)
+    for i, tok in enumerate(tokens):
+        if tok in SPECIAL or rng.random() >= rate:
+            continue
+        labels[i] = tok                                  # every chosen position is scored
+        draw = rng.random()
+        if draw < 0.8:
+            inputs[i] = MASK                             # 80%: hide it
+        elif draw < 0.9:
+            inputs[i] = rng.choice(VOCAB)                # 10%: a random word
+        # else 10%: leave the word as it is
     return inputs, labels
 
 
-def run_bidirectional_check():
-    tok = AutoTokenizer.from_pretrained("bert-base-uncased")
-    model = AutoModelForMaskedLM.from_pretrained("bert-base-uncased")
-    model.eval()
+sentence = "[CLS] the capital of france is paris and its largest river is the seine [SEP]".split()
+rng = random.Random(7)
+for attempt in range(1, 4):
+    inputs, labels = corrupt(sentence, rng, rate=0.30)    # a high rate so a short sentence shows something
+    print(f"input : {' '.join(inputs)}")
+    print(f"scored: {[(i, lab) for i, lab in enumerate(labels) if lab]}")
 
-    for sent in [
-        "The capital of France is [MASK].",
-        "He sat by the [MASK] and watched the fish swim in the water.",
-        "He walked into the [MASK] and withdrew some cash from the teller.",
-    ]:
-        enc = tok(sent, return_tensors="pt")
-        mask_idx = (enc["input_ids"][0] == tok.mask_token_id).nonzero(as_tuple=True)[0].item()
-        with torch.no_grad():
-            logits = model(**enc).logits[0, mask_idx]
-        top3 = [(tok.decode([i]), round(s.item(), 2)) for s, i in zip(*torch.topk(logits, 3))]
-        print(f"{sent}\n  -> {top3}")
+# Count what happens over a long stream of 100,000 ordinary words
+rng = random.Random(0)
+stream = [rng.choice(VOCAB) for _ in range(100_000)]
+inputs, labels = corrupt(stream, rng)
+chosen = [i for i, lab in enumerate(labels) if lab]
+masked = sum(inputs[i] == MASK for i in chosen)
+random_word = sum(inputs[i] != MASK and inputs[i] != stream[i] for i in chosen)
+unchanged = sum(inputs[i] == stream[i] for i in chosen)
+print(f"\nchosen for scoring: {len(chosen):,} of {len(stream):,} = {100 * len(chosen) / len(stream):.1f}%")
+print(f"  replaced by [MASK]:   {masked:6,} = {100 * masked / len(chosen):.1f}% of the chosen")
+print(f"  replaced by a random: {random_word:6,} = {100 * random_word / len(chosen):.1f}%")
+print(f"  left unchanged:       {unchanged:6,} = {100 * unchanged / len(chosen):.1f}%   (a random draw that equals the word counts here)")
+print(f"positions where the model sees a literal {MASK}: {100 * inputs.count(MASK) / len(stream):.1f}% of the text")
 
-
-if __name__ == "__main__":
-    run_bidirectional_check()
+# A 512-token sequence at 15%
+print(f"\nexpected scored positions in a 512-token sequence: {0.15 * 512:.1f}")
 ```
-<!-- slide -->
-```csharp
-using System;
-using System.Collections.Generic;
 
-namespace GenAI.BertMlm;
+**Output:**
 
-public sealed record MlmMaskedSample(int[] MaskedInputIds, int[] Labels);
+```text
+input : [CLS] the [MASK] [MASK] france [MASK] [MASK] [MASK] its largest [MASK] is the seine [SEP]
+scored: [(2, 'capital'), (3, 'of'), (5, 'is'), (6, 'paris'), (7, 'and'), (10, 'river')]
+input : [CLS] the capital river france is paris and its [MASK] [MASK] is the seine [SEP]
+scored: [(3, 'of'), (9, 'largest'), (10, 'river')]
+input : [CLS] the capital of france is paris [MASK] its [MASK] river is the seine [SEP]
+scored: [(7, 'and'), (9, 'largest')]
 
-public static class BertMlmCollator
-{
-    public const int IgnoreIndex = -100;
+chosen for scoring: 14,997 of 100,000 = 15.0%
+  replaced by [MASK]:   11,990 = 79.9% of the chosen
+  replaced by a random:  1,436 = 9.6%
+  left unchanged:        1,571 = 10.5%   (a random draw that equals the word counts here)
+positions where the model sees a literal [MASK]: 12.0% of the text
 
-    /// <summary>
-    /// Applies BERT's 15% token selection and 80/10/10 corruption schedule while skipping special tokens.
-    /// </summary>
-    public static MlmMaskedSample MaskSequence(
-        ReadOnlySpan<int> inputIds,
-        int maskTokenId,
-        int vocabSize,
-        IReadOnlySet<int> specialTokenIds,
-        Random rng)
-    {
-        if (inputIds.IsEmpty) throw new ArgumentException("Input sequence must not be empty.");
-        if (vocabSize <= 0) throw new ArgumentOutOfRangeException(nameof(vocabSize));
-
-        int[] masked = inputIds.ToArray();
-        int[] labels = new int[inputIds.Length];
-        Array.Fill(labels, IgnoreIndex);
-
-        for (int i = 0; i < inputIds.Length; i++)
-        {
-            if (specialTokenIds.Contains(inputIds[i])) continue;
-
-            if (rng.NextDouble() < 0.15)
-            {
-                labels[i] = inputIds[i];
-                double branch = rng.NextDouble();
-                if (branch < 0.80)
-                    masked[i] = maskTokenId;
-                else if (branch < 0.90)
-                    masked[i] = rng.Next(vocabSize);
-                // Final 10%: leave original token untouched in masked[i]
-            }
-        }
-
-        return new MlmMaskedSample(masked, labels);
-    }
-}
+expected scored positions in a 512-token sequence: 76.8
 ```
-````
+
+In the second input position 3 shows `river` where the sentence has `of`: a random replacement, and the model is still asked for `of`. The counts match the rule: 15.0% chosen, about 80/10/10 inside them, and a literal `[MASK]` in only 12% of the text, because the other chosen positions carry a random or the original word. A 512-token sequence has about 77 scored positions, which is why a single pass teaches the model less than a causal pass that scores all 511.
 
 ---
 
-## 5. Practical Hands-On Verification CLI Workflows
+## Going deeper: the head, the ablations, and one-piece blanks
 
-### Workflow 1 (Exercise 1): Reproduce the Masked-Prediction Check
+**The output head, shape by shape.** For the nine tokens of `The capital of France is [MASK].` (`[CLS]`, seven words and punctuation pieces, `[SEP]`), `BertForMaskedLM` returns logits of shape (1, 9, 30522): a score for every vocabulary entry at every position, and the loss reads only the chosen ones. The head is a 768 x 768 dense layer with GELU and LayerNorm, followed by a projection to the vocabulary that is **tied** to the input embedding matrix (the lab checks it: the two tensors are the same object) plus a bias of 30,522 numbers. The head adds 622,650 parameters that are not in the body: 589,824 + 768 for the dense layer, 1,536 for LayerNorm and 30,522 for the bias. A model with a masked-LM head and no pooler has 109,514,298 parameters, against 109,482,240 for the plain encoder with its pooler (Module 02).
 
-Verify `bert-base-uncased` predicts `"paris"` as the top candidate for `"The capital of France is [MASK]."` alongside plausible geographic runners-up:
+**What the paper's ablations show.** Table 5 compares BERT-base without the next-sentence task against a left-to-right model with the same data and fine-tuning recipe: on MRPC 86.5 against 77.5 and on SQuAD F1 87.9 against 77.8, with SST-2 nearly equal (92.6 against 92.1). Reading both sides matters most where the task needs the word in context. Adding a BiLSTM to the left-to-right model recovered SQuAD to 84.9 but hurt the GLUE tasks.
 
-```bash
-python -c '
-from transformers import AutoTokenizer, AutoModelForMaskedLM
+**What the masking ablation does and does not show.** Table 8 varies the 80/10/10 split. Fine-tuning on MNLI is flat across the options: 84.2 for BERT's rule against 84.3 for 100% `[MASK]`. The paper calls fine-tuning "surprisingly robust to different masking strategies". The mismatch shows up where the model is *not* adjusted: with the feature-based approach on NER, 100% `[MASK]` gave 94.0 against 94.9 for 80/10/10. So the rule is cheap insurance, but a claim that dropping it "degrades" fine-tuning is not what the table says.
+
+**One blank is one piece.** The vocabulary is WordPiece, so a `[MASK]` replaces one word piece, not necessarily one word. `unaffordable` is split into `una`, `##ff`, `##ord`, `##able`, and a single `[MASK]` cannot stand for all of it. Whole-word masking, which masks all pieces of a chosen word together, is a later variant and not part of the original recipe.
+
+**What 15% costs.** A causal model scores about 511 of 512 positions per sequence, BERT about 77. The paper (Appendix C.1) reports that the masked model "does converge slightly slower" in steps, and that in absolute accuracy it "begins to outperform the LTR model almost immediately". The trade is slower use of each batch for a bidirectional representation.
+
+---
+
+## Hands-on lab: prove bidirectionality, then try to break the generator
+
+**Goal.** By the end you will have run `bert-base-uncased` on a masked sentence, shown that changing words after a blank changes its fill, shown that BERT's earlier positions depend on later words while GPT-2's do not, and seen why greedy `[MASK]` generation fails.
+
+**Setup.** Step 1 is the standard-library program of Section 4 (Run button). Steps 2 and 3 need `pip install torch transformers` and download `bert-base-uncased` (about 110M parameters) and `gpt2`; they are plain code blocks. Versions used: transformers 5.27.1, torch 2.16.0 (CPU).
+
+### Step 1: The corruption, counted
+
+Run the program of Section 4. Find the line that says how much of the text shows a literal `[MASK]`. It is 12.0%, less than the 15% chosen, because a fifth of the chosen positions show a random or the original word.
+
+### Change one thing and predict
+
+In the program, change `0.8` to `1.0` in `if draw < 0.8:` and delete the `elif` branch, so that every chosen word becomes `[MASK]`. **Before you run it**, predict the share of text showing a literal `[MASK]` and what the labels now tell the model about *which* positions to trust.
+
+<details>
+<summary>Answer</summary>
+
+The literal `[MASK]` share rises from 12.0% to 15.1% (the full chosen share; the program printed `15.1%`). More importantly the model can now read the pattern: every `[MASK]` is a scored position and every ordinary word is not. In BERT's version a visible word may still be scored (the 10% unchanged and 10% random branches), so the model cannot lean on "this word is fine". The paper's Table 8 shows that for fine-tuning on MNLI the difference is small (84.3 against 84.2), and that the damage, if any, shows when the representations are used without fine-tuning (NER, feature-based: 94.0 against 94.9).
+</details>
+
+### Step 2: Fill a blank, and change only the words after it
+
+```python
 import torch
+from transformers import AutoTokenizer, AutoModelForMaskedLM
 
 tok = AutoTokenizer.from_pretrained("bert-base-uncased")
-model = AutoModelForMaskedLM.from_pretrained("bert-base-uncased")
-model.eval()
+model = AutoModelForMaskedLM.from_pretrained("bert-base-uncased").eval()
 
-text = "The capital of France is [MASK]."
-enc = tok(text, return_tensors="pt")
-mask_idx = (enc["input_ids"][0] == tok.mask_token_id).nonzero(as_tuple=True)[0].item()
+def top(text, k=5):
+    enc = tok(text, return_tensors="pt")
+    i = (enc["input_ids"][0] == tok.mask_token_id).nonzero(as_tuple=True)[0].item()
+    with torch.no_grad():
+        logits = model(**enc).logits[0, i]
+    p = torch.softmax(logits, -1)
+    v, ix = torch.topk(logits, k)
+    return [(tok.decode([j]), round(a.item(), 2), round(p[j].item(), 3)) for a, j in zip(v, ix)]
 
+for t in ["The capital of France is [MASK].",
+          "He walked into the [MASK].",
+          "He walked into the [MASK] and withdrew some cash from the teller.",
+          "He sat by the [MASK] and watched the fish swim in the water."]:
+    print(t); print("  ", top(t))
+```
+
+**Output:**
+
+```text
+The capital of France is [MASK].
+   [('paris', 12.35, 0.417), ('lille', 10.58, 0.071), ('lyon', 10.46, 0.063), ('marseille', 10.11, 0.044), ('tours', 9.72, 0.03)]
+He walked into the [MASK].
+   [('room', 11.13, 0.242), ('kitchen', 10.89, 0.191), ('house', 9.95, 0.074), ('bathroom', 9.43, 0.044), ('office', 9.4, 0.043)]
+He walked into the [MASK] and withdrew some cash from the teller.
+   [('bank', 11.72, 0.33), ('lobby', 10.48, 0.095), ('office', 10.35, 0.084), ('room', 10.26, 0.076), ('store', 9.91, 0.054)]
+He sat by the [MASK] and watched the fish swim in the water.
+   [('pool', 10.57, 0.155), ('water', 9.69, 0.065), ('lake', 9.65, 0.062), ('river', 9.36, 0.047), ('stream', 9.23, 0.041)]
+```
+
+`paris` gets 41.7% of the probability and the runners-up are all French cities. For the blank in `He walked into the [MASK]`, adding words after it moves the top choice from `room` to `bank`: the text before the blank is identical, so the change can only come from the right side. A left-to-right model could not do that, as the next step shows.
+
+### Step 3: The leak test, in both directions
+
+```python
+from transformers import GPT2LMHeadModel, GPT2TokenizerFast
+
+def hidden(enc):
+    with torch.no_grad():
+        return model(**enc, output_hidden_states=True).hidden_states[-1][0]
+
+a = tok("He walked into the [MASK] and withdrew some cash from the teller.", return_tensors="pt")
+b = tok("He walked into the [MASK] and watched the fish swim in the water.", return_tensors="pt")
+ha, hb = hidden(a), hidden(b)
+print("BERT, positions 0..6 have the same input words in both sentences:")
+print("  change in final hidden state:", [round((ha[j] - hb[j]).abs().max().item(), 4) for j in range(7)])
+
+gt = GPT2TokenizerFast.from_pretrained("gpt2")
+gm = GPT2LMHeadModel.from_pretrained("gpt2").eval()
+ga = gt("He walked into the bank and withdrew some cash from the teller.", return_tensors="pt")
+gb = gt("He walked into the bank and watched the fish swim in the water.", return_tensors="pt")
 with torch.no_grad():
-    logits = model(**enc).logits[0, mask_idx]
-top5 = torch.topk(logits, 5)
-for score, idx in zip(top5.values, top5.indices):
-    print(f"{tok.decode([idx]):<10} {score.item():.2f}")
-'
+    la, lb = gm(**ga).logits[0], gm(**gb).logits[0]
+print("GPT-2, positions 0..5 have the same input words in both sentences:")
+print("  change in logits:", [round((la[j] - lb[j]).abs().max().item(), 6) for j in range(6)])
+print("  change at positions 7..9, where the words differ:", [round((la[j] - lb[j]).abs().max().item(), 3) for j in range(7, 10)])
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-paris      12.35
-lille      10.58
-lyon       10.46
-marseille  10.11
-tours      9.72
+BERT, positions 0..6 have the same input words in both sentences:
+  change in final hidden state: [0.6953, 0.6285, 1.188, 1.0215, 1.2, 1.0201, 0.9436]
+GPT-2, positions 0..5 have the same input words in both sentences:
+  change in logits: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  change at positions 7..9, where the words differ: [28.08, 34.811, 51.546]
 ```
 
-### Workflow 2 (Exercise 2): Reproduce the Bidirectional-Context-Matters Comparison
+This is the model-level version of the leak test from Track 02. With the same left context, GPT-2's earlier outputs are identical to the last digit (0.0), because its attention is causal. BERT's earlier positions all change, by 0.63 to 1.2, because it reads the words that follow. The same sentence also tells you why generation is awkward: every earlier state must be recomputed when a later word changes.
 
-Run the bank/water homograph check proving changing only text *after* `[MASK]` flips BERT's predictions cleanly:
+### Step 4: Greedy fill with masks on the right
 
-```bash
-python -c '
-from transformers import AutoTokenizer, AutoModelForMaskedLM
-import torch
+```python
+def fill_left_to_right(prefix, n):
+    words = prefix.split()
+    for step in range(n):
+        remaining = n - step
+        enc = tok(" ".join(words + ["[MASK]"] * remaining), return_tensors="pt")
+        idx = (enc["input_ids"][0] == tok.mask_token_id).nonzero(as_tuple=True)[0][0].item()
+        with torch.no_grad():
+            logits = model(**enc).logits[0, idx]
+        words.append(tok.decode([logits.argmax().item()]))
+    return " ".join(words)
 
-tok = AutoTokenizer.from_pretrained("bert-base-uncased")
-model = AutoModelForMaskedLM.from_pretrained("bert-base-uncased")
-model.eval()
-
-def predict_mask(text):
-    enc = tok(text, return_tensors="pt")
-    mask_idx = (enc["input_ids"][0] == tok.mask_token_id).nonzero(as_tuple=True)[0].item()
-    with torch.no_grad():
-        logits = model(**enc).logits[0, mask_idx]
-    return [tok.decode([i]) for i in torch.topk(logits, 3).indices]
-
-print("Water :", predict_mask("He sat by the [MASK] and watched the fish swim in the water."))
-print("Bank  :", predict_mask("He walked into the [MASK] and withdrew some cash from the teller."))
-'
+for prefix, n in [("best coffee grinder for", 3), ("best coffee grinder for", 6)]:
+    print(n, "->", fill_left_to_right(prefix, n))
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-Water : ['pool', 'water', 'lake']
-Bank  : ['bank', 'lobby', 'office']
+3 -> best coffee grinder for kids ! !
+6 -> best coffee grinder for a new york city restaurant .
 ```
 
-### Workflow 3 (Exercise 3): Measure Left-Only Truncation vs. Full Bidirectional Context
+### Stretch
 
-Remove all tokens *after* `[MASK]` so BERT sees only left context, and verify how predictions lose disambiguation compared to the full sentence:
+Write a function that, given a sentence of 20 word pieces, returns the exact positions BERT would score if its random generator had seed 0, then count the scored positions over 1,000 such sentences and compare with 0.15 x 20 x 1,000. No solution is given.
 
-```bash
-python -c '
-from transformers import AutoTokenizer, AutoModelForMaskedLM
-import torch
+### What you should have noticed
 
-tok = AutoTokenizer.from_pretrained("bert-base-uncased")
-model = AutoModelForMaskedLM.from_pretrained("bert-base-uncased")
-model.eval()
+The masked model fills one blank very well and fills a run of blanks badly. A fill with real right-hand words changes when only those words change (`room` to `bank`), and the model-level test shows why: every earlier position depends on every later one. The same property that gives BERT its power is what makes cached, left-to-right generation impossible for it.
 
-def predict_mask(text):
-    enc = tok(text, return_tensors="pt")
-    mask_idx = (enc["input_ids"][0] == tok.mask_token_id).nonzero(as_tuple=True)[0].item()
-    with torch.no_grad():
-        logits = model(**enc).logits[0, mask_idx]
-    return [tok.decode([i]) for i in torch.topk(logits, 5).indices]
+---
 
-print("Left-only  :", predict_mask("He walked into the [MASK]."))
-print("Full context:", predict_mask("He walked into the [MASK] and withdrew some cash from the teller."))
-'
-```
+## 5. Operational Validation Checkpoints
 
-**Expected Output:**
+<details>
+<summary><b>Checkpoint 1: A refactor changed an encoder's attention to causal by accident. Write a fast test that would catch it.</b></summary>
 
-```text
-Left-only  : ['room', 'house', 'kitchen', 'building', 'office']
-Full context: ['bank', 'lobby', 'office', 'branch', 'store']
-```
+Take two inputs that share the first k tokens and differ afterwards, run the model, and require the final hidden states of the first k positions to differ between the two inputs. In Step 3 BERT's changed by 0.63 to 1.2 at every shared position; a causal model would give 0.0 there, as GPT-2 did.
+</details>
 
-### Independent Challenge
+<details>
+<summary><b>Checkpoint 2: Your custom masking collator sometimes selects <code>[CLS]</code> or <code>[SEP]</code>. How do you stop it?</b></summary>
 
-A teammate proposes using a BERT-style masked model to generate long, free-form text by masking one token at a time, filling it in, then masking the next one, repeating left to right. Using this module's verified findings about MLM and bidirectional attention, write two or three sentences on why this wouldn't behave like GPT-style generation, and what real limitation it would run into.
+Build a special-token mask from the tokenizer (for Hugging Face tokenizers, `get_special_tokens_mask(..., already_has_special_tokens=True)`), set the selection probability at those positions to 0 before sampling the 15%, and keep their label at `-100`. The lab's `corrupt` does the same with a `SPECIAL` set.
+</details>
 
-<details><summary>Discussion</summary>
+<details>
+<summary><b>Checkpoint 3: Someone says "BERT can generate text if you mask one word at a time." What do you answer?</b></summary>
 
-BERT's MLM objective was trained to predict a masked token using context that includes tokens to its right that are *already present and correct* in the input (verified above—bidirectional context is what makes its predictions accurate)—but in a left-to-right generation loop, the tokens "to the right" of whatever position is currently being filled in don't exist yet (or would have to be masked placeholders themselves, which is a very different situation from BERT's training, where masked positions are a small, random 15% subset surrounded by real, correct tokens). This mismatch between training conditions (mostly-real context, one masked token) and the proposed generation setup (mostly-masked context, one real token) means BERT's learned representations wouldn't transfer cleanly—this is part of the real, structural reason BERT-style models aren't used for open-ended generation the way GPT-style causal models are (Track 03 Module 10 covers this distinction in depth).
-
+It can fill one blank given real words on both sides, but a run of blanks has no real right-hand context, which pretraining almost never showed, and the output in Step 4 (`kids ! !`) shows the result. Each new word also needs a full pass, because earlier positions depend on later ones (Step 3).
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Assuming BERT could be used directly for open-ended text generation the same way GPT can.** Verified above and discussed in the independent challenge: MLM's training setup (mostly real context, a few masked positions) doesn't match what left-to-right generation would require (mostly masked context)—this is a structural mismatch, not a minor inconvenience.
-- **Assuming MLM only ever replaces selected tokens with `[MASK]`.** Verified above: the actual 80/10/10 split also uses random-token replacement and unchanged tokens as prediction targets, specifically to avoid a train/inference mismatch around the literal `[MASK]` token.
-- **Testing bidirectionality only by checking the predicted word looks reasonable**, rather than confirming the prediction actually changes when right-side context changes. Verified in Exercise 2's method: the real test is comparing predictions across two sentences differing only after the mask.
-- **Computing cross-entropy loss across all sequence positions instead of only the selected 15%.** Unselected positions (`85%`) must have their target label set to `-100` (`ignore_index`), otherwise the model wastes capacity predicting unmodified inputs identically rather than focusing gradient updates on the corrupted `15%`.
+- **What does BERT do to its input?** It chooses 15% of the word pieces at random; of those 80% become `[MASK]`, 10% a random word and 10% stay unchanged, and all of them are predicted from the full context.
+- **Why is the corruption in the input and not in an attention mask?** Because the encoder attends in both directions, so any answer left visible would be read directly; replacing the word in the input removes it.
+- **How can you prove a model is bidirectional?** Change only the words after a blank: BERT's top fill moved from `room` to `bank`, and its earlier hidden states changed by 0.63 to 1.2, while GPT-2's earlier logits changed by exactly 0.0.
+- **How much does the 80/10/10 rule matter?** Less than often said: in the paper's Table 8, fine-tuning on MNLI scored 84.3 with 100% `[MASK]` against 84.2 for 80/10/10, and the gap appeared in the feature-based NER setting (94.0 against 94.9).
+- **What does masking cost?** About 77 scored positions per 512-token sequence against about 511 for a causal model, so the masked model converges slightly slower, but its accuracy was higher almost from the start in the paper's comparison.
+- **Why is greedy `[MASK]` generation poor?** The right-hand side is all `[MASK]`, unlike pretraining, so the fills were `kids ! !` and `a new york city restaurant .`, and every new word needs a full pass.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing degraded downstream fine-tuning after modifying the 80/10/10 split</strong></summary>
-
-A team pretrains a domain-specific biomedical BERT model from scratch but simplifies the data collator by replacing `100%` of the selected `15%` tokens with `[MASK]` (dropping the `10%` random and `10%` unchanged branches). During downstream classification fine-tuning (where zero `[MASK]` tokens appear), accuracy lags baseline BERT. Why?
-
-**Validation:** Because `[MASK]` never appears during fine-tuning or inference, replacing `100%` of training targets with `[MASK]` lets the encoder associate meaningful prediction features primarily with `[MASK]` positions while under-training representations for ordinary unmasked tokens. Restoring the `80/10/10` schedule forces the model to maintain faithful contextual representations even when inputs are real or potentially noisy words.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Designing a CI regression test for bidirectional attention</strong></summary>
-
-How would you write a fast unit test ensuring an encoder checkpoint's attention mask has not accidentally become causal (left-to-right only) after a refactoring?
-
-**Validation:** Run a sentence pair identical before `[MASK]` but semantically opposite after `[MASK]`—for instance `"She picked up the [MASK] and paddled down the river"` vs. `"She picked up the [MASK] and drove the nail into wood"`—and assert that top-1 predictions diverge cleanly (`paddle`/`oar` vs. `hammer`) and that masking/altering the final tokens measurably changes logits at the `[MASK]` position. A causally masked model produces identical logits at `[MASK]` regardless of any suffix changes.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Preventing special tokens from being masked in custom MLM pipelines</strong></summary>
-
-Your custom MLM training script occasionally masks `[CLS]` and `[SEP]` tokens (`token_type_ids` boundary markers), causing instability during sentence-pair fine-tuning. How do you guard against this?
-
-**Validation:** Generate a special-token mask (`tokenizer.get_special_tokens_mask(..., already_has_special_tokens=True)`) and force selection probability to `0.0` for `[CLS]`, `[SEP]`, and `[PAD]` prior to Bernoulli sampling the `15%` prediction set, setting their labels to `-100`.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why can't BERT be trained with a straightforward causal, next-token objective the way GPT is ([Track 02, Module 07](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md)'s relevant finding)?
-2. What did the verified bank/water experiment demonstrate, and why is it a stronger test of bidirectionality than just checking whether a single prediction looks correct?
-3. What is BERT's original masking rate, and what does the 80/10/10 split apply to?
-4. Why does the 80/10/10 split exist, rather than always replacing selected tokens with `[MASK]`?
-5. Why would using BERT to generate text one masked token at a time, left to right, run into a real structural problem?
-
-<details><summary>Answers</summary>
-
-1. Because full bidirectional attention combined with next-token prediction would let the model directly attend to the very token it is supposed to predict—[Track 02, Module 07](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md)'s verified "cheating" problem. MLM avoids this by physically replacing the token being predicted in the input itself, rather than relying on an attention mask to hide it.
-2. That BERT's prediction for the same masked position genuinely changes when only the context *after* the mask changes (water-related words vs. bank-related words, for otherwise near-identical sentences)—this is a direct test of using right-side context, stronger than checking a single correct-looking prediction, which could in principle come from left-context alone.
-3. 15% of input tokens are selected for prediction. Of that 15%: 80% are replaced with `[MASK]`, 10% are replaced with a random other token, and 10% are left unchanged—all three subsets are still used as prediction targets.
-4. Because training exclusively on the literal `[MASK]` token would create a mismatch between pretraining (where `[MASK]` is common) and later real use (fine-tuning or inference, where `[MASK]` never appears)—the random-token and unchanged-token portions force the model to build good representations for ordinary tokens too, not just the special mask token.
-5. Because MLM was trained with mostly-real, correct context around a small number of masked positions—a left-to-right generation loop would instead present mostly-masked or not-yet-generated context, a fundamentally different situation from what the model was trained to handle, meaning its learned representations wouldn't transfer cleanly to that use case.
-
-</details>
+- **masked language modelling (MLM)**: predicting words that were corrupted in the input from the full surrounding context.
+- **`[MASK]`**: the special token that replaces a chosen word in the input.
+- **80/10/10 rule**: of the chosen positions, 80% become `[MASK]`, 10% a random token and 10% stay as they are.
+- **WordPiece**: BERT's subword vocabulary of 30,522 entries, so one `[MASK]` stands for one piece.
+- **bidirectional encoder**: a transformer without a causal mask, in which every position attends to all others.
+- **ignore index (-100)**: the label value that tells the loss to skip a position that was not chosen.
+- **tied embeddings**: the output projection reusing the input embedding matrix, as `bert-base-uncased`'s masked-LM head does.
 
 ---
 
 ## Further Reading & Sources
 
-- [BERT: Pre-training of Deep Bidirectional Transformers (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - the original paper; Section 3.1 defines masked language modeling and the 80/10/10 masking split verified in this module.
-- [Hugging Face documentation: BertForMaskedLM](https://huggingface.co/docs/transformers/en/model_doc/bert#transformers.BertForMaskedLM) - the real model class used throughout this module's verification code.
-- [Track 02, Module 07: Attention Masks and Causal Masking](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md) - the causal-masking mechanism this module explains why MLM sidesteps rather than uses.
-- [Track 02, Module 16: Encoder-Only vs. Decoder-Only vs. Encoder-Decoder](../../02-transformer-architecture/16-encoder-only-vs-decoder-only-vs-encoder-decoder/README.md) - the bidirectional, unmasked self-attention architecture this module's MLM objective is specifically paired with.
-- [Track 01, Module 09: Special Tokens](../../01-tokens-and-language-modeling/09-special-tokens/README.md) - covers the `[MASK]` token mechanics referenced throughout this module.
+- [BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - Section 3.1 (masking), Table 5 (pretraining-task ablation), Appendix A.1 (the `my dog is hairy` example), Appendix C.1 and C.2 (steps and masking ablations, Table 8).
+- [Hugging Face documentation: BertForMaskedLM](https://huggingface.co/docs/transformers/en/model_doc/bert#transformers.BertForMaskedLM) - the model class used in the lab.
+- [bert-base-uncased model card](https://huggingface.co/bert-base-uncased) - the checkpoint and its tokenizer.
+
+---
 
 ## Next
 
