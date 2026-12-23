@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Foundations 07: The Scaling Era, GPT-1 to ChatGPT",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/00-genai-foundations/07-the-scaling-era-gpt-1-to-chatgpt/README.md",
+  "description": "What the scaling and instruction-tuning papers actually report, tokens per parameter and 6ND worked from published sizes, the Chinchilla fit evaluated and compared with its own tables, and why small models are trained for so long.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What did the InstructGPT paper report about a 1.3B-parameter InstructGPT model and the 175B GPT-3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 1.3B model matched the 175B GPT-3 on every public NLP benchmark after fine-tuning"
+        },
+        {
+          "id": "b",
+          "text": "Labelers preferred the 1.3B InstructGPT outputs, despite 100x fewer parameters"
+        },
+        {
+          "id": "c",
+          "text": "The 175B GPT-3 was preferred by labelers, but only because it had been trained on more tokens"
+        },
+        {
+          "id": "d",
+          "text": "The comparison was never made in the paper, because the two sizes were too far apart"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "On the paper's prompt distribution, outputs from the 1.3B InstructGPT were preferred to those of the 175B GPT-3. The claim is about human preference on that prompt distribution, not about every benchmark; the paper reports 'minimal performance regressions on public NLP datasets', not a match on all of them."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What was the central conclusion of Hoffmann et al. (Chinchilla) about splitting a fixed compute budget?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Spend most of the budget on parameters, since loss falls fastest with model size alone"
+        },
+        {
+          "id": "b",
+          "text": "Spend most of the budget on data, since the number of parameters barely matters at all"
+        },
+        {
+          "id": "c",
+          "text": "Keep the token count fixed for every run and grow only the number of layers in the model"
+        },
+        {
+          "id": "d",
+          "text": "Scale model size and training tokens equally: double the model, double the tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Their abstract says 'for every doubling of model size the number of training tokens should also be doubled'. Kaplan et al. had been read as favouring model size over data (a 10x compute increase giving 5.5x model but 1.8x tokens, as Hoffmann et al. describe it)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Gopher and Chinchilla used about the same compute. How did they differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Gopher: 280B parameters, 300B tokens; Chinchilla: 70B, 1.4T tokens"
+        },
+        {
+          "id": "b",
+          "text": "Gopher: 70B parameters and 1.4T tokens; Chinchilla: 280B parameters and 300B tokens"
+        },
+        {
+          "id": "c",
+          "text": "Both had 70B parameters, but Chinchilla was trained on four times fewer tokens than Gopher"
+        },
+        {
+          "id": "d",
+          "text": "Gopher: 175B parameters and 300B tokens; Chinchilla: 70B parameters and 300B tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Chinchilla was trained to test the prediction that, for Gopher's budget, a model four times smaller on four times more data would do better; and it did, on a large range of downstream tasks. 175B and 300B tokens are GPT-3's numbers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lesson's table, how many training tokens per parameter does Chinchilla have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.4"
+        },
+        {
+          "id": "b",
+          "text": "200"
+        },
+        {
+          "id": "c",
+          "text": "20.0"
+        },
+        {
+          "id": "d",
+          "text": "2.0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "1.4 trillion divided by 70 billion is 20. The 1.4 is the token count in trillions, and 1,400 divided by 70 would be the error of mixing units. GPT-3's ratio is 1.7 and Gopher's 1.1."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Using FLOPs of about 6 x N x D, what is the training compute of Chinchilla (70B parameters, 1.4T tokens)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 5.9e23 FLOPs, from 6 x N x D"
+        },
+        {
+          "id": "b",
+          "text": "About 9.8e13 FLOPs, the product of 70B and 1.4T"
+        },
+        {
+          "id": "c",
+          "text": "About 1.2e23 FLOPs, since the factor is 1.2 per token"
+        },
+        {
+          "id": "d",
+          "text": "About 5.9e26 FLOPs, since tokens are counted in billions"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "6 x 70e9 x 1.4e12 = 5.88e23. That is close to Gopher's 5.04e23 by the same formula (the paper's own count for Gopher is 5.76e23), which is the design: same compute, different split. 9.8e13 forgets the factor 6 and the powers of ten."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many training tokens per parameter does GPT-3 have (175B parameters, 300B tokens)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 20"
+        },
+        {
+          "id": "b",
+          "text": "About 0.6"
+        },
+        {
+          "id": "c",
+          "text": "About 17"
+        },
+        {
+          "id": "d",
+          "text": "About 1.7"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "300 / 175 = 1.7, about a twelfth of Chinchilla's 20. 0.6 is the inverse ratio (parameters per billion tokens), and 17 is off by a factor of ten."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Under the lab's assumption that Llama 3 8B saw the whole 15T-token corpus once, about how many tokens per parameter is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 20, since it was trained at the optimum"
+        },
+        {
+          "id": "b",
+          "text": "About 1,875, roughly 94 times Chinchilla's 20"
+        },
+        {
+          "id": "c",
+          "text": "About 38, as for the 405B model"
+        },
+        {
+          "id": "d",
+          "text": "About 15, the number of trillions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "15e12 / 8e9 = 1,875. The flagship 405B has 15.6T / 405B = 38.5. The 8B figure rests on an assumption the paper does not confirm in the sections read, so the lesson treats it as an upper bound."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "According to the Llama 3 paper, why train its smaller models for much longer than is compute-optimal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compute-optimal training is not possible for any model with fewer than 70B parameters"
+        },
+        {
+          "id": "b",
+          "text": "Longer training removes the need for any post-training stage such as SFT or DPO"
+        },
+        {
+          "id": "c",
+          "text": "They perform better than compute-optimal models at the same inference budget"
+        },
+        {
+          "id": "d",
+          "text": "Longer training makes the same weights fit into the memory of a smaller GPU"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper says it trained smaller models 'for much longer than is compute-optimal' and that the result performs better than compute-optimal models at the same inference budget. Training length does not change the parameter count (so not the memory), and post-training is still used."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the GPT-3 paper, how many demonstrations does few-shot prompting typically use, and are any weights updated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Typically 10 to 100, as many as fit in the context window; no weights change"
+        },
+        {
+          "id": "b",
+          "text": "Exactly 3 examples, and the weights are updated by a few steps of gradient descent"
+        },
+        {
+          "id": "c",
+          "text": "Thousands of examples, and the weights are updated once for each demonstration"
+        },
+        {
+          "id": "d",
+          "text": "Exactly 1 example, which the paper calls few-shot to tell it apart from zero-shot"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper sets K in the range 10 to 100 because that is what fits in the 2,048-token window, and says no gradient updates or fine-tuning are involved. One demonstration is the paper's 'one-shot' setting."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the GPT-1 paper say about its parameter count, and where does '117M' come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The GPT-1 paper states 117M in its abstract and in its model specification section"
+        },
+        {
+          "id": "b",
+          "text": "The GPT-1 paper states 345M parameters, and 117M belongs only to the smallest GPT-2"
+        },
+        {
+          "id": "c",
+          "text": "117M comes from the table of eight model sizes in the GPT-3 paper by Brown et al."
+        },
+        {
+          "id": "d",
+          "text": "It states no count; the GPT-2 paper says its 117M model equals the original GPT"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The GPT-1 paper gives the configuration (12 layers, 768-dimensional states, 12 heads) and no parameter total. The GPT-2 paper's Table 2 lists 117M, 345M, 762M and 1542M and says the smallest is equivalent to the original GPT. The GPT-3 table starts at 125 million."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the GPT-4 technical report say about the model's architecture and size?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It states that GPT-4 is a mixture of experts with about 1.8 trillion parameters"
+        },
+        {
+          "id": "b",
+          "text": "It gives no further details of architecture, model size, hardware or compute"
+        },
+        {
+          "id": "c",
+          "text": "It gives the parameter count and the layers, but not the training data it used"
+        },
+        {
+          "id": "d",
+          "text": "It says GPT-4 has the same architecture and the same size as the GPT-3 model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The report says that, given the competitive landscape and safety implications, it 'contains no further details about the architecture (including model size), hardware, training compute, dataset construction, training method, or similar'. Figures one sees elsewhere do not come from the report."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In InstructGPT, what was the PPO stage trained on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 13k human-written demonstrations of the desired response"
+        },
+        {
+          "id": "b",
+          "text": "About 33k human rankings of outputs, used directly as the training loss"
+        },
+        {
+          "id": "c",
+          "text": "About 31k API prompts, with no human labels, scored by the reward model"
+        },
+        {
+          "id": "d",
+          "text": "The pre-training corpus again, with the reward model removed from the loop"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper lists three datasets: SFT (about 13k prompts with demonstrations), RM (about 33k prompts with rankings) and PPO (about 31k prompts, only from the API, with no labels), where the reward model supplies the signal."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Lab step 1: what fitted loss does the Chinchilla equation give for Chinchilla itself (70B parameters, 1.4T tokens)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.9366, from terms 1.69 + 0.0835 + 0.1632"
+        },
+        {
+          "id": "b",
+          "text": "About 1.69, since the model is compute-optimal"
+        },
+        {
+          "id": "c",
+          "text": "About 0.2467, the sum of the size and data terms"
+        },
+        {
+          "id": "d",
+          "text": "About 2.0023, the same as GPT-3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "E = 1.69 is only the floor; the size term 406.4 / N^0.34 is 0.0835 and the data term 410.7 / D^0.28 is 0.1632, summing to 1.9366. 2.0023 is GPT-3's fitted loss, and 0.2467 leaves out the floor."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Lab step 2: for the Gopher budget, how does the optimum of the printed fit compare with Table 3's 67B parameters and 1.5T tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly the same, confirming the table"
+        },
+        {
+          "id": "b",
+          "text": "Larger, on less data: about 120B and 0.8T"
+        },
+        {
+          "id": "c",
+          "text": "Larger, on more data: about 120B and 3T"
+        },
+        {
+          "id": "d",
+          "text": "Smaller, on more data: 32.2B and 2.98T tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Minimising the fitted loss under 6ND = 5.76e23 gives 32.2B and 2.98T, about 93 tokens per parameter. The printed constants do not reproduce the paper's own tables, and Besiroglu et al. report problems with that third approach."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "At the Gopher budget the fit gives a loss of 1.9307 for a 32B model and 1.9376 for a 70B model. What does that tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 70B model is clearly worse than the 32B model, so Chinchilla was a mistake"
+        },
+        {
+          "id": "b",
+          "text": "The optimum is flat: doubling the model size moves the fitted loss by about 0.007"
+        },
+        {
+          "id": "c",
+          "text": "The two losses are identical to all digits, since the compute is the same for both"
+        },
+        {
+          "id": "d",
+          "text": "Any loss difference below 0.1 is only a rounding error of the fit and means nothing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A difference of 0.0069 is small next to the size and data terms (0.05 to 0.25). It is also within what rounded constants and a different fitting method can move, so the data cannot say the 70B model was a mistake. Losses are not identical, and nothing says 0.1 is a rounding level."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Kaplan et al. fit L(N) = (Nc / N)^0.076. About how much lower is the loss after doubling the non-embedding parameters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 50 percent"
+        },
+        {
+          "id": "b",
+          "text": "About 0.76 percent"
+        },
+        {
+          "id": "c",
+          "text": "About 5 percent"
+        },
+        {
+          "id": "d",
+          "text": "About 15 percent"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "2^-0.076 = 0.9487, which is 5.1% lower; ten times the parameters gives 16.1% lower. A power law gives a constant percentage per doubling. 50% would need an exponent of 1."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Lab step 3 finds that the extra training compute of the over-trained 8B model equals the serving saving versus a 70B model after 5.7 trillion tokens. What does that assume?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the 8B is as good as the 70B, which the lab does not claim"
+        },
+        {
+          "id": "b",
+          "text": "That inference costs nothing at all when compared with the cost of training"
+        },
+        {
+          "id": "c",
+          "text": "That the 70B model was itself trained on exactly 20 tokens per parameter"
+        },
+        {
+          "id": "d",
+          "text": "That both of the models are always served together on one single GPU"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The break-even compares FLOPs only, and says nothing of quality. If the 8B model were weaker, the saving would buy a weaker service, and the comparison would need an evaluation. The arithmetic gives a scale: serving volumes of trillions of tokens are what make over-training pay."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "The GPT-4 technical report states GPT-4's parameter count and that it is a mixture-of-experts model.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The report says it contains no further details about the architecture, including model size. Parameter counts and architecture claims for GPT-4 that circulate elsewhere do not come from OpenAI's report."
+    }
+  ]
+}

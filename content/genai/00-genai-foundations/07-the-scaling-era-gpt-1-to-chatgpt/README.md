@@ -189,6 +189,189 @@ The bfloat16 weights alone are 16.06 GB, so a 16 GB card cannot hold them and a 
 
 ---
 
+## Going deeper: the fitted loss and what "compute-optimal" means
+
+Section 2 states the Chinchilla result in words. Underneath is a formula. Hoffmann et al. fit the loss of their models as a function of the number of parameters $N$ and training tokens $D$ (their equation 10, "Approach 3"):
+
+$$\hat L(N, D) = E + \frac{A}{N^{\alpha}} + \frac{B}{D^{\beta}}, \qquad E = 1.69,\ A = 406.4,\ B = 410.7,\ \alpha = 0.34,\ \beta = 0.28$$
+
+Read it as three terms. $E$ is the loss no model of any size reaches (the paper calls it the entropy of natural text). The $A / N^{\alpha}$ term is the penalty for a model that is too small, and falls as $N$ grows. The $B / D^{\beta}$ term is the penalty for too little data, and falls as $D$ grows. "Compute-optimal" means: with compute fixed at $C = 6ND$, pick the split that makes the sum smallest.
+
+**A worked trace: Chinchilla itself.** With $N = 70 \times 10^9$ and $D = 1.4 \times 10^{12}$: $70 \times 10^9$ to the power 0.34 is about $4.86 \times 10^3$, so the size term is $406.4 / 4.86 \times 10^3 = 0.0835$; $1.4 \times 10^{12}$ to the power 0.28 is about $2.52 \times 10^3$, so the data term is $410.7 / 2.52 \times 10^3 = 0.1632$; the fitted loss is $1.69 + 0.0835 + 0.1632 = 1.9366$, which step 1 prints. The data term is twice the size term: the optimum balances the two terms' *slopes*, not their values.
+
+**A harder case: how flat the optimum is.** At the Gopher budget of $5.76 \times 10^{23}$ FLOPs, the fit gives a loss of 1.9376 for the 70B / 1.37T split and 1.9307 for a 32B / 3.0T split, 0.007 apart. A 100B model on 0.96T tokens scores 1.9453 and a 10B model on 9.6T tokens 1.9470. So a factor of two or three in model size around the optimum costs little loss. This is one reason why a team that cares about inference can leave the optimum on the small-model side at a small price in loss. It also means that small errors in the fitted constants move the "optimal" point a long way, which is what the next paragraph is about.
+
+**One honest limit.** These constants are the printed ones of one fitting method. Besiroglu et al. ([arXiv:2404.10102](https://arxiv.org/abs/2404.10102)) tried to replicate that third approach and report that the original estimates are inconsistent with the paper's other two approaches and that the reported confidence intervals are implausibly narrow. Step 2 shows a symptom: the printed constants do not reproduce the paper's own tables. Also, a loss is a number on one dataset with one tokenizer: Chinchilla's fitted losses and Kaplan's (step 3) are not comparable with each other, and neither is the same as a model's ability to do a task.
+
+---
+
+## Hands-on lab: use the published fits, and see where they stop agreeing
+
+**Goal.** By the end you will have computed the fitted loss for five real models from published sizes and token counts, minimised the fit under the compute constraint and compared the result with the paper's tables, turned Kaplan's power law into a percentage per doubling, and priced "train the small model for much longer" in FLOPs.
+
+**Setup.** All three steps are standard-library Python (Run button). The constants come from the papers you can open: Hoffmann et al. 2022 (equation 10, Table 3 and Table A3) and Kaplan et al. 2020 (equation 1.1). The two Llama 3 rows use the figures from Section 5, including the assumption that the 8B model saw the whole 15T corpus once.
+
+### Step 1: The fitted loss for five models
+
+```python
+# Hoffmann et al. 2022 (Chinchilla), equation (10): the fitted loss  L(N, D) = E + A / N^alpha + B / D^beta
+E, A, B, ALPHA, BETA = 1.69, 406.4, 410.7, 0.34, 0.28
+
+MODELS = [("GPT-3", 175e9, 300e9), ("Gopher", 280e9, 300e9), ("Chinchilla", 70e9, 1.4e12),
+          ("Llama 3 8B (assumed 15T)", 8e9, 15e12), ("Llama 3 405B", 405e9, 15.6e12)]
+
+
+def loss(n, d):
+    return E + A / n ** ALPHA + B / d ** BETA
+
+
+print(f"{'model':<26} {'size term':>10} {'data term':>10} {'fitted loss':>12}")
+for name, n, d in MODELS:
+    print(f"{name:<26} {A / n ** ALPHA:>10.4f} {B / d ** BETA:>10.4f} {loss(n, d):>12.4f}")
+print(f"{'irreducible term E':<26} {E:>10.2f}")
+
+# what the fit says about spending the same compute differently: C = 6 N D = 5.76e23 (the Gopher budget)
+C = 5.76e23
+print()
+print(f"same budget C = {C:.2e}, different splits (D = C / (6 N)):")
+for n in (10e9, 32e9, 70e9, 100e9, 280e9):
+    d = C / (6 * n)
+    print(f"  N = {n / 1e9:>5.0f}B  D = {d / 1e12:5.2f}T  fitted loss {loss(n, d):.4f}")
+```
+
+**Output:**
+
+```text
+model                       size term  data term  fitted loss
+GPT-3                          0.0611     0.2511       2.0023
+Gopher                         0.0521     0.2511       1.9933
+Chinchilla                     0.0835     0.1632       1.9366
+Llama 3 8B (assumed 15T)       0.1745     0.0840       1.9485
+Llama 3 405B                   0.0460     0.0831       1.8190
+irreducible term E               1.69
+
+same budget C = 5.76e+23, different splits (D = C / (6 N)):
+  N =    10B  D =  9.60T  fitted loss 1.9470
+  N =    32B  D =  3.00T  fitted loss 1.9307
+  N =    70B  D =  1.37T  fitted loss 1.9376
+  N =   100B  D =  0.96T  fitted loss 1.9453
+  N =   280B  D =  0.34T  fitted loss 1.9840
+```
+
+The two over-sized, under-trained models, GPT-3 (2.0023) and Gopher (1.9933), have the largest data terms (0.2511), and Chinchilla beats both (1.9366) with the same compute as Gopher. Llama 3 8B has a data term (0.084) as small as the 405B model's (0.0831) and the largest size term of the five (0.1745): trained for far longer than the fit's optimum, its remaining penalty is mostly from being small. The last block spends one budget five ways; the best split in that list is the 32B model, not the 70B one.
+
+### Step 2: The optimum of the fit, against the paper's tables
+
+```python
+E, A, B, ALPHA, BETA = 1.69, 406.4, 410.7, 0.34, 0.28
+
+# Minimise L(N, D) subject to 6 N D = C.  Setting the derivative to zero gives
+#   N_opt = G * (C / 6) ** a,   D_opt = (C / 6) / N_opt,   a = BETA / (ALPHA + BETA),   G = (ALPHA*A / (BETA*B)) ** (1 / (ALPHA + BETA))
+a = BETA / (ALPHA + BETA)
+G = (ALPHA * A / (BETA * B)) ** (1 / (ALPHA + BETA))
+
+
+def optimum(c):
+    n = G * (c / 6) ** a
+    return n, (c / 6) / n
+
+
+print(f"exponent a = {a:.4f}, constant G = {G:.4f}")
+print()
+print(f"{'compute C':>10} {'N_opt':>10} {'D_opt':>10} {'tokens/param':>13}   what the paper's tables say")
+rows = [(2.46e22, "Table A3, Approach 3: 10B parameters, 410.1B tokens"),
+        (5.76e23, "Table 3, Approach 1: 67B parameters, 1.5T tokens (Gopher budget)"),
+        (3.8e25, "Llama 3 405B budget: the paper says its size is approximately compute-optimal")]
+for c, note in rows:
+    n, d = optimum(c)
+    print(f"{c:>10.2e} {n / 1e9:>9.1f}B {d / 1e12:>9.2f}T {d / n:>13.1f}   {note}")
+
+print()
+print("ten times the compute:")
+print(f"  Kaplan et al. as described by Hoffmann et al.: model x5.5, tokens x1.8, product {5.5 * 1.8:.1f}")
+print(f"  Hoffmann et al. (equal scaling):               model x{10 ** 0.5:.2f}, tokens x{10 ** 0.5:.2f}, product {10 ** 0.5 * 10 ** 0.5:.1f}")
+print(f"  this fit (a = {a:.3f}):                          model x{10 ** a:.2f}, tokens x{10 ** (1 - a):.2f}")
+```
+
+### Change one thing and predict
+
+Before you run the program above, look at its last table: for the Gopher budget (5.76e23) the paper's Table 3 (Approach 1) says 67 billion parameters and 1.5 trillion tokens. **Predict** whether the optimum computed from the printed equation-10 constants is larger or smaller than 67B, and whether it wants more or fewer tokens.
+
+<details>
+<summary>Answer</summary>
+
+**Output:**
+
+```text
+exponent a = 0.4516, constant G = 1.3447
+
+ compute C      N_opt      D_opt  tokens/param   what the paper's tables say
+  2.46e+22       7.7B      0.53T          68.3   Table A3, Approach 3: 10B parameters, 410.1B tokens
+  5.76e+23      32.2B      2.98T          92.6   Table 3, Approach 1: 67B parameters, 1.5T tokens (Gopher budget)
+  3.80e+25     213.5B     29.67T         139.0   Llama 3 405B budget: the paper says its size is approximately compute-optimal
+
+ten times the compute:
+  Kaplan et al. as described by Hoffmann et al.: model x5.5, tokens x1.8, product 9.9
+  Hoffmann et al. (equal scaling):               model x3.16, tokens x3.16, product 10.0
+  this fit (a = 0.452):                          model x2.83, tokens x3.53
+```
+
+Smaller and more tokens: the fit's optimum for that budget is 32.2B parameters and 2.98T tokens, about 93 tokens per parameter, against 67B and 1.5T (about 22) in Table 3. At the other two budgets it is the same direction: 7.7B against Table A3's 10B for $2.46 \times 10^{22}$, and 213B against Llama 3 405B at $3.8 \times 10^{25}$. So the fit with these printed constants recommends a smaller model on more data than the paper's headline Approach 1 and 2 results do, and the paper's own Approach 3 table does not follow from the rounded constants either. The comparison is the lesson: a published scaling law is an estimate with error bars, not a formula to plan a training run by. The "ten times the compute" lines show the same thing at a glance: Kaplan's recommendation (5.5x model, 1.8x tokens), Hoffmann's equal scaling (3.16x each) and this fit (2.83x model, 3.53x tokens) are three different answers.
+</details>
+
+### Step 3: A power law in percentages, and what over-training costs
+
+```python
+# Kaplan et al. 2020, equation (1.1): L(N) = (N_c / N) ** alpha_N, with alpha_N = 0.076 and
+# N_c = 8.8e13, for N = NON-EMBEDDING parameters, on their own data (WebText2) and tokenizer.
+ALPHA_N = 0.076
+
+print("a power law means a constant percentage per doubling:")
+for factor in (2, 10, 100):
+    ratio = factor ** -ALPHA_N
+    print(f"  {factor:>3}x more parameters -> loss x {ratio:.4f}  ({(1 - ratio) * 100:.1f}% lower)")
+
+# An illustration of over-training, NOT a claim that the two models are equally good.
+N_SMALL, N_LARGE = 8_030_261_248, 70_553_706_496          # parameters of Llama 3 8B and 70B (Lesson 06)
+D_OPT = 20 * N_SMALL                                      # 20 tokens per parameter
+D_LONG = 15e12                                            # the corpus size, assumed seen once
+extra_training = 6 * N_SMALL * (D_LONG - D_OPT)           # extra training FLOPs for the longer run
+saved_per_token = 2 * (N_LARGE - N_SMALL)                 # forward FLOPs a served token saves vs the 70B
+print()
+print(f"8B trained to 20 tokens/param needs {D_OPT / 1e9:,.0f}B tokens; trained on 15T it sees {D_LONG / D_OPT:.0f}x more")
+print(f"extra training compute: 6 * N * (15T - {D_OPT / 1e9:,.0f}B) = {extra_training:.2e} FLOPs")
+print(f"serving one token on the 8B instead of the 70B saves 2 * (70.55e9 - 8.03e9) = {saved_per_token:.2e} FLOPs")
+print(f"the extra training equals that saving after {extra_training / saved_per_token / 1e12:.1f} trillion served tokens")
+print("(only if the 8B were as good as the 70B, which nothing in this lesson claims)")
+```
+
+**Output:**
+
+```text
+a power law means a constant percentage per doubling:
+    2x more parameters -> loss x 0.9487  (5.1% lower)
+   10x more parameters -> loss x 0.8395  (16.1% lower)
+  100x more parameters -> loss x 0.7047  (29.5% lower)
+
+8B trained to 20 tokens/param needs 161B tokens; trained on 15T it sees 93x more
+extra training compute: 6 * N * (15T - 161B) = 7.15e+23 FLOPs
+serving one token on the 8B instead of the 70B saves 2 * (70.55e9 - 8.03e9) = 1.25e+11 FLOPs
+the extra training equals that saving after 5.7 trillion served tokens
+(only if the 8B were as good as the 70B, which nothing in this lesson claims)
+```
+
+Kaplan's exponent 0.076 means every doubling of the (non-embedding) parameters lowers the loss by about 5%, and a hundredfold increase by about 30%, with no sign of deviation within the range they tested (the paper itself says performance must flatten out eventually). The second half prices over-training: taking the 8B model from the 20-tokens-per-parameter point (161 billion tokens) to 15 trillion costs about $7.2 \times 10^{23}$ FLOPs more, which is of the same order as the whole Gopher budget (5.76e23). The printed break-even, 5.7 trillion served tokens, assumes the 8B model matches the 70B one. It does not, so treat the number as a scale: the question "will this model be served for trillions of tokens?" is a fair one, and a measure of how good the small model is has to come from an evaluation, not from this arithmetic.
+
+### Stretch
+
+Using step 2's closed form, find the compute budget at which the fit's optimal model has exactly 8 billion parameters, and the tokens it would train on. Then compare that token count with the 15 trillion the lab assumed for Llama 3 8B. No solution is given.
+
+### What you should have noticed
+
+The published scaling laws are short formulas that you can evaluate in a few lines, and evaluating them is how you find out what they claim: a loss of 1.9366 for Chinchilla, a flat optimum, and an "optimal" size that depends on which of three methods and which rounded constants you trust. The fits explain why training smaller models on more data became standard, and the Llama 3 paper's own statement is stronger evidence for over-training than any of the arithmetic here: they trained their smaller models "much longer than is compute-optimal" and found they "perform better than compute-optimal models at the same inference budget".
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 Confirm your understanding of the scaling era and post-training alignment.
@@ -214,6 +397,26 @@ Before GPT-3 the standard way to teach a pre-trained model a task was to fine-tu
 
 **Inference economics, as the Llama 3 paper states it:** a compute-optimal model is the best use of a *training* budget; a model that will serve many requests is judged on the *inference* budget too, and the paper reports that its smaller models, trained "much longer than is compute-optimal", "perform better than compute-optimal models at the same inference budget". The memory arithmetic of Section 6 shows why parameter count matters at serving time. What the paper does not say, and this lesson does not claim, is that the 8B model matches a 70B one.
 </details>
+
+---
+
+## Key takeaways
+
+- **What does the Chinchilla fit say?** Loss is $E + A/N^{0.34} + B/D^{0.28}$; for Chinchilla (70B, 1.4T) the terms are 1.69, 0.0835 and 0.1632, a fitted loss of 1.9366.
+- **How flat is the optimum?** At the Gopher budget the fit gives 1.9307 for 32B / 3.0T and 1.9376 for 70B / 1.37T, only 0.007 apart.
+- **Does the fit reproduce the paper's tables?** No: its optimum for the Gopher budget is 32.2B parameters and 2.98T tokens, against 67B and 1.5T in Table 3, so a scaling law is an estimate with error bars.
+- **What does Kaplan's power law mean in percentages?** Exponent 0.076 means each doubling of non-embedding parameters lowers the loss by about 5.1%.
+- **Why did labs train small models far past 20 tokens per parameter?** For serving: the Llama 3 paper says such models "perform better than compute-optimal models at the same inference budget"; the 8B row is about 1,875 tokens per parameter under the lab's assumption.
+- **What made base models into assistants?** SFT on demonstrations and then preference optimization; the InstructGPT paper's 1.3B model was preferred to the 175B GPT-3.
+
+## Glossary: terms in one line
+
+- **scaling law**: a fitted formula for how loss changes with parameters, data or compute, usually a power law.
+- **compute-optimal**: the split of a fixed training budget between model size and tokens that gives the lowest fitted loss.
+- **tokens per parameter**: training tokens divided by parameters; about 20 at Chinchilla's optimum, 1.7 for GPT-3.
+- **over-training**: training a model on far more tokens than compute-optimal in order to get a smaller model for serving.
+- **SFT**: supervised fine-tuning on prompt and response pairs written by people.
+- **RLHF**: fine-tuning a model to maximize a reward model trained on human preference rankings.
 
 ---
 
