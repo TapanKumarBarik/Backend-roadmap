@@ -8,9 +8,9 @@ import { TickIcon } from '../common/icons.jsx';
 
 // The two things to do today, at the top of Practice: the drill (a few quick questions) and the problem of the day. Each says what it earns; when it is
 // done it says so in amber, the colour of what has been earned. Both are the same for everyone on a given day.
-function Quest({ glyph, eyebrow, title, lead, xp, done, label, doneLabel, onOpen, secondary }) {
+function Quest({ hue, glyph, eyebrow, title, lead, xp, done, label, doneLabel, onOpen, secondary }) {
   return (
-    <article className={cx('hub-quest', done && 'is-done')}>
+    <article className={cx('hub-quest', done && 'is-done')} data-hue={hue}>
       <span className="hub-quest__icon" aria-hidden="true"><Glyph name={glyph} /></span>
       <div className="hub-quest__body">
         <p className="hub-eyebrow">{eyebrow}</p>
@@ -29,6 +29,7 @@ export default function TodayStrip({ drillDone, problem, problemDone, onOpenDril
   return (
     <section className="hub-today" aria-label={HUB.today}>
       <Quest
+        hue="quizzes"
         glyph="bolt"
         eyebrow={HUB.drill.eyebrow}
         title={HUB.drill.title(GAME.drill.questions)}
@@ -42,6 +43,7 @@ export default function TodayStrip({ drillDone, problem, problemDone, onOpenDril
       />
       {problem ? (
         <Quest
+          hue="code"
           glyph="code"
           eyebrow={HUB.daily.eyebrow}
           title={problem.title}

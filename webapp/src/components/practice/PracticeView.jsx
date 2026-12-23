@@ -167,7 +167,7 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
   const counts = catalog ? { code: code.length, lld: lld.length, quizzes: catalog.quizzes.length, interview: catalog.interview.length, exercises: catalog.exercises.length, plans: (catalog.plans || []).length } : {};
 
   return (
-    <div id="empty" className="pr-screen">
+    <div id="empty" className="pr-screen" data-hue={pick ? current.hue : undefined}>
       {pick ? (
         <div className="pr-head">
           <h2>{PRACTICE.title}</h2>
@@ -196,8 +196,8 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
               return (
                 <li key={c.id}>
                   {c.href
-                    ? <a className="pr-ask__card" href={c.href}>{inner}</a>
-                    : <button type="button" className="pr-ask__card" onClick={() => changeTab(c.id)}>{inner}</button>}
+                    ? <a className="pr-ask__card" data-hue={c.hue} href={c.href}>{inner}</a>
+                    : <button type="button" className="pr-ask__card" data-hue={c.hue} onClick={() => changeTab(c.id)}>{inner}</button>}
                 </li>
               );
             })}
@@ -214,9 +214,10 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
         label={PRACTICE.title}
         value={tab}
         onChange={changeTab}
-        tabs={PRACTICE.tabs.map(({ id, label }) => ({
+        tabs={PRACTICE.tabs.map(({ id, label, hue }) => ({
           id,
           label,
+          hue,
           badge: catalog ? (id === 'code' ? code.length : id === 'lld' ? lld.length : (catalog[id] || []).length) : undefined
         }))}
         idPrefix="practice"

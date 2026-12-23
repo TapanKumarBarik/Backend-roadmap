@@ -88,7 +88,9 @@ test('a study plan is on the Practice page, is followed from today, and ticks of
   assert.match(await page.locator('.pl-day.is-today').innerText(), new RegExp(plan.days[0].title));
 
   // back on the Practice page the plan is the first thing, with today's progress
+  // (the Plans tab is still the one chosen, so the cards are folded into the line above it: open it)
   await page.getByRole('button', { name: '← All practice' }).click();
+  await page.locator('.pr-more > summary').click();
   await page.locator('.tl-plan').waitFor();
   assert.match(await page.locator('.tl-plan').innerText(), new RegExp(`${plan.title}[\\s\\S]*Day 1 of 14`));
   await page.locator('.tl-plan').click();

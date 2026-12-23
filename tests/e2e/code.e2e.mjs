@@ -243,6 +243,8 @@ test('the Practice hub shows today\'s drill and problem, the problems as a map o
   await goto();
   await page.getByRole('button', { name: /^Code/ }).click();
   await page.locator('.cm-topic').first().waitFor();
+  // once something is chosen the cards are folded into one line above the tabs; opening it shows today's drill and problem
+  await page.locator('.pr-more > summary').click();
   assert.match(await page.locator('.hub-today').innerText(), /Today's drill[\s\S]*Problem of the day/i);
   assert.ok(await page.getByRole('button', { name: 'Start the drill' }).count() > 0);
   const total = practiceContent.code ? Object.values(practiceContent.code).filter((p) => !(p.topic || '').startsWith('lld-')).length : 0; // LLD machine-coding problems are not on the Practice map

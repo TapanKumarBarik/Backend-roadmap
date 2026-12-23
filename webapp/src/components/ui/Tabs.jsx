@@ -3,7 +3,8 @@ import { cx } from '../../lib/cx.js';
 import { Badge } from './Chip.jsx';
 
 // Tabs the way a keyboard and a screen reader expect: one tab is in the tab order, the arrow keys, Home and End move
-// between tabs (and select them), and each tab names the panel it controls. `tabs` is [{ id, label, badge?, badgeTone? }].
+// between tabs (and select them), and each tab names the panel it controls. `tabs` is [{ id, label, badge?, badgeTone?, hue? }]; `hue` is
+// only a data-hue for a page's stylesheet to colour the tab with.
 // Render the panel with <TabPanel> (same idPrefix).
 export function Tabs({ label, value, onChange, tabs, idPrefix = 'tabs', className }) {
   const refs = useRef({});
@@ -36,6 +37,7 @@ export function Tabs({ label, value, onChange, tabs, idPrefix = 'tabs', classNam
           aria-controls={`${idPrefix}-panel-${tab.id}`}
           tabIndex={tab.id === value ? 0 : -1}
           className="ui-tab"
+          data-hue={tab.hue}
           onClick={() => onChange(tab.id)}
         >
           {tab.label}

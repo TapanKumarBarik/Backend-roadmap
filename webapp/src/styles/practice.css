@@ -313,3 +313,73 @@ html[data-theme="dark"] .pr-level[data-level="advanced"] { --lvl: #ff8a80; }
 .me-heatmap-swatch.is-l2 { background: var(--heatmap-2); }
 .me-heatmap-swatch.is-l3 { background: var(--heatmap-3); }
 .me-heatmap-swatch.is-l4 { background: var(--heatmap-4); }
+
+/* ------------------------------------------------------------------------------------------------------------------- colour
+   The site is ink on paper; colour comes from one hue per area of practice, the same hues (and the same hex values) the problem map gives its parts of the program
+   (problem-map.css: Code is the DSA green, LLD the LLD red, Design the HLD blue-green, Quizzes the CS violet, Interview the foundations blue, Exercises the
+   data orange, Study plans the teal). Everything coloured follows --pr (the colour) and --pr-fg (the text on a fill of it), written three times: light, dark by the
+   system, dark by choice. The amber stays what has been earned (a drill that is done). On the landing each card wears its hue; once a tab is chosen the whole
+   screen does: the active tab, the filters that are on, the Start here banner and its button. */
+
+.pr-screen { --pr: var(--fg); --pr-fg: var(--bg); }
+.pr-screen[data-hue="code"], .pr-screen [data-hue="code"] { --pr: #2a7030; --pr-fg: #fff; }
+.pr-screen[data-hue="lld"], .pr-screen [data-hue="lld"] { --pr: #c0261c; --pr-fg: #fff; }
+.pr-screen[data-hue="design"], .pr-screen [data-hue="design"] { --pr: #0a6a8a; --pr-fg: #fff; }
+.pr-screen[data-hue="quizzes"], .pr-screen [data-hue="quizzes"] { --pr: #6d28d9; --pr-fg: #fff; }
+.pr-screen[data-hue="interview"], .pr-screen [data-hue="interview"] { --pr: #1d4ed8; --pr-fg: #fff; }
+.pr-screen[data-hue="exercises"], .pr-screen [data-hue="exercises"] { --pr: #a8400a; --pr-fg: #fff; }
+.pr-screen[data-hue="plans"], .pr-screen [data-hue="plans"] { --pr: #0a6c62; --pr-fg: #fff; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] .pr-screen[data-hue="code"],
+  html[data-theme="auto"] .pr-screen [data-hue="code"] { --pr: #7fd48a; --pr-fg: #0e1116; }
+  html[data-theme="auto"] .pr-screen[data-hue="lld"],
+  html[data-theme="auto"] .pr-screen [data-hue="lld"] { --pr: #ff8f86; --pr-fg: #0e1116; }
+  html[data-theme="auto"] .pr-screen[data-hue="design"],
+  html[data-theme="auto"] .pr-screen [data-hue="design"] { --pr: #5cc4e6; --pr-fg: #0e1116; }
+  html[data-theme="auto"] .pr-screen[data-hue="quizzes"],
+  html[data-theme="auto"] .pr-screen [data-hue="quizzes"] { --pr: #b69cff; --pr-fg: #0e1116; }
+  html[data-theme="auto"] .pr-screen[data-hue="interview"],
+  html[data-theme="auto"] .pr-screen [data-hue="interview"] { --pr: #7ea6ff; --pr-fg: #0e1116; }
+  html[data-theme="auto"] .pr-screen[data-hue="exercises"],
+  html[data-theme="auto"] .pr-screen [data-hue="exercises"] { --pr: #ffa066; --pr-fg: #0e1116; }
+  html[data-theme="auto"] .pr-screen[data-hue="plans"],
+  html[data-theme="auto"] .pr-screen [data-hue="plans"] { --pr: #4fd1bd; --pr-fg: #0e1116; }
+}
+html[data-theme="dark"] .pr-screen[data-hue="code"], html[data-theme="dark"] .pr-screen [data-hue="code"] { --pr: #7fd48a; --pr-fg: #0e1116; }
+html[data-theme="dark"] .pr-screen[data-hue="lld"], html[data-theme="dark"] .pr-screen [data-hue="lld"] { --pr: #ff8f86; --pr-fg: #0e1116; }
+html[data-theme="dark"] .pr-screen[data-hue="design"], html[data-theme="dark"] .pr-screen [data-hue="design"] { --pr: #5cc4e6; --pr-fg: #0e1116; }
+html[data-theme="dark"] .pr-screen[data-hue="quizzes"], html[data-theme="dark"] .pr-screen [data-hue="quizzes"] { --pr: #b69cff; --pr-fg: #0e1116; }
+html[data-theme="dark"] .pr-screen[data-hue="interview"], html[data-theme="dark"] .pr-screen [data-hue="interview"] { --pr: #7ea6ff; --pr-fg: #0e1116; }
+html[data-theme="dark"] .pr-screen[data-hue="exercises"], html[data-theme="dark"] .pr-screen [data-hue="exercises"] { --pr: #ffa066; --pr-fg: #0e1116; }
+html[data-theme="dark"] .pr-screen[data-hue="plans"], html[data-theme="dark"] .pr-screen [data-hue="plans"] { --pr: #4fd1bd; --pr-fg: #0e1116; }
+
+/* the landing: a card for each area, a stripe of its hue on top, the icon on a tint of it */
+#root .pr-ask__card[data-hue] { border-top: 3px solid var(--pr); }
+#root .pr-ask__card[data-hue] .pr-ask__icon { box-sizing: border-box; width: 2.75rem; height: 2.75rem; padding: .6rem; margin-bottom: var(--space-1); color: var(--pr); background: color-mix(in srgb, var(--pr) 13%, var(--bg-raised)); }
+#root .pr-ask__card[data-hue]:hover, #root .pr-ask__card[data-hue]:focus-visible { border-color: var(--pr); background: color-mix(in srgb, var(--pr) 7%, var(--bg-raised)); }
+#root .pr-ask__card[data-hue] .pr-ask__count { color: var(--pr); font-weight: var(--weight-semibold); }
+#root .pr-ask__card[data-hue]:focus-visible { outline: 2px solid var(--pr); outline-offset: 2px; }
+
+/* today's two quests and the tools: the icon on a tint, the action in the hue (a quest that is done stays amber) */
+#root .pr-screen .hub-quest[data-hue]:not(.is-done) { border-top: 3px solid var(--pr); }
+#root .pr-screen .hub-quest[data-hue]:not(.is-done) .hub-quest__icon { color: var(--pr); background: color-mix(in srgb, var(--pr) 13%, var(--bg-raised)); }
+#root .pr-screen .hub-quest[data-hue]:not(.is-done) .hub-eyebrow { color: var(--pr); }
+#root .pr-screen .hub-quest[data-hue]:not(.is-done) .ui-btn--primary { background: var(--pr); border-color: var(--pr); color: var(--pr-fg); }
+#root .pr-screen .tl-card[data-hue] .tl-card__icon { color: var(--pr); background: color-mix(in srgb, var(--pr) 13%, var(--bg-raised)); }
+#root .pr-screen .tl-card[data-hue] .tl-card__go { color: var(--pr); }
+#root .pr-screen .tl-card[data-hue]:hover { border-color: var(--pr); }
+
+/* a chosen tab: each tab in its own hue, the one that is open underlined and its count filled; the filters that are on, the banner and its button in the hue of the screen */
+#root .pr-screen .ui-tab[data-hue]:hover { color: var(--pr); }
+#root .pr-screen .ui-tab[data-hue][aria-selected="true"] { color: var(--pr); }
+#root .pr-screen .ui-tab[data-hue]::after { background: var(--pr); }
+#root .pr-screen .ui-tab[data-hue][aria-selected="true"] .ui-badge { background: var(--pr); color: var(--pr-fg); }
+#root .pr-screen[data-hue] .ui-tabs { border-bottom-color: color-mix(in srgb, var(--pr) 35%, var(--border-subtle)); }
+#root .pr-screen[data-hue] .ui-chip--choice.is-selected { background: var(--pr); border-color: var(--pr); color: var(--pr-fg); }
+#root .pr-screen[data-hue] .ui-chip--choice:hover:not(.is-selected) { border-color: var(--pr); color: var(--fg); }
+#root .pr-screen[data-hue] .hub-continue { border-color: var(--pr); border-left-width: 4px; background: color-mix(in srgb, var(--pr) 9%, var(--bg-raised)); }
+#root .pr-screen[data-hue] .hub-continue > span { color: var(--pr); }
+#root .pr-screen[data-hue] .hub-continue .ui-btn--primary { background: var(--pr); border-color: var(--pr); color: var(--pr-fg); }
+#root .pr-screen[data-hue] .hub-search:focus-visible { border-color: var(--pr); }
+#root .pr-screen[data-hue] .pr-more { border-left: 4px solid var(--pr); }
+#root .pr-screen[data-hue] .pr-more__due { color: var(--pr); }
