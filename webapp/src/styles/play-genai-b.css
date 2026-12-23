@@ -1,0 +1,158 @@
+/* The GenAI tokens-track pieces (group "genaib": lib/play/widgets/genai{TokenExplorer,BpeTrainer,VocabBudget,SpecialParse}.js). The frame, buttons, rows of controls and the step bar are in
+   play.css and play-pieces.css; the classes here start with gb__ so they do not depend on play-genai.css being loaded. */
+
+#content .lec-play {
+  --gb-1: #1d4ed8; --gb-2: #a8400a; --gb-3: #0a6c62; --gb-4: #8a2a8a;
+  --gb-1t: #dbe6fd; --gb-2t: #fbe6d6; --gb-3t: #d3f0ec; --gb-4t: #f3dcf3;
+  --gb-bad: #b42318; --gb-badt: #fde8e6;
+}
+html[data-theme="dark"] #content .lec-play {
+  --gb-1: #7aa2ff; --gb-2: #f0a35e; --gb-3: #4cc7b8; --gb-4: #d89be0;
+  --gb-1t: #1d2a4a; --gb-2t: #43301d; --gb-3t: #17383a; --gb-4t: #3d2a40;
+  --gb-bad: #ff8a80; --gb-badt: #3f2220;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play {
+    --gb-1: #7aa2ff; --gb-2: #f0a35e; --gb-3: #4cc7b8; --gb-4: #d89be0;
+    --gb-1t: #1d2a4a; --gb-2t: #43301d; --gb-3t: #17383a; --gb-4t: #3d2a40;
+    --gb-bad: #ff8a80; --gb-badt: #3f2220;
+  }
+}
+
+/* the site's code face joins characters such as <| and |> into one picture; these pieces show token strings, so every character stays itself */
+#content .lec-play .lec-play__body, #content .lec-play .lec-play__body input, #content .lec-play .lec-play__body textarea { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+
+#content .lec-play .gb__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gb__toy b { color: var(--fg); }
+#content .lec-play .gb__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gb__hint[hidden] { display: none; }
+#content .lec-play .gb__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gb__strong { font-weight: 800; color: var(--fg); }
+#content .lec-play .gb__h { margin: 18px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .gb__sec { margin: 0; min-width: 0; }
+#content .lec-play .gb__field { display: grid; gap: 5px; margin: 0 0 10px; font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gb__area, #content .lec-play .gb__text { box-sizing: border-box; width: 100%; padding: 8px 10px; background: var(--bg-sunken); color: var(--fg); border: 1px solid var(--border-strong); font: 600 15px/1.5 var(--mono); resize: vertical; }
+#content .lec-play .gb__area:focus-visible, #content .lec-play .gb__text:focus-visible { outline: 2px solid var(--area); outline-offset: 1px; }
+#content .lec-play .lec-controls > .lec-field, #content .lec-play .lec-seg { max-width: 100%; }
+#content .lec-play .ui-btn.gb__wrap { white-space: normal; text-align: left; }
+#content .lec-play .gb__check { display: inline-flex; align-items: center; gap: 6px; margin: 0 14px 0 0; font: 700 12.5px var(--mono); color: var(--fg); }
+#content .lec-play .gb__check input { width: 18px; height: 18px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gb__checks { display: flex; flex-wrap: wrap; gap: 6px 0; padding: 6px 0; }
+#content .lec-play .gb__slide { display: grid; gap: 4px; margin: 0; }
+#content .lec-play .gb__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gb__slide b { color: var(--fg); }
+#content .lec-play .gb__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gb__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .lec-step__caption.is-bad { background: var(--gb-badt); border-left-color: var(--gb-bad); }
+
+/* the meters under a text box */
+#content .lec-play .gb__meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px 14px; margin: 8px 0 12px; }
+#content .lec-play .gb__meter { margin: 0; padding: 6px 10px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .gb__meters dt { margin: 0; font: 700 11px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .gb__meters dd { margin: 0; font: 800 20px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
+
+/* token chips */
+#content .lec-play .gb__tokens, #content .lec-play .gb__chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 10px; padding: 0; list-style: none; }
+#content .lec-play .gb__tokens[hidden] { display: none; }
+#content .lec-play .gb__tok, #content .lec-play .gb__chip { display: inline-grid; gap: 1px; margin: 0; padding: 3px 7px 2px; text-align: center; background: var(--gb-1t); border: 1.5px solid var(--gb-1); color: var(--fg); }
+#content .lec-play .gb__tok.gb__h1 { background: var(--gb-2t); border-color: var(--gb-2); }
+#content .lec-play .gb__tok.gb__h2 { background: var(--gb-3t); border-color: var(--gb-3); }
+#content .lec-play .gb__tok.gb__h3 { background: var(--gb-4t); border-color: var(--gb-4); }
+#content .lec-play .gb__tok.is-byte { border-style: dashed; }
+#content .lec-play .gb__piece { font: 700 14px var(--mono); white-space: pre; }
+#content .lec-play .gb__id { font: 600 11px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gb__more { align-self: center; margin: 0 4px; font: 600 12.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gb__chip { background: var(--bg-raised); border-color: var(--border-strong); }
+#content .lec-play .gb__chip.is-control { background: var(--gb-4t); border-color: var(--gb-4); }
+#content .lec-play .gb__chip.is-control .gb__piece { color: var(--fg); }
+#content .lec-play .gb__chip.is-merge { background: var(--gb-3t); border-color: var(--gb-3); }
+
+/* comparison bars */
+#content .lec-play .gb__bar { display: grid; grid-template-columns: minmax(130px, 190px) minmax(0, 1fr) 54px; align-items: center; gap: 8px 12px; margin: 0 0 6px; font-size: 13px; }
+#content .lec-play .gb__barlabel { font-weight: 600; color: var(--fg); }
+#content .lec-play .gb__bar b { text-align: right; }
+#content .lec-play .gb__track, #content .lec-play .gb__bartrack { display: block; height: 14px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .gb__track i, #content .lec-play .gb__bartrack i { display: block; height: 100%; background: var(--fg-subtle); }
+#content .lec-play .gb__bar.is-toy .gb__track i { background: var(--area); }
+#content .lec-play .gb__bar.is-toy .gb__barlabel, #content .lec-play .gb__bar.is-toy b { font-weight: 800; }
+
+/* bpe trainer */
+#content .lec-play .gb__steptitle { margin: 0 0 8px; font: 800 15px var(--mono); color: var(--fg); }
+#content .lec-play .gb__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 20px; }
+#content .lec-play .gb__prow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(40px, 1fr) 38px; align-items: center; gap: 4px 10px; margin: 0; padding: 4px 6px; border-bottom: 1px solid var(--border); font-size: 13px; }
+#content .lec-play .gb__prow small { font: 600 11px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gb__prow.is-chosen { background: var(--area-tint); box-shadow: inset 4px 0 0 var(--area); }
+#content .lec-play .gb__prow.is-tied { background: var(--bg); }
+#content .lec-play .gb__prow .gb__strong { text-align: right; }
+#content .lec-play .gb__phead { font: 700 11px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--fg-muted); border-bottom: 2px solid var(--fg); }
+#content .lec-play .gb__bartrack i { background: var(--area); }
+#content .lec-play .gb__corpus { display: grid; gap: 4px; max-height: 300px; overflow-y: auto; padding: 2px; }
+#content .lec-play .gb__corpus:focus-visible { outline: 2px solid var(--area); outline-offset: 2px; }
+#content .lec-play .gb__word-row { display: flex; align-items: center; gap: 8px; margin: 0; }
+#content .lec-play .gb__freq { min-width: 34px; font-size: 12px; font-weight: 700; color: var(--fg-muted); }
+#content .lec-play .gb__syms { display: inline-flex; flex-wrap: wrap; gap: 2px; }
+#content .lec-play .gb__sym { padding: 1px 5px; background: var(--bg-raised); border: 1px solid var(--border-strong); font: 700 13px var(--mono); color: var(--fg); }
+#content .lec-play .gb__sym.is-new { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .gb__vocab { display: flex; flex-wrap: wrap; gap: 3px; max-height: 120px; overflow-y: auto; padding: 2px; }
+#content .lec-play .gb__entry { padding: 1px 6px; background: var(--bg); border: 1px solid var(--border); font: 600 12.5px var(--mono); color: var(--fg); }
+#content .lec-play .gb__entry.is-merge { border-color: var(--gb-3); background: var(--gb-3t); }
+#content .lec-play .gb__entry.is-new { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .gb__replaysec { margin-top: 14px; }
+#content .lec-play .gb__word { width: 180px; }
+#content .lec-play .gb__replay { display: grid; gap: 4px; margin: 0 0 6px; }
+#content .lec-play .gb__rline { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; margin: 0; }
+#content .lec-play .gb__rline > b { min-width: 118px; font-size: 12px; font-weight: 700; color: var(--fg-muted); }
+#content .lec-play .gb__rline.is-final > b { color: var(--fg); }
+#content .lec-play .gb__rline.is-final .gb__sym { border-color: var(--area); border-width: 2px; }
+
+/* vocabulary budget */
+#content .lec-play .gb__stack { display: flex; height: 22px; margin: 4px 0 6px; background: var(--bg-sunken); border: 1px solid var(--border-strong); overflow: hidden; }
+#content .lec-play .gb__seg { display: block; height: 100%; }
+#content .lec-play .gb__seg--vocab, #content .lec-play .gb__lg--vocab i { background: var(--gb-2); }
+#content .lec-play .gb__seg--attention, #content .lec-play .gb__lg--attention i { background: var(--gb-1); }
+#content .lec-play .gb__seg--mlp, #content .lec-play .gb__lg--mlp i { background: var(--gb-3); }
+#content .lec-play .gb__seg--norms, #content .lec-play .gb__lg--norms i { background: var(--gb-4); }
+#content .lec-play .gb__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; padding: 0; list-style: none; font: 700 12px var(--mono); color: var(--fg); }
+#content .lec-play .gb__lg { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+#content .lec-play .gb__lg i { display: inline-block; width: 12px; height: 12px; }
+#content .lec-play .gb__params { display: grid; margin: 4px 0 8px; }
+#content .lec-play .gb__params .gb__prow { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(112px, auto); gap: 4px 12px; padding: 7px 4px; font-size: 13.5px; }
+#content .lec-play .gb__params .gb__prow b { text-align: right; font-size: 14px; }
+#content .lec-play .gb__work { font-size: 12px; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gb__prow.is-total { border-top: 2px solid var(--fg); border-bottom: 0; font-weight: 800; }
+#content .lec-play .gb__limit .gb__prow { grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1fr); }
+#content .lec-play .gb__limit .gb__prow b { text-align: left; }
+#content .lec-play .gb__toytable .gb__prow, #content .lec-play .gb__prow.gb__cols-toy { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#content .lec-play .gb__toytable .gb__prow span { text-align: right; }
+#content .lec-play .gb__toytable .gb__phead span { text-align: right; }
+
+/* special tokens */
+#content .lec-play .gb__cutrows { display: grid; gap: 8px; margin: 4px 0 6px; }
+#content .lec-play .gb__cutrow { padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .gb__cuthead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0 0 6px; font-size: 13px; }
+#content .lec-play .gb__cuthead b { color: var(--fg); }
+#content .lec-play .gb__cutrow .gb__chips { margin: 0; }
+#content .lec-play .gb__stoptable .gb__prow, #content .lec-play .gb__prow.gb__cols-stop { grid-template-columns: 34px 78px minmax(0, 1fr) 90px; }
+#content .lec-play .gb__stoptable .gb__prow.is-after { opacity: .6; }
+#content .lec-play .gb__stoptable code { font-size: 12.5px; background: transparent; border: 0; box-shadow: none; padding: 0; color: var(--fg); overflow-wrap: anywhere; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gb__bar { grid-template-columns: minmax(0, 1fr) 54px; }
+  #content .lec-play .gb__track { grid-column: 1 / -1; grid-row: 2; }
+  #content .lec-play .gb__piece { font-size: 13px; }
+  #content .lec-play .gb__prow { font-size: 12.5px; }
+  #content .lec-play .gb__params .gb__prow { grid-template-columns: minmax(0, 1fr) minmax(96px, auto); }
+  #content .lec-play .gb__params .gb__prow .gb__work { grid-column: 1 / -1; grid-row: 2; }
+  #content .lec-play .gb__limit .gb__prow { grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr); }
+  #content .lec-play .gb__stoptable .gb__prow, #content .lec-play .gb__prow.gb__cols-stop { grid-template-columns: 24px 62px minmax(0, 1fr) 54px; gap: 4px 6px; }
+  #content .lec-play .gb__phead { font-size: 9.5px; letter-spacing: 0; }
+  #content .lec-play .gb__word { width: 100%; }
+  #content .lec-play .gb__rline > b { min-width: 100%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #content .lec-play .gb__track i, #content .lec-play .gb__bartrack i, #content .lec-play .gb__seg { transition: width .2s ease; }
+}
+
+/* last, so that the font shorthand of the rules above does not bring the ligatures back */
+#content .lec-play [class*="gb__"] { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }

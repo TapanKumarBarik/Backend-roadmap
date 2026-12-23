@@ -80,6 +80,9 @@ sequenceDiagram
   1. Tokenize untrusted text with special-token parsing **off** (`tiktoken`: `disallowed_special=()` with the default empty `allowed_special`; Hugging Face: `split_special_tokens=True`), and add the control tokens yourself, around it.
   2. Better, build the prompt from a role-tagged message list with the model's chat template (Lesson 10), so the library inserts control tokens and never reads them from user strings.
   3. Test it: a unit test that sends each special-token string through your pipeline and asserts no control ID appears in the encoded user part.
+
+<!-- play: genai-special-parse -->
+
 ---
 
 ## 4. Runnable Python Example: Special Token Sanitizer

@@ -164,6 +164,8 @@ Llama 3.2 1B  tied=True  total  1.24B   vocabulary   262.7M = 21.3% of all weigh
 
 The totals match the published sizes (8.03B and 1.24B parameters), which is the check that the arithmetic and the configs are right.
 
+<!-- play: genai-vocab-budget -->
+
 ---
 
 ## 6. Practical CLI Workflows

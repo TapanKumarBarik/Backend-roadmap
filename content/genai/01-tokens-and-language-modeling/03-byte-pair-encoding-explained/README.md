@@ -67,6 +67,8 @@ Iter 4: Pair ('l', 'o') appears 5 + 2 = 7 times.
 
 Through greedy statistical clustering, the algorithm happens to discover pieces that look like English morphemes (the suffix `-est`, the root `low`) without any grammar rules. That is a by-product of frequency, not a goal: on real data many pieces are not meaningful units.
 
+<!-- play: genai-bpe-trainer -->
+
 ---
 
 ## 3. Byte-Level BPE (BBPE) and Regex Pre-Tokenization

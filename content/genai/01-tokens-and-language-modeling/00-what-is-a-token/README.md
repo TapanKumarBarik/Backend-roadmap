@@ -79,6 +79,8 @@ Text String              Token Representation        Token ID
 
 Because `"apple"` and `" apple"` map to different IDs, they get different embedding rows. A single stray space changes the input the model sees.
 
+<!-- play: genai-token-explorer -->
+
 ---
 
 ## 4. Worked Example: The Trailing Space That Defeats a Prompt Cache
