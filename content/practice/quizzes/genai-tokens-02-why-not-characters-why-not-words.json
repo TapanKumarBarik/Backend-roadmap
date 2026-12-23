@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Tokens 02: Characters, words and the subword compromise",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/01-tokens-and-language-modeling/02-why-not-characters-why-not-words/README.md",
+  "description": "Vocabulary size against sequence length, the quadratic attention cost, byte-level models, and what the lab measures about unknown words and bytes per token.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the main flaw of a whole-word tokenizer with a closed vocabulary?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its sequences are far longer than character sequences"
+        },
+        {
+          "id": "b",
+          "text": "It cannot represent spaces or punctuation at all"
+        },
+        {
+          "id": "c",
+          "text": "Any typo, new term or unseen word form becomes unknown"
+        },
+        {
+          "id": "d",
+          "text": "It forces the model to count letters one by one"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Word-level vocabularies have the shortest sequences but a huge table (500,000 or more rows) and no way to spell an unseen word, so it becomes the unknown token. Long sequences are the flaw of character-level tokenizers instead."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Characters give about 5x as many positions as words. By roughly what factor does naive self-attention work grow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 25x"
+        },
+        {
+          "id": "b",
+          "text": "About 5x"
+        },
+        {
+          "id": "c",
+          "text": "About 10x"
+        },
+        {
+          "id": "d",
+          "text": "About 125x"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Self-attention compares every pair of positions, so cost scales with N squared: 5 squared is 25. The lesson's golden rule states the same for score-matrix memory in a naive implementation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "An embedding table has 500,000 rows of d_model = 4096 in fp16 (2 bytes per number). How large is it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 781 MiB"
+        },
+        {
+          "id": "b",
+          "text": "About 3,906 MiB"
+        },
+        {
+          "id": "c",
+          "text": "About 2 MiB"
+        },
+        {
+          "id": "d",
+          "text": "About 39 MiB"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "500,000 x 4096 x 2 bytes = 4,096,000,000 bytes, which is 3,906.25 MiB. The 781 MiB figure is the 100,000-row subword table and 2 MiB is the 256-row byte table."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Same d_model and fp16. How large is the embedding table of a 256-entry byte vocabulary?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 20 MiB"
+        },
+        {
+          "id": "b",
+          "text": "About 200 MiB"
+        },
+        {
+          "id": "c",
+          "text": "About 2 GiB"
+        },
+        {
+          "id": "d",
+          "text": "About 2 MiB"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "256 x 4096 x 2 bytes = 2,097,152 bytes = 2.00 MiB. That small table is the attraction of byte-level models; the cost shows up in sequence length instead."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Naive attention, batch 4, 32 heads, fp16, one layer, a 2,600-token sequence. What is the score matrix size (B x H x N^2 x 2 bytes)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.43 GB"
+        },
+        {
+          "id": "b",
+          "text": "About 1.73 GB"
+        },
+        {
+          "id": "c",
+          "text": "About 6.9 GB"
+        },
+        {
+          "id": "d",
+          "text": "About 27.7 GB"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "4 x 32 x 2,600^2 x 2 = 1,730,560,000 bytes, about 1.73 GB. The 27.7 GB figure belongs to the 10,400-byte sequence of the same document, which is 4 times longer and therefore 16 times larger."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The same document is now 4,000 positions instead of 2,000. What happens to the naive attention matrix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It doubles"
+        },
+        {
+          "id": "b",
+          "text": "It grows 8 times"
+        },
+        {
+          "id": "c",
+          "text": "It stays the same"
+        },
+        {
+          "id": "d",
+          "text": "It grows 4 times"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Memory is proportional to N squared, so doubling N multiplies it by 4. This is the quadratic law; the lab shows the same effect when DOC_WORDS goes from 2,000 to 4,000."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the worked example an 8,000-word document is 48,000 bytes. What is the naive score matrix per layer for 32 heads in fp16?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 147.5 GB"
+        },
+        {
+          "id": "b",
+          "text": "About 6.9 GB"
+        },
+        {
+          "id": "c",
+          "text": "About 21 GB"
+        },
+        {
+          "id": "d",
+          "text": "About 1.5 TB"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "32 x 48,000^2 x 2 bytes = 147,456,000,000 bytes, about 147.5 GB, more than an 80 GB accelerator holds. The subword version of the same document (10,400 tokens) needs 6.9 GB for the same matrix."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does FlashAttention change about the byte-level cost estimate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes attention cost linear in the sequence length"
+        },
+        {
+          "id": "b",
+          "text": "It removes the need for a tokenizer in the model"
+        },
+        {
+          "id": "c",
+          "text": "It skips storing the full N x N matrix; compute stays quadratic"
+        },
+        {
+          "id": "d",
+          "text": "It makes the byte sequences several times shorter"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It computes attention in blocks, so the memory problem shrinks a lot. The compute is still quadratic, and the byte sequence is still several times longer to process and to generate, so the example shows the naive cost, not an impossibility."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Generating a 500-word answer one item at a time: how many forward passes at 1.3 tokens per word versus 5.2 bytes per word?",
+      "options": [
+        {
+          "id": "a",
+          "text": "650 versus 650"
+        },
+        {
+          "id": "b",
+          "text": "2,600 versus 650"
+        },
+        {
+          "id": "c",
+          "text": "500 versus 500"
+        },
+        {
+          "id": "d",
+          "text": "650 versus 2,600"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "500 x 1.3 = 650 passes for subwords and 500 x 5.2 = 2,600 for bytes: autoregressive generation costs one pass per item. These are the assumed ratios; the lab shows the real ratio depends on the text."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does MambaByte do differently from a standard byte-level Transformer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It switches to a subword vocabulary for long inputs"
+        },
+        {
+          "id": "b",
+          "text": "It runs a state space model on raw bytes, with linear cost"
+        },
+        {
+          "id": "c",
+          "text": "It drops the embedding layer and reads bits directly"
+        },
+        {
+          "id": "d",
+          "text": "It compresses the bytes with BPE before the model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Architectures with cost linear in sequence length make bytes more affordable; MambaByte is one, and its authors report matching subword Transformers on language modelling. A standard Transformer on bytes (ByT5) pays the longer-sequence cost."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A 1,000,000-word vocabulary with d_model 4096 in fp16 has separate input and output matrices. About how much memory do the two take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.6 GB"
+        },
+        {
+          "id": "b",
+          "text": "About 8.2 GB"
+        },
+        {
+          "id": "c",
+          "text": "About 16.4 GB"
+        },
+        {
+          "id": "d",
+          "text": "About 164 GB"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "2 x (1,000,000 x 4096 x 2 bytes) = 16,384,000,000 bytes, about 16.4 GB. Tying the input and output matrices halves it; the softmax over a million classes also slows generation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does cl100k_base split the German compound Donaudampfschifffahrtsgesellschaftskapitän into many pieces that are not its roots?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pieces are chosen by frequency, not meaning; coverage is guaranteed"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer was trained on German text only, so it cuts it up"
+        },
+        {
+          "id": "c",
+          "text": "Compound words are not allowed in the Unicode standard"
+        },
+        {
+          "id": "d",
+          "text": "Subword tokenizers always split a word at every vowel"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "BPE keeps merges that were frequent in the training text. The lesson's checkpoint shows 17 pieces for the German word, most of which are not Donau, dampf or schiff. Nothing becomes unknown, which is the property that matters."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Lab Step 1: a 27-word vocabulary meets a test text of 31 words and 11 are unknown. Which statement is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the two typos are unknown to the word list"
+        },
+        {
+          "id": "b",
+          "text": "A byte-level tokenizer would show the same unknown rate"
+        },
+        {
+          "id": "c",
+          "text": "Ordinary unseen words and plurals are unknown too, like results"
+        },
+        {
+          "id": "d",
+          "text": "Unknown words only ever come from typing mistakes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The unknown list includes orders, new, results, for, minute, unless and is next to the typos cachee and databse. A closed word list has no form for anything it has not listed. The byte view of the same text had 0 unknown values."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Lab Step 1 reported '163 bytes, 23 distinct values, 0 unknown'. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No input byte can be unknown, because the table covers all 256 values"
+        },
+        {
+          "id": "b",
+          "text": "The text is only 23 characters long, which is very short"
+        },
+        {
+          "id": "c",
+          "text": "A byte vocabulary has only 23 entries in total"
+        },
+        {
+          "id": "d",
+          "text": "Bytes cannot represent typos, so typos are dropped"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The distinct values used by this text happen to be 23, but the table covers all 256, so no input byte can be unknown. The price is the sequence: 163 positions for 31 words, about 5.3 bytes per word."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Lab Step 2: the English sample measured 1.00 tokens per word, the code 1.59 and the German 4.71. What does that say about the lesson's 1.3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is exactly right for every kind of text"
+        },
+        {
+          "id": "b",
+          "text": "It is an assumption; the real ratio depends on text and tokenizer"
+        },
+        {
+          "id": "c",
+          "text": "It is wrong for English text but right for all others"
+        },
+        {
+          "id": "d",
+          "text": "It is the ratio of characters to bytes in UTF-8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The sample sentence used only common words, so each was one token. Code and long compounds fragment more. Treat 1.3 as an illustration and measure your own text."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Lab Step 3 shows byte-to-subword attention memory ratios of 25.9x (English), 8.6x (code) and 9.9x (German). What formula explains them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tokens per word, squared"
+        },
+        {
+          "id": "b",
+          "text": "Words per byte, cubed"
+        },
+        {
+          "id": "c",
+          "text": "The vocabulary size divided by 256"
+        },
+        {
+          "id": "d",
+          "text": "Bytes per token, squared"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The ratio is (N_bytes / N_tokens) squared, and N_bytes / N_tokens is bytes per token: 5.09 squared = 25.9, 2.93 squared = 8.6, 3.15 squared = 9.9. The more a tokenizer fragments a text, the closer subwords are to bytes."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Step 3 the German document needs 9,429 subword tokens against 2,000 for the English one. How much bigger is its subword score matrix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 22 times"
+        },
+        {
+          "id": "b",
+          "text": "About 4.7 times"
+        },
+        {
+          "id": "c",
+          "text": "About 10 times"
+        },
+        {
+          "id": "d",
+          "text": "About the same"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The matrix grows with N squared: (9,429 / 2,000) squared is about 22, matching 5,426 MiB against 244 MiB. A tokenizer that fits a language poorly makes that language expensive even before bytes are considered."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "You change DOC_WORDS from 2,000 to 4,000 in Step 3. What happens to the byte/subword column?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It quadruples"
+        },
+        {
+          "id": "b",
+          "text": "It does not change"
+        },
+        {
+          "id": "c",
+          "text": "It doubles"
+        },
+        {
+          "id": "d",
+          "text": "It halves"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both sequence lengths double, so each memory figure grows 4 times and the ratio stays put: it depends on the text's bytes per token, not on how long the document is."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "A tokenizer averages 4 bytes per token on your logs. Roughly how many times larger is a byte model's naive score matrix than the subword one on the same text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 times"
+        },
+        {
+          "id": "b",
+          "text": "8 times"
+        },
+        {
+          "id": "c",
+          "text": "16 times"
+        },
+        {
+          "id": "d",
+          "text": "64 times"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The ratio is (bytes per token) squared: 4 squared is 16. Measure your own bytes per token with the real tokenizer, then square it."
+    }
+  ]
+}

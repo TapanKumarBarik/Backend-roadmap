@@ -221,6 +221,150 @@ A common word is **1 token**. Rare words and identifiers are sliced into pieces;
 
 ---
 
+## Going deeper: the byte-level penalty is (bytes per token) squared
+
+The lesson's comparison used assumed ratios (1.3 tokens per word, 5.2 bytes per word). The real question is simpler and does not need either number. A subword tokenizer turns a text into $N_s$ tokens and a byte tokenizer turns the same text into $N_b$ bytes, and the average token is $N_b / N_s$ bytes long. Naive attention stores $N^2$ scores per head, so
+
+$$\frac{\text{byte-level score matrix}}{\text{subword score matrix}} = \left(\frac{N_b}{N_s}\right)^2 = (\text{bytes per token})^2.$$
+
+If a token averages 5 bytes, the byte model's matrix is 25 times larger; if the tokenizer fragments the text into 3-byte pieces, it is 9 times larger. The lab measures this on three kinds of text. Two honest limits apply: the samples are tiny (a few lines each), so the ratios are illustrations, not averages for a language; and the memory figure is for naive attention, which memory-efficient kernels avoid, although the compute and the generation steps still grow with the longer sequence.
+
+---
+
+## Hands-on lab: where the vocabulary breaks and where the length bites
+
+**Goal.** By the end you will have measured the unknown-word rate of a word-level vocabulary on text it has not seen, measured tokens per word and bytes per token for English, code and German with a real tokenizer, and turned those measurements into the attention-memory comparison the lesson only assumed.
+
+**Setup.** Steps 1 and 3 are standard-library Python (Run button). Step 2 needs `tiktoken` (`pip install tiktoken`, version 0.14.0 produced the output).
+
+### Step 1: Count the unknown words
+
+A word-level model has a closed list of words. Build one from a short training text and test it on a text it has not seen, which contains two typos and a few new words.
+
+```python
+train = ("the database stores each order in a table and the service reads the table "
+         "when a customer opens the page the cache keeps the last result so the page "
+         "loads fast but when the cache expires the service must read the database again")
+test = ("a customer opens the orders page and the service reads the table the new "
+        "cachee layer keeps results for a minute and the page loads fast unless the "
+        "databse is slow")
+
+vocab = set(train.split())
+words = test.split()
+unknown = [w for w in words if w not in vocab]
+print("word vocabulary built from the training text:", len(vocab), "words")
+print("test text:", len(words), "words,", len(unknown), "unknown ->",
+      f"{len(unknown) / len(words):.0%} become <UNK>")
+print("unknown words:", unknown)
+
+# A byte-level view of the same test text: every byte is already in a 256-entry table.
+data = test.encode("utf-8")
+print()
+print("byte-level view:", len(data), "bytes,", len(set(data)), "distinct values, 0 unknown")
+print("bytes per word in this text:", round(len(data) / len(words), 2))
+```
+
+**Output:**
+
+```text
+word vocabulary built from the training text: 27 words
+test text: 31 words, 11 unknown -> 35% become <UNK>
+unknown words: ['orders', 'new', 'cachee', 'layer', 'results', 'for', 'minute', 'unless', 'databse', 'is', 'slow']
+
+byte-level view: 163 bytes, 23 distinct values, 0 unknown
+bytes per word in this text: 5.26
+```
+
+More than a third of the test words are unknown, and not only the typos (`cachee`, `databse`): the plural `results` is unknown because only `result` was in the training text, and so are ordinary words such as `new`, `for` and `slow`. This is a toy vocabulary of 27 words, so the exact rate is meaningless; the mechanism is not. Every unseen form is an `<UNK>`, and a byte-level view of the same text has no unknown values by construction (163 bytes, 23 distinct values, all inside a 256-entry table).
+
+### Step 2: Measure the real ratios
+
+```python
+import tiktoken
+
+enc = tiktoken.get_encoding("cl100k_base")
+samples = {
+    "English prose": "the service reads the table when a customer opens the page and the cache keeps the last result so the page loads fast",
+    "Python code": "def total(prices, tax):\n    return sum(p * (1 + tax) for p in prices if p > 0)\n",
+    "German": "Die Donaudampfschifffahrtsgesellschaft prueft die Rindfleischetikettierung der Versicherungsunternehmen.",
+}
+print(f"{'text':14} {'words':>5} {'bytes':>5} {'tokens':>6} {'tokens/word':>11} {'bytes/token':>11}")
+for name, s in samples.items():
+    w, b, t = len(s.split()), len(s.encode("utf-8")), len(enc.encode(s))
+    print(f"{name:14} {w:>5} {b:>5} {t:>6} {t / w:>11.2f} {b / t:>11.2f}")
+```
+
+**Output:**
+
+```text
+text           words bytes tokens tokens/word bytes/token
+English prose     23   117     23        1.00        5.09
+Python code       17    79     27        1.59        2.93
+German             7   104     33        4.71        3.15
+```
+
+The lesson assumed 1.3 tokens per word for any text. Here common English words come out at 1.00 (every word of the sample is one token), code at 1.59, and a German sentence full of long compounds at 4.71. The last column is the number the Going deeper section needs: 5.09 bytes per token for the English prose but only 2.93 for the code and 3.15 for the German.
+
+### Step 3: The attention table with measured ratios
+
+The program below uses the numbers from Step 2 (words, bytes, tokens) for a 2,000-word document, with the lesson's formula: 32 heads, fp16, batch 1, one layer, naive attention.
+
+```python
+# (words, bytes, tokens) of each sample, copied from Step 2
+measured = {
+    "English prose": (23, 117, 23),
+    "Python code": (17, 79, 27),
+    "German": (7, 104, 33),
+}
+DOC_WORDS = 2000
+HEADS, BYTES_PER_NUMBER = 32, 2          # 32 heads, fp16; batch 1, one layer, naive attention
+
+
+def attention_mib(n):
+    return HEADS * n * n * BYTES_PER_NUMBER / 2**20
+
+
+print(f"{DOC_WORDS:,}-word document")
+print(f"{'text':14} {'subword N':>9} {'byte N':>7} {'subword MiB':>11} {'byte MiB':>9} {'byte/subword':>12}")
+for name, (w, b, t) in measured.items():
+    n_sub = round(DOC_WORDS * t / w)
+    n_byte = round(DOC_WORDS * b / w)
+    a_sub, a_byte = attention_mib(n_sub), attention_mib(n_byte)
+    print(f"{name:14} {n_sub:>9,} {n_byte:>7,} {a_sub:>11.1f} {a_byte:>9.1f} {a_byte / a_sub:>11.1f}x")
+```
+
+**Output:**
+
+```text
+2,000-word document
+text           subword N  byte N subword MiB  byte MiB byte/subword
+English prose      2,000  10,174       244.1    6317.8        25.9x
+Python code        3,176   9,294       615.7    5272.1         8.6x
+German             9,429  29,714      5426.4   53889.3         9.9x
+```
+
+Check the last column against Step 2: $5.09^2 = 25.9$, $2.93^2 = 8.6$ and $3.15^2 = 9.9$. The lesson's headline "about 25 times" is right for plain English prose and much too high for code or German, because the subword tokenizer already splits those into short pieces. Notice the second effect too: the German document needs 9,429 subword tokens against 2,000 for the English one, so the subword score matrix itself is 22 times larger (5,426 against 244 MiB). A tokenizer that fits a language poorly makes that language expensive before any byte-level idea is considered. Lesson 14 measures this properly.
+
+### Change one thing and predict
+
+Before running Step 3 again, predict which of the three texts has the **smallest** byte-to-subword memory ratio and why. Then change `DOC_WORDS` to 4,000 and predict what happens to the ratio column.
+
+<details>
+<summary>Answer</summary>
+
+The Python code has the smallest ratio, 8.6x, because its subword tokens are the shortest (2.93 bytes each) and the ratio is bytes per token squared. Doubling `DOC_WORDS` to 4,000 doubles both sequence lengths, so every memory figure grows by a factor of 4 (the $N^2$ law), while the ratio column does not change at all: it depends on the text's bytes per token, not on its length.
+</details>
+
+### Stretch
+
+Add a fourth sample to Steps 2 and 3: a paragraph in a language you read, or a block of your own code or log lines. Report tokens per word, bytes per token and the byte-to-subword memory ratio. Then explain, in two sentences, why a log line full of identifiers sits closer to the code row than to the English row.
+
+### What you should have noticed
+
+The lesson's three numbers (1.3 tokens per word, 5.2 bytes per word, 25 times) are not properties of "subwords" or "bytes"; they are properties of a tokenizer and a text. English prose of common words is the best case for subwords, so it is also where bytes look worst. For code and non-English text the gap is narrower, but the subword sequence is longer to begin with. Measure the ratio on your own data before you reason about cost.
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 Confirm your understanding of token granularity trade-offs.
@@ -253,6 +397,25 @@ However, even with cheaper attention:
    in fp16, if the input and output matrices are separate (tying them halves it; Lesson 08 covers this).
 2. **Softmax Compute Overhead:** Computing the final probability distribution over 1,000,000 classes on every single token step slows down GPU generation throughput.
 </details>
+
+---
+
+## Key takeaways
+
+- **What happens to words a word-level vocabulary has not seen?** Each becomes the unknown token: in the lab 11 of 31 test words (35%) were unknown, including `results` because only `result` was in the training text, while a byte-level view had no unknown values.
+- **What is the byte-level attention penalty, exactly?** The score-matrix ratio is (bytes per token) squared: 25.9x for the English sample, 9.9x for German and 8.6x for code.
+- **Is 1.3 tokens per word a constant?** No: the lab measured 1.00 for common English words, 1.59 for code and 4.71 for a German compound sentence in `cl100k_base`.
+- **What happens to naive attention memory when a document doubles in length?** It grows 4x, because the score matrix holds N squared numbers per head, and the byte-to-subword ratio stays the same.
+- **How big are the embedding tables of the three designs?** For d=4096 in fp16, 500,000 words take 3,906 MiB, 100,000 subwords 781 MiB and 256 bytes 2 MiB.
+- **Does this make byte-level models impossible?** No: FlashAttention avoids storing the matrix, and ByT5 and MambaByte are real byte-level models, but compute and generation steps still grow with the longer sequence.
+
+## Glossary: terms in one line
+
+- **unknown token (UNK)**: the placeholder a closed-vocabulary tokenizer emits for anything it has no entry for.
+- **subword token**: a frequent piece of a word, so common words stay whole and rare ones split into known parts.
+- **attention score matrix**: the table of one score per pair of positions, N times N numbers per head and layer.
+- **bytes per token**: the average length of a token in UTF-8 bytes, which sets how much longer a byte-level sequence is.
+- **embedding table**: one row of d_model numbers for every vocabulary entry, so its size is vocabulary times d_model times bytes per number.
 
 ---
 

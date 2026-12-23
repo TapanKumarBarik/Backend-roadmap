@@ -1,0 +1,545 @@
+{
+  "title": "GenAI Tokens 01: Bytes, Unicode and UTF-8",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/01-tokens-and-language-modeling/01-text-encoding-bytes-unicode-and-utf-8/README.md",
+  "description": "UTF-8 byte patterns, three kinds of string length, safe truncation at a byte limit, resynchronising mid-stream, and what the lab's encoder and truncator show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How is the rocket emoji (code point U+1F680) written in UTF-8?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As 2 bytes, because it is a single character"
+        },
+        {
+          "id": "b",
+          "text": "As 3 bytes, like most CJK characters"
+        },
+        {
+          "id": "c",
+          "text": "As 4 bytes: F0 9F 9A 80"
+        },
+        {
+          "id": "d",
+          "text": "As 1 byte plus a length prefix"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Code points above U+FFFF use the 4-byte pattern 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx. U+1F680 fills it as 11110000 10011111 10011010 10000000, which is F0 9F 9A 80. The 3-byte pattern covers only U+0800 to U+FFFF."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many UTF-8 bytes does the CJK character U+5B57 take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "U+5B57 is in the range U+0800 to U+FFFF, so it uses the 3-byte pattern 1110xxxx 10xxxxxx 10xxxxxx: E5 AD 97. Two bytes cover only up to U+07FF (accented Latin, Greek, Cyrillic, Hebrew, Arabic)."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "True or false: for pure ASCII text, the UTF-8 bytes are identical to the ASCII bytes.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Code points U+0000 to U+007F are written as one byte 0xxxxxxx, which is exactly their ASCII value. That backward compatibility is a main reason UTF-8 won."
+    },
+    {
+      "id": "q4",
+      "type": "multiple",
+      "text": "Which of these bytes can be the FIRST byte of a UTF-8 character? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "0x41 (01000001)"
+        },
+        {
+          "id": "b",
+          "text": "0xC3 (11000011)"
+        },
+        {
+          "id": "c",
+          "text": "0xA9 (10101001)"
+        },
+        {
+          "id": "d",
+          "text": "0xF0 (11110000)"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "A first byte is either 0xxxxxxx (ASCII) or a lead byte 110xxxxx, 1110xxxx or 11110xxx. 0xA9 is 10101001, a continuation byte, which can only appear inside a character; that rule is what lets a decoder find boundaries."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A message is 253 ASCII letters plus one rocket emoji (257 bytes). The backend keeps the first 255 bytes. What survives of the emoji?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its first 2 bytes, which form an incomplete character"
+        },
+        {
+          "id": "b",
+          "text": "All 4 bytes, because 255 is larger than the 253 letters"
+        },
+        {
+          "id": "c",
+          "text": "Nothing, because the cut falls on a character boundary"
+        },
+        {
+          "id": "d",
+          "text": "Its last 2 bytes, since the cut counts from the end"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "253 letters use bytes 0 to 252, so the emoji occupies bytes 253 to 256. A 255-byte cut keeps bytes 253 and 254, the first two (F0 9F): the start of a character that never finishes, which is invalid UTF-8."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "After the cut above, a strict decoder is given the 255 bytes. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns the 253 letters and quietly ignores the rest"
+        },
+        {
+          "id": "b",
+          "text": "It raises an error such as 'unexpected end of data'"
+        },
+        {
+          "id": "c",
+          "text": "It repairs the fragment and returns the whole rocket emoji"
+        },
+        {
+          "id": "d",
+          "text": "It silently returns an empty string for the whole message"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A strict UTF-8 decoder refuses an incomplete sequence. Only a tolerant decoder (errors=replace) would continue, writing U+FFFD, which hides the corruption instead of reporting it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In JavaScript the string with one rocket emoji has .length 2, in Python len() is 1, and in Go len() is 4. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The three languages disagree about what an emoji is"
+        },
+        {
+          "id": "b",
+          "text": "Each counts a different unit: UTF-16 units, code points, UTF-8 bytes"
+        },
+        {
+          "id": "c",
+          "text": "JavaScript and Go have long-standing bugs with emoji"
+        },
+        {
+          "id": "d",
+          "text": "Python removes two of the four bytes automatically"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The rocket is 1 code point, 2 UTF-16 code units (a surrogate pair) and 4 UTF-8 bytes. Know which unit your limit counts before enforcing an API payload limit or a token budget."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A database column is declared to hold at most 255 BYTES. Which check is correct before inserting text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "len(text.encode('utf-8')) <= 255"
+        },
+        {
+          "id": "b",
+          "text": "len(text) <= 255, which counts characters in Python"
+        },
+        {
+          "id": "c",
+          "text": "len(text.split()) <= 255, which counts the words"
+        },
+        {
+          "id": "d",
+          "text": "text.count(' ') <= 255, which counts the spaces"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The column limit counts bytes, and one character can be up to 4 of them. len(text) counts code points, so 255 emoji pass that check while needing 1,020 bytes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can a decoder that starts reading in the middle of a UTF-8 stream recover quickly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every character is exactly 4 bytes long, so boundaries repeat"
+        },
+        {
+          "id": "b",
+          "text": "The stream carries a length header every 16 bytes it can find"
+        },
+        {
+          "id": "c",
+          "text": "It guesses the encoding from the file name and restarts"
+        },
+        {
+          "id": "d",
+          "text": "Continuation bytes always begin with 10, so it skips them to the next boundary"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "UTF-8 is self-synchronizing: continuation bytes are 10xxxxxx and can never start a character. In the lab, a reader dropped into byte 2 of A, rocket, e-acute resyncs at byte 5, at most 3 bytes later."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The text 'Hello World ' + rocket + flame is 20 bytes. What does the safe truncator return for a limit of 15 bytes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'Hello World ' plus the first 3 bytes of the rocket"
+        },
+        {
+          "id": "b",
+          "text": "'Hello World 🚀' (16 bytes)"
+        },
+        {
+          "id": "c",
+          "text": "'Hello World ' (12 bytes)"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The rocket occupies bytes 12 to 15 and needs all four, so any limit from 12 to 15 falls back to the byte before it. The program output for limits 13, 14 and 15 is the same 12-byte string; only 16 bytes keeps the rocket."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With the same text, what does the safe truncator return for a limit of 19 bytes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'Hello World 🚀🔥' (20 bytes)"
+        },
+        {
+          "id": "b",
+          "text": "'Hello World 🚀' (16 bytes)"
+        },
+        {
+          "id": "c",
+          "text": "'Hello World ' (12 bytes)"
+        },
+        {
+          "id": "d",
+          "text": "'Hello World 🚀' plus part of the flame"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The flame is bytes 16 to 19, so 19 bytes would keep only 3 of its 4. The truncator moves the cut back to byte 16, keeping the rocket and no part of the flame; the whole 20 bytes would be needed to keep both."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does a byte-level BPE tokenizer never need an unknown token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its base alphabet is the 256 byte values, which can spell any string"
+        },
+        {
+          "id": "b",
+          "text": "Its vocabulary lists every one of the Unicode characters"
+        },
+        {
+          "id": "c",
+          "text": "It silently deletes any characters that it does not know"
+        },
+        {
+          "id": "d",
+          "text": "It converts everything to ASCII first and drops the accents"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Any text, binary file or newly released emoji is a sequence of bytes, and all 256 byte values are tokens. A character-based tokenizer would emit an unknown token for a character missing from its list."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is UTF-16 not ASCII compatible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cannot represent the letter A at all"
+        },
+        {
+          "id": "b",
+          "text": "It only supports 128 characters in total, like ASCII itself"
+        },
+        {
+          "id": "c",
+          "text": "Each ASCII character becomes two bytes, one of them zero"
+        },
+        {
+          "id": "d",
+          "text": "It always uses 3 bytes per character, which breaks parsers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In UTF-16 the letter A is 0x0041, so a byte-oriented ASCII program sees an embedded zero byte. UTF-8 keeps ASCII as one unchanged byte. (UTF-16 also needs a byte-order choice, little or big endian.)"
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The family emoji (man, joiner, woman, joiner, girl) is 18 UTF-8 bytes and one glyph. How many code points is it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "18"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Three people code points plus two zero-width joiners make 5. 4+3+4+3+4 = 18 bytes. A code-point-safe cut can still split the sequence, so people-facing text needs grapheme-aware cutting."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The two spellings of é (one code point, or e plus a combining acute) print identically. What does a == b give, and what fixes it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "False; normalise both sides to NFC first"
+        },
+        {
+          "id": "b",
+          "text": "True, because they look the same on screen"
+        },
+        {
+          "id": "c",
+          "text": "False; compare their lengths instead of the text"
+        },
+        {
+          "id": "d",
+          "text": "An error, because the two strings differ in length"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "They are different code point sequences (1 code point and 2, 2 bytes and 3), so == is False. Unicode normalisation (NFC) makes equivalent spellings identical. A tokenizer works on bytes and treats the two as different inputs unless the text is normalised first."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Lab Step 1 asserts the hand-written encoder against Python for 1,112,064 code points. Where does that number come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of characters Unicode has assigned so far"
+        },
+        {
+          "id": "b",
+          "text": "1,114,112 code points minus the 2,048 surrogates"
+        },
+        {
+          "id": "c",
+          "text": "256 to the power of 3, the three-byte capacity"
+        },
+        {
+          "id": "d",
+          "text": "The number of emoji plus the number of letters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Unicode has 1,114,112 code points (U+0000 to U+10FFFF). The range U+D800 to U+DFFF (2,048 values) are surrogates, not characters, and UTF-8 has no encoding for them, so the loop skips them."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Lab Step 2 decoded the bytes of A, rocket, e-acute from byte 3 and printed two replacement characters before the e-acute. Why two?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The decoder always reads two bytes per character"
+        },
+        {
+          "id": "b",
+          "text": "Two whole characters were deleted from the text"
+        },
+        {
+          "id": "c",
+          "text": "The rocket was split into two smaller emoji"
+        },
+        {
+          "id": "d",
+          "text": "Two continuation bytes of the rocket were left, each replaced on its own"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Bytes 1 to 4 are the rocket (lead F0, then three continuation bytes). Starting at byte 3 leaves two continuation bytes, 9A and 80, each an invalid start byte, so each becomes one U+FFFD. Then the clean character begins."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Lab Step 4: the buggy truncator tests encoded[cut - 1] instead of encoded[cut]. What does it do at a limit of 13 on 'Hello World 🚀🔥'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Returns 'Hello World ' correctly, like the safe version"
+        },
+        {
+          "id": "b",
+          "text": "Returns the whole string because the limit is generous"
+        },
+        {
+          "id": "c",
+          "text": "Keeps the rocket's lead byte alone and raises an error"
+        },
+        {
+          "id": "d",
+          "text": "Returns the rocket without the flame, as intended"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The kept byte at index 12 is the rocket's lead byte 0xF0, which is not a continuation byte, so the loop never moves the cut back and the decode of the incomplete character fails. The fix is to test the first byte you DROP."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Lab Step 3 showed 'flag of India' as 2 code points and 8 UTF-8 bytes. What does that tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A flag is always a single code point in UTF-16"
+        },
+        {
+          "id": "b",
+          "text": "UTF-8 compresses flags into fewer bytes than other symbols"
+        },
+        {
+          "id": "c",
+          "text": "A flag is a picture file, not text, so it has no encoding"
+        },
+        {
+          "id": "d",
+          "text": "One visible symbol can be several code points, so cut on grapheme clusters"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Two regional-indicator letters (4 bytes each) combine into one flag glyph. A cut between them is valid UTF-8 but leaves a stray letter symbol. The same applies to the family emoji at 5 code points."
+    },
+    {
+      "id": "q20",
+      "type": "multiple",
+      "text": "Which of these must a strict UTF-8 decoder reject? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The overlong form C0 80 for U+0000"
+        },
+        {
+          "id": "b",
+          "text": "A lone continuation byte 80"
+        },
+        {
+          "id": "c",
+          "text": "The bytes C3 A9, which are the letter e with an acute"
+        },
+        {
+          "id": "d",
+          "text": "An encoded surrogate ED A0 80"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "RFC 3629 requires decoders to refuse overlong forms and to treat U+D800 to U+DFFF as invalid; a lone continuation byte is not a valid start. In the depth program Python rejected C0 80, 80 and ED A0 80, but accepts C3 A9."
+    }
+  ]
+}

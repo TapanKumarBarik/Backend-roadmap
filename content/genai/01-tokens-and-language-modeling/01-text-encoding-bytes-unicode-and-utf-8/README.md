@@ -213,6 +213,270 @@ Notice how the binary prefixes strictly obey the UTF-8 specification: `0...`, `1
 
 ---
 
+## Going deeper: encode a character by hand, and what a strict decoder refuses
+
+The bit table in Section 1 is a recipe you can follow with a pencil. Take the rocket, code point `0x1F680`.
+
+1. It is above `0xFFFF`, so it needs the 4-byte pattern `11110xxx 10xxxxxx 10xxxxxx 10xxxxxx`, which has 3 + 6 + 6 + 6 = 21 payload bits.
+2. Write the code point in 21 bits: `0x1F680` is `000 011111 011010 000000`.
+3. Drop the groups into the pattern: `11110` + `000`, `10` + `011111`, `10` + `011010`, `10` + `000000`.
+4. Read the bytes: `11110000 10011111 10011010 10000000`, which is `F0 9F 9A 80`, the same four bytes the lesson printed for the rocket.
+
+Nothing in that recipe needs a lookup table, which is why every language can implement it in a few lines, and why the lab below can check a hand-written encoder against Python for every code point.
+
+A decoder is not allowed to accept just anything that looks like the pattern. [RFC 3629](https://www.rfc-editor.org/rfc/rfc3629) requires decoders to refuse overlong forms (the same code point written with more bytes than it needs) and the surrogate range `U+D800` to `U+DFFF`, which are not characters. Python's strict decoder does refuse them:
+
+```python
+# Invalid UTF-8 that a strict decoder refuses
+tests = {
+    "overlong NUL (C0 80)": bytes([0xC0, 0x80]),
+    "lone continuation (80)": bytes([0x80]),
+    "truncated rocket (F0 9F)": bytes([0xF0, 0x9F]),
+    "encoded surrogate (ED A0 80)": bytes([0xED, 0xA0, 0x80]),
+}
+for name, raw in tests.items():
+    try:
+        raw.decode("utf-8")
+        print(f"{name:30} decoded")
+    except UnicodeDecodeError as e:
+        print(f"{name:30} rejected: {e.reason}")
+try:
+    chr(0xD800).encode("utf-8")
+except UnicodeEncodeError as e:
+    print(f"{'chr(0xD800).encode':30} rejected: {e.reason}")
+```
+
+**Output:**
+
+```text
+overlong NUL (C0 80)           rejected: invalid start byte
+lone continuation (80)         rejected: invalid start byte
+truncated rocket (F0 9F)       rejected: unexpected end of data
+encoded surrogate (ED A0 80)   rejected: invalid continuation byte
+chr(0xD800).encode             rejected: surrogates not allowed
+```
+
+This is the other half of the truncation bug: a cut character is not "a bit wrong", it is invalid input, and a strict parser will say so. A tolerant decoder (`errors="replace"`) hides the damage, which is worse for a data pipeline than an exception.
+
+---
+
+## Hands-on lab: write the encoder, get lost in a byte stream, count three lengths
+
+**Goal.** By the end you will have written a UTF-8 encoder from the bit table and proved it right for all 1,112,064 code points, watched a decoder recover after landing in the middle of a character, measured how many "lengths" a string has, and found a one-character bug in a truncator.
+
+**Setup.** Everything here is standard-library Python, so every block has a Run button. Nothing needs installing.
+
+### Step 1: The encoder from the bit table
+
+```python
+def utf8_encode(cp):
+    """Pack one code point into UTF-8 by hand (surrogates excluded)."""
+    if cp < 0x80:
+        return bytes([cp])
+    if cp < 0x800:
+        return bytes([0xC0 | cp >> 6, 0x80 | cp & 0x3F])
+    if cp < 0x10000:
+        return bytes([0xE0 | cp >> 12, 0x80 | (cp >> 6) & 0x3F, 0x80 | cp & 0x3F])
+    return bytes([0xF0 | cp >> 18, 0x80 | (cp >> 12) & 0x3F,
+                  0x80 | (cp >> 6) & 0x3F, 0x80 | cp & 0x3F])
+
+
+for ch in ["A", "é", "字", "🚀"]:
+    b = utf8_encode(ord(ch))
+    print(f"U+{ord(ch):04X} -> {len(b)} byte(s): " + " ".join(f"{x:08b}" for x in b))
+
+checked = 0
+for cp in range(0x110000):
+    if 0xD800 <= cp <= 0xDFFF:      # surrogates are not characters
+        continue
+    assert utf8_encode(cp) == chr(cp).encode("utf-8"), hex(cp)
+    checked += 1
+print("hand-written encoder agrees with Python for", checked, "code points")
+```
+
+**Output:**
+
+```text
+U+0041 -> 1 byte(s): 01000001
+U+00E9 -> 2 byte(s): 11000011 10101001
+U+5B57 -> 3 byte(s): 11100101 10101101 10010111
+U+1F680 -> 4 byte(s): 11110000 10011111 10011010 10000000
+hand-written encoder agrees with Python for 1112064 code points
+```
+
+The four printed patterns are exactly the four rows of the table: `0xxxxxxx`, `110xxxxx 10xxxxxx`, and so on. The loop is the proof: one assertion per code point, 1,112,064 of them (1,114,112 code points minus the 2,048 surrogates).
+
+### Step 2: Land in the middle of a character
+
+A reader that joins a stream late, or a cut that falls inside a character, starts on a continuation byte. Decode the same seven bytes from every starting point.
+
+```python
+data = "A🚀é".encode("utf-8")
+print("bytes:", list(data))
+print("kinds:", ["lead" if b & 0xC0 != 0x80 else "cont" for b in data])
+print()
+for start in range(len(data)):
+    print(f"decode from byte {start}:", repr(data[start:].decode("utf-8", errors="replace")))
+
+
+def next_boundary(buf, i):
+    """First index at or after i that is not a continuation byte (10xxxxxx)."""
+    while i < len(buf) and buf[i] & 0xC0 == 0x80:
+        i += 1
+    return i
+
+
+print()
+print("a reader dropped into byte 2 resyncs at byte", next_boundary(data, 2))
+print("decoding from there:", repr(data[next_boundary(data, 2):].decode("utf-8")))
+```
+
+**Output:**
+
+```text
+bytes: [65, 240, 159, 154, 128, 195, 169]
+kinds: ['lead', 'lead', 'cont', 'cont', 'cont', 'lead', 'cont']
+
+decode from byte 0: 'A🚀é'
+decode from byte 1: '🚀é'
+decode from byte 2: '���é'
+decode from byte 3: '��é'
+decode from byte 4: '�é'
+decode from byte 5: 'é'
+decode from byte 6: '�'
+
+a reader dropped into byte 2 resyncs at byte 5
+decoding from there: 'é'
+```
+
+Starting at byte 2, 3 or 4 gives one replacement character per orphaned continuation byte (`���`, `��`, `�`), then the next whole character decodes cleanly. That is the self-synchronizing property from Section 1: after at most three bytes the decoder is back on a boundary, and `next_boundary` finds it without decoding anything. Starting at byte 6 is the case of a truncated `é`: its second byte alone is only a continuation byte.
+
+### Step 3: Three lengths, and an `é` that is two strings
+
+```python
+import unicodedata
+
+
+def text(*code_points):
+    """Build a string from code point numbers, so nothing invisible hides in the source."""
+    return "".join(chr(c) for c in code_points)
+
+
+samples = {
+    "A": text(0x41),
+    "e acute (one code point)": text(0xE9),
+    "e + combining acute": text(0x65, 0x301),
+    "CJK": text(0x5B57),
+    "rocket": text(0x1F680),
+    "flag of India": text(0x1F1EE, 0x1F1F3),
+    "family of three": text(0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467),
+}
+print(f"{'sample':28} {'code points':>11} {'utf-8 bytes':>11} {'utf-16 units':>12}")
+for name, s in samples.items():
+    print(f"{name:28} {len(s):>11} {len(s.encode('utf-8')):>11} {len(s.encode('utf-16-le')) // 2:>12}")
+
+a, b = samples["e acute (one code point)"], samples["e + combining acute"]
+print()
+print("they look the same, but a == b is", a == b)
+print("after NFC normalisation they are equal:", unicodedata.normalize("NFC", b) == a)
+```
+
+**Output:**
+
+```text
+sample                       code points utf-8 bytes utf-16 units
+A                                      1           1            1
+e acute (one code point)               1           2            1
+e + combining acute                    2           3            2
+CJK                                    1           3            1
+rocket                                 1           4            2
+flag of India                          2           8            4
+family of three                        5          18            8
+
+they look the same, but a == b is False
+after NFC normalisation they are equal: True
+```
+
+Read the table by column. The rocket is 1 code point, 4 bytes and 2 UTF-16 units. The flag is 2 code points (two regional-indicator letters that draw one flag) and 8 bytes. The family emoji is 5 code points (three people joined by two zero-width joiners) and 18 bytes, although you see one glyph. The two spellings of `é` print identically, have different lengths and compare unequal until they are normalised. A tokenizer sees bytes, so it sees these as different inputs unless the text is normalised first.
+
+### Step 4: Find the bug
+
+The second function below differs from the safe truncator by one character. Predict what it does at a limit of 13 and at a limit of 16 before you run it.
+
+```python
+def truncate_utf8_bytes(text, max_bytes):
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    cut = max_bytes
+    while cut > 0 and (encoded[cut] & 0xC0) == 0x80:
+        cut -= 1
+    return encoded[:cut].decode("utf-8")
+
+
+def truncate_buggy(text, max_bytes):
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    cut = max_bytes
+    while cut > 0 and (encoded[cut - 1] & 0xC0) == 0x80:   # looks at the byte BEFORE the cut
+        cut -= 1
+    return encoded[:cut].decode("utf-8")
+
+
+s = "Hello World 🚀🔥"            # the rocket is bytes 12-15, the flame 16-19
+for limit in (13, 16):
+    good = truncate_utf8_bytes(s, limit)
+    try:
+        bad = repr(truncate_buggy(s, limit))
+    except UnicodeDecodeError as e:
+        bad = "UnicodeDecodeError: " + e.reason
+    print(f"limit {limit}: correct -> {good!r:16} buggy -> {bad}")
+
+family = chr(0x1F468) + chr(0x200D) + chr(0x1F469) + chr(0x200D) + chr(0x1F467)
+cut = truncate_utf8_bytes(family, 12)
+print()
+print("family emoji is", len(family.encode("utf-8")), "bytes; a 12-byte limit keeps", len(cut), "code points:",
+      [hex(ord(c)) for c in cut])
+```
+
+**Output:**
+
+```text
+limit 13: correct -> 'Hello World '   buggy -> UnicodeDecodeError: unexpected end of data
+limit 16: correct -> 'Hello World 🚀'  buggy -> UnicodeDecodeError: unexpected end of data
+
+family emoji is 18 bytes; a 12-byte limit keeps 3 code points: ['0x1f468', '0x200d', '0x1f469']
+```
+
+<details>
+<summary>Answer</summary>
+
+The buggy loop looks at `encoded[cut - 1]`, the last byte it keeps, instead of `encoded[cut]`, the first byte it drops. The test is then about the wrong byte: at limit 13 the kept byte `0xF0` is a lead byte, so the loop stops at once and keeps a lone `0xF0` (an incomplete character, so the decode fails). At limit 16 the kept byte is the rocket's last byte, so the loop walks back through the continuation bytes but stops on the rocket's lead byte instead of before it, again leaving a half character. The correct rule inspects the byte at the cut: if it is a continuation byte, the cut is inside a character.
+</details>
+
+The last lines of the output show a limit that is safe at the code-point level and still wrong for a reader. A 12-byte cut of the family emoji keeps the man, the joiner and the woman, which is valid UTF-8 but no longer the family. If people read the text, a cut on a grapheme boundary (Unicode Annex 29) is the next step.
+
+### Change one thing and predict
+
+In Step 2, replace `"A🚀é"` with `"é🚀"` and decode from every start. **Before you run it**, write down which start positions give a clean decode and which give replacement characters.
+
+<details>
+<summary>Answer</summary>
+
+The bytes are `C3 A9 F0 9F 9A 80`. Start 0 decodes both characters and start 2 decodes the rocket. Start 1 begins on `A9`, a continuation byte, so it gives one `�` and then the rocket. Starts 3, 4 and 5 begin on rocket continuation bytes and give 3, 2 and 1 replacement characters (the rocket's lead byte `F0` is dropped, so the rocket itself is lost). A clean decode needs a start on a lead byte; every other start costs the character it landed in.
+</details>
+
+### Stretch
+
+Extend `utf8_encode` to raise `ValueError` for a surrogate or for a value above `0x10FFFF`, then write the matching `utf8_decode` for one character that rejects an overlong form such as `C0 80`. No solution is given: compare your decoder with `bytes.decode` on every 2-byte pair.
+
+### What you should have noticed
+
+UTF-8 is a small, regular bit-packing scheme, not a mystery: the lead byte says how long the character is and every continuation byte starts with `10`. That regularity is what makes it self-synchronizing, and it is also why a cut in the wrong place is detectable, but only if somebody checks. A string has at least three lengths (code points, UTF-8 bytes, UTF-16 units), and the one that matters is whichever your limit counts.
+
+---
+
 ## 6. Operational Validation Checkpoints
 
 Confirm your mastery of text encoding and byte mechanics.
@@ -242,6 +506,25 @@ Confirm your mastery of text encoding and byte mechanics.
 - **Code points (1):** Python's `len("🚀") == 1`.
 Know which of the three your limit counts before you enforce an API payload limit or a token budget.
 </details>
+
+---
+
+## Key takeaways
+
+- **How many bytes is the rocket emoji, and what are they?** Four, `F0 9F 9A 80`, packing the 21 payload bits of code point `U+1F680` into the 4-byte pattern `11110xxx 10xxxxxx 10xxxxxx 10xxxxxx`.
+- **How can one glyph have several lengths?** The family emoji is 5 code points, 18 UTF-8 bytes and 8 UTF-16 units, so a limit must say which of the three it counts.
+- **What happens if you cut UTF-8 by raw byte offset?** A cut inside a character leaves an invalid fragment: a strict decoder raises `unexpected end of data`, a tolerant one stores `U+FFFD`.
+- **How do you cut safely at a byte limit?** Look at the byte at the cut and, while it is a continuation byte (`b & 0xC0 == 0x80`), move the cut back; the fuzz test checked 31,869 cases with none wrong.
+- **How does a decoder recover after landing mid-character?** Continuation bytes start with `10`, so it skips them: dropped into byte 2 of `A🚀é` it resyncs at byte 5.
+- **Is `é` always one code point?** No: the single code point `U+00E9` and `e` plus a combining acute (2 code points, 3 bytes) look identical but compare unequal until NFC normalisation.
+
+## Glossary: terms in one line
+
+- **code point**: a number from `U+0000` to `U+10FFFF` that Unicode assigns to a character; there are 1,114,112 of them.
+- **UTF-8**: the encoding that writes each code point as 1 to 4 bytes and is byte-for-byte compatible with ASCII.
+- **continuation byte**: a UTF-8 byte of the form `10xxxxxx`, which can only appear inside a character, never start one.
+- **grapheme cluster**: what a reader sees as one character, which can be several code points (a flag is 2, a family emoji is 5).
+- **NFC normalisation**: rewriting text so equivalent spellings, such as `e` plus a combining accent and the single `é`, become the same string.
 
 ---
 
