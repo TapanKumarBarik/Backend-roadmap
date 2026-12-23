@@ -466,6 +466,60 @@
     },
     {
       "id": "q18",
+      "type": "single",
+      "text": "In the SwiGLU example with x = (1, -1), what is the output, and what happens if the gate and up matrices are swapped?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(0.9695, -0.0305) normally; swapping gives (1.2689, -0.1932) with no error message"
+        },
+        {
+          "id": "b",
+          "text": "(7, -3) normally; swapping raises a shape error"
+        },
+        {
+          "id": "c",
+          "text": "(0.9695, -0.0305) normally; swapping gives exactly the same output"
+        },
+        {
+          "id": "d",
+          "text": "(1, -1) normally; swapping gives (-1, 1)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both matrices have the same shape, so the swap loads without complaint but SiLU is applied to the wrong branch. Only a comparison of numbers against a reference catches it."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "A 70B model has d_ff = 28,672. For a batch of 16 sequences of 4,096 positions in 16-bit numbers, what are the memory of one hidden tensor and of 512-position chunks of the gate and up tensors together?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.44 GiB for one tensor; 3.50 GiB in chunks"
+        },
+        {
+          "id": "b",
+          "text": "7.00 GiB for one tensor; 3.50 GiB in chunks"
+        },
+        {
+          "id": "c",
+          "text": "3.50 GiB for one tensor, and chunking changes the outputs"
+        },
+        {
+          "id": "d",
+          "text": "3.50 GiB for one tensor; 0.88 GiB for gate and up together in chunks of 512 positions"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "16 x 4,096 x 28,672 x 2 bytes is 3.50 GiB per tensor, 7.00 GiB for gate and up; 512 of 4,096 positions is one eighth, 0.88 GiB. The program also confirmed that chunking gives identical outputs because the FFN is position-wise."
+    },
+    {
+      "id": "q20",
       "type": "truefalse",
       "text": "Geva et al. (2021) proved that all factual knowledge in a Transformer lives in the feed-forward layers and nowhere else.",
       "options": [
