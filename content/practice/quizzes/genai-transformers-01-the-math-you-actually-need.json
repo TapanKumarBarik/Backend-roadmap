@@ -474,6 +474,60 @@
         "true"
       ],
       "explanation": "True. The dot of a with a equals the squared length, so cosine = |a|^2 / (|a| * |a|) = 1, and doubling one copy doubles both the dot product and the length it is divided by."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the checkpoint experiment (16 random keys, d = 512), what was the mean weight of the best key without scaling, and with division by sqrt(d)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.0625 and 0.0625"
+        },
+        {
+          "id": "b",
+          "text": "1.0 and 0.5"
+        },
+        {
+          "id": "c",
+          "text": "0.232 and 0.931"
+        },
+        {
+          "id": "d",
+          "text": "0.931 and 0.232"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Without scaling the softmax is almost one-hot (0.931); with the division it is about 0.23 (0.232). A uniform softmax over 16 keys would give 0.0625."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "A weight matrix is used once per token. For Llama 3 8B, what do the multiply-adds of one layer's seven weight matrices (W_Q, W_K, W_V, W_O, gate, up, down) add up to per token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "218,103,808"
+        },
+        {
+          "id": "b",
+          "text": "41,943,040"
+        },
+        {
+          "id": "c",
+          "text": "16,777,216"
+        },
+        {
+          "id": "d",
+          "text": "8,030,261,248"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The script printed 218,103,808 per layer: 41,943,040 for the attention matrices plus 176,160,768 for the three MLP matrices. Adding the 8,192 numbers of the two norm vectors gives the 218,112,000 parameters of a block."
     }
   ]
 }
