@@ -490,6 +490,60 @@
         "c"
       ],
       "explanation": "576 / 512 = 1.125. The paper does not argue the choice; whether the signals interfere inside the sum was not measured in the lesson."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "The CLI step built the library's sinusoidal table for the Marian translation model. How did it compare with the paper's interleaved formula?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It matched entry by entry to 3e-8, since the library follows the paper's interleaved layout exactly"
+        },
+        {
+          "id": "b",
+          "text": "It differed everywhere by about 0.1, since the library rounds the table to 16 bits"
+        },
+        {
+          "id": "c",
+          "text": "It could not be compared, since the table of that model is trained rather than computed"
+        },
+        {
+          "id": "d",
+          "text": "Entry by entry it differed by up to 2.00; read as a block of sines then a block of cosines it matched to 3e-8"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The library's own source says its features are not interleaved and that the cos features are in the second half. The values are the paper's, in a different order."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "Lab step 4 stored whole numbers in a 16-bit float. Which positions collide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,049 is stored as 2,048 and 4,097 as 4,096, so different positions would get the same vector"
+        },
+        {
+          "id": "b",
+          "text": "Only positions above 65,504, the largest finite float16 number, so ordinary lengths are safe"
+        },
+        {
+          "id": "c",
+          "text": "None at all, since float16 stores every integer below 65,536 exactly"
+        },
+        {
+          "id": "d",
+          "text": "Only even positions, which are rounded down to the next lower multiple of four"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A 16-bit float has 11 significant bits, so integers are exact only up to 2,048. 30,001 was stored as 30,000. The 65,504 limit is the largest finite value, a different constraint."
     }
   ]
 }

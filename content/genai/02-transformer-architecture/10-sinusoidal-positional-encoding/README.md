@@ -184,6 +184,66 @@ Reading it:
 - **Part 4.** The dot product is 23.503971 for all four pairs of positions 5 apart. Normalised by $d_{model}/2$ it falls from 1.000 at offset 0 to 0.970 at 1, 0.714 at 8 and 0.321 at 256, so near positions look more alike than far ones (0.557 at 32 and 0.477 at 64 on the way).
 - **Part 5.** In the first 1000 positions, the closest pair of vectors is 0.0724 apart at $d_{model} = 4$ and 1.4718 at 64. A narrow width leaves some positions nearly indistinguishable.
 
+## 5. Practical CLI Workflows: A Real Sinusoidal Model and the Library's Own Table
+
+The original design is not only history. A public translation model with exactly the original Transformer's shape still uses fixed sinusoids, and the library that serves it contains the code that builds the table, which can be run and compared with the formula of this lesson. The check below needs `transformers` and `torch` (install them with pip); it reads the model's configuration from the Hub and builds the library's own table:
+
+```python
+# Needs transformers and torch (pip install transformers torch). Reads a real config, then the library's own sinusoidal table.
+import json
+import math
+import urllib.request
+
+from transformers.models.marian.modeling_marian import MarianSinusoidalPositionalEmbedding
+
+url = "https://huggingface.co/Helsinki-NLP/opus-mt-en-de/resolve/main/config.json"
+cfg = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "lesson-check"}), timeout=60))
+for key in ("d_model", "encoder_layers", "decoder_layers", "encoder_attention_heads", "encoder_ffn_dim", "max_position_embeddings",
+            "static_position_embeddings", "scale_embedding"):
+    print(f"{key:<26} {cfg[key]}")
+
+d = 16
+layer = MarianSinusoidalPositionalEmbedding(64, d)
+print(" ".join(layer.create_weight.__doc__.split()))                      # what the library says about its own layout
+table = layer.create_weight()                                                    # the library's table: 64 positions, width 16
+
+
+def paper_row(pos, d):
+    """The formula of Section 1: pair i holds (sin, cos) of the angle, interleaved."""
+    row = []
+    for i in range(d // 2):
+        angle = pos / 10000 ** (2 * i / d)
+        row += [math.sin(angle), math.cos(angle)]
+    return row
+
+
+as_published = max(abs(table[p, j].item() - paper_row(p, d)[j]) for p in range(64) for j in range(d))
+regrouped = max(abs(table[p, i].item() - paper_row(p, d)[2 * i]) for p in range(64) for i in range(d // 2))
+regrouped = max(regrouped, max(abs(table[p, d // 2 + i].item() - paper_row(p, d)[2 * i + 1]) for p in range(64) for i in range(d // 2)))
+print(f"library table versus the paper's interleaved layout, entry by entry: largest gap {as_published:.2f}")
+print(f"library table with its two halves read as (sin block, cos block):  largest gap {regrouped:.1e}")
+```
+
+**Output:**
+
+```text
+d_model                    512
+encoder_layers             6
+decoder_layers             6
+encoder_attention_heads    8
+encoder_ffn_dim            2048
+max_position_embeddings    512
+static_position_embeddings True
+scale_embedding            True
+Identical to the XLM create_sinusoidal_embeddings except features are not interleaved. The cos features are in the 2nd half of the vector. [dim // 2:]
+library table versus the paper's interleaved layout, entry by entry: largest gap 2.00
+library table with its two halves read as (sin block, cos block):  largest gap 3.0e-08
+```
+
+**What the configuration shows.** The model is `Helsinki-NLP/opus-mt-en-de`, an English-to-German translator in the Marian family. Its numbers are those of the paper's base model: $d_{model} = 512$, 6 encoder and 6 decoder layers, 8 attention heads and a feed-forward width of 2,048. `static_position_embeddings: true` says the position table is a fixed function, not a trained matrix, and `scale_embedding: true` says the token embeddings are multiplied by $\sqrt{d_{model}}$, which is the paper's own rule for its embedding layers. `max_position_embeddings: 512` is the length of the table the library builds.
+
+**What the library code shows.** The second half of the output is the point of the check. The library's source says that its table is "identical to the XLM create_sinusoidal_embeddings except features are not interleaved", and that the cosine features are in the second half of the vector. Compared entry by entry with the paper's interleaved layout, the two tables differ by as much as 2.00, which is the whole range of a sine. Read as a block of 8 sines followed by a block of 8 cosines, the same table matches the formula to $3 \times 10^{-8}$, which is the rounding of 32-bit numbers. So the library uses the paper's values in a different order. The ordering does not matter to attention as long as every other part of the model agrees with it, since a fixed reordering of the width changes neither dot products nor lengths, but it matters to you in two cases: when you compare a table you computed with the one in a checkpoint, and when you port the weights to code that assumes the interleaved order. The same warning applies to the two pair layouts of RoPE in Lesson 11.
+
 ---
 
 ## Going deeper: why these frequencies, and what the paper does not claim
@@ -286,6 +346,102 @@ ratio between neighbouring wavelengths takes 1 value(s): [1.018151722]
 The last wavelength drops from 60,611.5 to 617.1 (limit $2\pi \cdot 100 = 628.3$) and the progression is still geometric, with a ratio of 1.0182 instead of 1.0366. The base sets how far apart the slowest clock hand is from the fastest, that is, over how many positions the pairs together can tell positions apart. A base of 100 spans about 100 times less range than 10000.
 </details>
 
+### Step 3: Which pairs tell which positions apart
+
+Why many frequencies? The program compares the vector of position 700 with those of the first 2,000 positions, using only some of the 32 pairs of a 64-wide encoding, and prints the six closest positions each time:
+
+```python
+import math
+
+
+def pe_row(pos, d=64):
+    row = []
+    for i in range(d // 2):
+        angle = pos / 10000 ** (2 * i / d)
+        row += [math.sin(angle), math.cos(angle)]
+    return row
+
+
+N, TARGET, d = 2000, 700, 64
+rows = [pe_row(p, d) for p in range(N)]
+
+
+def nearest(pairs, k=6):
+    """Positions whose vector restricted to the chosen pairs is closest to the vector of TARGET."""
+    keep = [c for i in pairs for c in (2 * i, 2 * i + 1)]
+    dist = lambda p: math.sqrt(sum((rows[p][c] - rows[TARGET][c]) ** 2 for c in keep))
+    return sorted(range(N), key=dist)[1:k + 1]
+
+
+print(f"positions closest to {TARGET} when only some of the {d // 2} pairs are compared (first 2000 positions)")
+for label, pairs in (("fastest pair only (wavelength 6.3)", [0]), ("pairs 0-3", range(4)), ("slowest 4 pairs", range(28, 32)), ("all 32 pairs", range(32))):
+    print(f"   {label:<36} {sorted(nearest(pairs))}")
+```
+
+**Output:**
+
+```text
+positions closest to 700 when only some of the 32 pairs are compared (first 2000 positions)
+   fastest pair only (wavelength 6.3)   [323, 367, 1033, 1077, 1410, 1743]
+   pairs 0-3                            [298, 1102, 1504, 1505, 1906, 1907]
+   slowest 4 pairs                      [697, 698, 699, 701, 702, 703]
+   all 32 pairs                         [697, 698, 699, 701, 702, 703]
+```
+
+The fastest pair alone has a wavelength of 6.3, so it matches positions that sit a whole number of turns away: its closest positions are 323, 367, 1033, 1077, 1410 and 1743, none within 300 of 700, even though they have nearly the same angle. The four slowest pairs behave the other way: their closest positions are 697, 698, 699, 701, 702 and 703, all near 700, because these pairs barely move between neighbouring positions and so cannot tell 699 from 701. Pairs 0 to 3 are still ambiguous across the 2,000 positions. Only with all the pairs together is the closest set both near and ordered, which is what the geometric progression of wavelengths is for: the fast pairs resolve small differences, the slow ones remove the ambiguity of distant matches.
+
+### Step 4: Precision failures
+
+The formula is exact mathematics, and a real implementation runs it in finite precision. Two failure modes can be shown with the standard library alone: the position number itself stored in 16 bits, and the angle rounded to 32 bits before the sine is taken:
+
+```python
+import math
+import struct
+
+
+def to_float32(x):
+    return struct.unpack("f", struct.pack("f", x))[0]
+
+
+def to_float16(x):
+    return struct.unpack("e", struct.pack("e", x))[0]
+
+
+print("1. whole numbers in float16: which positions survive being stored as a 16-bit float?")
+for pos in (1000, 2048, 2049, 2051, 4097, 10000, 30001):
+    print(f"   position {pos:>6} stored as float16 -> {to_float16(pos):>8.0f}")
+
+print("\n2. pair 1 of a 64-wide encoding (angle = pos / 10000^(2/64)), with the angle rounded to 32-bit before the sine")
+print(f"   {'pos':>9} {'sin, 64-bit':>12} {'sin, 32-bit angle':>18} {'difference':>11}")
+for pos in (100, 10_000, 1_000_000, 100_000_000):
+    angle = pos / 10000 ** (2 / 64)
+    a64 = math.sin(angle)
+    a32 = math.sin(to_float32(angle))
+    print(f"   {pos:>9} {a64:>12.6f} {a32:>18.6f} {abs(a64 - a32):>11.1e}")
+```
+
+**Output:**
+
+```text
+1. whole numbers in float16: which positions survive being stored as a 16-bit float?
+   position   1000 stored as float16 ->     1000
+   position   2048 stored as float16 ->     2048
+   position   2049 stored as float16 ->     2048
+   position   2051 stored as float16 ->     2052
+   position   4097 stored as float16 ->     4096
+   position  10000 stored as float16 ->    10000
+   position  30001 stored as float16 ->    30000
+
+2. pair 1 of a 64-wide encoding (angle = pos / 10000^(2/64)), with the angle rounded to 32-bit before the sine
+         pos  sin, 64-bit  sin, 32-bit angle  difference
+         100    -0.397511          -0.397514     2.7e-06
+       10000     0.039560           0.039759     2.0e-04
+     1000000     0.728059           0.742851     1.5e-02
+   100000000     0.132342          -0.057861     1.9e-01
+```
+
+A 16-bit float has 11 significant bits, so whole numbers are exact only up to 2,048: position 2,049 is stored as 2,048, 2,051 as 2,052 and 4,097 as 4,096, so two different positions would receive the same vector. In the second table, rounding the angle to 32 bits changes the sine by $2.7 \times 10^{-6}$ at position 100, by $2.0 \times 10^{-4}$ at 10,000 and by 0.015 at a million, because the error of the angle grows with the angle itself. The usual protection is to compute the table in 64-bit (or at least 32-bit with care) and cast the result, and to keep position ids as integers until the formula has been evaluated; the lesson did not check what any particular library does, so the point is to test your own.
+
 ### Stretch
 
 Compute the position vector for position 100,000 at $d_{model} = 64$ and check that every entry is still between $-1$ and 1. Then find the offset $k \le 1000$ at which $\text{dot}(PE(0), PE(k)) / (d_{model}/2)$ first drops below 0.5 for $d_{model} = 128$ (part 4 gives a hint). No solution is given.
@@ -296,24 +452,33 @@ The encoding is a short formula with a clean property for the position vectors a
 
 ---
 
-## 5. Operational Validation Checkpoints
+## 6. Operational Validation Checkpoints
 
 <details>
 <summary><b>Checkpoint 1: A model trained with sinusoidal encodings at 2,048 tokens is run at 8,192. Why is the result uncertain?</b></summary>
 
 **Analysis:** The formula gives a valid vector for position 8,192, with no index error, unlike a learned table. But the model's weights have only been fitted to angles and offsets seen up to 2,048, and the ALiBi paper reports that current position methods, including its sinusoidal baseline, do not extrapolate efficiently. The lesson does not claim a specific failure position or mechanism, because that depends on the model.
+
+
+**Check to run:** build the table for the target length and confirm that the positions stay distinct in the numeric type you serve in (lab step 4: float16 collapses 2,049 onto 2,048), then evaluate the model's loss on long documents of the target length before trusting it.
 </details>
 
 <details>
 <summary><b>Checkpoint 2: Does sinusoidal encoding reduce model size compared with a learned table?</b></summary>
 
 **Analysis:** Yes, by the table's size. For $N = 1024$ and $d = 256$ a learned table holds $1024 \times 256 = 262{,}144$ numbers; the formula stores none. In 32-bit floats that is 1,048,576 bytes, about 1 MiB, which is small next to the rest of the model, so the saving is real but modest.
+
+
+**Check to run:** sum the sizes of the position tensors in the safetensors header (Lesson 09, Step A); for a model with `static_position_embeddings` or RoPE the sum is zero.
 </details>
 
 <details>
 <summary><b>Checkpoint 3: Why are the cross terms a problem for the relative-position claim?</b></summary>
 
 **Analysis:** The dot product of the two position vectors depends only on the offset, but attention scores the sum $x + PE$. Expanding $(x + PE_p) \cdot (x + PE_q)$ gives four terms, and the two cross terms change with the absolute positions (0.55, 2.05 and 5.12 in lab step 2). Learned projections can in principle pick out the useful part, but nothing forces them to; RoPE rotates the queries and keys so that the relative form is built in.
+
+
+**Check to run:** recompute the cross terms of lab step 2 with your own embedding vectors and positions, and check that the score at equal offsets is not constant.
 </details>
 
 ---
@@ -327,6 +492,7 @@ The encoding is a short formula with a clean property for the position vectors a
 - **Does it extrapolate to longer inputs?** The formula can be evaluated anywhere, but the paper says only that it "may" allow extrapolation, and the ALiBi paper reports that current methods do not extrapolate efficiently.
 - **Are the position vectors distinct?** Mostly: among the first 1000 positions the closest pair was 0.0724 apart at $d_{model} = 4$ and 1.4718 at 64, so a narrow width crowds positions together.
 - **What does the base 10000 control?** The range of wavelengths: changing it to 100 shrank the longest from 60,611.5 to 617.1.
+- **Is the design still used, and what can go wrong in practice?** The Marian model `opus-mt-en-de` has the paper's base shape and `static_position_embeddings: true`, with sines in the first half and cosines in the second (a match to 3e-8 only in that order); whole numbers are exact in float16 only up to 2,048, and a 32-bit angle at a million positions changes the sine by 0.015.
 
 ## Glossary: terms in one line
 
