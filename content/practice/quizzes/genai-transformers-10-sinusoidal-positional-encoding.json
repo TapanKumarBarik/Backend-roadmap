@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Transformers 10: Sinusoidal positional encoding",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/02-transformer-architecture/10-sinusoidal-positional-encoding/README.md",
+  "description": "The sinusoidal formula, its table and wavelengths, the rotation property checked numerically, the cross terms that break the relative property in a summed input, what the paper says about extrapolation, and what the base 10000 controls.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What wavelengths does the Transformer paper say the sinusoids have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A geometric progression from 2 pi to 10000 x 2 pi"
+        },
+        {
+          "id": "b",
+          "text": "An arithmetic progression from 1 to 512"
+        },
+        {
+          "id": "c",
+          "text": "All equal to 10000 positions"
+        },
+        {
+          "id": "d",
+          "text": "A geometric progression from 1 to d_model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Section 3.5: 'The wavelengths form a geometric progression from 2 pi to 10000 x 2 pi'. At d_model = 512 the lab measured 6.28 for the first pair and 60,611 for the last."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the formula, what is the angle of pair i at position pos?",
+      "options": [
+        {
+          "id": "a",
+          "text": "pos times 10000 to the power 2i / d_model"
+        },
+        {
+          "id": "b",
+          "text": "pos divided by 2i"
+        },
+        {
+          "id": "c",
+          "text": "pos divided by 10000 to the power 2i / d_model"
+        },
+        {
+          "id": "d",
+          "text": "i divided by pos times d_model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The angle is pos / 10000^(2i / d_model); the pair holds its sine and its cosine. Pair 0 has angle pos, pair 1 at d_model = 8 has angle pos / 10."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For d_model = 8 the lab printed pair 1 at position 1 as (0.100, 0.995). Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its angle is 1 / 100 = 0.01"
+        },
+        {
+          "id": "b",
+          "text": "Its angle is 1 radian, so sin = 0.841"
+        },
+        {
+          "id": "c",
+          "text": "Its angle is 1 degree, which converts to 0.017 radians"
+        },
+        {
+          "id": "d",
+          "text": "Its angle is 1 / 10 = 0.1, so sin(0.1) = 0.100 and cos(0.1) = 0.995"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With d_model = 8 and i = 1 the divisor is 10000^(2/8) = 10, so position 1 has angle 0.1. Pair 0 at position 1 has angle 1, giving (0.841, 0.540)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What were the four wavelengths of the d_model = 8 table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6.3, 62.8, 628.3 and 6,283.2, each ten times the one before"
+        },
+        {
+          "id": "b",
+          "text": "6.3, 12.6, 25.1 and 50.3, each twice the one before"
+        },
+        {
+          "id": "c",
+          "text": "1, 10, 100 and 1000"
+        },
+        {
+          "id": "d",
+          "text": "6.3 for all four pairs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Wavelength = 2 pi x 10000^(2i / 8) = 2 pi x 10^i for i = 0 to 3."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the rotation property say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every position vector is a rotation of the vector for position 0 by pos radians, in every pair at once"
+        },
+        {
+          "id": "b",
+          "text": "For a fixed offset k, pair pos + k is pair pos rotated by an angle that depends only on k"
+        },
+        {
+          "id": "c",
+          "text": "The vector for pos + k equals the vector for pos plus k times a fixed vector"
+        },
+        {
+          "id": "d",
+          "text": "Two position vectors are orthogonal whenever they differ in position at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It is the sine and cosine angle-addition formulas. The rotation matrix contains k x omega_i and not pos. The first distractor is true only for a single pair at a single frequency."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How well did the lab's rotation check agree (d_model = 64, 100 positions, 20 offsets)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly 0.0, with no rounding at all"
+        },
+        {
+          "id": "b",
+          "text": "To about 0.1"
+        },
+        {
+          "id": "c",
+          "text": "To about 1e-14, rounding error"
+        },
+        {
+          "id": "d",
+          "text": "It failed for offsets larger than 10"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The largest gap printed was 1.2e-14. Floating-point sines and cosines never agree exactly, which is why a test uses a tolerance."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Section 3, dot(PE(p), PE(p + 5)) was computed for p = 0, 3, 40 and 500 at d_model = 64. What came out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A value that grew with p"
+        },
+        {
+          "id": "b",
+          "text": "A value that fell towards 0 as p grew"
+        },
+        {
+          "id": "c",
+          "text": "23.5 for p = 0 only, and different values for the others"
+        },
+        {
+          "id": "d",
+          "text": "23.503971 for every one of them"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The dot product equals the sum over pairs of cos(5 x omega_i), which does not contain p. That is the rotation property seen through a dot product."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is the position-position dot product a function of the offset only?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because all position vectors point in the same direction, so every dot product is the same"
+        },
+        {
+          "id": "b",
+          "text": "Each pair gives cos((q - p) x omega_i), so no p remains in the sum"
+        },
+        {
+          "id": "c",
+          "text": "Because the sum is taken over positions rather than over the pairs of the vector"
+        },
+        {
+          "id": "d",
+          "text": "Because the sines cancel and the cosines are constant over all positions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "sin(a)sin(b) + cos(a)cos(b) = cos(a - b), so each pair gives cos((q - p) omega_i)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In lab step 2 the same word vector x is added to positions (3, 8) and (500, 505). Why did the full score move from 74.95 to 79.52?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cross terms with x depend on the absolute positions, while PE_p . PE_q stayed 23.5040"
+        },
+        {
+          "id": "b",
+          "text": "Because the position-position dot product changed with the absolute position of the pair"
+        },
+        {
+          "id": "c",
+          "text": "Because x . x, the first term, changed with the position of the word in the sentence"
+        },
+        {
+          "id": "d",
+          "text": "Because the two offsets were not equal, one being larger than the other"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The offsets were both 5. The cross terms were 0.55, 2.05 and 5.12 for the three pairs. This is why the relative property is not automatic in the summed input."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the paper say about why it chose sinusoids?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It proved that learned embeddings cannot attend by relative position in any model"
+        },
+        {
+          "id": "b",
+          "text": "It measured that sinusoids outperform learned embeddings by 3 BLEU on the test set"
+        },
+        {
+          "id": "c",
+          "text": "A hypothesis: PE(pos + k) is a linear function of PE(pos), easing relative attention"
+        },
+        {
+          "id": "d",
+          "text": "It chose them because they need no addition to the token embeddings at the input"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Section 3.5 states a hypothesis ('we hypothesized'). The ablation in Table 3 row E found learned embeddings gave nearly identical results."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Table 3 row E replaced the sinusoids with learned position embeddings. What did the base model score on the development set, with and without?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25.8 with sinusoids and 22.7 with learned embeddings"
+        },
+        {
+          "id": "b",
+          "text": "25.8 with learned embeddings and 25.7 with sinusoids"
+        },
+        {
+          "id": "c",
+          "text": "24.9 with sinusoids and 28.4 with learned embeddings"
+        },
+        {
+          "id": "d",
+          "text": "25.8 BLEU with sinusoids and 25.7 with learned embeddings"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper reports nearly identical results. 28.4 is the test-set English-to-German BLEU for the big model, a different measurement."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the paper claim about extrapolation to longer sequences?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the sinusoidal version may allow extrapolation to longer sequences than seen in training"
+        },
+        {
+          "id": "b",
+          "text": "That sinusoids extrapolate perfectly to sequences of any length without any loss"
+        },
+        {
+          "id": "c",
+          "text": "That sinusoids cannot be evaluated at all beyond the length used in training"
+        },
+        {
+          "id": "d",
+          "text": "That extrapolation was tested and worked up to 8,192 tokens in their experiments"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The word is 'may'. The ALiBi paper reports that current position methods do not allow for efficient extrapolation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "At d_model = 512 the last pair's wavelength was 60,611. Why not exactly 62,832?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because of rounding in the lab program, which loses the last digits of the wavelength"
+        },
+        {
+          "id": "b",
+          "text": "Its exponent 510/512 is just under 1, so it falls short of the limit"
+        },
+        {
+          "id": "c",
+          "text": "Because the progression stops at pair 255 by design of the paper, for no reason"
+        },
+        {
+          "id": "d",
+          "text": "Because 62,832 is the wavelength for d_model = 1024 rather than for d_model = 512"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pair 255 has wavelength 2 pi x 10000^(510/512) = 60,611.5; the limit 2 pi x 10000 would need the exponent to be exactly 1."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did the ratio between neighbouring wavelengths look like at d_model = 512?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It grew with the pair index"
+        },
+        {
+          "id": "b",
+          "text": "It alternated between 1 and 2"
+        },
+        {
+          "id": "c",
+          "text": "A single constant, 1.0366"
+        },
+        {
+          "id": "d",
+          "text": "It was 10, as in the d_model = 8 table"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A geometric progression has a constant ratio: 10000^(2/512) = 1.0366. The factor 10 belongs to the d_model = 8 table, whose pairs are far apart."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Change one thing: the base 10000 is replaced by 100 at d_model = 512. What happens to the last wavelength?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rises to about 6,000,000"
+        },
+        {
+          "id": "b",
+          "text": "It stays at 60,611.5, because the base only affects the first pair"
+        },
+        {
+          "id": "c",
+          "text": "It becomes exactly 2 pi"
+        },
+        {
+          "id": "d",
+          "text": "It falls from 60,611.5 to 617.1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The limit becomes 2 pi x 100 = 628.3 and the last wavelength 617.1. The progression stays geometric, with ratio 1.0182."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The lab found the closest pair among the first 1000 position vectors was 0.0724 apart at d_model = 4 and 1.4718 at d_model = 64. What does this say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The width has no influence at all on how distinct the first 1000 positions are"
+        },
+        {
+          "id": "b",
+          "text": "A narrow width crowds position vectors, so positions are harder to tell apart"
+        },
+        {
+          "id": "c",
+          "text": "Wide vectors make positions more alike, because the pairs repeat sooner"
+        },
+        {
+          "id": "d",
+          "text": "Position vectors are exactly orthogonal to each other at every width tried"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fewer pairs mean fewer independent clock hands, so some positions land close together. At 64 the nearest pair was far apart."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "How many numbers would a learned table for 1024 positions of width 256 hold, which the sinusoidal formula does not store?",
+      "options": [
+        {
+          "id": "a",
+          "text": "262,144, about 1 MiB in 32-bit floats"
+        },
+        {
+          "id": "b",
+          "text": "1,024"
+        },
+        {
+          "id": "c",
+          "text": "256"
+        },
+        {
+          "id": "d",
+          "text": "26,214,400, about 100 MiB in 32-bit floats"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "1024 x 256 = 262,144 numbers, 1,048,576 bytes at 4 bytes each. Real but small next to a whole model."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Why does the arithmetic favour summing the position vector instead of concatenating it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Concatenation makes the embedding shorter, which saves memory in every later layer"
+        },
+        {
+          "id": "b",
+          "text": "Summing makes the position vector exactly orthogonal to every token embedding"
+        },
+        {
+          "id": "c",
+          "text": "Concatenating 64 dimensions to 512 gives width 576, so the projections grow 12.5%"
+        },
+        {
+          "id": "d",
+          "text": "Concatenation is impossible, because the two dimensions can never differ in size"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "576 / 512 = 1.125. The paper does not argue the choice; whether the signals interfere inside the sum was not measured in the lesson."
+    }
+  ]
+}
