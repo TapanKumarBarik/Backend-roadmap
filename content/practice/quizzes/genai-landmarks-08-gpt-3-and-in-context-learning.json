@@ -1,0 +1,543 @@
+{
+  "title": "GenAI Landmarks 08: GPT-3 and In-Context Learning",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/08-gpt-3-and-in-context-learning/README.md",
+  "description": "How GPT-3's paper defines zero-, one- and few-shot, what its tables say about size, data and compute, a frozen-weights experiment on GPT-2, and what demonstrations cost.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the GPT-3 paper, what distinguishes zero-shot, one-shot and few-shot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How many epochs of fine-tuning are run on the task itself"
+        },
+        {
+          "id": "b",
+          "text": "How many of the model's parameters are updated for the task"
+        },
+        {
+          "id": "c",
+          "text": "How many GPUs are used to evaluate the task at test time"
+        },
+        {
+          "id": "d",
+          "text": "How many demonstrations are in the prompt, with no gradient updates"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The three settings differ only in the number of demonstrations (none, one, or typically 10 to 100) written into the context. The weights are not updated."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Did the GPT-3 paper fine-tune GPT-3 on its tasks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, on every benchmark, with few-shot added on top of the tuning"
+        },
+        {
+          "id": "b",
+          "text": "Yes, but only for the translation tasks in the paper's own suite"
+        },
+        {
+          "id": "c",
+          "text": "No: its focus was task-agnostic use, so tuning was left for later work"
+        },
+        {
+          "id": "d",
+          "text": "Only for the largest model, since small models cannot be tuned"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper states that it does not fine-tune GPT-3 because the focus is task-agnostic performance, though it notes GPT-3 could be fine-tuned in principle."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does the paper say few-shot K is 'typically 10 to 100'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More than 100 demonstrations make the weights overfit the prompt"
+        },
+        {
+          "id": "b",
+          "text": "That many demonstrations fit in the 2,048-token context window"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer cannot encode more than 100 examples in a prompt"
+        },
+        {
+          "id": "d",
+          "text": "Each task in the suite has exactly 100 training examples available"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "K can be any value from 0 to what the 2,048-token window allows, and the demonstrations of typical tasks use 10 to 100 of them."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the one architectural change the paper names relative to GPT-2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Alternating dense and locally banded sparse attention in the layers"
+        },
+        {
+          "id": "b",
+          "text": "Replacing LayerNorm with RMSNorm in every one of the blocks"
+        },
+        {
+          "id": "c",
+          "text": "Adding an encoder stack that is joined by cross-attention"
+        },
+        {
+          "id": "d",
+          "text": "Using rotary position embeddings in place of learned ones"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper says it uses the GPT-2 model and architecture, except for alternating dense and locally banded sparse attention in the layers, similar to the Sparse Transformer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which set of numbers describes the largest GPT-3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "96 layers, d_model 12,288, 96 heads of 128, trained on 300 billion tokens"
+        },
+        {
+          "id": "b",
+          "text": "48 layers, d_model 1,600, 25 heads, trained on 40 GB of web text"
+        },
+        {
+          "id": "c",
+          "text": "126 layers, d_model 16,384, 128 heads, trained on 15.6 trillion tokens"
+        },
+        {
+          "id": "d",
+          "text": "12 layers, d_model 768, 12 heads, trained on a books corpus only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "These are Table 2.1's numbers for the 175B model. The second set is GPT-2 XL, the third Llama 3 405B, the fourth GPT-1."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The lesson applies 6 x parameters x tokens to 174.6 billion parameters and 300 billion tokens. What does it get, and how does that compare with the paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.14e20 operations, which is ten times below the paper's table"
+        },
+        {
+          "id": "b",
+          "text": "3.14e23 operations, 3,637 petaflop/s-days, matching Table D.1"
+        },
+        {
+          "id": "c",
+          "text": "1.75e23 operations, which is half of the paper's table"
+        },
+        {
+          "id": "d",
+          "text": "3.14e25 operations, which is 100 times above the paper's table"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "6 x 1.746e11 x 3e11 = 3.143e23, and one petaflop/s-day is 8.64e19 operations, so 3,637 petaflop/s-days. Table D.1 lists 3.14E+23 and 3.64E+03."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Roughly how many training tokens per parameter did GPT-3 175B see?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 17"
+        },
+        {
+          "id": "b",
+          "text": "About 170"
+        },
+        {
+          "id": "c",
+          "text": "About 0.17"
+        },
+        {
+          "id": "d",
+          "text": "About 1.7"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "300 billion tokens divided by 174.6 billion parameters is 1.72. Lesson 11 shows that later models were trained on far more tokens per parameter."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Table 2.1 prints d_model = 5140 for the 13B model. What does the lesson's parameter formula suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5140 is correct, and Table D.1's count is the figure that is wrong"
+        },
+        {
+          "id": "b",
+          "text": "The model has 41 heads, so its width would be 41 times 128"
+        },
+        {
+          "id": "c",
+          "text": "5120, since 40 heads of 128 matches Table D.1 and 5140 does not"
+        },
+        {
+          "id": "d",
+          "text": "The 13B model has 42 layers, so the count would work out too"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With d_model 5,120 the formula gives 12,853M, matching the paper's other table, and 5,120 = 40 x 128. The printed 5140 is most likely a typo."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is inconsistent about the XL row of Table 2.1 (24 layers, d_model 2048, 24 heads, d_head 128)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "24 x 128 is 3,072, not 2,048, so heads and head size cannot both hold"
+        },
+        {
+          "id": "b",
+          "text": "24 layers is impossible for a model with 1.3 billion parameters"
+        },
+        {
+          "id": "c",
+          "text": "The learning rate is far too small for a model of that width"
+        },
+        {
+          "id": "d",
+          "text": "The batch size is written in the wrong unit for that one row"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The formula agrees with a width of 2,048 (1,316M against 1,320M in Table D.1), so the heads or the head size is the misprint, and the count alone cannot say which."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Table 2.2, filtered Common Crawl is 82% of the text available but 60% of the training mix. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Common Crawl was dropped from the training mix altogether by the authors"
+        },
+        {
+          "id": "b",
+          "text": "The paper trained on Common Crawl and nothing else at all in the end"
+        },
+        {
+          "id": "c",
+          "text": "Higher-quality sources were sampled more often than size alone gives"
+        },
+        {
+          "id": "d",
+          "text": "Common Crawl was seen more than three times over during training"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Wikipedia is 0.6% of the text available and 3% of the mix. The paper says the sets are not sampled in proportion to size, accepting a small amount of overfitting for quality."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: in the lab, the SHA-256 hash of all of GPT-2's weights was the same before and after generating with demonstrations in the prompt.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The program contains no optimizer and the hash was identical for GPT-2 small and medium. Demonstrations change the input of a forward pass, not the weights."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With zero demonstrations GPT-2 small scored 0 of 10 exact but 6 of 10 on 'city inside'. What does the gap show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model does not know a single capital city of any country"
+        },
+        {
+          "id": "b",
+          "text": "Many answers were full sentences, so the format failed, not the knowledge"
+        },
+        {
+          "id": "c",
+          "text": "The scoring code was broken whenever the number of examples was zero"
+        },
+        {
+          "id": "d",
+          "text": "GPT-2 cannot generate more than one token in a single call"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A lenient check finds the right city in 6 answers. A demonstration moved the output into the one-word format, and for some countries also changed the city."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For Spain, the zero-shot GPT-2 small answer was 'Valencia' and the one-shot answer 'Madrid'. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model forgot Valencia between the zero-shot and one-shot runs"
+        },
+        {
+          "id": "b",
+          "text": "The weights were updated by the one example given in the prompt"
+        },
+        {
+          "id": "c",
+          "text": "One-shot prompts always correct the errors made by zero-shot ones"
+        },
+        {
+          "id": "d",
+          "text": "A demonstration can change the content of an answer, not only the format"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The weights were unchanged (checked by hash), so the changed answer came from the longer input. It is one question in a set of ten, not a general rule."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "On LAMBADA, GPT-3's one-shot score (72.5) is below its zero-shot score (76.2). How does the paper explain it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One-shot prompts are shorter and so carry less information than zero-shot ones"
+        },
+        {
+          "id": "b",
+          "text": "The blank-filling format fails one-shot, perhaps since several examples are needed"
+        },
+        {
+          "id": "c",
+          "text": "The one-shot test set is harder than the zero-shot test set was"
+        },
+        {
+          "id": "d",
+          "text": "A hardware fault was found in the one-shot runs during evaluation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper says zero-shot uses a different format and that the fill-in-the-blank format 'always performs worse' one-shot. It reaches 86.4% few-shot."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "GPT-3's TriviaQA accuracy at zero-, one- and few-shot is...",
+      "options": [
+        {
+          "id": "a",
+          "text": "71.2%, 68.0% and 64.3%"
+        },
+        {
+          "id": "b",
+          "text": "14.6%, 23.0% and 29.9%"
+        },
+        {
+          "id": "c",
+          "text": "64.3%, 68.0% and 71.2%"
+        },
+        {
+          "id": "d",
+          "text": "76.2%, 72.5% and 86.4%"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "These are Table 3.3's TriviaQA numbers. The third set belongs to NaturalQS, the fourth to LAMBADA."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does Table 3.9 give for GPT-3 175B on two-digit addition at zero-, one- and few-shot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.7%, 3.5% and 9.3%, in the three settings in turn"
+        },
+        {
+          "id": "b",
+          "text": "48.3%, 78.7% and 94.2%, in the three settings in turn"
+        },
+        {
+          "id": "c",
+          "text": "19.8%, 27.4% and 29.2%, in the three settings in turn"
+        },
+        {
+          "id": "d",
+          "text": "76.9%, 99.6% and 100.0%, in the three settings in turn"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The second set is five-digit addition, the third three-digit subtraction, the fourth two-digit multiplication. Digits make the task much harder."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "On which tasks did the paper report few-shot results near chance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "WIC and ANLI, the tasks that compare two texts"
+        },
+        {
+          "id": "b",
+          "text": "TriviaQA and CoQA, the open question answering tasks"
+        },
+        {
+          "id": "c",
+          "text": "LAMBADA and StoryCloze, the sentence completion tasks"
+        },
+        {
+          "id": "d",
+          "text": "Two-digit addition and subtraction, the arithmetic tasks"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper says GPT-3 does little better than chance on comparison tasks such as WIC and ANLI, and connects it to the left-to-right design."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "What did the paper do about contaminated benchmarks? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Left out the Wikipedia language-modelling sets and the Children's Book Test, which were almost entirely in the training data"
+        },
+        {
+          "id": "b",
+          "text": "Marked its PIQA results with an asterisk for possible contamination"
+        },
+        {
+          "id": "c",
+          "text": "Marked its Winograd results with an asterisk after its overlap analysis"
+        },
+        {
+          "id": "d",
+          "text": "Removed LAMBADA from the paper entirely"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The first three are in the paper. LAMBADA stayed, with a note: it had substantial genuine overlap, but its clean subset scored within 0.5% of the full set."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Under the lesson's assumptions (16-bit, no shared key and value heads, 96 layers, width 12,288), the key-value cache of one token is...",
+      "options": [
+        {
+          "id": "a",
+          "text": "12,288 bytes, one vector of the model width"
+        },
+        {
+          "id": "b",
+          "text": "96 bytes, one byte for each of the layers"
+        },
+        {
+          "id": "c",
+          "text": "2,048 bytes, one byte for each position of the window"
+        },
+        {
+          "id": "d",
+          "text": "4,718,592 bytes, about 4.5 MiB"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "2 x 96 x 12,288 x 2 bytes. A full 2,048-token window is 9.0 GiB per sequence under these assumptions, which are not claims about GPT-3's serving."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "Which statement about few-shot learning does the paper leave open?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether the weights change when demonstrations are given in the prompt"
+        },
+        {
+          "id": "b",
+          "text": "Whether it learns tasks from scratch or recognizes ones seen in training"
+        },
+        {
+          "id": "c",
+          "text": "Whether the method needs a context window at all to work"
+        },
+        {
+          "id": "d",
+          "text": "Whether the method uses a tokenizer for its input text"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper calls this an ambiguity, and says the terms zero-, one- and few-shot are agnostic about it."
+    }
+  ]
+}

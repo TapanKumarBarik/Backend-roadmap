@@ -486,6 +486,28 @@ In-context learning is a way of using the forward pass: the model is unchanged (
 
 ---
 
+## Key takeaways
+
+- **What distinguishes zero-, one- and few-shot in the GPT-3 paper?** Only the number of demonstrations in the context at inference time (none, one, or typically 10 to 100) with no gradient updates, bounded by the 2,048-token window.
+- **How big was GPT-3 and how much did it train on?** 175 billion parameters, 96 layers, $d_{model}$ 12,288, trained on 300 billion tokens; $6 \times 174.6\text{B} \times 300\text{B} = 3.143 \times 10^{23}$ operations, which is 3,637 petaflop/s-days.
+- **Is the architecture new?** It is GPT-2's, with alternating dense and locally banded sparse attention; the block formula $12d^2 + 13d$ plus embeddings reproduces every size in Table D.1.
+- **Do demonstrations change the weights?** No: the hash of every parameter was identical before and after in the lab, and the prompt alone moved GPT-2 small from 0 of 10 exact answers to 10 of 10.
+- **Is a jump from zero- to few-shot always knowledge?** No: zero-shot answers were whole sentences, so the exact score was 0 while 6 of 10 contained the right city; the paper's own LAMBADA columns are not a clean ladder because zero-shot uses a different prompt format and the fill-in-the-blank format fails one-shot.
+- **What do the examples cost?** Under the lesson's assumptions 4,718,592 bytes of cache per token, and at 8 demonstrations of 25 tokens 87% of every prompt is the same text and about 1 GiB of cache per request.
+- **Where did few-shot GPT-3 not help?** The paper reports near-chance few-shot results on WIC and ANLI, and it left out the benchmarks that were almost entirely in the training data.
+
+## Glossary: terms in one line
+
+- **in-context learning**: using examples or instructions written in the prompt to steer a frozen model, with no weight update.
+- **demonstration**: one worked example (input and answer) placed in the prompt.
+- **few-shot, one-shot, zero-shot**: the setting with many, one, or no demonstrations in the prompt.
+- **context window**: the maximum number of tokens the model can read at once, 2,048 for GPT-3.
+- **petaflop/s-day**: $8.64 \times 10^{19}$ floating-point operations, the unit the GPT-3 paper uses for training compute.
+- **data contamination**: test examples appearing in the training text, which can inflate a benchmark score.
+- **key-value cache**: the keys and values of already-read tokens, kept so they are not recomputed for each new token.
+
+---
+
 ## Further Reading & Sources
 
 - [Language Models are Few-Shot Learners (Brown et al., 2020)](https://arxiv.org/abs/2005.14165) - Section 2 (settings, Tables 2.1 and 2.2), Section 3 (results), Section 5 (limitations), Appendix C (contamination) and Appendix D (Table D.1, compute).
