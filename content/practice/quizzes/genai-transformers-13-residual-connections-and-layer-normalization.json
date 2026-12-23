@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Transformers 13: Residual Connections and Layer Normalization",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/02-transformer-architecture/13-residual-connections-and-layer-normalization/README.md",
+  "description": "LayerNorm and RMSNorm computed by hand, what a residual connection does to the gradient through depth, Post-LN against Pre-LN, and how to read the layout from GPT-2 and Llama 3 weight files.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Section 3.1 of the 2017 Transformer paper write the output of each sub-layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "x + Sublayer(LayerNorm(x)): normalize first, then add"
+        },
+        {
+          "id": "b",
+          "text": "LayerNorm(x) + LayerNorm(Sublayer(x))"
+        },
+        {
+          "id": "c",
+          "text": "LayerNorm(x + Sublayer(x)): add first, then normalize the sum"
+        },
+        {
+          "id": "d",
+          "text": "Sublayer(x) only, with the residual used just at the end of the stack"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The original design is Post-LN. The Pre-LN form in the second option is what GPT-2 and Llama use."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For the token x = (2, -1, 3, -2), what are the mean and variance LayerNorm uses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mean 0.5 and variance 4.25"
+        },
+        {
+          "id": "b",
+          "text": "Mean 0 and variance 1"
+        },
+        {
+          "id": "c",
+          "text": "Mean 0.5 and variance 4.5"
+        },
+        {
+          "id": "d",
+          "text": "Mean 1.5 and variance 4.25"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The mean is (2 - 1 + 3 - 2) / 4 = 0.5. The squared deviations 2.25, 2.25, 6.25 and 6.25 average to 4.25. 4.5 is the mean of the squares, which RMSNorm uses."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does LayerNorm output for x = (2, -1, 3, -2)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(0.9428, -0.4714, 1.4142, -0.9428)"
+        },
+        {
+          "id": "b",
+          "text": "(1.5, -1.5, 2.5, -2.5)"
+        },
+        {
+          "id": "c",
+          "text": "(0.5, -0.25, 0.75, -0.5)"
+        },
+        {
+          "id": "d",
+          "text": "(0.7276, -0.7276, 1.2127, -1.2127)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Deviations (1.5, -1.5, 2.5, -2.5) divided by the standard deviation 2.0616. The first option is RMSNorm's output and the second is the deviations before dividing."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does RMSNorm do differently from LayerNorm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It normalizes across the batch instead of across the features"
+        },
+        {
+          "id": "b",
+          "text": "It does not subtract the mean and has no bias, dividing only by the root mean square"
+        },
+        {
+          "id": "c",
+          "text": "It subtracts the mean twice for stability"
+        },
+        {
+          "id": "d",
+          "text": "It divides by the largest absolute value of the token"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "RMSNorm output of the lesson example has mean square 1 but mean 0.2357, so the token is not re-centred. Both norms work on one token's features, not across the batch."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Step 1 of the lab, adding 100 to every entry of x leaves LayerNorm's output unchanged but changes RMSNorm's. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "LayerNorm divides by 100 and RMSNorm does not"
+        },
+        {
+          "id": "b",
+          "text": "LayerNorm subtracts the mean first, so a shared offset disappears; RMSNorm does not"
+        },
+        {
+          "id": "c",
+          "text": "RMSNorm rounds its output to the nearest integer"
+        },
+        {
+          "id": "d",
+          "text": "Both are shift-invariant, but RMSNorm has a numerical error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A constant added to every entry changes the mean by that constant and the deviations not at all. RMSNorm divides by the RMS of the shifted numbers, so its output moves towards all ones (1.0147, 0.9849, 1.0247, 0.9749)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The program prints a variance of 0.999998 after LayerNorm, not exactly 1. What explains the difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rounding of the printed digits to six places"
+        },
+        {
+          "id": "b",
+          "text": "LayerNorm only normalizes to about 99.9998% by design"
+        },
+        {
+          "id": "c",
+          "text": "The learned scale gamma is slightly below 1"
+        },
+        {
+          "id": "d",
+          "text": "The epsilon of 1e-5 added under the square root"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Dividing by sqrt(4.25 + 0.00001) instead of sqrt(4.25) leaves the variance at 4.25 / 4.25001, about 0.999998. Gamma is 1 in the example."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does the derivative of y = x + f(x) help a deep stack?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It equals I plus the derivative of f, so the identity is always part of it"
+        },
+        {
+          "id": "b",
+          "text": "It equals the derivative of f, which is always close to 1"
+        },
+        {
+          "id": "c",
+          "text": "It makes f(x) exactly zero at every layer"
+        },
+        {
+          "id": "d",
+          "text": "It removes the need for any weight initialization"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "dy/dx = I + df/dx. The gradient reaching an early layer then has a term that did not pass through the later layers' f."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lab's depth table, what does the plain stack's gradient norm do between depth 1 and depth 50?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stays between 2 and 3 at every depth"
+        },
+        {
+          "id": "b",
+          "text": "It grows from 2.639 to 1.5e+03"
+        },
+        {
+          "id": "c",
+          "text": "It falls from 2.639 to 0.01531, though not in a straight line"
+        },
+        {
+          "id": "d",
+          "text": "It falls to exactly zero by depth 20"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The plain-stack column reads 2.639, 0.6333, 0.4210, 0.7316, 0.1576 and 0.01531 at depths 1, 5, 10, 20, 30 and 50, with this seed and these weights."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the residual column of that table show at depth 50, and what does it warn about?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A gradient norm near 1e-2: residuals do not help"
+        },
+        {
+          "id": "b",
+          "text": "A gradient norm of exactly 1 at every depth"
+        },
+        {
+          "id": "c",
+          "text": "A gradient norm of about 31, larger than at depth 1: the skip removes the shrinking but not the growth"
+        },
+        {
+          "id": "d",
+          "text": "A gradient norm that falls like the plain stack but faster"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The residual column reads 5.154 at depth 1 and 31.47 at depth 50 (40.66 at depth 20). Growth is one reason normalization and careful initialization are also used."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why did the lab check its backward pass against a finite difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A hand-written gradient can be wrong without any error message, so the numbers must be compared with an independent estimate"
+        },
+        {
+          "id": "b",
+          "text": "Because finite differences are faster than backpropagation"
+        },
+        {
+          "id": "c",
+          "text": "Because Python cannot compute tanh derivatives"
+        },
+        {
+          "id": "d",
+          "text": "Because the weights change after every forward pass"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Backprop and finite difference agreed to the digits shown (for example 8.438 for Post-LN block 22), so the table is not the result of a bug."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Post-LN versus Pre-LN toy, what is the norm of the residual stream after each block of the Post-LN stack?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It grows from 3.5 to about 10"
+        },
+        {
+          "id": "b",
+          "text": "It shrinks to nearly zero"
+        },
+        {
+          "id": "c",
+          "text": "It is 1.000 because LayerNorm gives unit norm"
+        },
+        {
+          "id": "d",
+          "text": "Exactly 4.000, the square root of the width 16, because every block ends in LayerNorm"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "LayerNorm without scale gives variance 1 over 16 features, so the vector's norm is sqrt(16) = 4. The Pre-LN stream, which is a running sum, grew from 3.5 to about 10."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which statement fits the toy's weight-gradient table for Post-LN?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is largest at block 0 (34.7) and smallest at the output"
+        },
+        {
+          "id": "b",
+          "text": "It is smallest in the middle (2.3 at block 12) and rises towards the output (8.4 at block 22)"
+        },
+        {
+          "id": "c",
+          "text": "It is the same at every block"
+        },
+        {
+          "id": "d",
+          "text": "It is exactly zero at the output blocks"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The table reads 4.985 at block 0, 2.342 at block 12 and 8.438 at block 22. That is the direction of Xiong et al.'s claim, shown only in a toy network."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does the lesson say the toy comparison proves about real Transformer training?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That Pre-LN always reaches a better final model"
+        },
+        {
+          "id": "b",
+          "text": "Nothing by itself: it is one small network and one random draw that illustrates the direction of the theory"
+        },
+        {
+          "id": "c",
+          "text": "That Post-LN cannot be trained at 24 layers"
+        },
+        {
+          "id": "d",
+          "text": "That gradients explode in every Post-LN model at initialization"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Nothing in the toy blows up. Xiong et al. prove their claim with mean-field theory about gradients at initialization, and the lesson stresses that Pre-LN being easier to train is not the same as being better in every setting."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the GPT-2 paper say it did with layer normalization?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replaced it with batch normalization"
+        },
+        {
+          "id": "b",
+          "text": "Removed it from the first and last block"
+        },
+        {
+          "id": "c",
+          "text": "Applied it only to the attention scores"
+        },
+        {
+          "id": "d",
+          "text": "Moved it to the input of each sub-block and added one more after the final block"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper says layer normalization 'was moved to the input of each sub-block' and an additional one was added after the final self-attention block. It also scales residual-layer weights at initialization by 1/sqrt(N)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "From the weight-file header, what are GPT-2 small's block-0 norm tensors and Llama 3 8B's layer-0 norm tensors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GPT-2 has weight and bias for ln_1 and ln_2; Llama 3 8B has only weights for two norms"
+        },
+        {
+          "id": "b",
+          "text": "Both models have weights only, with one norm per block"
+        },
+        {
+          "id": "c",
+          "text": "GPT-2 has weights only, Llama has weight and bias"
+        },
+        {
+          "id": "d",
+          "text": "Both have three norms per block"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "GPT-2 lists h.0.ln_1.weight and .bias and ln_2.weight and .bias (768 each). Llama lists input_layernorm.weight and post_attention_layernorm.weight (4096 each), which is RMSNorm without a bias."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What share of the parameters do all the norms hold in Llama 3 8B?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3% of the total"
+        },
+        {
+          "id": "b",
+          "text": "About 30% of the total"
+        },
+        {
+          "id": "c",
+          "text": "About 0.003% (266,240 of 8,030,261,248)"
+        },
+        {
+          "id": "d",
+          "text": "None: RMSNorm has no parameters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "32 layers x 2 norms x 4,096 plus the final 4,096 is 266,240, which is 0.0033%. For GPT-2 small it is 38,400, about 0.03%. RMSNorm still has the scale gamma."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why is the case for RMSNorm described as 'work per token' and not 'storage'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because RMSNorm removes all the parameters of the model"
+        },
+        {
+          "id": "b",
+          "text": "Because RMSNorm makes the model 64% smaller"
+        },
+        {
+          "id": "c",
+          "text": "The norms are a tiny share of the parameters, so what RMSNorm saves is computation (no mean pass, no bias)"
+        },
+        {
+          "id": "d",
+          "text": "Because storage is not measured in parameters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lab counted norms at 0.003% and 0.03% of the parameters. The RMSNorm paper's 7% to 64% figure is a running-time reduction on the models it tried, not a parameter saving."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "Because of its residual connections, a deep Transformer needs no normalization and no careful initialization.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "In the lab the residual stack's gradient stayed large but grew with depth, and the stream of a Pre-LN stack grew from 3.5 to about 10. The residual connection removes the shrinking, while normalization controls the scale, which is why GPT-2 also scaled its residual weights at initialization."
+    }
+  ]
+}
