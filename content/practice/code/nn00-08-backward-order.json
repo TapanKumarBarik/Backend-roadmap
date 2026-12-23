@@ -1,0 +1,52 @@
+{
+  "title": "Backward Order of a Computation Graph",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/08-micrograd-building-autograd-from-scratch/README.md",
+  "description": "Given a computation graph as a dictionary, return the order in which a backward sweep must visit the nodes, without recursion, and reject cycles and unknown names.",
+  "related": [
+    {
+      "slug": "scalar-reverse-autograd",
+      "why": "Uses the same ordering inside an autograd engine."
+    },
+    {
+      "slug": "nn00-08-autograd-value",
+      "why": "The engine whose backward() needs this order."
+    }
+  ],
+  "statement": "A computation graph is a dictionary that maps each node's name to the list of names of the nodes it was computed from (its inputs). An input node maps to an empty list. The same name may appear twice in a list (`a * a`).\n\nWrite `backward_order(graph, root)`, which returns the list of names in the order a backward sweep must visit them: **every node comes before all of its inputs**, and only nodes reachable from `root` appear, each exactly once.\n\nTo make the answer unique, build it this way: walk depth first from `root`, visiting each node's inputs **in the order they are listed**, and append a node to a list when all of its inputs have been appended (a post-order walk). The answer is that list **reversed**.\n\n- Do not use recursion: a graph may be a chain of 5,000 nodes.\n- If `root` is not a key of `graph`, or some node lists an input that is not a key of `graph`, raise `ValueError`.\n- If the graph has a cycle reachable from `root`, raise `ValueError`.\n- A node that is not reachable from `root` is not in the result. The input dictionary must not be changed.\n\n**Examples**\n\n```python\ngraph = {\"e\": [\"h\", \"g\"], \"g\": [\"h\", \"h\"], \"h\": [\"w\", \"v\"], \"w\": [], \"v\": []}\nbackward_order(graph, \"e\")     # ['e', 'g', 'h', 'v', 'w']\n```",
+  "starter": "def backward_order(graph, root):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nimport random\ngraph = {\"e\": [\"h\", \"g\"], \"g\": [\"h\", \"h\"], \"h\": [\"w\", \"v\"], \"w\": [], \"v\": []}",
+    "assert backward_order(graph, \"e\") == [\"e\", \"g\", \"h\", \"v\", \"w\"]",
+    "graph2 = {\"e\": [\"g\", \"h\"], \"g\": [\"h\", \"h\"], \"h\": [\"w\", \"v\"], \"w\": [], \"v\": []}",
+    "assert backward_order(graph2, \"e\") == [\"e\", \"g\", \"h\", \"v\", \"w\"]",
+    "assert backward_order({\"x\": []}, \"x\") == [\"x\"]",
+    "assert backward_order({\"a\": [\"a0\", \"b\"], \"a0\": [], \"b\": []}, \"a\") == [\"a\", \"b\", \"a0\"]",
+    "assert backward_order({\"s\": [\"a\", \"a\"], \"a\": []}, \"s\") == [\"s\", \"a\"]",
+    "assert backward_order({\"L\": [\"c\", \"d\"], \"c\": [\"a\", \"b\"], \"d\": [\"a\", \"a\"], \"a\": [], \"b\": []}, \"L\") == [\"L\", \"d\", \"c\", \"b\", \"a\"]",
+    "assert backward_order({\"o\": [\"n\"], \"n\": [\"s\", \"b\"], \"s\": [\"p\", \"q\"], \"p\": [\"x1\", \"w1\"], \"q\": [\"x2\", \"w2\"], \"x1\": [], \"w1\": [], \"x2\": [], \"w2\": [], \"b\": []}, \"o\") == [\"o\", \"n\", \"b\", \"s\", \"q\", \"w2\", \"x2\", \"p\", \"w1\", \"x1\"]",
+    "assert backward_order({\"a\": [], \"b\": [\"a\"], \"unused\": [\"a\"], \"c\": [\"b\"]}, \"c\") == [\"c\", \"b\", \"a\"]",
+    "assert backward_order({\"a\": [], \"b\": [\"a\"], \"unused\": [\"a\"], \"c\": [\"b\"]}, \"b\") == [\"b\", \"a\"]",
+    "frozen = {\"e\": [\"h\", \"g\"], \"g\": [\"h\", \"h\"], \"h\": [\"w\", \"v\"], \"w\": [], \"v\": []}\nbackward_order(frozen, \"e\")",
+    "assert frozen == {\"e\": [\"h\", \"g\"], \"g\": [\"h\", \"h\"], \"h\": [\"w\", \"v\"], \"w\": [], \"v\": []}",
+    "big = {\"n0\": []}\nfor i in range(1, 5001):\n    big[f\"n{i}\"] = [f\"n{i - 1}\"]\norder = backward_order(big, \"n5000\")",
+    "assert len(order) == 5001 and order[0] == \"n5000\" and order[-1] == \"n0\" and order[2500] == \"n2500\"",
+    "wide = {\"top\": [f\"leaf{i}\" for i in range(300)]}\nfor i in range(300):\n    wide[f\"leaf{i}\"] = []",
+    "assert backward_order(wide, \"top\") == [\"top\"] + [f\"leaf{i}\" for i in range(299, -1, -1)]",
+    "rng = random.Random(7)\nfor trial in range(40):\n    size = rng.randint(2, 25)\n    dag = {}\n    for i in range(size):\n        dag[i] = [rng.randrange(i) for _ in range(rng.randint(0, min(i, 3)))] if i else []\n    result = backward_order(dag, size - 1)\n    position = {node: k for k, node in enumerate(result)}\n    assert len(position) == len(result)\n    for node in result:\n        for inp in dag[node]:\n            assert position[node] < position[inp], (node, inp)\n    reachable, todo = set(), [size - 1]\n    while todo:\n        node = todo.pop()\n        if node not in reachable:\n            reachable.add(node)\n            todo.extend(dag[node])\n    assert set(result) == reachable",
+    "assert raises(ValueError, backward_order, {\"a\": [\"a\"]}, \"a\")",
+    "assert raises(ValueError, backward_order, {\"a\": [\"b\"], \"b\": [\"c\"], \"c\": [\"a\"]}, \"a\")",
+    "assert raises(ValueError, backward_order, {\"r\": [\"a\"], \"a\": [\"b\"], \"b\": [\"a\"]}, \"r\")",
+    "assert raises(ValueError, backward_order, {\"a\": []}, \"z\")",
+    "assert raises(ValueError, backward_order, {\"a\": [\"ghost\"]}, \"a\")",
+    "assert backward_order({\"a\": [\"ghost\"], \"b\": []}, \"b\") == [\"b\"]",
+    "assert backward_order({\"d\": [\"l\", \"r\"], \"l\": [\"x\"], \"r\": [\"x\"], \"x\": []}, \"d\") == [\"d\", \"r\", \"l\", \"x\"]"
+  ],
+  "hints": [
+    "Keep a stack of `(node, iterator over its inputs)`. Look at the top; if the iterator gives an input you have not started, push it and look again; if it is exhausted, append the node to the output and pop.",
+    "Reverse the output at the end. Use a small state per node (on the path, finished) to tell a shared node, which is fine, from a cycle, which must raise."
+  ],
+  "solution": "def backward_order(graph, root):\n    if root not in graph:\n        raise ValueError(f\"unknown root: {root!r}\")\n    order = []\n    state = {root: 1}                              # 1 = on the current path, 2 = finished\n    stack = [(root, iter(graph[root]))]\n    while stack:\n        node, inputs = stack[-1]\n        for name in inputs:\n            if name not in graph:\n                raise ValueError(f\"unknown input: {name!r}\")\n            if state.get(name) == 1:\n                raise ValueError(\"the graph has a cycle\")\n            if name not in state:\n                state[name] = 1\n                stack.append((name, iter(graph[name])))\n                break\n        else:\n            state[node] = 2\n            order.append(node)\n            stack.pop()\n    order.reverse()\n    return order\n",
+  "explanation": "A post-order walk lists a node only after all of its inputs, so the reverse lists every node before its inputs: the order a backward sweep needs. The walk is written with an explicit stack of `(node, iterator over its inputs)` pairs. Taking the next unfinished input pushes it and breaks out of the loop; when the iterator is exhausted the node is done, goes to the output list and is popped.\n\nA node is marked 1 while it is on the current path and 2 when it is finished. Meeting a node marked 1 again means the path came back to itself: a cycle. Meeting a node marked 2 is just a shared node (the same name listed twice, or reached by two paths), and it is skipped, which is what makes each node appear once. Names are checked when they are first looked at, so an unknown input that is not reachable from the root is ignored."
+}

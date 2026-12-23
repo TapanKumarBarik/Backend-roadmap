@@ -1,0 +1,427 @@
+{
+  "title": "The autograd engine: order and accumulation",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/08-micrograd-building-autograd-from-scratch/README.md",
+  "description": "Backward order, += accumulation, gradient checks, zeroing gradients, in-place traps and forward versus reverse mode in a scalar autograd engine.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A network has 37 parameters and one scalar loss. You check its gradient with central finite differences, (f(x + eps) - f(x - eps)) / (2 eps), one parameter at a time. How many times is the loss computed, and how many sweeps would reverse-mode autograd need for the same gradient?",
+      "options": [
+        {
+          "id": "a",
+          "text": "74 evaluations of the loss, and one backward sweep"
+        },
+        {
+          "id": "b",
+          "text": "37 evaluations of the loss, and 37 backward sweeps"
+        },
+        {
+          "id": "c",
+          "text": "37 evaluations of the loss, and one backward sweep"
+        },
+        {
+          "id": "d",
+          "text": "74 evaluations of the loss, and 37 backward sweeps"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each parameter needs two evaluations (one nudged up, one nudged down), so 2 x 37 = 74, and the count grows with the number of parameters. Reverse mode computes the gradient of a scalar with respect to every parameter in one sweep over the graph, at a cost of a small multiple of one forward pass. The option with 37 evaluations forgets the second nudge of the central difference; the options with 37 sweeps describe forward mode, which needs one pass per input."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For L = a*b + a*a at a = 3, b = 4 (the graph of the lesson, where L = 21), what are dL/da and dL/db?",
+      "options": [
+        {
+          "id": "a",
+          "text": "dL/da = 10 and dL/db = 3"
+        },
+        {
+          "id": "b",
+          "text": "dL/da = 4 and dL/db = 3"
+        },
+        {
+          "id": "c",
+          "text": "dL/da = 6 and dL/db = 3"
+        },
+        {
+          "id": "d",
+          "text": "dL/da = 10 and dL/db = 4"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The variable a reaches L along two paths: through a*b, which contributes b = 4, and through a*a, which contributes 2a = 6. The two path contributions add: 4 + 6 = 10. The variable b has only one path, through a*b, and contributes a = 3. 4 forgets the a*a path, 6 forgets the a*b path, and dL/db = 4 swaps the roles of a and b."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a first version of the engine each node's backward step writes its input gradients with `=` instead of `+=`. For y = x + x, what does x.grad hold after y.backward(), and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, because x + x is evaluated once and x is a single node"
+        },
+        {
+          "id": "b",
+          "text": "1, because the second write replaces the first one instead of adding to it"
+        },
+        {
+          "id": "c",
+          "text": "2, because the engine visits x twice and doubles the value"
+        },
+        {
+          "id": "d",
+          "text": "0, because gradients are only filled in for nodes that have an operation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The sum node has x as both of its parents, so its backward step writes 1 into x.grad twice. With `=` the second write overwrites the first and the answer is 1, although the true derivative of 2x is 2. With `+=` the contributions accumulate to 2. The multivariate chain rule is a sum over every path, so any node used more than once needs `+=`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The engine from the lesson starts a sweep at the output with grad = 1 and calls each node's backward step in reverse topological order. What does that order guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each node's backward step runs exactly once per input it has"
+        },
+        {
+          "id": "b",
+          "text": "The leaves, which have no parents, are always visited first"
+        },
+        {
+          "id": "c",
+          "text": "When a node's backward step runs, every node that uses it has already added its contribution to its gradient"
+        },
+        {
+          "id": "d",
+          "text": "The nodes are visited in the order in which the user created them"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A node passes its gradient to its inputs, so that gradient must be complete first, and it is complete only when every consumer of the node has run. Reverse topological order puts every consumer before the nodes it uses. Creation order often looks like it works, which is the trap: it breaks when the graph is built in an order that differs from the order of use. Each backward step runs once per node, not once per input, and the leaves come last, not first."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For e = g + h with g = (w v)^2 and h = w v, a pre-order walk that goes from the output to its parents gave dw = 2 and dv = 3 for e = h + g, where the right answers are 26 and 39 at w = 3, v = 2. What went wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The shared node w v ran its backward step before the node g that also feeds into it had contributed"
+        },
+        {
+          "id": "b",
+          "text": "The additions were rounded, because floating point addition is not associative"
+        },
+        {
+          "id": "c",
+          "text": "The derivative of the square was written as 2x instead of 2x times the upstream gradient"
+        },
+        {
+          "id": "d",
+          "text": "Python evaluated h + g before g + h and changed the values"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The product w v is used twice: by h directly and by g = (w v)^2. In the order [e, h, ...] it is processed right after h, before g has added its share, so it sends on an incomplete gradient and everything below it is wrong by the missing term. The same graph with e = g + h happens to be visited in a valid order, which is why the bug stays hidden until the operands are swapped. Rounding, a missing upstream factor or the evaluation order of Python would not change a result by a factor of ten."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In the engine of the lesson, calling loss.backward() a second time without zeroing any gradient doubles the gradient of every node.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It is true for the graph L = w*w (6 becomes 12), which is why the claim is easy to believe, but it is false in general. On the graph L = a*b + a*a at (3, 4) the gradient of a goes from 10 to 30: each node's backward step adds its input gradient times a gradient that is itself already doubled, so the numbers grow by different factors in different places. The practical rule is the same either way: zero the gradients of the parameters before each backward pass."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The engine implements tanh with a backward step that adds (1 - t*t) * out.grad, where t is the output of the forward pass. Why is the forward result stored and reused?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The backward step needs the input of tanh, and t is the same as the input"
+        },
+        {
+          "id": "b",
+          "text": "The derivative of tanh is 1 - tanh(x)^2, so the forward result already contains everything the backward step needs"
+        },
+        {
+          "id": "c",
+          "text": "It avoids calling math.tanh a second time, because math.tanh is not differentiable"
+        },
+        {
+          "id": "d",
+          "text": "The derivative of tanh is a constant, so there is nothing else to compute"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "d tanh(x)/dx = 1 - tanh(x)^2, which is a function of the output. Keeping the output in the closure lets the backward step use it without recomputing; this is also why frameworks save activations during the forward pass, which is the memory cost of training. tanh is differentiable everywhere, its derivative is not constant, and its output is not equal to its input."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lesson, y = x is doubled thirty times with y = y + y, so there are 2^30 = 1,073,741,824 paths from x to y. How many nodes does backward() visit to get dy/dx = 1073741824?",
+      "options": [
+        {
+          "id": "a",
+          "text": "60"
+        },
+        {
+          "id": "b",
+          "text": "30"
+        },
+        {
+          "id": "c",
+          "text": "31"
+        },
+        {
+          "id": "d",
+          "text": "1,073,741,824"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The graph has one node for x and one node for each of the 30 additions, 31 nodes in all, and the sweep visits each once. Each addition node sends its gradient to the same input twice, and the accumulation turns that into a doubling per level. This is the reason backprop is cheap: the sum over exponentially many paths is computed by dynamic programming over the nodes. 2^30 would be the cost of enumerating paths. 30 forgets the leaf, and 60 counts each addition twice."
+    },
+    {
+      "id": "q9",
+      "type": "multiple",
+      "text": "Which of these statements about forward mode and reverse mode automatic differentiation are true? Pick all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reverse mode gets the gradient of a scalar output with respect to all inputs in one backward sweep"
+        },
+        {
+          "id": "b",
+          "text": "Forward mode computes the derivative with respect to one chosen input in one pass"
+        },
+        {
+          "id": "c",
+          "text": "Reverse mode needs the intermediate values of the forward pass to be stored"
+        },
+        {
+          "id": "d",
+          "text": "Forward mode is the one used to train networks, because it needs no memory for activations"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The first two describe the cost model: one reverse sweep per output, one forward pass per input. A network with millions of inputs and one loss therefore uses reverse mode. The third is the price: the backward steps read values from the forward pass (the t in tanh, the other factor of a product), so they must be kept, and that is the activation memory of training. The fourth reverses the truth: forward mode is not used for training because it would need one pass per parameter."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A 2-4-4-1 network of tanh neurons has a weight and a bias per connection. How many parameters does it have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "37"
+        },
+        {
+          "id": "b",
+          "text": "28"
+        },
+        {
+          "id": "c",
+          "text": "32"
+        },
+        {
+          "id": "d",
+          "text": "110"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first layer has 4 neurons with 2 weights and a bias each, 4 x 3 = 12. The second has 4 neurons with 4 weights and a bias, 4 x 5 = 20. The output neuron has 4 weights and a bias, 5. The total is 37. 28 is the number of weights without the biases, and 110 is the number of nodes in the graph of the lesson (the parameters plus every product, sum and tanh), not the parameters alone."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson the training loop is run without zeroing the gradients at learning rate 0.08, on a network that trains well when they are zeroed. What was measured?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The loss fell faster and reached exactly zero in one step"
+        },
+        {
+          "id": "b",
+          "text": "The loss stayed as high as 3.43 after step 5, above its starting value of 2.87, because every step used the sum of all earlier gradients"
+        },
+        {
+          "id": "c",
+          "text": "The loss became NaN after two steps"
+        },
+        {
+          "id": "d",
+          "text": "Nothing changed, because the optimiser resets the gradients itself"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The gradient the step uses is the running sum of the gradients of all earlier steps, so the effective step is much larger than the intended one; at 0.08 the loss was still as high as 3.43 after step 5 (it started at 2.87, and the zeroed run stayed below 0.04 from step 5 on) before falling again, and at 0.3 it got stuck at 4.0. The loss did not become NaN in this network, a claim often made about this bug. Nothing resets the gradients behind your back in this engine, and it did not train in one step."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A chain of 3000 additions is built in the engine and its backward() is written with recursion, visiting the parents of each node first. What does Python do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns a wrong gradient, because recursion visits nodes in the wrong order"
+        },
+        {
+          "id": "b",
+          "text": "It runs correctly, because Python removes the recursion automatically"
+        },
+        {
+          "id": "c",
+          "text": "It raises RecursionError, because the default limit is 1000 frames; the fix is an explicit stack"
+        },
+        {
+          "id": "d",
+          "text": "It runs, but 3000 times slower than an iterative version"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The recursive visit goes about 3000 levels deep and CPython's default limit is 1000 frames, so it raises RecursionError. The order of a correct recursive depth-first visit is fine; the only problem is the depth, which is why long graphs, such as an unrolled recurrent network, need a version with an explicit stack. Python does not remove recursion."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In PyTorch, `y = x.exp(); y += 1; y.sum().backward()` raises a RuntimeError. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The backward step of exp needs its own output, and the in-place += changed that output and bumped its version counter"
+        },
+        {
+          "id": "b",
+          "text": "In-place operations on tensors are always forbidden"
+        },
+        {
+          "id": "c",
+          "text": "The tensor y has no gradient, because exp is not differentiable"
+        },
+        {
+          "id": "d",
+          "text": "The sum must be taken before the addition"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The gradient of exp(x) is exp(x), so autograd keeps the output y for the backward pass. Adding 1 in place overwrites it and bumps its version counter from 0 to 1; at backward time autograd sees version 1 where it expected 0 and refuses, which is the message \"is at version 1; expected version 0 instead\". In-place operations are allowed when no saved value is overwritten, and exp is differentiable."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the same setting, `y.data += 1` runs without any error. What is the consequence for the gradient?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The version counter is not bumped, so no error is raised, but the backward step uses the changed values and the gradient is silently wrong"
+        },
+        {
+          "id": "b",
+          "text": "The gradient is correct, because .data is the safe way to do an in-place update"
+        },
+        {
+          "id": "c",
+          "text": "The gradient is zero, because .data detaches the tensor from the graph"
+        },
+        {
+          "id": "d",
+          "text": "The program crashes later, in the optimiser"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Changes made through .data skip the version counter, which is the only thing that lets autograd notice a modified saved tensor. The backward step then multiplies by the modified output and returns [14.03, 27.65, 60.10] where the correct gradient of the unmodified formula is [5.44, 14.78, 40.17], and nothing tells you. That silence is why .data is discouraged for anything but the optimiser's own updates."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "The engine's gradient and a central finite difference differ by 3.3e-11 in the lesson's check. Since the two do not match exactly, the engine must have a small bug.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A central difference with eps = 1e-6 has an error of this size: a truncation term of order eps^2 and a rounding term of order machine epsilon over eps. The engine itself is accurate: it agrees with PyTorch in float64 to all 14 decimals that were printed. A gradient check is judged by relative error and a tolerance, around 1e-7 for a difference of this kind; a bug usually shows up as a gap of 1e-2 or more, not 1e-11."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The engine writes a / b as a * b ** -1. What does the backward step of the power node add to the gradient of b, as a multiple of the upstream gradient?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-b"
+        },
+        {
+          "id": "b",
+          "text": "1 / b"
+        },
+        {
+          "id": "c",
+          "text": "-1 * b ** -2"
+        },
+        {
+          "id": "d",
+          "text": "b ** -1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For out = b ** p the step adds p * b ** (p - 1) * out.grad, and with p = -1 that is -1 * b ** -2 times the upstream gradient. Together with the product node, which sends a * (the upstream gradient) to b ** -1, the chain gives the textbook -a / b^2. The other options are the value b ** -1 itself, a plain -b and the slope of 1 / b with the wrong exponent."
+    }
+  ]
+}

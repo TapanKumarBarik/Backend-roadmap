@@ -1,0 +1,66 @@
+{
+  "title": "Autograd Value with Power, Tanh and Subtraction",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/08-micrograd-building-autograd-from-scratch/README.md",
+  "description": "Build the scalar autograd node of the lesson: sums, differences, products, powers and tanh, with a backward() that adds each use of a node into its gradient.",
+  "related": [
+    {
+      "slug": "scalar-reverse-autograd",
+      "why": "The smaller version: sums, products and relu only."
+    },
+    {
+      "slug": "mlp-forward-pass",
+      "why": "The forward pass of the networks this engine trains."
+    }
+  ],
+  "statement": "Write the class `Value`, a number that remembers how it was made, so that `backward()` can compute the gradient of one result with respect to every number that went into it.\n\n- `Value(data)` stores `data` as a `float` in `.data` and starts with `.grad = 0.0`. Anything that is not an `int` or a `float` (a `bool` or a string, say) raises `TypeError`.\n- Operators `+`, `-`, `*` and unary `-` work between two `Value`s and between a `Value` and an `int` or `float`, on either side (`2 * v`, `5 - v`). Anything else (a string, `None`) raises `TypeError`.\n- `v ** p` takes a plain `int` or `float` power `p`; a `Value` or any other power raises `TypeError`. A negative base with a power that is not a whole number raises `ValueError`. `v ** 0` is the constant 1.0 and its gradient is 0 for every `v`, including 0.\n- `v.tanh()` is `math.tanh`; its local derivative is `1 - tanh(x) ** 2`.\n- `v.backward()` sets `v.grad = 1.0` and then sends gradients back through the graph: each operation **adds** (`+=`) its local derivative times the gradient of its output into the gradient of each of its inputs. If the same `Value` is an input twice (`a * a`), it gets two shares. `backward()` never resets any other gradient, so a second call adds to what is already there.\n- Visit every node **after all the nodes that use it** (reverse topological order), and do not use recursion: the graph may be a chain of thousands of operations.\n\n**Examples**\n\n```python\na = Value(3.0)\nb = Value(4.0)\nloss = a * b + a * a\nloss.backward()\n(loss.data, a.grad, b.grad)      # (21.0, 10.0, 3.0)\n```",
+  "starter": "import math\n\n\nclass Value:\n    def __init__(self, data):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef close(a, b):\n    return abs(a - b) < 1e-9\ndef run(build, *numbers):\n    # build the result from fresh Values, call backward(), and return (result.data, [gradient of each input], result)\n    inputs = [Value(n) for n in numbers]\n    out = build(*inputs)\n    out.backward()\n    return out.data, [v.grad for v in inputs], out",
+    "assert run(lambda a, b: a * b + a * a, 3.0, 4.0)[:2] == (21.0, [10.0, 3.0]) and run(lambda a, b: a * b + a * a, 3.0, 4.0)[2].grad == 1.0",
+    "assert Value(3).data == 3.0 and type(Value(3).data) is float and Value(3).grad == 0.0",
+    "assert run(lambda x: x + x, 2.0)[:2] == (4.0, [2.0])",
+    "assert run(lambda x: x * x * x, 5.0)[:2] == (125.0, [75.0])",
+    "data, grads, _ = run(lambda x1, w1, x2, w2, b: (x1 * w1 + x2 * w2 + b).tanh(), 2.0, -3.0, 0.0, 1.0, 6.8813735870195432)",
+    "assert close(data, 0.7071067811865476) and all(close(g, e) for g, e in zip(grads, [-1.5, 1.0, 0.5, 0.0, 0.5]))",
+    "assert run(lambda p, q: p - q, 7.0, 2.0)[:2] == (5.0, [1.0, -1.0])",
+    "assert run(lambda p: 10 - p, 3.0)[:2] == (7.0, [-1.0])",
+    "assert run(lambda p: 2 * p + 1, 3.0)[:2] == (7.0, [2.0])",
+    "assert run(lambda p: 1 + p, 3.0)[:2] == (4.0, [1.0])",
+    "assert run(lambda p: p * 4 - 2 * p, 3.0)[:2] == (6.0, [2.0])",
+    "assert run(lambda p: -p, 3.0)[:2] == (-3.0, [-1.0])",
+    "assert run(lambda x: x ** 3, 2.0)[:2] == (8.0, [12.0])",
+    "assert run(lambda x: x ** -1, 2.0)[:2] == (0.5, [-0.25])",
+    "assert run(lambda x: x ** 0.5, 4.0)[0] == 2.0 and close(run(lambda x: x ** 0.5, 4.0)[1][0], 0.25)",
+    "assert run(lambda x: x ** 0, 0.0)[:2] == (1.0, [0.0])",
+    "assert run(lambda x: x ** 2, -2.0)[:2] == (4.0, [-4.0])",
+    "assert run(lambda x: (x ** 2) * 3, 2.0)[:2] == (12.0, [12.0])",
+    "assert run(lambda x: x ** 2 + x ** 3, 2.0)[:2] == (12.0, [16.0])",
+    "assert (Value(0.0) ** 0.5).data == 0.0 and (Value(0.0) ** 2).data == 0.0 and (Value(-8.0) ** 3).data == -512.0",
+    "data, grads, _ = run(lambda x: x.tanh(), 0.5)",
+    "assert close(data, math.tanh(0.5)) and close(grads[0], 1 - math.tanh(0.5) ** 2)",
+    "assert close(run(lambda x: x.tanh() * 2, 0.5)[1][0], 2 * (1 - math.tanh(0.5) ** 2)) and close(run(lambda x: x.tanh() + x.tanh(), 0.5)[1][0], 2 * (1 - math.tanh(0.5) ** 2))",
+    "assert run(lambda x: x.tanh(), 1000.0)[:2] == (1.0, [0.0])",
+    "w, v = Value(3.0), Value(2.0)\nh = w * v\ne1 = h + h * h\ne1.backward()",
+    "assert (e1.data, w.grad, v.grad, h.grad) == (42.0, 26.0, 39.0, 13.0)",
+    "assert run(lambda w, v: (lambda h: h * h + h)(w * v), 3.0, 2.0)[:2] == (42.0, [26.0, 39.0])",
+    "a, b = Value(3.0), Value(4.0)\nloss = a * b + a * a\nloss.backward()\nloss.backward()",
+    "assert (a.grad, b.grad) == (30.0, 9.0)",
+    "chain = Value(0.0)\none = Value(1.0)\nfor _ in range(3000):\n    chain = chain + one\nchain.backward()",
+    "assert chain.data == 3000.0 and one.grad == 3000.0",
+    "deep = Value(1.0)\nbase = deep\nfor _ in range(2000):\n    base = base * 1.0\nbase.backward()",
+    "assert deep.grad == 1.0",
+    "assert raises(TypeError, Value, \"3\") and raises(TypeError, Value, None) and raises(TypeError, Value, True) and raises(TypeError, Value, [1])",
+    "assert raises(TypeError, lambda: Value(1.0) + \"x\") and raises(TypeError, lambda: \"x\" + Value(1.0)) and raises(TypeError, lambda: Value(1.0) * None)",
+    "assert raises(TypeError, lambda: Value(1.0) - \"x\") and raises(TypeError, lambda: Value(2.0) ** Value(2.0)) and raises(TypeError, lambda: Value(2.0) ** \"2\")",
+    "assert raises(ValueError, lambda: Value(-8.0) ** 0.5) and raises(ZeroDivisionError, lambda: Value(0.0) ** -1)"
+  ],
+  "hints": [
+    "Give every operation a local `_backward` function that does `self.grad += local_derivative * out.grad` for each input. For `a * a` both inputs are the same node, so it runs twice.",
+    "Order the nodes with a depth-first walk that appends a node only after its parents, then call the `_backward` functions in the reverse of that list. Use a stack of (node, iterator over its parents) instead of recursion.",
+    "`x ** 0` is the constant 1: do not evaluate `0 * x ** -1`, which divides by zero at `x = 0`. Check the negative base with a fractional power before computing it, because Python would return a complex number."
+  ],
+  "solution": "import math\n\n\ndef _number(x):\n    return isinstance(x, (int, float)) and not isinstance(x, bool)\n\n\nclass Value:\n    def __init__(self, data):\n        if not _number(data):\n            raise TypeError(\"data must be an int or a float\")\n        self.data = float(data)\n        self.grad = 0.0\n        self._parents = ()\n        self._backward = lambda: None\n\n    @staticmethod\n    def _wrap(other):\n        if isinstance(other, Value):\n            return other\n        if _number(other):\n            return Value(other)\n        return None\n\n    def _make(self, data, parents, backward):\n        out = Value(data)\n        out._parents = parents\n        out._backward = backward(out)\n        return out\n\n    def __add__(self, other):\n        other = self._wrap(other)\n        if other is None:\n            return NotImplemented\n\n        def backward(out):\n            def run():\n                self.grad += out.grad\n                other.grad += out.grad\n            return run\n\n        return self._make(self.data + other.data, (self, other), backward)\n\n    __radd__ = __add__\n\n    def __mul__(self, other):\n        other = self._wrap(other)\n        if other is None:\n            return NotImplemented\n\n        def backward(out):\n            def run():\n                self.grad += other.data * out.grad\n                other.grad += self.data * out.grad\n            return run\n\n        return self._make(self.data * other.data, (self, other), backward)\n\n    __rmul__ = __mul__\n\n    def __neg__(self):\n        return self * -1.0\n\n    def __sub__(self, other):\n        other = self._wrap(other)\n        if other is None:\n            return NotImplemented\n        return self + (-other)\n\n    def __rsub__(self, other):\n        other = self._wrap(other)\n        if other is None:\n            return NotImplemented\n        return other + (-self)\n\n    def __pow__(self, power):\n        if not _number(power):\n            raise TypeError(\"the power must be an int or a float\")\n        if self.data < 0 and power != int(power):\n            raise ValueError(\"a negative base needs a whole-number power\")\n        value = self.data ** power\n\n        def backward(out):\n            def run():\n                if power != 0:\n                    self.grad += power * self.data ** (power - 1) * out.grad\n            return run\n\n        return self._make(value, (self,), backward)\n\n    def tanh(self):\n        t = math.tanh(self.data)\n\n        def backward(out):\n            def run():\n                self.grad += (1 - t * t) * out.grad\n            return run\n\n        return self._make(t, (self,), backward)\n\n    def backward(self):\n        order, seen, stack = [], {id(self)}, [(self, iter(self._parents))]\n        while stack:\n            node, parents = stack[-1]\n            for parent in parents:\n                if id(parent) not in seen:\n                    seen.add(id(parent))\n                    stack.append((parent, iter(parent._parents)))\n                    break\n            else:\n                order.append(node)\n                stack.pop()\n        self.grad = 1.0\n        for node in reversed(order):\n            node._backward()\n",
+  "explanation": "Each operation builds the output `Value` and a small function that knows its own local derivative: a sum passes the gradient on unchanged, a product hands each operand the gradient times the other operand, `x ** p` multiplies by `p * x ** (p - 1)`, and `tanh` by `1 - tanh(x) ** 2`, reusing the forward result. The function always adds (`+=`), because a node used twice must receive both shares (`a * a` gives `2a`).\n\n`backward()` needs an order in which every node comes after all the nodes that use it. A post-order depth-first walk (a node is appended once all its parents are) read backwards is exactly that. The walk uses an explicit stack, so a chain of 3,000 additions does not hit Python's recursion limit. Subtraction and negation are built from the sum and the product, and a number on either side is wrapped in a `Value` first (returning `NotImplemented` for anything else makes Python raise `TypeError`)."
+}
