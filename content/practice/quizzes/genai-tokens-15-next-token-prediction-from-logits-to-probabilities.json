@@ -1,0 +1,496 @@
+{
+  "title": "GenAI Tokens 15: Next-token prediction from logits to probabilities",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/01-tokens-and-language-modeling/15-next-token-prediction-from-logits-to-probabilities/README.md",
+  "description": "Softmax and its stable form, shift invariance, log-sum-exp, the cross-entropy loss and the perplexity of a text, entropy, and what the lab's numbers show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Lab Step 1 adds 500 to every logit of [2.0, 1.0, 0.1]. What happens to the softmax probabilities?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are unchanged: [0.659, 0.2424, 0.0986]"
+        },
+        {
+          "id": "b",
+          "text": "They all become about 1/3, because the logits are now almost equal"
+        },
+        {
+          "id": "c",
+          "text": "The first one becomes 1.0, because it is now the largest"
+        },
+        {
+          "id": "d",
+          "text": "They become NaN, because exp(502) overflows"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Softmax depends only on the differences between logits, so a shift cancels. The stable version subtracts the maximum first, which turns [502, 501, 500.1] into the same [0, -1, -1.9] as before. The relative gaps (1.0 and 1.9) did not change, so the probabilities did not."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For the logits [2.0, 1.0, 0.1], what is the probability of the first token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.6652"
+        },
+        {
+          "id": "b",
+          "text": "0.659"
+        },
+        {
+          "id": "c",
+          "text": "0.3679"
+        },
+        {
+          "id": "d",
+          "text": "0.2447"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "After subtracting 2.0 the exponentials are 1.0, 0.3679 and 0.1496, which add up to 1.5174, and 1.0 / 1.5174 = 0.659. 0.6652 and 0.2447 belong to the other example, the logits [12, 13, 11]; 0.3679 is the second exponential, not a probability."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "After subtracting the maximum logit, in which range does every exponential lie?",
+      "options": [
+        {
+          "id": "a",
+          "text": "From 1 up to e"
+        },
+        {
+          "id": "b",
+          "text": "Any positive number, as before"
+        },
+        {
+          "id": "c",
+          "text": "From -1 to 1"
+        },
+        {
+          "id": "d",
+          "text": "Above 0 and up to 1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every shifted logit is at most 0, so exp of it is at most 1, and exp is always positive. Large negative values can underflow to 0.0, which is harmless for a softmax. That is why the stable form cannot overflow."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In float16 the naive softmax of [12, 13, 11] gave [nan, nan, 0.0]. Why is the third entry 0.0 and not nan?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11 is the smallest logit, so its probability is rounded away to zero"
+        },
+        {
+          "id": "b",
+          "text": "A NaN in one entry always turns the other entries into 0 afterwards"
+        },
+        {
+          "id": "c",
+          "text": "exp(11) = 59,874 fits in float16, so it is finite / inf = 0"
+        },
+        {
+          "id": "d",
+          "text": "The third logit was clipped to 0 before the exponential was taken"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "exp(12) and exp(13) are 162,755 and about 442,000, both above 65,504, so they become inf, and inf / inf is nan. exp(11) = 59,874 fits, so the third entry is finite / inf = 0.0. The threshold ln 65,504 = 11.09 sits between 11 and 12."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Lab Step 2: for the logits [0, -800, -1000], what does log(exp(z_i) / sum) do in 64-bit floats?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns -800 and -1000 correctly, since a log never fails"
+        },
+        {
+          "id": "b",
+          "text": "It quietly returns -inf for both of the small logits"
+        },
+        {
+          "id": "c",
+          "text": "A math domain error: exp(-800) is 0.0 and log(0) is undefined"
+        },
+        {
+          "id": "d",
+          "text": "It overflows, because the logits are large in magnitude"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "exp(-800) underflows to 0.0, so the ratio is 0.0 and Python's math.log(0.0) raises ValueError (a NumPy log would give -inf with a warning). The numbers are small, not large: the failure is underflow, the mirror image of the overflow in Section 2."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the stable log-softmax (z_i - log-sum-exp) return for the logit -800 in [0, -800, -1000]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-inf"
+        },
+        {
+          "id": "b",
+          "text": "-800.0"
+        },
+        {
+          "id": "c",
+          "text": "0.0"
+        },
+        {
+          "id": "d",
+          "text": "-1.0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The log-sum-exp is 0 + ln(1 + e^-800 + e^-1000), which is ln(1) = 0 in floating point. So the log-probability is -800 - 0 = -800, a finite number that a loss can use. -inf is what the naive route tends to give."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the cross-entropy (negative log-likelihood) loss at one position of a text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-ln of the probability the model gave the true next token"
+        },
+        {
+          "id": "b",
+          "text": "-ln of the probability the model gave its own top token"
+        },
+        {
+          "id": "c",
+          "text": "The entropy of the model's distribution at that position"
+        },
+        {
+          "id": "d",
+          "text": "The raw logit of the true token with its sign flipped"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Training raises the probability of the real next token, so the loss is -ln P(true token). It compares the distribution with what was written. The entropy of the distribution (the third option) is the model's own uncertainty and does not look at the true token."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Lab Step 3: which of the four positions had the largest loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Position 0, 'the' (0.1958 nats)"
+        },
+        {
+          "id": "b",
+          "text": "Position 1, 'cat' (0.3824 nats)"
+        },
+        {
+          "id": "c",
+          "text": "Position 3, '.' (0.4175 nats)"
+        },
+        {
+          "id": "d",
+          "text": "Position 2, 'sat' (0.8289 nats)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The losses were 0.1958, 0.3824, 0.8289 and 0.4175. At position 2 the logits were 1.8 for 'sat' and 1.5 for '.', so 'sat' got only 0.4365. The loss is highest where the true token was least expected, not where the logits were smallest overall."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Step 3 the mean loss was 0.4561 nats. What is the perplexity of the text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "exp(0.4561) = 1.578"
+        },
+        {
+          "id": "b",
+          "text": "0.4561"
+        },
+        {
+          "id": "c",
+          "text": "5, the size of the vocabulary"
+        },
+        {
+          "id": "d",
+          "text": "2^0.4561 = 1.372"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Perplexity is the exponential of the mean loss, and a loss in nats needs e as the base. 2^0.4561 mixes nats with a base-2 power. A perplexity of 5 would be the score of a uniform guess over five tokens, which is not what this model did."
+    },
+    {
+      "id": "q10",
+      "type": "multiple",
+      "text": "Step 3's mean loss is 0.4561 nats = 0.6581 bits. Which expressions give the perplexity 1.578? (choose two)",
+      "options": [
+        {
+          "id": "a",
+          "text": "exp(0.4561)"
+        },
+        {
+          "id": "b",
+          "text": "2^0.6581"
+        },
+        {
+          "id": "c",
+          "text": "2^0.4561"
+        },
+        {
+          "id": "d",
+          "text": "exp(0.6581)"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "The base has to match the unit: e for nats, 2 for bits. exp(0.4561) = 1.578 and 2^0.6581 = 1.578. The mixed ones give 1.372 and 1.931. Perplexity does not depend on the unit, only the arithmetic does."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Change-and-predict: the true word at position 1 becomes 'mat' instead of 'cat'. What happens to the mean loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rises to 1.8824, the loss at that one position"
+        },
+        {
+          "id": "b",
+          "text": "It stays 0.4561, because the logits did not change"
+        },
+        {
+          "id": "c",
+          "text": "It falls, because 'mat' was the runner-up token"
+        },
+        {
+          "id": "d",
+          "text": "It rises from 0.4561 to 0.8311"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "P('mat') is 0.1522 against 0.6822 for 'cat', so that position's loss goes from 0.3824 to 1.8824. The other three are unchanged, and the mean over four is 0.8311 (perplexity 1.578 to 2.296). The logits did not change, but the loss depends on which token is true."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A model has a perplexity of 1.0 (2^H) at one position, but the true next token is not its favourite. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The loss is near 0, because the model was certain of its pick"
+        },
+        {
+          "id": "b",
+          "text": "The loss there can be very large: sure and wrong"
+        },
+        {
+          "id": "c",
+          "text": "The text perplexity must come out as exactly 1.0"
+        },
+        {
+          "id": "d",
+          "text": "The softmax must have overflowed at that position"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The perplexity of one distribution measures the model's own uncertainty; the loss compares it with the real token. A certain model that put probability 0.001 on the real token pays ln 1000 = 6.91 nats. This is the same gap as the fabricated dosage in Checkpoint 1: low entropy is not truth."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Lab Step 4 gives 7.60 for gpt2 and 6.35 for cl100k_base with the same assumed 120 bits. Why do they differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "gpt2 is the worse model, so its probabilities are lower"
+        },
+        {
+          "id": "b",
+          "text": "cl100k_base has the larger vocabulary, so its token probabilities are higher"
+        },
+        {
+          "id": "c",
+          "text": "gpt2 cut the sentence into 41 tokens against 45, so each token carries more bits"
+        },
+        {
+          "id": "d",
+          "text": "The two programs were given different logits by the model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "120/41 = 2.93 bits per token and 120/45 = 2.67, so 2^2.93 = 7.60 and 2^2.67 = 6.35. The total was the same by assumption, so nothing about model quality differs: only the number of tokens did. The larger vocabulary, in fact, produced more tokens here."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the bits per byte in Step 4 (120 bits for a 171-byte sentence)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2.667, the same for all three tokenizers"
+        },
+        {
+          "id": "b",
+          "text": "0.702, the same for all three tokenizers"
+        },
+        {
+          "id": "c",
+          "text": "1.425, the same for all three tokenizers"
+        },
+        {
+          "id": "d",
+          "text": "0.702 for gpt2 and 0.667 for cl100k_base"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "120 / 171 = 0.702. Bytes are the same whatever tokenizer cut them, so this score is comparable across tokenizers. 2.667 is bits per token for cl100k_base, and 1.425 is 171/120, the ratio the wrong way round."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "An entropy monitor flags tokens above 2.0 bits. A fabricated dosage has 0.05 bits at that token. What does that value say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The token is almost certainly true, since entropy tracks truth"
+        },
+        {
+          "id": "b",
+          "text": "The softmax was numerically unstable at that token"
+        },
+        {
+          "id": "c",
+          "text": "The probability is concentrated: confident, not necessarily right"
+        },
+        {
+          "id": "d",
+          "text": "The perplexity at that token is above 2.0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Entropy measures how concentrated the probabilities are, not whether the content is grounded. 0.05 bits means about 99% on one token, which can be a memorised falsehood. 2^0.05 is a perplexity of 1.04, not above 2.0."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Ten equally likely tokens (0.1 each): what are the entropy and the perplexity?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.32 bits and 10"
+        },
+        {
+          "id": "b",
+          "text": "1.0 bit and 2"
+        },
+        {
+          "id": "c",
+          "text": "10 bits and 1024"
+        },
+        {
+          "id": "d",
+          "text": "0.1 bits and 1.07"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "H = -10 x 0.1 x log2(0.1) = 3.32 bits, and 2^3.32 = 10: perplexity is the effective number of equally likely options. 1.0 bit and 2 is the two-way choice [0.5, 0.5]."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Temperature T = 0.05 divides each logit by 0.05. What does that do to a logit of +50?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Divides it down to +2.5, which flattens the softmax"
+        },
+        {
+          "id": "b",
+          "text": "Leaves it at +50 and only changes the ranking"
+        },
+        {
+          "id": "c",
+          "text": "Sets it to 0, because 0.05 rounds down"
+        },
+        {
+          "id": "d",
+          "text": "Multiplies it by 20, to +1,000"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Dividing by 0.05 is multiplying by 20. exp(1000) is beyond even float64 (about 709 is the limit), so a naive softmax gives NaN; the max subtraction fixes it. The ranking is unchanged but the gaps between logits get 20 times larger."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A provider returns only the 5 most likely tokens' log-probabilities. What does the sum of -p log2 p over those five say about the true entropy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly the entropy, since the rest is negligible"
+        },
+        {
+          "id": "b",
+          "text": "An upper bound, since the model is overconfident"
+        },
+        {
+          "id": "c",
+          "text": "Nothing: it can be larger or smaller than the entropy"
+        },
+        {
+          "id": "d",
+          "text": "A lower bound: omitted tokens only add non-negative terms"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every term -p log2 p is zero or positive, so dropping terms can only lower the sum. The unlisted tokens carry the rest of the probability mass, so the true entropy is at least this value, as the lesson's Verification 1 says."
+    }
+  ]
+}

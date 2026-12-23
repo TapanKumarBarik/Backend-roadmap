@@ -283,6 +283,234 @@ Stable: [0.26894142 0.73105858]
 
 ---
 
+## Going deeper: logits have no zero, and a loss is a log-softmax
+
+Sections 2 and 3 use the softmax to get probabilities and entropy. Two more things happen to the same numbers, and both are done by hand below before the lab repeats them in code.
+
+**1. A logit has no meaning on its own, only differences do.** Take the logits $[2.0, 1.0, 0.1]$. The stable softmax subtracts the maximum, 2.0, to get $[0, -1, -1.9]$; the exponentials are $[1.0, 0.3679, 0.1496]$, their sum is $1.5174$, and the probabilities are $[0.659, 0.2424, 0.0986]$. Now add 500 to every logit. The maximum becomes 502.0 and the shifted values are the same $[0, -1, -1.9]$, so the answer is identical: the proof in Section 2 says the same thing in symbols. A logit of 24.5 is not "large" or "small" by itself; it is large only next to the model's other logits. The overflow in Section 4 is a fact about the number format, not about how confident the model is.
+
+**2. The training loss is the negative log of the softmax, and it must not be computed as `log(softmax(z))`.** Training a language model means pushing up the probability of the token that really came next. The loss at one position is $-\ln P(\text{true token})$, called the cross-entropy (or negative log-likelihood) loss, and it is a log-softmax:
+
+$$\ln P_i = z_i - \operatorname{LSE}(\mathbf{z}), \qquad \operatorname{LSE}(\mathbf{z}) = z_{\max} + \ln \sum_j \exp(z_j - z_{\max})$$
+
+The maximum is pulled out of the sum for the same reason as in Section 2. Computing `log(exp(z_i) / sum)` instead fails when the true token is far below the favourite: with logits $[0, -800, -1000]$ the exponential of $-800$ underflows to exactly 0.0 in 64-bit floats, and the log of 0 is an error. The stable form returns $-800$ for it, which is the true answer: a model that gave that token odds of $e^{-800}$ should pay a loss of 800 nats.
+
+**The score of a text.** Average the position losses over the tokens of a text and exponentiate: $\text{PPL}_{\text{text}} = \exp\bigl(\tfrac{1}{n}\sum_t -\ln P_t(\text{true token})\bigr)$. It is not the same thing as the PPL of Section 3. That one is $2^{H(P)}$ of the model's *own* distribution at one position: how many options it is torn between. The text perplexity compares the model with what was actually written: a model can be certain (PPL near 1 at a position) and still pay a large loss there, if the token that really came next is not the one it was certain about.
+
+**An honest limit.** Perplexity is per token, so it depends on the tokenizer. The same text cut into fewer tokens has fewer positions to share the same total cost, so each token costs more bits and the perplexity is higher, although nothing about the model got worse. Compare models across different tokenizers in bits per byte of text instead (lab Step 4).
+
+---
+
+## Hands-on lab: shift the logits, take a log without a crash, and score a sentence
+
+**Goal.** By the end you will have shown that shifting all logits changes nothing, computed a log-probability that the textbook formula cannot, turned a sentence's per-token probabilities into a loss and a perplexity, and seen why that perplexity cannot be compared across tokenizers.
+
+**Setup.** Steps 1 to 3 are standard-library Python (Run button). Step 4 needs `pip install tiktoken` (version 0.14.0 produced the output).
+
+### Step 1: Softmax by hand, then shift the logits
+
+```python
+```python
+import math
+
+logits = [2.0, 1.0, 0.1]
+
+
+def softmax_trace(z):
+    peak = max(z)
+    shifted = [x - peak for x in z]
+    exps = [math.exp(x) for x in shifted]
+    total = sum(exps)
+    probs = [e / total for e in exps]
+    return shifted, exps, total, probs
+
+
+for offset in (0, 500, -500):
+    z = [x + offset for x in logits]
+    shifted, exps, total, probs = softmax_trace(z)
+    print(f"logits {[round(x, 1) for x in z]}")
+    print(f"  shifted {[round(x, 1) for x in shifted]}")
+    print(f"  exp     {[round(e, 4) for e in exps]}   sum {total:.4f}")
+    print(f"  probs   {[round(p, 4) for p in probs]}")
+```
+```
+
+**Output:**
+
+```text
+logits [2.0, 1.0, 0.1]
+  shifted [0.0, -1.0, -1.9]
+  exp     [1.0, 0.3679, 0.1496]   sum 1.5174
+  probs   [0.659, 0.2424, 0.0986]
+logits [502.0, 501.0, 500.1]
+  shifted [0.0, -1.0, -1.9]
+  exp     [1.0, 0.3679, 0.1496]   sum 1.5174
+  probs   [0.659, 0.2424, 0.0986]
+logits [-498.0, -499.0, -499.9]
+  shifted [0.0, -1.0, -1.9]
+  exp     [1.0, 0.3679, 0.1496]   sum 1.5174
+  probs   [0.659, 0.2424, 0.0986]
+```
+
+The three blocks have different logits and identical shifted values, exponentials and probabilities. After the shift, nothing remembers where the logits started.
+
+### Step 2: A log-softmax that survives
+
+```python
+import math
+
+
+def log_softmax_naive(z):
+    """log(softmax(z)) the way the formula reads: exponentiate, divide, take the log."""
+    exps = [math.exp(x) for x in z]
+    total = sum(exps)
+    return [math.log(e / total) for e in exps]
+
+
+def log_softmax_stable(z):
+    """z_i - logsumexp(z), with the maximum pulled out of the sum."""
+    peak = max(z)
+    lse = peak + math.log(sum(math.exp(x - peak) for x in z))
+    return [x - lse for x in z]
+
+
+for z in ([2.0, 1.0, 0.1], [0.0, -800.0, -1000.0]):
+    print("logits", z)
+    try:
+        print("  naive :", [round(v, 4) for v in log_softmax_naive(z)])
+    except ValueError as error:
+        print("  naive : ValueError:", error)
+    print("  stable:", [round(v, 4) for v in log_softmax_stable(z)])
+    print("  check : sum of exp(stable) =", round(sum(math.exp(v) for v in log_softmax_stable(z)), 6))
+```
+
+**Output:**
+
+```text
+logits [2.0, 1.0, 0.1]
+  naive : [-0.417, -1.417, -2.317]
+  stable: [-0.417, -1.417, -2.317]
+  check : sum of exp(stable) = 1.0
+logits [0.0, -800.0, -1000.0]
+  naive : ValueError: math domain error
+  stable: [0.0, -800.0, -1000.0]
+  check : sum of exp(stable) = 1.0
+```
+
+For ordinary logits the two agree. For `[0.0, -800.0, -1000.0]` the naive version raises `ValueError: math domain error` (the exponential of $-800$ is 0.0, and the log of 0 is undefined), while the stable one returns $-800$ and $-1000$ exactly. The last line checks that the stable log-probabilities still exponentiate to a total of 1.
+
+### Step 3: Score a sentence
+
+Four positions of the text `the cat sat .` over a five-token vocabulary. The logits are made up for the exercise; what matters is the arithmetic from logits to a loss.
+
+```python
+import math
+
+VOCAB = ["the", "cat", "sat", "mat", "."]
+# Made-up logits for four positions; each row is the model's score for every token of VOCAB.
+LOGITS = [
+    [3.0, 0.5, 0.2, 0.1, -1.0],     # after the start: the model expects "the"
+    [0.0, 2.5, 0.3, 1.0, -0.5],     # after "the": "cat" is the favourite, "mat" the runner-up
+    [0.1, 0.0, 1.8, 0.2, 1.5],      # after "the cat": "sat" or "."
+    [0.2, 0.1, 0.0, 0.3, 2.2],      # after "the cat sat": "."
+]
+TRUE_NEXT = ["the", "cat", "sat", "."]      # what the text actually says
+
+
+def log_softmax(z):
+    peak = max(z)
+    lse = peak + math.log(sum(math.exp(x - peak) for x in z))
+    return [x - lse for x in z]
+
+
+nll = []
+for pos, (row, word) in enumerate(zip(LOGITS, TRUE_NEXT)):
+    logp = log_softmax(row)[VOCAB.index(word)]
+    nll.append(-logp)
+    print(f"position {pos}: P({word!r}) = {math.exp(logp):.4f}   loss = -ln P = {-logp:.4f} nats")
+
+mean = sum(nll) / len(nll)
+print(f"mean loss per token : {mean:.4f} nats = {mean / math.log(2):.4f} bits")
+print(f"perplexity of the text : exp(mean loss) = {math.exp(mean):.3f}")
+print(f"a model that guesses uniformly over {len(VOCAB)} tokens has perplexity {len(VOCAB)}")
+```
+
+**Output:**
+
+```text
+position 0: P('the') = 0.8222   loss = -ln P = 0.1958 nats
+position 1: P('cat') = 0.6822   loss = -ln P = 0.3824 nats
+position 2: P('sat') = 0.4365   loss = -ln P = 0.8289 nats
+position 3: P('.') = 0.6587   loss = -ln P = 0.4175 nats
+mean loss per token : 0.4561 nats = 0.6581 bits
+perplexity of the text : exp(mean loss) = 1.578
+a model that guesses uniformly over 5 tokens has perplexity 5
+```
+
+The position that surprised the model most is position 2 (`sat`, probability 0.4365, loss 0.8289 nats): the model thought `.` was almost as likely (logit 1.5 against 1.8). The mean loss is 0.4561 nats, which is 0.6581 bits, and $\exp(0.4561) = 1.578$: on this sentence the model behaves as if it were choosing between about 1.6 options per token. The uniform guess over five tokens would score 5.
+
+### Change one thing and predict
+
+In Step 3, change the second true word from `cat` to `mat` (the runner-up at that position, logit 1.0 against 2.5). **Before you run it**, predict whether the mean loss will roughly double, stay the same, or fall, and what the perplexity will be about.
+
+<details>
+<summary>Answer</summary>
+
+```text
+position 0: P('the') = 0.8222   loss = -ln P = 0.1958 nats
+position 1: P('mat') = 0.1522   loss = -ln P = 1.8824 nats
+position 2: P('sat') = 0.4365   loss = -ln P = 0.8289 nats
+position 3: P('.') = 0.6587   loss = -ln P = 0.4175 nats
+mean loss per token : 0.8311 nats = 1.1991 bits
+perplexity of the text : exp(mean loss) = 2.296
+a model that guesses uniformly over 5 tokens has perplexity 5
+```
+
+The probability at position 1 falls from 0.6822 to 0.1522, so the loss there rises from 0.3824 to 1.8824 nats. One surprised position of four moves the mean from 0.4561 to 0.8311 and the perplexity from 1.578 to 2.296. A text score is an average, so a single wrong guess is visible in it, but it is diluted by the positions that went well.
+</details>
+
+### Step 4: The same sentence under three tokenizers
+
+Assume the model pays 120 bits for the whole sentence whichever tokenizer cut it (an assumption made for the arithmetic, not a measurement). The program divides that total by the number of tokens and by the number of bytes.
+
+```python
+import tiktoken
+
+text = ("Perplexity is computed per token, so the same text has a different token count under a "
+        "different tokenizer. Version 2.0.1 was released on 14 March 2025 with 1,250 changes.")
+TOTAL_BITS = 120.0     # ASSUMPTION for the arithmetic: two models pay the same total price for this text
+
+n_bytes = len(text.encode("utf-8"))
+print(f"{'tokenizer':<12} {'tokens':>6} {'bits/token':>10} {'perplexity':>10} {'bits/byte':>10}")
+for name in ("gpt2", "cl100k_base", "o200k_base"):
+    n = len(tiktoken.get_encoding(name).encode(text))
+    per_token = TOTAL_BITS / n
+    print(f"{name:<12} {n:>6} {per_token:>10.3f} {2 ** per_token:>10.2f} {TOTAL_BITS / n_bytes:>10.3f}")
+print("text:", n_bytes, "bytes")
+```
+
+**Output:**
+
+```text
+tokenizer    tokens bits/token perplexity  bits/byte
+gpt2             41      2.927       7.60      0.702
+cl100k_base      45      2.667       6.35      0.702
+o200k_base       45      2.667       6.35      0.702
+text: 171 bytes
+```
+
+The 171-byte sentence is 41 tokens under `gpt2` and 45 under `cl100k_base` and `o200k_base`, so with the same 120 bits the per-token perplexity is 7.60 for the first and 6.35 for the other two, while bits per byte is 0.702 for all. The cuts differ in two places that you can print with `enc.decode([i])` for each ID. `gpt2` has single tokens for `' 14'`, `' 2'` and `' 2025'`, where `cl100k_base` writes the space as its own token and cuts digit runs into groups of at most three (`'202'`, `'5'`, Lesson 13). In the other direction `cl100k_base` has `' tokenizer'` as one token where `gpt2` uses `' token'` plus `'izer'`. Neither tokenizer is "better" here: they cut the same bytes differently, and a per-token score inherits the cut. That is the reason to compare models in bits per byte.
+
+### Stretch
+
+Take the 1,000-token distribution from the Section 5 program with a top-1 probability of 0.48 (entropy 6.18 bits). A provider's `top_logprobs` lists only the 5 most likely tokens. Compute the sum of $-p \log_2 p$ over only those five, and compare it with 6.18 bits. How large is the gap, and why can the listed-token sum never be larger than the true entropy? No solution is given.
+
+### What you should have noticed
+
+A logit is a score with an arbitrary zero, a probability is what is left after the shift, and a loss is the log of that probability computed in one stable step. Everything the model is trained on and everything a monitor reads (entropy, perplexity, loss) comes from those same few numbers, and each of them has a way to look better or worse for reasons that have nothing to do with the model: a number format, an unstable formula, a different tokenizer.
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 ### Scenario 1: The Misleading High-Confidence Hallucination
@@ -326,6 +554,26 @@ For speculative decoding:
 - At **Position A**, two candidates cover all of the probability mass, so a draft can afford to consider both branches.
 - At **Position B**, ten candidates share it equally, so any single guess is right only 10% of the time and a wide draft tree grows quickly. (This is reasoning about the numbers, not a measurement of any particular engine.)
 </details>
+
+---
+
+## Key takeaways
+
+- **Does a single logit mean anything on its own?** No: adding 500 to `[2.0, 1.0, 0.1]` left the probabilities at `[0.659, 0.2424, 0.0986]`, so only the differences between logits matter.
+- **Why is the max-subtracted softmax safe?** Every exponent becomes at most 0, so every exponential lies in (0, 1]; in 16-bit floats `exp` overflows above ln 65,504 = 11.09, and the naive softmax of `[12, 13, 11]` gave `[nan, nan, 0.0]`.
+- **How do you take the log of a softmax without a crash?** Subtract the log-sum-exp, $z_i - \operatorname{LSE}(\mathbf{z})$: for logits `[0, -800, -1000]` the naive `log(softmax)` raised a math domain error and the stable form returned exactly -800 and -1000.
+- **What is the training loss at one position?** The negative log of the probability given to the true next token: in the lab 0.1958, 0.3824, 0.8289 and 0.4175 nats, a mean of 0.4561 and a text perplexity of exp(0.4561) = 1.578.
+- **How much does one surprised position cost?** Swapping the true word at position 1 from `cat` (probability 0.6822) to `mat` (0.1522) raised the loss there from 0.3824 to 1.8824 nats and the perplexity of the four-token text from 1.578 to 2.296.
+- **Why can perplexity not be compared across tokenizers?** It is per token: with an assumed 120 bits for one 171-byte sentence, 41 tokens gave 7.60 and 45 tokens gave 6.35, while bits per byte stayed 0.702.
+
+## Glossary: terms in one line
+
+- **logit**: the raw, unnormalized score the model gives a token; only differences between logits matter.
+- **softmax**: the function that turns logits into probabilities that add up to 1, $P_i = e^{z_i} / \sum_j e^{z_j}$.
+- **log-sum-exp (LSE)**: $z_{\max} + \ln \sum_j e^{z_j - z_{\max}}$, the stable way to get the log of the softmax denominator.
+- **cross-entropy loss**: the negative log of the probability the model gave the true next token, averaged over positions.
+- **perplexity**: the exponential of the mean loss on a text, or $2^H$ for one distribution; roughly how many equally likely options the model is torn between.
+- **bits per byte**: the total cost of a text in bits divided by its length in bytes, a score that does not depend on how the text was tokenized.
 
 ---
 
