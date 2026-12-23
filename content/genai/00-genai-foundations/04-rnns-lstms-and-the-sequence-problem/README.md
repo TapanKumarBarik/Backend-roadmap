@@ -251,6 +251,253 @@ At step 29 the gradient is $0.8^{29} \approx 0.0015$, about 99.8% smaller than a
 
 ---
 
+## Going deeper: the gradient through a tanh RNN, step by step
+
+Section 2 wrote the gradient as a product of per-step factors. Here is one such product worked by hand for a single unit, so nothing is hidden behind a matrix.
+
+**A worked trace.** Take $h_t = \tanh(w\,h_{t-1} + 0.25)$ with $w = 0.9$ and $h_0 = 0.3$ (the 0.25 is a constant input, $0.5 \times 0.5$). Each step contributes the factor $(1 - h_t^2)\,w$ to $\partial h_T / \partial h_0$:
+
+| $t$ | $w\,h_{t-1} + 0.25$ | $h_t$ | $1 - h_t^2$ | factor $(1 - h_t^2)\,w$ | running product |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | 0.5200 | 0.4777 | 0.7718 | 0.6946 | 0.6946 |
+| 2 | 0.6799 | 0.5915 | 0.6502 | 0.5851 | 0.4065 |
+| 3 | 0.7823 | 0.6540 | 0.5722 | 0.5150 | 0.2093 |
+
+Three steps in, the signal from $h_0$ has already lost about four fifths of its size, and each factor is *below* the weight itself (0.9) because $1 - h_t^2 < 1$. The lab's first step computes the same product for longer chains and checks it against a finite difference.
+
+**A harder case: explosion that does not last.** A recurrent weight above 1 is supposed to explode the gradient. For a single saturating $\tanh$ unit it does, but only while the unit is still in its linear range. With $w = 3$, no input and $h_0 = 0.001$, the factors are about 3 each step, so the product climbs to 426 at $T = 6$, and then the unit saturates near $0.995$, where $1 - h^2$ is about $0.01$, and the product collapses to $10^{-6}$ by $T = 12$. Lab step 4 prints this. Real networks use matrices, where a few directions can explode while others vanish; that is why Pascanu et al. analyse eigenvalues and not single numbers.
+
+**One honest limit.** The LSTM's cell-state path multiplies the gradient by the forget gate only, but that is *one* of several paths: the gates themselves depend on $h_{t-1}$, which depends on $c_{t-1}$. Lab step 2 shows the full derivative differing from the product of forget gates (larger, in that example). An LSTM does not remove the problem; it gives the gradient a path along which it decays at a rate the network can choose. A forget gate of 0.9 still shrinks a signal to $1.7 \times 10^{-46}$ over 1,000 steps.
+
+---
+
+## Hands-on lab: measure the vanishing gradient, then measure what the LSTM changes
+
+**Goal.** By the end you will have computed $\partial h_T / \partial h_0$ for a tanh unit and checked it against a finite difference, seen that a recurrent weight above 1 still gave a tiny gradient, compared the cell-state path of an LSTM with the true derivative, and counted LSTM and GRU parameters.
+
+**Setup.** Standard-library Python for steps 1, 2 and 4 (Run button). Step 3 is also standard library; it prints a cross-check against PyTorch only if PyTorch is installed (`pip install torch`; version 2.16.0 produced the cross-check shown).
+
+### Step 1: The product against a finite difference
+
+```python
+import math
+
+W = 0.9          # recurrent weight           (try 1.5)
+U = 0.5          # input weight
+X = 0.5          # the same input at every step
+H0 = 0.3         # starting hidden state
+
+
+def run(w, steps, h0=H0):
+    """h_t = tanh(w * h_{t-1} + U * X); returns [h_0, h_1, ..., h_T]."""
+    hs = [h0]
+    for _ in range(steps):
+        hs.append(math.tanh(w * hs[-1] + U * X))
+    return hs
+
+
+def gradient_h0(w, steps):
+    """d h_T / d h_0 as the product of the per-step factors (1 - h_t^2) * w."""
+    hs = run(w, steps)
+    g = 1.0
+    for t in range(1, steps + 1):
+        g *= (1.0 - hs[t] ** 2) * w
+    return g
+
+
+# 1. the product against a finite difference (nudge h_0 by a tiny amount and see how h_T moves)
+T = 10
+eps = 1e-6
+numeric = (run(W, T, H0 + eps)[-1] - run(W, T, H0 - eps)[-1]) / (2 * eps)
+print(f"T={T}, w={W}: product {gradient_h0(W, T):.10f}   finite difference {numeric:.10f}")
+
+# 2. how the gradient depends on the length of the chain
+print()
+print(f"{'w':>5} {'T=10':>12} {'T=50':>12} {'T=100':>12}")
+for w in (0.5, 0.9, 1.5, 3.0):
+    row = [gradient_h0(w, t) for t in (10, 50, 100)]
+    print(f"{w:>5} " + " ".join(f"{g:>12.3e}" for g in row))
+```
+
+**Output:**
+
+```text
+T=10, w=0.9: product 0.0008166201   finite difference 0.0008166202
+
+    w         T=10         T=50        T=100
+  0.5    1.293e-04    2.452e-20    5.455e-40
+  0.9    8.166e-04    6.559e-18    1.576e-35
+  1.5    2.523e-06    1.644e-33    1.712e-67
+  3.0    6.972e-16    2.289e-85   3.198e-172
+```
+
+The first line is the check: the product of per-step factors equals the numerical derivative to nine digits, so the formula in Section 2 is the gradient and not an approximation of it. Every row of the table is tiny, and it falls by tens of orders of magnitude between $T = 10$ and $T = 100$.
+
+### Change one thing and predict
+
+Set `W = 1.5` (the comment on the line shows where). **Before you run it**, predict: the weight is above 1, so is the gradient at $T = 10$ larger or smaller than with $w = 0.9$?
+
+<details>
+<summary>Answer</summary>
+
+Smaller. The table already has it: at $T = 10$ the gradient is $2.5 \times 10^{-6}$ for $w = 1.5$ against $8.2 \times 10^{-4}$ for $w = 0.9$. With a constant positive input the unit is pushed towards saturation, $h_t$ gets close to 1, $1 - h_t^2$ gets small, and that factor beats the extra weight. "Weight above 1 means explosion" is a statement about a linear recurrence; a tanh unit can defeat it.
+</details>
+
+### Step 2: The cell-state path of an LSTM
+
+```python
+import math
+
+
+def sigmoid(x):
+    return 1.0 / (1.0 + math.exp(-x))
+
+
+# Part A: along the cell-state path only, d c_T / d c_0 is the product of the forget gates
+print("forget gate held constant: d c_T / d c_0 = f ** T")
+print(f"{'f':>6} {'T=100':>12} {'T=1000':>12}")
+for f in (0.5, 0.9, 0.99, 0.999):
+    print(f"{f:>6} {f ** 100:>12.3e} {f ** 1000:>12.3e}")
+
+# Part B: a one-unit LSTM whose forget gate depends on h, so the other paths matter too.
+# Every weight is fixed and written out; the input is the same at each step.
+WF, UF, BF = 0.8, 0.6, 2.0    # forget gate
+WI, UI, BI = 0.5, 0.4, 0.0    # input gate
+WC, UC, BC = 0.7, 0.9, 0.0    # candidate
+WO, UO, BO = 0.3, 0.2, 0.0    # output gate
+X = 1.0
+
+
+def lstm_run(c0, steps, h0=0.1):
+    c, h, fs = c0, h0, []
+    for _ in range(steps):
+        f = sigmoid(WF * h + UF * X + BF)
+        i = sigmoid(WI * h + UI * X + BI)
+        g = math.tanh(WC * h + UC * X + BC)
+        o = sigmoid(WO * h + UO * X + BO)
+        c = f * c + i * g
+        h = o * math.tanh(c)
+        fs.append(f)
+    return c, fs
+
+
+print()
+print("one-unit LSTM, input 1.0 at every step, nudging c_0 by a tiny amount")
+print(f"{'T':>4} {'product of f':>14} {'true d c_T/d c_0':>18}")
+eps = 1e-6
+for T in (5, 20, 50, 100):
+    c_hi, fs = lstm_run(0.5 + eps, T)
+    c_lo, _ = lstm_run(0.5 - eps, T)
+    prod = 1.0
+    for f in fs:
+        prod *= f
+    print(f"{T:>4} {prod:>14.6e} {(c_hi - c_lo) / (2 * eps):>18.6e}")
+```
+
+**Output:**
+
+```text
+forget gate held constant: d c_T / d c_0 = f ** T
+     f        T=100       T=1000
+   0.5    7.889e-31   9.333e-302
+   0.9    2.656e-05    1.748e-46
+  0.99    3.660e-01    4.317e-05
+ 0.999    9.048e-01    3.677e-01
+
+one-unit LSTM, input 1.0 at every step, nudging c_0 by a tiny amount
+   T   product of f   true d c_T/d c_0
+   5   7.722103e-01       8.848749e-01
+  20   3.920786e-01       4.517482e-01
+  50   1.011341e-01       1.165255e-01
+ 100   1.057072e-02       1.217947e-02
+```
+
+With a forget gate held at 0.99 the signal after 100 steps is still 37% of its start, against $10^{-35}$ for the tanh RNN of step 1. In the one-unit LSTM the product of forget gates is a decent guide but not the answer: the true derivative is 0.885 where the product is 0.772 at $T = 5$, and 0.0122 against 0.0106 at $T = 100$, because the other paths add to it.
+
+### Step 3: What a GRU saves
+
+```python
+def recurrent_params(blocks, input_dim, hidden_dim):
+    """A layer with `blocks` weight blocks (4 for an LSTM, 3 for a GRU), each of shape
+    hidden x (input + hidden), plus two bias vectors per block (the PyTorch convention)."""
+    return blocks * (hidden_dim * (input_dim + hidden_dim) + 2 * hidden_dim)
+
+
+for x, h in [(512, 512), (1024, 1024)]:
+    lstm = recurrent_params(4, x, h)
+    gru = recurrent_params(3, x, h)
+    print(f"input {x}, hidden {h}: LSTM {lstm:,}  GRU {gru:,}  GRU/LSTM = {gru / lstm:.2f}")
+
+try:
+    import torch.nn as nn            # optional: only if PyTorch is installed
+except ImportError:
+    print("(PyTorch not installed: skipping the cross-check)")
+else:
+    for x, h in [(512, 512), (1024, 1024)]:
+        count = lambda m: sum(p.numel() for p in m.parameters())
+        print(f"PyTorch input {x}, hidden {h}: LSTM {count(nn.LSTM(x, h)):,}  GRU {count(nn.GRU(x, h)):,}")
+```
+
+**Output:**
+
+```text
+input 512, hidden 512: LSTM 2,101,248  GRU 1,575,936  GRU/LSTM = 0.75
+input 1024, hidden 1024: LSTM 8,396,800  GRU 6,297,600  GRU/LSTM = 0.75
+PyTorch input 512, hidden 512: LSTM 2,101,248  GRU 1,575,936
+PyTorch input 1024, hidden 1024: LSTM 8,396,800  GRU 6,297,600
+```
+
+The formula and PyTorch agree. A GRU layer has three weight blocks where an LSTM has four, so it has exactly 75% of the parameters whatever the width.
+
+### Step 4: Explosion that saturates
+
+```python
+import math
+
+
+def gradient_after(w, steps, h0, x):
+    """d h_T / d h_0 for h_t = tanh(w * h_{t-1} + x), with the final h_T."""
+    h, g = h0, 1.0
+    for _ in range(steps):
+        h = math.tanh(w * h + x)
+        g *= (1.0 - h * h) * w
+    return g, h
+
+
+print(f"{'T':>3} {'d h_T / d h_0':>14} {'h_T':>8}")
+for T in (1, 2, 3, 4, 5, 6, 8, 12, 20, 50):
+    g, h = gradient_after(w=3.0, steps=T, h0=0.001, x=0.0)
+    print(f"{T:>3} {g:>14.4g} {h:>8.4f}")
+```
+
+**Output:**
+
+```text
+  T  d h_T / d h_0      h_T
+  1              3   0.0030
+  2          8.999   0.0090
+  3          26.98   0.0270
+  4          80.41   0.0808
+  5          227.6   0.2378
+  6          426.4   0.6127
+  8          4.896   0.9934
+ 12      4.284e-06   0.9949
+ 20      3.219e-18   0.9949
+ 50      1.102e-63   0.9949
+```
+
+For six steps the gradient grows by about a factor of three each step, to 426. Then the unit saturates at 0.9949 and the product falls by about eight orders of magnitude within six more steps. This is why exploding gradients are fought with clipping (a cap on the norm) and vanishing ones with architecture.
+
+### Stretch
+
+Extend step 2 to two units that are coupled (each unit's gate sees both hidden values) and check the product of forget gates against the true derivative for $\partial c^{(1)}_T / \partial c^{(1)}_0$. Does the gap get bigger or smaller than in the one-unit case? No solution is given.
+
+### What you should have noticed
+
+The vanishing gradient is a property of a product of many factors below 1, and the product formula is exact (step 1 matched a finite difference). Saturation makes it worse in a tanh unit, so a weight above 1 is not a safe fix. The LSTM does not repair the product; it lets the network keep a path whose factor is close to 1 (step 2), and a GRU gets a similar effect for a quarter fewer parameters (step 3). None of it makes the computation parallel along time, which is the other half of the story and the reason Lesson 05 and Lesson 06 exist.
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 Confirm your understanding of sequential neural networks and their limitations.
@@ -281,6 +528,26 @@ Confirm your understanding of sequential neural networks and their limitations.
 - **Bidirectional RNN:** runs one RNN forward ($h_1 \to h_T$) and a second backward ($h_T \to h_1$), so the representation at each position depends on past and *future* tokens. It suits tagging and classification, where the whole input is known. (Encoder-only Transformers such as BERT get the same two-sided view from attention, not from recurrence.)
 - **Autoregressive Generation:** requires predicting the *next* token when the future does not yet exist. Letting a model see the future during training would let it copy the answer instead of learning to predict it.
 </details>
+
+---
+
+## Key takeaways
+
+- **What does the gradient through time look like?** A product of per-step factors $(1 - h_t^2)\,w$; for $h_0 = 0.3$, $w = 0.9$ the product is 0.6946, then 0.4065, then 0.2093 after three steps, and it matched a finite difference to nine digits.
+- **Does a recurrent weight above 1 make a tanh RNN explode?** Not reliably: with a constant input, $w = 1.5$ gave a smaller gradient ($2.5 \times 10^{-6}$ at $T = 10$) than $w = 0.9$ ($8.2 \times 10^{-4}$), because the unit saturates; the sufficient condition for vanishing (largest eigenvalue below 1) is for a linear recurrence.
+- **What does the additive cell state buy?** A path whose factor is the forget gate: at $f = 0.99$ the signal after 100 steps is 0.366 of its start, where the tanh RNN of the lab kept $10^{-35}$.
+- **Is the product of forget gates the whole gradient?** No: the gates depend on $h_{t-1}$, so other paths add; in the lab the true derivative was 0.885 against a product of 0.772 at $T = 5$.
+- **Who added the forget gate?** Gers, Schmidhuber and Cummins in 2000; the 1997 LSTM had input and output gates and the constant error carrousel.
+- **How much does a GRU save?** One weight block in four: exactly 75% of an LSTM's parameters, 1,575,936 against 2,101,248 at width 512.
+
+## Glossary: terms in one line
+
+- **BPTT**: backpropagation through time, gradient descent on the unrolled recurrence, one copy of the weights per step.
+- **vanishing gradient**: a gradient that shrinks roughly exponentially with the number of steps it travels back.
+- **exploding gradient**: the opposite, controlled in practice by clipping the gradient's norm.
+- **cell state**: the LSTM's memory vector, updated by `f * c_prev + i * candidate` instead of being overwritten.
+- **forget gate**: the sigmoid that scales the old cell state, added to the LSTM in 2000.
+- **GRU**: a gated unit with an update gate and a reset gate and a single state, proposed in 2014.
 
 ---
 

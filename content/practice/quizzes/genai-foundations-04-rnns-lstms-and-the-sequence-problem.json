@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Foundations 04: RNNs, LSTMs and the Sequence Problem",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/00-genai-foundations/04-rnns-lstms-and-the-sequence-problem/README.md",
+  "description": "The per-step gradient factor, why a weight above 1 can still vanish, what the LSTM cell state and forget gate change, GRU parameter counts, and the sequential chain that attention removed.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "For h_t = tanh(w * h_{t-1} + b), which factor does each step contribute to the gradient d h_T / d h_0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "w alone, because the tanh derivative drops out of the chain rule here"
+        },
+        {
+          "id": "b",
+          "text": "1 - w, the distance of the recurrent weight from the value 1"
+        },
+        {
+          "id": "c",
+          "text": "(1 - h_t squared) times w, a tanh derivative times the recurrent weight"
+        },
+        {
+          "id": "d",
+          "text": "h_t times w, the activation times the weight"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The chain rule gives (derivative of tanh at the pre-activation) times w, and the derivative of tanh is 1 - h_t squared, which is at most 1. Using w alone is the linear-recurrence simplification and ignores the squashing that makes vanishing worse."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For a linear recurrence, which condition on the recurrent weight matrix is sufficient for long-term gradient components to vanish, according to Pascanu et al.?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The largest eigenvalue is smaller than 1"
+        },
+        {
+          "id": "b",
+          "text": "The smallest eigenvalue is smaller than 1"
+        },
+        {
+          "id": "c",
+          "text": "The matrix has more rows than columns"
+        },
+        {
+          "id": "d",
+          "text": "The largest eigenvalue is larger than 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "They show that a largest eigenvalue below 1 is sufficient for vanishing, and that a largest eigenvalue above 1 is only necessary (not sufficient) for explosion. The smallest eigenvalue says nothing about the dominant direction."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The lesson's hand trace uses h_0 = 0.3, w = 0.9 and a constant input of 0.25. After three steps, which value is the running product (1 - h_t^2) * w ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.73, which is 0.9 cubed"
+        },
+        {
+          "id": "b",
+          "text": "About 0.50, one half"
+        },
+        {
+          "id": "c",
+          "text": "About 0.90, the weight itself"
+        },
+        {
+          "id": "d",
+          "text": "About 0.21"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The factors are 0.6946, 0.5851 and 0.5150, and their product is 0.2093. 0.9 cubed is 0.729, which is what you would get if you forgot the tanh derivative, and that is the mistake the trace is built to expose."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Lab step 1, change one thing: with a constant positive input, how does the gradient at T = 10 for w = 1.5 compare with w = 0.9?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Larger, because a weight above 1 multiplies the gradient up"
+        },
+        {
+          "id": "b",
+          "text": "Smaller: 2.5e-06 against 8.2e-04"
+        },
+        {
+          "id": "c",
+          "text": "The same, because the input fixes the gradient"
+        },
+        {
+          "id": "d",
+          "text": "Larger by exactly 1.5 / 0.9"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With the input pushing the unit towards saturation, h_t gets close to 1 and the tanh-derivative factor 1 - h_t^2 becomes small enough to beat the larger weight. 'Weight above 1 explodes' holds for a linear recurrence, not for a saturating unit."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does the lab compare the product of per-step factors with a finite difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To show the product formula is the true derivative: the two agreed to nine digits"
+        },
+        {
+          "id": "b",
+          "text": "To show that finite differences are a faster way to train a network than backpropagation"
+        },
+        {
+          "id": "c",
+          "text": "To show that the gradient is exactly zero once the chain is ten steps long"
+        },
+        {
+          "id": "d",
+          "text": "To train the weights of the recurrent network without needing the chain rule"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nudging h_0 by a tiny amount and watching h_T move measures the derivative without any formula; matching it confirms the chain-rule product. Finite differences are far slower than backpropagation, and the gradient at T = 10 was tiny but not zero (8.166e-04)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which paper introduced the forget gate in the LSTM, and when?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hochreiter and Schmidhuber, 1997, as part of the original LSTM"
+        },
+        {
+          "id": "b",
+          "text": "Cho et al., 2014, together with the GRU"
+        },
+        {
+          "id": "c",
+          "text": "Vaswani et al., 2017, as part of the Transformer"
+        },
+        {
+          "id": "d",
+          "text": "Gers, Schmidhuber and Cummins, 2000"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The 1997 paper has input and output gates and the constant error carrousel; the forget gate came with 'Learning to Forget: Continual Prediction with LSTM' in 2000, to let a cell reset itself. Cho et al. introduced the GRU, which is a different cell."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "On what kind of tasks did the 1997 LSTM paper report bridging time lags 'in excess of 1000 discrete time steps'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Machine translation on WMT 2014"
+        },
+        {
+          "id": "b",
+          "text": "Language modelling on web text"
+        },
+        {
+          "id": "c",
+          "text": "Artificial long-time-lag tasks"
+        },
+        {
+          "id": "d",
+          "text": "Speech recognition on a production corpus"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Those experiments used artificial data (local, distributed, real-valued and noisy patterns). Translation and web-scale language modelling came much later, and the paper does not claim them."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Along the cell-state path of an LSTM, what is the derivative of C_t with respect to C_{t-1}?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The output gate o_t"
+        },
+        {
+          "id": "b",
+          "text": "The forget gate f_t"
+        },
+        {
+          "id": "c",
+          "text": "The weight matrix W_hh"
+        },
+        {
+          "id": "d",
+          "text": "The constant 1 for every input"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C_t = f_t * C_{t-1} + i_t * candidate, so along that path the factor is f_t. It is 1 only if the gate is fully open; the other paths through the gates add to it."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A forget gate is held at 0.99 for 100 steps. In the lab, how much of a signal on the cell state survives?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.366 of it, because 0.99 to the power 100 is about 0.366"
+        },
+        {
+          "id": "b",
+          "text": "0.99 of it, because the gate multiplies the signal only once in total"
+        },
+        {
+          "id": "c",
+          "text": "About 1e-35, the same as the tanh RNN of step 1 at that length"
+        },
+        {
+          "id": "d",
+          "text": "Nothing at all, because after 100 steps the state is reset by the gate"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each step multiplies by 0.99, so 100 steps give 0.99^100 = 0.366. The tanh RNN of step 1 (w = 0.9) kept about 1.6e-35 at T = 100, which is the contrast the step is built to show."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A forget gate of 0.9 is kept for 1,000 steps. About what fraction of the signal survives?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.9, because a gate cannot shrink a signal twice"
+        },
+        {
+          "id": "b",
+          "text": "0.37, as with a gate of 0.999"
+        },
+        {
+          "id": "c",
+          "text": "1.7e-46, which is effectively nothing"
+        },
+        {
+          "id": "d",
+          "text": "0.0001, about one part in ten thousand"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "0.9^1000 is 1.7e-46. A gate of 0.999 would give 0.37 over 1,000 steps. The LSTM gives the network a path whose decay rate it can choose, not a path with no decay."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lab's one-unit LSTM at T = 5, the product of forget gates is 0.772 but the true derivative of c_T with respect to c_0 is 0.885. Why do they differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The finite difference is too inaccurate at small T to match the product"
+        },
+        {
+          "id": "b",
+          "text": "The forget gates were rounded too coarsely in the printed table"
+        },
+        {
+          "id": "c",
+          "text": "The input gate cancels the effect of the forget gate exactly each step"
+        },
+        {
+          "id": "d",
+          "text": "The gates depend on h, which depends on c, so other paths add to the forget-gate path"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The forget, input and output gates all read h_{t-1}, and h depends on the cell state, so a nudge to c_0 also travels through them. The finite difference with a step of 1e-6 is accurate (step 1 matched to nine digits)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Using the lab's formula, how many parameters does an LSTM layer with input 512 and hidden 512 have in PyTorch's counting (two bias vectors)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,048,576"
+        },
+        {
+          "id": "b",
+          "text": "2,101,248"
+        },
+        {
+          "id": "c",
+          "text": "1,575,936"
+        },
+        {
+          "id": "d",
+          "text": "4,194,304"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "4 blocks * (512 * (512 + 512) + 2 * 512) = 4 * 525,312 = 2,101,248, and PyTorch's own count agreed. 1,575,936 is the GRU (three blocks). 1,048,576 is a single 1024 by 1024 matrix."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many parameters does a GRU layer have relative to an LSTM layer of the same input and hidden width?",
+      "options": [
+        {
+          "id": "a",
+          "text": "50 percent, since it has two gates where the LSTM has three gates"
+        },
+        {
+          "id": "b",
+          "text": "The same, since both layers have a hidden state of the same size"
+        },
+        {
+          "id": "c",
+          "text": "75 percent, since it has three weight blocks to the LSTM's four"
+        },
+        {
+          "id": "d",
+          "text": "125 percent, since a GRU adds an extra reset gate that an LSTM lacks"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Three blocks (reset, update, candidate) against four (forget, input, candidate, output) gives exactly 0.75 at every width, as the lab printed for 512 and 1024. Counting gates (two against three) is the tempting wrong ratio, because the candidate also has a weight block."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the longest chain of cells that must run one after another in a 4-layer LSTM unrolled over 1,000 tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,003 cells"
+        },
+        {
+          "id": "b",
+          "text": "4,000 cells, one per cell in the grid"
+        },
+        {
+          "id": "c",
+          "text": "4 cells, one per layer"
+        },
+        {
+          "id": "d",
+          "text": "250 cells, since the layers share the work"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Cell (l, t) needs (l, t-1) and (l-1, t), so the longest chain is L + T - 1 = 4 + 1000 - 1 = 1,003. Layers overlap like a wavefront, but the sequence length is a floor. A Transformer's chain is 4 layers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Table 1 of 'Attention Is All You Need', how many sequential operations does a recurrent layer need for a sequence of length n, against a self-attention layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(1) against O(n)"
+        },
+        {
+          "id": "b",
+          "text": "O(n) against O(n squared)"
+        },
+        {
+          "id": "c",
+          "text": "O(n squared) against O(n)"
+        },
+        {
+          "id": "d",
+          "text": "O(n) against O(1)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The table lists O(n) sequential operations and an O(n) maximum path length for a recurrent layer, and O(1) for both for self-attention. The O(n squared) is self-attention's per-layer complexity, which is a different column."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Lab step 4 (w = 3, no input, h_0 = 0.001): the gradient climbs to 426 at T = 6 and is 4e-06 at T = 12. What explains the collapse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The weight is reduced by the optimiser after step 6 of the run"
+        },
+        {
+          "id": "b",
+          "text": "The unit saturates near 0.995, where 1 - h^2 is about 0.01"
+        },
+        {
+          "id": "c",
+          "text": "The finite-precision arithmetic overflows and returns a tiny number"
+        },
+        {
+          "id": "d",
+          "text": "The input is switched off after step 6, so nothing drives the unit"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "While h is small, each factor is about w = 3, so the gradient grows. Once h approaches the fixed point (about 0.995) the derivative of tanh is near 0.01 and every factor is about 0.03. Nothing is trained in this program, the input is zero throughout, and nothing overflows."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why can a bidirectional RNN not be used to generate text one token at a time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its backward pass reads future tokens, which do not exist yet at generation time"
+        },
+        {
+          "id": "b",
+          "text": "It has too many parameters to fit on one GPU while generating"
+        },
+        {
+          "id": "c",
+          "text": "Its two directions end up with two different vocabulary sizes"
+        },
+        {
+          "id": "d",
+          "text": "It cannot produce an output vector at every position of the input"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A bidirectional RNN's state at position t depends on tokens after t. That is fine for tagging and classification where the whole input is given, but a generator would see, during training, the answer it is meant to predict."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "Gradient clipping rescales a gradient whose norm passes a threshold, so it can restore a gradient that has already vanished.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Clipping only shrinks large gradients, which is why Pascanu et al. propose it against explosions. A gradient that has shrunk to 1e-35 has no signal left to rescale; gates and other architectures address vanishing."
+    }
+  ]
+}
