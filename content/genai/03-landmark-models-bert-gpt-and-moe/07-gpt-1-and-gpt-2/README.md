@@ -432,6 +432,28 @@ GPT-2 small is GPT-1's twelve blocks with a bigger vocabulary, a longer context 
 
 ---
 
+## Key takeaways
+
+- **What stayed the same between GPT-1 and GPT-2 small?** Twelve blocks of width 768 with 12 heads: a block has the same 7,087,872 parameters in both.
+- **Where do GPT-2 small's extra 7,905,024 parameters over GPT-1 come from?** The larger vocabulary (7,510,272), the longer position table (393,216) and one final LayerNorm (1,536).
+- **How big are the four GPT-2 models?** Counted from the released files: 124,439,808, 354,823,168, 774,030,080 and 1,557,611,200, while the paper's Table 2 lists 117M, 345M, 762M and 1,542M and OpenAI's repository says the original counts were wrong.
+- **What is the GPT-2 paper's idea of zero-shot?** Model $p(\text{output} \mid \text{input}, \text{task})$ by writing the task in the text, with no fine-tuning, so one set of weights serves every task.
+- **How did zero-shot quality change with size?** Perplexity fell on every dataset of Table 3, and a straight line in log-size fits four points per dataset with R-squared 0.97 to 0.98 (WikiText2 perplexity fell about 12% per doubling).
+- **How good were the zero-shot task results?** CoQA 55 F1 beat 3 of 4 supervised baselines, but summarization barely beat 3 random sentences, English to French was 5 BLEU, and the authors called it far from usable.
+- **What is the vocabulary of each model made of?** GPT-1: 40,000 merges, 477 characters and an unknown token (40,478); GPT-2: 50,000 merges, 256 bytes and an end-of-text token (50,257).
+
+## Glossary: terms in one line
+
+- **zero-shot**: using a model on a task with no examples and no training on that task, only an instruction or a task-shaped prompt.
+- **fine-tuning**: continuing training of a pretrained model on labelled data for one task.
+- **WebText**: GPT-2's training set, about 8 million web pages (40 GB) reached through Reddit links with at least 3 karma.
+- **byte-level BPE**: byte-pair encoding that starts from the 256 byte values, so every string can be encoded and no unknown token is needed.
+- **pre-norm**: layer normalization applied to the input of each sub-block, as GPT-2 does, instead of after it.
+- **safetensors header**: the JSON at the start of a weight file that lists every tensor's name and shape, enough to count parameters without the weights.
+- **log-linear scaling**: an improvement that is a straight line when plotted against the logarithm of the model size.
+
+---
+
 ## Further Reading & Sources
 
 - [Improving Language Understanding by Generative Pre-Training (Radford et al., 2018)](https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf) - GPT-1: BooksCorpus, 12 layers, 768 dimensions, 3,072-wide MLP, 40,000 BPE merges, fine-tuning details, and the zero-shot heuristics of Section 5.

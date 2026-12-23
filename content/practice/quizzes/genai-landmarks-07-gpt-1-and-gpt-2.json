@@ -1,0 +1,489 @@
+{
+  "title": "GenAI Landmarks 07: GPT-1 and GPT-2",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/07-gpt-1-and-gpt-2/README.md",
+  "description": "What changed from GPT-1 to GPT-2 in data, vocabulary and size, how the parameter counts are rebuilt from the weight files, and what the GPT-2 paper's zero-shot results did and did not show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "GPT-2 small and GPT-1 both have 12 blocks of width 768. Where do GPT-2 small's extra 7,905,024 parameters come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A larger vocabulary, a longer position table and one final LayerNorm"
+        },
+        {
+          "id": "b",
+          "text": "Twice as many attention heads in every one of the blocks"
+        },
+        {
+          "id": "c",
+          "text": "A wider MLP, with 8 x 768 in place of the usual 4 x 768"
+        },
+        {
+          "id": "d",
+          "text": "A second output matrix that is not tied to the embedding table"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The vocabulary adds 7,510,272, the position table 393,216 and the final LayerNorm 1,536, which sums to 7,905,024. The blocks are the same size."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the vocabulary of GPT-2, as counted from its published files?",
+      "options": [
+        {
+          "id": "a",
+          "text": "50,000 whole words and 257 special tokens added on top of them"
+        },
+        {
+          "id": "b",
+          "text": "40,000 merges and 478 characters, exactly as in the GPT-1 paper"
+        },
+        {
+          "id": "c",
+          "text": "50,000 merges, 256 bytes and an end-of-text token, 50,257 in all"
+        },
+        {
+          "id": "d",
+          "text": "256 bytes only, since the merges are learned at run time instead"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The counted files show 50,000 merges, 256 single-byte entries and <|endoftext|>. GPT-1's 40,478 is 40,000 merges, 477 characters and an unknown token."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which pretraining text did GPT-1 use, and which did GPT-2 use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "WebText first, and then BooksCorpus as the second model's corpus"
+        },
+        {
+          "id": "b",
+          "text": "BooksCorpus, then WebText built from Reddit-linked pages"
+        },
+        {
+          "id": "c",
+          "text": "Wikipedia for both models, with a larger dump for GPT-2 only"
+        },
+        {
+          "id": "d",
+          "text": "Common Crawl for both, filtered more strictly the second time"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "GPT-1 used BooksCorpus. GPT-2 used WebText: outbound Reddit links with at least 3 karma, Wikipedia removed, about 8 million documents and 40 GB."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many tokens of context did GPT-1 and GPT-2 use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,024 for GPT-1 and 2,048 for GPT-2"
+        },
+        {
+          "id": "b",
+          "text": "512 for both"
+        },
+        {
+          "id": "c",
+          "text": "2,048 for both"
+        },
+        {
+          "id": "d",
+          "text": "512 for GPT-1 and 1,024 for GPT-2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The GPT-2 paper says it increased the context size from 512 to 1,024 tokens. Doubling the table adds 393,216 parameters at width 768."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The GPT-2 paper's Table 2 lists 117M for the smallest model. What does counting the released checkpoint give, and what did OpenAI later say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "117,000,000 exactly, and the repository confirms the paper's number"
+        },
+        {
+          "id": "b",
+          "text": "163,037,184, because the output layer is untied from the embedding"
+        },
+        {
+          "id": "c",
+          "text": "124,439,808, and the repository says the original counts were wrong"
+        },
+        {
+          "id": "d",
+          "text": "124,439,808, and the repository says the weights were retrained"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The count from the weight file is 124,439,808. OpenAI's README notes that the original counts were wrong and that small and medium had been called 117M and 345M."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The GPT-1 paper is often said to state '117M parameters'. What does the paper actually say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It states 117M parameters in Section 3, below the architecture"
+        },
+        {
+          "id": "b",
+          "text": "It states 124M parameters in a table of model sizes"
+        },
+        {
+          "id": "c",
+          "text": "It states 110M parameters, the same size as BERT-base"
+        },
+        {
+          "id": "d",
+          "text": "It gives the architecture but no parameter count"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper gives 12 layers, 768 dimensions, 12 heads and a 3,072-wide MLP, but no parameter total. The 117M figure appears for the smallest model in the GPT-2 paper's Table 2."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the key formula idea in the GPT-2 paper's approach?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add a separate head for each task and train only those heads"
+        },
+        {
+          "id": "b",
+          "text": "Model p(output | input, task) by writing the task in the text"
+        },
+        {
+          "id": "c",
+          "text": "Use a bidirectional mask so that the task can be seen by all"
+        },
+        {
+          "id": "d",
+          "text": "Replace the loss with a task-specific loss for every example"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Language can specify the task, the input and the output as one sequence, so a plain text prompt can request a task and no weight update is needed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Table 3 of the GPT-2 paper, on which benchmark was the best GPT-2 result worse than the earlier state of the art?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One Billion Word (1BW), 42.16 against 21.8 perplexity"
+        },
+        {
+          "id": "b",
+          "text": "LAMBADA, where 8.63 was compared with 99.8 perplexity"
+        },
+        {
+          "id": "c",
+          "text": "WikiText2, where 18.34 was compared with 39.14 perplexity"
+        },
+        {
+          "id": "d",
+          "text": "Penn Treebank, where 35.76 was compared with 46.54 perplexity"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "On 1BW the perplexity was higher (worse). On the other language-modeling sets the largest model was ahead, which is the abstract's '7 out of 8'."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The lab fitted ln(perplexity) against log2(size) for four datasets. What does the WikiText2 slope of -0.1279 mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each doubling adds 0.128 to the perplexity of the model"
+        },
+        {
+          "id": "b",
+          "text": "Perplexity falls by 12.79 points for every doubling in size"
+        },
+        {
+          "id": "c",
+          "text": "Each doubling of size cuts perplexity by about 12%"
+        },
+        {
+          "id": "d",
+          "text": "Perplexity halves with every doubling of the model's size"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "exp(-0.1279) is about 0.88, so each doubling multiplies perplexity by roughly 0.88. R-squared was 0.978 on four points, a description and not a law."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What did the GPT-2 paper report for zero-shot CoQA with the document, the dialogue and a final 'A:'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "55 F1, matching or exceeding 3 of 4 supervised baselines"
+        },
+        {
+          "id": "b",
+          "text": "85 F1, which beat every one of the supervised systems"
+        },
+        {
+          "id": "c",
+          "text": "55 F1, which was below all four of the supervised baselines"
+        },
+        {
+          "id": "d",
+          "text": "28.4 BLEU on the development set of the CoQA dataset"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The abstract says 55 F1, which matches or exceeds 3 of 4 baselines trained on more than 127,000 examples. GPT-3 later reported 81.5 F1 zero-shot."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How did the paper describe GPT-2's summarization with 'TL;DR:'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Better than every supervised summarizer the paper compared against"
+        },
+        {
+          "id": "b",
+          "text": "Qualitatively like a summary, but barely above 3 random sentences"
+        },
+        {
+          "id": "c",
+          "text": "No better than producing an empty output for every article"
+        },
+        {
+          "id": "d",
+          "text": "Equal to the best extractive system among the paper's baselines"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper says the scores only begin to approach classic neural baselines and just barely outperform 3 random sentences. Removing the hint cost 6.4 points."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The paper's English to French translation score was 5 BLEU. How does it compare with a simple baseline?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Equal to the best supervised translation system of that time"
+        },
+        {
+          "id": "b",
+          "text": "Twice the score of a word-by-word dictionary substitution"
+        },
+        {
+          "id": "c",
+          "text": "Much better than the French to English direction"
+        },
+        {
+          "id": "d",
+          "text": "Slightly worse than a word-by-word dictionary substitution"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper says 5 BLEU is slightly worse than word-by-word substitution with an inferred bilingual lexicon. French to English reached 11.5 BLEU."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lab, why is the formula count for GPT-2 small off by exactly 1,536 when its final LayerNorm is removed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every one of the 12 blocks loses a LayerNorm in the change"
+        },
+        {
+          "id": "b",
+          "text": "A LayerNorm has a scale and a shift of 768 numbers each"
+        },
+        {
+          "id": "c",
+          "text": "The token embedding loses one whole row of 768 numbers"
+        },
+        {
+          "id": "d",
+          "text": "The tied output layer is counted only once instead of twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A LayerNorm has 2 x 768 numbers. The GPT-1 file has no final LayerNorm and the GPT-2 files do, which is a one-line structural difference."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A safetensors file stores the causal mask as a tensor named attn.bias. Why did the count skip it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It holds the bias terms of all the attention layers"
+        },
+        {
+          "id": "b",
+          "text": "It is a duplicate copy of the learned position table"
+        },
+        {
+          "id": "c",
+          "text": "It is a fixed lower-triangular buffer, not a learned weight"
+        },
+        {
+          "id": "d",
+          "text": "It is stored in 16-bit and so cannot be counted"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The (1, 1, N, N) tensor is the mask. Counting it would add 12,582,912 numbers to GPT-2 small, which are not parameters."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The sentiment trick appends 'very' and compares ' positive' with ' negative'. What was the pattern across the three GPT-2 sizes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Close to symmetric around zero for the positive and the negative class alike, in all three"
+        },
+        {
+          "id": "b",
+          "text": "The larger models got the sign wrong more often than the smaller one on these reviews"
+        },
+        {
+          "id": "c",
+          "text": "The margins were identical across the three sizes, since all share one vocabulary"
+        },
+        {
+          "id": "d",
+          "text": "Biased toward 'positive': margins about +3 to +4 on positive reviews, -0.6 to -1.7 on negative ones"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Accuracy was 11, 12 and 12 of 12, but the margins were lopsided. A zero threshold therefore favours 'positive'."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "GPT-2 XL has a token embedding of 80,411,200 parameters out of 1,557,611,200. Roughly what share is that, and why does the share fall with size?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 5%, because blocks grow with width squared and the embedding only with width"
+        },
+        {
+          "id": "b",
+          "text": "About 31%, which is the same share as the one found in GPT-2 small"
+        },
+        {
+          "id": "c",
+          "text": "About 50%, since the embedding table dominates every large model in the family"
+        },
+        {
+          "id": "d",
+          "text": "About 5%, because the vocabulary shrinks in the larger models of the family"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "80.4 / 1,557.6 is 5.2%. Block parameters scale with the square of the width, the vocabulary stays at 50,257."
+    },
+    {
+      "id": "q17",
+      "type": "multiple",
+      "text": "Which statements about the GPT-2 paper's claims are accurate? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Perplexity fell with model size on every dataset in Table 3"
+        },
+        {
+          "id": "b",
+          "text": "The authors called the zero-shot results far from usable in practice"
+        },
+        {
+          "id": "c",
+          "text": "All four models still underfit WebText"
+        },
+        {
+          "id": "d",
+          "text": "GPT-2 beat the earlier state of the art on every benchmark it tried"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The first three are in the paper. It was not ahead on every benchmark: 1BW was a clear exception."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: GPT-2 small is a scale-up of GPT-1 with more layers and a wider model.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Both have 12 layers of width 768. The difference is the vocabulary, the position table, the final LayerNorm and the layer-norm placement, not depth or width."
+    }
+  ]
+}
