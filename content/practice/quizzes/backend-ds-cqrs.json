@@ -1,0 +1,213 @@
+{
+  "title": "CQRS (Command Query Responsibility Segregation)",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/10-distributed-systems-patterns/05-cqrs/README.md",
+  "description": "Separating Write and Read models, Logical vs. Physical CQRS, Transactional Outbox projections, Read-Your-Writes lag, and disposable read model rebuilds.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does CQRS stand for, and what is its core architectural separation?",
+      "options": [
+        { "id": "a", "text": "Command Query Responsibility Segregation: splitting state-mutating Commands from read-only Queries into distinct models" },
+        { "id": "b", "text": "Cache Queue Replication Service: replacing PostgreSQL with Redis" },
+        { "id": "c", "text": "Consistent Quorum Read System: running Raft on every HTTP GET" },
+        { "id": "d", "text": "Cross-Query Relational Schema: joining all microservices into one SQL view" }
+      ],
+      "answer": ["a"],
+      "explanation": "CQRS separates the Write Model (enforcing invariants and ACID writes) from the Read Model (optimized for fast, denormalized queries)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does a Unified CRUD model struggle when both heavy transactional writes and complex search/dashboard queries hit the same tables?",
+      "options": [
+        { "id": "a", "text": "SQL databases do not support `JOIN`s and `INSERT`s on the same table" },
+        { "id": "b", "text": "Writes need normalized schemas and minimal indexes for speed, while complex reads need denormalized summaries and many indexes, causing lock and I/O contention" },
+        { "id": "c", "text": "HTTP `GET` requests cannot carry JSON bodies" },
+        { "id": "d", "text": "CRUD models cannot use primary keys" }
+      ],
+      "answer": ["b"],
+      "explanation": "Write-optimized normalized schemas and read-optimized denormalized/indexed schemas pull in opposite directions at scale."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What distinguishes **Logical CQRS** from **Physical CQRS**?",
+      "options": [
+        { "id": "a", "text": "Logical CQRS separates Command and Query handlers/DTOs against the same database, whereas Physical CQRS uses separate storage engines synced asynchronously" },
+        { "id": "b", "text": "Logical CQRS uses GraphQL; Physical CQRS uses gRPC" },
+        { "id": "c", "text": "Logical CQRS has no write validation" },
+        { "id": "d", "text": "Physical CQRS forbids asynchronous projectors" }
+      ],
+      "answer": ["a"],
+      "explanation": "You can adopt Logical CQRS in code without the operational overhead of separate read/write databases until scale demands Physical CQRS."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is dual-writing directly to PostgreSQL and Elasticsearch inside an HTTP command handler an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Elasticsearch does not support HTTP" },
+        { "id": "b", "text": "If PostgreSQL commits and the Elasticsearch call fails or times out, the write and read stores permanently diverge" },
+        { "id": "c", "text": "PostgreSQL rejects writes whenever Elasticsearch is connected" },
+        { "id": "d", "text": "It doubles the size of TLS certificates" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without a Transactional Outbox or CDC, partial failures between two independent databases cause silent desynchronization."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does the **Transactional Outbox Pattern** keep a Physical CQRS read store in sync with PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "The command handler writes both the business row and an outbox event in the same local ACID transaction, and a projector asynchronously applies outbox events to the read store" },
+        { "id": "b", "text": "A cron job runs `pg_dump` every midnight" },
+        { "id": "c", "text": "The browser sends two separate POST requests" },
+        { "id": "d", "text": "PostgreSQL triggers call Elasticsearch over synchronous HTTP inside `COMMIT`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing the domain change and outbox event atomically guarantees every committed write is eventually projected."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A user creates an order (`201 Created`) and their browser immediately calls `GET /orders/1042`, receiving `404 Not Found` for 500 ms. What phenomenon is this?",
+      "options": [
+        { "id": "a", "text": "Split-brain Raft election" },
+        { "id": "b", "text": "Read-Your-Writes inconsistency caused by asynchronous Projection Lag" },
+        { "id": "c", "text": "Two-Phase Commit deadlock" },
+        { "id": "d", "text": "DNS TTL expiration" }
+      ],
+      "answer": ["b"],
+      "explanation": "Asynchronous projection means the read store can lag behind the write store by milliseconds to seconds."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which two techniques cleanly mitigate Read-Your-Writes inconsistency in CQRS?",
+      "options": [
+        { "id": "a", "text": "Optimistic UI (rendering from the command response) and Consistency Timestamp/Sticky-Read fallback to the primary write DB" },
+        { "id": "b", "text": "Adding a 10-second `sleep()` in every `POST` handler and disabling browser caching" },
+        { "id": "c", "text": "Switching from PostgreSQL to CSV files" },
+        { "id": "d", "text": "Wrapping Elasticsearch in Two-Phase Commit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning the new state in the command response or routing reads to the write primary until `read_store.updated_at >= write_ts` eliminates user-visible staleness."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or False: In CQRS, the read model is the authoritative source of truth and must never be dropped or rebuilt.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Read models are **disposable, derived projections**. The write store (or event log) is the sole source of truth, allowing read views to be rebuilt from scratch."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A bug in your CQRS projector miscalculated `item_count` in Elasticsearch for two days. What is the cleanest recovery?",
+      "options": [
+        { "id": "a", "text": "Write an ad-hoc `UPDATE` script against Elasticsearch and hope no events arrive mid-patch" },
+        { "id": "b", "text": "Deploy the projector fix, build a new index (`orders_v2`) by replaying from the write store, and atomically swap the index alias" },
+        { "id": "c", "text": "Delete all orders from PostgreSQL" },
+        { "id": "d", "text": "Restart the API gateway" }
+      ],
+      "answer": ["b"],
+      "explanation": "Zero-downtime rebuilds into a new index/table followed by an alias swap are one of CQRS's biggest operational superpowers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why must CQRS event projectors be **idempotent**?",
+      "options": [
+        { "id": "a", "text": "Because at-least-once delivery from Kafka or an outbox relay can deliver the same event more than once" },
+        { "id": "b", "text": "Because SQL `SELECT` statements are non-idempotent" },
+        { "id": "c", "text": "To bypass authentication on query endpoints" },
+        { "id": "d", "text": "Because Elasticsearch rejects unique document IDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotent projectors (e.g., tracking `last_processed_version` or upserting by event ID) ensure replayed or duplicated events never corrupt read counts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A 500-employee internal directory with 2 writes per week and 50 searches per day wants to deploy PostgreSQL + Kafka + Elasticsearch for CQRS. Why is this an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Cargo-cult over-engineering: a single PostgreSQL instance with standard indexes handles that load in milliseconds without eventual-consistency complexity" },
+        { "id": "b", "text": "Kafka does not support employee names" },
+        { "id": "c", "text": "CQRS only works for e-commerce" },
+        { "id": "d", "text": "PostgreSQL cannot store 500 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never pay the operational and consistency cost of Physical CQRS when a single relational DB meets your SLAs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Black Friday Desync war story, what caused the support avalanche?",
+      "options": [
+        { "id": "a", "text": "Checkout succeeded in the write DB, but customers redirected to the order-tracking page saw `Order Not Found` due to seconds of projection lag" },
+        { "id": "b", "text": "The DNS TTL was set to 0" },
+        { "id": "c", "text": "Redis ran out of Lua memory" },
+        { "id": "d", "text": "Two-Phase Commit locked the user table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Customers assumed their payment failed when the read store lagged behind, causing duplicate retries and support tickets."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: CQRS requires you to also adopt Event Sourcing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "CQRS and Event Sourcing pair well, but CQRS works cleanly with a standard relational state-in-place write database plus CDC or an Outbox table."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What kind of lookup complexity does a well-designed Physical CQRS materialized view aim for on the Query side?",
+      "options": [
+        { "id": "a", "text": "`O(N^2)` multi-table nested joins at request time" },
+        { "id": "b", "text": "`O(1)` primary-key lookup or purpose-built full-text index query with zero runtime joins" },
+        { "id": "c", "text": "Full table scans across 10 shards" },
+        { "id": "d", "text": "Two-phase commit reads" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pre-computing joins and aggregations in the projector makes query-time reads fast and predictable."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which responsibility belongs strictly to the **Command** side rather than the **Query** side?",
+      "options": [
+        { "id": "a", "text": "Validating business invariants (e.g., `balance >= withdrawal_amount`) and persisting state changes" },
+        { "id": "b", "text": "Formatting paginated UI dashboard summaries" },
+        { "id": "c", "text": "Serving full-text search facets" },
+        { "id": "d", "text": "Caching static HTML templates" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Command side owns invariant enforcement and state mutations; the Query side is strictly read-only."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When using a Read-Your-Writes consistency cookie (`write_ts`), when does the query handler fall back to the primary write database?",
+      "options": [
+        { "id": "a", "text": "On every single request from all users" },
+        { "id": "b", "text": "Only when the read store's `updated_at` timestamp is older than the user's `write_ts` cookie" },
+        { "id": "c", "text": "Never; it always returns `404`" },
+        { "id": "d", "text": "Only when the user logs out" }
+      ],
+      "answer": ["b"],
+      "explanation": "Only the specific user who just wrote data falls back to the primary if the read replica/store hasn't caught up to `write_ts` yet."
+    }
+  ]
+}

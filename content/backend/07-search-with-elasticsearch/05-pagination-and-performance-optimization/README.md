@@ -1,11 +1,30 @@
 # Module 05: Pagination & Performance Optimization at Scale
 
-> **Prerequisites**: [Module 01: Indexes and Mappings](../01-indexes-and-mappings/README.md), [Module 02: Basic and Full-Text Search](../02-basic-and-full-text-search/README.md).  
-> **Estimated Reading Time**: 25 minutes  
-> **Target Audience**: Backend Engineers, Performance Architects, Site Reliability Engineers (SREs).
+<!-- hero: hld -->
+**Track 07: Search with Elasticsearch · Lesson 6 of 8** · Prerequisites: [Module 01: Indexes and Mappings](../01-indexes-and-mappings/README.md), [Module 02: Basic and Full-Text Search](../02-basic-and-full-text-search/README.md)
+
+> [!sixty]
+> 1. **Never raise `index.max_result_window` above 10,000.** `from + size` forces every shard to materialize and ship `from + size` documents to the coordinator, creating $\mathcal{O}((\text{from} + \text{size}) \times S)$ heap pressure that OOM-crashes clusters under scraper load.
+> 2. **Use `search_after` + Point-in-Time (PIT) for deep pagination.** `search_after` jumps directly via cursor in $\mathcal{O}(1)$ memory, while PIT pins Lucene segments so concurrent merges/writes don't duplicate or skip items between pages.
+> 3. **Always include a unique tie-breaker in `search_after` sorting.** Sorting only by `price` skips/repeats tied items across shards; append `_shard_doc` or a unique `.keyword` ID (`[{ "price": "asc" }, { "_shard_doc": "asc" }]`).
+> 4. **Replace the legacy Scroll API with PIT + `search_after`.** Scroll holds stateful shard contexts that leak file descriptors and unmerged segments when mobile users abandon sessions; PIT is lightweight and explicitly closeable (`DELETE /_pit`).
+> 5. **Batch bulk writes (5–15 MB) and disable refresh/replicas during initial loads.** Setting `refresh_interval: "-1"`, `number_of_replicas: 0`, and `translog.durability: "async"` boosts bulk throughput from ~2k to 50k+ docs/sec (then restore them afterward).
 
 > [!TIP]
 > **Golden Rule of Scalable Search**: Deep pagination using `from + size` incurs an $\mathcal{O}((\text{from} + \text{size}) \times \text{shards})$ distributed memory penalty because **every shard must materialize and sort all preceding items** before merging. Never increase `index.max_result_window` beyond 10,000. For large result sets, infinite scrolling, and data export pipelines, use **`search_after` paired with a Point-In-Time (PIT)** reader and a deterministic tie-breaker (`_id`).
+
+## Roadmap
+
+Shallow search pages (1–5) are trivial, but infinite scroll, catalog exports, and 100M-record backfills will crash an untuned cluster via heap exhaustion or disk I/O thrashing.
+
+After this lecture you will be able to:
+- Explain why `from + size` degrades quadratically across shards and why `index.max_result_window: 10000` must be enforced.
+- Implement deterministic cursor pagination using `search_after`, a unique tie-breaker, and a Point-In-Time (`PIT`) snapshot.
+- Choose `search_after + PIT` over the legacy Scroll API for user-facing deep pagination and exports.
+- Tune `_bulk` batch sizes (5–15 MB) and temporary index settings (`refresh_interval: "-1"`, `number_of_replicas: 0`, `translog.durability: "async"`) for 50k+ docs/sec ingestion.
+
+> [!key]
+> Bounded `from + size` serves shallow UI pages, `search_after` + PIT handles deep cursor reads in $\mathcal{O}(1)$ memory, and 5–15 MB `_bulk` batches with deferred refresh maximize write throughput.
 
 ---
 
@@ -16,6 +35,12 @@ As indices grow into millions of documents, pagination strategies, shard sizing,
 ### 1.1 The Deep Pagination Trap: `from + size` vs. `search_after`
 
 When querying `from: 10000, size: 10` across a 5-shard index, Elasticsearch cannot simply jump to item 10,001. Because documents are distributed across independent shards, each shard must collect its **local top 10,010 documents** and transmit them to the coordinating node. The coordinator sorts **50,050 documents** in heap memory, discards 50,040 of them, and returns 10.
+
+> [!model]
+> Think of `from + size` like **asking 5 regional libraries to each ship their top 10,010 books to headquarters just so you can read books 10,001–10,010**, whereas `search_after` + PIT is like **handing each library a bookmark (`[129.99, "prod_401"]`) on a frozen catalog snapshot** so they only send the next 10 books.
+
+> [!pitfall]
+> **Raising `index.max_result_window` to 1,000,000 or omitting a unique tie-breaker in `search_after`.** Allowing `from: 1,000,000` lets bots/scrapers force 10M+ doc merges per request and OOM-crash the cluster, while `search_after` sorted only by a non-unique field (`price`) skips or duplicates tied documents across pages.
 
 #### Naive `from: 10000, size: 10` Anti-Pattern
 
@@ -592,6 +617,83 @@ In an index containing 4,000 products priced at exactly `$99.99`, page 2 skips o
    - Re-enable refresh: `"refresh_interval": "1s"`.
    - Restore replicas: `"number_of_replicas": 1`.
    - Trigger a force merge: `POST /my_index/_forcemerge?max_num_segments=1`.
+</details>
+
+---
+
+> [!cheatsheet] Pagination & Performance Optimization — Master Cheat Sheet
+> ### 1. Pagination Strategy Matrix
+> - **`from + size`:** Shallow pages (`from + size <= 10,000`); $\mathcal{O}((\text{from} + \text{size}) \times S)$ memory.
+> - **`search_after` + PIT:** Deep/infinite scroll & exports; $\mathcal{O}(1)$ memory, consistent segment snapshot, requires unique tie-breaker (`_shard_doc` or `sku.keyword`).
+> - **Scroll API:** Legacy/deprecated for user search (leaks stateful shard contexts).
+>
+> ### 2. High-Throughput Bulk Ingestion (`_bulk`)
+> - **Batch Size:** **5–15 MB** (~1,000–5,000 docs); never >50 MB (risks HTTP 413 / heap spikes).
+> - **Initial Load Tuning:** `refresh_interval: "-1"`, `number_of_replicas: 0`, `translog.durability: "async"`.
+> - **Post-Load Restore:** Set `refresh_interval: "1s"`, `number_of_replicas: 1`, and optionally `_forcemerge?max_num_segments=1` on read-only indices.
+>
+> ### 3. Scalability Checklist
+> - [ ] Keep `index.max_result_window` at `10000` (or lower at the API gateway)
+> - [ ] Always append a unique tie-breaker to `search_after` sort arrays
+> - [ ] Explicitly `DELETE /_pit` when cursor iteration finishes
+> - [ ] Implement retry with exponential backoff for HTTP `429` bulk rejections
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `from: 80000, size: 100` on a 5-shard index crush coordinating node CPU and heap?**  
+> Each of the 5 shards must collect, score, and return its local top `80,100` documents, shipping `400,500` candidate records over the network to the coordinating node, which then sorts all `400,500` in heap and discards `400,400`. Replacing offset pagination with `search_after` + PIT reduces per-request memory to $\mathcal{O}(\text{size} \times S)$ (~10 KB).
+
+> [!interview]
+> **You implement `search_after` sorted by `[{ "price": "asc" }]`, and page 2 skips hundreds of `$99.99` items while page 3 repeats items from page 1. Why?**  
+> Without a unique tie-breaker, Lucene cannot deterministically order documents that share the exact same `price` (`99.99`) across shards, so `search_after: [99.99]` can skip tied items or revisit them. Always append a unique tie-breaker like `_shard_doc` or `id.keyword` (`[{ "price": "asc" }, { "_shard_doc": "asc" }]`) and pair it with a Point-In-Time (`PIT`) context so background segment merges don't shift positions.
+
+> [!interview]
+> **How do you tune an Elasticsearch index to ingest 100 million historical records at 50,000+ docs/sec instead of 2,000 docs/sec?**  
+> Batch documents into 5–15 MB `_bulk` requests, temporarily disable refreshes (`"refresh_interval": "-1"`), set `"number_of_replicas": 0` to eliminate duplicate network writes, and set `"index.translog.durability": "async"` to avoid per-request `fsync()`. Once the backfill completes, restore `"refresh_interval": "1s"`, `"number_of_replicas": 1`, and durability `"request"`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Pagination & Performance Optimization Quiz](/practice/quiz/backend-es-pagination-and-perf-optimization/).
+
+<details>
+<summary><strong>1. Across a 10-shard index, how many total document references must the coordinating node merge for <code>from: 10000, size: 10</code>?</strong></summary>
+
+`10 × 10,010 = 100,100` document references, only to discard `100,090` of them and return 10.
+</details>
+
+<details>
+<summary><strong>2. What problem does a Point-In-Time (<code>PIT</code>) context solve when used with <code>search_after</code>?</strong></summary>
+
+It pins the state of Lucene segments at a fixed point in time so concurrent writes, deletions, or background segment merges do not cause skipped or duplicate hits across pages.
+</details>
+
+<details>
+<summary><strong>3. Why is the Scroll API discouraged for user-facing infinite scroll?</strong></summary>
+
+Scroll maintains stateful reader contexts on shards; if thousands of mobile users abandon scrolling mid-session, open contexts hold unmerged Lucene segments and exhaust file descriptors and heap.
+</details>
+
+<details>
+<summary><strong>4. What is the sweet-spot payload size for a single <code>_bulk</code> HTTP request?</strong></summary>
+
+**5 MB to 15 MB** (roughly 1,000–5,000 documents). Larger payloads (>50 MB) risk HTTP `413` errors or JVM memory pressure.
+</details>
+
+<details>
+<summary><strong>5. What is the trade-off of setting <code>index.translog.durability: "async"</code> during bulk migration?</strong></summary>
+
+It dramatically reduces disk `fsync()` I/O wait and speeds up ingestion, at the risk of losing up to 5 seconds of uncommitted writes if a node loses power before flush.
+</details>
+
+<details>
+<summary><strong>6. What must you always append to the <code>sort</code> array when using <code>search_after</code> on non-unique fields like <code>price</code>?</strong></summary>
+
+A **unique tie-breaker field** such as `_shard_doc` (with PIT) or a unique `.keyword` ID field.
 </details>
 
 ---

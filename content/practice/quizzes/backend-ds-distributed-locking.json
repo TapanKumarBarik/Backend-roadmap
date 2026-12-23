@@ -1,0 +1,213 @@
+{
+  "title": "Distributed Locking",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/10-distributed-systems-patterns/02-distributed-locking/README.md",
+  "description": "In-process mutex limits, atomic Redis SET NX EX, Lua ownership-verified release, GC pause split-brain, Fencing Tokens, and PostgreSQL advisory locks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does `threading.Lock` or `sync.Mutex` fail to provide mutual exclusion in a multi-replica Kubernetes deployment?",
+      "options": [
+        { "id": "a", "text": "Mutexes are disabled in Linux containers" },
+        { "id": "b", "text": "In-process mutexes only coordinate threads within a single process's memory space and have no visibility across separate containers or hosts" },
+        { "id": "c", "text": "Mutexes automatically expire after 10 seconds" },
+        { "id": "d", "text": "Kubernetes load balancers strip mutex headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each container replica has its own isolated address space, so an external coordinator (Redis, PostgreSQL, etcd) is required."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must every distributed lock carry an expiration TTL (`EX` or `PX`)?",
+      "options": [
+        { "id": "a", "text": "To double the network throughput of Redis" },
+        { "id": "b", "text": "So that if the lock holder crashes or gets `SIGKILL`ed before releasing, the lock eventually expires instead of deadlocking the fleet forever" },
+        { "id": "c", "text": "Because Redis refuses to store keys without `EX`" },
+        { "id": "d", "text": "To synchronize system clocks across nodes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without a TTL, a process crash leaves an orphaned lock key permanently blocking all other workers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when a worker releases a Redis lock using unconditional `DEL lock:1042` after its own TTL has already expired?",
+      "options": [
+        { "id": "a", "text": "Redis returns an error and preserves the lock" },
+        { "id": "b", "text": "It deletes the lock currently held by another worker, allowing a third worker to enter the critical section concurrently" },
+        { "id": "c", "text": "The TTL is automatically extended by 10 seconds" },
+        { "id": "d", "text": "The fencing token resets to 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unconditional `DEL` can delete another worker's active lock. Release must atomically verify ownership UUID via a Lua script."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must lock ownership check (`GET`) and deletion (`DEL`) be executed inside a Redis Lua script rather than two separate client commands?",
+      "options": [
+        { "id": "a", "text": "Lua scripts are compressed over TLS" },
+        { "id": "b", "text": "Redis executes a Lua script atomically as a single unit, preventing the lock from expiring between `GET` and `DEL`" },
+        { "id": "c", "text": "Redis `DEL` cannot be called from Python or Go" },
+        { "id": "d", "text": "Lua scripts automatically increment fencing tokens" }
+      ],
+      "answer": ["b"],
+      "explanation": "With separate `GET` and `DEL` calls, a pause between them can let the TTL expire and another worker acquire the lock before `DEL` runs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the dual-writer catastrophe, Worker 1 acquires a 10s Redis lock and then hits a 14s JVM stop-the-world GC pause. What occurs?",
+      "options": [
+        { "id": "a", "text": "Redis pauses the 10s TTL timer until Worker 1's GC finishes" },
+        { "id": "b", "text": "The lock expires at 10s, Worker 2 acquires it and writes, and at 14s Worker 1 wakes up unaware and overwrites Worker 2's data" },
+        { "id": "c", "text": "The JVM throws a `DistributedLockExpiredException` during GC" },
+        { "id": "d", "text": "Worker 2 is blocked until Worker 1 exits GC" }
+      ],
+      "answer": ["b"],
+      "explanation": "A lock service cannot freeze a paused process or stop in-flight packets once a worker wakes up."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do **Fencing Tokens** prevent a paused worker from corrupting shared storage after its lock expires?",
+      "options": [
+        { "id": "a", "text": "The lock service issues a monotonically increasing token on each acquisition, and the storage layer rejects any write with a token lower than the highest token already seen" },
+        { "id": "b", "text": "The lock service kills the paused worker's TCP socket via BGP" },
+        { "id": "c", "text": "The worker sends an NTP timestamp that the storage layer hashes" },
+        { "id": "d", "text": "The lock TTL is set to infinity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the storage server itself tracks the highest fencing token processed (e.g. `34`), stale writes carrying token `33` are rejected."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the key difference between an **efficiency lock** and a **correctness lock**?",
+      "options": [
+        { "id": "a", "text": "Efficiency locks avoid redundant work (occasional overlap is harmless); correctness locks prevent data corruption or double-billing (overlap is fatal)" },
+        { "id": "b", "text": "Efficiency locks use etcd; correctness locks only use `sync.Mutex`" },
+        { "id": "c", "text": "Efficiency locks never use TTLs" },
+        { "id": "d", "text": "Correctness locks do not need fencing tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-node Redis locks are great for efficiency (e.g., deduplicating cache warmers), while correctness requires fencing tokens or consensus-backed coordination."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or False: A Redis `SET NX EX` lock with a Lua release script is sufficient by itself—without fencing tokens—to guarantee zero concurrent writes during a 15-second GC pause.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Lua release only protects lock deletion; it cannot stop a paused worker from writing to the database after its TTL expired unless the database enforces fencing tokens."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can a sudden NTP wall-clock leap forward invalidate the multi-node Redlock algorithm?",
+      "options": [
+        { "id": "a", "text": "Redlock uses physical clock elapsed time (`TTL - (now - start)`) to compute lock validity, so a clock jump can prematurely expire an active lock" },
+        { "id": "b", "text": "NTP disables Redis Lua scripting" },
+        { "id": "c", "text": "Redlock requires all 5 Redis nodes to share one CPU" },
+        { "id": "d", "text": "NTP resets all UUIDs to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relying on physical wall-clock time for distributed mutual exclusion is unsafe under clock jumps; logical monotonic counters (fencing tokens) are immune to clock drift."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which PostgreSQL advisory lock function automatically releases when the current database transaction commits or rolls back?",
+      "options": [
+        { "id": "a", "text": "`pg_advisory_lock(key)`" },
+        { "id": "b", "text": "`pg_advisory_xact_lock(key)`" },
+        { "id": "c", "text": "`pg_try_advisory_lock(key)`" },
+        { "id": "d", "text": "`pg_sleep(key)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`pg_advisory_xact_lock` is transaction-scoped and releases automatically on `COMMIT` or `ROLLBACK`, avoiding leaks in connection pools."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is session-level `pg_advisory_lock(1001)` dangerous when used with a connection pool like PgBouncer or SQLAlchemy?",
+      "options": [
+        { "id": "a", "text": "It only locks read-only replicas" },
+        { "id": "b", "text": "If a transaction rolls back and the pooled TCP connection stays open, the session lock remains held and blocks other workers" },
+        { "id": "c", "text": "It forces PostgreSQL to run in single-user mode" },
+        { "id": "d", "text": "It expires every 100 milliseconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Session-level advisory locks outlive rolled-back transactions until explicitly unlocked or the underlying TCP connection closes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which distributed lock backend uses Raft consensus and leases rather than asynchronous replication?",
+      "options": [
+        { "id": "a", "text": "Single-node Memcached" },
+        { "id": "b", "text": "etcd" },
+        { "id": "c", "text": "Local `threading.Lock`" },
+        { "id": "d", "text": "Browser `localStorage`" }
+      ],
+      "answer": ["b"],
+      "explanation": "etcd (and ZooKeeper via ZAB) provides linearizable consensus-backed leases and monotonic revision numbers usable as fencing tokens."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What role does a heartbeat / watchdog auto-extension thread play in libraries like `redsync` or Redisson?",
+      "options": [
+        { "id": "a", "text": "It periodically extends the lock TTL while the worker is alive and still executing, while still letting the lock expire if the process crashes" },
+        { "id": "b", "text": "It deletes the lock every 500ms" },
+        { "id": "c", "text": "It pauses JVM garbage collection" },
+        { "id": "d", "text": "It converts Redis into a relational database" }
+      ],
+      "answer": ["a"],
+      "explanation": "A watchdog/heartbeat renews the TTL for healthy long-running jobs so you can keep a short crash-recovery TTL without expiring mid-task."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Standard Redis primary-replica replication is asynchronous, meaning a failover can lose a newly acquired lock key if the primary crashes before replicating it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because Redis replication is asynchronous, a promoted replica might not have the lock key, allowing a second client to acquire the same lock."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the `SET lock:1042 <token> NX EX 10` command, what does the `<token>` value represent?",
+      "options": [
+        { "id": "a", "text": "A shared static string like `\"locked\"`" },
+        { "id": "b", "text": "A cryptographically random UUID unique to that specific lock acquisition attempt" },
+        { "id": "c", "text": "The SQL query string" },
+        { "id": "d", "text": "The Redis server's port number" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each acquisition attempt uses a unique random UUID so the Lua release script can prove the caller still owns the exact lock it acquired."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is a PostgreSQL advisory lock (`pg_advisory_xact_lock`) often preferable to introducing Redis just for locking?",
+      "options": [
+        { "id": "a", "text": "When the protected data already lives in PostgreSQL and you want ACID transaction-scoped mutual exclusion with zero extra infrastructure" },
+        { "id": "b", "text": "When you need sub-microsecond in-memory thread synchronization" },
+        { "id": "c", "text": "When you have no database at all" },
+        { "id": "d", "text": "When you want locks to persist after the server reboots" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using your existing PostgreSQL database avoids adding Redis operational complexity and ties lock lifetime directly to the DB transaction."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Injection Attacks (SQLi, Command, and NoSQL)",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/09-security-deep-dive/01-injection-attacks/README.md",
+  "description": "Dual-channel separation, PostgreSQL PREPARE/EXECUTE binary protocol, identifier allowlisting, shell=False subprocesses, and NoSQL operator smuggling defense.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do SQL, OS command, and LDAP injection vulnerabilities occur?",
+      "options": [
+        { "id": "a", "text": "Because databases cannot parse UTF-8 strings" },
+        { "id": "b", "text": "Because code structure and untrusted data travel across the same channel" },
+        { "id": "c", "text": "Because TCP sockets do not encrypt SQL traffic by default" },
+        { "id": "d", "text": "Because ORMs do not support connection pooling" }
+      ],
+      "answer": ["b"],
+      "explanation": "When untrusted input is concatenated into a command or query string, the interpreter cannot separate developer syntax from user data."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In PostgreSQL's extended query protocol, how does `PREPARE` / `EXECUTE` guarantee immunity against SQL value injection?",
+      "options": [
+        { "id": "a", "text": "It strips single quotes from user input using a regex" },
+        { "id": "b", "text": "It compiles and locks the query AST during PREPARE before binding parameter bytes during EXECUTE" },
+        { "id": "c", "text": "It runs the query inside a read-only transaction" },
+        { "id": "d", "text": "It Base64-encodes the entire SQL statement" }
+      ],
+      "answer": ["b"],
+      "explanation": "The query planner builds the Abstract Syntax Tree during `PREPARE`; during `EXECUTE`, parameter values are treated strictly as typed scalars and never re-parsed as SQL syntax."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which SQL query component CAN be safely parameterized using driver placeholders (`$1`, `?`)?",
+      "options": [
+        { "id": "a", "text": "Dynamic table names (`SELECT * FROM $1`)" },
+        { "id": "b", "text": "Dynamic column names in `ORDER BY $1`" },
+        { "id": "c", "text": "Scalar data values in `WHERE email = $1`" },
+        { "id": "d", "text": "Sort direction keywords (`ASC` / `DESC`)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Relational drivers only parameterize scalar data values. Structural identifiers (tables, columns, sort directions, operators) must be validated against strict allowlists."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should you safely support user-selected sorting (`?sort_by=created_at&dir=desc`) in a backend API?",
+      "options": [
+        { "id": "a", "text": "Pass `req.query.sort_by` directly to `db.Order(...)`" },
+        { "id": "b", "text": "Strip spaces and semicolons with `.replace()` before interpolating" },
+        { "id": "c", "text": "Look up the column in a strict in-memory allowlist map and normalize direction with a ternary (`DESC` vs `ASC`)" },
+        { "id": "d", "text": "Wrap the column name in single quotes inside `ORDER BY $1`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Mapping user keys through an explicit allowlist of approved column names and normalizing direction to `ASC`/`DESC` guarantees only valid static SQL identifiers enter the query."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the $12M liquidity drain war story, how did the attacker exfiltrate KMS recovery passphrases through a vulnerable `sort_by` parameter?",
+      "options": [
+        { "id": "a", "text": "By sending a MongoDB `$ne` operator" },
+        { "id": "b", "text": "By injecting time-based blind SQLi using PostgreSQL's `pg_sleep(5)` and measuring response latency" },
+        { "id": "c", "text": "By uploading a malicious Python pickle file" },
+        { "id": "d", "text": "By exploiting `X-Forwarded-For` header spoofing" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because `db.Order()` interpolated raw `sort_by` input, the attacker injected `CASE ... pg_sleep(5)` expressions and inferred characters from 5-second delays."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Python `subprocess` invocation is immune to shell metacharacter injection (`;`, `|`, `$(...)`)?",
+      "options": [
+        { "id": "a", "text": "`subprocess.run(f'ping -c 1 {host}', shell=True)`" },
+        { "id": "b", "text": "`os.system(f'ping -c 1 {host}')`" },
+        { "id": "c", "text": "`subprocess.run(['ping', '-c', '1', host], shell=False)`" },
+        { "id": "d", "text": "`subprocess.Popen(f'/bin/sh -c \"ping {host}\"')`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Passing an argument list with `shell=False` invokes `execve` directly without spawning `/bin/sh`, so shell metacharacters are treated as literal argument bytes."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Using an ORM like SQLAlchemy or GORM guarantees 100% immunity against SQL injection regardless of which ORM methods you call.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ORMs parameterize standard `WHERE` filters, but raw escape hatches (`db.Order()`, `text()`, `.raw()`) still interpolate strings directly into SQL if fed untrusted input."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "An Express API runs `User.findOne({ username: req.body.username, password: req.body.password })`. An attacker sends `{\"username\": \"admin\", \"password\": {\"$ne\": \"\"}}`. What happens?",
+      "options": [
+        { "id": "a", "text": "MongoDB throws a syntax error and returns 500" },
+        { "id": "b", "text": "MongoDB evaluates `$ne` (Not Equal) as true and returns the admin user document" },
+        { "id": "c", "text": "Express automatically converts `{\"$ne\": \"\"}` to a literal string" },
+        { "id": "d", "text": "The query times out after 30 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because JSON body parsers accept nested objects, MongoDB interprets `$ne` as a query operator rather than a literal password string."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the primary defense against NoSQL operator smuggling in JSON APIs?",
+      "options": [
+        { "id": "a", "text": "Strict runtime schema validation (e.g., Pydantic or Zod) enforcing that fields are primitive strings" },
+        { "id": "b", "text": "Enabling MongoDB `$where` JavaScript execution" },
+        { "id": "c", "text": "Using `ORDER BY` allowlists" },
+        { "id": "d", "text": "Setting `shell=False` on the database driver" }
+      ],
+      "answer": ["a"],
+      "explanation": "Schema validation rejects nested operator objects (`$ne`, `$gt`) at the API boundary when a primitive `string` is required."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a recommended defense-in-depth fallback layer for SQL databases if an injection flaw ever occurs?",
+      "options": [
+        { "id": "a", "text": "Granting the application DB user `SUPERUSER` privileges for faster queries" },
+        { "id": "b", "text": "Least-privilege DB accounts (no `DROP`/DDL rights) and network-isolated database VPCs" },
+        { "id": "c", "text": "Returning full SQL error stack traces in HTTP 500 responses" },
+        { "id": "d", "text": "Storing plaintext passwords in a separate table" }
+      ],
+      "answer": ["b"],
+      "explanation": "Least-privilege database roles limit blast radius by blocking DDL (`DROP`), system tables, or file-read primitives even if a query is compromised."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which characters are commonly used to chain arbitrary OS commands when `shell=True` is enabled?",
+      "options": [
+        { "id": "a", "text": "`;`, `|`, `&&`, and `$(...)`" },
+        { "id": "b", "text": "`<` and `>` only in JSON bodies" },
+        { "id": "c", "text": "`$ne` and `$gt`" },
+        { "id": "d", "text": "`ASC` and `DESC`" }
+      ],
+      "answer": ["a"],
+      "explanation": "POSIX shells interpret `;`, `|`, `&&`, backticks, and `$(...)` as command chaining or subshell execution operators."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When constructing LDAP search filters from user input, what is the primary structural defense?",
+      "options": [
+        { "id": "a", "text": "SQL prepared statements" },
+        { "id": "b", "text": "Contextual RFC 4515 LDAP string escaping and structured filter builders" },
+        { "id": "c", "text": "HTML entity encoding (`&lt;`, `&gt;`)" },
+        { "id": "d", "text": "Setting `SameSite=Strict` on cookies" }
+      ],
+      "answer": ["b"],
+      "explanation": "LDAP filters have their own metacharacters (`*`, `(`, `)`, `\\`, NUL) that must be escaped according to RFC 4515."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Disabling server-side JavaScript evaluation (`$where`) in MongoDB reduces the blast radius of NoSQL injection.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`$where` executes arbitrary JavaScript inside the database engine; disabling it removes an entire class of NoSQL code execution."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do blocklists that reject strings containing `UNION` or `SELECT` fail to stop SQL injection reliably?",
+      "options": [
+        { "id": "a", "text": "Attackers can bypass naive keyword filters with case variation, inline comments (`/**/`), or blind boolean/time-based payloads" },
+        { "id": "b", "text": "PostgreSQL does not support the `UNION` keyword" },
+        { "id": "c", "text": "Blocklists automatically disable prepared statements" },
+        { "id": "d", "text": "SQL lexers ignore whitespace in all dialects" }
+      ],
+      "answer": ["a"],
+      "explanation": "String blocklists are brittle against syntactic tricks and blind payloads (`pg_sleep`, `1=1`), whereas parameterization eliminates the vector structurally."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `SELECT * FROM users WHERE age > $1`, what happens if you try to parameterize the `>` operator as `WHERE age $1 $2`?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL executes it faster" },
+        { "id": "b", "text": "SQL syntax error: comparison operators define AST node semantics and cannot be bound as parameter values" },
+        { "id": "c", "text": "The driver automatically converts `>` into a stored procedure" },
+        { "id": "d", "text": "It works only for integer columns" }
+      ],
+      "answer": ["b"],
+      "explanation": "Operators (`=`, `>`, `<`, `LIKE`) are structural grammar tokens; dynamic operators require explicit code branching with static SQL clauses."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the role of Linux Seccomp/AppArmor and read-only root filesystems in command injection defense?",
+      "options": [
+        { "id": "a", "text": "They replace `shell=False` in application code" },
+        { "id": "b", "text": "They act as a fallback defense-in-depth layer limiting what syscalls or files a compromised container process can access" },
+        { "id": "c", "text": "They automatically parameterize SQL queries" },
+        { "id": "d", "text": "They validate Pydantic schemas at the load balancer" }
+      ],
+      "answer": ["b"],
+      "explanation": "Container hardening (read-only rootfs, Seccomp, non-root user) limits post-exploitation impact if an OS command injection bug is ever triggered."
+    }
+  ]
+}

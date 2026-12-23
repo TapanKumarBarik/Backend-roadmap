@@ -1,0 +1,213 @@
+{
+  "title": "The 12-Factor App",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/08-observability-and-operational-readiness/10-the-12-factor-app/README.md",
+  "description": "Cloud-native Twelve-Factor principles: stateless share-nothing processes, Build/Release/Run separation, backing services, port binding, Dev/Prod parity, and isolated admin jobs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Twelve-Factor principle mandates executing the app as stateless, share-nothing processes with persistent state stored in external backing services?",
+      "options": [
+        { "id": "a", "text": "Factor I: Codebase" },
+        { "id": "b", "text": "Factor VI: Processes" },
+        { "id": "c", "text": "Factor VII: Port Binding" },
+        { "id": "d", "text": "Factor XI: Logs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Factor VI (Processes) requires stateless, share-nothing processes—storing sessions in Redis/DB and files in S3 rather than local RAM or disk."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens when a stateful app stores user sessions in pod RAM and Kubernetes evicts Pod 1?",
+      "options": [
+        { "id": "a", "text": "Pod 2 automatically inherits Pod 1's RAM" },
+        { "id": "b", "text": "All users routed to Pod 1 lose their session and are logged out" },
+        { "id": "c", "text": "Redis restores the RAM automatically" },
+        { "id": "d", "text": "Nothing happens" }
+      ],
+      "answer": ["b"],
+      "explanation": "In-memory session state is lost on eviction and invisible to other replicas, breaking horizontal scaling and rolling deploys."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Factor V (Build, Release, Run), what is a **Release**?",
+      "options": [
+        { "id": "a", "text": "A Git branch named `release`" },
+        { "id": "b", "text": "The immutable combination of a Build artifact (container image) and a specific environment's Config" },
+        { "id": "c", "text": "SSHing into a pod to edit code" },
+        { "id": "d", "text": "A database backup file" }
+      ],
+      "answer": ["b"],
+      "explanation": "Build produces an immutable artifact; Release combines that artifact with environment config; Run executes the release."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does running `alembic upgrade head` inside the application container's startup hook violate Factor XII (Admin Processes) in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "20 replicas booting concurrently will run DDL (`ALTER TABLE`) simultaneously, causing lock contention and migration deadlocks" },
+        { "id": "b", "text": "Kubernetes forbids Python scripts" },
+        { "id": "c", "text": "Migrations can only run on Windows" },
+        { "id": "d", "text": "Alembic deletes environment variables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Factor XII requires one-off admin tasks like DB migrations to run as isolated standalone processes (e.g., a Kubernetes `Job`), not concurrently inside every pod boot."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A team uses SQLite in local dev for convenience while running PostgreSQL 16 in production, and a JSON/case-insensitive `LIKE` query breaks in prod. Which factor was violated?",
+      "options": [
+        { "id": "a", "text": "Factor III: Config" },
+        { "id": "b", "text": "Factor X: Dev/Prod Parity" },
+        { "id": "c", "text": "Factor VII: Port Binding" },
+        { "id": "d", "text": "Factor XI: Logs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Factor X (Dev/Prod Parity) mandates running identical backing service engines (e.g., Postgres via Docker Compose) locally and in production."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does packaging an app that requires a host-installed Apache HTTP Server or Tomcat daemon violate Factor VII (Port Binding)?",
+      "options": [
+        { "id": "a", "text": "Apache cannot serve JSON" },
+        { "id": "b", "text": "A 12-Factor app must be completely self-contained, embedding its own HTTP server (e.g., Uvicorn, Go `net/http`, Node `http`) bound directly to `$PORT`" },
+        { "id": "c", "text": "Port 80 is reserved for SSH" },
+        { "id": "d", "text": "Tomcat is only for Kubernetes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Factor VII requires apps to export HTTP as a service by binding to a port themselves without relying on external host web servers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Factor IV (Backing Services) treat local PostgreSQL versus managed AWS RDS?",
+      "options": [
+        { "id": "a", "text": "They require separate codebases" },
+        { "id": "b", "text": "Both are attached resources accessed identically via URLs (`DATABASE_URL`), swappable via config with zero code changes" },
+        { "id": "c", "text": "Local Postgres is Code and RDS is Config" },
+        { "id": "d", "text": "Backing services must run inside the same process" }
+      ],
+      "answer": ["b"],
+      "explanation": "Factor IV treats databases, caches, and queues as attached resources addressed purely by URL/credentials in config."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which factor is directly tested when you POST cart state to Replica 1 (`:8081`) and immediately GET it from Replica 2 (`:8082`) backed by shared Redis?",
+      "options": [
+        { "id": "a", "text": "Factor VI: Processes (Stateless Share-Nothing)" },
+        { "id": "b", "text": "Factor I: Codebase" },
+        { "id": "c", "text": "Factor II: Dependencies" },
+        { "id": "d", "text": "Factor XI: Logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "If Replica 2 immediately serves the session written to Replica 1 without sticky sessions, the app is genuinely stateless and share-nothing."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Factor I (Codebase) states there should be a one-to-one correlation between a single Git codebase and an application, with many deploys (dev, staging, prod) from that same codebase.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "One codebase in version control produces many deploys; maintaining separate repos or diverging branches for dev vs. prod violates Factor I."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which files exemplify Factor II (Dependencies: explicitly declare and isolate dependencies)?",
+      "options": [
+        { "id": "a", "text": "`go.mod`, `package-lock.json`, `pyproject.toml`, and isolated Docker images" },
+        { "id": "b", "text": "Assuming `curl` and `imagemagick` are pre-installed on the host VM" },
+        { "id": "c", "text": "Hardcoding `DATABASE_URL` in `main.py`" },
+        { "id": "d", "text": "Writing logs to `/var/log/app.log`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Factor II requires deterministic dependency manifests and isolated environments so apps never rely on implicit system-wide packages."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which factor corresponds to fast startup and graceful `SIGTERM` shutdown so containers can scale and move rapidly?",
+      "options": [
+        { "id": "a", "text": "Factor VIII: Concurrency" },
+        { "id": "b", "text": "Factor IX: Disposability" },
+        { "id": "c", "text": "Factor III: Config" },
+        { "id": "d", "text": "Factor IV: Backing Services" }
+      ],
+      "answer": ["b"],
+      "explanation": "Factor IX (Disposability) focuses on minimizing startup time and shutting down gracefully on `SIGTERM`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does Factor VIII (Concurrency) recommend scaling a 12-Factor application?",
+      "options": [
+        { "id": "a", "text": "Scale out horizontally via the process model (adding identical stateless replicas/workers) rather than only scaling one huge monolith vertically" },
+        { "id": "b", "text": "Disable multi-threading and run a single pod" },
+        { "id": "c", "text": "Store all state in global variables" },
+        { "id": "d", "text": "Mutate live containers via SSH" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless share-nothing processes allow effortless horizontal scaling across web and worker process types."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which factor mandates treating logs as unbuffered event streams written to `stdout`?",
+      "options": [
+        { "id": "a", "text": "Factor XI: Logs" },
+        { "id": "b", "text": "Factor XII: Admin Processes" },
+        { "id": "c", "text": "Factor V: Build, Release, Run" },
+        { "id": "d", "text": "Factor VII: Port Binding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Factor XI (Logs) states an app never concerns itself with routing or storing its output stream; it writes events to `stdout`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Mutating live code inside a running production container (e.g., via `kubectl exec` + `vim`) violates Factor V (Build, Release, Run).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Every change must flow through a new Build -> Release -> Run cycle; live pod mutations are un-audited and vanish on restart."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Kubernetes, what is the idiomatic way to execute a Factor XII one-off database migration before rolling out new application pods?",
+      "options": [
+        { "id": "a", "text": "A standalone Kubernetes `Job` (or Helm `pre-upgrade` hook)" },
+        { "id": "b", "text": "A `DaemonSet` running on every node" },
+        { "id": "c", "text": "Inside the `/ready` health check endpoint" },
+        { "id": "d", "text": "Inside every pod's `ENTRYPOINT` script" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Kubernetes `Job` runs once to completion, ensuring safe, single-writer schema migration before new app replicas start."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where should user-uploaded images or PDFs be stored in a 12-Factor backend?",
+      "options": [
+        { "id": "a", "text": "In `/app/uploads` inside the container" },
+        { "id": "b", "text": "In an external object store backing service (e.g., AWS S3, GCS, MinIO)" },
+        { "id": "c", "text": "In environment variables" },
+        { "id": "d", "text": "In Prometheus labels" }
+      ],
+      "answer": ["b"],
+      "explanation": "Container disks are ephemeral and unshared; uploaded files must go to an external object store backing service."
+    }
+  ]
+}

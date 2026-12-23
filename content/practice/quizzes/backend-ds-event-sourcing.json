@@ -1,0 +1,213 @@
+{
+  "title": "Event Sourcing",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/10-distributed-systems-patterns/06-event-sourcing/README.md",
+  "description": "Immutable append-only event logs, pure reducer folds, Optimistic Concurrency Control (OCC), disposable snapshots, event upcasters, and GDPR crypto-shredding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Event Sourcing, how is an entity's current state obtained?",
+      "options": [
+        { "id": "a", "text": "By running `SELECT * FROM accounts` on a mutable row updated in place" },
+        { "id": "b", "text": "By folding (reducing) the entity's immutable sequence of historical domain events through a pure `apply` function" },
+        { "id": "c", "text": "By reading browser `localStorage`" },
+        { "id": "d", "text": "By running a 2PC coordinator on every read" }
+      ],
+      "answer": ["b"],
+      "explanation": "Current state is a deterministic fold: `State = reduce(apply, Events, InitialState)`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the key difference between a **Command** and a **Domain Event**?",
+      "options": [
+        { "id": "a", "text": "A Command is an imperative request that can be rejected (`WithdrawMoney`), whereas an Event is a past-tense immutable fact (`MoneyWithdrawn`) that already happened" },
+        { "id": "b", "text": "Commands are stored forever; Events are deleted after 5 seconds" },
+        { "id": "c", "text": "Commands are always JSON; Events are always XML" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commands validate business rules and may fail; once accepted, they emit immutable past-tense Events."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must an aggregate's `apply(state, event)` reducer be 100% pure with zero side effects?",
+      "options": [
+        { "id": "a", "text": "Because `apply()` re-runs over historical events during hydration, restarts, and rebuilds—any I/O like `send_email()` would re-fire for old events" },
+        { "id": "b", "text": "Because Python forbids network calls inside functions named `apply`" },
+        { "id": "c", "text": "Because PostgreSQL compiles `apply()` into C" },
+        { "id": "d", "text": "To disable Optimistic Concurrency Control" }
+      ],
+      "answer": ["a"],
+      "explanation": "Side effects belong in Command Handlers (before appending) or asynchronous Projections, never inside `apply()`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a relational Event Store enforce **Optimistic Concurrency Control (OCC)** when two writers modify the same `stream_id` simultaneously?",
+      "options": [
+        { "id": "a", "text": "By locking the entire database with `LOCK TABLE events`" },
+        { "id": "b", "text": "Via a `UNIQUE (stream_id, version)` constraint; only the first writer to insert `expected_version + 1` succeeds while the second gets a conflict error" },
+        { "id": "c", "text": "By sleeping 5 seconds between writes" },
+        { "id": "d", "text": "By overwriting `version = 1`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`UNIQUE (stream_id, version)` guarantees linearizable per-stream ordering without holding pessimistic cross-request locks."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What problem do **Snapshots** solve in Event Sourcing?",
+      "options": [
+        { "id": "a", "text": "They replace the event log so old events can be deleted" },
+        { "id": "b", "text": "They bound hydration latency for streams with thousands of events by caching folded state at version $V$, so replay only reads events $> V$" },
+        { "id": "c", "text": "They encrypt PII for GDPR" },
+        { "id": "d", "text": "They eliminate the need for `expected_version`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Snapshots are a performance optimization so loading a 500,000-event stream doesn't replay from event 1 every time."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: If a bug writes a corrupted snapshot to `aggregate_snapshots`, you should manually edit the snapshot JSON to patch the balance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Snapshots are **disposable caches**. Delete the corrupted snapshot row and let the engine recompute the true state from the authoritative event log."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the 450,000-Event Replay Crash war story, what caused the hydration crash after a schema change?",
+      "options": [
+        { "id": "a", "text": "New code expected a field on historical events that did not exist in older `v1` events, and no Upcaster was present" },
+        { "id": "b", "text": "PostgreSQL ran out of UUIDs" },
+        { "id": "c", "text": "The KMS key expired after 10 minutes" },
+        { "id": "d", "text": "Kafka deleted the topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Historical events are immutable; when schemas evolve, **Upcasters** must transform older event versions at read/replay time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is an **Upcaster** in Event Sourcing?",
+      "options": [
+        { "id": "a", "text": "A read-time adapter that transforms an older stored event schema (`v1`) into the current schema (`v2`) in memory without mutating the stored log" },
+        { "id": "b", "text": "A script that runs `UPDATE events SET payload = ...` in place" },
+        { "id": "c", "text": "A load balancer health check" },
+        { "id": "d", "text": "A Redis eviction policy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Upcasters preserve log immutability while letting new application code cleanly replay legacy events."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does **Cryptographic Shredding (Crypto-Shredding)** satisfy GDPR's Right to be Forgotten in an immutable, append-only event log?",
+      "options": [
+        { "id": "a", "text": "It runs `DELETE FROM events WHERE user_id = ?`" },
+        { "id": "b", "text": "It encrypts PII inside events with a per-user KMS key and deletes that user's key on erasure, rendering the PII permanently unreadable without mutating the log" },
+        { "id": "c", "text": "It stores PII in plain text and asks users not to query it" },
+        { "id": "d", "text": "It disables snapshots" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deleting the per-user symmetric key in the KMS destroys recoverability of personal data while preserving event stream integrity."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which capability is trivial in Event Sourcing but nearly impossible in standard state-in-place CRUD without extra audit tables?",
+      "options": [
+        { "id": "a", "text": "Time-travel queries (reconstructing exact state as of any past timestamp or version) and full forensic audit trails" },
+        { "id": "b", "text": "Simple `SELECT * FROM users WHERE id = 1`" },
+        { "id": "c", "text": "TLS termination" },
+        { "id": "d", "text": "Connection pooling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replaying events up to a target timestamp or version gives exact historical state reconstruction."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or False: In Event Sourcing, it is a best practice to run `UPDATE events SET payload = ...` whenever a business rule changes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Events are immutable historical facts; corrections are recorded by appending compensating/adjustment events, and schema changes are handled by Upcasters."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does Event Sourcing pair naturally with CQRS?",
+      "options": [
+        { "id": "a", "text": "Event stores are optimized for appending and loading by `stream_id`, not arbitrary `WHERE` queries—so CQRS projections build fast queryable read models from the event stream" },
+        { "id": "b", "text": "Because Event Sourcing forbids SQL databases" },
+        { "id": "c", "text": "Because CQRS cannot work without snapshots" },
+        { "id": "d", "text": "Because Event Sourcing replaces HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "An append-only event log excels at writes and per-aggregate loads, while CQRS projections serve cross-aggregate searches and dashboards."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When hydrating an aggregate using a snapshot at `version = 100`, which events must be loaded from the event store?",
+      "options": [
+        { "id": "a", "text": "All events from `version = 1` to `100`" },
+        { "id": "b", "text": "Only events with `version > 100` for that `stream_id`, ordered by `version ASC`" },
+        { "id": "c", "text": "Only the single latest event" },
+        { "id": "d", "text": "Events from all other `stream_id`s" }
+      ],
+      "answer": ["b"],
+      "explanation": "The snapshot already captures state through `v100`, so only tail events (`version > 100`) need to be folded on top."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should a Command Handler do if `INSERT INTO events` fails with a unique constraint violation on `(stream_id, version)`?",
+      "options": [
+        { "id": "a", "text": "Force `version = version + 100` and insert anyway" },
+        { "id": "b", "text": "Reload the stream's latest events, re-validate the command invariants against the new state, and either retry or return `409 Conflict`" },
+        { "id": "c", "text": "Delete the conflicting event" },
+        { "id": "d", "text": "Ignore the error and return `200 OK`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Another writer committed first; you must reload and re-check invariants (e.g., ensure balance is still sufficient) before appending."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which column in an industrial SQL Event Store schema enables both global consumer ordering and per-stream ordering?",
+      "options": [
+        { "id": "a", "text": "A global monotonic `global_sequence` (`BIGSERIAL`) plus `(stream_id, version)`" },
+        { "id": "b", "text": "`created_at` wall-clock timestamp alone" },
+        { "id": "c", "text": "Random `uuid.v4()`" },
+        { "id": "d", "text": "`user_agent`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`global_sequence` orders events across all streams for projectors, while `(stream_id, version)` enforces per-aggregate OCC."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is Event Sourcing usually overkill?",
+      "options": [
+        { "id": "a", "text": "For simple CRUD entities (like user profile settings or CMS pages) where full historical replay and temporal forensics aren't needed" },
+        { "id": "b", "text": "For double-entry financial ledgers" },
+        { "id": "c", "text": "For regulated healthcare/banking audit trails" },
+        { "id": "d", "text": "For workflows requiring time-travel debugging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event Sourcing adds schema versioning, projection, and replay complexity—use it where auditability, temporal queries, or event-driven architecture justify it."
+    }
+  ]
+}

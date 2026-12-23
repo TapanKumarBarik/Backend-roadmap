@@ -1,13 +1,30 @@
 # Module 04: Logging Fundamentals
 
-> **Prerequisites:** [Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md), [Module 01: Global Error Handlers & User-Facing Errors](../01-global-error-handlers-and-user-facing-errors/README.md).
-> **Estimated Reading Time:** 30 minutes
-> **Target Audience:** Backend Engineers, SREs, Systems Architects.
+<!-- hero: hld -->
+**Track 08: Observability & Operational Readiness · Lesson 5 of 12** · Prerequisites: [Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md), [Module 01: Global Error Handlers & User-Facing Errors](../01-global-error-handlers-and-user-facing-errors/README.md)
 
----
+> [!sixty]
+> 1. **Emit structured JSON lines to `stdout`, never `print()` or local log files.** Container runtimes and node-level collectors tail `stdout`; unstructured text breaks queries and local log files vanish when pods terminate.
+> 2. **Use log levels as a dynamic volume valve.** Keep `INFO`/`WARN`/`ERROR` active in production and `DEBUG` disabled by default—with an authenticated runtime endpoint (and auto-reset timer) to flip `DEBUG` on briefly during triage.
+> 3. **Propagate `trace_id` and `user_id` via async context (`contextvars` / `AsyncLocalStorage`).** Request-scoped context middleware enriches every nested log line automatically without threading IDs through 20 function parameters.
+> 4. **Never log raw request bodies, passwords, or payment PANs.** Logging unredacted PII/card data violates GDPR and PCI-DSS; enforce automated field redaction in formatters and log only sanitized metadata.
+> 5. **Never log inside tight loops.** Synchronous `write()` syscalls and JSON serialization inside a 2M-row loop can slow an ETL job by 45x; use coarse batch sampling (`if idx % 50000 == 0`).
 
 > [!TIP]
 > **Golden Rule of Production Logging**: Never use unformatted string interpolation or `print()` statements in production code. Emit all application events strictly as **structured, machine-parseable JSON lines to `stdout`**, tagged with standardized severity levels (`DEBUG`, `INFO`, `WARN`, `ERROR`), ISO-8601 UTC timestamps, and context-propagated correlation identifiers (`trace_id`). Let external container runtimes and log collectors handle shipping and storage—never write log files to local container filesystems.
+
+## Roadmap
+
+At 3:00 AM during an outage, unstructured `print("here")` statements and missing request IDs turn a 5-minute diagnosis into a multi-hour guessing game.
+
+After this lecture you will be able to:
+- Replace unstructured text logs with **machine-parseable JSON lines** written to `stdout` with ISO-8601 UTC timestamps.
+- Choose appropriate **log severity levels** (`DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`) and toggle `DEBUG` safely at runtime.
+- Propagate **`trace_id` and request context** automatically across async/await boundaries using `contextvars` or `AsyncLocalStorage`.
+- Enforce **PII/PCI-DSS redaction** and avoid tight-loop I/O bottlenecks that cripple throughput.
+
+> [!key]
+> Production logs are **structured event streams, not prose**—every line should be valid JSON on `stdout`, enriched with a `trace_id`, scrubbed of PII, and throttled out of hot loops.
 
 ---
 
@@ -65,6 +82,12 @@ sequenceDiagram
     Svc->>Svc: stdout JSON: {"trace_id":"req_42"}
     Svc-->>Client: 200 OK
 ```
+
+> [!model]
+> Think of structured logging like **airline flight data recorders (black boxes)**: instead of pilots scribbling prose notes in a notebook, every instrument emits timestamped, fixed-schema telemetry records tagged with the flight number (`trace_id`), allowing investigators to filter and reconstruct the exact sequence of events in seconds.
+
+> [!pitfall]
+> **Logging full request bodies or logging inside tight loops.** Dumping incoming JSON payloads at `INFO` writes plaintext passwords and credit card numbers into immutable log indexes (breaking GDPR/PCI-DSS), while calling `logger.info()` per row in a 2-million-row loop triggers 2 million `write()` syscalls and can slow batch jobs by 45x.
 
 ---
 
@@ -455,6 +478,84 @@ Expected wire output:
 - [The Twelve-Factor App: Factor XI - Logs](https://12factor.net/logs) — Treat logs as event streams piped to stdout.
 - [Go `log/slog` Package Documentation](https://pkg.go.dev/log/slog) — Standard library structured logging in Go.
 - [Pino: High-Speed Node.js Structured Logger](https://getpino.io/) — Official documentation on asynchronous JSON logging and redaction.
+
+---
+
+> [!cheatsheet] Logging Fundamentals — Master Cheat Sheet
+> ### 1. Structured JSON Log Contract
+> - **Destination:** `stdout` / `stderr` only (never local container files).
+> - **Required Fields:** `timestamp` (ISO-8601 UTC), `level`, `event` (static string), `trace_id`, `service`.
+> - **Context Propagation:** Python `contextvars.ContextVar`, Node.js `AsyncLocalStorage`, Go `context.Context`.
+>
+> ### 2. Severity Thresholds
+> - **`DEBUG`:** Off in prod (toggle temporarily via authenticated admin endpoint + auto-revert timer).
+> - **`INFO`:** Normal business milestones (boot, order placed).
+> - **`WARN`:** Recovered anomalies (retry succeeded, fallback used).
+> - **`ERROR`:** Failed request (`500`) or failed job; counts toward error budget.
+>
+> ### 3. Compliance & Performance Checklist
+> - [ ] Zero `print()` or string-interpolated logs in production paths
+> - [ ] Automated formatter redaction for `password`, `token`, `authorization`, `cardNumber`
+> - [ ] Never log raw HTTP request bodies in production
+> - [ ] Batch-sample progress logs in tight ETL loops (e.g., every `50,000` rows)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why should containerized applications log structured JSON to `stdout` instead of writing to `/var/log/app.log`?**  
+> Container filesystems are ephemeral—when a pod restarts or scales down, local log files are lost. Writing single-line JSON to `stdout` lets the container runtime and node-level shippers (FluentBit/Vector) tail and ship events reliably while allowing log backends to index fields like `trace_id`, `level`, and `duration_ms` without brittle regex parsing.
+
+> [!interview]
+> **How do you automatically attach `trace_id` and `user_id` to every log line across async functions without passing them as parameters everywhere?**  
+> Use language-native async context storage—`contextvars.ContextVar` in Python, `AsyncLocalStorage` in Node.js, or `context.Context` in Go. Middleware sets `trace_id` at the start of the request, and the structured logger formatter reads the active context automatically on every log call.
+
+> [!interview]
+> **An ETL job slows down from 4 minutes to 3 hours after adding `logger.info("Processed row %d", id)` inside the loop. Why, and how do you fix it?**  
+> Each `logger.info()` call performs JSON serialization, timestamp formatting, and a synchronous `write()` syscall to `stdout`—2 million times in a tight loop causes massive syscall and I/O blocking overhead. Fix it by logging coarse batch progress (e.g., `if idx % 50000 == 0`) or emitting a single summary log at the end.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Logging Fundamentals Quiz](/practice/quiz/backend-obs-logging-fundamentals/).
+
+<details>
+<summary><strong>1. Where should a containerized microservice write its logs?</strong></summary>
+
+Strictly to `stdout` (and `stderr` as appropriate) as single-line JSON, never to local disk files inside the container.
+</details>
+
+<details>
+<summary><strong>2. Which timestamp format should structured logs use?</strong></summary>
+
+ISO-8601 in UTC (e.g., `2026-11-10T14:00:02Z`) so events across servers in different time zones sort unambiguously.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between `WARN` and `ERROR`?</strong></summary>
+
+`WARN` records an unexpected condition the system recovered from gracefully (e.g., a transient retry succeeded); `ERROR` records an operation that actually failed (e.g., a 500 response or failed job).
+</details>
+
+<details>
+<summary><strong>4. Why is logging full incoming HTTP request bodies at `INFO` a compliance hazard?</strong></summary>
+
+Request bodies often contain plaintext passwords, tokens, PII, or credit card numbers (PAN/CVV), violating PCI-DSS and GDPR data minimization / erasure rules.
+</details>
+
+<details>
+<summary><strong>5. How can engineers safely enable `DEBUG` logging in production for 10 minutes without restarting pods?</strong></summary>
+
+Expose an authenticated internal endpoint (e.g., `PUT /admin/log-level`) that updates the logger threshold dynamically and schedules an automatic timer to revert back to `INFO`.
+</details>
+
+<details>
+<summary><strong>6. What Node.js API propagates `trace_id` across `async`/`await` calls without manual parameter passing?</strong></summary>
+
+`AsyncLocalStorage` (from `node:async_hooks`).
+</details>
 
 ---
 

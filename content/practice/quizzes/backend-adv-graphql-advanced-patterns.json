@@ -1,0 +1,213 @@
+{
+  "title": "GraphQL Advanced Patterns",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/11-advanced-api-paradigms/04-graphql-advanced-patterns/README.md",
+  "description": "Relay cursor pagination, field-level authorization, query depth and complexity limits against circular DoS, WebSocket Subscriptions with Redis Pub/Sub, and Apollo Federation v2.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does **Relay Cursor Pagination** (`after: cursor, first: 10`) outperform `OFFSET 20 LIMIT 10` on live, concurrently updated feeds?",
+      "options": [
+        { "id": "a", "text": "It anchors to an opaque record cursor (`WHERE id < cursor LIMIT 11`), avoiding duplicate/skipped rows when new items are inserted and avoiding `OFFSET` full-scan costs" },
+        { "id": "b", "text": "It caches the entire database in browser cookies" },
+        { "id": "c", "text": "It disables sorting" },
+        { "id": "d", "text": "It uses Two-Phase Commit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cursor-based keyset pagination is immune to row-shifting under concurrent inserts/deletes and stays `O(log N)` with an index."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Relay Cursor Pagination, how do you compute `pageInfo.hasNextPage` without running a slow `SELECT COUNT(*)` query?",
+      "options": [
+        { "id": "a", "text": "Fetch `first + 1` rows; if `first + 1` rows come back, `hasNextPage` is `true` and you trim the extra row before returning `edges`" },
+        { "id": "b", "text": "Always return `hasNextPage: true`" },
+        { "id": "c", "text": "Guess based on the cursor string length" },
+        { "id": "d", "text": "Run a second GraphQL query" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `N + 1` fetch trick proves whether another page exists in a single indexed query."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is HTTP route-level authentication middleware on `POST /graphql` insufficient for protecting sensitive fields?",
+      "options": [
+        { "id": "a", "text": "GraphQL uses a single endpoint where queries can traverse from public nodes to private nested fields (`publicPost -> author -> privateEmail`), requiring **field-level authorization**" },
+        { "id": "b", "text": "GraphQL does not support HTTP `Authorization` headers" },
+        { "id": "c", "text": "Express middleware cannot run on `POST` requests" },
+        { "id": "d", "text": "JWTs expire inside GraphQL ASTs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Authorization must be enforced at the individual field/resolver or `@auth` directive level."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens in the Recursive Query Denial-of-Service attack?",
+      "options": [
+        { "id": "a", "text": "An attacker sends a deeply nested circular query (`user { friends { friends { friends { ... } } } }`) that causes exponential resolver work, exhausting RAM and DB connections" },
+        { "id": "b", "text": "An attacker sends an empty `GET /graphql` request" },
+        { "id": "c", "text": "An attacker renumbers Protobuf tags" },
+        { "id": "d", "text": "An attacker sets `first: 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cyclic schema relationships allow exponential query fan-out unless bounded by static depth and complexity limits."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which two static pre-execution AST guards defend a GraphQL server against recursive circular DoS queries?",
+      "options": [
+        { "id": "a", "text": "**Query Depth Limiting** and **Query Complexity / Cost Analysis** (plus server-side `first`/`last` clamping)" },
+        { "id": "b", "text": "Disabling TLS and enabling `OFFSET`" },
+        { "id": "c", "text": "Using a global DataLoader singleton" },
+        { "id": "d", "text": "Increasing `keepAliveTimeout` to 1 hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Depth and complexity validators inspect the AST *before* any resolver or DB query executes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must a GraphQL server clamp the `first` argument on Relay connections (e.g., `min(first, 50)`)?",
+      "options": [
+        { "id": "a", "text": "Otherwise a client can pass `first: 10000000` and force the server to load millions of rows into memory in one query" },
+        { "id": "b", "text": "SQL `LIMIT` does not accept numbers above 50" },
+        { "id": "c", "text": "Relay cursors break above 50" },
+        { "id": "d", "text": "Base64 encoding only works for 50 items" }
+      ],
+      "answer": ["a"],
+      "explanation": "Server-side page size clamping prevents memory and DB exhaustion via giant `first` arguments."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What transport protocol powers standard **GraphQL Subscriptions** for real-time server push?",
+      "options": [
+        { "id": "a", "text": "WebSockets (RFC 6455, e.g. `graphql-ws`)" },
+        { "id": "b", "text": "UDP multicast" },
+        { "id": "c", "text": "FTP" },
+        { "id": "d", "text": "ICMP ping" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subscriptions maintain a persistent WebSocket connection to push typed GraphQL events as they occur."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When scaling a GraphQL service with Subscriptions to 5 container replicas behind a load balancer, what infrastructure is required?",
+      "options": [
+        { "id": "a", "text": "A distributed **Pub/Sub** broker (like Redis Pub/Sub or Kafka) so mutations on Replica A broadcast to WebSocket subscribers on Replicas B–E" },
+        { "id": "b", "text": "An in-memory Python `list` on each replica" },
+        { "id": "c", "text": "Two-Phase Commit across browsers" },
+        { "id": "d", "text": "Disabling WebSockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-memory event emitters only reach clients connected to that single pod; Redis Pub/Sub fans events out across all replicas."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do large multi-team organizations prefer **Apollo Federation v2** over centralized **Schema Stitching**?",
+      "options": [
+        { "id": "a", "text": "Federation lets each team own and deploy its own autonomous subgraph declaratively (`@key`, `@external`) without a central gateway team maintaining brittle glue code" },
+        { "id": "b", "text": "Schema Stitching cannot use JSON" },
+        { "id": "c", "text": "Federation eliminates all databases" },
+        { "id": "d", "text": "Federation only works in Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Apollo Federation v2 decentralizes schema ownership while composing a unified supergraph at the router."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: In Relay Cursor Pagination, `cursor` strings should be treated as opaque tokens by clients rather than parsed as raw database primary keys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Opaque cursors (commonly Base64-encoded) let the backend change sorting or encoding keys without breaking clients."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a Relay Connection type, what are the two standard top-level fields?",
+      "options": [
+        { "id": "a", "text": "`edges` (containing `node` and `cursor`) and `pageInfo` (containing `hasNextPage`, `endCursor`, etc.)" },
+        { "id": "b", "text": "`offset` and `totalPages`" },
+        { "id": "c", "text": "`rows` and `sql`" },
+        { "id": "d", "text": "`headers` and `trailers`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Relay specification standardizes `edges { node, cursor }` and `pageInfo` for consistent cursor pagination."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When an unauthorized user queries a sensitive field protected by field-level authorization (e.g., `User.privateEmail`), what should happen?",
+      "options": [
+        { "id": "a", "text": "The field resolver checks `context.current_user` and either returns `null` (if nullable) with a `FORBIDDEN` entry in `errors`, or aborts before loading the secret" },
+        { "id": "b", "text": "The server returns the email anyway if the parent `User` was public" },
+        { "id": "c", "text": "The server restarts" },
+        { "id": "d", "text": "The server deletes the user's account" }
+      ],
+      "answer": ["a"],
+      "explanation": "Field-level permission checks ensure unauthorized callers never receive sensitive data regardless of which query path reached the field."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Leaving GraphQL Introspection enabled in public production makes it easier for attackers to discover every type, field, and circular relationship in your schema.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Production public endpoints often disable `__schema`/`__type` introspection while keeping it enabled in dev/staging."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Apollo Federation v2, what does the `@key(fields: \"id\")` directive on a subgraph entity signify?",
+      "options": [
+        { "id": "a", "text": "It marks the entity as resolvable across subgraphs by `id`, allowing other subgraphs to reference and extend it" },
+        { "id": "b", "text": "It encrypts the entity with AES-256" },
+        { "id": "c", "text": "It disables DataLoader" },
+        { "id": "d", "text": "It converts the entity into a WebSocket subscription" }
+      ],
+      "answer": ["a"],
+      "explanation": "`@key` defines the primary key used by the Federation Router to stitch entity fields across autonomous subgraphs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does Query Complexity Analysis multiply a list field's cost by its `first` argument?",
+      "options": [
+        { "id": "a", "text": "Because requesting `posts(first: 50) { comments(first: 50) { author { name } } }` resolves up to `50 * 50 = 2,500` nested nodes even at depth 4" },
+        { "id": "b", "text": "Because `first` is always a string" },
+        { "id": "c", "text": "To make `OFFSET` faster" },
+        { "id": "d", "text": "To disable Relay cursors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Depth alone doesn't catch wide fan-out queries; complexity scoring accounts for list multipliers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which security risk is mitigated by **Automatic Persisted Queries (APQ)** / allowlisted query IDs in production?",
+      "options": [
+        { "id": "a", "text": "Attackers crafting arbitrary expensive ad-hoc AST queries (plus enabling `GET` CDN caching by query hash)" },
+        { "id": "b", "text": "SQL injection in `WHERE id IN` when using raw strings" },
+        { "id": "c", "text": "Protobuf tag renumbering" },
+        { "id": "d", "text": "Redis lock TTL expiration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Allowlisting known client query hashes prevents arbitrary AST abuse and allows `GET` caching."
+    }
+  ]
+}

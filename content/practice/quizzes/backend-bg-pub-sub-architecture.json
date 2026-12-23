@@ -1,0 +1,213 @@
+{
+  "title": "Pub/Sub Architecture",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/06-background-processing-and-realtime/08-pub-sub-architecture/README.md",
+  "description": "1-to-many Pub/Sub fan-out vs. competing-consumer queues, Redis Pub/Sub fire-and-forget semantics, multi-pod WebSocket backplanes, and slow-consumer output buffer limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does classic Pub/Sub differ from a competing-consumer task queue in message delivery?",
+      "options": [
+        { "id": "a", "text": "Pub/Sub delivers each message to only one worker; task queues broadcast to all workers" },
+        { "id": "b", "text": "Pub/Sub fans out every message to all active subscribers (1-to-many), whereas a task queue delivers each item to one worker (1-to-1)" },
+        { "id": "c", "text": "Pub/Sub persists messages on disk by default; task queues never persist messages" },
+        { "id": "d", "text": "Pub/Sub requires explicit ACK per message; task queues have no ACKs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pub/Sub is a 1-to-many broadcast pattern where every active subscriber receives a copy, while competing-consumer queues distribute each job to a single worker."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Redis Pub/Sub, what happens when a producer runs `PUBLISH trade_orders payload` while zero subscribers are connected?",
+      "options": [
+        { "id": "a", "text": "Redis buffers the message on disk until a subscriber connects" },
+        { "id": "b", "text": "Redis returns (integer) 0 and immediately discards the message" },
+        { "id": "c", "text": "Redis blocks the publisher until a subscriber joins" },
+        { "id": "d", "text": "Redis moves the message to a built-in Dead-Letter Queue" }
+      ],
+      "answer": ["b"],
+      "explanation": "Redis Pub/Sub has no persistence or offline buffer. `PUBLISH` returns the count of active subscribers reached; `0` means the message vanished."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the war story, why did 4,200 stock trades disappear silently during a 14-minute Kubernetes rolling update?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL deadlocked on the orders table" },
+        { "id": "b", "text": "Worker pods restarted, leaving 0 active Redis Pub/Sub subscribers, and the API ignored `PUBLISH` returning 0" },
+        { "id": "c", "text": "Redis evicted the keys due to `maxmemory-policy allkeys-lru`" },
+        { "id": "d", "text": "The Kubernetes ingress controller dropped WebSocket frames" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because Redis Pub/Sub has zero offline buffering, every trade published while worker pods were recreating was dropped with `PUBLISH` returning `0`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you scale a WebSocket chat service across multiple Kubernetes pods so a user on Pod 1 can message a user on Pod 2?",
+      "options": [
+        { "id": "a", "text": "Keep an in-memory Python set on Pod 1 and poll Pod 2 over HTTP every second" },
+        { "id": "b", "text": "Use Redis Pub/Sub as a shared backplane: Pod 1 `PUBLISH`es frames and all pods `SUBSCRIBE` and relay to their local sockets" },
+        { "id": "c", "text": "Store every chat frame in a PostgreSQL `BLOB` column" },
+        { "id": "d", "text": "Disable sticky sessions and share TCP sockets across pods" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each pod subscribes to the shared Redis Pub/Sub channel and forwards received broadcasts to its own locally connected WebSocket clients."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does a Node.js or Python service using Redis Pub/Sub open two separate Redis clients (`pubClient` and `subClient`)?",
+      "options": [
+        { "id": "a", "text": "Redis enforces a 1-command-per-second limit on single connections" },
+        { "id": "b", "text": "Once a connection enters Pub/Sub mode via `SUBSCRIBE`, it is dedicated to listening and cannot execute normal commands like `PUBLISH` or `GET`" },
+        { "id": "c", "text": "`PUBLISH` only works over TLS while `SUBSCRIBE` uses plain TCP" },
+        { "id": "d", "text": "Using one client causes duplicate message delivery" }
+      ],
+      "answer": ["b"],
+      "explanation": "A subscribed Redis connection blocks in Pub/Sub mode and only accepts Pub/Sub control commands (`UNSUBSCRIBE`, `PING`, `QUIT`), so publishing requires a separate connection."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `PSUBSCRIBE orders.*` do in Redis?",
+      "options": [
+        { "id": "a", "text": "Subscribes with persistent disk replay enabled" },
+        { "id": "b", "text": "Subscribes to all channels matching the glob pattern (e.g., `orders.created`, `orders.paid`)" },
+        { "id": "c", "text": "Pauses all other subscribers on `orders`" },
+        { "id": "d", "text": "Creates a competing-consumer group named `orders.*`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`PSUBSCRIBE` registers a pattern subscription using glob matching, receiving messages from any matching channel name."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Redis command inspects how many active subscribers are currently listening on a specific channel?",
+      "options": [
+        { "id": "a", "text": "PUBSUB NUMSUB <channel>" },
+        { "id": "b", "text": "LLEN <channel>" },
+        { "id": "c", "text": "INFO MEMORY" },
+        { "id": "d", "text": "XINFO GROUPS <channel>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`PUBSUB NUMSUB <channel>` returns `[channel, count]` pairs showing the number of active subscribers on each named channel."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A subscriber suffers a long garbage-collection pause on a channel receiving 10,000 messages/sec, and Redis forcibly closes its TCP socket. Which directive triggered this?",
+      "options": [
+        { "id": "a", "text": "tcp-keepalive" },
+        { "id": "b", "text": "client-output-buffer-limit pubsub" },
+        { "id": "c", "text": "maxclients" },
+        { "id": "d", "text": "appendonly yes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Redis buffers outgoing Pub/Sub messages per subscriber in RAM and disconnects slow consumers whose buffer exceeds `client-output-buffer-limit pubsub` to avoid OOM."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Four order-processing workers all run `SUBSCRIBE orders:new`. When one order is published, what happens?",
+      "options": [
+        { "id": "a", "text": "Only Worker 1 processes the order" },
+        { "id": "b", "text": "All 4 workers receive and process the exact same order, causing quadruple execution" },
+        { "id": "c", "text": "Redis round-robins the order to one worker at a time" },
+        { "id": "d", "text": "Redis rejects the second `SUBSCRIBE` call" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pub/Sub broadcasts every message to every active subscriber. Competing-consumer work distribution requires a queue or consumer group (`XREADGROUP`)."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Redis Pub/Sub retains the last 1,000 messages in memory so reconnecting clients can replay missed events after a 3-second WiFi drop.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Classic Redis Pub/Sub stores zero message history. Once transmitted to active sockets, messages are discarded immediately."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which messaging primitive should replace Redis Pub/Sub when you need durable append-only storage, consumer offsets, and historical replay?",
+      "options": [
+        { "id": "a", "text": "Redis `PUBLISH` with `PSUBSCRIBE`" },
+        { "id": "b", "text": "Redis Streams (`XADD` / `XREADGROUP`) or Apache Kafka" },
+        { "id": "c", "text": "HTTP 1-second short polling" },
+        { "id": "d", "text": "In-memory Python lists" }
+      ],
+      "answer": ["b"],
+      "explanation": "Redis Streams and Kafka persist events to an append-only log and track consumer group offsets so restarted or reconnected workers can resume without loss."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which use case is an ideal fit for classic Redis Pub/Sub?",
+      "options": [
+        { "id": "a", "text": "Charging customer credit cards asynchronously" },
+        { "id": "b", "text": "Compliance audit logs requiring 7-year replay" },
+        { "id": "c", "text": "Ephemeral live presence indicators, chat fan-out, and UI cache invalidation" },
+        { "id": "d", "text": "Guaranteed webhook delivery with exponential backoff" }
+      ],
+      "answer": ["c"],
+      "explanation": "Redis Pub/Sub excels at low-latency ephemeral broadcasts where occasional dropped frames during disconnects are acceptable."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Redis Pub/Sub, a publisher receives an explicit per-subscriber `ACK` confirming that every listener finished processing the message.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`PUBLISH` only returns an integer count of subscribers to whose output buffers the message was queued; there is no processing `ACK`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Redis CLI command lists currently active Pub/Sub channels that have at least one subscriber?",
+      "options": [
+        { "id": "a", "text": "KEYS *" },
+        { "id": "b", "text": "PUBSUB CHANNELS" },
+        { "id": "c", "text": "MONITOR" },
+        { "id": "d", "text": "CLIENT LIST" }
+      ],
+      "answer": ["b"],
+      "explanation": "`PUBSUB CHANNELS [pattern]` returns active channels that currently have one or more subscribers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In an `asyncio` Python WebSocket backplane, why should `_broadcast_local` iterate over `list(self.local_sockets)` and discard failing sockets?",
+      "options": [
+        { "id": "a", "text": "To mutate the set safely if a closed socket raises an exception during `send_text`" },
+        { "id": "b", "text": "Because Redis Pub/Sub requires sorted lists" },
+        { "id": "c", "text": "To persist WebSocket frames to PostgreSQL" },
+        { "id": "d", "text": "To force Redis to retry failed deliveries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Iterating over a snapshot copy `list(self.local_sockets)` prevents `RuntimeError: Set changed size during iteration` when discarding dead WebSockets."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Go's `go-redis` Pub/Sub manager, what does `subsCount == 0` after `client.Publish(...)` indicate?",
+      "options": [
+        { "id": "a", "text": "The Redis server crashed" },
+        { "id": "b", "text": "The channel had zero active subscribers, so the message was dropped" },
+        { "id": "c", "text": "The message was queued for the next subscriber that connects" },
+        { "id": "d", "text": "The payload exceeded 4 KB" }
+      ],
+      "answer": ["b"],
+      "explanation": "A return count of `0` from `Publish` means no subscribers were listening on that channel at that instant."
+    }
+  ]
+}

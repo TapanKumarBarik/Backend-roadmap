@@ -1,0 +1,213 @@
+{
+  "title": "Beyond REST — When and Why",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/11-advanced-api-paradigms/00-beyond-rest-when-and-why/README.md",
+  "description": "API paradigm selection across REST, gRPC, GraphQL, and WebSockets/SSE; over-fetching, under-fetching, BFFs, and paradigmatic coexistence.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which API paradigm should remain your default choice for public third-party developer APIs unless specific constraints force otherwise?",
+      "options": [
+        { "id": "a", "text": "Raw TCP sockets" },
+        { "id": "b", "text": "REST over HTTP/JSON" },
+        { "id": "c", "text": "Internal-only gRPC without a proxy" },
+        { "id": "d", "text": "SOAP/XML" }
+      ],
+      "answer": ["b"],
+      "explanation": "REST over HTTP/JSON is universally supported, debuggable with `curl`, and natively cacheable by CDNs and browsers."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is **over-fetching** in a REST API?",
+      "options": [
+        { "id": "a", "text": "Downloading a 45-field JSON user object when the mobile screen only needs `name` and `avatar`" },
+        { "id": "b", "text": "Making 5 sequential HTTP requests to assemble one screen" },
+        { "id": "c", "text": "Using HTTP/2 multiplexing" },
+        { "id": "d", "text": "Caching `GET` responses in a CDN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Over-fetching wastes mobile bandwidth and JSON parsing CPU by returning far more fields than the client uses."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is **under-fetching** (chatty APIs) in REST?",
+      "options": [
+        { "id": "a", "text": "A client having to make multiple sequential round trips (`/users/42`, `/users/42/orders`, `/orders/101/items`, …) to gather all data for one UI view" },
+        { "id": "b", "text": "Returning HTTP `204 No Content`" },
+        { "id": "c", "text": "Using Protobuf binary encoding" },
+        { "id": "d", "text": "Setting `Cache-Control: max-age=60`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under-fetching forces multiple round trips, hurting mobile latency and amplifying gateway connection pressure."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is **gRPC** the strongest architectural fit?",
+      "options": [
+        { "id": "a", "text": "Internal microservice-to-microservice communication requiring sub-millisecond binary serialization, strict `.proto` contracts, and HTTP/2 multiplexing" },
+        { "id": "b", "text": "Public browser SPAs that rely on CDN edge caching" },
+        { "id": "c", "text": "Static marketing websites" },
+        { "id": "d", "text": "Third-party webhooks" }
+      ],
+      "answer": ["a"],
+      "explanation": "gRPC excels at east-west internal RPC where Protobuf payloads and HTTP/2 streams dramatically reduce latency and CPU."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is **GraphQL** (often as a BFF) the strongest architectural fit?",
+      "options": [
+        { "id": "a", "text": "When diverse frontends (mobile, web, watch) need heterogeneous, deeply relational data in a single round trip without over- or under-fetching" },
+        { "id": "b", "text": "When streaming raw 4K video bytes" },
+        { "id": "c", "text": "When building a 2-endpoint internal health-check service" },
+        { "id": "d", "text": "When you need zero server-side query parsing" }
+      ],
+      "answer": ["a"],
+      "explanation": "GraphQL lets each client request the exact data graph shape it needs in one `POST /graphql` call."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Mobile Black Friday Gateway Meltdown war story, what caused 180,000 shoppers to see `504`/`502` errors?",
+      "options": [
+        { "id": "a", "text": "Each mobile launch fired 4 separate REST calls (1M+ concurrent HTTP/1.1 requests), exhausting Linux ephemeral ports and JSON parsing CPU at the gateway" },
+        { "id": "b", "text": "gRPC field numbers were renumbered" },
+        { "id": "c", "text": "The DNS TTL was 300 seconds" },
+        { "id": "d", "text": "Redis ran out of memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chatty REST fan-out multiplied connection pressure 4x; consolidating behind a GraphQL BFF cut round trips from 4 to 1."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which protocol is best suited for **server-initiated continuous push** (e.g., live financial ticker or collaborative cursor updates)?",
+      "options": [
+        { "id": "a", "text": "WebSockets or Server-Sent Events (SSE)" },
+        { "id": "b", "text": "REST `GET` polling every 50 ms" },
+        { "id": "c", "text": "GraphQL mutations" },
+        { "id": "d", "text": "Unary gRPC" }
+      ],
+      "answer": ["a"],
+      "explanation": "WebSockets (bidirectional) and SSE (unidirectional server-to-client) push updates without repeated HTTP request overhead."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or False: Standard GraphQL (`POST /graphql`) automatically benefits from CDN `Cache-Control` and `ETag` caching just like REST `GET` endpoints.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "HTTP caches key on `GET` URLs; `POST /graphql` bypasses standard CDN caching unless you use Automatic Persisted Queries (APQ) over `GET`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does **paradigmatic coexistence** mean in modern backend systems?",
+      "options": [
+        { "id": "a", "text": "Using REST or a GraphQL BFF at the external edge, gRPC inside the internal microservice mesh, and Kafka/WebSockets for async events" },
+        { "id": "b", "text": "Running all four protocols on the same TCP port simultaneously" },
+        { "id": "c", "text": "Rewriting every REST endpoint in GraphQL every year" },
+        { "id": "d", "text": "Using only REST everywhere" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each architectural boundary uses the protocol whose strengths match that boundary's constraints."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a **Backend-for-Frontend (BFF)**?",
+      "options": [
+        { "id": "a", "text": "An aggregation layer tailored to a specific client experience (e.g., mobile vs. web) that consolidates downstream microservice calls into one client-friendly response" },
+        { "id": "b", "text": "A database backup script" },
+        { "id": "c", "text": "A CSS preprocessor" },
+        { "id": "d", "text": "A DNS resolver" }
+      ],
+      "answer": ["a"],
+      "explanation": "A BFF (often GraphQL) prevents chatty mobile round trips while keeping internal domain services clean."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which CLI tool inspects gRPC services via Server Reflection without needing REST `curl` JSON bodies?",
+      "options": [
+        { "id": "a", "text": "`grpcurl`" },
+        { "id": "b", "text": "`dig`" },
+        { "id": "c", "text": "`traceroute`" },
+        { "id": "d", "text": "`psql`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`grpcurl` lets you list services, describe `.proto` types, and invoke gRPC endpoints from the terminal."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does gRPC typically compare to REST/JSON in serialization speed and wire payload size?",
+      "options": [
+        { "id": "a", "text": "7x to 10x faster serialization and 60–80% smaller binary payloads" },
+        { "id": "b", "text": "10x slower and 5x larger" },
+        { "id": "c", "text": "Identical because both send UTF-8 JSON" },
+        { "id": "d", "text": "gRPC only sends XML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binary Protobuf packing avoids text parsing and repeated JSON field names."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A team keeps creating custom REST endpoints like `GET /dashboard-summary` and `GET /mobile-home-widget-v3` every sprint. What does this symptom indicate?",
+      "options": [
+        { "id": "a", "text": "They are hacking around REST under-fetching and coupling backend releases to UI layouts—a strong signal for GraphQL or a BFF" },
+        { "id": "b", "text": "They need Two-Phase Commit" },
+        { "id": "c", "text": "They should switch to UDP" },
+        { "id": "d", "text": "They should disable TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proliferating view-specific REST aggregation endpoints is the classic sign of a GraphQL-shaped problem."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: gRPC works natively in all standard web browsers without any proxy or translation layer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Browsers do not expose raw HTTP/2 framing/trailers to JS `fetch`, requiring `grpc-web` + an Envoy/proxy translation layer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the primary server-side CPU trade-off of GraphQL compared to simple REST?",
+      "options": [
+        { "id": "a", "text": "GraphQL requires parsing, validating, and resolving arbitrary client query ASTs on the server (and defending against N+1 or deep queries)" },
+        { "id": "b", "text": "GraphQL cannot run over HTTPS" },
+        { "id": "c", "text": "GraphQL forces every query to use 2PC" },
+        { "id": "d", "text": "GraphQL only supports `DELETE` requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "GraphQL shifts payload shaping flexibility to the client at the cost of server-side AST parsing, DataLoader batching, and depth/complexity limits."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "According to the Paradigm Decision Tree, if an API is NOT public 3rd-party, does NOT need server push, and IS internal high-TPS service-to-service, which paradigm wins?",
+      "options": [
+        { "id": "a", "text": "gRPC (Protobuf)" },
+        { "id": "b", "text": "REST" },
+        { "id": "c", "text": "GraphQL" },
+        { "id": "d", "text": "WebSockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Internal high-throughput service-to-service calls are gRPC's sweet spot."
+    }
+  ]
+}

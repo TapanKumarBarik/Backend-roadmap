@@ -1,0 +1,213 @@
+{
+  "title": "Logging Fundamentals",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/08-observability-and-operational-readiness/04-logging-fundamentals/README.md",
+  "description": "Structured JSON logging to stdout, log severity levels, async context propagation, PII/PCI-DSS redaction, and tight-loop I/O pitfalls.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where should a containerized backend service write its application logs in production?",
+      "options": [
+        { "id": "a", "text": "To `/var/log/app.log` inside the container filesystem" },
+        { "id": "b", "text": "To `stdout` (and `stderr`) as structured single-line JSON events" },
+        { "id": "c", "text": "Directly into a PostgreSQL `logs` table on every request" },
+        { "id": "d", "text": "To an email server" }
+      ],
+      "answer": ["b"],
+      "explanation": "Per Twelve-Factor Factor XI, apps write structured JSON event streams to `stdout` while external runtimes/collectors handle shipping and storage."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is unstructured `print(\"User created: \" + user)` discouraged in production services?",
+      "options": [
+        { "id": "a", "text": "Python `print()` is deprecated in Python 3" },
+        { "id": "b", "text": "Plain text cannot be reliably indexed or queried by field without fragile regex parsing" },
+        { "id": "c", "text": "`print()` only works on Windows" },
+        { "id": "d", "text": "Plain text is larger than JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "Structured JSON lets log backends index fields like `trace_id`, `level`, and `duration_ms` directly in columnar/inverted indexes without brittle regexes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which timestamp standard should every structured JSON log entry use?",
+      "options": [
+        { "id": "a", "text": "Local server timezone string (e.g., `EST 2:00 PM`)" },
+        { "id": "b", "text": "ISO-8601 UTC (e.g., `2026-11-10T14:00:02Z`)" },
+        { "id": "c", "text": "Relative uptime in seconds" },
+        { "id": "d", "text": "Month/Day only" }
+      ],
+      "answer": ["b"],
+      "explanation": "ISO-8601 UTC timestamps ensure unambiguous chronological ordering across distributed servers in different regions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which log level is appropriate when a transient downstream HTTP call failed once, was retried, and then succeeded?",
+      "options": [
+        { "id": "a", "text": "FATAL" },
+        { "id": "b", "text": "ERROR" },
+        { "id": "c", "text": "WARN" },
+        { "id": "d", "text": "DEBUG" }
+      ],
+      "answer": ["c"],
+      "explanation": "`WARN` indicates an unexpected anomaly that the system recovered from gracefully without failing the user request."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should the default `DEBUG` log level setting be in production?",
+      "options": [
+        { "id": "a", "text": "Always enabled on all pods" },
+        { "id": "b", "text": "Disabled by default, with an option to enable temporarily during triage" },
+        { "id": "c", "text": "Used to page the on-call engineer" },
+        { "id": "d", "text": "Sent only to client HTTP headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "`DEBUG` emits high-volume diagnostic dumps that inflate logging bills and I/O; keep it off in prod unless temporarily enabled for triage."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How can engineers enable `DEBUG` logging for 10 minutes in production without restarting containers or redeploying?",
+      "options": [
+        { "id": "a", "text": "SSH into every pod and edit the source code" },
+        { "id": "b", "text": "Expose an authenticated admin endpoint (`PUT /admin/log-level`) that updates the logger threshold and auto-reverts via timer" },
+        { "id": "c", "text": "Delete the Kubernetes cluster" },
+        { "id": "d", "text": "Restart the database" }
+      ],
+      "answer": ["b"],
+      "explanation": "An authenticated runtime control endpoint with an automatic revert timer allows safe, temporary `DEBUG` visibility without restarts or runaway costs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Python, which standard-library mechanism propagates `trace_id` across `async`/`await` calls without passing it to every function?",
+      "options": [
+        { "id": "a", "text": "Global module-level string variable" },
+        { "id": "b", "text": "`contextvars.ContextVar`" },
+        { "id": "c", "text": "`os.environ`" },
+        { "id": "d", "text": "`sys.argv`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`contextvars.ContextVar` isolates request-scoped context per async task/coroutine, unlike a global variable which would race across concurrent requests."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Node.js, which API provides async-safe request context propagation for `trace_id` enrichment?",
+      "options": [
+        { "id": "a", "text": "`AsyncLocalStorage` from `node:async_hooks`" },
+        { "id": "b", "text": "`process.env.TRACE_ID`" },
+        { "id": "c", "text": "`localStorage` in Node" },
+        { "id": "d", "text": "`Math.random()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`AsyncLocalStorage` maintains isolated per-request state across promises, callbacks, and `async`/`await` chains."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Logging full incoming JSON request bodies at `INFO` level is safe in production as long as your log aggregator requires a password.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Full request bodies often contain plaintext passwords, tokens, PII, and card numbers (PAN/CVV), violating PCI-DSS Requirement 3 and GDPR even in private log stores."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "An ETL job processing 2,000,000 rows slows from 4 minutes to 3 hours after adding `logger.info('Processed row %d', row_id)` inside the loop. Why?",
+      "options": [
+        { "id": "a", "text": "Python cannot count to 2,000,000" },
+        { "id": "b", "text": "2 million synchronous `write()` syscalls to `stdout` and 2 million JSON serializations block CPU and I/O" },
+        { "id": "c", "text": "The database locks the table whenever `logger.info` runs" },
+        { "id": "d", "text": "JSON logs are encrypted with RSA-4096" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each log call incurs JSON formatting and an OS `write()` syscall; doing this 2 million times in a tight loop creates massive I/O and context-switch overhead."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should progress be logged inside a 2,000,000-row batch processing loop?",
+      "options": [
+        { "id": "a", "text": "Log at `DEBUG` for every row" },
+        { "id": "b", "text": "Use coarse batch sampling (e.g., `if idx % 50000 == 0: logger.info(...)`) plus a final summary" },
+        { "id": "c", "text": "Write each row to a separate file" },
+        { "id": "d", "text": "Emit zero logs for the entire job" }
+      ],
+      "answer": ["b"],
+      "explanation": "Batch sampling (e.g., every 50,000 rows) gives progress visibility with negligible syscall and serialization overhead."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Node.js structured logger is specifically known for high-speed asynchronous JSON logging and built-in field redaction?",
+      "options": [
+        { "id": "a", "text": "Pino" },
+        { "id": "b", "text": "Express" },
+        { "id": "c", "text": "Mongoose" },
+        { "id": "d", "text": "Lodash" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pino is a high-performance Node.js JSON logger with native `redact` support for sensitive paths."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which CLI tool filters structured JSON log streams on `stdout` by field (e.g., `select(.level == \"ERROR\")`)?",
+      "options": [
+        { "id": "a", "text": "jq" },
+        { "id": "b", "text": "ping" },
+        { "id": "c", "text": "chmod" },
+        { "id": "d", "text": "tar" }
+      ],
+      "answer": ["a"],
+      "explanation": "`jq` parses JSON lines from `stdin` and allows field-level filtering and formatting in CLI workflows."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Go's standard library includes `log/slog` for structured logging without third-party dependencies.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Go 1.21+ includes `log/slog` in the standard library for high-performance structured JSON and key-value logging."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which fields should automated log redaction filters always mask before serialization?",
+      "options": [
+        { "id": "a", "text": "`duration_ms` and `status_code`" },
+        { "id": "b", "text": "`password`, `token`, `authorization`, `cardNumber`, and `cvv`" },
+        { "id": "c", "text": "`trace_id` and `service`" },
+        { "id": "d", "text": "`timestamp` and `level`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Credentials, auth headers, and payment card fields must be automatically redacted by the logger formatter."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should `ERROR` logs be reserved for actual failed operations rather than expected `404` or `422` user validation errors?",
+      "options": [
+        { "id": "a", "text": "`ERROR` logs track error budgets and trigger alerts; polluting them with normal 4xx client friction causes alert fatigue" },
+        { "id": "b", "text": "`ERROR` logs cannot contain JSON" },
+        { "id": "c", "text": "`INFO` logs are deleted after 1 second" },
+        { "id": "d", "text": "`404` errors are programmer bugs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserving `ERROR` for genuine server/job failures keeps error-rate alerts and error budgets accurate and actionable."
+    }
+  ]
+}

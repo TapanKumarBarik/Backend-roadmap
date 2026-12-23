@@ -1,0 +1,213 @@
+{
+  "title": "Idempotency in Practice",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/10-distributed-systems-patterns/01-idempotency-in-practice/README.md",
+  "description": "Two Generals Problem, atomic idempotency key claims in PostgreSQL and Redis, SHA-256 payload binding, in-flight conflict handling, and tenant scoping.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is exactly-once network delivery mathematically impossible according to the Two Generals Problem?",
+      "options": [
+        { "id": "a", "text": "TCP sequence numbers wrap around every 60 seconds" },
+        { "id": "b", "text": "Because any ACK packet can be dropped, neither side can ever be 100% certain the other received the final acknowledgment" },
+        { "id": "c", "text": "HTTP/1.1 does not support response bodies on POST requests" },
+        { "id": "d", "text": "Load balancers randomly duplicate GET requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Since any message or acknowledgment over an unreliable network can be lost, distributed systems achieve reliability via at-least-once delivery paired with idempotent processing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What race condition occurs when a server implements idempotency by running `SELECT * FROM idempotency_keys WHERE key = :k` before calling `stripe.charge()` and then `INSERT`ing?",
+      "options": [
+        { "id": "a", "text": "A deadlock on the primary key index" },
+        { "id": "b", "text": "Two concurrent retries both read an empty SELECT result and both execute `stripe.charge()` in parallel" },
+        { "id": "c", "text": "PostgreSQL automatically converts the SELECT into a 409 Conflict" },
+        { "id": "d", "text": "The SHA-256 hash changes between the SELECT and INSERT" }
+      ],
+      "answer": ["b"],
+      "explanation": "Check-then-insert is vulnerable to a TOCTOU race condition. The claim must be a single atomic operation such as `INSERT ... ON CONFLICT DO NOTHING` or Redis `SET NX EX`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Redis command atomically claims an idempotency key with an expiration TTL in a single step?",
+      "options": [
+        { "id": "a", "text": "GET key followed by SET key val" },
+        { "id": "b", "text": "SET key val NX EX ttl" },
+        { "id": "c", "text": "INCR key followed by EXPIRE key ttl" },
+        { "id": "d", "text": "HSET key val EX ttl" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SET key val NX EX ttl` atomically sets the key only if it does not exist (`NX`) and attaches an expiration (`EX`) in one command."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should an idempotency record store a `SHA-256` hash of the incoming request payload?",
+      "options": [
+        { "id": "a", "text": "To encrypt the credit card number at rest" },
+        { "id": "b", "text": "To detect if a client reuses the same Idempotency-Key with a different request body" },
+        { "id": "c", "text": "To compress the JSON response stored in Redis" },
+        { "id": "d", "text": "To speed up B-tree index lookups on `created_at`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Comparing `SHA-256(body)` against the stored `request_hash` prevents silent bugs or tampering where the same key is sent with altered parameters."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What HTTP status code should the API return when a client reuses an existing `Idempotency-Key` with a different request payload?",
+      "options": [
+        { "id": "a", "text": "200 OK (replay the old response)" },
+        { "id": "b", "text": "304 Not Modified" },
+        { "id": "c", "text": "422 Unprocessable Entity" },
+        { "id": "d", "text": "503 Service Unavailable" }
+      ],
+      "answer": ["c"],
+      "explanation": "Reusing a key with a mismatched payload hash is a client error and should be rejected with `422 Unprocessable Entity`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A client sends a retry for `Idempotency-Key: k1` while the original request is still `IN_PROGRESS` on the server. What is the safest response?",
+      "options": [
+        { "id": "a", "text": "Execute the operation a second time immediately" },
+        { "id": "b", "text": "Return `409 Conflict` (or `425 Too Early`) so the client backs off and retries" },
+        { "id": "c", "text": "Return `200 OK` with an empty JSON object" },
+        { "id": "d", "text": "Delete the in-progress key and restart" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning `409 Conflict` prevents concurrent duplicate execution while signaling the client to retry after a short backoff."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "According to RFC 9110, which HTTP method is NOT idempotent by specification?",
+      "options": [
+        { "id": "a", "text": "GET" },
+        { "id": "b", "text": "PUT" },
+        { "id": "c", "text": "DELETE" },
+        { "id": "d", "text": "POST" }
+      ],
+      "answer": ["d"],
+      "explanation": "`POST` is non-idempotent by default because repeating a `POST` without an idempotency key typically creates multiple resources or side effects."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or False: A `PUT` handler that runs `UPDATE users SET login_attempts = login_attempts + 1` is idempotent.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Relative increments (`x = x + 1`) produce a different state on every retry, violating `PUT`'s idempotency invariant."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the transit gate incident, why were 28,000 riders billed multiple times even though the API supported an `Idempotency-Key` header?",
+      "options": [
+        { "id": "a", "text": "Redis evicted all keys after 1 millisecond" },
+        { "id": "b", "text": "The mobile client generated a new `uuid.v4()` inside its retry loop on every timeout" },
+        { "id": "c", "text": "The load balancer stripped the HTTP body on retries" },
+        { "id": "d", "text": "PostgreSQL `ON CONFLICT` failed to lock rows" }
+      ],
+      "answer": ["b"],
+      "explanation": "Generating a fresh UUID on each retry defeats idempotency because the server sees every attempt as a brand-new key."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should a mobile or web client derive an `Idempotency-Key` for a checkout button tap?",
+      "options": [
+        { "id": "a", "text": "Generate a random UUID inside the HTTP retry interceptor" },
+        { "id": "b", "text": "Bind a single key to the logical checkout intent (or deterministic hash of user, item, and time window) and reuse it across all retries of that intent" },
+        { "id": "c", "text": "Use `Date.now()` in milliseconds on every network attempt" },
+        { "id": "d", "text": "Omit the header on the first attempt and add it only on retries" }
+      ],
+      "answer": ["b"],
+      "explanation": "The key must remain identical across the initial request and all retries for the same logical operation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why must idempotency storage keys be namespaced with `authenticated_user_id` and `request.path`?",
+      "options": [
+        { "id": "a", "text": "To make Redis keys shorter than 16 bytes" },
+        { "id": "b", "text": "To prevent two different users who submit the same key string (e.g. `1001`) from colliding and leaking cached responses across tenants" },
+        { "id": "c", "text": "Because PostgreSQL primary keys require at least two colons" },
+        { "id": "d", "text": "To allow `GET` requests to bypass TLS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scoping keys by tenant/user and endpoint path guarantees isolation so one user can never replay another user's cached response."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does a distributed lock differ from an idempotency key?",
+      "options": [
+        { "id": "a", "text": "A distributed lock only prevents concurrent execution right now, whereas an idempotency key prevents duplicate execution across time after completion" },
+        { "id": "b", "text": "A distributed lock persists responses forever, whereas idempotency keys expire in 10ms" },
+        { "id": "c", "text": "They are identical mechanisms with different names" },
+        { "id": "d", "text": "Idempotency keys only work for `GET` requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once a distributed lock is released, another request can re-run the same operation; an idempotency key remembers the completed result and replays it."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: When an idempotent `POST` request hits a completed key with a matching payload hash, the server should re-run the payment gateway call just to verify the card is still valid.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The entire point of idempotency replay is to skip the downstream side effect and return the originally stored response."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if an idempotency table grows unbounded without an `expires_at` TTL and periodic cleanup?",
+      "options": [
+        { "id": "a", "text": "TCP connections automatically close after 24 hours" },
+        { "id": "b", "text": "Storage and index bloat degrade write/lookup performance and increase costs over time" },
+        { "id": "c", "text": "SHA-256 hashes begin colliding every 1,000 rows" },
+        { "id": "d", "text": "PostgreSQL disables `ON CONFLICT`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Idempotency keys only need to outlive the maximum retry window (e.g., 24–72 hours); an `expires_at` index enables safe pruning."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the idempotency ledger SQL schema, which column records whether a key is currently executing, finished, or failed?",
+      "options": [
+        { "id": "a", "text": "`request_path`" },
+        { "id": "b", "text": "`status` (`IN_PROGRESS`, `COMPLETED`, `FAILED`)" },
+        { "id": "c", "text": "`user_id`" },
+        { "id": "d", "text": "`expires_at`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The `status` state machine column distinguishes in-flight claims (`IN_PROGRESS`) from completed replays (`COMPLETED`) and terminal failures (`FAILED`)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which PostgreSQL clause allows an `INSERT` claim to return the newly inserted row only to the winning worker and nothing to concurrent losers?",
+      "options": [
+        { "id": "a", "text": "`ON CONFLICT DO NOTHING RETURNING *`" },
+        { "id": "b", "text": "`GROUP BY idempotency_key`" },
+        { "id": "c", "text": "`ORDER BY created_at DESC LIMIT 1`" },
+        { "id": "d", "text": "`TRUNCATE TABLE idempotency_keys`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`INSERT ... ON CONFLICT DO NOTHING RETURNING *` returns the row only to the single transaction that successfully inserted it; concurrent callers get 0 rows and fall back to reading the existing record."
+    }
+  ]
+}

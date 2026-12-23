@@ -1,10 +1,27 @@
 # Module 03: GraphQL Fundamentals and the N+1 Problem
 
-> **Prerequisites**: [Module 00: Beyond REST — When and Why](../00-beyond-rest-when-and-why/README.md), [Track 02: HTTP Request-Response Fundamentals](../../01-request-response-fundamentals/README.md), and relational database SQL query optimization.  
-> **Estimated Reading Time**: 35 minutes.  
-> **Target Audience**: Backend Engineers, Full-Stack Architects, and API Platform Developers.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 4 of 13** · Prerequisites: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md), [Track 04: Databases & Storage](../../04-databases-and-storage/README.md)
 
----
+> [!sixty]
+> 1. **GraphQL resolves queries as an AST, field-by-field.** Clients declare exact shapes against a strongly typed Schema Definition Language (SDL), eliminating REST over-fetching and under-fetching.
+> 2. **Naive nested resolvers trigger the N+1 Query Problem.** Fetching 100 books and resolving each book's `author` individually fires $1 + 100$ SQL queries in a single HTTP request.
+> 3. **DataLoader batches and deduplicates per-request.** It collects keys across a single event-loop tick (`[1, 2, 1, 3, 2]`) and executes one `WHERE id IN (1, 2, 3)` query.
+> 4. **DataLoader instances must be strictly per-request.** Reusing a DataLoader singleton across HTTP requests leaks cached private records from Tenant A to Tenant B.
+> 5. **Batch functions must return results in exact input-key order.** If `keys = [3, 1, 2]`, the returned list must map `[row(3), row(1), row(2)]` (with `None` for missing IDs), never raw SQL order.
+
+## Roadmap
+
+GraphQL eliminates chatty REST round trips for clients—but without DataLoader batching, a single innocent nested query silently explodes into 10,000 SQL queries and takes down your primary database.
+
+After this lecture you will be able to:
+- Author a strongly typed GraphQL **SDL** schema with `Query`, `Mutation`, and relational object types.
+- Diagnose the **N+1 Query Problem** in AST field-by-field execution trees.
+- Implement a **per-request DataLoader** that batches (`WHERE id IN (...)`), deduplicates, and preserves exact key ordering.
+- Enforce clean separation between read-only `Query` resolvers and state-mutating `Mutation` resolvers.
+
+> [!key]
+> GraphQL shifts payload shaping to the client, so every relational field resolver must be backed by a **request-scoped DataLoader**—never a singleton cache and never an unbatched SQL query.
 
 > [!TIP]
 > **The Golden Rule of GraphQL Architecture**  
@@ -44,6 +61,12 @@ sequenceDiagram
     DB-->>Resolver: 3 Author rows (2 trips total)
     Resolver-->>Client: 200 OK (Nested JSON)
 ```
+
+> [!model]
+> Think of **DataLoader** like a **restaurant waiter taking orders for a whole table before walking to the kitchen**: instead of running to the kitchen 20 times for 20 guests' drinks (N+1), the waiter collects every drink request on one tick, deduplicates "3 waters, 2 coffees", and makes a single trip (`WHERE id IN (...)`), then hands each guest the exact drink they ordered.
+
+> [!pitfall]
+> **Instantiating a DataLoader as a global/module-level singleton, or returning SQL `IN (...)` rows without re-mapping to input key order.** A global DataLoader leaks Tenant A's cached objects to Tenant B and serves stale data forever; an un-mapped SQL `IN` result scrambles authors onto the wrong books because SQL does not guarantee `IN` list ordering.
 
 ---
 
@@ -642,6 +665,81 @@ Verify foundational retention across API paradigms before proceeding to advanced
 
 ---
 
+> [!cheatsheet] GraphQL Fundamentals & DataLoader — Master Cheat Sheet
+> ### 1. Schema & Execution Model
+> - **SDL Types:** `type Query` (read-only, parallelizable), `type Mutation` (state-changing, sequential root fields), `input`, `!` (non-null).
+> - **AST Resolution:** Root resolver runs first, then child field resolvers run per returned object.
+>
+> ### 2. DataLoader Invariants
+> - **Per-Request Scope:** Instantiate fresh DataLoaders in the HTTP request context factory—never share across requests.
+> - **Exact Length & Order:** `batch_fn(keys)` MUST return `len(results) == len(keys)` in the exact same order (`{row.id: row for row in rows}` lookup).
+>
+> ### 3. Production Safety Checklist
+> - [ ] Wrap every relational child resolver (`Book.author`, `Order.items`) in a request-scoped DataLoader
+> - [ ] Never mutate state inside a `Query` resolver
+> - [ ] Always return `None`/`null` in the exact index position for missing IDs in `batch_fn`
+> - [ ] Verify SQL query count in integration tests (`assert query_count <= 2` for nested lists)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the N+1 Query Problem in GraphQL, and how does DataLoader solve it?**  
+> Because GraphQL resolves fields independently, a query for 50 books with `author { name }` runs 1 query for books plus 50 separate `SELECT * FROM authors WHERE id = ?` queries. DataLoader collects all `author_id`s queued during one event-loop tick, deduplicates them, and issues a single `SELECT ... WHERE id IN (...)` batch query.
+
+> [!interview]
+> **Why is instantiating a DataLoader as a global singleton a severe security and correctness bug?**  
+> DataLoader caches loaded objects in memory by key. If shared across HTTP requests, User B can receive User A's cached private records (cross-tenant data leak), and mutations made by one request will serve stale cached values to subsequent requests.
+
+> [!interview]
+> **Why must a DataLoader batch function map SQL results back into a dictionary keyed by ID before returning?**  
+> Relational databases return `WHERE id IN (3, 1, 2)` rows in arbitrary storage/index order (e.g., `1, 2, 3`) and omit missing IDs. DataLoader requires the returned array to match the exact length and positional order of the input `keys` array (`[map.get(k) for k in keys]`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GraphQL Fundamentals & N+1 Quiz](/practice/quiz/backend-adv-graphql-fundamentals/).
+
+<details>
+<summary><strong>1. Why does GraphQL naturally trigger the N+1 Query Problem when naive resolvers are used?</strong></summary>
+
+GraphQL executes an AST field-by-field: the root `Query.books` resolver returns $N$ book objects, and then each book's `author` resolver fires its own separate database query.
+</details>
+
+<details>
+<summary><strong>2. What two optimizations does DataLoader perform in a single HTTP request?</strong></summary>
+
+**Batching** (combining individual `load(id)` calls from one tick into a single `WHERE id IN (...)` query) and **per-request caching/deduplication** (loading duplicate IDs only once).
+</details>
+
+<details>
+<summary><strong>3. What happens if you share a single DataLoader instance across all HTTP requests in a FastAPI or Express server?</strong></summary>
+
+Cross-tenant data leaks and permanent stale reads, because DataLoader's in-memory cache never invalidates across requests.
+</details>
+
+<details>
+<summary><strong>4. What two invariants must every DataLoader `batch_load_fn(keys)` satisfy?</strong></summary>
+
+The returned array must have the **exact same length** as `keys`, and each element at index `i` must correspond to `keys[i]` (returning `null`/`None` for missing IDs).
+</details>
+
+<details>
+<summary><strong>5. What is the semantic difference between GraphQL `Query` and `Mutation` root fields?</strong></summary>
+
+`Query` fields are read-only and may execute in parallel; `Mutation` fields perform side effects and GraphQL guarantees top-level mutation fields execute sequentially.
+</details>
+
+<details>
+<summary><strong>6. In the 100,000-Query Cascade war story, what fixed the database collapse?</strong></summary>
+
+Replacing per-object synchronous DB queries in field resolvers with a **request-scoped DataLoader** batching SQL `IN` queries.
+</details>
+
+---
+
 ## 8. Further Reading & Sources
 
 - [GraphQL Official Specification (June 2021 Edition)](https://spec.graphql.org/)
@@ -654,7 +752,7 @@ Verify foundational retention across API paradigms before proceeding to advanced
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-002: GraphQL for System Design](https://backendroadmap.com/notes/system-design/SD-C-002.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-002: GraphQL for System Design](/notes/system-design/SD-C-002.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

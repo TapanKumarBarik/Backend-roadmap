@@ -1,13 +1,30 @@
 # Module 08: Alerting Without Fatigue
 
-> **Prerequisites:** [Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md), [Module 06: Monitoring and Metrics](../06-monitoring-and-metrics/README.md), [Module 07: The Three Pillars of Observability](../07-the-three-pillars-of-observability/README.md).
-> **Estimated Reading Time:** 30 minutes
-> **Target Audience:** SREs, DevOps Engineers, Backend Leads.
+<!-- hero: hld -->
+**Track 08: Observability & Operational Readiness · Lesson 9 of 12** · Prerequisites: [Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md), [Module 06: Monitoring and Metrics](../06-monitoring-and-metrics/README.md), [Module 07: The Three Pillars of Observability](../07-the-three-pillars-of-observability/README.md)
 
----
+> [!sixty]
+> 1. **Page only on user-impacting symptoms, never internal causes.** High CPU or 80% disk without user impact belongs on a dashboard or ticket—waking an engineer at 3 AM for non-actionable noise breeds Alert Fatigue and missed SEV-1s.
+> 2. **Anchor alerts to SLIs, SLOs, and Error Budgets.** An **SLI** measures success ratio, an **SLO** sets the reliability target (e.g., `99.9%` over 30 days), and your **Error Budget** (`0.1%`) quantifies how much failure is tolerable before freezing features.
+> 3. **Use Multi-Window Multi-Burn-Rate alerts.** Require *both* a long window and a short window to breach concurrently—e.g., `14.4×` over `1h` AND `5m` (2% budget in 1h), or `6×` over `6h` AND `30m` (5% budget in 6h).
+> 4. **The short window kills trailing false alarms.** A brief 45-second cron blip might pull a 1-hour average above `14.4×`, but checking the 5-minute window ensures the alert resolves immediately once the blip ends.
+> 5. **Use Alertmanager Grouping and Inhibition to stop alert storms.** When a top-of-rack switch fails, an `inhibit_rules` block suppresses 119 derivative `PodCrashLoop` and `DatabaseUnreachable` pages so on-call receives one root-cause page with a runbook URL.
 
 > [!TIP]
 > **Golden Rule of Alerting**: Never page a human for an internal cause; page only for a **user-impacting symptom** that directly threatens your Service Level Objective (SLO). Every pageable alert must be **immediately actionable** by an on-call engineer with a verified runbook link, while non-urgent anomalies belong on dashboards or asynchronous tickets. Implement **multi-window multi-burn-rate alerts** (14.4× burn rate over 1h/5m, 6× burn rate over 6h/30m) to eliminate false alarms during transient spikes without sacrificing rapid disaster detection.
+
+## Roadmap
+
+Too few alerts leave you blind; too many noisy alerts cause engineers to mute PagerDuty and sleep through a real SEV-1 outage.
+
+After this lecture you will be able to:
+- Distinguish **symptom-based SLO alerting** from noisy **cause-based infrastructure alerts**.
+- Calculate **SLIs, SLOs, Error Budgets**, and **Error Budget Burn Rates** (deriving the `14.4×` and `6×` SRE thresholds).
+- Implement **multi-window multi-burn-rate** Prometheus alert rules that ignore brief spikes and resolve instantly when incidents end.
+- Configure **Alertmanager** deduplication, severity routing, and **Inhibition rules** to prevent cascading alert storms.
+
+> [!key]
+> Every 3 AM page must represent **real user pain burning through your SLO error budget right now**, paired with a verified runbook and root-cause inhibition.
 
 ---
 
@@ -58,6 +75,12 @@ flowchart TD
     Route -->|page| PagerDuty["PagerDuty (SMS / Call)"]
     Route -->|ticket| Jira["Jira / Slack #alerts-warn"]
 ```
+
+> [!model]
+> Think of Multi-Window Multi-Burn-Rate alerting like a **smoke and heat dual-sensor fire alarm**: the long window (`1h`) confirms enough smoke has accumulated to threaten the building (error budget burn), while the short window (`5m`) confirms the fire is *still actively burning* right now—preventing a 30-second burnt-toast spike from waking the fire department 45 minutes later.
+
+> [!pitfall]
+> **Paging on single-window alerts or raw CPU/memory thresholds.** A single `1h` window stays stuck firing for an hour after a 45-second cron blip ends, and paging on `CPU > 85%` when p99 latency and error rates are completely normal trains engineers to mute alerts.
 
 ---
 
@@ -459,6 +482,83 @@ Expected wire output:
 - [Google SRE Book: Chapter 5 - Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/) — The definitive guide to multi-window multi-burn-rate alerting.
 - [Prometheus Alertmanager Documentation](https://prometheus.io/docs/alerting/latest/alertmanager/) — Configuration guide for grouping, routing, and inhibition rules.
 - [My Philosophy on Alerting by Rob Ewaschuk](https://docs.google.com/document/d/199PqyG3UsyXlrieHaqX0WODhTDZs54UpURLMks53oA8) — The foundational manifesto on actionable, symptom-based alerting.
+
+---
+
+> [!cheatsheet] Alerting Without Fatigue — Master Cheat Sheet
+> ### 1. SLI, SLO, SLA & Error Budget
+> - **SLI:** `(Successful Requests / Total Valid Requests) * 100`.
+> - **SLO:** Internal reliability target (e.g., `99.9%` over 30 days / 720h).
+> - **Error Budget:** `1 - SLO` (e.g., `0.1%`).
+> - **SLA:** External legal contract with financial credit penalties (looser than SLO).
+>
+> ### 2. Google SRE Multi-Burn-Rate Rules (30-Day Window)
+> - **SEV-1 Page (`14.4×`):** `2%` budget in `1h` — require **both** `1h > 14.4×` AND `5m > 14.4×`.
+> - **SEV-1 Page (`6.0×`):** `5%` budget in `6h` — require **both** `6h > 6×` AND `30m > 6×`.
+>
+> ### 3. Alertmanager Hygiene Checklist
+> - [ ] Every pageable alert represents a **user-impacting symptom** with a `runbook_url`
+> - [ ] Non-urgent warnings route to Slack/Jira tickets, never PagerDuty
+> - [ ] `inhibit_rules` suppress child alerts (`PodCrashLoop`, `DBUnreachable`) when root node/network is down
+> - [ ] Multi-window (`long` AND `short`) conditions prevent trailing false wake-ups
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Google SRE choose a `14.4×` burn rate for the 1-hour critical alert window on a 30-day SLO?**  
+> A 30-day window has `30 * 24 = 720` hours, where `1×` burn consumes 100% of the error budget in 720 hours. Consuming `2%` of the entire monthly budget in `1 hour` equals `(720 / 1) * 0.02 = 14.4×` burn rate—meaning at this pace the full monthly budget will be gone in 50 hours, justifying an immediate page.
+
+> [!interview]
+> **How does adding a 5-minute short window alongside a 1-hour long window eliminate false 2:45 AM wake-ups from a 45-second 2:00 AM cron blip?**  
+> A single 1-hour trailing average stays elevated for the rest of the hour even after the 45-second spike ends. Requiring **both** `1h > 14.4×` AND `5m > 14.4×` ensures that once the blip ends, the 5-minute window drops to `0×` and suppresses or resolves the alert immediately.
+
+> [!interview]
+> **A top-of-rack switch fails and fires 120 simultaneous alerts (`PodCrashLoop`, `DatabaseUnreachable`, `DownstreamTimeout`). How does Alertmanager prevent an SMS storm?**  
+> Configure **Inhibition rules** (`inhibit_rules`) in `alertmanager.yml` so an active critical `NodeNetworkInterfaceDown` alert suppresses all matching child alerts (`equal: ['node', 'zone']`), delivering a single root-cause page to the on-call engineer.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Alerting Without Fatigue Quiz](/practice/quiz/backend-obs-alerting-without-fatigue/).
+
+<details>
+<summary><strong>1. What is the difference between a cause-based alert and a symptom-based alert?</strong></summary>
+
+Cause-based alerts page on internal resource states (e.g., `CPU > 85%`) that may not affect users; symptom-based alerts page on user-facing SLO degradation (e.g., error budget burn rate or high p99 latency).
+</details>
+
+<details>
+<summary><strong>2. If your 30-day SLO is 99.9%, what is your Error Budget?</strong></summary>
+
+`0.1%` (`1.0 - 0.999`).
+</details>
+
+<details>
+<summary><strong>3. What percentage of a 30-day error budget is consumed in 1 hour at a 14.4× burn rate?</strong></summary>
+
+`2%` of the 30-day error budget (`14.4 / 720 = 0.02`).
+</details>
+
+<details>
+<summary><strong>4. Why does a Multi-Window alert pair a 1-hour window with a 5-minute window using `AND`?</strong></summary>
+
+The 1-hour window confirms sustained error budget impact, while the 5-minute window confirms the outage is *still active* right now, preventing trailing false alarms.
+</details>
+
+<details>
+<summary><strong>5. What Alertmanager feature suppresses 119 derivative pod/DB alerts when a root network switch alert is firing?</strong></summary>
+
+**Inhibition** (`inhibit_rules`).
+</details>
+
+<details>
+<summary><strong>6. What must every pageable alert annotation include so an on-call engineer can act immediately at 3 AM?</strong></summary>
+
+A clear symptom summary and a verified `runbook_url` link.
+</details>
 
 ---
 

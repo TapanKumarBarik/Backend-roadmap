@@ -1,5 +1,28 @@
 # Module 04: The Saga Pattern
 
+<!-- hero: hld -->
+**Track 10: Distributed Systems Patterns · Lesson 4 of 9** · Prerequisites: [01-idempotency-in-practice](../01-idempotency-in-practice/README.md), [03-distributed-transactions-and-two-phase-commit](../03-distributed-transactions-and-two-phase-commit/README.md)
+
+> [!sixty]
+> 1. **Sagas replace one distributed lock with a chain of local commits.** Each service commits its local transaction $T_i$ immediately and releases its locks, eliminating 2PC's cross-network blocking.
+> 2. **Failures unwind via backward compensating transactions.** When step $T_k$ fails, the saga executes semantic undo actions $C_{k-1}, \dots, C_1$ in reverse order (e.g., `refund()` after `charge()`).
+> 3. **Choreography scales simply; Orchestration scales visibly.** Event-driven choreography works for 2–3 steps, but 4+ steps create cyclic "pinball" coupling—use a centralized orchestrator state machine for complex workflows.
+> 4. **Compensations must be idempotent and retried until success.** A failed compensation leaves the system permanently inconsistent; retry with exponential backoff and route exhausted failures to a Dead-Letter Ledger.
+> 5. **Sagas sacrifice Isolation (ACD, not ACID).** Intermediate committed states are visible to concurrent readers (dirty reads); mitigate with semantic locks (`PENDING_HOLD`) and place irreversible actions (emails, shipping) last as the Pivot/final step.
+
+## Roadmap
+
+Two-Phase Commit freezes your databases whenever a coordinator hiccups—so high-throughput microservice systems coordinate multi-step checkouts using Sagas instead.
+
+After this lecture you will be able to:
+- Model a multi-service workflow as forward local transactions ($T_1 \dots T_n$) paired with reverse compensating transactions ($C_{n-1} \dots C_1$).
+- Choose between **Choreography** (event bus) and **Orchestration** (centralized state machine) based on workflow complexity.
+- Prevent dirty-read anomalies using **Semantic Locking** (`PENDING_HOLD`) and order **Irreversible Actions** after the Pivot step.
+- Build a resilient orchestrated saga that persists state and retries failed compensations idempotently.
+
+> [!key]
+> A Saga trades cross-service Isolation for high availability and throughput—requiring idempotent compensations, semantic pending states, and careful ordering around irreversible steps.
+
 When business transactions span multiple microservices—such as charging a credit card, reserving warehouse inventory, and creating a shipping manifest—Two-Phase Commit (2PC) proves too fragile, synchronous, and slow for high-throughput cloud architectures. The industry-standard alternative is the **Saga Pattern**. Instead of coordinating a single atomic commit across all participants, a Saga decomposes a distributed workflow into a **sequence of local transactions** ($T_1, T_2, \dots, T_n$), where each step commits immediately in its local database. If a downstream step fails, the system triggers a series of **compensating transactions** ($C_{n-1}, \dots, C_1$) in reverse order to semantically undo earlier modifications and restore eventual consistency.
 
 > [!TIP]
@@ -47,6 +70,12 @@ flowchart TD
     classDef ch fill:#ede7f6,stroke:#512da8,stroke-width:2px;
     class ORD,BUS,PAY,INV,NOTE ch;
 ```
+
+> [!model]
+> Think of a **Saga** like **booking a multi-leg trip**: you buy the flight (`T1`), reserve the hotel (`T2`), and book a rental car (`T3`). There is no global "hold everything" lock across airlines and hotels—if the rental car is sold out, you don't rewind time; you run compensating actions (`C2` cancel hotel, `C1` refund flight) in reverse order.
+
+> [!pitfall]
+> **Placing an irreversible action (sending an email, printing a shipping label) before a compensatable step.** You cannot "unsend" an email—if `Reserve Inventory` fails after `Send Confirmation Email`, the customer gets a false shipping confirmation even though their payment is refunded.
 
 #### Orchestration (Centralized State Coordinator)
 
@@ -388,6 +417,82 @@ Step 3 fails because the item is out of stock. The saga refunds the payment, but
 *Explanation:*
 An email cannot be unsent. Physical shipments, printed labels, and emails are **Irreversible (Non-Compensatable) Actions**.
 **The Invariant:** Irreversible actions must **always be placed as the final Pivot/Retriable step** in the saga. Never execute an irreversible action while compensatable steps remain pending downstream.
+</details>
+
+---
+
+> [!cheatsheet] The Saga Pattern — Master Cheat Sheet
+> ### 1. Step Classification & Ordering
+> - **Compensatable ($T_1 \dots T_{k-1}$):** Has a semantic undo action ($C_i$); must be idempotent.
+> - **Pivot ($T_k$):** The go/no-go point; once it commits, the saga must run forward to completion.
+> - **Retriable ($T_{k+1} \dots T_n$):** Guaranteed to succeed on retry; place irreversible actions (emails, notifications) here.
+>
+> ### 2. Choreography vs. Orchestration
+> - **Choreography:** Services react to domain events on a broker. Good for 2–3 simple steps; risks cyclic "pinball" loops at scale.
+> - **Orchestration:** A persistent state machine commands each participant and tracks compensation state. Best for 4+ steps, financial flows, and clear observability.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Make every forward step and every compensating action strictly idempotent
+> - [ ] Use Semantic Locking (`PENDING_HOLD` status) so concurrent reads do not act on uncommitted saga state
+> - [ ] Retry failed compensations with backoff and route exhausted failures to a Dead-Letter Ledger + alert
+> - [ ] Persist orchestrator state transitions in a durable database before/after each step
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the biggest ACID guarantee that Sagas give up compared to 2PC, and how do you mitigate it?**  
+> Sagas give up **Isolation** ("I" in ACID). Because each local transaction commits immediately, other queries can observe intermediate states (dirty reads or lost updates). You mitigate this using **Semantic Locking** (e.g., setting a `PENDING_HOLD` status until the saga completes) and **Commutative Updates**.
+
+> [!interview]
+> **What happens if a compensating transaction itself fails (e.g., Stripe returns `503`)?**  
+> You cannot abandon a failed compensation without leaving money or inventory permanently inconsistent. Compensations must be **idempotent and retried** with exponential backoff; if retries exhaust, persist the record to a **Dead-Letter Ledger** and trigger high-priority operational alerts.
+
+> [!interview]
+> **When do you choose Saga Orchestration over Choreography?**  
+> Choose **Orchestration** once a workflow exceeds ~3 steps, requires conditional branching, or needs a single place to inspect status, enforce timeouts, and prevent cyclic event-bus "pinball" loops.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question The Saga Pattern Quiz](/practice/quiz/backend-ds-the-saga-pattern/).
+
+<details>
+<summary><strong>1. How does a Saga undo work when step 3 of 4 fails?</strong></summary>
+
+It executes **compensating transactions** ($C_2$, then $C_1$) in reverse order to semantically undo the already-committed local transactions.
+</details>
+
+<details>
+<summary><strong>2. Why are Sagas described as ACD rather than ACID?</strong></summary>
+
+Each step commits locally, so **Isolation** across the whole multi-step workflow is not enforced—intermediate states are visible to concurrent readers.
+</details>
+
+<details>
+<summary><strong>3. What is Semantic Locking in a Saga?</strong></summary>
+
+Marking records with an explicit intermediate status (such as `PENDING_HOLD` or `RESERVING`) during the saga so concurrent readers know the state is not yet finalized.
+</details>
+
+<details>
+<summary><strong>4. Where in a Saga must irreversible actions (like sending a confirmation email) be placed?</strong></summary>
+
+At the end, after the **Pivot** transaction has succeeded, in the retriable phase—never before a step that might still fail and trigger compensation.
+</details>
+
+<details>
+<summary><strong>5. What is the main operational risk of Saga Choreography as workflows grow beyond 4+ services?</strong></summary>
+
+Cyclic event dependencies ("pinball" loops), scattered business logic, and difficulty tracing where a saga is stuck or compensating.
+</details>
+
+<details>
+<summary><strong>6. Why must every compensating transaction be idempotent?</strong></summary>
+
+Because compensations may be retried after network timeouts or orchestrator restarts; a non-idempotent `refund()` retried twice would refund the customer twice.
 </details>
 
 ---

@@ -1,13 +1,30 @@
 # Module 07: The Three Pillars of Observability
 
-> **Prerequisites:** [Module 04: Logging Fundamentals](../04-logging-fundamentals/README.md), [Module 05: Centralized Logging & Best Practices](../05-centralized-logging-and-best-practices/README.md), [Module 06: Monitoring and Metrics](../06-monitoring-and-metrics/README.md).
-> **Estimated Reading Time:** 30 minutes
-> **Target Audience:** Backend Engineers, SREs, Systems Architects.
+<!-- hero: hld -->
+**Track 08: Observability & Operational Readiness · Lesson 8 of 12** · Prerequisites: [Module 04: Logging Fundamentals](../04-logging-fundamentals/README.md), [Module 05: Centralized Logging & Best Practices](../05-centralized-logging-and-best-practices/README.md), [Module 06: Monitoring and Metrics](../06-monitoring-and-metrics/README.md)
 
----
+> [!sixty]
+> 1. **Metrics detect, Traces localize, Logs diagnose.** Use **Metrics** to see *when* p99 spikes, **Traces** to pinpoint *which* downstream RPC or SQL query took 1,920 ms, and **Logs** to see *why* at that exact line of code.
+> 2. **Unify telemetry with OpenTelemetry (OTel) and OTLP.** Instrument services once with OTel SDKs, export via OTLP (`:4317` gRPC) to the OTel Collector, and route to Prometheus (metrics), Tempo/Jaeger (traces), and Loki/Elastic (logs).
+> 3. **Bridge Metrics to Traces in one click using Exemplars.** OpenMetrics Exemplars attach a `trace_id` to specific histogram bucket observations so clicking a spike dot on Grafana opens the exact slow trace waterfall.
+> 4. **Use Tail-Based Sampling to keep 100% of errors at 5% of the cost.** Head sampling at 1% drops 99% of rare 500s; the OTel Collector's `tail_sampling` processor buffers spans until completion to keep 100% of errors and slow traces while sampling fast 200s at 0.1%.
+> 5. **Never put PII or secrets in OpenTelemetry Baggage.** Baggage is forwarded in plaintext `baggage:` HTTP headers on outbound calls—including to third-party APIs—causing instant PCI-DSS/GDPR leaks.
 
 > [!TIP]
 > **Golden Rule of the Three Pillars**: Treat **Metrics**, **Traces**, and **Logs** not as isolated siloed tools, but as three correlated perspectives of the exact same distributed execution. Use **Metrics** to detect *when* and *that* an anomaly is occurring, **Traces** to isolate *where* in the distributed dependency graph the latency or failure occurred, and **Logs** to diagnose *why* the failure happened at that exact line of code. Anchor all three signals to a shared W3C `trace_id` using **OpenTelemetry (OTel)**.
+
+## Roadmap
+
+A metric alert tells you checkout p99 hit 3 seconds, and a log tells you a transaction aborted—but neither tells you which microservice hop or connection pool stalled for 2.9 seconds.
+
+After this lecture you will be able to:
+- Correlate **Metrics (Detection)**, **Distributed Traces (Localization)**, and **Structured Logs (Diagnosis)** around a shared W3C `trace_id`.
+- Deploy the **OpenTelemetry (OTel) Collector** pipeline using OTLP (`:4317`) to decouple instrumentation from storage backends.
+- Enable **Prometheus Exemplars** for one-click Metric-to-Trace pivoting in Grafana.
+- Configure **Tail-Based Sampling** for 100% error capture and avoid **Baggage PII leaks**.
+
+> [!key]
+> True observability isn't three separate dashboards—it is **one correlated loop** from Metric anomaly → Exemplar → Trace waterfall → `trace_id` Log line.
 
 ---
 
@@ -55,6 +72,12 @@ flowchart TD
     OTel --> Tempo[("Tempo / Jaeger<br/>(Traces)")]
     OTel --> Loki[("Loki / Elastic<br/>(Logs)")]
 ```
+
+> [!model]
+> Think of the Three Pillars like **medical diagnostics**: **Metrics** are the vital-signs monitor beeping when heart rate spikes (Detection), **Distributed Traces** are the MRI scan showing which exact artery is blocked (Localization), and **Structured Logs** are the lab biopsy revealing the exact cellular cause (Diagnosis)—all linked by the same patient chart ID (`trace_id`).
+
+> [!pitfall]
+> **Storing PII in OpenTelemetry Baggage or relying on 1% Head Sampling.** OTel Baggage is serialized into plaintext `baggage:` HTTP headers on outbound calls (leaking emails/card numbers to third-party webhooks), while 1% head sampling decides to drop 99% of traces at request start—missing the rare 500 errors you actually need to debug.
 
 ---
 
@@ -447,6 +470,83 @@ What critical security failure does this create?
 - [OpenTelemetry Official Documentation](https://opentelemetry.io/docs/) — Architecture, specifications, and language SDK references.
 - [Grafana Tempo: Distributed Tracing](https://grafana.com/docs/tempo/latest/) — High-scale, cost-effective distributed tracing backed by cloud object storage.
 - [Google Dapper Paper](https://research.google/pubs/pub36356/) — The foundational 2010 research paper that introduced distributed tracing at internet scale.
+
+---
+
+> [!cheatsheet] Three Pillars of Observability — Master Cheat Sheet
+> ### 1. Signal Roles & Cardinality
+> - **Metrics (Detect *When*):** Constant cost, strictly low-cardinality labels (Prometheus).
+> - **Traces (Localize *Where*):** DAG of Spans (`trace_id`, `span_id`), high-cardinality attributes (Tempo/Jaeger).
+> - **Logs (Diagnose *Why*):** Discrete JSON events anchored by `trace_id` (Loki/Elastic).
+>
+> ### 2. OTel Pipeline & Sampling
+> - **OTLP Endpoint:** App SDK -> OTel Collector (`gRPC :4317`) -> Prom / Tempo / Loki.
+> - **Exemplars:** Attach `trace_id` to Histogram observations for 1-click Metric -> Trace pivot.
+> - **Tail Sampling:** Buffer trace until root span ends; keep **100%** of `ERROR` and slow (`> 1000ms`) traces, sample fast `200`s at `0.1%`.
+>
+> ### 3. Security & Instrumentation Checklist
+> - [ ] `TracerProvider` initialized once at boot; W3C `traceparent` propagated across HTTP/queues
+> - [ ] Exemplars enabled on latency Histograms
+> - [ ] Tail-based sampling configured on OTel Collector for high-volume services
+> - [ ] Zero PII, tokens, or credit cards ever placed in OpenTelemetry Baggage
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do Metrics, Traces, and Logs work together during a production latency incident?**  
+> **Metrics** (e.g., Prometheus RED dashboard) detect *that* checkout p99 latency spiked above 2 seconds. Clicking an **Exemplar** on the metric chart pivots directly to a **Distributed Trace** waterfall, which localizes *where* the 1.9 seconds were spent (e.g., a PostgreSQL span). Pivoting by `trace_id` into **Logs** reveals *why* (e.g., `WARN: Connection pool exhausted 20/20`).
+
+> [!interview]
+> **At 50,000 RPS, storing 100% of traces is too expensive, but 1% head sampling misses 99% of rare 500 errors. How do you solve this?**  
+> Use **Tail-Based Sampling** in the OpenTelemetry Collector (`tail_sampling` processor). Unlike head sampling (which decides blindly at request start), tail sampling buffers spans in memory until the trace completes, keeping **100% of traces with `status.code == ERROR` or duration > 1,000 ms** while keeping only `0.1%` of fast `200 OK` traces—cutting storage by ~95% with zero lost outage traces.
+
+> [!interview]
+> **Why is storing a user's email or credit card number in OpenTelemetry Baggage a severe security vulnerability?**  
+> OTel Baggage is propagated automatically across outbound HTTP requests as a plaintext `baggage:` HTTP header. If your service calls external third-party APIs (Stripe, Twilio, webhooks), those plaintext secrets/PII are transmitted directly to external vendors, violating PCI-DSS and GDPR.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Three Pillars of Observability Quiz](/practice/quiz/backend-obs-three-pillars-of-observability/).
+
+<details>
+<summary><strong>1. Which observability pillar answers "WHERE in the distributed dependency graph did the 2-second delay happen?"</strong></summary>
+
+**Distributed Traces** (via span waterfalls showing per-service and per-query durations).
+</details>
+
+<details>
+<summary><strong>2. What is an OpenMetrics/Prometheus Exemplar?</strong></summary>
+
+A `trace_id` reference attached to a specific histogram metric observation, enabling one-click navigation from a Grafana metric spike to the exact trace waterfall.
+</details>
+
+<details>
+<summary><strong>3. What is the key difference between Head Sampling and Tail-Based Sampling?</strong></summary>
+
+Head sampling decides at request start before knowing the outcome; Tail-Based Sampling buffers spans in the OTel Collector until completion so 100% of errors and slow requests can be retained.
+</details>
+
+<details>
+<summary><strong>4. Which standard port does the OpenTelemetry Collector listen on for OTLP over gRPC?</strong></summary>
+
+Port `4317`.
+</details>
+
+<details>
+<summary><strong>5. What is a Span in distributed tracing?</strong></summary>
+
+A single timed unit of work (e.g., `db.query`, `http.handler`, `cache.get`) containing start/end timestamps, name, status, and structured attributes.
+</details>
+
+<details>
+<summary><strong>6. Why must OpenTelemetry Baggage NEVER contain PII or credentials?</strong></summary>
+
+Because Baggage is transmitted as plaintext HTTP headers (`baggage: ...`) on outbound requests, potentially leaking sensitive data to third-party APIs.
+</details>
 
 ---
 

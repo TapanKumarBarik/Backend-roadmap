@@ -1,13 +1,30 @@
 # Module 09: Graceful Shutdown
 
-> **Prerequisites:** [Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md), [Module 06: Monitoring and Metrics](../06-monitoring-and-metrics/README.md), [Module 08: Alerting Without Fatigue](../08-alerting-without-fatigue/README.md).
-> **Estimated Reading Time:** 30 minutes
-> **Target Audience:** Backend Engineers, DevOps Engineers, Kubernetes Administrators.
+<!-- hero: hld -->
+**Track 08: Observability & Operational Readiness · Lesson 10 of 12** · Prerequisites: [Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md), [Module 06: Monitoring and Metrics](../06-monitoring-and-metrics/README.md), [Module 08: Alerting Without Fatigue](../08-alerting-without-fatigue/README.md)
 
----
+> [!sixty]
+> 1. **Trap `SIGTERM` (15) and `SIGINT` (2); you cannot trap `SIGKILL` (9).** Orchestrators send `SIGTERM` first to request a polite drain—if your app ignores it or exceeds `terminationGracePeriodSeconds` (default 30s), the kernel sends uncatchable `SIGKILL`.
+> 2. **Fail `/ready` (503) immediately on `SIGTERM`, but keep `/live` (200) green.** Returning 503 on `/ready` removes the pod from load balancers; failing `/live` triggers an immediate Kubernetes restart or early `SIGKILL` that aborts in-flight draining!
+> 3. **Use `preStop: sleep 5` in Kubernetes to beat the `iptables` propagation race.** Kubelet sends `SIGTERM` concurrently with Endpoint/`kube-proxy` updates across nodes; a 5-second `preStop` sleep lets ingress traffic stop arriving before your server closes its listener.
+> 4. **Drain in-flight requests, commit/close DB pools, and flush telemetry before `exit(0)`.** Stopping abruptly drops active connections (`ECONNRESET` / `502`), leaves idle DB locks hanging, and loses buffered OTel spans and logs.
+> 5. **Checkpoint long-running background jobs for cooperative cancellation.** A 5-minute PDF job cannot finish in a 30-second grace window; check a cancellation token, persist progress, and re-queue remaining work before `SIGKILL`.
 
 > [!TIP]
 > **Golden Rule of Graceful Shutdown**: Treat application process termination not as a disaster, but as a frequent, routine operational event. Upon receiving an OS `SIGTERM` signal, immediately fail the readiness probe (`/ready`) to stop ingress proxies from routing new connections, complete all in-flight requests within a bounded time budget ($T \le 30\text{s}$), flush all telemetry buffers and database connection pools, and exit cleanly with code 0 before the orchestrator issues a forced `SIGKILL`.
+
+## Roadmap
+
+Every rolling deploy, autoscaler scale-down, and node upgrade terminates running containers—and without graceful draining, every deploy burns your error budget with `502`s and dropped transactions.
+
+After this lecture you will be able to:
+- Distinguish POSIX signals (`SIGTERM`, `SIGINT`, `SIGKILL`, `SIGHUP`, `SIGQUIT`) and implement **signal-trapped draining**.
+- Eliminate Kubernetes rolling-deploy `502`s by pairing **`preStop: sleep 5`** with `/ready` = `503` while keeping `/live` = `200`.
+- Drain HTTP listeners, close database connection pools, and flush OpenTelemetry/log buffers within `terminationGracePeriodSeconds`.
+- Design **checkpointed cooperative cancellation** for long-running background worker tasks.
+
+> [!key]
+> Zero-downtime deployments require **two coordinated steps**: wait for load balancers to stop sending new traffic (`preStop` + `/ready = 503`), then drain in-flight work and close pools cleanly before `SIGKILL`.
 
 ---
 
@@ -46,6 +63,12 @@ stateDiagram-v2
     CleanExit --> [*]
     ForcedKill --> [*]
 ```
+
+> [!model]
+> Think of graceful shutdown like **closing a supermarket at 10:00 PM**: first you lock the entrance doors (`/ready = 503` + `preStop: sleep 5` so no new shoppers walk in), then you let everyone already in line finish checking out (in-flight request draining), and finally you balance the registers, turn off the lights (close DB pools + flush telemetry), and lock up (`exit 0`).
+
+> [!pitfall]
+> **Returning 503 on `/live` during shutdown or omitting `preStop: sleep 5`.** Failing the liveness probe (`/live`) on `SIGTERM` tells Kubernetes the process is deadlocked, causing an immediate container kill that aborts in-flight requests; omitting `preStop` causes `kube-proxy` `iptables` updates to lag behind `SIGTERM`, sending new requests to a closed socket (`502 Bad Gateway`).
 
 ---
 
@@ -444,6 +467,83 @@ Graceful shutdown complete. Exiting cleanly.
 - [Kubernetes Documentation: Pod Lifecycle & Termination](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination) — Official sequence of pod deletion and signal dispatch.
 - [Go `http.Server.Shutdown()` Reference](https://pkg.go.dev/net/http#Server.Shutdown) — Standard library context-driven HTTP draining.
 - [Container Termination Lifecycle by Mark Betz](https://learnk8s.io/graceful-shutdown) — In-depth analysis of iptables race conditions during pod draining.
+
+---
+
+> [!cheatsheet] Graceful Shutdown — Master Cheat Sheet
+> ### 1. POSIX Signals & Kubernetes Timeline
+> - **`SIGTERM` (15):** Catchable polite shutdown request (`docker stop`, K8s).
+> - **`SIGKILL` (9):** Uncatchable immediate kernel kill after `terminationGracePeriodSeconds` (default `30s`).
+> - **`preStop: sleep 5`:** Delays `SIGTERM` so `kube-proxy` / `iptables` remove the pod IP before the HTTP listener closes.
+>
+> ### 2. Health Probes During Drain
+> - **`/ready` (Readiness):** Return `503` immediately on `SIGTERM` -> removes pod from Load Balancer endpoints.
+> - **`/live` (Liveness):** Keep returning `200` during drain -> prevents premature Kubelet restart/`SIGKILL`.
+>
+> ### 3. Shutdown Order & Verification Checklist
+> - [ ] `preStop` hook (`sleep 5`) configured in Pod spec alongside `terminationGracePeriodSeconds`
+> - [ ] `/ready` flips to `503` on `SIGTERM`; `/live` stays `200`
+> - [ ] HTTP listener stops accepting new connections and drains active requests (`server.Shutdown(ctx)`)
+> - [ ] DB pools closed and OTel/log buffers flushed before `exit(0)`
+> - [ ] Long worker jobs checkpoint state and re-queue on cancellation token
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Your app traps `SIGTERM` and drains active requests, yet users still see occasional `502 Bad Gateway` errors during Kubernetes rolling deploys. Why?**  
+> Pod termination triggers two concurrent asynchronous flows: Kubelet sends `SIGTERM` to your container while the control plane updates Endpoints and `kube-proxy` rewrites `iptables` rules across nodes (which takes 1–3 seconds). Without a `preStop: sleep 5` hook, your app closes its listening port before `kube-proxy` stops routing new traffic to it.
+
+> [!interview]
+> **What happens if your shutdown handler makes both `/live` and `/ready` return `503` when `SIGTERM` arrives?**  
+> Returning `503` on `/ready` is right (it stops new traffic), but returning `503` on `/live` is a bug: Kubernetes interprets a failed liveness probe as a deadlocked container and immediately restarts or kills it, aborting your in-flight request drain. Keep `/live` returning `200` throughout the drain.
+
+> [!interview]
+> **A background worker is 30 seconds into a 5-minute PDF generation job when `SIGTERM` arrives with a 30-second grace period. How do you handle it?**  
+> You cannot finish a 5-minute job inside a 30-second `terminationGracePeriodSeconds` window before `SIGKILL`. Decouple long jobs onto dedicated worker pools (Celery/BullMQ/Temporal) and implement **checkpointing with cooperative cancellation**: poll an `is_cancelled` token, save progress to the DB on `SIGTERM`, and `nack`/re-queue the remaining work before exiting cleanly.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Graceful Shutdown Quiz](/practice/quiz/backend-obs-graceful-shutdown/).
+
+<details>
+<summary><strong>1. Which POSIX signal can an application NOT catch or handle for cleanup?</strong></summary>
+
+`SIGKILL` (signal 9)—the Linux kernel terminates the process immediately and reclaims memory with zero cleanup.
+</details>
+
+<details>
+<summary><strong>2. Why is `preStop: exec: command: ["sleep", "5"]` used in Kubernetes Pod specs?</strong></summary>
+
+To delay `SIGTERM` delivery by 5 seconds so `kube-proxy` and ingress controllers finish removing the pod's IP from routing tables before the app closes its HTTP listener.
+</details>
+
+<details>
+<summary><strong>3. What should `/ready` and `/live` return immediately after a pod receives `SIGTERM`?</strong></summary>
+
+`/ready` should return `503` (stop routing new traffic), while `/live` must stay `200` (do not prematurely kill/restart the draining process).
+</details>
+
+<details>
+<summary><strong>4. What is Kubernetes' default `terminationGracePeriodSeconds` before sending `SIGKILL`?</strong></summary>
+
+`30` seconds.
+</details>
+
+<details>
+<summary><strong>5. In what order should resources be cleaned up during graceful shutdown?</strong></summary>
+
+1. Fail `/ready` (`503`) and stop accepting new HTTP connections; 2. Drain in-flight requests; 3. Commit/close DB connection pools and nack/checkpoint worker tasks; 4. Flush telemetry/log buffers and `exit(0)`.
+</details>
+
+<details>
+<summary><strong>6. Which `docker stop` flag controls how long Docker waits after `SIGTERM` before sending `SIGKILL`?</strong></summary>
+
+`--time` (or `-t`), e.g., `docker stop --time 15 <container>`.
+</details>
 
 ---
 

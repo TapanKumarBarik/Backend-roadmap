@@ -1,13 +1,30 @@
 # Module 02: Config Management Fundamentals
 
-> **Prerequisites:** [Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md), [Module 01: Global Error Handlers & User-Facing Errors](../01-global-error-handlers-and-user-facing-errors/README.md).
-> **Estimated Reading Time:** 30 minutes
-> **Target Audience:** Backend Engineers, DevOps Engineers, Cloud Platform Architects.
+<!-- hero: hld -->
+**Track 08: Observability & Operational Readiness · Lesson 3 of 12** · Prerequisites: [Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md), [Module 01: Global Error Handlers & User-Facing Errors](../01-global-error-handlers-and-user-facing-errors/README.md)
 
----
+> [!sixty]
+> 1. **Build once, deploy everywhere (immutable artifacts).** Never bake `.env.dev` or `.env.prod` into Docker images; promote the exact same SHA-digest image from staging to production and vary only runtime environment injection.
+> 2. **Apply the configuration litmus test.** If a value varies across dev/staging/prod, it is **Config** (env/secrets); if it changes at runtime without a deploy, it is **Dynamic Config** (feature flags); otherwise it is **Code**.
+> 3. **Validate configuration eagerly at boot (Fail Fast).** Parse, type-coerce, and range-check every required env var before binding the HTTP port—missing or malformed keys must exit immediately (`Exit 1`) rather than crashing at 2:00 AM on a lazy code path.
+> 4. **Never dump raw config on debug or health endpoints.** Routes like `/debug/config` or `/actuator/env` are prime bot targets that leak DB passwords and signing keys; wrap secrets in `SecretStr` or masked types.
+> 5. **Commit `.env.example`, never `.env`.** Keep a documented template of required keys in Git while keeping real local and production credentials strictly out of version control.
 
 > [!TIP]
 > **Golden Rule of Config Management**: Strictly separate code from configuration by treating application binaries and container images as **immutable**. A build artifact produced by CI must be capable of deploying across development, staging, or production without recompilation or image repackaging, differing solely in the external environment variables or configuration injected at runtime boot.
+
+## Roadmap
+
+Hardcoded URLs and per-environment Docker builds are how staging tests wipe production databases and secret keys end up in container registries.
+
+After this lecture you will be able to:
+- Separate **Code**, **Static Environment Config**, and **Dynamic Runtime Config** using the configuration litmus test.
+- Build **immutable container artifacts** that promote identically from dev to staging to production.
+- Implement **fail-fast startup schema validation** (e.g., Pydantic Settings / Zod) before your server binds a network port.
+- Prevent credential leaks through **secret masking** (`SecretStr`) and strict exclusion of `/debug/config` dumps.
+
+> [!key]
+> A production service should **fail fast at boot** on any missing or invalid config and **never vary its build artifact** between environments.
 
 ---
 
@@ -51,6 +68,12 @@ stateDiagram-v2
     Validate --> Ready: Validated -> Bind HTTP
     Ready --> [*]
 ```
+
+> [!model]
+> Think of an immutable container image like a **universal electrical appliance**: the internal wiring (application code) never changes between countries, while the external power adapter (runtime environment variables) supplies the local voltage (`dev`, `staging`, `prod`) and a built-in surge protector (startup schema validation) refuses to power on if the voltage is wrong.
+
+> [!pitfall]
+> **Lazy `os.getenv()` calls inside request handlers.** Reading an env var only when a specific endpoint executes hides typos until a real user hits that route in production—and building separate `:dev` / `:prod` Docker images violates build immutability and risks leaking prod credentials into registry layers.
 
 ---
 
@@ -414,6 +437,83 @@ API_SECRET_KEY
 - [The Twelve-Factor App: Factor III - Config](https://12factor.net/config) — The canonical manifesto on storing configuration strictly in the environment.
 - [Pydantic Settings Documentation](https://docs.pydantic.dev/latest/concepts/pydantic_settings/) — Official guide on type-safe environment variable parsing and secret masking.
 - [Zod Documentation](https://zod.dev/) — TypeScript-first schema declaration and runtime validation.
+
+---
+
+> [!cheatsheet] Config Management Fundamentals — Master Cheat Sheet
+> ### 1. The Litmus Test (Code vs. Config vs. Dynamic)
+> - **Config:** Varies per environment (`DATABASE_URL`, `LOG_LEVEL`, `STRIPE_SECRET_KEY`). Inject via env/secrets at boot.
+> - **Dynamic Config:** Changes at runtime without redeploy (feature flags, discount %). Use remote config/flag store.
+> - **Code:** Invariant domain rules & routing (`MAX_ORDER_ITEMS`, `routes.go`). Keep in source control.
+>
+> ### 2. Delivery Mechanisms
+> - **Env Vars:** 12-factor universal standard; flat strings.
+> - **K8s ConfigMaps:** Volume-mounted or env-injected cluster config (1 MB limit).
+> - **Dynamic KV (Consul/etcd):** Hot-reload without restarts, adds distributed dependency.
+>
+> ### 3. Startup & Security Checklist
+> - [ ] Single immutable SHA-digest container image promoted across dev -> staging -> prod
+> - [ ] All env vars type-coerced and validated at boot *before* binding the HTTP port (`Exit 1` on error)
+> - [ ] Secrets wrapped in `SecretStr` / redacted types so logs and reprs print `**********`
+> - [ ] `.env` is in `.gitignore`; only `.env.example` is committed; zero `/debug/config` dumps
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is building separate `my-api:staging` and `my-api:prod` Docker images with baked-in `.env` files an anti-pattern?**  
+> Baking config into images breaks **build immutability**: the artifact you run in production is not the exact binary tested in staging, so subtle dependency or cache differences can slip through. It also embeds production secrets into container image layers, exposing them to anyone with registry pull access. Instead, build one immutable image and inject environment-specific config at runtime.
+
+> [!interview]
+> **What is the difference between eager fail-fast config validation and lazy `os.getenv()` reads?**  
+> Lazy reads inside controllers turn missing or misspelled env vars into silent time bombs that explode only when a user hits that code path. Eager fail-fast validation (via Pydantic Settings or Zod at process boot, before binding the HTTP port) aborts startup with `Exit 1` immediately, triggering Kubernetes `CrashLoopBackOff` and protecting healthy running replicas during a bad rollout.
+
+> [!interview]
+> **How do you decide whether a value belongs in environment variables, source code, or a feature flag service?**  
+> Apply the litmus test: if it differs between environments (like `DATABASE_URL` or `LOG_LEVEL`), it is **Config** (env/secrets). If it must change at runtime without redeploying (like a `DISCOUNT_PERCENT` campaign or kill switch), it is **Dynamic Config** (feature flag store). Otherwise, it is **Code** (domain constants, URL routes).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Config Management Fundamentals Quiz](/practice/quiz/backend-obs-config-management-fundamentals/).
+
+<details>
+<summary><strong>1. According to the configuration litmus test, is `MAX_ORDER_ITEMS = 100` config or code?</strong></summary>
+
+Code—it is a core business domain rule that does not vary across dev, staging, or production environments.
+</details>
+
+<details>
+<summary><strong>2. When should an application validate its required environment variables?</strong></summary>
+
+Eagerly at startup (fail-fast) *before* binding the HTTP listening port, exiting with a non-zero code if any required key is missing or invalid.
+</details>
+
+<details>
+<summary><strong>3. What happens in Kubernetes when a newly deployed pod fails fast at boot due to a missing env var?</strong></summary>
+
+The pod exits with code 1 and enters `CrashLoopBackOff`, preventing the broken deployment from passing readiness checks and replacing healthy existing pods.
+</details>
+
+<details>
+<summary><strong>4. What is the maximum payload size of a Kubernetes ConfigMap, and what is a common caveat when updating one?</strong></summary>
+
+ConfigMaps have a 1 MB payload ceiling, and environment-injected ConfigMap changes require pod restarts (unless watching volume-mounted files).
+</details>
+
+<details>
+<summary><strong>5. Why is exposing a `/debug/config` JSON endpoint dangerous even if you think only hostnames are present?</strong></summary>
+
+Raw config objects almost always contain database passwords, JWT signing keys, and API tokens that automated bots actively scan for on `/debug/config` or `/actuator/env`.
+</details>
+
+<details>
+<summary><strong>6. How does Pydantic's `SecretStr` help prevent accidental secret leakage?</strong></summary>
+
+Its `__str__` and `__repr__` methods automatically mask the underlying value as `'**********'`, preventing accidental printing in logs or exception tracebacks.
+</details>
 
 ---
 

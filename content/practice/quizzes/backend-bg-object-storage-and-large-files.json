@@ -1,0 +1,213 @@
+{
+  "title": "Object Storage and Large Files",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/06-background-processing-and-realtime/14-object-storage-and-large-files/README.md",
+  "description": "Why binary BLOBs break SQL databases and APIs, direct-to-S3 Presigned URLs, Multipart Uploads, HTTP 206 Range streaming, and presigned policy hardening.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the war story, why did 6 simultaneous 4 GB video uploads crash all 12 FastAPI containers and cause a site-wide `502 Bad Gateway` outage?",
+      "options": [
+        { "id": "a", "text": "S3 rejected `.mov` files" },
+        { "id": "b", "text": "The route called `await file.read()`, buffering multi-GB uploads in 2 GB container RAM and triggering the Linux OOM killer (`SIGKILL`)" },
+        { "id": "c", "text": "PostgreSQL ran out of UUIDs" },
+        { "id": "d", "text": "The load balancer timed out after 10ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reading entire multi-GB files into process RAM exceeds container memory limits instantaneously, killing the web pods."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do Presigned `PUT` URLs eliminate API memory and bandwidth bottlenecks for large file uploads?",
+      "options": [
+        { "id": "a", "text": "The API compresses the 4 GB video into 4 KB before uploading" },
+        { "id": "b", "text": "The API generates a short-lived signed URL in < 10ms and the client streams bytes directly to S3/GCS/MinIO without passing file bytes through the API" },
+        { "id": "c", "text": "The API stores the file in a PostgreSQL `BYTEA` column" },
+        { "id": "d", "text": "The API writes chunks to `/tmp` on the web container" }
+      ],
+      "answer": ["b"],
+      "explanation": "Direct-to-storage Presigned URLs remove the application server from the heavy binary data path entirely."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does storing user profile images as `BYTEA` / `BLOB` columns in PostgreSQL degrade unrelated queries like `SELECT id, name, email FROM users`?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL disables indexes when a `BYTEA` column exists" },
+        { "id": "b", "text": "Large binary rows spill to TOAST storage and pull megabytes of binary blocks into the buffer pool, evicting hot index pages and bloating backups" },
+        { "id": "c", "text": "`BYTEA` columns require a separate network round trip per pixel" },
+        { "id": "d", "text": "SQL cannot filter by `id` on tables with `BYTEA`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Binary blobs thrash the database buffer pool cache and dramatically slow backups and restores; store only a short `s3_key` pointer in SQL."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When enqueuing a background thumbnail job after an image upload, what should you pass to the Celery/RabbitMQ worker?",
+      "options": [
+        { "id": "a", "text": "The raw `image_bytes` payload" },
+        { "id": "b", "text": "The immutable `s3_key` string (e.g., `raw/img_901.jpg`), so the worker fetches the file directly from S3" },
+        { "id": "c", "text": "A base64-encoded copy of the image inside Redis" },
+        { "id": "d", "text": "A 7-day-valid presigned URL with no restrictions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Message brokers are built for small (<= 10 KB) control envelopes; passing `s3_key` keeps broker memory lean and fast."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you use S3 Multipart Upload for files larger than 100 MB?",
+      "options": [
+        { "id": "a", "text": "Single `PUT` requests cannot upload `.mp4` files" },
+        { "id": "b", "text": "It splits the file into parallel, independently retryable parts (assembled via ETags) so a network drop doesn't restart a multi-GB upload from zero" },
+        { "id": "c", "text": "It stores the file inside PostgreSQL automatically" },
+        { "id": "d", "text": "It bypasses TLS encryption" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multipart upload enables parallel chunk uploads and per-part retries, finalized by `CompleteMultipartUpload` with part ETags."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a recommended `ExpiresIn` window for a presigned upload URL?",
+      "options": [
+        { "id": "a", "text": "7 days (604,800 seconds)" },
+        { "id": "b", "text": "5 to 15 minutes (300 to 900 seconds)" },
+        { "id": "c", "text": "1 year" },
+        { "id": "d", "text": "No expiration" }
+      ],
+      "answer": ["b"],
+      "explanation": "Short expirations (5–15 minutes) minimize the exposure window if a signed URL leaks in logs or browser history."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Besides a short `ExpiresIn`, which presigned URL policy constraints prevent malware uploads and storage-bill abuse?",
+      "options": [
+        { "id": "a", "text": "Binding `ContentType`, `ContentLengthRange`, and a server-generated UUID key prefix (`uploads/{user_id}/{uuid}`)" },
+        { "id": "b", "text": "Allowing the client to choose any bucket and overwrite any key" },
+        { "id": "c", "text": "Disabling `s3v4` signatures" },
+        { "id": "d", "text": "Using HTTP Basic Auth in the URL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enforcing expected MIME type, byte-size bounds, and server-controlled UUID prefixes prevents arbitrary overwrites and oversized uploads."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What HTTP status code and header indicate a successful partial-content response when streaming bytes `0-1023`?",
+      "options": [
+        { "id": "a", "text": "`200 OK` with `Transfer-Encoding: chunked`" },
+        { "id": "b", "text": "`206 Partial Content` with `Content-Range: bytes 0-1023/<total>`" },
+        { "id": "c", "text": "`202 Accepted` with `Location: /s3`" },
+        { "id": "d", "text": "`304 Not Modified`" }
+      ],
+      "answer": ["b"],
+      "explanation": "HTTP `Range` requests return `206 Partial Content` and `Content-Range`, enabling seekable video playback and resumable downloads."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Storing uploaded videos on an application container's local filesystem works seamlessly with horizontal auto-scaling.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Local container filesystems are ephemeral and not shared across pods; a subsequent request hitting another pod will not find the file."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Go, why does `io.Copy(destination, resp.Body)` download a 5 GB S3 object with flat, constant memory?",
+      "options": [
+        { "id": "a", "text": "`io.Copy` loads the file into swap space" },
+        { "id": "b", "text": "`io.Copy` streams chunks through a small fixed 32 KB buffer rather than buffering the whole body in RAM" },
+        { "id": "c", "text": "`io.Copy` delegates the copy to PostgreSQL" },
+        { "id": "d", "text": "`io.Copy` compresses the stream 1000x" }
+      ],
+      "answer": ["b"],
+      "explanation": "Streaming with `io.Copy` uses a bounded 32 KB buffer regardless of object size."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the direct-to-storage upload flow, why does the client call `POST /api/v1/uploads/complete` after the `PUT` to S3 succeeds?",
+      "options": [
+        { "id": "a", "text": "To send the 2 GB file a second time through the API" },
+        { "id": "b", "text": "To notify the backend to record the metadata pointer in PostgreSQL and enqueue background processing (`202 Accepted`)" },
+        { "id": "c", "text": "To delete the file from S3" },
+        { "id": "d", "text": "To renew the S3 bucket's TLS certificate" }
+      ],
+      "answer": ["b"],
+      "explanation": "Either a `/complete` API call or an S3 Event notification triggers DB metadata persistence and async worker processing."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What `boto3` signature version is required for generating S3 presigned URLs across modern AWS regions?",
+      "options": [
+        { "id": "a", "text": "`s3v2`" },
+        { "id": "b", "text": "`s3v4` (`Config(signature_version='s3v4')`)" },
+        { "id": "c", "text": "`md5-legacy`" },
+        { "id": "d", "text": "`oauth1`" }
+      ],
+      "answer": ["b"],
+      "explanation": "AWS Signature Version 4 (`s3v4`) is the standard cryptographic signing method for S3 presigned URLs."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "With `curl.exe -X PUT <presigned_url> --upload-file ./contract.pdf`, the file bytes travel directly from the client to S3/MinIO without touching the API server.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The presigned URL points directly to the object storage endpoint, keeping API RAM and bandwidth at zero for the transfer."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `curl.exe` flag tests partial-content byte-range downloads against a streaming endpoint?",
+      "options": [
+        { "id": "a", "text": "`-H \"Range: bytes=0-1023\"`" },
+        { "id": "b", "text": "`-H \"Accept-Encoding: gzip\"`" },
+        { "id": "c", "text": "`-H \"Idempotency-Key: 123\"`" },
+        { "id": "d", "text": "`-H \"Upgrade: websocket\"`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sending `Range: bytes=0-1023` requests only the first 1,024 bytes of the object."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "After replacing `/upload` proxying with `/uploads/presign` and S3-to-SQS events, what happened to the API cluster's RAM utilization in the war story?",
+      "options": [
+        { "id": "a", "text": "It doubled to 4 GB per pod" },
+        { "id": "b", "text": "It dropped to a constant, predictable ~150 MB regardless of uploaded file size" },
+        { "id": "c", "text": "It still spiked during 4 GB uploads" },
+        { "id": "d", "text": "It required storing files in Redis instead" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the API only signs URLs and records small metadata rows, memory stays flat regardless of file size."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In S3 Multipart Upload, what does the client pass to `CompleteMultipartUpload` to assemble the final object?",
+      "options": [
+        { "id": "a", "text": "The raw bytes of all parts concatenated" },
+        { "id": "b", "text": "The list of uploaded part numbers and their returned `ETag`s" },
+        { "id": "c", "text": "The user's database password" },
+        { "id": "d", "text": "A Celery task ID" }
+      ],
+      "answer": ["b"],
+      "explanation": "S3 assembles the final object server-side from the already-uploaded parts identified by part number and `ETag`."
+    }
+  ]
+}

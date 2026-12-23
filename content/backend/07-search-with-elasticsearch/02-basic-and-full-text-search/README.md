@@ -1,11 +1,30 @@
 # Module 02: Basic & Full-Text Search Queries
 
-> **Prerequisites**: [Module 00: Elasticsearch Fundamentals](../00-elasticsearch-fundamentals/README.md), [Module 01: Indexes and Mappings](../01-indexes-and-mappings/README.md).  
-> **Estimated Reading Time**: 25 minutes  
-> **Target Audience**: Backend Engineers, Search Application Developers, Systems Architects.
+<!-- hero: hld -->
+**Track 07: Search with Elasticsearch · Lesson 3 of 8** · Prerequisites: [Module 00: Elasticsearch Fundamentals](../00-elasticsearch-fundamentals/README.md), [Module 01: Indexes and Mappings](../01-indexes-and-mappings/README.md)
+
+> [!sixty]
+> 1. **Query Context scores; Filter Context caches.** `must` and `should` compute BM25 relevance (`_score`) and are never cached; `filter` and `must_not` return binary yes/no (`_score = 0`) and cache automatically in Roaring Bitsets.
+> 2. **Put tenant IDs, statuses, and date/price ranges in `filter`.** Placing exact constraints inside `must` wastes CPU computing useless BM25 scores and disables bitset caching, turning 12 ms queries into multi-second bottlenecks.
+> 3. **Analysis symmetry governs `match` queries.** A `match` query runs your search string through the field's analyzer, while `term` and `terms` search the inverted index verbatim without analysis.
+> 4. **`should` becomes optional when `must` is present.** Without `must`, at least one `should` clause must match (`minimum_should_match: 1`); with `must`, `should` defaults to `0` and only boosts scores unless you explicitly set `minimum_should_match`.
+> 5. **Avoid leading wildcards (`*phone`) at all costs.** Leading wildcards cannot use Lucene's sorted FST term dictionary and force a full dictionary scan across all shards; use Edge N-Grams or reverse analyzers instead.
 
 > [!TIP]
 > **Golden Rule of Query Construction**: Every Elasticsearch query executes in one of two contexts: **Query Context** (`must`, `should`), which calculates probabilistic BM25 relevance scores, or **Filter Context** (`filter`, `must_not`), which performs binary yes/no matching. Always place exact-match constraints (tenant IDs, status flags, categories, date/price ranges) inside **`filter` clauses**. Filter clauses skip score calculation and are automatically cached in Lucene bitset memory, cutting CPU overhead by up to $80\%$.
+
+## Roadmap
+
+Writing a `bool` query that works functionally is easy; writing one that stays under 15 ms at 25,000 QPS requires separating relevance scoring from cached bitset filtering.
+
+After this lecture you will be able to:
+- Explain index-time vs. search-time analysis symmetry for `match`, `match_phrase`, and `multi_match` queries.
+- Separate scoring clauses (`must`, `should`) from cached binary clauses (`filter`, `must_not`) inside compound `bool` queries.
+- Configure `slop` for `match_phrase` and `minimum_should_match` when mixing `must` and `should` clauses.
+- Identify and eliminate CPU-starving anti-patterns such as scoring on tenant IDs and leading `*term` wildcards.
+
+> [!key]
+> Isolate free-text relevance in `must`/`should` and push every deterministic constraint into `filter`/`must_not` so Lucene can serve repeat filters from in-memory Roaring Bitsets.
 
 ---
 
@@ -39,6 +58,12 @@ sequenceDiagram
 ### 1.2 The Compound `bool` Query Architecture
 
 Production search engines rarely issue raw single queries. The **`bool` query** combines full-text relevance scoring with cached binary filtering:
+
+> [!model]
+> Think of a `bool` query like **filtering a job applicant pool before ranking resumes**: `filter` and `must_not` are the fast yes/no checklist ("located in EU?", "not archived?") that caches cleanly in a bitset, while `must` and `should` are the hiring manager scoring how well the remaining resumes match the role.
+
+> [!pitfall]
+> **Dumping `term` and `range` constraints into `must` instead of `filter`.** Every clause inside `must` forces Lucene to compute floating-point BM25 scores (even for `tenant_id` or `status`) and bypasses the Node Query Cache, saturating search thread pools under load.
 
 ```mermaid
 flowchart TD
@@ -601,6 +626,82 @@ With `slop: 1`, `"quick brown fox"` matches because the terms are separated by a
 - Lucene indexes terms in a sorted Finite State Transducer (FST) or B-Tree. A prefix query (`phone*`) jumps directly to the `"phone"` range in $\mathcal{O}(\log T)$ time.
 - A **leading wildcard** (`*phone`) cannot use the index sorting. The engine must scan **every single term in the entire inverted index dictionary** across all shards, evaluate regex matching on millions of strings, and merge postings lists.
 - **Production Solution**: Never use leading wildcards. Use **Edge N-Grams** or **Reverse Analyzers** to convert suffix searches into fast indexable prefix queries.
+</details>
+
+---
+
+> [!cheatsheet] Basic & Full-Text Search Queries — Master Cheat Sheet
+> ### 1. `bool` Query Contexts
+> - **Query Context (`must`, `should`):** Computes BM25 `_score`; **never cached**.
+> - **Filter Context (`filter`, `must_not`):** Binary yes/no (`_score = 0.0`); **auto-cached as Roaring Bitsets**.
+>
+> ### 2. Core Query DSL Clauses
+> - **`match` / `multi_match`:** Analyzed full-text search (respects field analyzer).
+> - **`match_phrase`:** Exact positional sequence; use `slop: N` to allow intervening tokens.
+> - **`term` / `terms` / `range`:** Unanalyzed exact/range match; always place inside `filter`.
+>
+> ### 3. Query Performance Checklist
+> - [ ] Move all `tenant_id`, `status`, `category`, and `range` clauses into `bool.filter`
+> - [ ] Set `minimum_should_match` explicitly whenever `must` and `should` appear together
+> - [ ] Ban leading wildcards (`*term`); use Edge N-Grams or reverse analyzers
+> - [ ] Use `term` only on `keyword`/numeric/boolean fields, never `text`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between Query Context and Filter Context in an Elasticsearch `bool` query?**  
+> Query Context (`must`, `should`) asks *"how well does this document match?"*, computes BM25 `_score` values, and is never cached. Filter Context (`filter`, `must_not`) asks *"does this document match?"* (yes/no), skips scoring (`_score = 0`), and is automatically cached as compressed Roaring Bitsets in memory. Moving `tenant_id`, `status`, and `range` clauses from `must` to `filter` dramatically cuts CPU usage and tail latency.
+
+> [!interview]
+> **Why does a `bool` query with both a `must` clause and three `should` clauses return documents that match none of the `should` clauses?**  
+> In Elasticsearch, when a `bool` query has no `must` or `filter` clauses, `minimum_should_match` defaults to `1` (at least one `should` must match). However, as soon as at least one `must` clause is present, `minimum_should_match` defaults to `0`, turning `should` clauses into purely optional score boosters. Set `"minimum_should_match": 1` explicitly if at least one `should` is still required.
+
+> [!interview]
+> **Why are leading wildcard queries like `*phone` dangerous in production, and how do you support suffix search safely?**  
+> Lucene stores terms in a sorted Finite State Transducer (FST). Prefix queries (`phone*`) jump straight to the `"phone"` range in $\mathcal{O}(\log T)$ time, whereas leading wildcards (`*phone`) cannot use the sort order and must scan every term in the inverted index dictionary across all shards. Replace leading wildcards with Edge N-Grams or a `reverse` token filter so suffix lookups become fast prefix queries.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Basic & Full-Text Search Quiz](/practice/quiz/backend-es-basic-and-full-text-search/).
+
+<details>
+<summary><strong>1. Which <code>bool</code> clauses execute in Filter Context with automatic Roaring Bitset caching?</strong></summary>
+
+`filter` and `must_not` execute in Filter Context, skip BM25 scoring, and are automatically cached by the Node Query Cache.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between <code>match</code> and <code>term</code> when querying a <code>text</code> field?</strong></summary>
+
+`match` runs the query string through the field's analyzer (tokenizing and lowercasing it) before looking up terms; `term` searches the inverted index for the exact, unanalyzed string and will miss lowercased tokens if given uppercase input.
+</details>
+
+<details>
+<summary><strong>3. How does <code>match_phrase</code> with <code>"slop": 1</code> change matching behavior?</strong></summary>
+
+It allows up to 1 intervening (or transposed) token between the query words while still respecting positional proximity—so `"quick fox"` with `slop: 1` matches `"The quick brown fox"`.
+</details>
+
+<details>
+<summary><strong>4. In a <code>bool</code> query containing both <code>must</code> and <code>should</code>, what is the default <code>minimum_should_match</code>?</strong></summary>
+
+`0` — the `should` clauses become optional relevance boosters unless you explicitly set `"minimum_should_match": 1` (or higher).
+</details>
+
+<details>
+<summary><strong>5. Why is <code>terms</code> preferred over multiple OR'd <code>term</code> clauses for checking <code>status IN ('ACTIVE', 'PENDING')</code>?</strong></summary>
+
+`terms` performs set membership directly inside Filter Context in a single clause, keeping the query concise and bitset-cacheable.
+</details>
+
+<details>
+<summary><strong>6. Why does <code>wildcard: "*phone"</code> cause latency spikes while <code>prefix: "phone"</code> stays fast?</strong></summary>
+
+`prefix` leverages Lucene's sorted FST term dictionary to seek directly to `"phone"`, whereas a leading `*` forces a full scan over every term in the shard's term dictionary.
 </details>
 
 ---

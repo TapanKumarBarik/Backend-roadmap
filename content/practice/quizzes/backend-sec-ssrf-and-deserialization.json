@@ -1,0 +1,213 @@
+{
+  "title": "SSRF and Deserialization Attacks",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/09-security-deep-dive/03-ssrf-and-deserialization-attacks/README.md",
+  "description": "Server-Side Request Forgery (SSRF), alternate IP encodings, DNS rebinding TOCTOU, TCP socket pinning, AWS IMDSv2, and safe deserialization (JSON/Protobuf vs. pickle/yaml.load).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do literal string blocklists for `127.0.0.1` and `localhost` fail to prevent SSRF?",
+      "options": [
+        { "id": "a", "text": "Because TCP/IP only supports domain names" },
+        { "id": "b", "text": "Because attackers can use alternate IP encodings (decimal `2130706433`, hex `0x7f000001`), IPv6 (`[::1]`), and HTTP redirects" },
+        { "id": "c", "text": "Because `127.0.0.1` is a public internet IP" },
+        { "id": "d", "text": "Because TLS encrypts the IP address before the OS sees it" }
+      ],
+      "answer": ["b"],
+      "explanation": "OS network stacks accept decimal, octal, hex, and IPv4-mapped IPv6 representations of loopback and private IPs, bypassing string-matching blocklists."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a DNS Rebinding attack in the context of SSRF?",
+      "options": [
+        { "id": "a", "text": "Encrypting DNS queries with TLS 1.3" },
+        { "id": "b", "text": "A TOCTOU race where an attacker's DNS returns a public IP during validation and an internal IP (`169.254.169.254`) when the HTTP client connects" },
+        { "id": "c", "text": "Using `dig` to query authoritative nameservers" },
+        { "id": "d", "text": "Caching a DNS record for 24 hours" }
+      ],
+      "answer": ["b"],
+      "explanation": "If the app validates DNS once and then calls `http.Get(url)`, a second DNS lookup with TTL 0 can resolve to `169.254.169.254`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which technique eliminates DNS Rebinding TOCTOU vulnerabilities in outbound HTTP clients?",
+      "options": [
+        { "id": "a", "text": "Increasing the DNS TTL to 60 seconds in `/etc/hosts`" },
+        { "id": "b", "text": "Pre-dial DNS resolution, CIDR validation, and TCP socket pinning directly to the validated IP" },
+        { "id": "c", "text": "Enabling `follow_redirects=True`" },
+        { "id": "d", "text": "Using `regex` to check that the URL ends in `.com`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Socket pinning resolves the hostname once, verifies the IP is public, and dials TCP directly to that IP without re-resolving."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must an SSRF-hardened outbound HTTP client disable automatic HTTP redirects (or re-validate every hop)?",
+      "options": [
+        { "id": "a", "text": "Because a public domain can return `302 Found` pointing to `http://10.0.0.5:6379/` or `http://169.254.169.254/`" },
+        { "id": "b", "text": "Because HTTP 302 responses contain encrypted pickle payloads" },
+        { "id": "c", "text": "Because HTTP/2 does not support redirects" },
+        { "id": "d", "text": "Because redirects always downgrade HTTPS to FTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "An initial URL may pass public-IP validation, only for the remote server to redirect the client internally to a private VPC service or IMDS."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which URL schemes should an outbound webhook fetcher allow?",
+      "options": [
+        { "id": "a", "text": "`http://`, `https://`, `file://`, and `gopher://`" },
+        { "id": "b", "text": "Strictly `http://` and `https://` (or `https://` only)" },
+        { "id": "c", "text": "Any scheme supported by `curl`" },
+        { "id": "d", "text": "`gopher://` and `ftp://` only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Allowing `file://` exposes local files and `gopher://` allows raw TCP protocol smuggling against internal Redis/SMTP."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the 2019 Capital One breach, what cloud endpoint did the attacker reach via SSRF to steal IAM credentials?",
+      "options": [
+        { "id": "a", "text": "`127.0.0.1:5432` (PostgreSQL)" },
+        { "id": "b", "text": "`169.254.169.254` (AWS EC2 Instance Metadata Service v1)" },
+        { "id": "c", "text": "`8.8.8.8` (Google Public DNS)" },
+        { "id": "d", "text": "`192.168.1.1` (Home router)" }
+      ],
+      "answer": ["b"],
+      "explanation": "IMDSv1 at `169.254.169.254` returned temporary IAM STS credentials via a simple unauthenticated `GET` request."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does AWS IMDSv2 defend against simple SSRF credential theft?",
+      "options": [
+        { "id": "a", "text": "It moves the metadata IP to `10.0.0.1`" },
+        { "id": "b", "text": "It requires a `PUT` request with custom headers to mint a session token and sets IP packet TTL=1" },
+        { "id": "c", "text": "It encrypts IAM roles with Python `pickle`" },
+        { "id": "d", "text": "It disables S3 access for all EC2 instances" }
+      ],
+      "answer": ["b"],
+      "explanation": "Requiring a `PUT` request with `X-aws-ec2-metadata-token-ttl-seconds` blocks standard `GET`-only SSRF proxies from retrieving metadata."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which IPv6 address must be blocked alongside `127.0.0.0/8` to prevent dual-stack SSRF escapes?",
+      "options": [
+        { "id": "a", "text": "`::1/128` and IPv4-mapped `::ffff:127.0.0.1`" },
+        { "id": "b", "text": "`2001:4860:4860::8888`" },
+        { "id": "c", "text": "`2606:4700:4700::1111`" },
+        { "id": "d", "text": "IPv6 cannot be used in URLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "IPv4-only CIDR checks miss `::1` (loopback), `fc00::/7` (unique local), `fe80::/10` (link-local), and IPv4-mapped IPv6 addresses."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is calling Python's `pickle.loads()` on untrusted network input an immediate Remote Code Execution (RCE) vulnerability?",
+      "options": [
+        { "id": "a", "text": "`pickle` executes `__reduce__()` hooks that can invoke arbitrary callables like `os.system` during deserialization" },
+        { "id": "b", "text": "`pickle` sends data over unencrypted UDP" },
+        { "id": "c", "text": "`pickle` automatically queries `169.254.169.254`" },
+        { "id": "d", "text": "`pickle` uses `shell=True` for JSON parsing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pickle opcodes can reconstruct arbitrary Python objects and call `__reduce__()` functions before your application code ever inspects the return value."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which PyYAML function is safe for parsing untrusted YAML configuration files?",
+      "options": [
+        { "id": "a", "text": "`yaml.load(data, Loader=yaml.Loader)`" },
+        { "id": "b", "text": "`yaml.unsafe_load(data)`" },
+        { "id": "c", "text": "`yaml.safe_load(data)`" },
+        { "id": "d", "text": "`yaml.full_load(data)`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`yaml.safe_load()` restricts parsing to basic YAML scalar, list, and dict types, blocking `!!python/object/apply` RCE tags."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "JSON (`json.loads`) and Protocol Buffers are safe by design against object-instantiation RCE because they cannot execute arbitrary constructors or gadget chains.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Data-only formats like JSON and Protobuf produce only passive primitives or compiled schema structs—though JSON payloads still require schema validation (Pydantic/Zod) for business logic safety."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can Java's native `ObjectInputStream` lead to RCE even when your own classes don't contain `Runtime.exec()`?",
+      "options": [
+        { "id": "a", "text": "Via deserialization gadget chains composed of classes already on the classpath (e.g., Commons Collections)" },
+        { "id": "b", "text": "Because Java automatically compiles YAML files" },
+        { "id": "c", "text": "Because `ObjectInputStream` opens an HTTP server on port 80" },
+        { "id": "d", "text": "Because Java strings are mutable" }
+      ],
+      "answer": ["a"],
+      "explanation": "Attackers chain existing `Serializable` classes on the classpath ('gadget chains') so `readObject()` triggers arbitrary code execution."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What decimal IP representation corresponds to `127.0.0.1` and can bypass naive string checks?",
+      "options": [
+        { "id": "a", "text": "`2130706433`" },
+        { "id": "b", "text": "`1692541692`" },
+        { "id": "c", "text": "`1921680011`" },
+        { "id": "d", "text": "`0000000000`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`(127 << 24) + 1 = 2130706433`, which standard URL/OS parsers resolve directly to `127.0.0.1`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When using Jackson in Java for JSON deserialization, what feature must remain disabled to prevent polymorphic deserialization RCE?",
+      "options": [
+        { "id": "a", "text": "UTF-8 character encoding" },
+        { "id": "b", "text": "Polymorphic default typing (`enableDefaultTyping()`)" },
+        { "id": "c", "text": "Pretty-printing indentation" },
+        { "id": "d", "text": "Unknown property ignoring" }
+      ],
+      "answer": ["b"],
+      "explanation": "Default typing allows attackers to specify arbitrary class names in JSON payloads, re-introducing gadget chain RCE."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Even with application-level SSRF filtering, configuring VPC egress firewalls/iptables to block `169.254.169.254/32` for app workloads provides valuable defense-in-depth.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Network-level egress rules ensure that even if a third-party library or new endpoint bypasses app-level URL checks, it still cannot reach metadata or internal admin ports."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When an SSRF-hardened HTTP client pins a TCP connection directly to a resolved IP like `93.184.216.34`, what must still be preserved for virtual hosting and HTTPS TLS?",
+      "options": [
+        { "id": "a", "text": "The original `Host` header and TLS SNI hostname (`example.com`)" },
+        { "id": "b", "text": "The `gopher://` protocol prefix" },
+        { "id": "c", "text": "A `pickle`-encoded session cookie" },
+        { "id": "d", "text": "Disabling TLS certificate verification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Connecting to the validated IP while keeping the original `Host` header and TLS SNI ensures virtual-hosted servers and certificate verification work without re-triggering DNS."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Payment Processing in Practice",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/06-background-processing-and-realtime/12-payment-processing-in-practice/README.md",
+  "description": "Deterministic outbound Idempotency-Key headers, inbound webhook HMAC verification, out-of-order event reconciliation, append-only financial ledgers, and Saga refund compensation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is generating `key = str(uuid.uuid4())` inside an HTTP retry loop for `stripe.PaymentIntent.create(...)` a critical bug?",
+      "options": [
+        { "id": "a", "text": "Stripe rejects UUIDv4 strings" },
+        { "id": "b", "text": "If attempt 1 charged the card and timed out on the response, attempt 2 sends a new key and double-charges the customer" },
+        { "id": "c", "text": "UUID generation blocks the event loop for 5 seconds" },
+        { "id": "d", "text": "Stripe caches UUIDs for only 1 millisecond" }
+      ],
+      "answer": ["b"],
+      "explanation": "An `Idempotency-Key` must remain identical across all retries of the same logical charge (`idem_order_{order_id}_v1` or generated once before the loop)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When you retry a `POST /v1/payment_intents` request with the exact same `Idempotency-Key` that already succeeded, what header does Stripe include in the cached response?",
+      "options": [
+        { "id": "a", "text": "`Idempotent-Replayed: true`" },
+        { "id": "b", "text": "`X-Duplicate-Rejected: true`" },
+        { "id": "c", "text": "`Retry-After: 60`" },
+        { "id": "d", "text": "`Cache-Control: no-store`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stripe returns the original `200 OK` response body along with `Idempotent-Replayed: true` without creating a second charge."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the war story, why were 3,200 paying enterprise subscribers marked `delinquent` 45 minutes after updating their cards?",
+      "options": [
+        { "id": "a", "text": "Stripe charged them twice" },
+        { "id": "b", "text": "Delayed `payment_failed` webhooks arrived after `payment_succeeded` and blindly overwrote `subscriptions.status` without checking event timestamps" },
+        { "id": "c", "text": "The HMAC secret rotated mid-request" },
+        { "id": "d", "text": "The database rolled back all transactions after 45 minutes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Webhooks can arrive out of order; overwriting status based on arrival time instead of `event.created` lets stale failures clobber newer successes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which SQL update pattern protects subscription status from out-of-order webhook delivery?",
+      "options": [
+        { "id": "a", "text": "`UPDATE subscriptions SET status = :new_status WHERE id = :sub_id;`" },
+        { "id": "b", "text": "`UPDATE subscriptions SET status = :new_status, last_event_time = :ts WHERE id = :sub_id AND last_event_time < :ts;`" },
+        { "id": "c", "text": "`DELETE FROM subscriptions WHERE id = :sub_id;`" },
+        { "id": "d", "text": "`UPDATE subscriptions SET status = 'active' WHERE status = 'failed';`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Guarding updates with `last_event_time < :event_timestamp` ensures an older delayed event affects 0 rows."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must `stripe.Webhook.construct_event(payload, sig_header, secret)` receive the raw request body bytes rather than a parsed-and-reserialized JSON dict?",
+      "options": [
+        { "id": "a", "text": "Raw bytes are smaller than strings" },
+        { "id": "b", "text": "Re-serializing JSON can alter whitespace or key ordering, breaking the HMAC-SHA256 signature" },
+        { "id": "c", "text": "FastAPI cannot parse JSON in POST handlers" },
+        { "id": "d", "text": "Stripe signs only the HTTP headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "HMAC-SHA256 is computed over the exact raw payload bytes transmitted by Stripe."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A checkout form sends `{\"cart_id\": 104, \"total_amount\": 199.00}` and the backend passes `total_amount * 100` directly to Stripe. What vulnerability is this?",
+      "options": [
+        { "id": "a", "text": "SQL injection" },
+        { "id": "b", "text": "Client-supplied pricing tampering—an attacker can edit the JSON to pay $1.00 for a $199.00 order" },
+        { "id": "c", "text": "CORS preflight failure" },
+        { "id": "d", "text": "Idempotency key collision" }
+      ],
+      "answer": ["b"],
+      "explanation": "Never trust client-supplied prices; always look up item prices and calculate taxes/totals server-side from the database."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "An order saga executes `Charge Card ($500)` -> `Reserve Inventory`, and `Reserve Inventory` throws `OutOfStockError`. What must happen next?",
+      "options": [
+        { "id": "a", "text": "Leave the $500 captured and retry `Reserve Inventory` next month" },
+        { "id": "b", "text": "Execute a Saga compensating action (`stripe.Refund.create` or void authorization) to return the customer's funds" },
+        { "id": "c", "text": "Delete the order row from PostgreSQL silently" },
+        { "id": "d", "text": "Send a `payment_intent.succeeded` webhook to Stripe" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Saga Pattern requires explicit compensating transactions when a step after payment capture fails."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should payment transitions be stored in an append-only ledger table instead of overwriting a single mutable `status` column?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL does not support `UPDATE` on enum columns" },
+        { "id": "b", "text": "An append-only ledger preserves an auditable chronological history of authorizations, captures, refunds, and disputes, and enables `event_id` deduplication" },
+        { "id": "c", "text": "Append-only tables require zero disk space" },
+        { "id": "d", "text": "It eliminates the need for HMAC verification" }
+      ],
+      "answer": ["b"],
+      "explanation": "Overwriting a single column destroys auditability; an immutable journal captures every state transition."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In payment integrations, outbound API retries are controlled by your backend, whereas inbound webhook retries are controlled by the payment gateway.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Your HTTP client controls outbound charge retries (protected by `Idempotency-Key`), while the gateway retries inbound webhooks (protected by HMAC + `event_id` deduplication)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Your webhook endpoint receives `payment_intent.payment_failed` for an order whose current status in your DB is already `PAID`. What should it do?",
+      "options": [
+        { "id": "a", "text": "Immediately downgrade the order to `FAILED`" },
+        { "id": "b", "text": "Ignore the stale failure event and return `200 OK` so the gateway stops retrying" },
+        { "id": "c", "text": "Return `500 Internal Server Error` forever" },
+        { "id": "d", "text": "Issue an automatic refund" }
+      ],
+      "answer": ["b"],
+      "explanation": "If the order is already `PAID` from a newer event, a delayed `payment_failed` event is stale and must not overwrite `PAID`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should an inbound payment webhook endpoint do after verifying the HMAC signature and recording the event durably?",
+      "options": [
+        { "id": "a", "text": "Generate a PDF invoice and send SMTP emails synchronously before responding" },
+        { "id": "b", "text": "Return `200 OK` quickly and enqueue heavy fulfillment work to a background worker" },
+        { "id": "c", "text": "Return `404 Not Found` for duplicate `event_id`s" },
+        { "id": "d", "text": "Sleep 30 seconds to wait for settlement" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fast `200 OK` responses prevent gateway timeouts and unnecessary webhook retries while background workers handle fulfillment."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the financial ledger state machine, what two terminal/post-capture states can a `Captured` payment transition to?",
+      "options": [
+        { "id": "a", "text": "`IntentCreated` and `Authorized`" },
+        { "id": "b", "text": "`Refunded` (Refund) and `Disputed` (Chargeback)" },
+        { "id": "c", "text": "`Voided` and `IntentCreated`" },
+        { "id": "d", "text": "`Pending` and `Expired`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Once funds are captured, they can later be refunded (`Refunded`) or contested by the cardholder (`Disputed` / Chargeback)."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If `payment_intent.succeeded` arrives twice with the same `event_id` for an order already marked `PAID`, your webhook handler should return `200 OK` as an idempotent no-op.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Returning `200 OK` on duplicate deliveries prevents the gateway from retrying while avoiding duplicate fulfillment."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which tool lets you forward live Stripe webhook events to `localhost:8000/webhooks/stripe` and trigger test events locally?",
+      "options": [
+        { "id": "a", "text": "`stripe listen` and `stripe trigger`" },
+        { "id": "b", "text": "`rabbitmqctl list_queues`" },
+        { "id": "c", "text": "`kafka-topics.sh`" },
+        { "id": "d", "text": "`redis-cli SUBSCRIBE`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Stripe CLI (`stripe listen --forward-to ...` and `stripe trigger payment_intent.succeeded`) simulates signed webhooks locally."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Before transitioning an order to `REFUNDED` on a `charge.refunded` webhook, what check should your reconciliation logic perform?",
+      "options": [
+        { "id": "a", "text": "Verify the refunded amount against the original captured amount (to distinguish partial vs. full refunds)" },
+        { "id": "b", "text": "Delete the original `Captured` ledger row" },
+        { "id": "c", "text": "Re-charge the card with a new `Idempotency-Key`" },
+        { "id": "d", "text": "Skip signature verification on refunds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking the refund amount against the captured amount prevents revoking full access on partial refunds."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What two security protections does `stripe.webhooks.constructEvent(...)` enforce internally?",
+      "options": [
+        { "id": "a", "text": "SQL parameterization and CORS headers" },
+        { "id": "b", "text": "HMAC-SHA256 signature verification and anti-replay timestamp tolerance" },
+        { "id": "c", "text": "OAuth2 token refresh and TLS termination" },
+        { "id": "d", "text": "Rate limiting and S3 presigning" }
+      ],
+      "answer": ["b"],
+      "explanation": "`constructEvent` validates the cryptographic HMAC signature over the raw body and rejects timestamps outside the tolerance window."
+    }
+  ]
+}

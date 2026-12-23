@@ -1,5 +1,28 @@
 # Module 13: Batch ETL Pipeline Orchestration
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 14 of 16** · Prerequisites: Task dependencies (`01-task-dependencies-and-groups`), Scheduling recurring jobs (`03-scheduling-recurring-jobs`)
+
+> [!sixty]
+> 1. **Model multi-step ETL as explicit DAGs, never blind cron scripts.** A bash script without `set -e` or dependency barriers will join an empty failed extract and silently corrupt warehouse reports.
+> 2. **Upstream failures must block downstream steps.** Orchestrators (Prefect, Airflow, Dagster, BullMQ Flows) immediately cancel dependent transforms and loads when any upstream extract exhausts retries.
+> 3. **Retry only external I/O, not deterministic transforms.** Network extracts (`503`, timeouts) benefit from exponential backoff; retrying pure string-parsing `ValueError`s only wastes worker time.
+> 4. **Write idempotently by partition (`MERGE` / `OVERWRITE`).** Blind `INSERT INTO` duplicates rows on backfills; use partition-scoped `MERGE`, `ON CONFLICT DO UPDATE`, or atomic object overwrites.
+> 5. **Parameterize explicit time boundaries (`partition_date`), never `NOW()`.** Passing immutable `start_date`/`end_date` parameters lets you backfill any historical day cleanly without reading today's rows.
+
+## Roadmap
+
+Scheduling a single background task with a cron timer works for isolated jobs, but enterprise data pipelines must extract from multiple sources, enforce quality gates, and load clean snapshots into a warehouse. This lesson replaces brittle sequential scripts with fault-tolerant DAG orchestration.
+
+After this lecture you will be able to:
+- Design Fan-Out / Fan-In ETL Directed Acyclic Graphs (DAGs) where upstream failures block downstream loads.
+- Choose between Prefect, Apache Airflow, Dagster, and Temporal based on workflow and asset requirements.
+- Implement idempotent warehouse writes (`MERGE`, `ON CONFLICT`, atomic partition overwrites) and data-quality assertion gates.
+- Parameterize pipelines with explicit `partition_date` windows so historical backfills are safe and repeatable.
+
+> [!key]
+> Reliable batch ETL requires an explicit DAG that halts downstream loads on upstream failure, retries only transient I/O, validates non-empty inputs before joins, and writes idempotently per `partition_date`.
+
 Scheduling a single background task with a cron timer (Module 03) works well for self-contained, isolated operations like generating an hourly sitemap. However, production enterprise data systems require complex **Extract, Transform, and Load (ETL)** workflows: extracting transactional data from multiple disparate databases, validating schemas, joining dimensions with fact tables, and loading clean analytical snapshots into a cloud data warehouse. Chaining these multi-step operations using brittle bash scripts or uncoordinated task queues introduces severe operational hazards: upstream failures go undetected, downstream steps run on partial data, and pipelines silently write corrupted analytics that executives use to make critical business decisions.
 
 > [!TIP]
@@ -10,6 +33,12 @@ Scheduling a single background task with a cron timer (Module 03) works well for
 ## 1. Visual Mental Models
 
 ### Industrial Multi-Source ETL DAG with Fan-In Synchronization
+
+> [!model]
+> Think of an ETL DAG like **an airport baggage transfer hub**: flights from three cities (Orders, Users, Stripe) must all land and clear customs (Data Quality Gates) before the connecting cargo plane (Warehouse Load) is allowed to depart—if one flight is cancelled, the loader aborts instead of flying half-empty.
+
+> [!pitfall]
+> **Using `NOW()` in extract queries and `INNER JOIN` without row-count assertions.** Querying `NOW() - INTERVAL '24 hours'` breaks historical backfills by pulling today's data, and `INNER JOIN`ing against an empty failed extract silently writes `0` rows into the warehouse.
 
 A resilient data orchestration pipeline coordinates parallel extractions, independent transformations, and synchronized joins before loading:
 
@@ -423,6 +452,85 @@ An `INNER JOIN` against an empty table returns zero rows. The pipeline loads 0 r
 *Explanation:*
 The task query uses dynamic wall-clock references (`NOW()`) instead of an explicit, parameterized partition boundary.
 **The Rule:** Every ETL task must accept explicit, immutable time boundaries: `WHERE order_date >= :start_date AND order_date < :end_date`. A backfill simply passes the historical date range (`start_date="2026-10-15"`) to execute cleanly on historical partitions.
+</details>
+
+---
+
+> [!cheatsheet] Batch ETL Pipeline Orchestration — Master Cheat Sheet
+> ### 1. Orchestrator Selection
+> - **Prefect 3.x:** Pythonic `@flow`/`@task` workflows, parameterized backfills, fast iteration.
+> - **Apache Airflow:** Mature enterprise DAG scheduler with rich operator ecosystem.
+> - **Dagster:** Asset-centric software-defined data assets and partition backfills.
+> - **Temporal / Cadence:** Durable event-sourced state machines for long-running sagas.
+>
+> ### 2. Idempotent Write & Boundary Patterns
+> - **BigQuery / Snowflake:** `MERGE INTO target USING staging ON target.date = staging.date`.
+> - **PostgreSQL / MySQL:** `INSERT ... ON CONFLICT (date_bucket, id) DO UPDATE`.
+> - **S3 / Object Storage:** Atomic partition overwrite (`s3://bucket/year/month/day/part-00.parquet`).
+> - **Time Window:** Always filter by explicit `:start_date` and `:end_date` parameters, never `NOW()`.
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Enforce DAG dependency barriers so any upstream failure cancels downstream joins/loads
+> - [ ] Attach retries only to external I/O tasks, not deterministic in-memory transforms
+> - [ ] Add non-empty data quality assertions before `INNER JOIN`s
+> - [ ] Verify running the same `partition_date` backfill twice produces the exact same row count
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is a bash script running three Python ETL scripts sequentially in cron dangerous in production?**  
+> Without explicit DAG dependency tracking, if `extract_stripe.py` fails during a transient API outage, a naive script continues to `join_and_load.py`, joining orders against an empty payment table and silently corrupting revenue reports. An orchestrator (Prefect, Airflow, Dagster) retries only the failed extract and blocks all downstream tasks if it still fails.
+
+> [!interview]
+> **How do you make a daily warehouse ETL pipeline safe to re-run for historical backfills without duplicating rows?**  
+> First, parameterize every extract query with explicit immutable boundaries (`partition_date`) rather than `NOW()`. Second, make the load step idempotent using SQL `MERGE`, `INSERT ... ON CONFLICT DO UPDATE`, or atomic partition overwrite (`OVERWRITE PARTITION`) so running the same date twice yields identical row counts.
+
+> [!interview]
+> **A pipeline's `extract_carriers` task succeeds with 0 rows because an upstream API returned an empty page, and the downstream `INNER JOIN` wipes out the day's metrics. How do you prevent this?**  
+> Add explicit **Data Quality Assertion Gates** between extract and transform/load stages (for example asserting `len(carriers) > 0` or schema/row-count thresholds). Failing fast at the assertion gate halts the DAG before the `INNER JOIN` overwrites the warehouse partition with zero rows.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Batch ETL Orchestration Quiz](/practice/quiz/backend-bg-batch-etl-pipeline-orchestration/).
+
+<details>
+<summary><strong>1. In a Fan-Out / Fan-In ETL DAG, what should happen to the downstream `load` task if one parallel `extract` task fails after exhausting retries?</strong></summary>
+
+The orchestrator must immediately cancel/block the downstream `load` task so partial or corrupted data is never written to the warehouse.
+</details>
+
+<details>
+<summary><strong>2. Why should you avoid using `NOW() - INTERVAL '24 hours'` inside an ETL extract query?</strong></summary>
+
+Using wall-clock `NOW()` makes historical backfills impossible—re-running the job for two weeks ago will still extract today's data instead of the target `partition_date`.
+</details>
+
+<details>
+<summary><strong>3. Which ETL tasks should have automatic retries configured, and which should not?</strong></summary>
+
+Configure retries on tasks performing external network/DB I/O (extracts and loads), and omit retries on pure deterministic in-memory transforms where a `ValueError` or `KeyError` will fail identically every time.
+</details>
+
+<details>
+<summary><strong>4. Which SQL pattern makes a BigQuery or Snowflake partition load idempotent across re-runs?</strong></summary>
+
+`MERGE INTO target USING staging ON ...` (or atomic partition `OVERWRITE`), rather than a blind `INSERT INTO target SELECT ...`.
+</details>
+
+<details>
+<summary><strong>5. In BullMQ `FlowProducer`, what option ensures an upstream child failure immediately fails the parent aggregation job?</strong></summary>
+
+`opts: { failParentOnFailure: true }`.
+</details>
+
+<details>
+<summary><strong>6. How do you prevent an `INNER JOIN` against an unexpectedly empty dimension table from silently loading 0 rows?</strong></summary>
+
+Add a data quality assertion gate (`assert len(rows) > 0`) before the join so the task fails loudly instead of writing an empty report.
 </details>
 
 ---

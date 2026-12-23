@@ -1,13 +1,30 @@
 # Module 10: The 12-Factor App
 
-> **Prerequisites:** All previous modules in Track 08 ([Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md) through [Module 09: Graceful Shutdown](../09-graceful-shutdown/README.md)).
-> **Estimated Reading Time:** 30 minutes
-> **Target Audience:** Backend Engineers, Cloud Architects, Platform Engineers.
+<!-- hero: hld -->
+**Track 08: Observability & Operational Readiness · Lesson 11 of 12** · Prerequisites: All previous modules in Track 08 ([Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md) through [Module 09: Graceful Shutdown](../09-graceful-shutdown/README.md))
 
----
+> [!sixty]
+> 1. **Keep application processes stateless and share-nothing (Factor VI).** Store user sessions in Redis and uploaded files in S3/object storage—never in local pod RAM or container disk, or eviction logs users out and loses data.
+> 2. **Separate Build, Release, and Run strictly (Factor V).** CI builds one immutable image (`Build`), CD pairs that image with environment config (`Release`), and the orchestrator executes it (`Run`) without ever mutating live code.
+> 3. **Treat backing services as attached URLs (Factor IV) with Dev/Prod Parity (Factor X).** Swap local Postgres for AWS RDS solely via `DATABASE_URL`, and run the exact same engine in dev (Docker Compose) as prod—never SQLite locally with Postgres in prod.
+> 4. **Self-contain your HTTP server via Port Binding (Factor VII) and Disposability (Factor IX).** Embed Uvicorn, `net/http`, or Node `http` binding to `$PORT` rather than relying on host Apache/Tomcat, and support fast boot + graceful `SIGTERM` shutdown.
+> 5. **Run database migrations as isolated one-off Admin Processes (Factor XII).** Never run `alembic upgrade head` inside app startup hooks; 20 pods booting concurrently will deadlock DDL—use a standalone Kubernetes `Job`.
 
 > [!TIP]
 > **Golden Rule of 12-Factor Applications**: Design your application so that all persistent state resides exclusively in external **backing services** (databases, distributed caches, object stores) while keeping application processes completely **stateless and share-nothing**. A stateless application can scale horizontally from 1 to 100 replicas instantaneously, survive arbitrary container eviction without data loss, and deploy predictably across development, staging, and production environments.
+
+## Roadmap
+
+The Twelve-Factor App methodology ties every operational discipline in Track 08—immutable builds, env config, structured stdout logs, graceful shutdown, and horizontal scaling—into one cohesive cloud-native blueprint.
+
+After this lecture you will be able to:
+- Map all **12 Factors** (`I` through `XII`) to modern Kubernetes, Docker, and CI/CD implementations.
+- Enforce **Build, Release, Run** separation and **stateless share-nothing** horizontal scaling via external backing services.
+- Prevent **Factor X (Dev/Prod Parity)** bugs and **Factor XII (Admin Processes)** migration deadlocks during multi-replica rollouts.
+- Audit multi-replica statelessness and port-binding compliance with live CLI checks.
+
+> [!key]
+> Cloud-native resilience comes from **disposable, stateless processes** backed by **identical attached services** across dev and prod, with **one-off admin jobs** separated from app boot.
 
 ---
 
@@ -63,6 +80,12 @@ flowchart TD
     P1 <--> Store[("Redis Sessions + Postgres DB")]
     P2 <--> Store
 ```
+
+> [!model]
+> Think of a 12-Factor service like a **fleet of identical rental cars**: any car (pod) can be swapped out or added in seconds because your luggage and GPS history (state, sessions, files) live in external cloud lockers (Redis, Postgres, S3) rather than bolted into the trunk, and every car uses the same standardized fuel nozzle (`$PORT`, `stdout`, `DATABASE_URL`).
+
+> [!pitfall]
+> **Running DB migrations on container startup or using SQLite in dev against Postgres in prod.** Booting 20 replicas that each run `alembic upgrade head` triggers concurrent DDL deadlocks (violating Factor XII), while testing locally on SQLite hides Postgres locking, `LIKE` case-sensitivity, and JSON query bugs until production (violating Factor X).
 
 ---
 
@@ -448,6 +471,82 @@ Expected wire output:
 - [The Twelve-Factor App Official Manifesto](https://12factor.net/) — The original document authored by Adam Wiggins.
 - [Beyond the Twelve-Factor App (O'Reilly)](https://www.oreilly.com/library/view/beyond-the-twelve-factor/9781492042631/) — Modern additions including API-First design and telemetry.
 - [Kubernetes Documentation: Jobs](https://kubernetes.io/docs/concepts/workloads/controllers/job/) — Running one-off administrative and migration tasks.
+
+---
+
+> [!cheatsheet] The 12-Factor App — Master Cheat Sheet
+> ### 1. Code, Config & Release (Factors I–V)
+> - **I. Codebase:** 1 Git repo, many deploys. **II. Dependencies:** Lockfiles + containers (`go.mod`, `pyproject.toml`).
+> - **III. Config:** Env vars/secrets, never in Git. **IV. Backing Services:** Attached via URL (`DATABASE_URL`, `REDIS_URL`).
+> - **V. Build, Release, Run:** Immutable image + runtime config = release; never mutate live pods.
+>
+> ### 2. Execution & Scaling (Factors VI–IX)
+> - **VI. Processes:** Stateless, share-nothing (sessions in Redis, files in S3).
+> - **VII. Port Binding:** Self-contained HTTP server bound to `$PORT`.
+> - **VIII. Concurrency:** Scale horizontally by adding processes. **IX. Disposability:** Fast startup + graceful `SIGTERM` drain.
+>
+> ### 3. Parity, Telemetry & Admin (Factors X–XII)
+> - [ ] **X. Dev/Prod Parity:** Run identical Postgres/Redis versions locally via Docker Compose
+> - [ ] **XI. Logs:** Stream structured JSON to `stdout`, never local log files
+> - [ ] **XII. Admin Processes:** Run DB migrations as isolated one-off `Kubernetes Job`s, never inside app boot hooks
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is running `alembic upgrade head` or `prisma migrate deploy` inside your application container's startup command dangerous in Kubernetes?**  
+> It violates **Factor XII (Admin Processes)**. When Kubernetes scales or rolls out 20 replicas simultaneously, all 20 pods execute DDL (`ALTER TABLE`, `CREATE INDEX`) against the same database at once, causing lock contention, migration table deadlocks, and failed boots. Run migrations as a single isolated Kubernetes `Job` or Helm pre-deploy hook before rolling out app pods.
+
+> [!interview]
+> **A team uses SQLite locally for speed while running PostgreSQL 16 in production, and a query passes all local tests but crashes in prod. Which factor was violated?**  
+> **Factor X (Dev/Prod Parity)**. SQLite and PostgreSQL differ in SQL dialect, type casting, JSON operators, and concurrency locking (table-level vs. MVCC row-level). Use Docker Compose or Testcontainers locally to run the exact same backing service engine and version as production.
+
+> [!interview]
+> **How do you verify in practice that a web service satisfies Factor VI (Stateless Processes)?**  
+> Run two replicas (`:8081` and `:8082`) backed by a shared Redis/Postgres instance, `POST` session or cart state to `:8081`, and immediately `GET` it from `:8082` (or kill replica 1 mid-session). If `:8082` returns the exact state without sticky sessions, the process is truly stateless and share-nothing.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question 12-Factor App Quiz](/practice/quiz/backend-obs-the-12-factor-app/).
+
+<details>
+<summary><strong>1. Which factor mandates storing user sessions in Redis/DB rather than local container RAM?</strong></summary>
+
+**Factor VI (Processes)**: Execute the app as one or more stateless, share-nothing processes.
+</details>
+
+<details>
+<summary><strong>2. In Factor V (Build, Release, Run), what constitutes a "Release"?</strong></summary>
+
+The immutable combination of a **Build** artifact (container image) and a specific environment's **Config**.
+</details>
+
+<details>
+<summary><strong>3. Why does relying on a host-installed Apache or Tomcat daemon violate Factor VII (Port Binding)?</strong></summary>
+
+A 12-Factor app must be completely self-contained, embedding its own HTTP server (e.g., Uvicorn, Go `net/http`, Node `http`) and binding directly to `$PORT`.
+</details>
+
+<details>
+<summary><strong>4. Where should one-off database schema migrations run in Kubernetes according to Factor XII?</strong></summary>
+
+In an isolated one-off **Kubernetes `Job`** (or pre-deploy hook), not inside the application pods' startup command.
+</details>
+
+<details>
+<summary><strong>5. How does Factor IV (Backing Services) treat local PostgreSQL vs. managed AWS RDS?</strong></summary>
+
+Both are treated identically as attached resources—swappable purely by changing the `DATABASE_URL` connection string without code changes.
+</details>
+
+<details>
+<summary><strong>6. Which factor connects directly to Graceful Shutdown (`SIGTERM` draining) and fast startup?</strong></summary>
+
+**Factor IX (Disposability)**: Maximize robustness with fast startup and graceful shutdown.
+</details>
 
 ---
 

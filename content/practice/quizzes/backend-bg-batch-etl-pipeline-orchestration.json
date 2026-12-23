@@ -1,0 +1,213 @@
+{
+  "title": "Batch ETL Pipeline Orchestration",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/06-background-processing-and-realtime/13-batch-etl-pipeline-orchestration/README.md",
+  "description": "DAG orchestration with Prefect/Airflow/Dagster/BullMQ, upstream failure blocking, I/O-only retries, idempotent MERGE/OVERWRITE partition loads, and parameterized backfills.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the war story, why did a nightly bash cron script underreport revenue by $4.5M for 6 weeks?",
+      "options": [
+        { "id": "a", "text": "Prefect retried the extract too many times" },
+        { "id": "b", "text": "`extract_stripe.py` exited with code 1 during a 20-minute outage, and without `set -e` or a DAG barrier, `join_and_load.py` still ran against an empty dataset" },
+        { "id": "c", "text": "The warehouse ran out of disk space" },
+        { "id": "d", "text": "PostgreSQL rejected `MERGE` statements" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sequential scripts without dependency enforcement run downstream loads even when upstream extracts fail."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a Fan-Out / Fan-In ETL DAG, `extract_orders` succeeds but `extract_stripe` fails after exhausting its 3 retries. What should the orchestrator do?",
+      "options": [
+        { "id": "a", "text": "Run the downstream join and load with whatever data succeeded" },
+        { "id": "b", "text": "Immediately cancel/block the downstream transform and load tasks so the warehouse stays clean" },
+        { "id": "c", "text": "Truncate the production warehouse table" },
+        { "id": "d", "text": "Retry `extract_orders` infinitely" }
+      ],
+      "answer": ["b"],
+      "explanation": "DAG orchestrators enforce dependency barriers: an upstream failure blocks all dependent downstream tasks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should automatic retries (`retries=3`) be configured on `extract_stripe_payments` and `load_warehouse` but omitted on pure in-memory `clean_timestamps`?",
+      "options": [
+        { "id": "a", "text": "Python does not allow decorators on pure functions" },
+        { "id": "b", "text": "Retries fix transient external I/O errors (`503`, timeouts), whereas deterministic `ValueError`/`KeyError` bugs fail identically every attempt and waste compute" },
+        { "id": "c", "text": "In-memory transforms automatically retry in the OS kernel" },
+        { "id": "d", "text": "Retrying pure functions corrupts S3 buckets" }
+      ],
+      "answer": ["b"],
+      "explanation": "Only transient external I/O failures benefit from retries; deterministic code/data errors should fail fast."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An ETL extract query uses `WHERE updated_at >= NOW() - INTERVAL '24 hours'`. What breaks when you trigger a backfill for a date two weeks ago?",
+      "options": [
+        { "id": "a", "text": "SQL syntax error on `INTERVAL`" },
+        { "id": "b", "text": "It extracts today's data instead of the historical date because it relies on wall-clock `NOW()` instead of an explicit `partition_date`" },
+        { "id": "c", "text": "PostgreSQL locks the table for 24 hours" },
+        { "id": "d", "text": "The warehouse deletes two weeks of data" }
+      ],
+      "answer": ["b"],
+      "explanation": "ETL tasks must accept explicit, immutable time boundaries (`:start_date` and `:end_date`) so backfills are deterministic."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which warehouse write pattern makes re-running a daily BigQuery or Snowflake partition load idempotent?",
+      "options": [
+        { "id": "a", "text": "Blind `INSERT INTO target SELECT ...` on every run" },
+        { "id": "b", "text": "`MERGE INTO target USING staging ON target.date = staging.date` (or atomic partition `OVERWRITE`)" },
+        { "id": "c", "text": "Appending rows to an unversioned CSV file" },
+        { "id": "d", "text": "Running `DROP TABLE` without a transaction" }
+      ],
+      "answer": ["b"],
+      "explanation": "`MERGE` or atomic partition replacement guarantees running the same `partition_date` twice produces no duplicate rows."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A transform step runs an `INNER JOIN` between `orders` and `carriers`, but `extract_carriers` returned 0 rows due to an API glitch. What happens without an assertion gate?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL automatically switches to a `LEFT JOIN`" },
+        { "id": "b", "text": "The `INNER JOIN` outputs 0 rows, silently wiping out the day's metrics without raising an exception" },
+        { "id": "c", "text": "The orchestrator caches yesterday's carriers automatically" },
+        { "id": "d", "text": "Prefect raises `ZeroRowsError` by default" }
+      ],
+      "answer": ["b"],
+      "explanation": "Explicit Data Quality Assertion Gates (`assert len(carriers) > 0`) must fail loudly before an empty dimension ruins a downstream join."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In BullMQ `FlowProducer`, which job option ensures that if any child extract job fails, the parent load job is immediately failed/blocked?",
+      "options": [
+        { "id": "a", "text": "`failParentOnFailure: true`" },
+        { "id": "b", "text": "`autoAck: true`" },
+        { "id": "c", "text": "`removeOnFail: true`" },
+        { "id": "d", "text": "`ignoreDependencyErrors: true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting `failParentOnFailure: true` on the parent flow job halts downstream aggregation when any upstream child fails."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Go, which standard-extension package coordinates parallel Fan-Out extracts with automatic context cancellation if any goroutine returns an error?",
+      "options": [
+        { "id": "a", "text": "`golang.org/x/sync/errgroup`" },
+        { "id": "b", "text": "`net/http/httputil`" },
+        { "id": "c", "text": "`crypto/hmac`" },
+        { "id": "d", "text": "`encoding/csv`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`errgroup.WithContext(ctx)` runs parallel tasks and returns the first non-nil error from `g.Wait()`, allowing the pipeline to abort before the Fan-In load."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A Directed Acyclic Graph (DAG) permits circular dependencies where Task B triggers Task A which triggers Task B.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A DAG is strictly acyclic (no cycles); tasks flow forward along explicit dependencies."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which orchestration engine models pipelines primarily around software-defined data assets and native partition backfills in the modern data stack?",
+      "options": [
+        { "id": "a", "text": "Dagster" },
+        { "id": "b", "text": "Redis Pub/Sub" },
+        { "id": "c", "text": "Nginx" },
+        { "id": "d", "text": "cron" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dagster is built around asset-based software-defined data assets with first-class partition backfills."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For S3 / Cloud Storage data lakes partitioned as `s3://bucket/year/month/day/`, what is the safest idempotent write strategy?",
+      "options": [
+        { "id": "a", "text": "Append lines to an unversioned CSV file" },
+        { "id": "b", "text": "Atomic file overwrite (`PUT s3://.../part-00.parquet`) for the target partition" },
+        { "id": "c", "text": "Create a random UUID file on every retry without deleting old files" },
+        { "id": "d", "text": "Store Parquet files in a PostgreSQL `BYTEA` column" }
+      ],
+      "answer": ["b"],
+      "explanation": "Atomic partition overwrites ensure re-runs replace the exact partition cleanly without leaving duplicate files."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In PostgreSQL / MySQL ETL loads, which SQL statement achieves idempotent upserts per `date_bucket` and `id`?",
+      "options": [
+        { "id": "a", "text": "`INSERT ... ON CONFLICT (date_bucket, id) DO UPDATE`" },
+        { "id": "b", "text": "`SELECT * FROM staging`" },
+        { "id": "c", "text": "`INSERT INTO target VALUES (...)` with no unique constraint" },
+        { "id": "d", "text": "`TRUNCATE TABLE target` without a transaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "`INSERT ... ON CONFLICT (...) DO UPDATE` safely updates existing rows on re-runs without duplicating records."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you trigger a parameterized historical backfill for `2026-11-01` using the Prefect CLI?",
+      "options": [
+        { "id": "a", "text": "`prefect deployment run 'Daily-Financial-Rollup-ETL/production-deployment' --param partition_date=\"2026-11-01\"`" },
+        { "id": "b", "text": "`crontab -e --backfill 2026-11-01`" },
+        { "id": "c", "text": "`redis-cli FLUSHALL`" },
+        { "id": "d", "text": "`kafka-topics.sh --alter`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefect deployments accept `--param` overrides to run any flow cleanly for a specific historical `partition_date`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "After triggering an idempotent backfill twice for `partition_date = '2026-11-01'`, `SELECT COUNT(*) FROM analytics.daily_revenue WHERE partition_date = '2026-11-01'` should remain unchanged.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Idempotency means running the same partition load multiple times produces the exact same row count and values."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which orchestration engine models workflows as durable event-sourced state machines suited for long-running business sagas?",
+      "options": [
+        { "id": "a", "text": "Temporal / Cadence" },
+        { "id": "b", "text": "Redis Lists" },
+        { "id": "c", "text": "APNs" },
+        { "id": "d", "text": "Cron" }
+      ],
+      "answer": ["a"],
+      "explanation": "Temporal persists workflow execution history as an event-sourced state machine for long-running sagas and workflows."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Prefect 3.x, when you pass `orders_future` and `payments_future` from parallel `@task` calls into `transform_and_join(orders_future, payments_future)`, what does Prefect do automatically?",
+      "options": [
+        { "id": "a", "text": "It executes `transform_and_join` before the extracts finish" },
+        { "id": "b", "text": "It enforces a Fan-In dependency barrier, waiting for both upstream futures to succeed before starting `transform_and_join`" },
+        { "id": "c", "text": "It converts both futures to CSV files on local disk" },
+        { "id": "d", "text": "It disables retries on both extract tasks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Passing task futures as arguments creates an implicit DAG edge so Prefect waits for all upstream dependencies."
+    }
+  ]
+}

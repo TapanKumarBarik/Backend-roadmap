@@ -1,5 +1,28 @@
 # Module 08: Durable Workflow Orchestration
 
+<!-- hero: hld -->
+**Track 10: Distributed Systems Patterns · Lesson 8 of 9** · Prerequisites: [01-idempotency-in-practice](../01-idempotency-in-practice/README.md), [04-the-saga-pattern](../04-the-saga-pattern/README.md)
+
+> [!sixty]
+> 1. **Durable execution turns crashes into transparent replays.** Engines like Temporal persist every step in an append-only event history; on worker crash, a fresh worker replays the history and skips already-completed activities.
+> 2. **Workflow code must be 100% deterministic.** Never call `time.Now()`, `uuid.v4()`, `random()`, or direct DB/HTTP I/O inside workflow functions—diverging on replay throws `NonDeterministicWorkflowError`.
+> 3. **Isolate all I/O and non-determinism inside Activities.** Activity return values are recorded in the event log once and returned from history during replay without re-running the side effect.
+> 4. **Activities still require idempotency keys.** Temporal guarantees activity retries on timeout, so if an external API committed before the ACK dropped, your activity must pass an idempotency key.
+> 5. **Durable timers (`sleep(30 days)`) consume zero threads.** Waiting workflows are evicted from worker RAM and woken by cluster `TimerFired` events weeks or months later.
+
+## Roadmap
+
+Hand-rolled saga orchestrators bury teams in `saga_state` tables, polling daemons, and cron recovery scripts—durable execution engines replace all of that boilerplate with replayable workflow code.
+
+After this lecture you will be able to:
+- Contrast hand-rolled Saga state machines with **Durable Execution** engines (Temporal, Cadence, AWS Step Functions).
+- Enforce the **Determinism Invariant** by separating pure workflow orchestration from side-effecting **Activities**.
+- Explain how **Event History Replay** recovers crashed workers and supports zero-thread 30-day timers and asynchronous **Signals**.
+- Inspect, trigger, and signal live durable workflows via the `temporal` CLI.
+
+> [!key]
+> A durable workflow is a deterministic state machine reconstructed from an append-only event log—so every side effect belongs in an idempotent Activity, never in the workflow body itself.
+
 > [!TIP]
 > **The Golden Rule of Durable Orchestration:**
 > Workflows must be 100% deterministic functions of their event history, while activities encapsulate all side effects, I/O, and non-determinism. Never query the real clock, generate unseeded randomness, or make direct network calls inside a workflow definition—the engine replays workflow code from step zero on every recovery.
@@ -59,6 +82,12 @@ flowchart TD
 | **Human In The Loop** | Polling state flags or webhook callbacks to custom DB | Native asynchronous **Signals** delivered directly to executions |
 | **Observability** | Custom distributed tracing spans and log aggregation | Full visual web UI timeline of every event, input, and output |
 | **Code Footprint** | ~500 lines of boilerplate orchestration logic | ~50 lines of pure deterministic business workflow code |
+
+> [!model]
+> Think of **Durable Execution** like a **chess game recorded by move notation**: if the player (worker) knocks over the board and walks away, a brand-new player sits down, replays the recorded moves (`History`) in milliseconds without re-paying for earlier turns, and continues from the exact next move.
+
+> [!pitfall]
+> **Calling `datetime.now()`, `uuid.uuid4()`, or a direct SQL `SELECT` inside a Workflow function.** During recovery replay, those calls return new values that no longer match the recorded event history, triggering a fatal `NonDeterministicWorkflowError` that blocks the workflow from progressing.
 
 ---
 
@@ -427,4 +456,79 @@ Temporal guarantees that an activity will be scheduled and executed according to
 
 **Operational Mechanics:**
 When calling `workflow.sleep(30 * 24 * time.Hour)` or waiting for a signal, the Temporal worker does not block an OS thread, hold an open TCP socket, or continuously poll a database. Instead, it informs the Temporal Cluster to record a `TimerStarted` event in the workflow history. The local worker evicts the workflow from memory entirely. 30 days later, the Temporal History engine schedules a `TimerFired` event and places a task onto the task queue. A worker picks up the task, restores the workflow state via history replay, and continues execution.
+</details>
+
+---
+
+> [!cheatsheet] Durable Workflow Orchestration — Master Cheat Sheet
+> ### 1. Workflow vs. Activity Boundary
+> - **Workflow (Deterministic):** Control flow, branching, `workflow.now()`, `workflow.sleep()`, `workflow.wait_condition()` (Signals). Zero I/O!
+> - **Activity (Side Effects):** HTTP calls, SQL queries, payment charges, emails, random IDs. Retried automatically via `RetryPolicy`.
+>
+> ### 2. Replay & Versioning
+> - **History Replay:** On crash/eviction, worker re-runs workflow code using cached activity results from the append-only event history.
+> - **Code Changes:** Use `workflow.patched()` / `GetVersion` before changing branching logic for in-flight workflows.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Never use native `time.Now()`, `random()`, `uuid4()`, or direct DB/HTTP calls inside workflow code
+> - [ ] Pass deterministic idempotency keys (e.g., `workflow_id + step`) inside activities calling external APIs
+> - [ ] Use `workflow.patched()` / versioning when deploying workflow logic changes with long-running workflows active
+> - [ ] Configure explicit `StartToCloseTimeout` and `RetryPolicy` on every activity
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does calling `SELECT balance FROM accounts` directly inside a Temporal workflow function break recovery?**  
+> Because Temporal recovers crashed workflows by replaying the workflow function from the beginning against its recorded event history. A direct SQL query can return a different balance during replay than it did originally, causing execution to take a different branch and fail with `NonDeterministicWorkflowError`. All DB reads must live inside **Activities**, whose results are cached in the history.
+
+> [!interview]
+> **If Temporal automatically retries failed activities, why do you still need idempotency keys when an activity calls Stripe?**  
+> An activity can time out *after* Stripe processed the charge but *before* the worker reported `ActivityCompleted` back to the Temporal cluster. Temporal's retry will invoke the activity again, so the activity must supply a deterministic idempotency key (derived from `workflow_id` + step) to Stripe.
+
+> [!interview]
+> **How can a Temporal workflow sleep for 30 days without tying up threads or database connections?**  
+> `workflow.sleep(30 days)` writes a `TimerStarted` event to the cluster history and evicts the workflow from worker memory. Zero threads or sockets are held; 30 days later, the cluster fires `TimerFired` onto the task queue and any worker replays the history to resume.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Durable Workflow Orchestration Quiz](/practice/quiz/backend-ds-durable-workflow-orchestration/).
+
+<details>
+<summary><strong>1. What is the single most important invariant of Workflow code in Temporal?</strong></summary>
+
+Workflows must be **100% deterministic functions of their event history**—no direct network/DB I/O, real wall-clock calls, or unseeded randomness.
+</details>
+
+<details>
+<summary><strong>2. Where must all external API calls and database queries live in a durable workflow application?</strong></summary>
+
+Inside **Activities**, because Temporal records activity outputs in the event log and returns those cached results during replay instead of re-executing them.
+</details>
+
+<details>
+<summary><strong>3. What error does Temporal raise if replaying a workflow takes a different code branch than the recorded history?</strong></summary>
+
+`NonDeterministicWorkflowError` (often caused by unguarded code changes or non-deterministic calls like `datetime.now()` inside the workflow).
+</details>
+
+<details>
+<summary><strong>4. Why must activities that mutate external systems still be idempotent?</strong></summary>
+
+Because network timeouts can occur after the external mutation succeeded; Temporal's `RetryPolicy` will re-invoke the activity, which could double-execute without an idempotency key.
+</details>
+
+<details>
+<summary><strong>5. How does a durable workflow receive external human approval (e.g., manager sign-off) without polling?</strong></summary>
+
+Via an asynchronous **Signal** (`temporal workflow signal`), which appends a signal event to the workflow's history and wakes the waiting workflow.
+</details>
+
+<details>
+<summary><strong>6. What happens to worker memory when a workflow calls `workflow.sleep(days=30)`?</strong></summary>
+
+The workflow is evicted from worker memory while the cluster tracks a durable `TimerStarted` event; 30 days later, `TimerFired` schedules a task for any worker to resume.
 </details>

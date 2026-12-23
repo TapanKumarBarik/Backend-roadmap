@@ -1,0 +1,213 @@
+{
+  "title": "Error Handling Strategies",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/08-observability-and-operational-readiness/00-error-handling-strategies/README.md",
+  "description": "Operational vs. programmer errors, causal error chaining, exponential backoff with Full Jitter, circuit breakers, and Dead-Letter Queues.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which of the following is an operational error rather than a programmer error?",
+      "options": [
+        { "id": "a", "text": "A nil pointer dereference in Go" },
+        { "id": "b", "text": "A downstream payment gateway returning HTTP 503 Service Unavailable" },
+        { "id": "c", "text": "An IndexError from accessing element 10 of a 3-item list" },
+        { "id": "d", "text": "A TypeError from calling an undefined function" }
+      ],
+      "answer": ["b"],
+      "explanation": "Operational errors are expected failure states from interacting with the real world (network timeouts, invalid user input, 503 upstream failures), whereas nil dereferences and type errors are programmer bugs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How should a backend service handle an unexpected programmer error (e.g., unhandled null dereference) during an HTTP request?",
+      "options": [
+        { "id": "a", "text": "Return the full stack trace and SQL query in the HTTP 500 JSON body" },
+        { "id": "b", "text": "Swallow it with an empty catch block and return HTTP 200 OK" },
+        { "id": "c", "text": "Log the full traceback server-side at ERROR/CRITICAL and return an opaque HTTP 500 with a correlation ID" },
+        { "id": "d", "text": "Retry the exact same function 5 times in a tight loop" }
+      ],
+      "answer": ["c"],
+      "explanation": "Programmer bugs should never leak internal stack traces to callers or be silently swallowed; log full diagnostics server-side and return an opaque 500 with a reference ID."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when a background worker uses `except Exception: pass` inside its queue processing loop?",
+      "options": [
+        { "id": "a", "text": "Only corrupt payloads are skipped while credential and disk errors still crash loudly" },
+        { "id": "b", "text": "All exceptions—including expired credentials and disk-full errors—are silently swallowed with zero logs or alerts" },
+        { "id": "c", "text": "The runtime automatically routes the failed message to a Dead-Letter Queue" },
+        { "id": "d", "text": "The exception is automatically retried with exponential backoff" }
+      ],
+      "answer": ["b"],
+      "explanation": "Catching `Exception` and doing `pass` hides every systemic failure, acknowledges/drops failed work silently, and emits no logs or failure metrics."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Python, why is `raise PaymentGatewayTimeout('...') from exc` mandatory over `raise PaymentGatewayTimeout('...')`?",
+      "options": [
+        { "id": "a", "text": "It automatically converts the exception into an HTTP 404 response" },
+        { "id": "b", "text": "It sets `__cause__` so logs preserve the original underlying network/socket exception alongside the domain error" },
+        { "id": "c", "text": "It suppresses the stack trace to save memory" },
+        { "id": "d", "text": "It retries the failed HTTP request automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Explicit causal chaining (`raise ... from exc`) preserves `__cause__`, ensuring `logger.exception` prints both the low-level socket/driver error and the high-level domain error."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Go idiom preserves the underlying error for `errors.Is` and `errors.As` inspection across layers?",
+      "options": [
+        { "id": "a", "text": "fmt.Errorf(\"order failed: %v\", err)" },
+        { "id": "b", "text": "fmt.Errorf(\"order failed: %w\", err)" },
+        { "id": "c", "text": "errors.New(err.Error())" },
+        { "id": "d", "text": "_ = fn()" }
+      ],
+      "answer": ["b"],
+      "explanation": "Using `%w` in `fmt.Errorf` wraps the original error so callers can still match sentinel errors or typed errors with `errors.Is` and `errors.As`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the primary danger of retrying a failed `503` downstream call immediately in a tight `for` loop without backoff or jitter?",
+      "options": [
+        { "id": "a", "text": "It creates a thundering herd retry storm that multiplies load on the struggling downstream service" },
+        { "id": "b", "text": "It turns the 503 into a 200 OK on the client without hitting the server" },
+        { "id": "c", "text": "It disables TLS encryption on the socket" },
+        { "id": "d", "text": "It causes DNS TTLs to reset to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immediate retries from many concurrent callers amplify traffic against an overloaded dependency (e.g., 100% -> 300% load), preventing it from recovering."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which formula represents Exponential Backoff with Full Jitter?",
+      "options": [
+        { "id": "a", "text": "InitialDelay * attempt" },
+        { "id": "b", "text": "min(MaxBackoff, InitialDelay * 2^attempt)" },
+        { "id": "c", "text": "random_between(0, min(MaxBackoff, InitialDelay * 2^attempt))" },
+        { "id": "d", "text": "MaxBackoff / (attempt + 1)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Full Jitter picks a uniform random delay between `0` and the capped exponential ceiling `min(MaxBackoff, InitialDelay * 2^attempt)` to desynchronize clients."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Your service calls an external inventory API that returns `HTTP 429 Too Many Requests` with `Retry-After: 5`. What should your retry client do?",
+      "options": [
+        { "id": "a", "text": "Ignore `Retry-After` and retry immediately 3 times" },
+        { "id": "b", "text": "Wait at least the 5 seconds specified by `Retry-After` before retrying (and respect circuit breaker limits)" },
+        { "id": "c", "text": "Convert the 429 into an HTTP 200 empty list" },
+        { "id": "d", "text": "Restart the local application container" }
+      ],
+      "answer": ["b"],
+      "explanation": "When an upstream explicitly sends `Retry-After`, honoring that duration avoids wasted requests and further rate-limit penalties."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "HTTP 400 Bad Request and HTTP 404 Not Found are transient errors that should always be retried automatically with exponential backoff.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "400 and 404 are deterministic client/domain errors—retrying the exact same request will produce the exact same failure."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the transient error handling state machine, what happens when retries are exhausted and the failure threshold is breached?",
+      "options": [
+        { "id": "a", "text": "The retry counter resets to 0 infinitely" },
+        { "id": "b", "text": "The circuit breaker trips open and bubbles the failure immediately" },
+        { "id": "c", "text": "The client switches from HTTPS to HTTP" },
+        { "id": "d", "text": "The database drops the failing table" }
+      ],
+      "answer": ["b"],
+      "explanation": "Once retries are exhausted and error rates cross the threshold, tripping the circuit breaker fails fast locally instead of saturating threads waiting on a dead downstream."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Rust, how does `Result<T, E>` differ from Python/Java exceptions?",
+      "options": [
+        { "id": "a", "text": "Rust `Result<T, E>` unwinds the stack implicitly without caller awareness" },
+        { "id": "b", "text": "Rust `Result<T, E>` enforces exhaustive handling or explicit propagation (`?`) at compile time" },
+        { "id": "c", "text": "Rust `Result<T, E>` only works for network errors" },
+        { "id": "d", "text": "Rust `Result<T, E>` automatically retries failed functions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Monadic `Result<T, E>` makes error paths explicit in the type signature, requiring callers to `match` or propagate with `?` before accessing `T`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where should a queue consumer route a malformed 'poison pill' message after N failed processing attempts?",
+      "options": [
+        { "id": "a", "text": "Acknowledge it and discard it silently" },
+        { "id": "b", "text": "Requeue it at the front of the main queue forever" },
+        { "id": "c", "text": "Nack/route it to a Dead-Letter Queue (DLQ) while logging the traceback and incrementing an error metric" },
+        { "id": "d", "text": "Write it to `/dev/null`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Routing unrecoverable messages to a DLQ after N retries prevents head-of-line blocking while preserving the payload for inspection and alerting."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What logging severity is most appropriate for expected operational domain rejections such as `404 UserNotFound` or `422 InvalidPayload`?",
+      "options": [
+        { "id": "a", "text": "CRITICAL / FATAL (page on-call immediately)" },
+        { "id": "b", "text": "INFO or WARN (normal operational friction), alerting only on aggregate rate anomalies" },
+        { "id": "c", "text": "Never log anything at all" },
+        { "id": "d", "text": "Print directly to client HTTP headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Individual 4xx operational errors are normal traffic friction and belong at `INFO` or `WARN`; alert only if aggregate rates spike abnormally."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Node.js/TypeScript, passing `{ cause: err }` when constructing a new `Error` preserves the underlying root-cause error across layer boundaries.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "ES2022 `Error(message, { cause: err })` attaches the original error to `.cause`, preserving the causal chain for structured logging."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the recommended initial delay range for exponential backoff on transient network blips?",
+      "options": [
+        { "id": "a", "text": "0 ms (no delay)" },
+        { "id": "b", "text": "100 ms – 250 ms" },
+        { "id": "c", "text": "60 seconds" },
+        { "id": "d", "text": "10 minutes" }
+      ],
+      "answer": ["b"],
+      "explanation": "A short initial delay of 100–250 ms gives transient micro-blips time to clear without adding multi-second latency to the first retry."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which combination best protects a microservice calling a flaky third-party API?",
+      "options": [
+        { "id": "a", "text": "Infinite retries + `except Exception: pass`" },
+        { "id": "b", "text": "Explicit timeouts + bounded retries with Full Jitter + circuit breaker + causal error logging" },
+        { "id": "c", "text": "Returning HTTP 200 on every failure" },
+        { "id": "d", "text": "Disabling TLS verification" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bounded retries with Full Jitter handle brief blips, timeouts prevent hung sockets, circuit breakers stop cascading overload, and causal logs enable fast triage."
+    }
+  ]
+}

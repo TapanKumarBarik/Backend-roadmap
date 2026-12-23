@@ -1,0 +1,213 @@
+{
+  "title": "The Saga Pattern",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/10-distributed-systems-patterns/04-the-saga-pattern/README.md",
+  "description": "Forward local transactions, backward compensating unwinds, Choreography vs. Orchestration, Semantic Locking, Pivot/Irreversible ordering, and Dead-Letter Ledgers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does the Saga Pattern coordinate a multi-service business workflow without Two-Phase Commit?",
+      "options": [
+        { "id": "a", "text": "By holding a global row lock across all microservice databases" },
+        { "id": "b", "text": "By decomposing the workflow into a sequence of local transactions ($T_1 \\dots T_n$) paired with reverse compensating transactions ($C_{n-1} \\dots C_1$) on failure" },
+        { "id": "c", "text": "By merging all microservices back into one SQLite file" },
+        { "id": "d", "text": "By retrying failed steps without ever undoing earlier steps" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each service commits locally and releases locks immediately; if a later step fails, earlier steps are semantically undone via compensations."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a Saga with forward steps `T1 (Create Order) -> T2 (Charge $150) -> T3 (Reserve Stock)`, what happens if `T3` fails with Out of Stock?",
+      "options": [
+        { "id": "a", "text": "The database automatically rolls back `T1` and `T2` via WAL" },
+        { "id": "b", "text": "The saga executes compensating transactions in reverse order: `C2 (Refund $150)` then `C1 (Cancel Order)`" },
+        { "id": "c", "text": "The saga skips `T3` and ships an empty box" },
+        { "id": "d", "text": "The saga executes `C1` before `C2`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Compensations always run in reverse order ($C_{k-1} \\dots C_1$) to semantically undo committed work."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which ACID property does the Saga Pattern intentionally give up?",
+      "options": [
+        { "id": "a", "text": "Atomicity" },
+        { "id": "b", "text": "Durability" },
+        { "id": "c", "text": "Isolation" },
+        { "id": "d", "text": "Consistency" }
+      ],
+      "answer": ["c"],
+      "explanation": "Sagas provide ACD (no cross-saga Isolation) because each local transaction commits immediately, exposing intermediate states to concurrent readers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does **Semantic Locking** mitigate the dirty-read anomaly caused by Sagas lacking Isolation?",
+      "options": [
+        { "id": "a", "text": "By setting records to an explicit intermediate state like `PENDING_HOLD` until the saga finalizes" },
+        { "id": "b", "text": "By turning on `SERIALIZABLE` isolation across HTTP" },
+        { "id": "c", "text": "By disabling all read endpoints during checkout" },
+        { "id": "d", "text": "By using `PREPARE TRANSACTION`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Application-level pending flags (`PENDING_HOLD`) communicate to concurrent readers that the state is provisional and may be compensated."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Saga step classification, what is the **Pivot Transaction**?",
+      "options": [
+        { "id": "a", "text": "The first step that sends an email" },
+        { "id": "b", "text": "The go/no-go point: if it fails, earlier steps compensate; once it commits, the saga is committed to running forward to completion" },
+        { "id": "c", "text": "Any step that can be undone with `DELETE`" },
+        { "id": "d", "text": "The Kafka topic partition leader" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Pivot transaction separates compensatable steps (before it) from retriable/irreversible steps (after it)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Where must **irreversible (non-compensatable)** actions like sending a shipping confirmation email be placed in a Saga?",
+      "options": [
+        { "id": "a", "text": "As Step 1 so the user gets instant feedback" },
+        { "id": "b", "text": "In the retriable phase after the Pivot transaction has succeeded (typically the final step)" },
+        { "id": "c", "text": "Inside the compensating transaction handler" },
+        { "id": "d", "text": "In parallel with `Reserve Inventory`" }
+      ],
+      "answer": ["b"],
+      "explanation": "You cannot unsend an email or un-ship a package; irreversible actions must only run after all compensatable steps have succeeded."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the primary architectural difference between Saga **Choreography** and **Orchestration**?",
+      "options": [
+        { "id": "a", "text": "Choreography uses 2PC; Orchestration uses Redis" },
+        { "id": "b", "text": "Choreography relies on decentralized services reacting to events on a bus, whereas Orchestration uses a centralized state machine to command each step" },
+        { "id": "c", "text": "Choreography does not support compensations" },
+        { "id": "d", "text": "Orchestration cannot call REST APIs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Choreography distributes control across event subscribers; Orchestration centralizes workflow state and sequencing in one coordinator."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Choreography Pinball war story, what caused $820,000 in ghost refunds?",
+      "options": [
+        { "id": "a", "text": "A cyclic event loop where `InventoryFailed` and `PaymentRefunded` triggered duplicate compensation events across services" },
+        { "id": "b", "text": "PostgreSQL ran out of disk space" },
+        { "id": "c", "text": "TLS certificates expired on Kafka" },
+        { "id": "d", "text": "The orchestrator used `sync.Mutex`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decentralized choreography without a central state machine or idempotency easily degrades into cyclic 'pinball' event loops."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Compensating transactions can safely be non-idempotent because they only run when a failure occurs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Compensations must be retried on network timeouts or worker crashes; a non-idempotent compensation would double-refund or corrupt inventory."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should an orchestrator do if a compensating transaction (like `refund()`) fails with `503 Service Unavailable`?",
+      "options": [
+        { "id": "a", "text": "Swallow the exception and mark the saga `CANCELLED`" },
+        { "id": "b", "text": "Retry with exponential backoff, and if retries exhaust, persist to a Dead-Letter Ledger and alert operators" },
+        { "id": "c", "text": "Restart the forward workflow from Step 1" },
+        { "id": "d", "text": "Delete the saga state row" }
+      ],
+      "answer": ["b"],
+      "explanation": "A failed compensation leaves the business in an inconsistent state and must be retried until it succeeds or escalated via a Dead-Letter Ledger."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is Saga **Choreography** usually a better fit than Orchestration?",
+      "options": [
+        { "id": "a", "text": "For simple 2–3 step workflows where loose coupling is desired and no complex branching or centralized audit is needed" },
+        { "id": "b", "text": "For 12-step financial settlements with strict SLA timers" },
+        { "id": "c", "text": "When cyclic dependencies between 6 services are expected" },
+        { "id": "d", "text": "Never; choreography is deprecated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Choreography shines for small, linear 2–3 service flows; Orchestration is preferred as complexity grows."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does a Saga Orchestrator persist its state transitions to a durable database before/after each step?",
+      "options": [
+        { "id": "a", "text": "So that if the orchestrator process crashes mid-saga, a recovered instance knows which steps already committed and which compensations remain" },
+        { "id": "b", "text": "To avoid using HTTP" },
+        { "id": "c", "text": "Because Kafka cannot store JSON" },
+        { "id": "d", "text": "To enforce 2PC row locks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Durable state persistence lets the orchestrator resume forward execution or backward compensation after a crash."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which of the following is a **compensatable** transaction rather than a retriable or pivot transaction?",
+      "options": [
+        { "id": "a", "text": "Reserving warehouse inventory (undone by releasing reservation)" },
+        { "id": "b", "text": "Sending an SMS receipt to the customer's phone" },
+        { "id": "c", "text": "Handing a physical parcel to a courier" },
+        { "id": "d", "text": "Incrementing a read-only analytics counter after completion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inventory reservation has a clear semantic undo action (release reservation), whereas SMS receipts and physical shipments are irreversible."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: In a Saga, a compensating transaction physically deletes the original database row as if the forward transaction never happened.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Compensations are *semantic* undos (e.g., issuing a refund or reversal ledger entry), preserving audit history rather than erasing past commits."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What makes **Orchestration** easier to debug and observe than **Choreography**?",
+      "options": [
+        { "id": "a", "text": "All workflow state, step transitions, and failure reasons live in one central state machine rather than being scattered across multiple event consumers" },
+        { "id": "b", "text": "Orchestration never requires network calls" },
+        { "id": "c", "text": "Orchestration eliminates the need for idempotency keys" },
+        { "id": "d", "text": "Choreography cannot emit logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "A central orchestrator provides a single source of truth for where every in-flight saga stands."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which pattern works alongside Sagas to guarantee that a service both updates its local database AND emits the next saga event atomically?",
+      "options": [
+        { "id": "a", "text": "The Transactional Outbox Pattern" },
+        { "id": "b", "text": "The Singleton Pattern" },
+        { "id": "c", "text": "Sticky-session cookies" },
+        { "id": "d", "text": "DNS round-robin" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing the business state and the outbox event in the same local DB transaction prevents dual-write loss between DB and message broker."
+    }
+  ]
+}

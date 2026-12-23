@@ -1,11 +1,30 @@
 # Module 01: Indexes, Mappings & The Text vs. Keyword Divide
 
-> **Prerequisites**: [Module 00: Elasticsearch Fundamentals](../00-elasticsearch-fundamentals/README.md).  
-> **Estimated Reading Time**: 25 minutes  
-> **Target Audience**: Backend Engineers, Search Specialists, Platform Data Engineers.
+<!-- hero: hld -->
+**Track 07: Search with Elasticsearch · Lesson 2 of 8** · Prerequisites: [Module 00: Elasticsearch Fundamentals](../00-elasticsearch-fundamentals/README.md)
+
+> [!sixty]
+> 1. **Strings split into two worlds: `text` and `keyword`.** `text` passes through an analyzer (tokenized, lowercased, stemmed) for full-text search; `keyword` is stored verbatim with columnar Doc Values for exact filtering, sorting, and aggregations.
+> 2. **Never enable `fielddata=true` on `text` fields.** Aggregating or sorting on `text` forces Elasticsearch to un-invert the index into JVM heap, causing GC freezes and OOM crashes; use `.keyword` multi-fields instead.
+> 3. **Unbounded dynamic mapping crashes master nodes.** Every new JSON key registers a field in Cluster State RAM; arbitrary user-generated keys trigger a mapping explosion, bloating Cluster State and causing split-brain outages.
+> 4. **Use `"dynamic": "strict"` or `"flattened"` for safety.** Reject unknown fields in production (`strict`), or map arbitrary key-value metadata as `flattened` so it doesn't pollute Cluster State.
+> 5. **Mappings are immutable—migrate via aliases and `_reindex`.** Applications should always read/write through an index alias so you can build `v2`, `_reindex`, and atomically swap the alias in 1 ms with zero downtime.
 
 > [!TIP]
 > **Golden Rule of Index Schema Design**: Never rely on Elasticsearch **dynamic mapping** in production environments. Dynamic mapping produces silent "mapping explosions" and generates unoptimized multi-fields that bloat cluster state and exhaust memory. Always define explicit mappings prior to data ingestion: use **`keyword`** for exact-match filtering, sorting, and aggregations, and reserve **`text`** strictly for analyzed full-text search.
+
+## Roadmap
+
+Choosing the wrong field type (`text` vs. `keyword`) or leaving `dynamic: true` enabled in production is the fastest way to break exact filters, trigger `Fielddata` OOMs, or blow up Cluster State.
+
+After this lecture you will be able to:
+- Trace the analyzer pipeline (character filters $\rightarrow$ tokenizer $\rightarrow$ token filters) and explain why `text` and `keyword` behave differently.
+- Design multi-fields (`title` + `title.raw` / `title.keyword`) to support both full-text search and exact aggregations.
+- Prevent mapping explosions using `"dynamic": "strict"`, `index.mapping.total_fields.limit`, and the `flattened` data type.
+- Execute zero-downtime schema migrations using `_reindex` and atomic `/_aliases` swaps.
+
+> [!key]
+> Explicit mappings with `"dynamic": "strict"` separate full-text `text` fields from Doc-Values-backed `keyword` fields, protecting both JVM heap and Cluster State stability.
 
 ---
 
@@ -18,6 +37,12 @@ In relational databases, `VARCHAR` handles exact equality (`WHERE status = 'acti
 When a document string is indexed:
 - **`text`** fields pass through an **Analyzer** (Character filters $\rightarrow$ Tokenizer $\rightarrow$ Token filters) to produce individual lowercase stemmed tokens stored in the **Inverted Index**.
 - **`keyword`** fields bypass text analysis entirely. The raw string is preserved verbatim and stored in both the **Inverted Index** (for fast term equality) and **Doc Values** (columnar storage on disk for sorting and aggregations).
+
+> [!model]
+> Think of `text` vs. `keyword` like **a book's prose vs. its ISBN barcode**: prose (`text`) is broken into words so you can search for concepts regardless of capitalization, whereas an ISBN (`keyword`) must remain an exact, unbroken string for equality lookups and grouping.
+
+> [!pitfall]
+> **Enabling `fielddata=true` to fix a `terms` aggregation error on a `text` field.** Setting `fielddata=true` loads the entire un-inverted term dictionary into uncompressed JVM heap memory, triggering multi-second GC pauses and node crashes. Always aggregate on a `keyword` field or `.keyword` sub-field backed by on-disk Doc Values.
 
 ```mermaid
 flowchart TD
@@ -595,6 +620,83 @@ The query returns **0 results**. Yet if the client issues `match: { "status": "p
    }
    ```
    The alias swap executes in 1 millisecond. Zero queries are dropped; zero clients experience downtime.
+</details>
+
+---
+
+> [!cheatsheet] Indexes & Mappings — Master Cheat Sheet
+> ### 1. `text` vs. `keyword` Decision Rules
+> - **`text`:** Analyzed, lowercased, tokenized; used for `match`, `multi_match`, `match_phrase`; no Doc Values.
+> - **`keyword`:** Verbatim, case-sensitive; used for `term`, `terms`, sorting, and aggregations; backed by on-disk Doc Values.
+> - **Multi-field (`fields: { keyword: { type: "keyword" } }`):** Supports both full-text search and exact faceting on one JSON field.
+>
+> ### 2. Schema Safety & Migration
+> - **`"dynamic": "strict"`:** Rejects undeclared fields with HTTP 400 to prevent mapping explosions.
+> - **`flattened`:** Stores arbitrary nested JSON keys as a single keyword-like field without bloating Cluster State.
+> - **Zero-Downtime Migration:** Query an **alias**, create `v2` index, run `POST /_reindex`, then atomically swap in `POST /_aliases`.
+>
+> ### 3. Production Mapping Checklist
+> - [ ] Set `"dynamic": "strict"` on all production indices
+> - [ ] Keep `index.mapping.total_fields.limit` at `1000` (never disable it)
+> - [ ] Verify `text` vs. `keyword` tokenization with `GET /_analyze`
+> - [ ] Never enable `fielddata: true` on `text` fields
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does a `term` query for `"PENDING_APPROVAL"` return 0 results on a field mapped as `type: "text"`?**  
+> Because `text` fields are analyzed at index time: the standard analyzer lowercases and splits `"PENDING_APPROVAL"` into `["pending", "approval"]`. A `term` query is unanalyzed and looks for the exact verbatim token `"PENDING_APPROVAL"`, which does not exist in the inverted index. Status enums and IDs should always be mapped as `keyword`.
+
+> [!interview]
+> **What is a mapping explosion, and how does it take down an Elasticsearch cluster?**  
+> When `dynamic: true` is active and clients send arbitrary JSON keys (such as unique device UUIDs as field names), every new key is added to the global Cluster State maintained in master-node RAM and broadcast to all nodes. Once Cluster State swells to hundreds of megabytes, serialization and deserialization stall heartbeats, triggering GC pauses and split-brain outages. Prevent it with `"dynamic": "strict"`, `index.mapping.total_fields.limit`, or `type: "flattened"`.
+
+> [!interview]
+> **How do you change a field's data type from `integer` to `scaled_float` on a 50M-document production index with zero downtime?**  
+> Because Elasticsearch mappings are immutable, you cannot alter a field type in place. Create a new index (`products_v2`) with the updated mapping, run `POST /_reindex?wait_for_completion=false` from `products_v1` to `products_v2` (plus catch-up/dual writes for delta updates), and execute an atomic `POST /_aliases` swap removing `products_v1` and adding `products_v2` under the read/write alias.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Indexes & Mappings Quiz](/practice/quiz/backend-es-indexes-and-mappings/).
+
+<details>
+<summary><strong>1. Which string type uses Doc Values by default for fast sorting and aggregations?</strong></summary>
+
+`keyword` uses on-disk columnar **Doc Values** by default, whereas `text` has Doc Values disabled.
+</details>
+
+<details>
+<summary><strong>2. Why should IDs and zip codes be mapped as <code>keyword</code> instead of <code>long</code>?</strong></summary>
+
+IDs and zip codes are queried for exact equality or prefix matching, not numeric range math (`gte`/`lte`). `keyword` preserves leading zeros (e.g., `"02138"`) and uses exact term lookups in the inverted index.
+</details>
+
+<details>
+<summary><strong>3. What happens when you set <code>"dynamic": "strict"</code> on an index mapping?</strong></summary>
+
+Any incoming document containing a field not explicitly declared in `properties` is rejected with an HTTP `400 Bad Request` error instead of silently mutating the Cluster State.
+</details>
+
+<details>
+<summary><strong>4. When should you use the <code>flattened</code> data type?</strong></summary>
+
+When you must ingest arbitrary, unpredictable key-value JSON metadata (e.g., user-defined tags or webhook payloads) without registering each key as a separate field in Cluster State.
+</details>
+
+<details>
+<summary><strong>5. What is the purpose of the <code>_analyze</code> API during schema design?</strong></summary>
+
+It lets you test an analyzer on sample input text and inspect the exact tokens, offsets, and positions Lucene will store in the inverted index before indexing production data.
+</details>
+
+<details>
+<summary><strong>6. Why is an atomic <code>POST /_aliases</code> swap safe for zero-downtime reindexing?</strong></summary>
+
+Removing the old index and adding the new index in a single `_aliases` request executes atomically in ~1 ms inside Cluster State, so queries never see both indices or zero indices.
 </details>
 
 ---

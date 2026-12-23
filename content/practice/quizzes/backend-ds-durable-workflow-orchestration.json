@@ -1,0 +1,213 @@
+{
+  "title": "Durable Workflow Orchestration",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/10-distributed-systems-patterns/08-durable-workflow-orchestration/README.md",
+  "description": "Durable execution engines (Temporal), event history replay, the Determinism Invariant, Workflow vs. Activity boundaries, durable timers, and Signals.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a durable execution engine like Temporal recover a workflow after the worker process crashes mid-execution?",
+      "options": [
+        { "id": "a", "text": "It restarts the entire workflow from scratch and re-charges the customer's credit card" },
+        { "id": "b", "text": "A fresh worker replays the workflow's append-only Event History, returning cached results for already-completed activities and resuming from the exact interrupted step" },
+        { "id": "c", "text": "It requires an operator to manually edit `saga_state` rows in SQL" },
+        { "id": "d", "text": "It fails the workflow permanently" }
+      ],
+      "answer": ["b"],
+      "explanation": "Event History Replay reconstructs exact in-memory workflow state without re-executing completed side effects."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the **Determinism Invariant** in Temporal workflow code?",
+      "options": [
+        { "id": "a", "text": "Workflows must always finish in under 10 ms" },
+        { "id": "b", "text": "Given the same Event History, replaying a workflow function must always take the exact same code paths and schedule the exact same commands" },
+        { "id": "c", "text": "Activities must never return JSON" },
+        { "id": "d", "text": "Workflows must run on a single CPU core" }
+      ],
+      "answer": ["b"],
+      "explanation": "If replay diverges from the recorded history, Temporal throws `NonDeterministicWorkflowError`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which of the following is **FORBIDDEN** directly inside a Temporal workflow function?",
+      "options": [
+        { "id": "a", "text": "Calling `workflow.execute_activity(...)`" },
+        { "id": "b", "text": "Calling `datetime.now()`, `uuid.uuid4()`, `random.random()`, or making direct SQL/HTTP requests" },
+        { "id": "c", "text": "Calling `workflow.sleep(...)`" },
+        { "id": "d", "text": "Waiting on a `workflow.wait_condition(...)` signal" }
+      ],
+      "answer": ["b"],
+      "explanation": "Wall-clock time, unseeded randomness, and direct I/O produce different values on replay and break determinism."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Where should database queries, third-party HTTP calls, and non-deterministic operations be placed?",
+      "options": [
+        { "id": "a", "text": "Inside **Activities**" },
+        { "id": "b", "text": "Inside the workflow `if/else` block" },
+        { "id": "c", "text": "Inside `workflow.sleep()`" },
+        { "id": "d", "text": "Inside the gRPC transport layer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Activities encapsulate side effects; Temporal records each activity's output in the event history so replay uses the recorded value."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or False: Because Temporal manages retries automatically, Activities that call external APIs like Stripe do not need idempotency keys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If an activity times out after Stripe processed the request but before the worker reported completion, Temporal retries the activity—so activities must still use idempotency keys."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does `workflow.sleep(days=30)` avoid holding an OS thread or database connection open for 30 days?",
+      "options": [
+        { "id": "a", "text": "It records a `TimerStarted` event in the cluster history and evicts the workflow from worker RAM; 30 days later `TimerFired` schedules a task to resume it" },
+        { "id": "b", "text": "It spawns a dedicated Kubernetes pod that sleeps for 30 days" },
+        { "id": "c", "text": "It polls PostgreSQL every 100 ms" },
+        { "id": "d", "text": "It blocks the HTTP client for 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Durable timers are persisted in the Temporal cluster and consume zero worker threads while waiting."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What Temporal primitive lets an external system (like a human manager clicking Approve) wake up a paused workflow?",
+      "options": [
+        { "id": "a", "text": "A **Signal** (`temporal workflow signal`)" },
+        { "id": "b", "text": "A Two-Phase Commit `PREPARE`" },
+        { "id": "c", "text": "A DNS `A` record update" },
+        { "id": "d", "text": "A `SIGKILL`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Signals deliver asynchronous external inputs into a running workflow's event history."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if you deploy a code change that reorders activity calls in a workflow while old long-running workflows are still in flight?",
+      "options": [
+        { "id": "a", "text": "Replaying the old history against the new code causes a `NonDeterministicWorkflowError` unless you use workflow versioning (`workflow.patched` / `GetVersion`)" },
+        { "id": "b", "text": "Temporal automatically rewrites old source code" },
+        { "id": "c", "text": "Old workflows silently skip all activities" },
+        { "id": "d", "text": "Nothing; replay ignores code structure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Versioning guards (`patched` / `GetVersion`) let old histories replay along the legacy branch while new executions use the updated branch."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Compared to a hand-rolled Saga with a `saga_state` table (Module 04), what operational burden does a durable execution engine eliminate?",
+      "options": [
+        { "id": "a", "text": "Writing custom state tables, heartbeat/orphaned-job recovery daemons, exponential retry loops, and cron timers" },
+        { "id": "b", "text": "Writing business logic for compensating activities" },
+        { "id": "c", "text": "Making external APIs idempotent" },
+        { "id": "d", "text": "Deploying any worker processes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Temporal handles durability, retries, timers, and crash recovery; you still author the business steps, compensations, and idempotent activities."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the Replay Panic war story, what triggered the production outage?",
+      "options": [
+        { "id": "a", "text": "Workflow code used non-deterministic logic (like reading wall-clock time or unguarded branching), causing replay to fail with `NonDeterministicWorkflowError`" },
+        { "id": "b", "text": "Redis ran out of `NX` keys" },
+        { "id": "c", "text": "A 4-node etcd cluster split 2-vs-2" },
+        { "id": "d", "text": "GraphQL depth exceeded 10" }
+      ],
+      "answer": ["a"],
+      "explanation": "Breaking the Determinism Invariant prevents workers from replaying history, stalling in-flight workflows."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If a workflow needs the current timestamp to make a deterministic decision (e.g., check if a 7-day window elapsed), what should it call?",
+      "options": [
+        { "id": "a", "text": "`workflow.now()` (the deterministic workflow clock recorded in history)" },
+        { "id": "b", "text": "`time.time()` / `datetime.now()`" },
+        { "id": "c", "text": "An NTP UDP query" },
+        { "id": "d", "text": "`SELECT NOW()` directly in the workflow" }
+      ],
+      "answer": ["a"],
+      "explanation": "`workflow.now()` returns the deterministic timestamp associated with the workflow task in the event history."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `temporal` CLI command inspects the current status and output of a workflow execution?",
+      "options": [
+        { "id": "a", "text": "`temporal workflow show --workflow-id <id>`" },
+        { "id": "b", "text": "`temporal cluster delete`" },
+        { "id": "c", "text": "`temporal activity kill`" },
+        { "id": "d", "text": "`temporal sql select`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`temporal workflow show` prints the execution status, event history summary, and final result."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: When a Temporal worker replays a workflow's event history, it re-executes every previously completed Activity against external APIs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Completed activities are NOT re-executed on replay; their recorded outputs are pulled directly from the Event History."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a Temporal **Query** allow an external client to do?",
+      "options": [
+        { "id": "a", "text": "Synchronously inspect a running workflow's current in-memory state without mutating its event history" },
+        { "id": "b", "text": "Delete historical events" },
+        { "id": "c", "text": "Inject non-deterministic randomness" },
+        { "id": "d", "text": "Bypass `RetryPolicy`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queries are read-only inspections of workflow state, whereas Signals mutate/advance state."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if an Activity fails with a transient error (e.g., `503 Service Unavailable`) and has a `RetryPolicy` configured?",
+      "options": [
+        { "id": "a", "text": "Temporal automatically retries the Activity with exponential backoff without failing the Workflow until `maximum_attempts` or timeout is reached" },
+        { "id": "b", "text": "The entire Workflow immediately crashes" },
+        { "id": "c", "text": "The Activity is converted into a Signal" },
+        { "id": "d", "text": "The Worker process exits with code 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Platform-managed `RetryPolicy` handles transient activity failures cleanly outside workflow business logic."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do you derive a safe idempotency key inside a Temporal Activity?",
+      "options": [
+        { "id": "a", "text": "Deterministically from `workflow_id` (and step/activity ID) passed from the workflow, so retries send the exact same key" },
+        { "id": "b", "text": "By calling `uuid.uuid4()` inside the activity on every attempt" },
+        { "id": "c", "text": "By using `time.time()`" },
+        { "id": "d", "text": "Idempotency keys are not allowed in activities" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing a deterministic key (e.g., `f\"{order_id}-charge\"`) ensures every activity retry deduplicates safely at the downstream API."
+    }
+  ]
+}

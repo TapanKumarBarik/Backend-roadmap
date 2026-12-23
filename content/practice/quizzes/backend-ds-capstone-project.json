@@ -1,0 +1,213 @@
+{
+  "title": "Distributed Order Processing Engine Capstone",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/10-distributed-systems-patterns/09-capstone-project/README.md",
+  "description": "End-to-end integration of Idempotency Keys, Sagas, conditional SQL inventory reservation, Event Sourcing with OCC, and CQRS with Read-Your-Writes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Capstone Order Engine, what is the very first guard executed when `POST /orders` arrives at the API gateway?",
+      "options": [
+        { "id": "a", "text": "Calling Stripe to charge the customer's card" },
+        { "id": "b", "text": "Atomically claiming the `Idempotency-Key` (`PROCESSING`) with a `SHA-256` payload hash before executing any external side effect" },
+        { "id": "c", "text": "Updating the Elasticsearch CQRS read model" },
+        { "id": "d", "text": "Sending a shipping confirmation email" }
+      ],
+      "answer": ["b"],
+      "explanation": "Claiming the idempotency key first ensures concurrent retries cannot double-charge while the initial request is in-flight."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the capstone use an in-database conditional `UPDATE` (`WHERE (total - reserved) >= qty`) for inventory reservation instead of a Redis distributed lock?",
+      "options": [
+        { "id": "a", "text": "Redis cannot store integers" },
+        { "id": "b", "text": "TTL-based Redis locks can expire during GC pauses or network stalls, whereas conditional SQL uses database row-level locks for linearizable zero-oversell safety" },
+        { "id": "c", "text": "PostgreSQL is always faster than Redis for every workload" },
+        { "id": "d", "text": "Conditional SQL automatically refunds Stripe" }
+      ],
+      "answer": ["b"],
+      "explanation": "Database row-level locks inside a conditional `UPDATE` are immune to application-side GC pauses and TTL expiry races."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the capstone's Saga, Payment (`T1`) succeeds and captures $250, then Inventory Reservation (`T2`) fails due to stockout. What must happen next?",
+      "options": [
+        { "id": "a", "text": "Leave the $250 captured and return `500 Internal Server Error`" },
+        { "id": "b", "text": "Execute compensating transaction `C1` (idempotent refund) and append `OrderFailedStockout` to the Event Store" },
+        { "id": "c", "text": "Run `ROLLBACK PREPARED` on Stripe" },
+        { "id": "d", "text": "Delete the order row from history" }
+      ],
+      "answer": ["b"],
+      "explanation": "Backward Saga compensation refunds the customer idempotently while Event Sourcing records the failure fact."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What HTTP status code does the gateway return if a client retries an `Idempotency-Key` with the exact same payload after the order completed?",
+      "options": [
+        { "id": "a", "text": "409 Conflict" },
+        { "id": "b", "text": "The cached original response (`201 Created` / `200 OK`) without re-running Payment or Inventory" },
+        { "id": "c", "text": "422 Unprocessable Entity" },
+        { "id": "d", "text": "504 Gateway Timeout" }
+      ],
+      "answer": ["b"],
+      "explanation": "A matching key + matching `SHA-256` hash returns the stored response immediately."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if a client retries the same `Idempotency-Key` with a modified order total or SKU?",
+      "options": [
+        { "id": "a", "text": "The server rejects it with `422 Unprocessable Entity` because the `SHA-256` request hash mismatches" },
+        { "id": "b", "text": "The server replays the old response" },
+        { "id": "c", "text": "The server charges the difference" },
+        { "id": "d", "text": "The server drops the database table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding the key to a cryptographic hash of the payload catches parameter tampering and client key-reuse bugs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which pattern in the capstone acts as the **immutable source of truth** for all order state transitions?",
+      "options": [
+        { "id": "a", "text": "The CQRS `order_summary` read table" },
+        { "id": "b", "text": "The append-only **Event Store** (`OrderPlaced`, `PaymentCaptured`, `InventoryReserved`, `OrderConfirmed`)" },
+        { "id": "c", "text": "Redis cache keys" },
+        { "id": "d", "text": "Browser cookies" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every state transition is appended as an immutable event; read tables are derived projections."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the Event Store prevent two concurrent saga workers from corrupting the same order's event stream?",
+      "options": [
+        { "id": "a", "text": "Optimistic Concurrency Control (`UNIQUE (stream_id, version)`)" },
+        { "id": "b", "text": "Disabling HTTP Keep-Alive" },
+        { "id": "c", "text": "Random `sleep()` calls" },
+        { "id": "d", "text": "Using `GET` instead of `POST`" }
+      ],
+      "answer": ["a"],
+      "explanation": "OCC guarantees linearizable per-stream event ordering."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does the Query Facade prevent a customer who just placed an order from seeing `404 Not Found` on the confirmation screen?",
+      "options": [
+        { "id": "a", "text": "By disabling the CQRS projector" },
+        { "id": "b", "text": "By applying **Read-Your-Writes** routing: recent authors fall back to the primary/Event Store until the async CQRS projection catches up" },
+        { "id": "c", "text": "By returning `200 OK` with an empty object" },
+        { "id": "d", "text": "By forcing the browser to sleep 10 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Read-Your-Writes routing protects the ordering user from asynchronous projection lag."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: If the CQRS `order_summary` read table is accidentally dropped, the order data is permanently lost.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "CQRS read models are disposable projections and can be rebuilt from scratch by replaying the Event Store from offset 0."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What guarantees that a crashed CQRS projection worker does not miss events when it restarts?",
+      "options": [
+        { "id": "a", "text": "It resumes reading from its last committed monotonic offset/checkpoint in the Event Store and applies projections idempotently" },
+        { "id": "b", "text": "It uses Two-Phase Commit across Kafka and PostgreSQL" },
+        { "id": "c", "text": "It asks the client browser to re-submit `POST /orders`" },
+        { "id": "d", "text": "It deletes the Event Store on shutdown" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checkpointed offsets + idempotent upserts guarantee at-least-once projection without data loss or duplication."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Ghost Inventory Collapse war story, what combination of bugs typically causes overselling under flash-sale load?",
+      "options": [
+        { "id": "a", "text": "Non-atomic check-then-update inventory reads (`SELECT stock` then `UPDATE`) or expiring Redis locks under load" },
+        { "id": "b", "text": "Using `UNIQUE (stream_id, version)` in PostgreSQL" },
+        { "id": "c", "text": "Returning `422` on mismatched idempotency hashes" },
+        { "id": "d", "text": "Using a 3-node Raft cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-modify-write races and expired TTL locks allow concurrent workers to reserve the same last unit of stock."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why must the compensating `refund()` call in Step `C1` also carry an idempotency key?",
+      "options": [
+        { "id": "a", "text": "If the worker crashes or times out after Stripe processes the refund but before the saga logs completion, a retry must not refund the customer twice" },
+        { "id": "b", "text": "Stripe requires `GET` requests to have idempotency keys" },
+        { "id": "c", "text": "To bypass PostgreSQL `VACUUM`" },
+        { "id": "d", "text": "To disable OCC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both forward steps and compensating steps must be idempotent under crash/retry recovery."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which consistency model applies to the **Inventory Contention** seam (`WHERE (total - reserved) >= qty`)?",
+      "options": [
+        { "id": "a", "text": "Eventual Consistency" },
+        { "id": "b", "text": "Strong Consistency (Linearizable)" },
+        { "id": "c", "text": "Dirty Read Isolation" },
+        { "id": "d", "text": "Best-effort UDP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Inventory counts must never oversell, requiring strong linearizable consistency via conditional SQL."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: In a production distributed order engine, every seam (ingress, orchestration, inventory, event store, query) relies on a different consistency model tailored to its failure mode.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Real systems combine strong local consistency (inventory, OCC, idempotency claims) with eventual consistency (sagas, CQRS projections)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a mobile client retries `POST /orders` while the first request is still `PROCESSING` at Stripe, what should the gateway return?",
+      "options": [
+        { "id": "a", "text": "`409 Conflict` (or `425 Too Early`) so the client backs off" },
+        { "id": "b", "text": "`201 Created` immediately with a fake order ID" },
+        { "id": "c", "text": "`404 Not Found`" },
+        { "id": "d", "text": "Start a second parallel Stripe charge" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rejecting concurrent in-flight duplicates with `409` prevents double-charging while the first attempt finishes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which module's pattern would you adopt to eliminate custom `saga_state` polling daemons in this capstone?",
+      "options": [
+        { "id": "a", "text": "Module 08: Durable Workflow Orchestration (e.g., Temporal)" },
+        { "id": "b", "text": "Module 03: Two-Phase Commit across Stripe and PostgreSQL" },
+        { "id": "c", "text": "Unconditional Redis `DEL`" },
+        { "id": "d", "text": "A 4-node Raft cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Durable execution engines like Temporal replace custom `saga_state` tables and recovery pollers with deterministic history replay."
+    }
+  ]
+}

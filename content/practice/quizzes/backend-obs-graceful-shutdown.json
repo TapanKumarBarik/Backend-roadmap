@@ -1,0 +1,213 @@
+{
+  "title": "Graceful Shutdown",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/08-observability-and-operational-readiness/09-graceful-shutdown/README.md",
+  "description": "POSIX signals (SIGTERM vs SIGKILL), Kubernetes preStop hooks, liveness vs readiness probes during drain, connection draining, and checkpointing long jobs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which POSIX signal do Docker (`docker stop`) and Kubernetes send first to request a polite application shutdown?",
+      "options": [
+        { "id": "a", "text": "`SIGKILL` (9)" },
+        { "id": "b", "text": "`SIGTERM` (15)" },
+        { "id": "c", "text": "`SIGQUIT` (3)" },
+        { "id": "d", "text": "`SIGHUP` (1)" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SIGTERM` (15) is the standard catchable termination signal sent by container orchestrators before resorting to `SIGKILL`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which POSIX signal CANNOT be caught or handled by application code for cleanup?",
+      "options": [
+        { "id": "a", "text": "`SIGTERM` (15)" },
+        { "id": "b", "text": "`SIGINT` (2)" },
+        { "id": "c", "text": "`SIGKILL` (9)" },
+        { "id": "d", "text": "`SIGHUP` (1)" }
+      ],
+      "answer": ["c"],
+      "explanation": "`SIGKILL` (9) is executed unconditionally by the Linux kernel, reclaiming process memory immediately with zero cleanup."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens to in-flight HTTP requests and DB connection pools if a process is killed abruptly with `SIGKILL`?",
+      "options": [
+        { "id": "a", "text": "Requests finish normally and pools close cleanly" },
+        { "id": "b", "text": "In-flight requests drop (`ECONNRESET` / `502 Bad Gateway`), DB servers hold idle locks until TCP timeout, and buffered OTel spans/logs are lost" },
+        { "id": "c", "text": "Kubernetes automatically replays all POST requests" },
+        { "id": "d", "text": "The container stays running in the background" }
+      ],
+      "answer": ["b"],
+      "explanation": "Abrupt termination drops active client connections, leaks DB connection slots until keep-alive timeout, and loses un-flushed telemetry."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does a Kubernetes Pod still experience occasional `502 Bad Gateway` errors during rolling deploys even when the app traps `SIGTERM`?",
+      "options": [
+        { "id": "a", "text": "Kubelet sends `SIGTERM` concurrently with control-plane Endpoint/`kube-proxy` `iptables` updates (which take 1–3s), so traffic still hits the pod after its listener closes" },
+        { "id": "b", "text": "Kubernetes ignores `SIGTERM` on Linux" },
+        { "id": "c", "text": "`502` errors are caused by DNS TTLs" },
+        { "id": "d", "text": "HTTP/1.1 does not support shutdown" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a `preStop: sleep 5` hook, the app closes its HTTP socket before `kube-proxy` finishes removing the pod IP across all cluster nodes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does adding `preStop: exec: command: [\"sleep\", \"5\"]` in a Kubernetes Pod spec eliminate rolling-deploy `502`s?",
+      "options": [
+        { "id": "a", "text": "It pauses `SIGTERM` delivery for 5 seconds, giving `kube-proxy` and ingress controllers time to remove the pod IP from routing tables" },
+        { "id": "b", "text": "It disables readiness probes permanently" },
+        { "id": "c", "text": "It doubles the CPU limit of the pod" },
+        { "id": "d", "text": "It prevents `SIGKILL` from ever firing" }
+      ],
+      "answer": ["a"],
+      "explanation": "`preStop` runs synchronously before `SIGTERM` is sent, giving the cluster's network plane 5 seconds to stop routing new connections to the terminating pod."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Upon receiving `SIGTERM`, what should the readiness probe (`/ready`) and liveness probe (`/live`) return?",
+      "options": [
+        { "id": "a", "text": "Both `/ready` and `/live` return `503`" },
+        { "id": "b", "text": "`/ready` returns `503` immediately (stop new traffic), while `/live` stays `200` (do not kill/restart mid-drain)" },
+        { "id": "c", "text": "Both stay `200` until `SIGKILL`" },
+        { "id": "d", "text": "`/live` returns `503` and `/ready` stays `200`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Failing `/live` triggers Kubernetes to restart/kill the container immediately, aborting your in-flight drain. Keep `/live` at `200` and fail `/ready` with `503`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is Kubernetes' default `terminationGracePeriodSeconds` before sending `SIGKILL`?",
+      "options": [
+        { "id": "a", "text": "5 seconds" },
+        { "id": "b", "text": "30 seconds" },
+        { "id": "c", "text": "5 minutes" },
+        { "id": "d", "text": "1 hour" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kubernetes defaults to `terminationGracePeriodSeconds: 30` (shared between `preStop` and `SIGTERM` draining)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A background worker is 30s into a 5-minute PDF generation job when `SIGTERM` arrives with a 30s grace period. What is the correct architectural design?",
+      "options": [
+        { "id": "a", "text": "Block shutdown for 5 minutes (it will be killed by `SIGKILL` at 30s)" },
+        { "id": "b", "text": "Run long jobs on dedicated worker pools with checkpointing and cooperative cancellation (`is_cancelled` token), saving progress and re-queuing before 30s" },
+        { "id": "c", "text": "Ignore `SIGTERM` completely" },
+        { "id": "d", "text": "Run the 5-minute PDF job inside an HTTP `GET` handler" }
+      ],
+      "answer": ["b"],
+      "explanation": "Checkpointing with cooperative cancellation lets workers persist partial progress and `nack`/re-queue cleanly before `SIGKILL` hits."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "During graceful shutdown, you should close database connection pools and flush OpenTelemetry/log buffers *after* in-flight HTTP requests finish draining.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "In-flight requests still need the database pool to complete their transactions; close pools and flush telemetry only after the HTTP server finishes draining."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which signal is sent when a developer presses `Ctrl+C` in a local terminal?",
+      "options": [
+        { "id": "a", "text": "`SIGINT` (2)" },
+        { "id": "b", "text": "`SIGKILL` (9)" },
+        { "id": "c", "text": "`SIGHUP` (1)" },
+        { "id": "d", "text": "`SIGSTOP` (19)" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Ctrl+C` sends `SIGINT` (2), which apps should trap identically to `SIGTERM` for clean local shutdown."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Go standard-library method gracefully stops an HTTP server by closing listeners and waiting for active requests without dropping them?",
+      "options": [
+        { "id": "a", "text": "`http.Server.Close()`" },
+        { "id": "b", "text": "`http.Server.Shutdown(ctx)`" },
+        { "id": "c", "text": "`os.Exit(1)`" },
+        { "id": "d", "text": "`panic(\"stop\")`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Server.Shutdown(ctx)` closes listeners and waits for active handlers to return (bounded by `ctx`), whereas `Close()` immediately severs active connections."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `docker stop` flag sets the wait duration after `SIGTERM` before Docker sends `SIGKILL`?",
+      "options": [
+        { "id": "a", "text": "`--force`" },
+        { "id": "b", "text": "`--time 15` (or `-t 15`)" },
+        { "id": "c", "text": "`--kill`" },
+        { "id": "d", "text": "`--rm`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`docker stop --time 15 <name>` sends `SIGTERM` and waits 15 seconds for clean exit before issuing `SIGKILL`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What exit code should a process return after completing a graceful shutdown?",
+      "options": [
+        { "id": "a", "text": "Exit code `0`" },
+        { "id": "b", "text": "Exit code `1`" },
+        { "id": "c", "text": "Exit code `137`" },
+        { "id": "d", "text": "Exit code `255`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A clean graceful shutdown exits with `0` (whereas `137 = 128 + 9` indicates a forced `SIGKILL`)."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A `preStop` hook's execution time counts *inside* Kubernetes' `terminationGracePeriodSeconds` budget.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Kubernetes starts the `terminationGracePeriodSeconds` countdown when `preStop` begins, so a 5s `preStop` leaves 25s of a 30s grace period for draining."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Traditionally, which POSIX signal do daemons like NGINX and Prometheus trap to reload configuration without dropping connections?",
+      "options": [
+        { "id": "a", "text": "`SIGKILL` (9)" },
+        { "id": "b", "text": "`SIGHUP` (1)" },
+        { "id": "c", "text": "`SIGSEGV` (11)" },
+        { "id": "d", "text": "`SIGABRT` (6)" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SIGHUP` (1) is commonly used by daemons to trigger live configuration reloads."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the primary goal of Graceful Shutdown in a production microservice?",
+      "options": [
+        { "id": "a", "text": "Preventing deployments from ever happening" },
+        { "id": "b", "text": "Making rolling deployments, scale-downs, and node upgrades completely invisible to end users with zero dropped requests" },
+        { "id": "c", "text": "Keeping pods running forever without restarts" },
+        { "id": "d", "text": "Bypassing Kubernetes health checks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Graceful shutdown turns routine container replacements into zero-downtime events with zero `502`s or corrupted transactions."
+    }
+  ]
+}

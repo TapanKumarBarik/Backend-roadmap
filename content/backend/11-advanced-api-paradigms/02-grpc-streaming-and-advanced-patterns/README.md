@@ -1,10 +1,27 @@
 # Module 02: gRPC Streaming and Advanced Patterns
 
-> **Prerequisites**: [Module 01: gRPC Fundamentals](../01-grpc-fundamentals/README.md), HTTP/2 framing concepts, and asynchronous programming primitives (generators, iterators, channels).  
-> **Estimated Reading Time**: 35 minutes.  
-> **Target Audience**: Senior Backend Engineers, Distributed Systems Engineers, and Platform Architects.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 3 of 13** · Prerequisites: [01-grpc-fundamentals](../01-grpc-fundamentals/README.md), HTTP/2 framing, async generators & channels
 
----
+> [!sixty]
+> 1. **HTTP/2 multiplexing enables four gRPC call patterns on one socket.** Choose Unary, Server Streaming, Client Streaming, or Bidirectional Streaming based on message cardinality.
+> 2. **Always set and propagate a `deadline` (`grpc-timeout`).** Deadlines travel as an absolute timestamp across service hops, automatically cancelling downstream DB/RPC work via `RST_STREAM` when the budget hits zero.
+> 3. **Server streaming loops must check `context.is_active()` / `ctx.Done()`.** Without liveness checks, disconnected clients leave infinite zombie generators leaking memory and DB connections.
+> 4. **Centralize auth, tracing, and error mapping in Interceptors.** Interceptors act like HTTP middleware for gRPC, keeping business handlers clean and preventing stack-trace leaks.
+> 5. **Retry only idempotent RPCs on transient status codes.** `UNAVAILABLE` (`14`) is safe to retry with backoff; `DEADLINE_EXCEEDED` (`4`) is ambiguous and requires an idempotency key for mutations.
+
+## Roadmap
+
+An un-bounded gRPC stream or missing deadline doesn't just fail one request—it leaks zombie goroutines and starves thread pools across every upstream microservice in the call chain.
+
+After this lecture you will be able to:
+- Select among **Unary**, **Server Streaming**, **Client Streaming**, and **Bidirectional Streaming** RPCs for real workloads.
+- Propagate **Deadlines** (`grpc-timeout`) and handle `context.Done()` / `context.is_active()` cancellation in streaming loops.
+- Implement **Interceptors** for JWT authentication, structured logging, and canonical error sanitization.
+- Design safe gRPC **Retry Policies** that distinguish transient errors (`UNAVAILABLE`) from ambiguous timeouts (`DEADLINE_EXCEEDED`).
+
+> [!key]
+> Production gRPC reliability rests on three invariants: bounded propagated deadlines on every call, active cancellation checks inside every stream loop, and idempotency-guarded retries.
 
 > [!TIP]
 > **The Golden Rule of Production gRPC Engineering**  
@@ -43,6 +60,12 @@ sequenceDiagram
     SvcB-->>SvcA: DEADLINE_EXCEEDED
     SvcA-->>Client: DEADLINE_EXCEEDED
 ```
+
+> [!model]
+> Think of a **gRPC Deadline** like a **relay race baton with a countdown timer**: when the API Gateway starts a 2,000 ms race and takes 200 ms to hand off to Service A, Service A only has 1,800 ms left on the same baton—and if the timer hits zero, every runner down the line drops the baton immediately (`RST_STREAM`) instead of finishing a race nobody is watching.
+
+> [!pitfall]
+> **Writing `while True: yield event` in a server-streaming RPC without checking `context.is_active()` / `ctx.Done()`, or retrying `DEADLINE_EXCEEDED` on a payment mutation.** Disconnected mobile clients leave zombie streams pumping forever, and `DEADLINE_EXCEEDED` does NOT mean the server didn't commit the charge—retrying without an idempotency key double-bills the user.
 
 ---
 
@@ -608,6 +631,84 @@ D) The HTTP/2 multiplexer will split the stream into separate TCP sockets.
 **Answer:**
 **B is correct.** `DEADLINE_EXCEEDED` is an ambiguous status: it means the client stopped waiting, but does **not** guarantee the server did not process the mutation. Retrying a non-idempotent operation like `ChargeCreditCard` will charge the customer repeatedly. Non-idempotent operations must either **never be retried automatically**, or must require a unique client-generated **Idempotency Key** so that retried calls are safely deduplicated by the server.
 
+</details>
+
+---
+
+> [!cheatsheet] gRPC Streaming & Advanced Patterns — Master Cheat Sheet
+> ### 1. The Four Streaming Modes
+> - **Unary:** `rpc Op(Req) returns (Resp)` — standard request/response.
+> - **Server Streaming:** `rpc Op(Req) returns (stream Resp)` — live feeds, log tailing, paginated exports.
+> - **Client Streaming:** `rpc Op(stream Req) returns (Resp)` — chunked file/telemetry uploads.
+> - **Bidirectional:** `rpc Op(stream Req) returns (stream Resp)` — real-time chat, order negotiation.
+>
+> ### 2. Deadlines, Cancellation & Retries
+> - **Deadlines:** Always set a finite deadline on the client; propagate `ctx` to all downstream DB and RPC calls.
+> - **Stream Liveness:** Exit server loops immediately when `ctx.Done()` fires or `context.is_active()` is false.
+> - **Safe Retries:** Retry `UNAVAILABLE` (`14`) with jittered backoff; never auto-retry non-idempotent calls on `DEADLINE_EXCEEDED` (`4`).
+>
+> ### 3. Production Safety Checklist
+> - [ ] Reject or bound every inbound RPC with a default deadline if the caller omitted `grpc-timeout`
+> - [ ] Monitor `ctx.Done()` / `is_active()` in every server-streaming generator loop
+> - [ ] Enforce auth, metrics, and error sanitization in gRPC Interceptors
+> - [ ] Attach idempotency keys to any mutating RPC before enabling Service Config retries
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How is a gRPC Deadline different from a local HTTP client timeout?**  
+> A local timeout only stops the caller from waiting, leaving downstream services burning CPU and DB locks. A gRPC **Deadline** is propagated in the `grpc-timeout` header across every service hop; when it expires, HTTP/2 `RST_STREAM` cancels the entire downstream call tree via `context.Done()`.
+
+> [!interview]
+> **Why is automatically retrying a `DEADLINE_EXCEEDED` error on a `ChargeCard` RPC dangerous?**  
+> `DEADLINE_EXCEEDED` is ambiguous: the payment server may have already charged the card right as the deadline expired or the `TRAILERS` frame was in flight. Retrying a non-idempotent mutation without an idempotency key will double-charge the customer.
+
+> [!interview]
+> **What happens if a server-streaming RPC writes to a `while True` loop without checking client cancellation?**  
+> When clients disconnect (e.g., mobile app backgrounded), the server continues querying databases, allocating messages, and buffering frames in memory—creating zombie streams that exhaust memory and connection pools.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question gRPC Streaming & Advanced Patterns Quiz](/practice/quiz/backend-adv-grpc-streaming/).
+
+<details>
+<summary><strong>1. Which gRPC streaming mode fits a server pushing live stock-ticker updates after one client subscription request?</strong></summary>
+
+**Server Streaming** (`rpc SubscribeTicks(TickReq) returns (stream Tick)`).
+</details>
+
+<details>
+<summary><strong>2. What header carries the remaining deadline budget across gRPC service hops?</strong></summary>
+
+`grpc-timeout` (transmitted over HTTP/2 `HEADERS` and decremented at each hop).
+</details>
+
+<details>
+<summary><strong>3. What must every server-streaming handler check inside its loop to prevent zombie streams?</strong></summary>
+
+Connection liveness / cancellation (`ctx.Done()` in Go, `context.is_active()` in Python, `CancellationToken` in C#).
+</details>
+
+<details>
+<summary><strong>4. Why are gRPC Interceptors used instead of duplicating auth and logging logic in every RPC method?</strong></summary>
+
+Interceptors centralize cross-cutting concerns (JWT validation, tracing, structured error translation) in a reusable middleware pipeline around all unary and streaming calls.
+</details>
+
+<details>
+<summary><strong>5. Which gRPC status code is safe to retry for idempotent calls, and why is `DEADLINE_EXCEEDED` risky for mutations?</strong></summary>
+
+`UNAVAILABLE` (`14`) is transient and safe to retry with backoff; `DEADLINE_EXCEEDED` (`4`) is ambiguous because the server may have already committed the mutation.
+</details>
+
+<details>
+<summary><strong>6. How does HTTP/2 allow a Bidirectional gRPC stream to send and receive messages concurrently without opening two TCP connections?</strong></summary>
+
+HTTP/2 multiplexes independent bidirectional frames (`DATA`) over a single persistent TCP connection with stream IDs and flow control.
 </details>
 
 ---

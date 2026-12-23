@@ -1,14 +1,33 @@
 # Module 05: Secrets Management and Zero-Downtime Rotation
 
-> **Prerequisites**: [Module 00: OWASP Top 10 Overview](../00-owasp-top-10-overview/README.md), [Track 03: Authentication & Authorization](../../03-authentication-and-authorization/README.md), and asymmetric/symmetric cryptographic fundamentals.  
-> **Estimated Reading Time**: 35 minutes.  
-> **Target Audience**: Backend Engineers, Platform Engineers, and DevSecOps Practitioners.
+<!-- hero: hld -->
+**Track 09: Security Deep Dive · Lesson 6 of 8** · Prerequisites: [Module 00: OWASP Top 10 Overview](../00-owasp-top-10-overview/README.md), [Track 03: Authentication & Authorization](../../03-authentication-and-authorization/README.md), and asymmetric/symmetric cryptographic fundamentals
+
+> [!sixty]
+> 1. **A secret committed to Git is compromised forever.** Deleting it in a follow-up commit leaves it in Git object history and public scraper caches (bots scrape GitHub within seconds).
+> 2. **Bootstrap secrets via Workload Identity, not static keys.** Use AWS IRSA, GCP Workload Identity, or Kubernetes projected OIDC tokens so pods fetch secrets from KMS/Vault into memory without static `.env` credentials on disk.
+> 3. **Mask secrets in memory and logs.** Wrap sensitive config in opaque types (`SecretStr`), redact `Authorization` / `Cookie` / `api_key` fields in structured loggers, and fail fast on startup if required secrets are missing.
+> 4. **Rotate signing keys with zero downtime via dual-key overlap (`kid`).** Publish both old (`v1`) and new (`v2`) public keys in JWKS, switch issuers to `v2`, and revoke `v1` only after `max_ttl` expires.
+> 5. **Remediate leaks in strict order: Rotate first, scrub Git last.** Revoke the live credential and active sessions immediately, audit CloudTrail/SIEM for blast radius, and then rewrite history with `git-filter-repo`.
 
 ---
 
 > [!TIP]
 > **The Golden Rule of Secrets Management**  
 > Secrets must **never exist in source code, build artifacts, container images, or version control history**. A secret committed to Git is compromised the instant it is pushed—deleting it in a subsequent commit does nothing to remove it from Git object trees or public scraper caches. Manage secrets external to the application via environment variables backed by cloud KMS/Vault services; mask secrets in runtime memory using opaque wrappers (`SecretStr`, redaction filters); and design all cryptographic keys for **zero-downtime dual-key overlapping rotation** from day one.
+
+## Roadmap
+
+Hardcoded API keys and single-key JWT rotation outages are two of the most common self-inflicted production incidents. This lesson covers workload identity bootstrapping, runtime secret masking, zero-downtime `kid` key rotation, and the exact incident runbook when a secret leaks.
+
+After this lecture you will be able to:
+- Replace static `.env` / hardcoded credentials with workload identity and cloud Secret Manager / Vault dynamic leases.
+- Implement zero-downtime JWT/signing key rotation using `kid` headers and overlapping JWKS validity windows.
+- Prevent accidental secret leakage into stack traces and structured logs using `SecretStr` and redaction filters.
+- Execute the four-step leaked-secret incident response runbook in the correct chronological order.
+
+> [!key]
+> Never store static secrets in code, images, or Git history—bootstrap ephemeral credentials via workload identity, mask them in runtime memory/logs, and design every signing key for overlapping `kid` rotation.
 
 ---
 
@@ -56,6 +75,12 @@ sequenceDiagram
     Note over Vault: All v1 tokens past Max TTL
     Vault-->>Verifier: Revoke v1 (JWKS: [v2] only)
 ```
+
+> [!model]
+> Think of **dual-key overlapping rotation (`kid`)** like changing the locks on a hotel: for a transition window, the front desk issues new `v2` keycards while the door locks still accept both `v1` and `v2`—only after every `v1` guest has checked out (`max_ttl`) do you deactivate `v1`.
+
+> [!pitfall]
+> **Pushing a "remove secret" commit before revoking the leaked key.** Bots scrape public GitHub commits in under 20 seconds, and the secret remains in Git history. Always rotate/revoke the live credential in AWS/Vault *first*, audit access logs, and rewrite Git history (`git-filter-repo`) *last*.
 
 ---
 
@@ -617,6 +642,78 @@ Verify comprehensive retention of application security engineering across module
    - Deserialization Engine (Module 03: Data-only JSON with static schema enforcement)
 2. **Volumetric Abuse Mitigation**: Explain why a single-dimension IP rate limiter fails against credential stuffing, and construct the compound key pattern required to neutralize distributed botnets (Module 04).
 3. **The Incident Response Chronology**: When a high-privilege signing key is found in a committed file, state the four-phase response process and explain why Git history rewriting (`git-filter-repo`) is the *last* step rather than the first (Module 05).
+
+---
+
+> [!cheatsheet] Secrets Management & Rotation — Master Cheat Sheet
+> ### 1. Storage & Rotation Standards
+> - **Cloud Secret Manager / Vault:** AES-256-GCM / HSM-backed, full IAM audit trail, supports dynamic 15-min DB leases.
+> - **Dual-Key Rotation (`kid`):** Publish `[v1, v2]` in JWKS -> switch signer to `v2` -> wait `max_token_ttl` -> remove `v1`.
+> - **Leaked Secret Runbook:** 1. Rotate/Revoke live key -> 2. Invalidate active sessions -> 3. Audit SIEM/CloudTrail -> 4. Purge Git (`git-filter-repo`).
+>
+> ### 2. Production Hardening Checklist
+> - [ ] Enable pre-commit and CI secret scanning (`gitleaks`, `trufflehog`)
+> - [ ] Use Workload Identity (IRSA / GCP WI) instead of static IAM access keys
+> - [ ] Wrap runtime secrets in `SecretStr` / redacting log filters so `repr()` prints `**********`
+> - [ ] Fail fast at startup if required environment/Vault secrets are missing
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A developer accidentally commits an AWS secret key to a public GitHub repo and immediately pushes a second commit deleting the line. Is the key safe? What is the exact remediation order?**  
+> No—the key is compromised within seconds by automated firehose scrapers, and it remains in the original commit object. Remediation order: (1) immediately rotate/revoke the AWS key in IAM, (2) invalidate any derived sessions/tokens, (3) audit CloudTrail for unauthorized API calls or launched instances, and (4) purge Git history with `git-filter-repo` and force-push.
+
+> [!interview]
+> **How do you rotate a JWT signing key in production without logging out active users or breaking rolling deployments?**  
+> Use **Dual-Key Overlapping Validity** with Key IDs (`kid`): generate `v2` and publish both `[v1, v2]` in your JWKS/verifier config so all pods verify both keys; roll out the issuer to sign new tokens with `kid=v2`; wait until the maximum token TTL has elapsed so all `v1` tokens expire; then decommission `v1`.
+
+> [!interview]
+> **Why is `SecretStr` (or log redaction middleware) important if secrets are already loaded from a Secret Manager instead of Git?**  
+> Runtime crashes, debug dumps, `print(config)`, and structured HTTP loggers frequently serialize config objects or request headers (`Authorization`, `x-api-key`) into centralized log aggregators, exposing secrets to anyone with log-read access.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Secrets Management Quiz](/practice/quiz/backend-sec-secrets-management/).
+
+<details>
+<summary><strong>1. Why does deleting a secret in a follow-up Git commit fail to secure it?</strong></summary>
+
+Git preserves every historical commit in its object tree, and automated bots scrape public commit firehoses within seconds of a push.
+</details>
+
+<details>
+<summary><strong>2. In the leaked-secret incident runbook, what is Step 1 and what is Step 4?</strong></summary>
+
+**Step 1:** Rotate/revoke the compromised credential in the upstream provider/Secret Manager. **Step 4:** Purge the secret from Git history (`git-filter-repo`).
+</details>
+
+<details>
+<summary><strong>3. How does Workload Identity eliminate the 'secret zero' bootstrapping problem?</strong></summary>
+
+The platform (AWS IRSA, GCP Workload Identity, Kubernetes OIDC) cryptographically attests the pod's identity to the Secret Manager/KMS, so the app never needs a static bootstrap API key on disk.
+</details>
+
+<details>
+<summary><strong>4. What JWT header field lets verifiers distinguish between an old signing key and a newly rotated signing key?</strong></summary>
+
+<code>kid</code> (Key ID).
+</details>
+
+<details>
+<summary><strong>5. During dual-key rotation, how long must verifiers keep accepting the old <code>v1</code> key after switching issuers to <code>v2</code>?</strong></summary>
+
+At least until the maximum TTL of all previously issued `v1` tokens (plus clock skew) has elapsed.
+</details>
+
+<details>
+<summary><strong>6. What is the key security advantage of HashiCorp Vault dynamic database secrets over static Vault secrets?</strong></summary>
+
+Dynamic secrets mint short-lived, per-workload DB credentials on demand with an automatic lease TTL (e.g., 15 minutes) that auto-revokes if compromised.
+</details>
 
 ---
 

@@ -1,5 +1,28 @@
 # Module 09: Message Brokers — RabbitMQ
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 10 of 16** · Prerequisites: Task queues (`00-task-queues-fundamentals`), Pub/Sub architecture (`08-pub-sub-architecture`)
+
+> [!sixty]
+> 1. **Producers publish to Exchanges, never directly to queues.** RabbitMQ decouples routing from storage using typed AMQP 0-9-1 exchanges (`Direct`, `Topic`, `Fanout`, `Headers`) that bind to queues via routing keys and wildcard patterns.
+> 2. **Durability requires both `durable=true` queues and `delivery_mode=2` messages.** A persistent message inside a non-durable queue vanishes on broker restart, and a durable queue loses transient messages.
+> 3. **Never run production consumers with `auto_ack=True`.** Immediate acknowledgment deletes the message as soon as it hits the TCP socket—use `auto_ack=False` and call `basic_ack` only after DB/S3 side effects succeed.
+> 4. **Set `basic_qos(prefetch_count=N)` for fair dispatch.** Without a bounded prefetch window (`prefetch_count=0`), RabbitMQ dumps the entire backlog onto the first connected consumer, starving other workers.
+> 5. **Route deterministic failures to a Dead-Letter Exchange (DLX).** Calling `basic_nack(requeue=True)` on corrupt payloads creates an infinite CPU loop; use `requeue=False` with `x-dead-letter-exchange` to isolate poison pills.
+
+## Roadmap
+
+While in-memory tools like Redis provide fast primitives (`LPUSH`/`BRPOP`), enterprise backends require flexible message routing, disk-backed persistence, flow control, and granular failure isolation. This lesson opens up what a dedicated AMQP broker gives you that simple Redis lists do not.
+
+After this lecture you will be able to:
+- Design AMQP 0-9-1 topologies using Direct, Topic (`*`, `#`), Fanout, and Headers exchanges bound to durable queues.
+- Enforce end-to-end message durability (`durable=true`, `delivery_mode=2`, `auto_ack=false`) without losing tasks on worker or broker crashes.
+- Prevent worker starvation and memory bloat by tuning channel `basic_qos(prefetch_count)`.
+- Isolate poison-pill messages using `basic_nack(requeue=false)` and Dead-Letter Exchanges (`x-dead-letter-exchange`).
+
+> [!key]
+> RabbitMQ trades raw log-replay throughput for deterministic AMQP exchange routing, per-message acknowledgments, backpressure (`prefetch_count`), and built-in Dead-Letter Exchanges.
+
 While in-memory tools like Redis provide fast primitives (`LPUSH`/`BRPOP`), enterprise backends require advanced message routing, reliable disk persistence, flow control, and granular failure handling. **RabbitMQ** is a dedicated message broker built around the Advanced Message Queuing Protocol (AMQP 0-9-1). Unlike Redis, RabbitMQ never publishes directly to queues; producers publish to **Exchanges**, which route messages to bound queues using deterministic rules. Combined with explicit consumer acknowledgments (`basic_ack`), channel prefetch (`QoS`), and Dead-Letter Exchanges (DLX), RabbitMQ provides resilient, enterprise-grade event-driven architectures.
 
 > [!TIP]
@@ -10,6 +33,12 @@ While in-memory tools like Redis provide fast primitives (`LPUSH`/`BRPOP`), ente
 ## 1. Visual Mental Models
 
 ### The AMQP 0-9-1 Exchange Routing Architecture
+
+> [!model]
+> Think of RabbitMQ like **a corporate mailroom**: producers drop envelopes at the reception desk (Exchange) with a routing label (`orders.eu.buy`), the mailroom sorter reads the label against its directory (Bindings) to place copies into the right department mailboxes (Queues), and clerks (Workers) sign for each letter (`basic_ack`) only after finishing the work.
+
+> [!pitfall]
+> **Using `auto_ack=True`, unbounded prefetch (`prefetch_count=0`), or `requeue=True` on poison pills.** Any of these three mistakes silently purges tasks on crash, starves peer workers, or locks a consumer in a sub-millisecond 100% CPU crash loop.
 
 Producers publish messages with a `routing_key` to an exchange; the exchange evaluates its bindings to deposit messages into matching queues:
 
@@ -398,6 +427,86 @@ By default, RabbitMQ uses an unbounded prefetch window (`prefetch_count=0`). It 
 *Explanation:*
 Because `requeue=True` instructs RabbitMQ to put the message right back at the head of the queue. The same worker immediately pulls the message again, throws the identical deterministic error, and calls `basic_nack(requeue=True)` in a sub-millisecond tight loop.
 **The Rule:** Only requeue (`requeue=True`) for **transient network errors** (e.g., temporary database connection drops). For deterministic data corruption or logic errors, set `requeue=False` to drop the message into a Dead-Letter Queue.
+</details>
+
+---
+
+> [!cheatsheet] Message Brokers: RabbitMQ — Master Cheat Sheet
+> ### 1. AMQP Exchange Types
+> - **Direct:** Exact `routing_key` match (`pay.charge`).
+> - **Topic:** Dot-delimited wildcards (`*` = 1 word, `#` = 0+ words, e.g., `orders.eu.#`).
+> - **Fanout:** Broadcasts a copy to every bound queue, ignoring `routing_key`.
+> - **Headers:** Matches message header key-value attributes (`x-match: all` / `any`).
+>
+> ### 2. Five-Pillar Reliability Configuration
+> - **Queue Durability:** `durable=True` so queue metadata survives broker restarts.
+> - **Message Persistence:** `delivery_mode=2` (`persistent: true`) to flush payloads to disk.
+> - **Manual ACK:** `auto_ack=False` + `basic_ack` strictly after DB/S3 commit.
+> - **Prefetch QoS:** `basic_qos(prefetch_count=10)` to cap unacked messages per consumer.
+> - **Dead-Lettering:** `x-dead-letter-exchange` + `basic_nack(requeue=False)` for poison pills.
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Declare both exchanges and queues as `durable=True` and publish with `delivery_mode=2`
+> - [ ] Disable `auto_ack` on all production consumers and ACK only after side effects commit
+> - [ ] Set `prefetch_count` (e.g., `10–50`) on every consumer channel
+> - [ ] Bind a Dead-Letter Exchange (`dlx`) and monitor `dlq` depth with `rabbitmqctl list_queues`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does RabbitMQ still lose messages after a broker restart even when the producer sets `delivery_mode=2` (persistent)?**  
+> `delivery_mode=2` only instructs RabbitMQ to persist the message body if it lands in a durable queue. If the queue was declared with `durable=False`, RabbitMQ discards the queue definition itself upon restart along with every message inside it—both queue durability and message persistence are required.
+
+> [!interview]
+> **You scale a RabbitMQ consumer deployment from 1 pod to 5 pods, yet Pod 1 holds all 5,000 unacked messages while Pods 2–5 sit idle. Why, and how do you fix it?**  
+> By default, AMQP channels have `prefetch_count=0` (unbounded), so RabbitMQ eagerly pushes every ready message over the TCP socket to the first consumer that connects. Setting `channel.basic_qos(prefetch_count=10)` limits each worker to at most 10 in-flight unacknowledged messages, forcing RabbitMQ to distribute work fairly across all 5 pods.
+
+> [!interview]
+> **When should a RabbitMQ consumer call `basic_nack(requeue=True)` versus `basic_nack(requeue=False)`?**  
+> Use `requeue=True` only for transient infrastructure failures (like a brief DB connection drop) and even then with bounded retries or backoff. For deterministic errors such as malformed JSON or missing required fields, `requeue=True` puts the poison pill back at the head of the queue in an infinite 100% CPU loop—use `requeue=False` so RabbitMQ routes it to the configured Dead-Letter Exchange (`x-dead-letter-exchange`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question RabbitMQ Quiz](/practice/quiz/backend-bg-message-brokers-rabbitmq/).
+
+<details>
+<summary><strong>1. In AMQP 0-9-1, what component does a producer publish messages to?</strong></summary>
+
+An **Exchange** (with a `routing_key`), which then evaluates bindings to route copies into one or more bound queues.
+</details>
+
+<details>
+<summary><strong>2. In a RabbitMQ Topic exchange, what is the difference between `*` and `#` in a binding key?</strong></summary>
+
+`*` matches **exactly one** dot-delimited word, while `#` matches **zero or more** dot-delimited words (e.g., `orders.#` matches `orders`, `orders.eu`, and `orders.eu.retail`).
+</details>
+
+<details>
+<summary><strong>3. Why is `auto_ack=True` dangerous for invoice or payment consumers?</strong></summary>
+
+RabbitMQ marks the message acknowledged and deletes it the instant it is written to the network socket—if the worker throws an exception or crashes mid-task, the message is permanently lost.
+</details>
+
+<details>
+<summary><strong>4. What does `channel.basic_qos(prefetch_count=10)` control?</strong></summary>
+
+It caps the maximum number of unacknowledged (`in-flight`) messages RabbitMQ will deliver to a consumer channel at once, enabling fair dispatch and preventing worker memory exhaustion.
+</details>
+
+<details>
+<summary><strong>5. How do you route a failed message to a Dead-Letter Queue without losing it or looping forever?</strong></summary>
+
+Declare the work queue with `x-dead-letter-exchange` (and optional `x-dead-letter-routing-key`) and reject the message with `basic_nack(..., requeue=False)`.
+</details>
+
+<details>
+<summary><strong>6. Which CLI command shows ready messages, unacknowledged messages, and active consumer counts per queue?</strong></summary>
+
+`rabbitmqctl list_queues name messages_ready messages_unacknowledged consumers`.
 </details>
 
 ---

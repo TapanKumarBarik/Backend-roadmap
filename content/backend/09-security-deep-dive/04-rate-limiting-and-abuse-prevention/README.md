@@ -1,14 +1,35 @@
 # Module 04: Rate Limiting and Abuse Prevention
 
-> **Prerequisites**: [Module 00: OWASP Top 10 Overview](../00-owasp-top-10-overview/README.md), [Track 03: Authentication & Authorization](../../03-authentication-and-authorization/README.md), and [Track 06: Background Processing & Realtime](../../06-background-processing-and-realtime/README.md).  
-> **Estimated Reading Time**: 35 minutes.  
-> **Target Audience**: Backend Engineers, API Gateway Architects, and Distributed Systems Engineers.
+<!-- hero: hld -->
+**Track 09: Security Deep Dive · Lesson 5 of 8** · Prerequisites: [Module 00: OWASP Top 10 Overview](../00-owasp-top-10-overview/README.md), [Track 03: Authentication & Authorization](../../03-authentication-and-authorization/README.md), and [Track 06: Background Processing & Realtime](../../06-background-processing-and-realtime/README.md)
+
+> [!sixty]
+> 1. **Unthrottled endpoints are `A04: Insecure Design` flaws.** Even with strong Argon2id hashing and valid AuthZ, an unthrottled login or SMS reset route invites credential stuffing, CPU exhaustion, and carrier-bill spikes.
+> 2. **In-memory counters fail horizontally and race under concurrency.** Local worker limits multiply by pod count, and naive Redis `GET` + `SET` leaks budget under parallel requests—always use atomic Redis Lua scripts (`EVAL`).
+> 3. **Pick the algorithm to match the burst profile.** Use Sliding Window Log/Counter for strict auth security barriers, Token Bucket for controlled API bursts, and Leaky Bucket for smooth downstream ingestion.
+> 4. **Rate-limit on compound keys, not just IP.** Botnets rotate through 15,000+ residential IPs; combine real client IP (from trusted `X-Forwarded-For`) with target account/email and tenant ID.
+> 5. **Return standard `429` + `Retry-After` headers and avoid global lockouts.** Permanent account lockouts weaponize failed logins into a DoS attack against your own users; use exponential backoff, step-up CAPTCHA, and `RateLimit-*` headers.
 
 ---
 
 > [!TIP]
 > **The Golden Rule of Abuse Prevention Architecture**  
 > Rate limiting is an **A04: Insecure Design** imperative, not an operational afterthought. An unthrottled endpoint—regardless of how mathematically pristine its password hashing or authorization logic is—is insecure by design against automated brute-force, credential stuffing, scraping, and resource exhaustion. Never track rate limits in local worker memory or rely on non-atomic read-modify-write cycles. Use a centralized Redis cluster executing atomic Lua scripts to evaluate sliding window logs or token buckets, rate-limit across multiple dimensions (compound keys combining real client IP and subject identity), and reject excess traffic cheaply with standard `HTTP 429 Too Many Requests` and `Retry-After` response headers.
+
+## Roadmap
+
+Credential stuffing, scraping, and expensive-endpoint floods can take down a backend or breach thousands of accounts without a single injection or auth bug. This lesson covers distributed rate-limiting algorithms, atomic Redis Lua enforcement, and multi-dimensional abuse controls.
+
+After this lecture you will be able to:
+- Compare Fixed Window, Sliding Window Log, Sliding Window Counter, Token Bucket, and Leaky Bucket algorithms by memory, accuracy, and burst behavior.
+- Eliminate distributed race conditions using atomic Redis Lua (`EVAL`) scripts.
+- Design compound rate-limit keys (IP + account/tenant) that stop distributed credential stuffing without enabling DoS lockouts.
+- Emit RFC-compliant `429 Too Many Requests`, `Retry-After`, and `RateLimit-*` headers.
+
+> [!key]
+> Enforce rate limits in centralized Redis using atomic Lua scripts and compound keys (IP + subject), rejecting excess traffic cheaply with `429 Too Many Requests` and `Retry-After` before expensive crypto or DB work runs.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -54,6 +75,12 @@ sequenceDiagram
     W2->>Redis: EVAL script.lua (limit=5)
     Redis-->>W2: [0, 0] (Blocked -> HTTP 429)
 ```
+
+> [!model]
+> Think of **Token Bucket** like a subway turnstile with a coin jar that refills at 10 tokens/second up to a max of 50: a sudden burst of 30 commuters can walk straight through if the jar is full, whereas **Leaky Bucket** is a single-file turnstile that clicks at a strict steady cadence regardless of crowd size.
+
+> [!pitfall]
+> **Enforcing rate limits in local pod memory or locking accounts permanently after 5 failures.** Local counters scale with pod count (`10 pods = 10x limit`), and global account lockouts let an attacker lock out every employee's email in minutes—turning an auth defense into a self-inflicted DoS.
 
 ---
 
@@ -669,6 +696,79 @@ D) Browsers automatically clear cookies when receiving lockout responses.
 
 ---
 
+> [!cheatsheet] Rate Limiting & Abuse Prevention — Master Cheat Sheet
+> ### 1. Algorithm Selection Guide
+> - **Sliding Window Log (Redis `ZSET`):** Zero boundary leakage; best for strict auth barriers (`/login`, `/mfa`, `/reset`).
+> - **Sliding Window Counter:** $O(1)$ memory (~128 B/key), ~99.95% accurate; ideal for high-scale API gateways.
+> - **Token Bucket:** $O(1)$ memory, allows controlled bursts up to bucket capacity; great for REST APIs & webhooks.
+> - **Leaky Bucket:** Smooths traffic into a constant output rate; ideal for protecting downstream DBs/queues.
+>
+> ### 2. Production Hardening Checklist
+> - [ ] Execute limit checks atomically in Redis via Lua (`EVAL`)—never `GET` then `SET`
+> - [ ] Key limits on both real client IP (trusted proxy `X-Forwarded-For`) and account/tenant ID
+> - [ ] Return `429 Too Many Requests` with `Retry-After` and `RateLimit-*` headers
+> - [ ] Use progressive backoff or CAPTCHA step-up instead of permanent account lockouts
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does a Fixed Window Counter allow $2\times$ the configured rate limit at window boundaries, and how do you fix it?**  
+> If the limit is 100 req/min, a burst of 100 requests at `11:00:59` and another 100 at `11:01:01` both fall into separate fixed buckets—delivering 200 requests in 2 seconds. Fix it with a **Sliding Window Log** (exact timestamps in a Redis `ZSET`) or a **Sliding Window Counter** (weighted average of the current and previous window).
+
+> [!interview]
+> **How did a botnet bypass an IP rate limiter in a credential stuffing attack, and how do you stop it?**  
+> The botnet rotated across 15,000 residential proxy IPs so each IP stayed below the per-IP threshold, while still hammering the same user accounts and saturating Argon2id CPU. Stopping it requires **compound rate-limit keys** (throttling by `account_id`/`email` in addition to IP), edge WAF bot scoring, and progressive backoff/CAPTCHA challenges.
+
+> [!interview]
+> **Why must Redis rate-limit logic run inside a Lua script (`EVAL`) instead of application-level `GET` + `INCR`?**  
+> Redis executes Lua scripts atomically on a single thread. Application-level `GET` followed by `SET`/`INCR` creates a check-then-act race condition across concurrent workers, allowing multiple requests to pass when the counter is 1 below the limit.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Rate Limiting & Abuse Prevention Quiz](/practice/quiz/backend-sec-rate-limiting-and-abuse/).
+
+<details>
+<summary><strong>1. Why does tracking rate limits in each app worker's local memory fail in production?</strong></summary>
+
+Each pod maintains an independent counter, so 20 pods multiply the effective limit by 20x—and rolling restarts wipe all counters.
+</details>
+
+<details>
+<summary><strong>2. Which rate-limiting algorithm stores individual millisecond timestamps in a Redis Sorted Set (<code>ZSET</code>) for zero boundary leakage?</strong></summary>
+
+**Sliding Window Log**.
+</details>
+
+<details>
+<summary><strong>3. Which algorithm allows controlled short bursts up to a configured capacity while enforcing a steady average refill rate?</strong></summary>
+
+**Token Bucket**.
+</details>
+
+<details>
+<summary><strong>4. Why is permanently locking an account after 5 failed logins an anti-pattern?</strong></summary>
+
+An attacker with a list of valid user emails can intentionally trigger 5 failed logins per account, causing a widespread Denial of Service against legitimate users.
+</details>
+
+<details>
+<summary><strong>5. Which HTTP status code and header tell a well-behaved client to back off and how many seconds to wait?</strong></summary>
+
+<code>429 Too Many Requests</code> with the <code>Retry-After</code> header.
+</details>
+
+<details>
+<summary><strong>6. What makes Redis Lua (<code>EVAL</code>) essential for distributed rate limiting?</strong></summary>
+
+Lua scripts execute atomically in Redis's single-threaded event loop, preventing concurrent workers from racing between reading the current count and incrementing it.
+</details>
+
+---
+
 ## 7. Further Reading & Sources
 
 - [OWASP Denial of Service Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html)
@@ -681,7 +781,7 @@ D) Browsers automatically clear cookies when receiving lockout responses.
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-012: Rate Limiting Algorithms](https://backendroadmap.com/notes/system-design/SD-C-012.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-012: Rate Limiting Algorithms](/notes/system-design/SD-C-012.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

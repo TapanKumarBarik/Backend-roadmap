@@ -1,0 +1,213 @@
+{
+  "title": "GraphQL Fundamentals and the N+1 Problem",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/11-advanced-api-paradigms/03-graphql-fundamentals/README.md",
+  "description": "GraphQL SDL schemas, AST field-by-field resolution, the N+1 Query Problem, per-request DataLoader batching and key-order invariants, and Query vs. Mutation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a GraphQL execution engine resolve an incoming query like `{ books { title author { name } } }`?",
+      "options": [
+        { "id": "a", "text": "It compiles the whole query into one automatic SQL `JOIN`" },
+        { "id": "b", "text": "It parses the query into an Abstract Syntax Tree (AST), validates it against the SDL schema, and executes resolvers field-by-field" },
+        { "id": "c", "text": "It forwards the query to a REST `/books` endpoint" },
+        { "id": "d", "text": "It serializes the query into Protobuf" }
+      ],
+      "answer": ["b"],
+      "explanation": "GraphQL resolves fields recursively along the AST, which is why unbatched child resolvers cause N+1 queries."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the **N+1 Query Problem** in GraphQL?",
+      "options": [
+        { "id": "a", "text": "Fetching $N$ parent records in 1 query and then firing $N$ separate SQL queries (one per parent) in a nested field resolver" },
+        { "id": "b", "text": "Returning $N+1$ JSON fields when the client asked for $N$" },
+        { "id": "c", "text": "Opening $N+1$ WebSocket connections" },
+        { "id": "d", "text": "Adding 1 extra Protobuf tag" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 query for 100 books + 100 individual `SELECT * FROM authors WHERE id = ?` queries = 101 queries for a single HTTP request."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does **DataLoader** eliminate the N+1 Query Problem?",
+      "options": [
+        { "id": "a", "text": "It collects individual `.load(id)` calls across one event-loop tick, deduplicates keys, and runs a single batched `WHERE id IN (...)` query" },
+        { "id": "b", "text": "It caches every database table in global RAM forever" },
+        { "id": "c", "text": "It disables nested GraphQL fields" },
+        { "id": "d", "text": "It converts GraphQL into gRPC" }
+      ],
+      "answer": ["a"],
+      "explanation": "DataLoader turns $N$ sequential round trips into 1 batched `IN (...)` query per level of the graph."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why MUST a DataLoader instance be created **fresh per HTTP request** rather than as a global singleton?",
+      "options": [
+        { "id": "a", "text": "A global DataLoader caches objects across users and requests, causing cross-tenant data leaks and permanent stale reads" },
+        { "id": "b", "text": "DataLoader throws a syntax error if used twice" },
+        { "id": "c", "text": "Global DataLoaders cannot run `WHERE id IN` queries" },
+        { "id": "d", "text": "HTTP/2 forbids per-request objects" }
+      ],
+      "answer": ["a"],
+      "explanation": "DataLoader's in-memory cache is designed strictly for single-request deduplication, never cross-request caching."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If DataLoader passes `keys = [5, 2, 9]` to your `batch_load_fn`, what order and length MUST the returned array have?",
+      "options": [
+        { "id": "a", "text": "Any SQL `ORDER BY` order, omitting missing IDs" },
+        { "id": "b", "text": "Exact length 3, ordered strictly as `[row(5), row(2), row(9)]` (with `null`/`None` for any missing ID)" },
+        { "id": "c", "text": "Sorted ascending `[row(2), row(5), row(9)]`" },
+        { "id": "d", "text": "A dictionary `{5: row, 2: row}` returned directly" }
+      ],
+      "answer": ["b"],
+      "explanation": "DataLoader matches results back to callers by array index—returning raw SQL order scrambles records across parent objects."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens if your SQL `WHERE id IN (5, 2, 9)` returns rows `[2, 5]` (because `9` was deleted) and you return `[row(2), row(5)]` directly from `batch_load_fn`?",
+      "options": [
+        { "id": "a", "text": "DataLoader throws an error because `len(results) != len(keys)`, or assigns `row(2)` to key `5` if not mapped by ID" },
+        { "id": "b", "text": "DataLoader automatically figures out which ID is missing" },
+        { "id": "c", "text": "PostgreSQL pads the missing row with `NULL`" },
+        { "id": "d", "text": "The client receives HTTP `404`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always build a lookup map `{r.id: r for r in rows}` and return `[by_id.get(k) for k in keys]`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the 100,000-Query Cascade war story, what caused the primary database to hit 100% CPU?",
+      "options": [
+        { "id": "a", "text": "Nested field resolvers executed synchronous per-item SQL queries without DataLoader batching" },
+        { "id": "b", "text": "Two-Phase Commit held locks across microservices" },
+        { "id": "c", "text": "A client sent a 1-field `Query`" },
+        { "id": "d", "text": "DNS TTL expired" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without DataLoader, a single GraphQL list query can fan out into tens of thousands of SQL queries."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In GraphQL SDL, what does the `!` symbol mean in `id: ID!` or `books: [Book!]!`?",
+      "options": [
+        { "id": "a", "text": "Non-null: the field (or list/elements) is guaranteed never to return `null`" },
+        { "id": "b", "text": "Deprecated field" },
+        { "id": "c", "text": "Admin-only authorization" },
+        { "id": "d", "text": "Async streaming field" }
+      ],
+      "answer": ["a"],
+      "explanation": "`!` marks a type as non-nullable in the GraphQL Schema Definition Language."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the execution difference between top-level fields in a GraphQL `Query` vs. a `Mutation`?",
+      "options": [
+        { "id": "a", "text": "`Query` fields are read-only and may execute in parallel; top-level `Mutation` fields are guaranteed by the GraphQL spec to execute sequentially in order" },
+        { "id": "b", "text": "`Mutation` fields run in parallel; `Query` fields run sequentially" },
+        { "id": "c", "text": "`Mutation` cannot return a response selection set" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential execution of top-level `Mutation` fields prevents race conditions when a client sends multiple mutations in one request."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Placing a database `INSERT` or `UPDATE` inside a GraphQL `Query` resolver is safe as long as it returns the updated object.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`Query` fields may be executed in parallel, cached, or retried by clients; all side effects belong strictly in `Mutation`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Strawberry (Python) or GraphQL.js, where is the per-request DataLoader instantiated and attached?",
+      "options": [
+        { "id": "a", "text": "Inside the HTTP request **context factory** (`get_context`), so every request gets a fresh loader instance" },
+        { "id": "b", "text": "At module import time as a global variable" },
+        { "id": "c", "text": "Inside the `.proto` file" },
+        { "id": "d", "text": "Inside the SQL `CREATE TABLE` statement" }
+      ],
+      "answer": ["a"],
+      "explanation": "The context factory runs once per incoming GraphQL HTTP request and passes `context.author_loader` to resolvers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When a client executes a GraphQL `Mutation`, what extra capability does GraphQL give the response compared to a typical REST `POST`?",
+      "options": [
+        { "id": "a", "text": "The client selects the exact fields of the mutated object (and related nodes) it wants returned in the same round trip" },
+        { "id": "b", "text": "Mutations automatically bypass authentication" },
+        { "id": "c", "text": "Mutations return HTTP `404` on success" },
+        { "id": "d", "text": "Mutations cannot take `input` arguments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Selection sets on mutations let the UI update its local cache immediately without a follow-up `GET`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If `Book[0..99]` reference only 3 distinct `author_id`s (`1, 2, 3`), how many SQL queries does a properly configured DataLoader run for `books { author { name } }`?",
+      "options": [
+        { "id": "a", "text": "2 SQL queries total (1 for books + 1 batched `WHERE id IN (1, 2, 3)` for authors)" },
+        { "id": "b", "text": "101 SQL queries" },
+        { "id": "c", "text": "300 SQL queries" },
+        { "id": "d", "text": "0 SQL queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "DataLoader deduplicates the 100 author lookups into the 3 unique IDs and fetches them in 1 batch query."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: A GraphQL server always returns HTTP `200 OK` even when a field resolver throws an error, placing the error details in the JSON `errors` array.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "GraphQL supports partial responses (`data` + `errors` in the JSON body) over HTTP `200 OK` when execution begins, unlike REST status-code-per-endpoint."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is a GraphQL `input` type distinct from a GraphQL output `type` in SDL?",
+      "options": [
+        { "id": "a", "text": "Output types can have field arguments and circular resolver graphs, whereas `input` types are plain serializable argument structures" },
+        { "id": "b", "text": "`input` types cannot contain strings" },
+        { "id": "c", "text": "Output types cannot be used in `Query`" },
+        { "id": "d", "text": "`input` types are only for WebSockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "GraphQL separates `input` types from output `type`s because inputs cannot take resolver arguments."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How can you verify in automated tests that your GraphQL endpoint is NOT suffering from an N+1 regression?",
+      "options": [
+        { "id": "a", "text": "Assert the total SQL query count executed during a nested list query (e.g., `query_count <= 2` regardless of list length $N$)" },
+        { "id": "b", "text": "Check that HTTP status is `200`" },
+        { "id": "c", "text": "Check that the JSON response is valid UTF-8" },
+        { "id": "d", "text": "Disable DataLoader in staging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Counting SQL statements per GraphQL request catches accidental N+1 regressions immediately in CI."
+    }
+  ]
+}

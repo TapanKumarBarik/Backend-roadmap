@@ -1,0 +1,213 @@
+{
+  "title": "Pagination & Performance Optimization at Scale",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/07-search-with-elasticsearch/05-pagination-and-performance-optimization/README.md",
+  "description": "Deep pagination complexity (from+size vs. search_after + PIT), unique sort tie-breakers, Scroll API pitfalls, and high-throughput _bulk ingestion tuning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does `from: 10000, size: 10` on a 5-shard index create heavy heap and CPU overhead?",
+      "options": [
+        { "id": "a", "text": "Each of the 5 shards must collect and return its top 10,010 docs, forcing the coordinator to sort 50,050 docs in heap and discard 50,040" },
+        { "id": "b", "text": "Elasticsearch runs a SQL `OFFSET` on PostgreSQL" },
+        { "id": "c", "text": "It disables all replica shards" },
+        { "id": "d", "text": "It forces `refresh_interval` to 10ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "`from + size` scales as $\\mathcal{O}((\\text{from} + \\text{size}) \\times S)$ across $S$ shards because every shard must materialize and ship `from + size` candidates."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the default safety cap for `index.max_result_window` in Elasticsearch?",
+      "options": [
+        { "id": "a", "text": "1,000" },
+        { "id": "b", "text": "10,000" },
+        { "id": "c", "text": "1,000,000" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["b"],
+      "explanation": "`index.max_result_window` defaults to `10,000` to protect clusters from distributed heap exhaustion; raising it to `1,000,000` invites OOM crashes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the recommended replacement for deep `from + size` pagination and infinite scrolling?",
+      "options": [
+        { "id": "a", "text": "`search_after` paired with a Point-In-Time (PIT) context and a unique tie-breaker" },
+        { "id": "b", "text": "Raising `index.max_result_window` to 5,000,000" },
+        { "id": "c", "text": "The legacy Scroll API for mobile user sessions" },
+        { "id": "d", "text": "Leading wildcard queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "`search_after` + PIT provides $\\mathcal{O}(1)$ memory cursor pagination over a consistent segment snapshot."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What problem does Point-In-Time (`PIT`) solve when paginating with `search_after`?",
+      "options": [
+        { "id": "a", "text": "It pins Lucene segments at a moment in time so concurrent writes, deletes, or segment merges don't cause skipped or duplicate hits across pages" },
+        { "id": "b", "text": "It automatically creates `keyword` mappings" },
+        { "id": "c", "text": "It bypasses TLS handshakes" },
+        { "id": "d", "text": "It disables BM25 scoring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without PIT, background segment merges or concurrent updates between page 1 and page 2 can shift results and cause duplicates or gaps."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You paginate with `search_after` sorted only by `[{ \"price\": \"asc\" }]`, and thousands of items share `price = 99.99`. Why does page 2 skip items?",
+      "options": [
+        { "id": "a", "text": "`search_after` requires a unique tie-breaker field (such as `_shard_doc` or `sku.keyword`) to deterministically order tied values" },
+        { "id": "b", "text": "`search_after` only works on `text` fields" },
+        { "id": "c", "text": "`price` must be negative" },
+        { "id": "d", "text": "PIT blocks sorting on floats" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a unique tie-breaker, Lucene cannot break ties across shards for identical `99.99` values. Append `_shard_doc` (with PIT) or a unique `.keyword` ID."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is the legacy Scroll API (`/_search/scroll`) discouraged for real-time user-facing search?",
+      "options": [
+        { "id": "a", "text": "Abandoned user sessions leave stateful shard contexts open, holding unmerged Lucene segments and exhausting file descriptors and heap" },
+        { "id": "b", "text": "Scroll API cannot return more than 10 documents" },
+        { "id": "c", "text": "Scroll API only works on single-node clusters" },
+        { "id": "d", "text": "Scroll API deletes documents after reading them" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scroll was built for offline batch exports; thousands of abandoned mobile user scrolls leak shard contexts and pin old segments on disk."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What should your client do as soon as it finishes paginating with a Point-In-Time (`PIT`) context?",
+      "options": [
+        { "id": "a", "text": "Explicitly close it via `DELETE /_pit` to release pinned segment resources" },
+        { "id": "b", "text": "Run `POST /_forcemerge`" },
+        { "id": "c", "text": "Set `number_of_replicas: 0`" },
+        { "id": "d", "text": "Restart the coordinating node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Closing the PIT via `DELETE /_pit` frees the pinned segment handles immediately rather than waiting for `keep_alive` to expire."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "`search_after` supports jumping directly from page 1 to page 47 (random page access) without fetching pages 2 through 46.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`search_after` is a sequential forward cursor that requires the `sort` values of the previous page's last hit."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the recommended payload size range for a single `_bulk` ingestion request?",
+      "options": [
+        { "id": "a", "text": "1 KB to 10 KB" },
+        { "id": "b", "text": "5 MB to 15 MB (~1,000–5,000 documents)" },
+        { "id": "c", "text": "100 MB to 500 MB" },
+        { "id": "d", "text": "1 document per HTTP request" }
+      ],
+      "answer": ["b"],
+      "explanation": "5–15 MB `_bulk` batches maximize network and thread-pool efficiency without triggering HTTP `413` or JVM heap spikes (>50 MB)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "During a 100M-record initial backfill, which `refresh_interval` setting eliminates tiny-segment thrashing and boosts write speed?",
+      "options": [
+        { "id": "a", "text": "\"100ms\"" },
+        { "id": "b", "text": "\"-1\" (disabled during bulk load, then restored to \"1s\" afterward)" },
+        { "id": "c", "text": "\"1s\"" },
+        { "id": "d", "text": "\"0s\"" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting `refresh_interval: \"-1\"` pauses segment creation during bulk load, avoiding thousands of tiny segments; restore `\"1s\"` when finished."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do engineers temporarily set `number_of_replicas: 0` during an initial historical bulk migration?",
+      "options": [
+        { "id": "a", "text": "It eliminates duplicate network replication hops and double indexing CPU during ingest (restored to 1+ afterward)" },
+        { "id": "b", "text": "Replicas cannot store more than 1,000 documents" },
+        { "id": "c", "text": "It turns on `fielddata`" },
+        { "id": "d", "text": "It enables PIT snapshots" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting `number_of_replicas: 0` during initial load avoids indexing every document twice across the network; restore replicas once ingestion finishes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the risk of setting `index.translog.durability: \"async\"` during bulk ingestion?",
+      "options": [
+        { "id": "a", "text": "Up to 5 seconds of uncommitted writes can be lost if a node suffers a sudden power failure before flush" },
+        { "id": "b", "text": "It deletes all existing shards" },
+        { "id": "c", "text": "It forces `from + size` to fail" },
+        { "id": "d", "text": "It disables `keyword` Doc Values" }
+      ],
+      "answer": ["a"],
+      "explanation": "`async` durability fsyncs the Translog every 5s instead of per-request, trading a small crash-loss window for much lower disk I/O wait."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does Elasticsearch route a document in a `_bulk` request to its primary shard?",
+      "options": [
+        { "id": "a", "text": "`hash(_id) % number_of_primary_shards`" },
+        { "id": "b", "text": "Round-robin across replica shards" },
+        { "id": "c", "text": "Alphabetical order of `title`" },
+        { "id": "d", "text": "Random selection per refresh" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default, Elasticsearch hashes `_id` modulo `number_of_primary_shards` to deterministically route each document."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What HTTP status code does Elasticsearch return when its write/bulk thread pool queue is saturated, requiring exponential backoff retries?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "429 Too Many Requests" },
+        { "id": "c", "text": "301 Moved Permanently" },
+        { "id": "d", "text": "404 Not Found" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bulk/write rejections surface as HTTP `429` (or item-level `429` inside a `200` `_bulk` response), which clients must retry with exponential backoff."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Black Friday/scraping outage war story, what two controls did the team add alongside restoring `max_result_window: 10000`?",
+      "options": [
+        { "id": "a", "text": "`search_after` + PIT for deep reads and Token Bucket rate limiting + query timeouts (`3s`)" },
+        { "id": "b", "text": "`fielddata: true` and `dynamic: true`" },
+        { "id": "c", "text": "Scroll API and `refresh=true`" },
+        { "id": "d", "text": "Leading wildcards and `title^100`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Restoring `max_result_window: 10000`, migrating deep reads to `search_after + PIT`, and adding rate limiting + query timeouts eliminated the scraper OOM."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A `_bulk` HTTP request that returns `200 OK` can still contain individual document failures inside its `items` array (`\"errors\": true`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Always inspect the top-level `errors` boolean and per-item `status` in `_bulk` responses so failed items (e.g. `429` or `400`) are handled or retried."
+    }
+  ]
+}

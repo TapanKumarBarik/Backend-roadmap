@@ -1,8 +1,27 @@
 # Module 09: Capstone Project: High-Scale Distributed Order Processing Engine
 
-> **Prerequisites:** Idempotency Keys (`01`), Distributed Locking & Fencing (`02`), CQRS & Event Sourcing (`05`–`06`), and Distributed Sagas (`04`, `08`).  
-> **Estimated Reading Time:** 45 minutes  
-> **Target Audience:** Senior Backend Engineers, Distributed Systems Architects, Staff/Principal Engineers.
+<!-- hero: hld -->
+**Track 10: Distributed Systems Patterns · Lesson 9 of 9** · Prerequisites: Idempotency Keys (`01`), Distributed Locking & Fencing (`02`), Sagas (`04`), CQRS & Event Sourcing (`05`–`06`), Durable Orchestration (`08`)
+
+> [!sixty]
+> 1. **Real systems compose patterns at clear architectural seams.** Idempotency guards ingress, Sagas orchestrate cross-service steps, conditional SQL guards inventory, Event Sourcing records truth, and CQRS scales reads.
+> 2. **Claim idempotency keys before external side effects.** Insert `PROCESSING` with `request_hash` inside a DB transaction before calling Stripe so concurrent retries cannot double-charge.
+> 3. **Prefer in-DB conditional updates over Redis locks for inventory.** `WHERE (total - reserved) >= qty` uses database row locks and is immune to GC pauses and TTL expiry races.
+> 4. **Append-only Event Store + CDC/Outbox feeds CQRS projections.** Projectors track a monotonic offset so crashed consumers resume cleanly and corrupted read views can be rebuilt from offset 0.
+> 5. **Enforce Read-Your-Writes at the query facade.** Route the ordering user's immediate `GET /order` to the primary or event store until the async CQRS projection catches up.
+
+## Roadmap
+
+Isolated patterns are easy to explain on a whiteboard—the real engineering test is wiring Idempotency, Sagas, Atomic Inventory, Event Sourcing, and CQRS together without leaving a race condition at any seam.
+
+After this lecture you will be able to:
+- Trace an end-to-end distributed order engine across API ingress, Saga orchestration, conditional inventory reservation, Event Store append, and CQRS projection.
+- Identify and defend the five critical seam junctions against duplicate charges, overselling, worker crashes, and stale reads.
+- Run and verify the full capstone workflow (happy path, duplicate retry replay, contended stockout compensation, and event audit trail) via CLI.
+- Audit a production checkout architecture for hidden distributed-systems failure modes.
+
+> [!key]
+> A production order engine is a chain of interlocking guarantees: an unguarded seam between any two patterns (like a missing pre-call idempotency claim or an un-fenced inventory check) collapses the whole system's correctness.
 
 > [!TIP]
 > **The Golden Rule of the Capstone Architecture:** Real-world distributed systems are not composed of isolated patterns. An idempotency key guards the gateway against network retries; a distributed saga orchestrates multi-service transactions with compensations; atomic conditional writes prevent overselling under high concurrency; an event-sourced log acts as the immutable source of truth; and CQRS projections serve fast read queries with read-your-writes guarantees.
@@ -76,6 +95,12 @@ flowchart TD
 | **Inventory Contention** | Distributed Fencing + Conditional SQL | Race condition overselling zero-stock SKU | Strong Consistency (Linearizable) |
 | **Source of Truth** | Event Sourcing + Optimistic Concurrency | State corruption and untraceable database mutations | Append-Only Linear History |
 | **Query Facade** | CQRS + Read-Your-Writes Engine | Read latency bottleneck + Customer seeing stale orders | Read-Your-Writes / Eventual |
+
+> [!model]
+> Think of the **Capstone Order Engine** like a **high-security bank vault with a teller window**: the teller checks your stamped ticket (Idempotency Key), coordinates the cash transfer and safety-deposit reservation (Saga + Atomic Conditional Update), writes every movement in permanent ink in the master ledger (Event Store), and updates the lobby display board asynchronously (CQRS + Read-Your-Writes).
+
+> [!pitfall]
+> **Using a Redis distributed lock for inventory deduction instead of an atomic SQL conditional update.** If a worker stalls in GC past the Redis TTL, two workers both deduct the last item in stock and oversell—whereas `UPDATE inventory SET reserved = reserved + $1 WHERE sku = $2 AND (total - reserved) >= $1` is linearizable inside PostgreSQL regardless of app pauses.
 
 ---
 
@@ -651,4 +676,78 @@ Distributed locks rely on expiring leases (TTLs). If the worker process experien
 **Architectural Guarantee:**
 Event projections consume the event log via an offset pointer (e.g., PostgreSQL replication slot, Kafka consumer offset, or monotonic auto-incrementing `id`). Because events are append-only and strictly ordered, a projection worker that crashes simply resumes reading from its last committed checkpoint offset. Even if the projection table is dropped or corrupted, it can be re-materialized from scratch by replaying the entire immutable event history from offset 0.
 
+</details>
+
+---
+
+> [!cheatsheet] Distributed Order Engine Capstone — Master Cheat Sheet
+> ### 1. The Five Architectural Seams
+> - **API Ingress:** Atomic `INSERT ... ON CONFLICT` (`PROCESSING`) + `SHA-256` request hash before calling Stripe.
+> - **Orchestration:** Durable Saga state machine; compensations (`refund()`) are idempotent and retried on failure.
+> - **Inventory:** Atomic conditional SQL (`WHERE (total - reserved) >= qty`) beats TTL-based Redis locks.
+> - **Source of Truth:** Append-only Event Store with `UNIQUE (stream_id, version)` OCC.
+> - **Query Facade:** Async CQRS read views with Read-Your-Writes fallback for recent authors.
+>
+> ### 2. End-to-End Verification Checklist
+> - [ ] Retry with same `Idempotency-Key` + same body returns cached `201` without re-charging Stripe
+> - [ ] Retry with same `Idempotency-Key` + different body returns `422 Unprocessable Entity`
+> - [ ] Stockout at Step 2 triggers `C1: Refund` and appends `OrderFailedStockout` to the event stream
+> - [ ] Projection worker resumes from last committed offset and rebuilds cleanly from offset 0
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Walk through how an incoming `POST /orders` request is protected from double-charging, overselling, and stale reads in this capstone.**  
+> First, the gateway atomically claims the `Idempotency-Key` (`PROCESSING` + `SHA-256` payload hash) before touching Stripe. Second, the Saga charges payment and reserves stock using an atomic conditional SQL `UPDATE ... WHERE (total - reserved) >= qty` (or compensates with an idempotent refund on stockout). Third, domain events are appended to the Event Store with OCC, projected asynchronously to the CQRS read store, and served with Read-Your-Writes routing for the author.
+
+> [!interview]
+> **Why is `UPDATE inventory SET reserved = reserved + :qty WHERE sku = :sku AND (total - reserved) >= :qty` safer than acquiring a Redis Redlock before reading and updating?**  
+> Redis locks rely on physical time TTLs that can expire during a GC pause or network stall, allowing two workers into the critical section simultaneously. An atomic conditional SQL update executes under the database engine's row-level lock inside ACID isolation, guaranteeing linearizable zero-oversell protection regardless of client pauses.
+
+> [!interview]
+> **If the CQRS `order_summary` read table is accidentally truncated in production, how do you recover?**  
+> Because the Event Store is the authoritative append-only log, you simply reset the projector's checkpoint offset to `0` (or spin up a new table `order_summary_v2`) and replay all historical events in `global_sequence` order.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Order Engine Capstone Quiz](/practice/quiz/backend-ds-capstone-project/).
+
+<details>
+<summary><strong>1. Why must the idempotency record be inserted as `PROCESSING` BEFORE calling the payment gateway?</strong></summary>
+
+To create an atomic mutual-exclusion claim so concurrent retries arriving while the first payment is in-flight cannot both pass and double-charge the card.
+</details>
+
+<details>
+<summary><strong>2. Why does the capstone use an in-database conditional `UPDATE` for inventory rather than a Redis distributed lock?</strong></summary>
+
+Because TTL-based Redis locks can expire during GC pauses, whereas a conditional SQL `UPDATE ... WHERE (total - reserved) >= qty` enforces linearizable row-level atomicity inside PostgreSQL.
+</details>
+
+<details>
+<summary><strong>3. What happens in the capstone when Payment succeeds (`T1`) but Inventory Reservation (`T2`) fails due to stockout?</strong></summary>
+
+The Saga orchestrator executes the idempotent compensation `C1` (refund payment) and appends `OrderFailedStockout` to the immutable Event Store.
+</details>
+
+<details>
+<summary><strong>4. How does the Query Facade prevent a user who just placed an order from seeing `404 Not Found` due to CQRS projection lag?</strong></summary>
+
+By applying **Read-Your-Writes** routing (checking a consistency timestamp/author flag and falling back to the primary Event Store until the projection catches up).
+</details>
+
+<details>
+<summary><strong>5. What guarantees that a crashed CQRS projector does not lose or duplicate events on restart?</strong></summary>
+
+The projector tracks a monotonic offset/checkpoint (`global_sequence`) and applies updates idempotently, resuming from its last committed offset.
+</details>
+
+<details>
+<summary><strong>6. Which pattern in the capstone enforces `UNIQUE (stream_id, version)` to prevent concurrent state corruption?</strong></summary>
+
+**Event Sourcing** with **Optimistic Concurrency Control (OCC)** on the append-only event store.
 </details>

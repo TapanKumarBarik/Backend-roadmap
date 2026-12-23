@@ -1,0 +1,213 @@
+{
+  "title": "gRPC Streaming and Advanced Patterns",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/11-advanced-api-paradigms/02-grpc-streaming-and-advanced-patterns/README.md",
+  "description": "Unary, Server/Client/Bidirectional streaming, propagated deadlines (grpc-timeout), stream liveness cancellation, interceptors, and safe retry policies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which gRPC communication pattern is best for pushing a continuous live stock-ticker feed after a single subscription request?",
+      "options": [
+        { "id": "a", "text": "Unary RPC" },
+        { "id": "b", "text": "Server Streaming RPC (`rpc Sub(Req) returns (stream Resp)`)" },
+        { "id": "c", "text": "Client Streaming RPC" },
+        { "id": "d", "text": "HTTP/1.1 `GET` polling" }
+      ],
+      "answer": ["b"],
+      "explanation": "Server Streaming lets the client send one request and receive an open stream of response messages over HTTP/2."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which gRPC pattern fits a client uploading a large file or IoT telemetry in chunks before receiving a single summary response?",
+      "options": [
+        { "id": "a", "text": "Client Streaming RPC (`rpc Upload(stream Chunk) returns (Summary)`)" },
+        { "id": "b", "text": "Server Streaming RPC" },
+        { "id": "c", "text": "Unary RPC" },
+        { "id": "d", "text": "GraphQL Query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client Streaming streams multiple request frames over one HTTP/2 stream and returns a single final acknowledgment."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a **gRPC Deadline** differ from a local HTTP client socket timeout?",
+      "options": [
+        { "id": "a", "text": "A gRPC deadline is propagated across network hops via `grpc-timeout`, so downstream services know the remaining time budget and cancel work when it hits zero" },
+        { "id": "b", "text": "A gRPC deadline only applies to TLS handshakes" },
+        { "id": "c", "text": "A local timeout automatically cancels downstream SQL queries" },
+        { "id": "d", "text": "Deadlines cannot be set on streaming RPCs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Propagated deadlines prevent orphaned downstream services from wasting CPU and DB locks after the caller gave up."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What HTTP/2 frame is sent when a gRPC deadline expires or a client cancels an active stream?",
+      "options": [
+        { "id": "a", "text": "`RST_STREAM`" },
+        { "id": "b", "text": "`SYN-ACK`" },
+        { "id": "c", "text": "`PING`" },
+        { "id": "d", "text": "`GOAWAY` only" }
+      ],
+      "answer": ["a"],
+      "explanation": "`RST_STREAM` cancels that individual multiplexed HTTP/2 stream without tearing down the underlying TCP connection."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Zombie Server-Stream Storm war story, what caused server memory and DB connections to leak?",
+      "options": [
+        { "id": "a", "text": "A server-streaming handler ran an infinite `while True: yield` loop without checking `context.is_active()` / `ctx.Done()` when clients disconnected" },
+        { "id": "b", "text": "Protobuf field tags exceeded 15" },
+        { "id": "c", "text": "HTTP/2 disabled multiplexing" },
+        { "id": "d", "text": "The client used `grpcurl`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always monitor `ctx.Done()` (Go), `context.is_active()` (Python), or `CancellationToken` (C#) inside streaming loops."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is automatically retrying a `DEADLINE_EXCEEDED` error on a `ChargeCreditCard` RPC dangerous?",
+      "options": [
+        { "id": "a", "text": "`DEADLINE_EXCEEDED` is ambiguous—the server may have already charged the card before the timeout fired, so retrying without an idempotency key double-charges" },
+        { "id": "b", "text": "`DEADLINE_EXCEEDED` means the server definitely never received the request" },
+        { "id": "c", "text": "gRPC forbids retries on all unary calls" },
+        { "id": "d", "text": "It resets the HTTP/2 connection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only retry non-idempotent mutations if protected by an idempotency key; otherwise restrict auto-retries to safe idempotent reads and `UNAVAILABLE`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which gRPC status code is generally safe to retry with exponential backoff for idempotent operations?",
+      "options": [
+        { "id": "a", "text": "`INVALID_ARGUMENT` (`3`)" },
+        { "id": "b", "text": "`UNAVAILABLE` (`14`)" },
+        { "id": "c", "text": "`PERMISSION_DENIED` (`7`)" },
+        { "id": "d", "text": "`NOT_FOUND` (`5`)" }
+      ],
+      "answer": ["b"],
+      "explanation": "`UNAVAILABLE` indicates a transient transport/pod failure; `INVALID_ARGUMENT`, `NOT_FOUND`, and `PERMISSION_DENIED` are deterministic and will fail identically on retry."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the role of a **gRPC Interceptor**?",
+      "options": [
+        { "id": "a", "text": "Centralizing cross-cutting concerns—authentication, distributed tracing, metrics, and error sanitization—outside business RPC handlers" },
+        { "id": "b", "text": "Compiling `.proto` files into Go" },
+        { "id": "c", "text": "Replacing HTTP/2 with HTTP/1.1" },
+        { "id": "d", "text": "Encrypting SQL rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Interceptors are the gRPC equivalent of HTTP middleware for unary and streaming calls."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: In a Bidirectional Streaming RPC, the client and server streams are completely independent—either side can read and write messages concurrently in any order.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "HTTP/2 full-duplex streams let client and server send frames asynchronously on the same stream."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens in an upstream-to-downstream call chain if Service A receives a request with `deadline = 2000ms`, spends `200ms` locally, and calls Service B?",
+      "options": [
+        { "id": "a", "text": "gRPC automatically propagates the remaining `~1800ms` budget to Service B" },
+        { "id": "b", "text": "Service B gets a fresh `2000ms` budget" },
+        { "id": "c", "text": "Service B gets infinite timeout" },
+        { "id": "d", "text": "Service A drops the `grpc-timeout` header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing the incoming context/deadline automatically decrements elapsed time so the entire call tree respects the original budget."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which metadata key is commonly inspected by an authentication interceptor for Bearer JWT tokens in gRPC?",
+      "options": [
+        { "id": "a", "text": "`authorization` in HTTP/2 metadata headers" },
+        { "id": "b", "text": "`grpc-status`" },
+        { "id": "c", "text": "The `.proto` filename" },
+        { "id": "d", "text": "The 5-byte `DATA` prefix" }
+      ],
+      "answer": ["a"],
+      "explanation": "gRPC metadata maps to HTTP/2 headers, where `authorization: Bearer <jwt>` is validated before invoking the handler."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does leaving a gRPC client call with **no deadline** threaten system-wide availability?",
+      "options": [
+        { "id": "a", "text": "A stalled downstream dependency can hold caller goroutines/threads and connection pool slots indefinitely, causing cascading starvation" },
+        { "id": "b", "text": "gRPC refuses to compile without a deadline" },
+        { "id": "c", "text": "Protobuf messages double in size" },
+        { "id": "d", "text": "It forces TLS 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded RPCs are the #1 cause of cascading thread-pool exhaustion in microservice meshes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `grpcurl` flag sets a 50 ms deadline when testing timeout behavior from the CLI?",
+      "options": [
+        { "id": "a", "text": "`-max-time 0.05`" },
+        { "id": "b", "text": "`-plaintext`" },
+        { "id": "c", "text": "`-d '{}'`" },
+        { "id": "d", "text": "`-describe`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`grpcurl -max-time 0.05 ...` sets a 50 ms RPC deadline so you can observe `DEADLINE_EXCEEDED`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Opening 100 concurrent gRPC streams between two microservices requires opening 100 separate TCP connections.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "HTTP/2 multiplexes hundreds of concurrent gRPC streams over a single persistent TCP connection."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In gRPC Service Config retry policies, why should `RESOURCE_EXHAUSTED` (`8`) retries be paired with exponential backoff + jitter?",
+      "options": [
+        { "id": "a", "text": "Immediate synchronized retries against an overloaded server create a thundering herd that worsens the outage" },
+        { "id": "b", "text": "Because `RESOURCE_EXHAUSTED` is a syntax error" },
+        { "id": "c", "text": "To disable HTTP/2 flow control" },
+        { "id": "d", "text": "To force `NOT_FOUND`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jittered exponential backoff spreads retry load so overloaded backends can recover."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When a Go gRPC server-streaming handler detects `<-stream.Context().Done()`, what should it do?",
+      "options": [
+        { "id": "a", "text": "Break out of the loop immediately, release any DB cursors/subscriptions, and return `stream.Context().Err()`" },
+        { "id": "b", "text": "Sleep for 60 seconds and keep yielding" },
+        { "id": "c", "text": "Panic the server process" },
+        { "id": "d", "text": "Ignore it and continue streaming" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cleanly exiting on `ctx.Done()` prevents zombie streams and resource leaks."
+    }
+  ]
+}

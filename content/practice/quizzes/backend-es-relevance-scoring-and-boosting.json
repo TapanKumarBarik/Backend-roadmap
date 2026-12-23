@@ -1,0 +1,213 @@
+{
+  "title": "Relevance Scoring & Boosting with Okapi BM25",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/07-search-with-elasticsearch/03-relevance-scoring-and-boosting/README.md",
+  "description": "Okapi BM25 math (IDF, k1 saturation, b length normalization), multi_match modes, dis_max tie_breaker, function_score decay curves, and the _explain API.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three mathematical components drive Okapi BM25 relevance scoring?",
+      "options": [
+        { "id": "a", "text": "IDF, Term Frequency Saturation ($k_1$), and Field Length Normalization ($b$)" },
+        { "id": "b", "text": "PageRank, Translog size, and Replica count" },
+        { "id": "c", "text": "Doc Values, Roaring Bitsets, and PIT IDs" },
+        { "id": "d", "text": "Linear TF-IDF, CRC32, and Murmur3 hash" }
+      ],
+      "answer": ["a"],
+      "explanation": "BM25 combines Inverse Document Frequency (IDF), saturated Term Frequency ($k_1$), and Field Length Normalization ($b$)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does BM25's parameter $k_1$ (default `1.2`) defeat naive keyword stuffing?",
+      "options": [
+        { "id": "a", "text": "It deletes documents that repeat a word more than 10 times" },
+        { "id": "b", "text": "It saturates Term Frequency asymptotically at $k_1 + 1$, so 300 repetitions score barely higher than 5" },
+        { "id": "c", "text": "It ignores the `title` field completely" },
+        { "id": "d", "text": "It sets `_score` to 0.0 on all `text` fields" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unlike linear TF-IDF, BM25's TF curve plateaus quickly, giving diminishing returns to repeated keyword stuffing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Document A has a 4-word title `\"Nike Pegasus Running Shoes\"`. Document B is a 1,000-word manual mentioning `\"running\"` 8 times. Why does Document A score higher for `\"running\"`?",
+      "options": [
+        { "id": "a", "text": "Field Length Normalization ($b = 0.75$) penalizes the 1,000-word field relative to `avgdl`, while TF saturation limits the 8-count advantage" },
+        { "id": "b", "text": "Elasticsearch ignores documents longer than 500 words" },
+        { "id": "c", "text": "Document A is cached in Roaring Bitsets" },
+        { "id": "d", "text": "IDF is higher for Document A" }
+      ],
+      "answer": ["a"],
+      "explanation": "Length normalization rewards higher term density in short fields (`1/4` vs `8/1000`), and TF saturation prevents 8 occurrences from outweighing that penalty."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does Inverse Document Frequency (IDF) do in BM25?",
+      "options": [
+        { "id": "a", "text": "Boosts common stop-words like `the` and `and`" },
+        { "id": "b", "text": "Penalizes common terms that appear in many documents and rewards rare, specific terms" },
+        { "id": "c", "text": "Measures how many shards an index has" },
+        { "id": "d", "text": "Normalizes JSON field names to lowercase" }
+      ],
+      "answer": ["b"],
+      "explanation": "IDF scales inversely with document frequency (`DF`), so rare words carry much more scoring weight than ubiquitous words."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For `\"iPhone Charger\"`, Doc 1 has `\"iPhone\"` in `title` and `\"Charger\"` in `description`, while Doc 2 has `\"iPhone\"` in `title` and `\"Case\"` in `description`. Why do they tie with default `multi_match` (`best_fields`)?",
+      "options": [
+        { "id": "a", "text": "`best_fields` scores each field independently and takes only the single highest-scoring field (`title`)" },
+        { "id": "b", "text": "`best_fields` ignores `description` fields" },
+        { "id": "c", "text": "`best_fields` runs in Filter Context" },
+        { "id": "d", "text": "BM25 cannot score two-word queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "`best_fields` evaluates each field separately; since neither doc has both words in one field, both tie on `title` matching `\"iPhone\"`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which `multi_match` type treats multiple fields as a single unified virtual document to fix cross-attribute queries like `\"iPhone Charger\"`?",
+      "options": [
+        { "id": "a", "text": "best_fields" },
+        { "id": "b", "text": "cross_fields" },
+        { "id": "c", "text": "phrase_prefix" },
+        { "id": "d", "text": "bool_prefix" }
+      ],
+      "answer": ["b"],
+      "explanation": "`cross_fields` blends term frequencies/IDF across declared fields as if they were one virtual field, rewarding Doc 1 for matching both terms."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the danger of setting an extreme query-time boost like `\"title^100\"`?",
+      "options": [
+        { "id": "a", "text": "It causes a syntax error in Query DSL" },
+        { "id": "b", "text": "It multiplies the BM25 sub-score by 100, letting a single accidental title word in a garbage doc overpower ratings, brand matches, and exact phrases" },
+        { "id": "c", "text": "It disables replica shards" },
+        { "id": "d", "text": "It converts `text` to `keyword`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keep boosts moderate (`title^2` to `title^5`) and use `tie_breaker` or `function_score` instead of blowing out the score scale with `^100`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `\"tie_breaker\": 0.1` do in a `dis_max` or `best_fields` query?",
+      "options": [
+        { "id": "a", "text": "Caps the total number of returned hits at 10%" },
+        { "id": "b", "text": "Takes the highest-scoring field's score and adds 0.1× the scores of the other matching fields" },
+        { "id": "c", "text": "Drops 10% of replica shards" },
+        { "id": "d", "text": "Forces `slop` to 0.1" }
+      ],
+      "answer": ["b"],
+      "explanation": "A small `tie_breaker` breaks ties in favor of documents matching multiple fields without letting noisy descriptions overpower an exact title match."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which `function_score` decay function has a sharp immediate drop followed by a long tail, making it ideal for breaking news recency?",
+      "options": [
+        { "id": "a", "text": "gauss" },
+        { "id": "b", "text": "exp" },
+        { "id": "c", "text": "linear" },
+        { "id": "d", "text": "constant" }
+      ],
+      "answer": ["b"],
+      "explanation": "Exponential (`exp`) decay drops sharply right after `offset` and tapers slowly, whereas `gauss` is a gentle bell curve and `linear` drops straight to zero."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `function_score` decay function drops at a constant rate down to zero and fits hard geographic delivery boundaries?",
+      "options": [
+        { "id": "a", "text": "gauss" },
+        { "id": "b", "text": "exp" },
+        { "id": "c", "text": "linear" },
+        { "id": "d", "text": "sigmoid" }
+      ],
+      "answer": ["c"],
+      "explanation": "`linear` decay decreases at a constant slope until reaching zero at the boundary."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How did the marketplace team permanently suppress 0-sales keyword-spamming listings without relying solely on text weights?",
+      "options": [
+        { "id": "a", "text": "Multiplied BM25 score by verified business signals (`log(1 + sales_count)` and `rating`) via `function_score`" },
+        { "id": "b", "text": "Set `k1 = 100` in BM25" },
+        { "id": "c", "text": "Moved `title` into `bool.filter`" },
+        { "id": "d", "text": "Enabled `fielddata: true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiplying BM25 by `log(1 + sales_count) * rating` immediately suppresses 0-sales spam below verified popular products."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which API endpoint shows the exact step-by-step IDF, TF, length normalization, and boost breakdown for a specific document?",
+      "options": [
+        { "id": "a", "text": "GET /products/_explain/<doc_id>" },
+        { "id": "b", "text": "GET /products/_analyze" },
+        { "id": "c", "text": "GET /_cat/shards" },
+        { "id": "d", "text": "POST /products/_pit" }
+      ],
+      "answer": ["a"],
+      "explanation": "`GET /<index>/_explain/<id>` (or `\"explain\": true` in `_search`) outputs the full Lucene score tree."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Setting `b = 0` in BM25 completely disables field length normalization.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "In the denominator $(1 - b + b \\cdot |D|/\\text{avgdl})$, setting $b = 0$ reduces the length factor to `1`, disabling length normalization."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a 4-tier relevance pipeline, what is Tier 4 (`rescore` window) typically used for?",
+      "options": [
+        { "id": "a", "text": "Applying expensive phrase proximity or ML reranking only to the top-N (e.g., top 100) candidates per shard" },
+        { "id": "b", "text": "Deleting old documents" },
+        { "id": "c", "text": "Creating index aliases" },
+        { "id": "d", "text": "Running `terms` aggregations on `text` fields" }
+      ],
+      "answer": ["a"],
+      "explanation": "`rescore` restricts expensive secondary scoring (like `match_phrase` or Learning-to-Rank models) to a small `window_size` of top candidates."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `function_score`, what does `gauss` decay produce as its output multiplier?",
+      "options": [
+        { "id": "a", "text": "An integer between 1 and 1,000" },
+        { "id": "b", "text": "A multiplier between 0.0 and 1.0 following a smooth bell curve" },
+        { "id": "c", "text": "A boolean true/false filter" },
+        { "id": "d", "text": "A new inverted index segment" }
+      ],
+      "answer": ["b"],
+      "explanation": "Decay functions (`gauss`, `exp`, `linear`) compute a smooth multiplier in `[0.0, 1.0]` based on distance from an `origin`."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In classic TF-IDF, repeating a keyword 100 times in a document increases its score far more aggressively than in Okapi BM25.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Classic TF-IDF grows unboundedly with term frequency, whereas BM25 saturates via $k_1$."
+    }
+  ]
+}

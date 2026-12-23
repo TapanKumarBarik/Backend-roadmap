@@ -1,5 +1,28 @@
 # Module 15: Capstone Project: Asynchronous Media Processing Engine
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 16 of 16** · Prerequisites: All Track 06 modules (`00-task-queues-fundamentals` through `14-object-storage-and-large-files`)
+
+> [!sixty]
+> 1. **Use immutable IDs (`s3_key`, `job_id`) as the spine across every boundary.** Offload multi-GB media directly to S3 via Presigned URLs and pass only short pointers between API, DB, queue, and workers.
+> 2. **Stream unidirectional job progress over SSE + Redis Pub/Sub.** Progress updates flow server-to-client over standard HTTP/2 (`text/event-stream`), with a `finally` block that unsubscribes and closes Redis connections on disconnect.
+> 3. **Commit job completion atomically with the Transactional Outbox.** Never fire a webhook before `COMMIT`; write the outbound event to an `outbox` table in the same SQL transaction as `status = 'SUCCEEDED'`.
+> 4. **Sign outbound webhooks with HMAC-SHA256 and timestamp headers.** Include `t=<unix>,v1=<sig>` (`X-Webhook-Signature`) and an immutable `event_id` with a strict outbound timeout (e.g., 3 seconds).
+> 5. **Enforce idempotency at every notification channel.** Guard completion emails with a unique `email_deliveries` ledger (`ON CONFLICT DO NOTHING`) and webhook deliveries with `event_id` so redelivered tasks never double-notify users.
+
+## Roadmap
+
+In production systems, queues, object storage, real-time streams, webhooks, and transactional emails never live in isolation. This capstone integrates every pattern from Track 06 into a single, fault-tolerant Asynchronous Media Processing Engine.
+
+After this lecture you will be able to:
+- Architect an end-to-end media pipeline combining Presigned S3 uploads, PostgreSQL job state, and Celery/Redis task chains.
+- Stream real-time transcoding progress across multiple API pods using Server-Sent Events (SSE) and Redis Pub/Sub with leak-free cleanup.
+- Guarantee consistent job completion and partner webhook dispatch using the Transactional Outbox pattern and HMAC-SHA256 signatures.
+- Prevent duplicate emails and webhooks on worker crash-recovery using database idempotency ledgers.
+
+> [!key]
+> A production async media engine keeps binary bytes in S3, coordinates work via `job_id` pointers in an ACID database + durable queue, streams ephemeral progress over SSE + Pub/Sub, and dispatches webhooks and emails idempotently via the Transactional Outbox.
+
 In modern distributed systems, features do not exist in isolation. Real-world platforms compose background workers, distributed message brokers, object storage, event-driven webhooks, transactional email notifications, and real-time frontend streaming into a unified, resilient system. In this capstone project, you will architect, implement, and verify an industrial-grade **Asynchronous Media Processing Platform**. When a user uploads a high-resolution video or asset, the system offloads bytes directly to S3, processes multi-stage transcoding chains asynchronously, streams live progress via Server-Sent Events (SSE) across a multi-node Redis backplane, dispatches cryptographically signed webhooks via the Transactional Outbox pattern, and sends a transactional completion email.
 
 > [!TIP]
@@ -10,6 +33,12 @@ In modern distributed systems, features do not exist in isolation. Real-world pl
 ## 1. Visual Mental Models
 
 ### Complete Capstone Architecture Topology
+
+> [!model]
+> Think of the capstone engine like **an automated film-developing lab**: the customer drops the film reel directly at the loading locker (Presigned S3 `PUT`), receives a claim ticket (`202 Accepted` + `job_id`), watches a live status board in the lobby (SSE + Redis Pub/Sub), and gets a signed courier receipt (HMAC Webhook) and email once the lab logs the finished reel in its ledger (Transactional Outbox).
+
+> [!pitfall]
+> **Firing webhooks before `COMMIT` or running `ffmpeg` inside the API process.** Sending a webhook before the DB transaction commits leaves partners reading `PROCESSING` on a rolled-back job, while inline `ffmpeg` pins web threads and triggers OOM outages under 25 concurrent uploads.
 
 The platform integrates six distinct distributed engineering subsystems into a unified, fault-tolerant workflow:
 
@@ -442,6 +471,83 @@ Progress streaming is strictly unidirectional (**Server $\longrightarrow$ Client
 Every side-effecting operation must maintain an idempotency check in PostgreSQL:
 1. **Email Ledger:** `INSERT INTO email_deliveries (job_id, type) VALUES ('job_1042', 'READY') ON CONFLICT DO NOTHING`. If 0 rows are affected, skip email dispatch.
 2. **Webhook Deduping:** Pass the immutable `event_id` in the webhook envelope so the receiver deduplicates duplicate webhook deliveries cleanly.
+</details>
+
+---
+
+> [!cheatsheet] Async Media Processing Capstone — Master Cheat Sheet
+> ### 1. Six-Subsystem Spine
+> - **Ingestion (`FastAPI`/`Express`):** Issue Presigned S3 URLs ($\le 15\text{m}$ TTL); `/complete` inserts `QUEUED` job + returns `202 Accepted`.
+> - **Storage (`S3`/`MinIO`) & Metadata (`PostgreSQL`):** Store binaries in S3, store `s3_key` pointers + `webhook_outbox` + `email_ledger` in Postgres.
+> - **Compute (`Celery`/`BullMQ`):** Bounded concurrency workers execute `Validate -> Transcode -> Thumbnails` with retries + DLQ.
+> - **Telemetry (`SSE` + `Redis Pub/Sub`):** Unidirectional progress stream (`text/event-stream`) with `finally` unsubscribe/close.
+> - **Outbound (`Outbox Relay`):** Sign webhooks (`t=<ts>,v1=<hmac>`) with 3s timeout; deduplicate emails via `ON CONFLICT DO NOTHING`.
+>
+> ### 2. Job State Machine
+> - `PENDING_UPLOAD` $\longrightarrow$ `QUEUED` $\longrightarrow$ `PROCESSING` $\longrightarrow$ `SUCCEEDED` | `FAILED` (DLQ).
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Offload 100% of binary upload/download bytes to S3 Presigned URLs
+> - [ ] Enqueue background pipelines only after the `QUEUED` DB row commits
+> - [ ] Clean up Redis Pub/Sub subscriptions in SSE `finally` blocks to prevent descriptor/memory leaks
+> - [ ] Write `SUCCEEDED` state and outbound webhook/email events in one ACID transaction (Transactional Outbox)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **In this capstone architecture, why do we choose Server-Sent Events (SSE) over WebSockets for streaming transcode progress?**  
+> Transcode progress is strictly unidirectional (server-to-client). SSE runs over standard HTTP/2, passes through corporate proxies and load balancers without custom `Upgrade` timeouts, and gives browsers native automatic reconnection—while pairing with a Redis Pub/Sub backplane lets any API pod stream progress emitted by any worker.
+
+> [!interview]
+> **A worker updates `jobs.status = 'SUCCEEDED'`, sends the partner webhook (which returns `200 OK`), and crashes before `COMMIT`. How does the Transactional Outbox prevent this split-brain?**  
+> Instead of making an HTTP call inside the database transaction, the worker inserts the webhook payload into a `webhook_outbox` table in the *exact same* SQL transaction as `UPDATE jobs SET status = 'SUCCEEDED'`. Only after `COMMIT` succeeds does the outbox relay read and dispatch the signed webhook.
+
+> [!interview]
+> **How do you guarantee a user doesn't receive two completion emails if the worker crashes after sending the email but before ACKing the Celery task?**  
+> Maintain an `email_deliveries` table with a `UNIQUE (job_id, type)` constraint. Before calling the email provider, execute `INSERT INTO email_deliveries (job_id, type) VALUES (...) ON CONFLICT DO NOTHING`; if 0 rows are inserted, the redelivered worker skips sending the duplicate email.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Project Quiz](/practice/quiz/backend-bg-capstone-project/).
+
+<details>
+<summary><strong>1. Why does `/api/v1/media/complete` return `202 Accepted` instead of running `ffmpeg` inline and returning `200 OK`?</strong></summary>
+
+Video transcoding is CPU- and I/O-heavy and takes seconds to minutes; running it inline pins web worker threads and causes cluster-wide OOM/504 outages under concurrent uploads.
+</details>
+
+<details>
+<summary><strong>2. What does the `finally` block in the SSE endpoint (`stream_job_progress`) prevent?</strong></summary>
+
+It unsubscribes from the Redis Pub/Sub channel and closes the Redis connection when the client disconnects, preventing leaked file descriptors and orphaned subscriptions.
+</details>
+
+<details>
+<summary><strong>3. Why must the `webhook_outbox` insert happen inside the same SQL transaction as `UPDATE jobs SET status = 'SUCCEEDED'`?</strong></summary>
+
+To guarantee atomicity: the partner webhook is never dispatched for a job state that later rolls back, and a committed `SUCCEEDED` job never loses its outbound notification.
+</details>
+
+<details>
+<summary><strong>4. What two components are combined in the `X-Webhook-Signature: t=...,v1=...` header?</strong></summary>
+
+The Unix timestamp (`t`) for anti-replay protection and the HMAC-SHA256 hex digest (`v1`) computed over `f"{timestamp}.{payload}"`.
+</details>
+
+<details>
+<summary><strong>5. How does the email worker stay idempotent under at-least-once task redelivery?</strong></summary>
+
+By inserting `(job_id, type)` into an `email_deliveries` table with `ON CONFLICT DO NOTHING` (or equivalent unique constraint) before sending the email.
+</details>
+
+<details>
+<summary><strong>6. In the job state lifecycle, what state does a job enter immediately after `/api/v1/media/complete` commits?</strong></summary>
+
+`QUEUED` (transitioning from `PENDING_UPLOAD`, and moving to `PROCESSING` once a worker picks up the task).
 </details>
 
 ---

@@ -1,0 +1,213 @@
+{
+  "title": "Capstone Project: Production Product Search Service",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/07-search-with-elasticsearch/07-capstone-project/README.md",
+  "description": "End-to-end e-commerce search architecture: completion suggester autocomplete, BM25 + function_score, bool.filter bitsets, Doc Values facets, post_filter, PIT + search_after, and circuit breakers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the capstone Product Search Service, which Query DSL mechanism powers sub-5 ms type-ahead autocomplete?",
+      "options": [
+        { "id": "a", "text": "`completion` suggester (or `edge_ngram` analyzer) backed by memory-mapped FSTs" },
+        { "id": "b", "text": "Leading wildcard `*term*` queries" },
+        { "id": "c", "text": "`match_phrase_prefix` at high concurrency over millions of docs" },
+        { "id": "d", "text": "`terms` aggregation on a `text` field" }
+      ],
+      "answer": ["a"],
+      "explanation": "`completion` suggesters compile entries into memory-mapped Finite State Transducers (FSTs) at index time for sub-5 ms type-ahead."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A product manager notices `in_stock == true` is shuffling relevance order because it sits in `bool.must`. How do you fix it?",
+      "options": [
+        { "id": "a", "text": "Move `{\"term\": {\"in_stock\": true}}` from `bool.must` into `bool.filter`" },
+        { "id": "b", "text": "Add `boost: 100` to `multi_match`" },
+        { "id": "c", "text": "Increase replica shards" },
+        { "id": "d", "text": "Switch similarity to Boolean" }
+      ],
+      "answer": ["a"],
+      "explanation": "In `must`, `in_stock: true` adds an IDF-weighted score that distorts text relevance. In `filter`, it contributes `0.0` to `_score` and caches in Roaring Bitsets."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "During peak traffic, a `terms` agg on `tags` (250k unique values) triggers `CircuitBreakingException [parent] Data too large`. What caused it?",
+      "options": [
+        { "id": "a", "text": "`tags` was mapped as `text` with `fielddata: true`, loading 250k terms into JVM heap instead of using `keyword` Doc Values" },
+        { "id": "b", "text": "The cluster had an odd number of primary shards" },
+        { "id": "c", "text": "Lucene cannot aggregate more than 100,000 docs" },
+        { "id": "d", "text": "TCP sockets ran out" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aggregating on `text` forces in-memory `fielddata` in JVM heap. Map `tags` as `keyword` (or `tags.keyword`) to use off-heap OS-cached Doc Values."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An export job runs `from: 80000, size: 100` on a 5-shard index and spikes coordinating node CPU to 100%. How many candidates do the shards return?",
+      "options": [
+        { "id": "a", "text": "100 candidates total" },
+        { "id": "b", "text": "5 × 80,100 = 400,500 candidates shipped to the coordinator to sort and discard 400,400" },
+        { "id": "c", "text": "80,000 candidates total" },
+        { "id": "d", "text": "500 candidates total" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every shard must collect `from + size = 80,100` documents, forcing `400,500` records through the coordinator. Use `PIT + search_after` instead."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does the capstone use `_source` filtering (`includes`/`excludes`) in search requests?",
+      "options": [
+        { "id": "a", "text": "To minimize intra-cluster network serialization and memory copies by omitting large unused fields" },
+        { "id": "b", "text": "To enable `fielddata: true`" },
+        { "id": "c", "text": "To disable BM25 scoring" },
+        { "id": "d", "text": "To bypass the coordinating node" }
+      ],
+      "answer": ["a"],
+      "explanation": "`_source` filtering returns only the fields the UI needs, avoiding serializing massive metadata blobs across the network."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Query DSL Clause Classification Grid, which clause is non-scoring, runs after aggregations, and preserves other facet options in the sidebar?",
+      "options": [
+        { "id": "a", "text": "`must`" },
+        { "id": "b", "text": "`should`" },
+        { "id": "c", "text": "`post_filter`" },
+        { "id": "d", "text": "`must_not`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`post_filter` filters returned hits after aggregations run, keeping unselected facet counts visible."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which `fuzziness` configuration in the capstone protects short tokens while handling typos on longer product names?",
+      "options": [
+        { "id": "a", "text": "`fuzziness: 2` on all terms" },
+        { "id": "b", "text": "`fuzziness: \"AUTO:4,7\"` with `prefix_length` lock" },
+        { "id": "c", "text": "`fuzziness: 5`" },
+        { "id": "d", "text": "Combining `*term*` wildcards with `fuzziness: 2`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`AUTO:4,7` with prefix lock prevents short 2–3 letter tokens from matching unrelated words."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Black Friday Outage post-mortem, what `indices.breaker.fielddata.limit` guardrail was configured?",
+      "options": [
+        { "id": "a", "text": "30% (and migrated faceted fields to `keyword` Doc Values)" },
+        { "id": "b", "text": "99%" },
+        { "id": "c", "text": "Disabled (`0%`)" },
+        { "id": "d", "text": "100 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lowering `indices.breaker.fielddata.limit` to `30%` (and eliminating `fielddata: true` in favor of `keyword` Doc Values) protects heap from runaway text aggregations."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What role does the Coordinating Node play during a scatter-gather search request?",
+      "options": [
+        { "id": "a", "text": "It fans the query out to one shard copy per partition, gathers top-N hits and agg buckets, merges them, and returns JSON" },
+        { "id": "b", "text": "It stores all Lucene segments on its own local disk" },
+        { "id": "c", "text": "It acts as the PostgreSQL primary database" },
+        { "id": "d", "text": "It runs Kibana's React UI" }
+      ],
+      "answer": ["a"],
+      "explanation": "The coordinating node performs scatter-gather across primary/replica shards, merges scored hits and facet buckets, and returns the final response."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "`bool.must_not` contributes to BM25 `_score` and is never cached by the Node Query Cache.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`must_not` executes in non-scoring Filter Context and is automatically cached as a bitset."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does the capstone Product Search Service combine text relevance with product ratings and stock availability?",
+      "options": [
+        { "id": "a", "text": "`function_score` multiplying `multi_match` BM25 scores by rating/sales/stock signals, while hard stock constraints sit in `bool.filter`" },
+        { "id": "b", "text": "Sorting strictly by `_id` ascending" },
+        { "id": "c", "text": "Using `match_phrase_prefix` with `title^100`" },
+        { "id": "d", "text": "Running a SQL `JOIN` inside Elasticsearch" }
+      ],
+      "answer": ["a"],
+      "explanation": "`function_score` blends BM25 relevance with commercial signals (`rating`, `sales_count`), while `bool.filter` enforces deterministic availability/category rules."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What API gateway limit did the Black Friday hardening enforce on `terms` aggregations?",
+      "options": [
+        { "id": "a", "text": "Strictly bounding `terms` aggs to pre-vetted `keyword` fields with fixed `size: 20`" },
+        { "id": "b", "text": "Allowing `size: 1000000` on any field" },
+        { "id": "c", "text": "Disabling all aggregations" },
+        { "id": "d", "text": "Routing aggregations through `from + size`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating allowed `keyword` fields and capping `terms.size` (e.g., `20`) prevents client-driven heap exhaustion."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `multi_match` mode is used in the capstone to search across `title`, `tags`, and `description`?",
+      "options": [
+        { "id": "a", "text": "`best_fields` or `cross_fields` with moderate field boosts (never `*term*` wildcards)" },
+        { "id": "b", "text": "`wildcard` on `_all`" },
+        { "id": "c", "text": "`scroll` with `slop: 100`" },
+        { "id": "d", "text": "`flattened` range query" }
+      ],
+      "answer": ["a"],
+      "explanation": "`multi_match` (`best_fields` or `cross_fields`) with moderate boosts delivers sub-15 ms p99 full-text discovery."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does the capstone enforce `\"dynamic\": \"strict\"` on the catalog index mapping?",
+      "options": [
+        { "id": "a", "text": "To reject unexpected JSON keys with HTTP 400 and prevent Cluster State mapping explosions" },
+        { "id": "b", "text": "To allow arbitrary schema-less telemetry keys" },
+        { "id": "c", "text": "To automatically enable `fielddata: true`" },
+        { "id": "d", "text": "To turn off `refresh_interval`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict mapping guarantees no upstream bug or rogue payload can inject unbounded fields into Cluster State."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When paginating beyond shallow pages in the capstone, which two elements must accompany `search_after`?",
+      "options": [
+        { "id": "a", "text": "A Point-In-Time (`PIT`) token and a deterministic unique tie-breaker in `sort`" },
+        { "id": "b", "text": "`from: 10000` and `fielddata: true`" },
+        { "id": "c", "text": "`refresh=true` and `dynamic: true`" },
+        { "id": "d", "text": "Scroll ID and `max_expansions: 1000`" }
+      ],
+      "answer": ["a"],
+      "explanation": "PIT pins segments for snapshot consistency and a unique tie-breaker prevents skipped or duplicated tied items."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In production, shallow `from + size` pagination should be capped (e.g., `from + size <= 2000` at the gateway and `index.max_result_window: 5000` on the index) to prevent OOM attacks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Capping shallow offset pagination at the API gateway and index level stops scrapers from triggering quadratic heap merges."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Mobile Push Notifications",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/06-background-processing-and-realtime/11-mobile-push-notifications/README.md",
+  "description": "APNs and FCM gateway architecture, permanent vs. transient error classification, token lifecycle pruning, silent push limits, and client-side deduplication.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does your backend send mobile push payloads to APNs or FCM instead of opening direct TCP sockets to users' phones?",
+      "options": [
+        { "id": "a", "text": "Mobile phones do not have IP addresses" },
+        { "id": "b", "text": "APNs and FCM maintain persistent, battery-optimized OS connections that can wake apps even when closed or locked" },
+        { "id": "c", "text": "iOS and Android block all outbound HTTPS traffic" },
+        { "id": "d", "text": "SMTP only works on desktop browsers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Apple and Google operate platform gateways that hold a single battery-efficient OS connection per device and render notifications when apps are closed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "FCM returns `404 Not Found` (`UNREGISTERED`) or APNs returns `410 Gone` (`Unregistered`) for a device token. What must your worker do?",
+      "options": [
+        { "id": "a", "text": "Retry 5 times with exponential backoff" },
+        { "id": "b", "text": "Delete or deactivate the token in your database immediately and do not retry" },
+        { "id": "c", "text": "Broadcast the message to all other tokens of the user" },
+        { "id": "d", "text": "Convert the token to a silent push" }
+      ],
+      "answer": ["b"],
+      "explanation": "`404 UNREGISTERED` and `410 Unregistered` indicate permanent token death (app uninstalled/token rotated). Never retry them."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the war story, why did Apple revoke the fitness app's APNs certificates and halt push delivery for 48 hours?",
+      "options": [
+        { "id": "a", "text": "The app sent payloads larger than 1 KB" },
+        { "id": "b", "text": "The Celery worker retried 800,000 permanent `410 Unregistered` errors 5 times each instead of pruning dead tokens" },
+        { "id": "c", "text": "The app used FCM instead of APNs for Android devices" },
+        { "id": "d", "text": "Users disabled lock-screen badges" }
+      ],
+      "answer": ["b"],
+      "explanation": "Hammering APNs with millions of retries for already-unregistered tokens violates Apple's delivery policy and triggers automated abuse blocking."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which push gateway responses are transient and safe to retry with exponential backoff and jitter?",
+      "options": [
+        { "id": "a", "text": "`404 UNREGISTERED` and `410 Unregistered`" },
+        { "id": "b", "text": "`400 BadDeviceToken` and `400 INVALID_ARGUMENT`" },
+        { "id": "c", "text": "`429 Too Many Requests` (`RESOURCE_EXHAUSTED`) and `500`/`503` server errors" },
+        { "id": "d", "text": "`401 Unauthorized` with an expired service account" }
+      ],
+      "answer": ["c"],
+      "explanation": "`429` throttling and `5xx` gateway errors are transient; `400`, `404`, and `410` token errors are permanent."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the maximum payload size for standard APNs and FCM push notifications?",
+      "options": [
+        { "id": "a", "text": "256 bytes" },
+        { "id": "b", "text": "4 KB" },
+        { "id": "c", "text": "1 MB" },
+        { "id": "d", "text": "10 MB" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both APNs and FCM cap push payloads at 4 KB, so backends should send compact pointers and let the app fetch rich data when opened."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An iOS app relies on silent background pushes (`content-available: 1`) every 10 minutes to keep local data fresh, but users see stale data. Why?",
+      "options": [
+        { "id": "a", "text": "iOS does not support JSON in silent pushes" },
+        { "id": "b", "text": "iOS treats silent pushes as best-effort and throttles/drops them under energy budgets or when the app is force-quit" },
+        { "id": "c", "text": "APNs deletes tokens after 10 minutes" },
+        { "id": "d", "text": "Silent pushes require WebSockets" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mobile OSes aggressively throttle background pushes to save battery and will not wake force-quit apps, so apps must fetch fresh state on foreground launch."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Neither APNs nor FCM provides request-level idempotency keys. How do you prevent duplicate lock-screen alerts when a worker times out and retries?",
+      "options": [
+        { "id": "a", "text": "Never retry `503` responses" },
+        { "id": "b", "text": "Include a unique `notification_id` in the `data` payload and deduplicate in the mobile app's local storage before rendering" },
+        { "id": "c", "text": "Send the notification twice and hope the OS merges them" },
+        { "id": "d", "text": "Use `auto_ack=True` on the queue" }
+      ],
+      "answer": ["b"],
+      "explanation": "Client-side deduplication using a stable `notification_id` in local storage (SQLite/SharedPreferences/CoreData) suppresses duplicate banners."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What security and performance issues arise when old device tokens are never pruned on logout or device switch?",
+      "options": [
+        { "id": "a", "text": "Wasted worker bandwidth, `429` rate limiting, and risk of sending private previews to a recycled device/new owner" },
+        { "id": "b", "text": "PostgreSQL refuses to insert new rows after 1,000 tokens" },
+        { "id": "c", "text": "APNs upgrades the token to 4 MB" },
+        { "id": "d", "text": "FCM automatically merges all tokens for a user" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accumulating stale tokens fans out unnecessary gateway calls, triggers throttling, and risks leaking notifications if a device changes hands."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "When APNs returns `400 BadDeviceToken`, you should retry the request 3 times because it is usually a temporary network glitch.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`400 BadDeviceToken` is a permanent error indicating a malformed token or mismatched APNs environment (sandbox vs. production); remove it rather than retrying."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the Python Celery push worker, why does `except messaging.UnregisteredError:` return `{\"status\": \"DEAD_TOKEN_PRUNED\"}` instead of calling `self.retry()`?",
+      "options": [
+        { "id": "a", "text": "Because `UnregisteredError` is a terminal permanent failure and retrying would waste quota and risk gateway bans" },
+        { "id": "b", "text": "Because Celery cannot retry exceptions from `firebase_admin`" },
+        { "id": "c", "text": "Because `UnregisteredError` means the message was delivered successfully" },
+        { "id": "d", "text": "Because returning a dict triggers automatic DLQ routing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Terminal token errors must prune the token and finish cleanly without retrying."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can a single user end up needing per-device fan-out in your push architecture?",
+      "options": [
+        { "id": "a", "text": "Each user may own multiple active devices (e.g., iPhone, iPad, Android tablet), each with its own gateway and token status" },
+        { "id": "b", "text": "Every notification must be sent to both APNs and FCM for the same iPhone" },
+        { "id": "c", "text": "FCM splits 4 KB messages into 4 separate tokens" },
+        { "id": "d", "text": "APNs requires 3 tokens per device" }
+      ],
+      "answer": ["a"],
+      "explanation": "A user can have multiple registered devices across iOS and Android, and pruning one dead token should not affect their other active devices."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which mobile app lifecycle hook helps keep device tokens fresh in your backend database?",
+      "options": [
+        { "id": "a", "text": "Re-registering/upserting the current device token with `last_seen_at` on every app launch" },
+        { "id": "b", "text": "Hardcoding the token in the mobile binary at compile time" },
+        { "id": "c", "text": "Polling `POST /devices` every 500ms while the screen is off" },
+        { "id": "d", "text": "Never updating tokens once inserted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Upserting the token on app startup and tracking `last_seen_at` lets a nightly job deactivate tokens inactive for > 30–90 days."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In `firebase-admin` (Node.js), `sendEachForMulticast` returns per-token results so you can prune only the specific tokens that failed with `messaging/registration-token-not-registered`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`sendEachForMulticast` returns `response.responses` aligned with `payload.tokens`, allowing selective pruning of dead tokens."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What HTTP authentication mechanism does the modern FCM HTTP v1 API (`messages:send`) use?",
+      "options": [
+        { "id": "a", "text": "Static legacy server key in query string" },
+        { "id": "b", "text": "Google OAuth2 Bearer access token (`Authorization: Bearer ...`)" },
+        { "id": "c", "text": "HTTP Basic Auth with user password" },
+        { "id": "d", "text": "Unauthenticated POST" }
+      ],
+      "answer": ["b"],
+      "explanation": "FCM HTTP v1 authenticates requests using short-lived OAuth2 Bearer tokens derived from a service account."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens when `messaging.SenderIdMismatchError` is raised by FCM?",
+      "options": [
+        { "id": "a", "text": "The device token belongs to a different Firebase project and will never succeed; delete it" },
+        { "id": "b", "text": "The user's phone is in airplane mode; retry in 5 seconds" },
+        { "id": "c", "text": "The payload exceeded 4 KB" },
+        { "id": "d", "text": "FCM upgraded the token automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "`SenderIdMismatchError` is a permanent configuration/token mismatch—retrying will always fail."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the main operational difference between a Display/Alert push and a Silent/Background push?",
+      "options": [
+        { "id": "a", "text": "Display pushes can be up to 4 MB while silent pushes are 4 KB" },
+        { "id": "b", "text": "Display pushes are high-priority OS-rendered alerts even if the app is killed; silent pushes wake app code on a best-effort battery-throttled basis" },
+        { "id": "c", "text": "Silent pushes bypass APNs and FCM" },
+        { "id": "d", "text": "Display pushes cannot carry custom `data` fields" }
+      ],
+      "answer": ["b"],
+      "explanation": "Display pushes are rendered directly by the OS with high priority, whereas silent pushes are throttled by OS energy budgets."
+    }
+  ]
+}

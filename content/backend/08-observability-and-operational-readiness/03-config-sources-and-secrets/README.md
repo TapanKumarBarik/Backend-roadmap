@@ -1,13 +1,30 @@
 # Module 03: Config Sources and Secrets
 
-> **Prerequisites:** [Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md), [Module 01: Global Error Handlers & User-Facing Errors](../01-global-error-handlers-and-user-facing-errors/README.md), [Module 02: Config Management Fundamentals](../02-config-management-fundamentals/README.md).
-> **Estimated Reading Time:** 30 minutes
-> **Target Audience:** Backend Engineers, Platform Security Engineers, SREs.
+<!-- hero: hld -->
+**Track 08: Observability & Operational Readiness · Lesson 4 of 12** · Prerequisites: [Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md), [Module 01: Global Error Handlers & User-Facing Errors](../01-global-error-handlers-and-user-facing-errors/README.md), [Module 02: Config Management Fundamentals](../02-config-management-fundamentals/README.md)
 
----
+> [!sixty]
+> 1. **Never treat Git as reversible for leaked secrets.** Automated bots scrape public GitHub streams in under 180 seconds; `git rm` and `git push --force` leave the secret in old commits, forks, and caches—always rotate immediately.
+> 2. **Keep secrets out of Docker image layers.** `COPY .env` or `ENV SECRET=...` embeds credentials into immutable image blobs inspectable via `docker history`; use multi-stage builds and BuildKit `--mount=type=secret`.
+> 3. **Prefer `tmpfs` file mounts (`/run/secrets/*`) over env vars for high-risk credentials.** Env vars are exposed in `/proc/$PID/environ`, inherited by child processes, and dumped in crashes; `tmpfs` mounts stay in RAM with `chmod 0400` and support hot-reload.
+> 4. **Use dedicated secret managers with workload identity.** HashiCorp Vault, AWS Secrets Manager, and GCP Secret Manager provide KMS encryption, audit logs, and dynamic short-lived credentials.
+> 5. **Rotate signing keys with a dual-verification overlap window.** Publish Key V2 alongside Key V1 (`PRIMARY` + `SECONDARY`), switch signing to V2 after replicas sync, and revoke V1 only after the max token TTL expires.
 
 > [!TIP]
 > **Golden Rule of Secrets Management**: Secrets are not merely configuration; they are high-risk security credentials that must **never** be committed to source control, embedded in Docker image layers, or logged to stdout. Inject secrets at runtime via in-memory volume mounts (`/run/secrets/`), dedicated secret orchestrators (HashiCorp Vault, AWS Secrets Manager, GCP Secret Manager), or Kubernetes Secrets, and always wrap sensitive variables in memory-masking types (`SecretStr`) to prevent accidental diagnostic leaks.
+
+## Roadmap
+
+An exposed cloud API key on GitHub is typically exploited by automated cryptomining bots in under three minutes—and deleting the commit does not undo the breach.
+
+After this lecture you will be able to:
+- Compare secret delivery sources (`.env`, env vars, `tmpfs` mounts, and KMS-backed Secret Managers) by blast radius and rotation capability.
+- Eliminate the four primary secret leak vectors: Git history, Docker image layers, `/proc/$PID/environ` dumps, and plaintext logs.
+- Integrate pre-commit and history scanning (`gitleaks`) alongside workload-identity secret injection (External Secrets Operator / Vault).
+- Execute zero-downtime JWT/HMAC key rotation using a **dual-verification overlap window**.
+
+> [!key]
+> Once a secret touches Git or a container layer, consider it **permanently compromised**—prevent leaks with `tmpfs` mounts and secret scanners, and rotate credentials with dual-key overlap.
 
 ---
 
@@ -51,6 +68,12 @@ stateDiagram-v2
     Migrated --> Revoked: Revoke Key V1
     Revoked --> [*]: Steady State on Key V2
 ```
+
+> [!model]
+> Think of secret injection like an **armored courier delivering sealed cash to a bank vault**: non-sensitive settings (ports, feature flags) are public street signs, but credentials travel in locked, audited `tmpfs` cases (`/run/secrets/`) straight into RAM—never written to disk, never baked into the building's bricks (Docker layers), and rotated with overlapping key sets so customers aren't locked out mid-transaction.
+
+> [!pitfall]
+> **Running `git rm .env && git push --force` and assuming the secret is safe.** The commit SHA was already indexed by public event scrapers within seconds and persists in clones, forks, and caches—if you don't **immediately rotate and revoke** the credential at the provider, attackers retain full access.
 
 ---
 
@@ -438,6 +461,84 @@ The developer tells the security team: "The repository is clean now, so we don't
 - [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html) — Comprehensive guide on credential storage, rotation, and lifecycle management.
 - [Gitleaks Documentation](https://github.com/gitleaks/gitleaks) — Automated secret scanning tool for source control repositories.
 - [Kubernetes Secrets Documentation](https://kubernetes.io/docs/concepts/configuration/secret/) — Configuring memory-backed `tmpfs` secret volumes in Kubernetes pods.
+
+---
+
+> [!cheatsheet] Config Sources & Secrets — Master Cheat Sheet
+> ### 1. Secret Delivery Hierarchy (Lowest to Highest Security)
+> - **Local `.env`:** Dev laptop only; must be in `.gitignore`.
+> - **Env Vars:** Moderate risk (visible in `/proc/$PID/environ` and child processes).
+> - **`tmpfs` File Mounts (`/run/secrets/*`):** High security (RAM-only, `chmod 0400`, hot-reloadable).
+> - **Vault / Cloud Secrets Manager (+ KMS):** Maximum security (audited, dynamic leases, workload identity).
+>
+> ### 2. Zero-Downtime Key Rotation (3 Phases)
+> - **Phase 1 (Dual Verify):** Sign with V1, verify against V1 **or** V2.
+> - **Phase 2 (Promote):** Sign with V2, verify against V2 **or** V1.
+> - **Phase 3 (Revoke):** Wait max token TTL (e.g., 24h), then remove V1.
+>
+> ### 3. Secret Hygiene Checklist
+> - [ ] Pre-commit / CI secret scanning (`gitleaks`) active on all repositories
+> - [ ] Zero `COPY .env` or `ENV SECRET=` in Dockerfiles (use BuildKit `--mount=type=secret`)
+> - [ ] High-risk credentials mounted via `tmpfs` (`/run/secrets/*`) with `0400` permissions
+> - [ ] All secrets wrapped in `SecretStr` / redacted types in application config
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A developer accidentally pushes an AWS secret key to a public GitHub repo, then immediately runs `git rm` and `git push --force`. Why is the key still compromised?**  
+> Automated bots scrape the public GitHub Events stream in real time (median time-to-exploit under 180 seconds), and the original commit SHA remains cached in forks, clones, and API caches even after a force-push. The only valid remediation is immediate credential revocation and rotation in AWS IAM.
+
+> [!interview]
+> **Why are `tmpfs` mounted secret files (`/run/secrets/db_password`) more secure than environment variables in Kubernetes?**  
+> Linux exposes every process's environment variables via `/proc/$PID/environ`, and env vars are inherited by spawned child processes and frequently dumped in crash reports. A `tmpfs` volume mount lives only in volatile RAM, can be restricted with `chmod 0400`, and supports hot-reloading without restarting the container.
+
+> [!interview]
+> **How do you rotate a JWT HMAC signing key at 5,000 RPS without logging out active users?**  
+> Use a dual-verification overlap window: first deploy both Key V1 (primary) and Key V2 (secondary) so all replicas can verify either key while still signing with V1; next promote V2 to primary for signing while keeping V1 for verification; finally revoke V1 after the maximum token TTL (e.g., 24 hours) has elapsed.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Config Sources & Secrets Quiz](/practice/quiz/backend-obs-config-sources-and-secrets/).
+
+<details>
+<summary><strong>1. What is the median time-to-exploitation when an API key is pushed to a public Git repository?</strong></summary>
+
+Under 180 seconds—automated bots continuously monitor public Git event streams.
+</details>
+
+<details>
+<summary><strong>2. Why does `COPY .env /app` in a Dockerfile remain dangerous even if a later `RUN rm .env` instruction deletes it?</strong></summary>
+
+Docker image layers are immutable; the deleted file still exists in the earlier layer blob and can be extracted via `docker history` or image inspection.
+</details>
+
+<details>
+<summary><strong>3. Where in Linux are a process's environment variables exposed to anyone with `/proc` read access?</strong></summary>
+
+`/proc/$PID/environ`.
+</details>
+
+<details>
+<summary><strong>4. What is the difference between a `tmpfs` secret mount and a regular disk volume?</strong></summary>
+
+`tmpfs` stores files strictly in volatile RAM rather than persistent disk, preventing secrets from surviving on host storage.
+</details>
+
+<details>
+<summary><strong>5. During zero-downtime JWT key rotation, when is it safe to revoke Key V1?</strong></summary>
+
+Only after all replicas are signing with Key V2 *and* the maximum JWT session expiration window (TTL) has elapsed so no valid V1-signed tokens remain in circulation.
+</details>
+
+<details>
+<summary><strong>6. What tool can scan a repository's entire Git commit history for accidentally committed credentials?</strong></summary>
+
+`gitleaks` (or `trufflehog`).
+</details>
 
 ---
 

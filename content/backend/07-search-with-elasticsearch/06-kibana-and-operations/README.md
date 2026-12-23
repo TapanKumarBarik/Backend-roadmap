@@ -1,11 +1,30 @@
 # Module 06: Kibana, Cluster Operations & Index Lifecycle Management (ILM)
 
-> **Prerequisites**: [Module 00: Elasticsearch Fundamentals](../00-elasticsearch-fundamentals/README.md), [Module 01: Indexes and Mappings](../01-indexes-and-mappings/README.md), [Module 05: Pagination and Performance Optimization](../05-pagination-and-performance-optimization/README.md).  
-> **Estimated Reading Time**: 25 minutes  
-> **Target Audience**: Backend Engineers, Site Reliability Engineers (SREs), Search Platform Administrators.
+<!-- hero: hld -->
+**Track 07: Search with Elasticsearch · Lesson 7 of 8** · Prerequisites: [Module 00: Elasticsearch Fundamentals](../00-elasticsearch-fundamentals/README.md), [Module 01: Indexes and Mappings](../01-indexes-and-mappings/README.md), [Module 05: Pagination and Performance Optimization](../05-pagination-and-performance-optimization/README.md)
+
+> [!sixty]
+> 1. **Never ingest time-series data into unbounded static indices.** Use **Index Lifecycle Management (ILM)** across **Hot $\rightarrow$ Warm $\rightarrow$ Cold $\rightarrow$ Delete** phases backed by Composable Index Templates and Rollover Write Aliases.
+> 2. **Exceeding the 95% `flood_stage` disk watermark locks the cluster read-only.** Elasticsearch sets `index.blocks.read_only_allow_delete: true` (HTTP 403 on writes), and deleting disk files alone does **not** clear it—you must reset it to `null` via `_settings`.
+> 3. **A write alias must have exactly one `is_write_index: true` target.** Read aliases can fan out across 500 indices, but a write alias pointing to zero or multiple `is_write_index: true` targets rejects writes.
+> 4. **Never `_forcemerge` an actively written Hot index.** Force-merging duplicates existing segments on disk while writing new ones (doubling disk usage and saturating I/O); only force-merge read-only Warm/Cold indices.
+> 5. **Triage unassigned shards with `GET /_cluster/allocation/explain`.** It pinpoints exact scheduler blockers—such as replica colocation on a 1-node cluster or `low_watermark` (85%) disk limits.
 
 > [!TIP]
 > **Golden Rule of Search Cluster Operations**: Time-series indices (logs, telemetry, audit records, analytics events) will exhaust disk and heap memory without automated lifecycle governance. Never ingest time-series data into static unbounded indices. Always deploy an **Index Lifecycle Management (ILM)** policy governing the **Hot $\rightarrow$ Warm $\rightarrow$ Cold $\rightarrow$ Delete** transitions, backed by **Composable Index Templates** and **Rollover Write Aliases** (`is_write_index: true`).
+
+## Roadmap
+
+Running Elasticsearch in production means automating index rollovers before disks fill up, diagnosing unassigned shards in seconds, and knowing how to recover safely from watermark lockouts.
+
+After this lecture you will be able to:
+- Design automated **Hot $\rightarrow$ Warm $\rightarrow$ Cold $\rightarrow$ Frozen $\rightarrow$ Delete** ILM policies with Composable Index Templates.
+- Configure Rollover Write Aliases (`is_write_index: true`) so applications write to a single logical endpoint with zero reconfiguration.
+- Monitor key SRE cluster health thresholds (JVM Heap 40–65%, disk watermarks 85%/95%, search queue depth, GC pauses).
+- Triage `YELLOW`/`RED` shards with `/_cluster/allocation/explain` and clear `read_only_allow_delete` flood-stage lockouts.
+
+> [!key]
+> Automated ILM rollover policies, single-target write aliases, and proactive disk/heap watermark alerting prevent 95% flood-stage write lockouts and runaway storage costs.
 
 ---
 
@@ -42,6 +61,12 @@ flowchart TD
 ### 1.2 The 5-Phase Index Lifecycle Management (ILM) Pipeline
 
 Data changes in value over time: recent events require fast SSDs and high write throughput, while historical data is read rarely and can be compressed onto cheaper storage before deletion.
+
+> [!model]
+> Think of **ILM** like **document archiving in a law firm**: active case files sit on your desk (**Hot** NVMe SSDs), closed cases get bound into a single neat volume (**Warm** shrink + force-merge), old archives move to off-site warehouse storage (**Cold/Frozen** HDD/S3), and expired records are shredded (**Delete**).
+
+> [!pitfall]
+> **Force-merging an actively written Hot index or assuming deleting files clears a 95% `flood_stage` read-only lock.** `_forcemerge` on an active index doubles disk usage and thrashes I/O while new segments keep arriving; meanwhile, after a 95% disk breach, indices remain locked with HTTP 403 until you explicitly run `PUT /*/_settings { "index.blocks.read_only_allow_delete": null }`.
 
 ```mermaid
 flowchart TD
@@ -605,6 +630,86 @@ Why did the write fail, and what is the strict rule for write aliases?
 1. **Force Merging** reads all existing segments and writes out an entirely new, single giant segment. During the merge, **both the old segments and the new segment exist simultaneously on disk**, doubling disk space consumption.
 2. In an index that is actively receiving writes, new small segments are created continuously while the force merge is running. The merge takes hours, exhausts disk throughput, and does not leave the index with 1 segment anyway because new segments keep appearing!
 3. **Best Practice**: Force merge **ONLY read-only, rolled-over indices** in the Warm or Cold phase. Never execute force merge on an actively written Hot index.
+</details>
+
+---
+
+> [!cheatsheet] Kibana, Cluster Operations & ILM — Master Cheat Sheet
+> ### 1. ILM Lifecycle Phases
+> - **Hot (NVMe SSD):** Active writes/queries; rollover at `30–50 GB` or `7d`.
+> - **Warm (SSD/HDD):** Read-only; `shrink` + `_forcemerge` (`max_num_segments: 1`).
+> - **Cold / Frozen (HDD / S3):** Searchable snapshots, `0–1` replicas.
+> - **Delete:** Automatic purge after retention window (e.g., `90d`).
+>
+> ### 2. Disk Watermarks & Triage Commands
+> - **`low` (85%):** Stops allocating new shards to the node.
+> - **`high` (90%):** Relocates existing shards off the node.
+> - **`flood_stage` (95%):** Locks indices `read_only_allow_delete: true` (HTTP `403`).
+> - **Unblock:** `PUT /*/_settings { "index.blocks.read_only_allow_delete": null }`.
+> - **Shard Triage:** `GET /_cluster/allocation/explain`.
+>
+> ### 3. SRE Operations Checklist
+> - [ ] Alert on disk usage at `80%` (before the `85%` low watermark)
+> - [ ] Keep JVM heap between `40%` and `65%` (critical alert `>85%`)
+> - [ ] Ensure every write alias has exactly one `is_write_index: true` index
+> - [ ] Only run `_forcemerge` on read-only Warm/Cold indices, never Hot indices
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A node hits 95.1% disk usage, and writes fail with HTTP 403. You delete 50 GB of old indices, yet writes still fail with 403. Why, and how do you fix it?**  
+> Crossing the `95%` `flood_stage` disk watermark causes Elasticsearch to set `"index.blocks.read_only_allow_delete": true` on affected indices to prevent disk corruption. Deleting data frees space, but does **not** automatically clear the block. After freeing disk space below the high watermark, you must explicitly run `PUT /*/_settings { "index.blocks.read_only_allow_delete": null }`.
+
+> [!interview]
+> **Why does `POST /logs-active/_forcemerge?max_num_segments=1` on a live ingesting index cause latency spikes and double disk usage?**  
+> Force-merging rewrites all existing segments into one giant new segment while keeping the old segments on disk until completion—temporarily doubling disk consumption. On an active write index, new small segments are continuously created during the merge, saturating disk I/O without ever staying at 1 segment. Only force-merge read-only, rolled-over indices in the Warm or Cold phase.
+
+> [!interview]
+> **A write alias `orders-write` points to `orders_v1` and `orders_v2`, and writes suddenly fail with `"no write index is defined for alias"`. What happened?**  
+> While a read alias can fan out across hundreds of indices, a write alias must resolve unambiguously to **exactly one** index with `"is_write_index": true`. If zero or two indices have `is_write_index: true`, Elasticsearch rejects writes. Fix it atomically via `POST /_aliases` setting `is_write_index: false` on `orders_v1` and `is_write_index: true` on `orders_v2`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kibana & Operations Quiz](/practice/quiz/backend-es-kibana-and-operations/).
+
+<details>
+<summary><strong>1. Which ILM phase is the only safe place to run <code>_forcemerge?max_num_segments=1</code>?</strong></summary>
+
+The **Warm** (or **Cold**) phase, after the index has rolled over and become strictly read-only.
+</details>
+
+<details>
+<summary><strong>2. What happens when a data node crosses the 95% <code>flood_stage</code> disk watermark?</strong></summary>
+
+Elasticsearch applies `index.blocks.read_only_allow_delete: true` to indices on that node, rejecting all new writes and updates with HTTP `403 Forbidden`.
+</details>
+
+<details>
+<summary><strong>3. Which API tells you the exact reason a replica or primary shard is stuck in <code>UNASSIGNED</code>?</strong></summary>
+
+`GET /_cluster/allocation/explain` — it reports node-by-node decider explanations (such as same-host colocation or disk watermark limits).
+</details>
+
+<details>
+<summary><strong>4. What is the healthy target range for Elasticsearch JVM heap utilization?</strong></summary>
+
+**40% to 65%** (warning `>75%`, critical `>85%` where Stop-the-World GC pauses risk master heartbeat timeouts).
+</details>
+
+<details>
+<summary><strong>5. Why must a write alias have <code>is_write_index: true</code> on at most one index?</strong></summary>
+
+Because Elasticsearch needs a single unambiguous target index to route document inserts and updates, preventing split writes across multiple backing indices.
+</details>
+
+<details>
+<summary><strong>6. What is Kibana's Dev Tools Console used for by backend engineers?</strong></summary>
+
+It provides an interactive REST client (`:5601`) to test Query DSL, `_analyze`, `_explain`, ILM policies, and `_cat` diagnostics directly against the Elasticsearch cluster.
 </details>
 
 ---

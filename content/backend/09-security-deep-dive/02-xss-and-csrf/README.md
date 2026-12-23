@@ -1,14 +1,33 @@
 # Module 02: XSS and CSRF Defense
 
-> **Prerequisites**: [Module 00: OWASP Top 10 Overview](../00-owasp-top-10-overview/README.md), [Module 01: Injection Attacks](../01-injection-attacks/README.md), and [Track 03: Authentication & Authorization](../../03-authentication-and-authorization/README.md).  
-> **Estimated Reading Time**: 40 minutes.  
-> **Target Audience**: Full-Stack Developers, Backend Engineers, and Security Architecture Engineers.
+<!-- hero: hld -->
+**Track 09: Security Deep Dive · Lesson 3 of 8** · Prerequisites: [Module 00: OWASP Top 10 Overview](../00-owasp-top-10-overview/README.md), [Module 01: Injection Attacks](../01-injection-attacks/README.md), and [Track 03: Authentication & Authorization](../../03-authentication-and-authorization/README.md)
+
+> [!sixty]
+> 1. **XSS injects code into the browser; CSRF abuses ambient cookies.** XSS runs attacker JavaScript inside your origin's DOM, while CSRF tricks a victim's browser into sending an authenticated cross-origin request with stored cookies attached.
+> 2. **Context-aware output encoding is the primary XSS defense.** HTML body, HTML attributes, JavaScript variables, URLs, and CSS require distinct escaping rules—HTML entity escaping alone does not protect an unquoted `href="javascript:..."` or `<script>` variable.
+> 3. **Allowlist HTML sanitization + strict CSP stop rich-text XSS.** Regex blocklists for `<script>` are trivially bypassed via `<img src=x onerror=...>`, whereas DOM-tree sanitizers (`nh3`, DOMPurify) and CSP without `'unsafe-inline'` block both inline tags and event handlers.
+> 4. **Keep session tokens in `HttpOnly`, `Secure`, `SameSite` cookies.** Storing JWTs in `localStorage` or `sessionStorage` exposes them to any XSS payload; `HttpOnly` blocks JS access, while `SameSite=Lax/Strict` blocks most cross-site cookie transmission.
+> 5. **Pair `SameSite` cookies with constant-time CSRF synchronizer tokens.** Every state-changing request (`POST`, `PUT`, `DELETE`) should verify an unpredictable per-session `X-CSRF-Token` using `compare_digest` / `timingSafeEqual`.
 
 ---
 
 > [!TIP]
 > **The Golden Rule of Browser Security Architecture**  
 > Never confuse Cross-Site Scripting (XSS) with Cross-Site Request Forgery (CSRF). **XSS is code injection into the user's browser parser**—neutralize it using context-aware output encoding, allowlist HTML sanitization, and strict Content-Security-Policy (CSP) headers without `'unsafe-inline'`. **CSRF is the abuse of ambient browser authority (automatic cookie transmission)**—neutralize it using `SameSite=Lax/Strict` cookie attributes paired with cryptographically unpredictable synchronizer tokens evaluated in constant time. Defend in layers: `HttpOnly` shields cookies from XSS theft, while CSP and anti-CSRF tokens stop session riding.
+
+## Roadmap
+
+Browser-side vulnerabilities turn your own users' authenticated sessions into an attack vector. This lesson separates XSS from CSRF at the browser trust-model level and builds a layered defense across output encoding, CSP, cookie flags, and constant-time synchronizer tokens.
+
+After this lecture you will be able to:
+- Distinguish Reflected, Stored, and DOM-based XSS from Cross-Site Request Forgery (CSRF).
+- Apply context-aware output encoding and allowlist HTML sanitization (`nh3` / DOMPurify) instead of fragile regex blocklists.
+- Configure `Content-Security-Policy` headers with nonces and `HttpOnly`, `Secure`, `SameSite` cookies to contain XSS blast radius.
+- Implement constant-time CSRF synchronizer token validation for state-mutating endpoints.
+
+> [!key]
+> Stop XSS at the parser boundary with context-aware encoding, allowlist sanitization, and strict CSP; stop CSRF at the request boundary with `SameSite` cookies and constant-time synchronizer tokens.
 
 ---
 
@@ -54,6 +73,12 @@ sequenceDiagram
         App-->>Browser: 403 Forbidden (CSRF Blocked)
     end
 ```
+
+> [!model]
+> Think of **XSS** as a forged memo slipped onto the boss's desk in their own handwriting (the browser executes it with full origin trust), whereas **CSRF** is an outside courier handing the boss's already-signed company badge to a teller at the bank (the browser auto-attaches cookies on a cross-site request).
+
+> [!pitfall]
+> **Storing bearer JWTs in `localStorage` and filtering `<script>` with regex.** A single `<img src=x onerror=...>` bypasses `<script>` regexes and reads `localStorage` directly—and even with `HttpOnly` cookies, using `==` instead of `timingSafeEqual` on CSRF tokens leaks bytes via timing side-channels.
 
 ---
 
@@ -633,6 +658,79 @@ Test your retention of foundational application security principles before movin
 2. **Context-Specific Neutralization**: Why can't we use SQL prepared statements to stop XSS, and why can't we use HTML entity escaping to stop SQL injection?
 3. **Defense-in-Depth for State Mutations**: For an enterprise banking application using cookie sessions, list the four independent defensive layers required to ensure complete resilience against XSS and CSRF.
 4. **The Timing Side-Channel**: Why must anti-CSRF token verification use constant-time byte comparisons (`secrets.compare_digest` / `timingSafeEqual`) instead of standard string equality (`==`)?
+
+---
+
+> [!cheatsheet] XSS & CSRF Defense — Master Cheat Sheet
+> ### 1. Layered Browser Defense
+> - **XSS (Output Encoding):** Match escaping to context (HTML body, attribute, JS JSON block, URL `https://` check).
+> - **XSS (Rich Text):** Use DOM-tree allowlist sanitizers (`nh3`, DOMPurify), never regex blocklists.
+> - **XSS (Containment):** Set `Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-...'; object-src 'none'`.
+> - **CSRF:** Use `__Host-` prefixed `HttpOnly; Secure; SameSite=Lax` cookies + constant-time `X-CSRF-Token` checks on mutations.
+>
+> ### 2. Production Hardening Checklist
+> - [ ] Remove `'unsafe-inline'` and `'unsafe-eval'` from `Content-Security-Policy`
+> - [ ] Move session tokens out of `localStorage` / `sessionStorage` into `HttpOnly` cookies
+> - [ ] Validate `X-CSRF-Token` with `secrets.compare_digest` / `crypto.timingSafeEqual`
+> - [ ] Replace `innerHTML` sinks with `textContent` or `createElement` in frontend code
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do XSS and CSRF differ in what they exploit, and why doesn't `HttpOnly` stop CSRF?**  
+> XSS exploits the browser's parser to run attacker JavaScript inside the trusted origin, allowing DOM manipulation and token theft. `HttpOnly` prevents `document.cookie` from reading the cookie via JavaScript, which mitigates XSS token exfiltration—but it does NOT stop CSRF, because the browser's networking stack still automatically attaches `HttpOnly` cookies to cross-origin requests unless blocked by `SameSite` and an anti-CSRF synchronizer token.
+
+> [!interview]
+> **Why did the Samy-style Stored XSS worm bypass a `<script>` regex filter, and how do you fix rich-text rendering safely?**  
+> HTML5 supports dozens of JavaScript execution contexts outside `<script>` tags, such as `<img src=x onerror=...>`, `<svg onload=...>`, and `javascript:` URIs. Regexes cannot parse nested HTML grammars. The fix is parsing into a DOM tree with an allowlist sanitizer (`nh3` or DOMPurify) that strips all `on*` handlers and non-allowlisted tags, paired with a strict CSP disallowing `'unsafe-inline'`.
+
+> [!interview]
+> **Why must CSRF token comparison use `secrets.compare_digest` or `crypto.timingSafeEqual`?**  
+> Standard string equality (`==` / `===`) short-circuits on the first mismatched byte, creating microsecond timing differences. Using constant-time comparison ensures the comparison duration is independent of how many leading bytes match, eliminating timing side-channel leaks.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question XSS & CSRF Defense Quiz](/practice/quiz/backend-sec-xss-and-csrf/).
+
+<details>
+<summary><strong>1. Which attack exploits the browser's automatic attachment of session cookies on cross-origin requests?</strong></summary>
+
+**CSRF (Cross-Site Request Forgery)**—it abuses the browser's ambient authority rather than injecting JavaScript.
+</details>
+
+<details>
+<summary><strong>2. Why is HTML entity escaping (<code>&lt;</code>, <code>&gt;</code>) insufficient when interpolating user input into <code>&lt;a href="{{ url }}"&gt;</code>?</strong></summary>
+
+An attacker can supply `javascript:alert(1)`, which contains no `<` or `>` characters and executes when clicked. URLs must be validated to start with `https://` or `http://` (and percent-encoded).
+</details>
+
+<details>
+<summary><strong>3. Which cookie attribute prevents client-side JavaScript from reading a session cookie via <code>document.cookie</code>?</strong></summary>
+
+<code>HttpOnly</code>.
+</details>
+
+<details>
+<summary><strong>4. What happens if your Content Security Policy includes <code>script-src 'self' 'unsafe-inline'</code>?</strong></summary>
+
+Injected inline `<script>` tags and `onerror="..."` event handlers are still allowed to execute, neutralizing CSP's primary XSS protection.
+</details>
+
+<details>
+<summary><strong>5. How does DOM-based XSS differ from Stored XSS?</strong></summary>
+
+In Stored XSS, the malicious payload is saved on the server and rendered into an HTML response; in DOM-based XSS, client-side JavaScript reads an untrusted source (e.g., `location.hash`) and writes it directly to an unsafe sink (`innerHTML`) without the payload ever touching the server.
+</details>
+
+<details>
+<summary><strong>6. What is the safest way to pass server-side JSON data into a frontend script without risking JavaScript context XSS?</strong></summary>
+
+Serialize it inside a non-executable `<script type="application/json" id="init-data">` block (with `</script>` escaped) and parse it with `JSON.parse(el.textContent)`.
+</details>
 
 ---
 

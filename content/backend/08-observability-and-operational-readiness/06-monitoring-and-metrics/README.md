@@ -1,13 +1,30 @@
 # Module 06: Monitoring and Metrics
 
-> **Prerequisites:** [Module 04: Logging Fundamentals](../04-logging-fundamentals/README.md), [Module 05: Centralized Logging & Best Practices](../05-centralized-logging-and-best-practices/README.md).
-> **Estimated Reading Time:** 30 minutes
-> **Target Audience:** Backend Engineers, SREs, Systems Architects.
+<!-- hero: hld -->
+**Track 08: Observability & Operational Readiness · Lesson 7 of 12** · Prerequisites: [Module 04: Logging Fundamentals](../04-logging-fundamentals/README.md), [Module 05: Centralized Logging & Best Practices](../05-centralized-logging-and-best-practices/README.md)
 
----
+> [!sixty]
+> 1. **Choose the right Prometheus metric type.** Use **Counters** for monotonically increasing totals (requests, errors), **Gauges** for values that go up and down (in-flight requests, queue depth), and **Histograms** for latency/size distributions across pods.
+> 2. **Never alert on raw Counter values.** Counters only increase until restart—always wrap them in `rate()` or `increase()` over a window (e.g., `sum(rate(http_requests_total{status=~"5.."}[5m]))`).
+> 3. **Use Histograms, not Summaries, for multi-replica services.** Averaging client-side Summary percentiles (`avg(p99)`) across pods is mathematically invalid; Histograms expose `_bucket` counts that Prometheus aggregates globally via `histogram_quantile(0.99, sum(rate(..._bucket[5m])) by (le))`.
+> 4. **Size histogram buckets to your SLA.** If your smallest bucket is `1.0s`, all `20ms`–`400ms` requests collapse into one bucket and `histogram_quantile` loses sub-second resolution.
+> 5. **Guard metric label cardinality.** Total time series equals the product of unique label values—never put `user_id`, `email`, or `UUID` into Prometheus labels or you will OOM-crash your TSDB.
 
 > [!TIP]
 > **Golden Rule of Metrics Instrumentation**: Use **Counters** for values that only increase (requests served, errors encountered), **Gauges** for values that fluctuate up and down (in-flight connections, queue size, memory), and **Histograms** for statistical distributions (latencies, payload bytes). Instrument every request-driven service according to the **RED method** (Rate, Errors, Duration), and never place high-cardinality values (user IDs, email addresses, UUIDs) into metric labels.
+
+## Roadmap
+
+Logs tell you what happened to one request; metrics tell you at near-zero overhead whether your entire fleet is healthy right now.
+
+After this lecture you will be able to:
+- Instrument services using the **four Prometheus metric types** (Counter, Gauge, Histogram, Summary) and expose `/metrics`.
+- Apply the **RED Method** (Rate, Errors, Duration) for services and the **USE Method** (Utilization, Saturation, Errors) for infrastructure.
+- Write accurate **PromQL** queries using `rate()` and `histogram_quantile()` across multi-pod deployments.
+- Prevent **TSDB cardinality explosions** and **histogram bucket quantization loss**.
+
+> [!key]
+> Metrics give you **constant-cost fleet visibility**—provided you use `rate()` on Counters, aggregate **Histograms** (never Summaries) across replicas, and keep labels strictly low-cardinality.
 
 ---
 
@@ -48,6 +65,12 @@ flowchart TD
     D["D - Duration (p99)<br/>histogram_quantile(0.99, sum(rate(..._bucket[5m])) by (le))"]
     R ~~~ E ~~~ D
 ```
+
+> [!model]
+> Think of Prometheus metrics like a **car dashboard**: a Counter is the odometer (only goes up, so you take `rate()` to get speed), a Gauge is the tachometer or fuel needle (rises and falls in real time), and a Histogram is a sorted speed-distribution logbook that lets fleet managers compute true p99 latency across 100 cars.
+
+> [!pitfall]
+> **Alerting on raw Counters or averaging Summary p99s across pods.** Alerting on `http_requests_total{status="500"} > 50` stays stuck firing forever once 51 errors accumulate over weeks, and averaging per-pod Summary quantiles (`avg(p99)`) ignores traffic weights and yields a mathematically bogus number.
 
 ---
 
@@ -452,6 +475,84 @@ http_requests_total{endpoint="create_order",method="POST",status="422"} 12.0
 - [Prometheus Metric Types Documentation](https://prometheus.io/docs/concepts/metric_types/) — Official reference for Counters, Gauges, Histograms, and Summaries.
 - [The RED Method by Tom Wilkie](https://grafana.com/blog/2018/08/02/the-red-method-how-to-instrument-your-services/) — The definitive guide to microservice rate, error, and duration monitoring.
 - [PromQL Tutorial: `rate()` vs. `increase()`](https://prometheus.io/docs/prometheus/latest/querying/functions/) — Understanding time-window derivations over monotonic counters.
+
+---
+
+> [!cheatsheet] Monitoring & Metrics — Master Cheat Sheet
+> ### 1. The Four Metric Types
+> - **Counter:** Monotonic increase (requests, errors). Query with `rate()` / `increase()`.
+> - **Gauge:** Goes up & down (in-flight requests, queue depth, RAM). Query with `avg_over_time()` / `delta()`.
+> - **Histogram:** Cumulative `le` buckets across pods. Query with `histogram_quantile(0.99, sum(rate(..._bucket[5m])) by (le))`.
+> - **Summary:** Client-side quantiles; **cannot** be aggregated across replicas.
+>
+> ### 2. Methodologies
+> - **RED (Services):** **R**ate, **E**rrors, **D**uration.
+> - **USE (Hardware):** **U**tilization, **S**aturation, **E**rrors.
+> - **Four Golden Signals:** Latency, Traffic, Errors, Saturation.
+>
+> ### 3. Instrumentation & PromQL Checklist
+> - [ ] Wrap every Counter alert in `rate(...[5m])` or error ratio, never raw total
+> - [ ] Define sub-second histogram buckets (`[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0]`)
+> - [ ] Keep label cardinality bounded (`method`, `status`, `handler` — never `user_id` or `UUID`)
+> - [ ] Verify `/metrics` exposition with `curl -s http://localhost:8000/metrics`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `avg(http_request_duration_seconds{quantile="0.99"})` across 10 Kubernetes pods mathematically invalid, and how do you fix it?**  
+> Averaging percentiles ignores traffic volume and sample distribution—if Pod A serves 10 requests at 100 ms and Pod B serves 100,000 requests at 2,000 ms, the unweighted average (1,050 ms) hides the real 2,000 ms p99. Use a **Histogram** instead of a Summary so Prometheus can sum raw `_bucket` counts across all pods first (`sum(rate(..._bucket[5m])) by (le)`) and then compute `histogram_quantile(0.99, ...)`.
+
+> [!interview]
+> **Why must you never alert on a raw Prometheus Counter like `http_requests_total{status="500"} > 50`?**  
+> Counters are monotonically increasing and only reset when the process restarts. Once 51 errors accumulate over weeks of healthy traffic, the alert will fire continuously until a pod restarts. Always use `rate()` over a rolling window (e.g., `sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m])) > 0.01`).
+
+> [!interview]
+> **Your Grafana p99 latency chart is flat at 1.0s even though users report 250ms–400ms slowdowns. What is the likely cause?**  
+> Poorly sized histogram buckets—for example, `[1.0, 5.0, 10.0, 30.0]`. Because Prometheus interpolates quantiles linearly within buckets, any request under 1.0s falls into the first `le="1.0"` bucket, destroying sub-second resolution. Add granular sub-second buckets (`0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0...`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Monitoring & Metrics Quiz](/practice/quiz/backend-obs-monitoring-and-metrics/).
+
+<details>
+<summary><strong>1. Which Prometheus metric type should you use to track the current number of active in-flight HTTP connections?</strong></summary>
+
+A **Gauge**, because the value both increases and decreases over time.
+</details>
+
+<details>
+<summary><strong>2. What does the RED method stand for, and what type of component does it target?</strong></summary>
+
+**R**ate, **E**rrors, **D**uration—and it targets request-driven services such as HTTP APIs and gRPC services.
+</details>
+
+<details>
+<summary><strong>3. Why is a Histogram preferred over a Summary in multi-replica microservice deployments?</strong></summary>
+
+Histograms expose cumulative bucket counters (`_bucket`) that can be summed across all pods before computing global quantiles, whereas Summary quantiles cannot be aggregated across instances.
+</details>
+
+<details>
+<summary><strong>4. What happens to Prometheus TSDB memory if you add `user_id` as a label on `http_requests_total`?</strong></summary>
+
+It causes a **cardinality explosion** (total time series = product of unique label values), rapidly exhausting Prometheus RAM and crashing the TSDB.
+</details>
+
+<details>
+<summary><strong>5. Why is `sum(rate(http_requests_total{status="500"}[5m]))` used instead of `http_requests_total{status="500"}` in alerts?</strong></summary>
+
+`rate()` computes the per-second rate of increase over a 5-minute window and handles counter resets gracefully, whereas the raw counter only grows monotonically until restart.
+</details>
+
+<details>
+<summary><strong>6. What are the three signals of the USE method for hardware/infrastructure resources?</strong></summary>
+
+**U**tilization, **S**aturation, and **E**rrors.
+</details>
 
 ---
 

@@ -1,11 +1,30 @@
 # Module 03: Relevance Scoring & Boosting with Okapi BM25
 
-> **Prerequisites**: [Module 01: Indexes and Mappings](../01-indexes-and-mappings/README.md), [Module 02: Basic and Full-Text Search](../02-basic-and-full-text-search/README.md).  
-> **Estimated Reading Time**: 25 minutes  
-> **Target Audience**: Backend Engineers, Search Specialists, Recommendation & Ranking Engineers.
+<!-- hero: hld -->
+**Track 07: Search with Elasticsearch · Lesson 4 of 8** · Prerequisites: [Module 01: Indexes and Mappings](../01-indexes-and-mappings/README.md), [Module 02: Basic and Full-Text Search](../02-basic-and-full-text-search/README.md)
+
+> [!sixty]
+> 1. **Okapi BM25 replaces linear TF-IDF with saturation.** Parameter $k_1$ (default `1.2`) caps term-frequency gains so repeating a keyword 300 times scores barely higher than 5 times, defeating naive keyword stuffing.
+> 2. **Field length normalization ($b = 0.75$) favors concise matches.** A single match in a 4-word `title` outscores 8 matches in a 1,000-word `description` because density is weighted against average field length (`avgdl`).
+> 3. **IDF rewards rare terms and discounts common ones.** `IDF` scales logarithmically with $\frac{N - \text{DF} + 0.5}{\text{DF} + 0.5}$, so `"running"` contributes far less score than a rare brand or model name.
+> 4. **Use moderate field boosts and `dis_max` (`tie_breaker`) over extreme `^100` weights.** Moderate boosts (`title^5`, `brand.keyword^3`) with low `tie_breaker` (`0.1`) prevent low-value descriptions from outranking exact title hits without distorting the score scale.
+> 5. **Blend text relevance with business signals via `function_score`.** Multiply BM25 by sales velocity, ratings, or `gauss`/`exp`/`linear` decay curves so spam with 0 sales never outranks verified products.
 
 > [!TIP]
 > **Golden Rule of Relevance Tuning**: Okapi BM25 calculates document relevance via three core mathematical pillars: **Inverse Document Frequency (IDF)** (penalizes common words, rewards rare terms), **Term Frequency Saturation** ($k_1$), and **Field Length Normalization** ($b$). Never allow keyword stuffing to hijack your ranking; use deterministic field-level boosts (`title^3`, `brand^2`) and **`function_score` decay curves** to blend textual relevance with business signals (recency, ratings, stock availability).
+
+## Roadmap
+
+Returning matching documents is only half the job—if spam or low-quality listings rank above exact title matches, search conversion collapses.
+
+After this lecture you will be able to:
+- Break down the three pillars of Okapi BM25 (`IDF`, `TF` saturation via $k_1$, and length normalization via $b$) using `/_explain`.
+- Choose between `best_fields` (with `tie_breaker`), `most_fields`, and `cross_fields` in `multi_match` queries.
+- Combine textual BM25 scores with business signals (ratings, sales velocity, recency) using `function_score` and `gauss`/`exp`/`linear` decay curves.
+- Defend marketplace search against keyword-stuffing SEO attacks without using extreme `^100` boosts.
+
+> [!key]
+> Great search ranking pairs BM25's saturated, length-normalized text score with moderate field boosts (`title^5`) and `function_score` business multipliers.
 
 ---
 
@@ -41,6 +60,12 @@ flowchart TD
 ### 1.2 The Relevance Tuning Hierarchy
 
 To blend text matching with commercial ranking, production search applies a 4-tier pipeline:
+
+> [!model]
+> Think of Okapi BM25 like **a diminishing-returns taste test**: the first mention of a keyword proves relevance, the second confirms it, and the fiftieth adds almost nothing ($k_1$ saturation)—while a concise 4-word title carries far more signal density than a 1,000-word manual ($b$ length normalization).
+
+> [!pitfall]
+> **Setting extreme query-time boosts like `title^100` or relying on `best_fields` across split attributes.** A `^100` boost dwarfs all other relevance and business signals so a garbage document with one accidental title word outranks top-rated items; meanwhile, default `best_fields` ignores cross-field matches (e.g., `"iPhone"` in `title` and `"Charger"` in `description`), which require `type: "cross_fields"`.
 
 ```mermaid
 flowchart TD
@@ -543,6 +568,83 @@ Using a standard `multi_match` query with default `best_fields`, Document 1 and 
 - Setting an extreme boost like `^100` multiplies the entire BM25 sub-score by 100, dwarfing all other scoring signals.
 - **Consequence**: A single accidental or low-quality match in the title of a garbage document will completely overwhelm verified user ratings, brand matches, and exact phrase matches across all other fields.
 - **Best Practice**: Keep boosts moderate (e.g., `title^2` to `title^4`). Use **`dis_max` with `tie_breaker`** or secondary rescore windows to refine ordering without blowing out the score scale.
+</details>
+
+---
+
+> [!cheatsheet] Relevance Scoring & BM25 — Master Cheat Sheet
+> ### 1. Okapi BM25 Levers
+> - **IDF:** Rare terms score higher than ubiquitous terms.
+> - **TF Saturation ($k_1 \approx 1.2$):** Term frequency asymptotes at $k_1 + 1$, neutralizing keyword stuffing.
+> - **Length Norm ($b \approx 0.75$):** Penalizes long fields relative to `avgdl`.
+>
+> ### 2. Multi-Match & Business Blending
+> - **`best_fields` + `tie_breaker` (e.g. `0.1`):** Best for single-field concepts; prevents sum-of-fields spam.
+> - **`cross_fields`:** Treats multiple fields as one virtual document (ideal for `"iPhone Charger"` split across `title` + `description`).
+> - **`function_score`:** Multiplies BM25 by `field_value_factor` or `gauss`/`exp`/`linear` decay curves.
+>
+> ### 3. Relevance Tuning Checklist
+> - [ ] Keep field boosts moderate (`title^3` to `title^5`, never `^100`)
+> - [ ] Blend verified business signals (`sales_count`, `rating`, recency) via `function_score`
+> - [ ] Inspect unexpected rankings with `GET /<index>/_explain/<doc_id>`
+> - [ ] Use `rescore` windows on top-$N$ candidates for expensive phrase/ML reranking
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does Okapi BM25 improve on classic TF-IDF when a spammer repeats `"shoes"` 300 times in a product description?**  
+> Classic TF-IDF grows linearly (or with $\sqrt{\text{TF}}$), letting keyword stuffing dominate. Okapi BM25 introduces **Term Frequency Saturation** ($k_1$, default `1.2`) so TF plateaus asymptotically at $k_1 + 1$—repeating a term 300 times scores barely higher than 5 times—and **Field Length Normalization** ($b = 0.75$), which penalizes long, bloated descriptions relative to short, high-density titles.
+
+> [!interview]
+> **When a user searches `"iPhone Charger"`, Document 1 has `"iPhone"` in `title` and `"Charger"` in `description`, while Document 2 has `"iPhone"` in `title` and `"Case"` in `description`. Why do they tie under default `multi_match`, and how do you fix it?**  
+> Default `multi_match` uses `type: "best_fields"`, which scores each field independently and takes the highest single-field score (`title` matching `"iPhone"` in both docs). Switching to `type: "cross_fields"` treats the declared fields as a single unified virtual document, rewarding Document 1 for matching both `"iPhone"` and `"Charger"` across fields.
+
+> [!interview]
+> **How do you incorporate product ratings and recency into Elasticsearch ranking without breaking text relevance?**  
+> Wrap your `bool` query inside a `function_score` query: apply moderate field boosts (`title^4`, `brand.keyword^2`) for the BM25 base score, then multiply (`score_mode` / `boost_mode: "multiply"`) by a `field_value_factor` (e.g. `log1p` of `sales_count` or `rating`) and a `gauss` or `exp` decay function on `created_at` so fresh, well-rated items rise while zero-relevance hits stay filtered out.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Relevance Scoring & Boosting Quiz](/practice/quiz/backend-es-relevance-scoring-and-boosting/).
+
+<details>
+<summary><strong>1. What does the BM25 parameter $k_1$ (default 1.2) control?</strong></summary>
+
+**Term Frequency Saturation** — how quickly additional occurrences of the same term in a document yield diminishing score returns.
+</details>
+
+<details>
+<summary><strong>2. Why does a 4-word title mentioning <code>"running"</code> once outscore a 1,000-word manual mentioning <code>"running"</code> 8 times?</strong></summary>
+
+**Field Length Normalization ($b = 0.75$)** penalizes long fields relative to `avgdl`, while TF saturation limits the gain from 1 to 8 occurrences.
+</details>
+
+<details>
+<summary><strong>3. Which <code>function_score</code> decay curve is best for news recency (sharp initial drop, long tail)?</strong></summary>
+
+**Exponential (`exp`)** decay drops sharply right after the `offset` and tapers slowly over a long tail; `gauss` is gentler initially, and `linear` drops at a constant rate to zero.
+</details>
+
+<details>
+<summary><strong>4. What does <code>tie_breaker: 0.1</code> do in a <code>dis_max</code> or <code>best_fields</code> query?</strong></summary>
+
+It takes the highest-scoring field's score and adds `0.1 ×` the scores of the other matching fields, breaking ties without letting multiple weak fields overpower an exact title match.
+</details>
+
+<details>
+<summary><strong>5. Which Elasticsearch endpoint prints the exact IDF, TF, length-norm, and boost math for a single document?</strong></summary>
+
+The **Explain API**: `GET /<index>/_explain/<doc_id>` (or `"explain": true` in `_search`).
+</details>
+
+<details>
+<summary><strong>6. Why is <code>"title^100"</code> an anti-pattern in relevance tuning?</strong></summary>
+
+Multiplying the BM25 sub-score by 100 distorts the score scale so much that a single accidental word match in a low-quality title overwhelms ratings, brand matches, and phrase matches everywhere else.
 </details>
 
 ---

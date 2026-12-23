@@ -1,10 +1,27 @@
 # Module 00: Beyond REST — When and Why
 
-> **Prerequisites**: [Track 01: Request-Response Fundamentals](../../01-request-response-fundamentals/README.md), [Track 03: Authentication & Authorization](../../03-authentication-and-authorization/README.md), and distributed systems networking concepts.  
-> **Estimated Reading Time**: 35 minutes.  
-> **Target Audience**: Senior Backend Engineers, API Designers, and Enterprise Systems Architects.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 1 of 13** · Prerequisites: [Track 01: Request-Response Fundamentals](../../01-request-response-fundamentals/README.md), [Track 03: Authentication & Authorization](../../03-authentication-and-authorization/README.md)
 
----
+> [!sixty]
+> 1. **Default to REST over HTTP/JSON.** REST is universally debuggable with `curl`, natively cacheable via CDNs/ETags, and ideal for public APIs and CRUD resources.
+> 2. **Choose gRPC for internal high-throughput microservice meshes.** Binary Protobuf serialization (7–10x faster, 60–80% smaller than JSON) over multiplexed HTTP/2 streams excels at internal RPC.
+> 3. **Choose GraphQL for heterogeneous client data graphs.** Mobile, web, and watch clients declare exact fields in one round trip, eliminating REST over-fetching and chatty under-fetching.
+> 4. **Choose WebSockets or SSE for server-initiated push.** Real-time trading feeds, chat, and live dashboards require persistent streams rather than polling.
+> 5. **Production systems use paradigmatic coexistence.** A GraphQL BFF or REST Gateway at the edge commonly fans out over internal gRPC services and Kafka event buses.
+
+## Roadmap
+
+Every senior backend engineer eventually faces the protocol hype trap—switching to GraphQL or gRPC because it is trendy, or sticking with chatty REST endpoints until a mobile launch melts the gateway.
+
+After this lecture you will be able to:
+- Walk an architectural decision tree to choose between **REST**, **gRPC**, **GraphQL**, and **WebSockets / SSE**.
+- Quantify the wire and round-trip costs of **over-fetching**, **under-fetching**, and **JSON parsing tax**.
+- Design a **paradigmatic coexistence** topology combining edge gateways (REST/GraphQL BFF) with internal gRPC meshes.
+- Inspect REST, GraphQL, and gRPC endpoints from the terminal using `curl` and `grpcurl`.
+
+> [!key]
+> Never abandon REST for fashion—deviate only when a workload's physical constraints (internal binary throughput, multi-client graph aggregation, or server push) break REST's core assumptions.
 
 > [!TIP]
 > **The Golden Rule of API Paradigm Selection**  
@@ -47,6 +64,12 @@ flowchart TD
     Q4 -->|YES| R4["GraphQL"]
     Q4 -->|NO| R5["Default: REST"]
 ```
+
+> [!model]
+> Think of **API Paradigms** like **freight transport modes**: **REST** is standard shipping containers on highways (works everywhere, easy to inspect and cache at depots), **gRPC** is a dedicated high-speed freight rail between your own warehouses (binary, compact, multiplexed), and **GraphQL** is a custom-packed concierge box that gathers only the exact items a mobile client asked for in a single delivery.
+
+> [!pitfall]
+> **Exposing raw gRPC directly to third-party public browsers or wrapping simple CRUD in GraphQL.** Browsers cannot speak raw HTTP/2 gRPC without a `grpc-web` proxy and lose CDN HTTP caching, while simple admin CRUD behind GraphQL trades away free `ETag`/`Cache-Control` caching for AST parsing overhead.
 
 ---
 
@@ -506,6 +529,79 @@ D) Web browsers reject HTTP GET responses larger than 4KB.
 
 ---
 
+> [!cheatsheet] Beyond REST: API Paradigm Selection — Master Cheat Sheet
+> ### 1. Decision Matrix
+> - **REST (HTTP/JSON):** Public 3rd-party APIs, CRUD, CDN/HTTP caching (`ETag`, `Cache-Control`).
+> - **gRPC (Protobuf + HTTP/2):** Internal microservice-to-microservice RPC, strict `.proto` contracts, streaming, low latency.
+> - **GraphQL (SDL + `POST /graphql`):** Mobile/web BFFs, deeply nested graphs, eliminating over-/under-fetching.
+> - **WebSockets / SSE:** Bidirectional real-time feeds (WS) or unidirectional server push (SSE).
+>
+> ### 2. Architectural Coexistence Checklist
+> - [ ] Keep public third-party APIs on REST for universal client compatibility and CDN caching
+> - [ ] Use a GraphQL BFF when mobile/web screens otherwise require 4+ chatty REST round trips
+> - [ ] Use gRPC for internal east-west service calls where binary serialization and HTTP/2 multiplexing matter
+> - [ ] Never force a single paradigm across every boundary when a gateway + internal mesh fits better
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do production architectures often combine REST, GraphQL, and gRPC in the same system?**  
+> Each protocol optimizes a different boundary: **REST** or a **GraphQL BFF** faces external/mobile clients (solving browser compatibility or multi-resource round-trip aggregation), while **gRPC** powers internal east-west microservice calls where binary Protobuf serialization and HTTP/2 multiplexing cut latency and CPU overhead.
+
+> [!interview]
+> **When does REST break down for mobile clients, and how does GraphQL fix it?**  
+> REST suffers from **under-fetching** (needing 4–5 sequential requests for a single screen, exhausting mobile radio and gateway sockets) and **over-fetching** (downloading 45 JSON fields when the UI needs 3). GraphQL lets the client declare the exact nested shape in one `POST /graphql` round trip.
+
+> [!interview]
+> **What do you lose when you move from REST (`GET`) to GraphQL (`POST /graphql`) or gRPC?**  
+> You lose **native HTTP/CDN edge caching** (`Cache-Control`, `ETag`) and effortless `curl` human readability—GraphQL funnels everything through `POST` (requiring persisted queries or client normalized caches), and gRPC uses binary Protobuf over HTTP/2 trailers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Beyond REST — When and Why Quiz](/practice/quiz/backend-adv-beyond-rest-when-and-why/).
+
+<details>
+<summary><strong>1. Why should REST remain your default choice for public third-party developer APIs?</strong></summary>
+
+REST over HTTP/JSON is universally supported by every HTTP client, debuggable with `curl`, and natively leverages standard HTTP/CDN caching (`ETag`, `Cache-Control`).
+</details>
+
+<details>
+<summary><strong>2. What two problems does GraphQL solve for mobile clients compared to chatty REST endpoints?</strong></summary>
+
+**Over-fetching** (receiving unused JSON fields) and **under-fetching** (making multiple sequential round trips to assemble one screen).
+</details>
+
+<details>
+<summary><strong>3. Why is gRPC typically 7–10x faster at serialization than REST/JSON?</strong></summary>
+
+gRPC uses **Protocol Buffers (Protobuf)**, a compact binary wire format with numbered field tags instead of repeated UTF-8 JSON field name strings, over multiplexed HTTP/2.
+</details>
+
+<details>
+<summary><strong>4. In the Mobile Black Friday war story, what resource did 1,000,000 concurrent chatty REST requests exhaust on the API gateway?</strong></summary>
+
+Linux **ephemeral ports** (`net.ipv4.ip_local_port_range`) and CPU cores parsing redundant JSON payloads—resolved by introducing a GraphQL BFF.
+</details>
+
+<details>
+<summary><strong>5. Why is HTTP/CDN caching harder with GraphQL and gRPC than with REST?</strong></summary>
+
+GraphQL sends queries as `POST /graphql` bodies (bypassing standard `GET` URL caches unless using persisted queries), and gRPC uses binary HTTP/2 streams rather than cacheable REST resource URLs.
+</details>
+
+<details>
+<summary><strong>6. What is "paradigmatic coexistence" in enterprise backend architecture?</strong></summary>
+
+Assigning each protocol to the boundary it fits best—for example, REST/GraphQL BFF at the external edge, gRPC inside the microservice mesh, and Kafka/WebSockets for async events.
+</details>
+
+---
+
 ## 7. Further Reading & Sources
 
 - [Google Cloud Architecture Center: API Design Guide](https://cloud.google.com/apis/design)
@@ -518,7 +614,7 @@ D) Web browsers reject HTTP GET responses larger than 4KB.
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-004: REST vs GraphQL vs gRPC](https://backendroadmap.com/notes/system-design/SD-C-004.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-004: REST vs GraphQL vs gRPC](/notes/system-design/SD-C-004.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

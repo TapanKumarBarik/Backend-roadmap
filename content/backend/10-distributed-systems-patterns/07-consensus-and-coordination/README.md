@@ -1,5 +1,30 @@
 # Module 07: Consensus and Coordination
 
+<!-- hero: hld -->
+**Track 10: Distributed Systems Patterns · Lesson 7 of 9** · Prerequisites: [02-distributed-locking](../02-distributed-locking/README.md), [06-event-sourcing](../06-event-sourcing/README.md)
+
+> [!sixty]
+> 1. **Never implement a consensus algorithm yourself.** FLP Impossibility and subtle partition/clock-skew edge cases break home-rolled heartbeat scripts; always use battle-tested coordinators like `etcd`, ZooKeeper, or PostgreSQL advisory locks.
+> 2. **Consensus requires an odd-numbered majority quorum ($\lfloor N/2 \rfloor + 1$).** A 3-node cluster tolerates 1 failure (quorum 2); a 5-node cluster tolerates 2 failures (quorum 3).
+> 3. **4-node clusters are strictly worse than 3-node clusters.** Both tolerate only 1 failure, yet 4 nodes require 3 acks instead of 2 and risk a 2-vs-2 partition deadlock.
+> 4. **Raft prevents split-brain writes via Terms and quorum replication.** A partitioned minority leader cannot commit writes because it lacks $\lfloor N/2 \rfloor + 1$ acks, and steps down as soon as it sees a higher Term.
+> 5. **Enforce leader epoch / fencing terms at the resource boundary.** Even with Raft, a paused stale leader can still have in-flight packets—downstream storage must reject writes carrying an older term/revision.
+
+## Roadmap
+
+Every distributed lock, leader election, and ordered event log eventually asks the hardest question in distributed systems: how do independent machines agree on one truth when networks split?
+
+After this lecture you will be able to:
+- Calculate majority quorum sizes ($\lfloor N/2 \rfloor + 1$) and fault tolerance across 3-, 4-, 5-, and 7-node clusters.
+- Trace Raft's **Follower → Candidate → Leader** election lifecycle and explain how **Terms** resolve split-brain partitions.
+- Select the right coordination tool (`etcd`, ZooKeeper, Consul, or PostgreSQL advisory locks) without writing custom heartbeat scripts.
+- Implement lease-based leader election with `etcd` or PostgreSQL advisory locks and verify failover behavior.
+
+> [!key]
+> Consensus turns unreliable machines into a single linearizable decision-maker using odd-numbered majority quorums—but you should always reuse `etcd`, ZooKeeper, or PostgreSQL rather than building your own.
+
+<!-- play: quorum-rw-calculator -->
+
 Across every distributed systems topic—distributed locking (Module 02), multi-step sagas (Module 04), and event stream ordering (Module 06)—one foundational requirement recurs: **a group of independent, networked nodes must agree on a single value and maintain that agreement even when nodes crash and network packets drop**. That single value might be: *Who is the active cluster leader? Who owns the distributed lock? What is the authoritative next offset in the event log?* This foundational problem is **Distributed Consensus**. It is mathematically proven to be the most difficult challenge in computer science, and understanding its constraints prevents disastrous split-brain failures.
 
 > [!TIP]
@@ -48,6 +73,12 @@ flowchart TD
     class CAND c;
     class LEAD l;
 ```
+
+> [!model]
+> Think of **Raft Consensus** like a **parliamentary vote with numbered sessions (Terms)**: a Candidate can only become Prime Minister (Leader) if more than half of all seats ($\lfloor N/2 \rfloor + 1$) vote yes in the current session. If a network cut isolates 2 out of 5 members, those 2 can never pass a law—while the 3 on the other side elect a Leader for Session 2 and keep governing.
+
+> [!pitfall]
+> **Deploying a 4-node consensus cluster or rolling your own Redis heartbeat leader election.** A 4-node cluster still only survives 1 node failure (just like 3 nodes) while paying higher write quorum latency (3 acks instead of 2) and risking 2-vs-2 split deadlocks—and custom heartbeat scripts inevitably create dual leaders during asymmetric partitions.
 
 ---
 
@@ -329,6 +360,82 @@ Implementing consensus correctly requires handling hundreds of edge cases proven
 1. If you already run PostgreSQL: Use **PostgreSQL Advisory Locks** (zero extra infrastructure).
 2. If running Kubernetes / Microservices: Use **etcd** or **Consul**.
 3. **Never write your own consensus algorithm**.
+</details>
+
+---
+
+> [!cheatsheet] Consensus & Coordination — Master Cheat Sheet
+> ### 1. Quorum Math
+> - **Majority Quorum:** $Q = \lfloor N/2 \rfloor + 1$
+> - **Fault Tolerance:** $F = N - Q$ (3 nodes → $Q=2, F=1$; 5 nodes → $Q=3, F=2$; 7 nodes → $Q=4, F=3$)
+> - **Read/Write Quorum Overlap:** $R + W > N$ ensures every read overlaps with the latest write.
+>
+> ### 2. Raft Leader Election
+> - **States:** `Follower` $\xrightarrow{\text{election timeout}}$ `Candidate` (Term++, self-vote) $\xrightarrow{\text{majority}}$ `Leader` (heartbeats).
+> - **Safety:** A minority partition cannot commit entries; any node seeing a higher `Term` immediately steps down to `Follower`.
+>
+> ### 3. Production Selection Checklist
+> - [ ] Always size consensus clusters to odd numbers (`3`, `5`, `7`), never `4` or `6`
+> - [ ] Use `etcd` / Consul / ZooKeeper for cluster coordination, or PostgreSQL advisory locks if you already run Postgres
+> - [ ] Never roll a custom leader-election protocol over Redis `SET` + heartbeats
+> - [ ] Pass the consensus revision/term as a fencing token to downstream storage
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is a 4-node etcd or ZooKeeper cluster operationally worse than a 3-node cluster?**  
+> A 3-node cluster has quorum 2 and tolerates 1 failure ($3 - 2 = 1$). A 4-node cluster has quorum 3 and *also* tolerates only 1 failure ($4 - 3 = 1$), while requiring 3 network acknowledgments per write instead of 2 and risking a 2-vs-2 split where neither side can elect a leader.
+
+> [!interview]
+> **In Raft, if a network partition isolates the old Leader (Term 1) with one follower while the other 3 nodes elect a new Leader (Term 2), why doesn't the cluster diverge?**  
+> Because the old Leader can only reach 2 of 5 nodes, it cannot achieve the majority quorum of 3 required to commit any new log entry. When the partition heals, it receives `AppendEntries` or `RequestVote` with Term 2, immediately steps down to Follower, and truncates its uncommitted entries.
+
+> [!interview]
+> **Why should you never build your own leader-election or consensus service from scratch?**  
+> Correctness under asynchronous networks, packet delays, asymmetric partitions, clock skew, and crash-recovery disk fsyncs is extraordinarily subtle (as proven by the FLP Impossibility theorem). Use `etcd`, ZooKeeper, Consul, or PostgreSQL advisory locks, which have been formally verified and battle-tested.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Consensus & Coordination Quiz](/practice/quiz/backend-ds-consensus-and-coordination/).
+
+<details>
+<summary><strong>1. What is the majority quorum size and fault tolerance of a 5-node Raft cluster?</strong></summary>
+
+Quorum is $\lfloor 5/2 \rfloor + 1 = 3$ nodes, and fault tolerance is $5 - 3 = 2$ simultaneous node failures.
+</details>
+
+<details>
+<summary><strong>2. Why do Raft nodes use randomized election timeouts (e.g., 150–300 ms)?</strong></summary>
+
+To prevent multiple Followers from timing out at the exact same instant and causing repeated split votes where no Candidate wins a majority.
+</details>
+
+<details>
+<summary><strong>3. What happens when a Raft Leader in Term 1 receives a message carrying Term 2?</strong></summary>
+
+It immediately steps down to **Follower** status and updates its current term to 2, ensuring only one active term's leader governs.
+</details>
+
+<details>
+<summary><strong>4. Why is a 4-node cluster worse than a 3-node cluster?</strong></summary>
+
+Both tolerate only 1 failure, but 4 nodes require 3 acks per write (higher latency), cost more, and can split 2-vs-2 into a total deadlock.
+</details>
+
+<details>
+<summary><strong>5. In `R + W > N` quorum math, what does ensuring $R + W > N$ guarantee?</strong></summary>
+
+At least one node in every read quorum ($R$) also participated in the latest write quorum ($W$), guaranteeing the reader sees the most recent value.
+</details>
+
+<details>
+<summary><strong>6. If your stack already runs PostgreSQL and you need simple leader election without deploying etcd, what built-in mechanism can you use?</strong></summary>
+
+**PostgreSQL Advisory Locks** (`pg_try_advisory_lock` / `pg_advisory_xact_lock`), backed by Postgres's single primary authority.
 </details>
 
 ---

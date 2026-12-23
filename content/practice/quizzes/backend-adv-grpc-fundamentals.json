@@ -1,0 +1,213 @@
+{
+  "title": "gRPC Fundamentals and Protocol Buffers",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/11-advanced-api-paradigms/01-grpc-fundamentals/README.md",
+  "description": "Proto3 contracts, binary wire tag encoding, immutable field numbers, zero-value omission traps, HTTP/2 trailers, canonical gRPC status codes, and grpcurl.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three foundational technologies power gRPC?",
+      "options": [
+        { "id": "a", "text": "JSON, HTTP/1.1, and OpenAPI" },
+        { "id": "b", "text": "Protocol Buffers (Protobuf), HTTP/2, and `protoc` code generation" },
+        { "id": "c", "text": "GraphQL SDL, WebSockets, and XML" },
+        { "id": "d", "text": "UDP, MsgPack, and SOAP" }
+      ],
+      "answer": ["b"],
+      "explanation": "gRPC combines Protobuf contracts/serialization, HTTP/2 multiplexed framing, and generated typed stubs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Protobuf binary encoding identify each field on the wire?",
+      "options": [
+        { "id": "a", "text": "By its UTF-8 string field name" },
+        { "id": "b", "text": "By a numeric key computed as `(field_number << 3) | wire_type`" },
+        { "id": "c", "text": "By alphabetical order of field names" },
+        { "id": "d", "text": "By JSON path" }
+      ],
+      "answer": ["b"],
+      "explanation": "Only the numeric tag and 3-bit wire type are transmitted on the wire, never the string field name."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is renaming a field in a `.proto` file wire-compatible, whereas changing its field number is a breaking change?",
+      "options": [
+        { "id": "a", "text": "Because the wire format only encodes the numeric field tag, so changing the number causes old/new peers to decode the wrong field or fail" },
+        { "id": "b", "text": "Because `protoc` ignores field numbers" },
+        { "id": "c", "text": "Because HTTP/2 strips field names" },
+        { "id": "d", "text": "Renaming a field also breaks the wire format" }
+      ],
+      "answer": ["a"],
+      "explanation": "Field names exist only in generated language structs; field numbers are the permanent wire identity."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When you remove field `string legacy_code = 4;` from a `.proto` message, what must you add to prevent future engineers from reusing tag `4`?",
+      "options": [
+        { "id": "a", "text": "`reserved 4;` and `reserved \"legacy_code\";`" },
+        { "id": "b", "text": "`deprecated 4;`" },
+        { "id": "c", "text": "`optional 4;`" },
+        { "id": "d", "text": "A comment `// do not use`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `reserved` keyword makes the `protoc` compiler reject any future reuse of that tag number or name."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should field numbers `1` through `15` be reserved for the most frequently populated fields in a message?",
+      "options": [
+        { "id": "a", "text": "Field numbers `1–15` encode their tag + wire type in a single byte on the wire" },
+        { "id": "b", "text": "Field numbers above 15 are not supported in `proto3`" },
+        { "id": "c", "text": "Fields `1–15` are automatically encrypted" },
+        { "id": "d", "text": "Fields above 15 cannot be `string`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tags 1–15 fit in 1 byte (4 bits for tag + 3 bits for wire type + 1 MSB varint bit); 16–2047 take 2 bytes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In `proto3`, what happens when an `int32 quantity = 2;` field is set to `0` (or `bool active = 3;` is `false`)?",
+      "options": [
+        { "id": "a", "text": "It is omitted from the wire payload completely, making an explicit `0` indistinguishable from an unset field unless marked `optional`" },
+        { "id": "b", "text": "Protobuf throws a serialization error" },
+        { "id": "c", "text": "It sends `null` as a 4-byte string" },
+        { "id": "d", "text": "It sends `NaN`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proto3 omits default zero-values (`0`, `false`, `\"\"`) on the wire; use `optional` when explicit presence (`has_*`) is required."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In a Unary gRPC call over HTTP/2, what is the 5-byte prefix at the start of every `DATA` frame?",
+      "options": [
+        { "id": "a", "text": "1-byte compression flag + 4-byte big-endian message length" },
+        { "id": "b", "text": "A 5-byte UTF-8 `\"gRPC:\" ` string" },
+        { "id": "c", "text": "The TLS certificate thumbprint" },
+        { "id": "d", "text": "The HTTP status code" }
+      ],
+      "answer": ["a"],
+      "explanation": "gRPC length-prefixed framing uses 1 byte for compression (0 or 1) and 4 bytes for the Protobuf payload length."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where are `grpc-status` and `grpc-message` transmitted in a gRPC response?",
+      "options": [
+        { "id": "a", "text": "In the HTTP/2 `TRAILERS` frame (trailing `HEADERS` with `END_STREAM`) after the `DATA` frame" },
+        { "id": "b", "text": "Inside the HTTP/1.1 status line (`HTTP/1.1 404`)" },
+        { "id": "c", "text": "Inside a JSON wrapper around the Protobuf bytes" },
+        { "id": "d", "text": "In a browser cookie" }
+      ],
+      "answer": ["a"],
+      "explanation": "The initial HTTP/2 response `HEADERS` carry `:status: 200`, while the actual gRPC outcome travels in `TRAILERS`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which canonical gRPC status code corresponds to an HTTP `404 Not Found`?",
+      "options": [
+        { "id": "a", "text": "`OK` (`0`)" },
+        { "id": "b", "text": "`INVALID_ARGUMENT` (`3`)" },
+        { "id": "c", "text": "`NOT_FOUND` (`5`)" },
+        { "id": "d", "text": "`UNAVAILABLE` (`14`)" }
+      ],
+      "answer": ["c"],
+      "explanation": "gRPC `NOT_FOUND` (code `5`) maps to HTTP `404`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is letting an unhandled Python/Java/Go exception bubble out of a gRPC handler a security risk?",
+      "options": [
+        { "id": "a", "text": "It converts to `StatusCode.UNKNOWN` and in default dev configs can serialize raw stack traces and internal table names into `grpc-message`" },
+        { "id": "b", "text": "It deletes the `.proto` file" },
+        { "id": "c", "text": "It turns HTTP/2 into HTTP/1.0" },
+        { "id": "d", "text": "It resets all field numbers to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always catch internal exceptions and call `context.abort(StatusCode.<CODE>, \"sanitized message\")`."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or False: In `proto3`, it is good practice for two different RPC methods (`CreateOrder` and `UpdateOrder`) to share the exact same `OrderMessage` as their direct request type.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Always give each RPC its own dedicated `CreateOrderRequest` and `UpdateOrderRequest` wrapper so they can evolve independently without breaking each other."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does **gRPC Server Reflection** enable tools like `grpcurl` to do?",
+      "options": [
+        { "id": "a", "text": "Query a running gRPC server for its registered services, methods, and Protobuf message schemas without needing local `.proto` files" },
+        { "id": "b", "text": "Automatically generate SQL migrations" },
+        { "id": "c", "text": "Bypass TLS authentication" },
+        { "id": "d", "text": "Convert Protobuf into GraphQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Server Reflection exposes the descriptor set over an RPC so `grpcurl list` and `grpcurl describe` work out of the box."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which tool is commonly run in CI to detect breaking `.proto` changes (like renumbered fields or changed types) before merging?",
+      "options": [
+        { "id": "a", "text": "`buf breaking`" },
+        { "id": "b", "text": "`curl -w`" },
+        { "id": "c", "text": "`pg_dump`" },
+        { "id": "d", "text": "`traceroute`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`buf breaking` compares `.proto` contracts against git history to block wire-breaking edits automatically."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Field Renumbering Disaster war story, what happened when an engineer renumbered fields in `.proto`?",
+      "options": [
+        { "id": "a", "text": "Older clients and newer servers decoded different fields under the same numeric tags, causing silent data corruption and wire-type failures" },
+        { "id": "b", "text": "HTTP/2 refused to open a TCP socket" },
+        { "id": "c", "text": "DNS TTL dropped to 0" },
+        { "id": "d", "text": "The compiler automatically migrated all live clients" }
+      ],
+      "answer": ["a"],
+      "explanation": "Changing numeric tags silently breaks wire compatibility between rolling-deployed services."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Adding a brand-new `optional` field with a previously unused field number to a `.proto` message is a backward-compatible change.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Older readers simply skip unknown field tags, and newer readers treat missing tags from older writers as unset/default."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Protobuf wire type is used for `string`, `bytes`, and embedded sub-messages?",
+      "options": [
+        { "id": "a", "text": "Varint (`0`)" },
+        { "id": "b", "text": "64-bit (`1`)" },
+        { "id": "c", "text": "Length-delimited (`2`)" },
+        { "id": "d", "text": "32-bit (`5`)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Wire type `2` (Length-delimited / `LEN`) prefixes `string`, `bytes`, repeated packed fields, and nested messages with their byte length."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Message Brokers: RabbitMQ",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/06-background-processing-and-realtime/09-message-brokers-rabbitmq/README.md",
+  "description": "AMQP 0-9-1 Exchanges (Direct, Topic, Fanout, Headers), queue and message durability, manual basic_ack, prefetch QoS, and Dead-Letter Exchanges (DLX).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In AMQP 0-9-1 (RabbitMQ), what component do producers publish messages to?",
+      "options": [
+        { "id": "a", "text": "Directly into a queue on disk" },
+        { "id": "b", "text": "To an Exchange, which routes messages to bound queues based on routing rules" },
+        { "id": "c", "text": "Directly to a worker's TCP socket" },
+        { "id": "d", "text": "To a Kafka partition log" }
+      ],
+      "answer": ["b"],
+      "explanation": "RabbitMQ producers always publish to an Exchange with a `routing_key`; the exchange evaluates bindings to route copies into matching queues."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which RabbitMQ Exchange type routes messages only to queues whose binding key exactly matches the message's `routing_key`?",
+      "options": [
+        { "id": "a", "text": "Fanout Exchange" },
+        { "id": "b", "text": "Topic Exchange" },
+        { "id": "c", "text": "Direct Exchange" },
+        { "id": "d", "text": "Headers Exchange" }
+      ],
+      "answer": ["c"],
+      "explanation": "A Direct exchange performs an exact string match between the message `routing_key` and the queue's binding key."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a RabbitMQ Topic exchange, which messages match the binding key `orders.eu.#`?",
+      "options": [
+        { "id": "a", "text": "Only `orders.eu`" },
+        { "id": "b", "text": "`orders.eu`, `orders.eu.retail`, and `orders.eu.retail.vip` (zero or more words after `orders.eu`)" },
+        { "id": "c", "text": "Only `orders.eu.retail` (exactly one word after `orders.eu`)" },
+        { "id": "d", "text": "All messages regardless of routing key" }
+      ],
+      "answer": ["b"],
+      "explanation": "In Topic exchanges, `#` matches zero or more dot-delimited words, whereas `*` matches exactly one word."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Exchange type ignores the `routing_key` completely and copies every message to all bound queues?",
+      "options": [
+        { "id": "a", "text": "Direct" },
+        { "id": "b", "text": "Topic" },
+        { "id": "c", "text": "Fanout" },
+        { "id": "d", "text": "Headers" }
+      ],
+      "answer": ["c"],
+      "explanation": "A Fanout exchange broadcasts every published message to all queues bound to it, making it ideal for cache invalidation or live alerts."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A producer publishes messages with `delivery_mode=2` (persistent) into a queue declared with `durable=false`. The RabbitMQ broker restarts. What happens to the messages?",
+      "options": [
+        { "id": "a", "text": "They survive because `delivery_mode=2` overrides queue settings" },
+        { "id": "b", "text": "They are completely lost because the non-durable queue definition disappears on restart" },
+        { "id": "c", "text": "They are moved to the default Dead-Letter Exchange" },
+        { "id": "d", "text": "They are replayed from the producer's memory" }
+      ],
+      "answer": ["b"],
+      "explanation": "End-to-end durability requires both `durable=true` on the queue and `delivery_mode=2` on the message."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the war story, why were 85,000 pending invoices permanently purged within 4 minutes even though the worker threw `KeyError: 'tax_rate'`?",
+      "options": [
+        { "id": "a", "text": "The queue TTL expired after 4 minutes" },
+        { "id": "b", "text": "The consumer connected with `auto_ack=True`, causing RabbitMQ to delete each message the instant it entered the TCP socket" },
+        { "id": "c", "text": "RabbitMQ ran out of disk space" },
+        { "id": "d", "text": "The producer used a Fanout exchange" }
+      ],
+      "answer": ["b"],
+      "explanation": "`auto_ack=True` acknowledges messages upon delivery to the socket rather than after worker completion, so crashing workers lose messages forever."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You have 3 worker pods on a queue of 3,000 tasks. Pod 1 starts 100ms early and grabs all 3,000 messages while Pods 2 and 3 sit idle. What setting fixes this?",
+      "options": [
+        { "id": "a", "text": "Set `auto_ack=True`" },
+        { "id": "b", "text": "Set `channel.basic_qos(prefetch_count=10)` on consumers" },
+        { "id": "c", "text": "Switch from a Direct exchange to a Headers exchange" },
+        { "id": "d", "text": "Set `delivery_mode=1`" }
+      ],
+      "answer": ["b"],
+      "explanation": "By default `prefetch_count=0` (unbounded), so RabbitMQ dumps all ready messages to the first consumer. Setting `prefetch_count=10` caps unacked messages per worker for fair dispatch."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A consumer encounters malformed JSON (`poison pill`) and calls `basic_nack(delivery_tag, requeue=True)`. What happens?",
+      "options": [
+        { "id": "a", "text": "RabbitMQ moves the message to the Dead-Letter Queue" },
+        { "id": "b", "text": "RabbitMQ places the message back at the head of the queue, causing an infinite tight crash loop and 100% CPU" },
+        { "id": "c", "text": "RabbitMQ fixes the JSON automatically" },
+        { "id": "d", "text": "RabbitMQ pauses the queue for 60 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deterministic payload errors fail identically on every retry, so `requeue=True` creates a sub-millisecond infinite loop."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you instruct RabbitMQ to route a rejected poison-pill message to a Dead-Letter Exchange (`dlx.orders`)?",
+      "options": [
+        { "id": "a", "text": "Declare the queue with `x-dead-letter-exchange` and reject with `basic_nack(..., requeue=False)`" },
+        { "id": "b", "text": "Call `basic_ack` and re-publish to `dlx.orders` with `requeue=True`" },
+        { "id": "c", "text": "Set `prefetch_count=0` on the DLQ" },
+        { "id": "d", "text": "Declare the queue with `durable=False`" }
+      ],
+      "answer": ["a"],
+      "explanation": "When a queue has `x-dead-letter-exchange` configured, calling `basic_nack(..., requeue=False)` (or `basic_reject(requeue=False)`) routes the message to the DLX."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In RabbitMQ, once a consumer sends `basic_ack`, the message remains in the queue for 7 days so other consumer groups can replay it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "RabbitMQ uses destructive consumption: once a message is acknowledged with `basic_ack`, it is removed from the queue."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `rabbitmqctl` command inspects ready messages, unacknowledged in-flight messages, and consumer counts per queue?",
+      "options": [
+        { "id": "a", "text": "rabbitmqctl list_queues name messages_ready messages_unacknowledged consumers" },
+        { "id": "b", "text": "rabbitmqctl status --queues" },
+        { "id": "c", "text": "rabbitmqctl purge_all" },
+        { "id": "d", "text": "rabbitmqctl cluster_status" }
+      ],
+      "answer": ["a"],
+      "explanation": "`rabbitmqctl list_queues name messages_ready messages_unacknowledged consumers` displays backlog, in-flight unacked count, and active consumers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `amqplib` (Node.js), what option in `ch.consume(queue, handler, ...)` enforces manual acknowledgments?",
+      "options": [
+        { "id": "a", "text": "`{ noAck: true }`" },
+        { "id": "b", "text": "`{ noAck: false }`" },
+        { "id": "c", "text": "`{ persistent: true }`" },
+        { "id": "d", "text": "`{ durable: true }`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting `{ noAck: false }` disables automatic acknowledgment so you explicitly call `ch.ack(msg)` or `ch.nack(msg, false, false)`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is `basic_nack(delivery_tag, requeue=True)` appropriate?",
+      "options": [
+        { "id": "a", "text": "When the JSON payload is missing a required field" },
+        { "id": "b", "text": "Only for transient infrastructure failures (e.g., temporary DB connection drop), ideally with bounded retries" },
+        { "id": "c", "text": "On every `KeyError` or `TypeError` in Python" },
+        { "id": "d", "text": "When you want to move the message to a Dead-Letter Queue" }
+      ],
+      "answer": ["b"],
+      "explanation": "Requeuing is only safe for transient errors; deterministic bugs or corrupt payloads must be dead-lettered with `requeue=False`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In RabbitMQ's `Headers` exchange, what do `x-match: all` and `x-match: any` control?",
+      "options": [
+        { "id": "a", "text": "Whether all bound queues or any single queue receives the message" },
+        { "id": "b", "text": "Whether all specified header key-value pairs must match or at least one must match" },
+        { "id": "c", "text": "Whether `durable` is enabled on all queues" },
+        { "id": "d", "text": "Whether `basic_ack` applies to all messages on the channel" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Headers exchange routes based on AMQP header attributes, requiring either all headers (`x-match: all`) or any single header (`x-match: any`) to match."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In `amqp091-go`, calling `msg.Nack(false, false)` rejects a single message without requeuing it, triggering Dead-Letter routing if configured.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "In `amqp091-go`, the two booleans are `multiple=false` and `requeue=false`, which dead-letters that single message."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the RabbitMQ 5-pillar durability checklist, what failure does `basic_qos(prefetch_count=10)` prevent?",
+      "options": [
+        { "id": "a", "text": "Queue definitions disappearing on broker restart" },
+        { "id": "b", "text": "Fast workers idling while one slow worker buffers thousands of unacked tasks in memory" },
+        { "id": "c", "text": "Messages disappearing from RAM on power loss" },
+        { "id": "d", "text": "Poison pills looping infinitely" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting a bounded `prefetch_count` prevents one early/slow consumer from hoarding the entire queue backlog and ensures fair dispatch."
+    }
+  ]
+}

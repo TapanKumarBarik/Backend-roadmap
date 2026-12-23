@@ -1,14 +1,33 @@
 # Module 07: Capstone Project — End-to-End Application Hardening
 
-> **Prerequisites**: Modules 00 through 06 of this track (OWASP Top 10, Injection, XSS/CSRF, SSRF/Deserialization, Rate Limiting, Secrets Management, and Security Headers).  
-> **Estimated Reading Time**: 40 minutes (plus 6–10 hours implementation time).  
-> **Target Audience**: Senior Backend Engineers, Application Security Architects, and Principal Platform Engineers.
+<!-- hero: hld -->
+**Track 09: Security Deep Dive · Lesson 8 of 8** · Prerequisites: Modules 00 through 06 of this track (OWASP Top 10, Injection, XSS/CSRF, SSRF/Deserialization, Rate Limiting, Secrets Management, and Security Headers)
+
+> [!sixty]
+> 1. **Production breaches chain minor seams across layers.** A missing rate limit, an unpinned SSRF fetch, and an unsafe `pickle` cache deserializer combine into full cluster compromise—security must be an end-to-end architectural property.
+> 2. **Enforce tenant scoping at the data layer.** Every query and mutation in `SecureNoteFlow` must filter by both `resource_id` and the verified `organization_id` / `owner_id`, returning `404` on mismatch to block IDOR.
+> 3. **Separate code, markup, and outbound network authority.** Use parameterized SQL, `nh3`/DOMPurify + strict CSP for notes, constant-time `X-CSRF-Token` checks for mutations, and pre-dial DNS + socket pinning for link previews.
+> 4. **Protect availability and secrets with atomic Redis Lua and dual-key `kid` rotation.** Throttle abuse with Redis Lua sliding windows before expensive operations, and load secrets via KMS/Vault with `SecretStr` masking.
+> 5. **Verify every control with automated offensive and static checks.** Pair `sqlmap`, `gitleaks`, `bandit`, `pip-audit`, `trivy`, and `k6` load tests against your hardened gateway before shipping.
 
 ---
 
 > [!TIP]
 > **The Golden Rule of Enterprise Security Architecture**  
 > Security is an architectural system property, not a bolt-on feature or a post-deployment checklist. In a production backend, vulnerabilities never exist in vacuum—attackers chain minor seams (a missing rate limit on a password reset, an unpinned outbound HTTP preview, a lack of tenant scoping on a database query) into catastrophic, multi-tier compromises. Enforce strict dual-channel separation between code and data, treat every byte crossing a trust boundary as hostile, fail fast on missing secrets, mandate zero-downtime key rotation, and implement defense-in-depth across the edge, application runtime, and database tiers.
+
+## Roadmap
+
+In this capstone, you synthesize all seven preceding modules by auditing and hardening `SecureNoteFlow`—an enterprise collaborative notes and webhook preview platform—against chained multi-vector attacks.
+
+After this lecture you will be able to:
+- Trace how attackers chain SSRF, protocol smuggling, and insecure deserialization into Remote Code Execution.
+- Assemble a unified security middleware pipeline (HSTS, CSP, `nosniff`, `HttpOnly`/`SameSite` cookies, constant-time CSRF, and Redis Lua rate limiting).
+- Harden persistence and egress subsystems using parameterized tenant-scoped SQL, `nh3` HTML sanitization, and socket-pinned outbound HTTP clients.
+- Validate end-to-end hardening using automated offensive probes, secret scanners (`gitleaks`), and CVE audits (`trivy`/`bandit`).
+
+> [!key]
+> Chained breaches exploit the weakest unguarded seam between subsystems—hardening a production service requires defense-in-depth across ingress headers, rate limits, tenant AuthZ, parameterized persistence, pinned egress, and rotatable secrets.
 
 ---
 
@@ -69,6 +88,12 @@ sequenceDiagram
     Remote-->>Outbound: 200 OK (HTML Document)
     Outbound-->>MW: Safe JSON Metadata -> 201 Created
 ```
+
+> [!model]
+> Think of **defense-in-depth in `SecureNoteFlow`** like **a submarine's watertight bulkheads**: if a single compartment floods (say, a developer forgets output escaping on one field), CSP, `HttpOnly` cookies, tenant-scoped SQL, and pinned egress bulkheads contain the breach instead of sinking the entire vessel.
+
+> [!pitfall]
+> **Hardening only the front door while leaving internal Redis or cache deserialization exposed.** Even with strong JWT auth, an unpinned SSRF preview endpoint can speak raw TCP to `127.0.0.1:6379` (Redis) and poison a `pickle` cache key—turning a minor SSRF bug into full worker RCE.
 
 ---
 
@@ -749,6 +774,80 @@ D) Cache Poisoning; the query plan must be recompiled.
 **Answer:**
 **B is correct.** Authentication merely confirms *who the user is*; it does not authorize what resources they can access. By searching solely by `Note.id`, the endpoint allows User A from Tenant 1 to view sensitive documents belonging to Tenant 2 simply by changing the ID parameter in the URL. The fix is mandatory **tenant scoping**: enforce `Note.id == requested_id AND Note.organization_id == caller.organization_id`, returning HTTP 404 if no matching record is found.
 
+</details>
+
+---
+
+> [!cheatsheet] End-to-End Application Hardening — Master Cheat Sheet
+> ### 1. Full-Stack Security Subsystem Map
+> - **Ingress & Headers:** TLS 1.3, HSTS preload, strict CSP (no `'unsafe-inline'`), `X-Content-Type-Options: nosniff`, `frame-ancestors 'none'`.
+> - **AuthZ & CSRF:** Tenant-scoped SQL (`WHERE id = $1 AND organization_id = $2`), `__Host-` `HttpOnly; SameSite=Lax` cookies, constant-time `X-CSRF-Token`.
+> - **Data & Egress:** Parameterized queries + identifier allowlists; JSON/Protobuf only (no `pickle`); pre-dial DNS + socket pinning + no redirects.
+> - **Abuse & Secrets:** Atomic Redis Lua rate limiting (IP + subject); KMS/Vault workload identity + `SecretStr` + dual-key `kid` rotation.
+>
+> ### 2. Capstone Verification Checklist
+> - [ ] `gitleaks detect` and `trufflehog` report zero committed secrets
+> - [ ] `bandit -r .` and `pip-audit` / `trivy` pass with zero high/critical findings
+> - [ ] SSRF probes (`169.254.169.254`, `127.0.0.1`, `0x7f000001`, `302` redirects) return `400`/`403`
+> - [ ] Cross-tenant IDOR and missing `X-CSRF-Token` requests are rejected (`404`/`403`)
+> - [ ] Burst load tests (`k6` / `vegeta`) trigger `429 Too Many Requests` with `Retry-After`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Walk through how an attacker can chain SSRF with Redis and `pickle` to achieve Remote Code Execution, and how you break the chain at every link.**  
+> An attacker sends `url=http://127.0.0.1:6379/` (or `gopher://`) to an unpinned link-preview endpoint, smuggling Redis `SET` commands that overwrite a Celery/cache key with a malicious `pickle` payload. When a background worker reads that key and runs `pickle.loads()`, `__reduce__()` executes arbitrary OS commands. You break the chain at three points: (1) socket-pinning SSRF filter blocking loopback/private IPs and non-HTTP schemes, (2) Redis `AUTH` + network isolation, and (3) replacing `pickle` with JSON/Protobuf.
+
+> [!interview]
+> **In a multi-tenant SaaS app like `SecureNoteFlow`, why is checking `if not current_user: return 401` insufficient on `GET /notes/{note_id}`?**  
+> Checking `current_user` only enforces authentication (AuthN). Without scoping the query to `Note.id == note_id AND Note.organization_id == current_user.organization_id`, any authenticated user in Org A can read or modify Org B's notes (A01 Broken Access Control / IDOR).
+
+> [!interview]
+> **What automated security checks belong in a production CI/CD pipeline before deploying a backend service?**  
+> Secret scanning (`gitleaks`), SAST (`bandit` / Semgrep for `shell=True`, `pickle`, raw SQL), dependency/container CVE scanning (`pip-audit`, `npm audit`, `trivy`), and integration tests verifying security headers, CSRF rejection, tenant isolation, and SSRF blocking.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Hardening Quiz](/practice/quiz/backend-sec-capstone-project/).
+
+<details>
+<summary><strong>1. In the multi-vector war story, how did an SSRF bug escalate into Remote Code Execution on a background worker?</strong></summary>
+
+The SSRF endpoint connected to internal Redis (`127.0.0.1:6379`) and poisoned a cached job key with a malicious `pickle` payload, which the worker later deserialized with `pickle.loads()`.
+</details>
+
+<details>
+<summary><strong>2. Why must <code>GET /notes/{id}</code> filter by both <code>id</code> and <code>organization_id</code> in the SQL <code>WHERE</code> clause?</strong></summary>
+
+To enforce tenant isolation (preventing A01 IDOR) at the data layer so users from one organization can never access another organization's notes.
+</details>
+
+<details>
+<summary><strong>3. Which three controls protect `SecureNoteFlow`'s link-preview engine against SSRF and DNS rebinding?</strong></summary>
+
+Strict `http`/`https` scheme validation, pre-dial DNS resolution blocking RFC 1918 / loopback / link-local (`169.254.169.254`) CIDRs with TCP socket pinning, and disabling automatic HTTP redirects.
+</details>
+
+<details>
+<summary><strong>4. Which two tools flag hardcoded secrets in Git history and insecure Python calls like <code>pickle.loads</code> or <code>shell=True</code> in CI?</strong></summary>
+
+<code>gitleaks</code> (or <code>trufflehog</code>) for Git secrets, and <code>bandit</code> for Python SAST.
+</details>
+
+<details>
+<summary><strong>5. How does `SecureNoteFlow` rotate its JWT signing keys without dropping active user sessions?</strong></summary>
+
+Using dual-key overlapping validity tagged with `kid`: verifiers accept both `v1` and `v2` from JWKS while issuers switch to `v2`, and `v1` is retired only after `max_ttl` expires.
+</details>
+
+<details>
+<summary><strong>6. What happens if `SecureNoteFlow` enforces rate limiting in Redis Lua *after* running Argon2id password verification?</strong></summary>
+
+Attackers can still saturate backend CPUs with expensive Argon2id hashes; rate limiting must execute *before* expensive cryptographic or database work.
 </details>
 
 ---

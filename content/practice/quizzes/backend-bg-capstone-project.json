@@ -1,0 +1,213 @@
+{
+  "title": "Capstone: Async Media Processing Engine",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/06-background-processing-and-realtime/15-capstone-project/README.md",
+  "description": "End-to-end integration of Presigned S3 uploads, PostgreSQL job state, Celery task pipelines, SSE + Redis Pub/Sub telemetry, Transactional Outbox webhooks, and idempotent emails.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the capstone architecture, what forms the unified spine passed across API, PostgreSQL, Celery, S3, and webhooks?",
+      "options": [
+        { "id": "a", "text": "Raw 2 GB video byte arrays" },
+        { "id": "b", "text": "Immutable domain keys (`s3_key` and `job_id`)" },
+        { "id": "c", "text": "WebSocket file descriptors" },
+        { "id": "d", "text": "Unencrypted client-supplied prices" }
+      ],
+      "answer": ["b"],
+      "explanation": "Passing lightweight immutable keys (`s3_key`, `job_id`) keeps brokers, databases, and API servers fast and decoupled from heavy media bytes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why did the war story's synchronous video converter collapse under just 25 concurrent 500 MB uploads?",
+      "options": [
+        { "id": "a", "text": "Redis Pub/Sub dropped 25 messages" },
+        { "id": "b", "text": "Running `ffmpeg` inline inside HTTP handlers wrote 12.5 GB to local `/tmp` and pinned CPU at 100%, causing OOM kills and a full-site outage" },
+        { "id": "c", "text": "SSE connections timed out after 1ms" },
+        { "id": "d", "text": "S3 Presigned URLs expired in 5 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Executing heavy transcoding in-band pins web worker threads, exhausts local disk/RAM, and prevents horizontal scaling."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What HTTP status code does `POST /api/v1/media/complete` return after recording the job in PostgreSQL and enqueuing the Celery pipeline?",
+      "options": [
+        { "id": "a", "text": "`200 OK`" },
+        { "id": "b", "text": "`202 Accepted` (with `job_id`, `status: \"QUEUED\"`, and `task_id`)" },
+        { "id": "c", "text": "`206 Partial Content`" },
+        { "id": "d", "text": "`504 Gateway Timeout`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`202 Accepted` tells the client the upload is queued for asynchronous processing without blocking an HTTP thread."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is Server-Sent Events (SSE) preferred over WebSockets for streaming transcode progress (`20% -> 60% -> 90% -> 100%`)?",
+      "options": [
+        { "id": "a", "text": "SSE supports binary video streaming" },
+        { "id": "b", "text": "Progress is strictly unidirectional (server-to-client); SSE runs over standard HTTP/2, traverses proxies cleanly, and includes native browser auto-reconnect" },
+        { "id": "c", "text": "WebSockets cannot connect to Redis" },
+        { "id": "d", "text": "SSE persists messages on disk for 30 days" }
+      ],
+      "answer": ["b"],
+      "explanation": "SSE avoids WebSocket upgrade complexity and custom reconnect loops when data only flows from server to browser."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In `stream_job_progress`, why is `await pubsub.unsubscribe(...)` and `await redis.close()` placed inside a `finally` block?",
+      "options": [
+        { "id": "a", "text": "To retry failed `ffmpeg` jobs" },
+        { "id": "b", "text": "To guarantee Redis subscriptions and sockets are cleaned up when clients disconnect, preventing memory and file-descriptor leaks" },
+        { "id": "c", "text": "To flush the PostgreSQL outbox table" },
+        { "id": "d", "text": "To sign outbound webhooks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without defensive `finally` cleanup, disconnected SSE clients leave orphaned Pub/Sub subscriptions and open Redis sockets."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A worker updates `jobs.status = 'SUCCEEDED'`, sends the partner webhook (which returns `200 OK`), and crashes before `COMMIT`. What inconsistency occurs?",
+      "options": [
+        { "id": "a", "text": "The partner believes the media is ready, while the rolled-back database still shows `PROCESSING` or `FAILED`" },
+        { "id": "b", "text": "S3 deletes the uploaded video" },
+        { "id": "c", "text": "Redis Pub/Sub replays the webhook" },
+        { "id": "d", "text": "The browser closes its SSE stream early" }
+      ],
+      "answer": ["a"],
+      "explanation": "Making external HTTP calls before `COMMIT` creates split-brain state if the database transaction rolls back."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the Transactional Outbox Pattern solve the split-brain webhook problem?",
+      "options": [
+        { "id": "a", "text": "It sends the webhook before updating the database" },
+        { "id": "b", "text": "It inserts the webhook event into a `webhook_outbox` table inside the same SQL transaction as `UPDATE jobs SET status = 'SUCCEEDED'`, and a relay dispatches it only after `COMMIT`" },
+        { "id": "c", "text": "It stores webhooks in Redis Pub/Sub instead of PostgreSQL" },
+        { "id": "d", "text": "It disables database transactions on workers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Writing state and outbound events in one ACID transaction guarantees they commit or roll back together."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In `deliver_webhook_event`, what is signed to produce the `v1` HMAC-SHA256 digest in `X-Webhook-Signature: t=<ts>,v1=<sig>`?",
+      "options": [
+        { "id": "a", "text": "Only the `job_id`" },
+        { "id": "b", "text": "`f\"{timestamp}.{payload}\"` using `WEBHOOK_SECRET`" },
+        { "id": "c", "text": "Only the HTTP URL" },
+        { "id": "d", "text": "The raw 2 GB video file" }
+      ],
+      "answer": ["b"],
+      "explanation": "Signing `timestamp.payload` binds the timestamp to the body, preventing both payload tampering and replay attacks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does `requests.post(webhook_url, ..., timeout=3.0)` enforce a strict 3-second timeout?",
+      "options": [
+        { "id": "a", "text": "To prevent a slow or hung partner webhook server from tying up worker threads indefinitely" },
+        { "id": "b", "text": "Because HMAC signatures expire in 3 seconds" },
+        { "id": "c", "text": "Because `requests.post` defaults to 0.1 seconds" },
+        { "id": "d", "text": "To force partners to use WebSockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded outbound HTTP timeouts protect worker pools from hanging when external partner endpoints stall."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A worker crashes after sending the completion email, before ACKing the Celery task, and RabbitMQ redelivers the task. How do you prevent sending a duplicate email?",
+      "options": [
+        { "id": "a", "text": "Disable retries on the Celery task" },
+        { "id": "b", "text": "Insert `(job_id, type)` into an `email_deliveries` table with `ON CONFLICT DO NOTHING`; if 0 rows are inserted, skip sending" },
+        { "id": "c", "text": "Use `auto_ack=True` on RabbitMQ" },
+        { "id": "d", "text": "Store the email body in Redis Pub/Sub" }
+      ],
+      "answer": ["b"],
+      "explanation": "An idempotency ledger with a unique constraint in PostgreSQL guarantees at-most-once email side effects under at-least-once task delivery."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the correct sequence of states in the capstone job lifecycle?",
+      "options": [
+        { "id": "a", "text": "`QUEUED` -> `PENDING_UPLOAD` -> `SUCCEEDED` -> `PROCESSING`" },
+        { "id": "b", "text": "`PENDING_UPLOAD` -> `QUEUED` -> `PROCESSING` -> `SUCCEEDED` (or `FAILED`)" },
+        { "id": "c", "text": "`PROCESSING` -> `PENDING_UPLOAD` -> `QUEUED` -> `FAILED`" },
+        { "id": "d", "text": "`SUCCEEDED` -> `QUEUED` -> `PROCESSING`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A presigned URL creates `PENDING_UPLOAD`, `/complete` moves it to `QUEUED`, a worker transitions it to `PROCESSING`, and it finishes in `SUCCEEDED` or `FAILED`."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In the capstone architecture, Redis Pub/Sub is used for ephemeral live progress streaming to SSE clients, while PostgreSQL + Celery/RabbitMQ handle durable job state and outbox delivery.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each tool matches its strength: Pub/Sub for ephemeral multi-pod UI updates, durable queues and ACID tables for state and outbound delivery."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the SSE stream endpoint (`GET /api/v1/media/{job_id}/stream`) break out of its loop when `data.get(\"status\") in [\"COMPLETED\", \"FAILED\"]`?",
+      "options": [
+        { "id": "a", "text": "Because Redis deletes the channel after 1 message" },
+        { "id": "b", "text": "Because the job has reached a terminal state and no further progress events will be published, allowing the connection to close cleanly" },
+        { "id": "c", "text": "To trigger a Celery retry" },
+        { "id": "d", "text": "To reset the S3 presigned URL" }
+      ],
+      "answer": ["b"],
+      "explanation": "Closing the SSE stream on terminal job states frees server resources cleanly."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What `Content-Type` header is required for the SSE `StreamingResponse` endpoint?",
+      "options": [
+        { "id": "a", "text": "`application/json`" },
+        { "id": "b", "text": "`text/event-stream`" },
+        { "id": "c", "text": "`video/mp4`" },
+        { "id": "d", "text": "`multipart/form-data`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Server-Sent Events require `Content-Type: text/event-stream` and `event:` / `data:` framing separated by `\\n\\n`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `curl.exe` flag disables response buffering so live SSE progress events print immediately in the terminal?",
+      "options": [
+        { "id": "a", "text": "`-N` (`--no-buffer`)" },
+        { "id": "b", "text": "`-u guest:guest`" },
+        { "id": "c", "text": "`--upload-file`" },
+        { "id": "d", "text": "`-X PUT`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`curl.exe -N -i ...` disables output buffering so each `event: progress` frame streams to stdout immediately."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In the capstone's `process_media_chain`, storing an immutable `event_id` in the webhook payload allows the partner receiver to deduplicate retried deliveries.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Passing a stable `event_id` lets receivers record processed IDs and safely ignore duplicate webhook retries."
+    }
+  ]
+}

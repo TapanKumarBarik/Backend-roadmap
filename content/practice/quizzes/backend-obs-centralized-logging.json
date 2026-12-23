@@ -1,0 +1,213 @@
+{
+  "title": "Centralized Logging and Best Practices",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/08-observability-and-operational-readiness/05-centralized-logging-and-best-practices/README.md",
+  "description": "Centralized log shipping with FluentBit/Vector, W3C Trace Context propagation, Grafana Loki vs. Elasticsearch, cardinality limits, and GDPR pseudonymization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is SSHing into a server to run `tail -f /var/log/app.log` ineffective in modern Kubernetes/cloud architectures?",
+      "options": [
+        { "id": "a", "text": "SSH does not support text output" },
+        { "id": "b", "text": "Pods are ephemeral and spread across dynamic nodes; when a pod terminates or reschedules, its local filesystem vanishes" },
+        { "id": "c", "text": "Kubernetes forbids reading files" },
+        { "id": "d", "text": "`tail -f` only works on JSON files" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ephemeral containers are destroyed on deploys and node failures, so logs must be streamed to `stdout` and shipped out-of-band to centralized storage."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a Kubernetes centralized logging pipeline, what component typically tails `/var/log/pods/*.log` on each node and forwards logs?",
+      "options": [
+        { "id": "a", "text": "A node-level DaemonSet shipper such as FluentBit or Vector" },
+        { "id": "b", "text": "The end user's browser" },
+        { "id": "c", "text": "DNS recursive resolvers" },
+        { "id": "d", "text": "The SQL database engine" }
+      ],
+      "answer": ["a"],
+      "explanation": "Node-level DaemonSet shippers (FluentBit, Vector) tail container `stdout` logs and forward them (often via Kafka) to Loki or Elasticsearch."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Grafana Loki's indexing philosophy differ from Elasticsearch?",
+      "options": [
+        { "id": "a", "text": "Loki indexes every word in every log line; Elasticsearch indexes only labels" },
+        { "id": "b", "text": "Loki indexes only low-cardinality metadata labels and stores compressed log chunks in object storage (S3/GCS)" },
+        { "id": "c", "text": "Loki stores logs only in RAM for 5 minutes" },
+        { "id": "d", "text": "Elasticsearch does not support JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "Loki avoids Lucene full-text inverted indexes, indexing only stream labels and compressing raw log chunks into cheap object storage—cutting costs by 80–90%."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if you extract `user_id` from JSON logs and attach it as a Grafana Loki stream label (`{app=\"order-svc\", user_id=\"u_9941\"}`)?",
+      "options": [
+        { "id": "a", "text": "Queries become 100x faster with zero memory impact" },
+        { "id": "b", "text": "High-cardinality explosion creates millions of active streams, exhausting ingester RAM and causing OOM crashes" },
+        { "id": "c", "text": "Loki automatically hashes `user_id` to 1 value" },
+        { "id": "d", "text": "S3 deletes the bucket" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each unique label combination creates an independent stream buffer in Loki ingester memory; millions of `user_id` values cause OOMKilled ingesters."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where should high-cardinality fields like `user_id`, `order_id`, and `trace_id` live when using Grafana Loki?",
+      "options": [
+        { "id": "a", "text": "As Loki stream labels" },
+        { "id": "b", "text": "Inside the JSON log body, queried via LogQL line filters (e.g., `| json | user_id = \"u_9941\"`)" },
+        { "id": "c", "text": "In the Kubernetes namespace name" },
+        { "id": "d", "text": "In the HTTP `Host` header" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keep Loki labels strictly low-cardinality (`app`, `env`, `namespace`) and filter high-cardinality IDs inside the JSON payload at query time."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which standard HTTP header carries distributed trace and parent span IDs across microservices?",
+      "options": [
+        { "id": "a", "text": "X-Forwarded-Proto" },
+        { "id": "b", "text": "traceparent (W3C Trace Context)" },
+        { "id": "c", "text": "Cache-Control" },
+        { "id": "d", "text": "Accept-Encoding" }
+      ],
+      "answer": ["b"],
+      "explanation": "W3C Trace Context defines `traceparent` (`00-<trace_id>-<parent_id>-<flags>`) so every service logs the same `trace_id`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you reconstruct a single checkout request's timeline across API Gateway -> Order Service -> Kafka -> Payment Service?",
+      "options": [
+        { "id": "a", "text": "Query centralized logs by `trace_id`" },
+        { "id": "b", "text": "Match timestamps manually across four servers" },
+        { "id": "c", "text": "Restart all four services simultaneously" },
+        { "id": "d", "text": "Use `traceroute` from your laptop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Propagating `trace_id` across HTTP headers and Kafka message headers lets one query pull the entire cross-service timeline."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should you satisfy GDPR Article 17 ('Right to be Forgotten') when logs live in immutable WORM S3 Object Lock storage?",
+      "options": [
+        { "id": "a", "text": "Rewrite every gzip chunk in S3 every time a user deletes their account" },
+        { "id": "b", "text": "Never log raw PII; log a pseudonymous token (`usr_...`) and delete its mapping row in your ACID database on erasure" },
+        { "id": "c", "text": "Disable all logging in production" },
+        { "id": "d", "text": "Store logs in plaintext on developer laptops" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pseudonymization keeps immutable audit logs intact while allowing instant GDPR anonymization by deleting the token-to-email row in the primary DB."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Elasticsearch full inverted indexes typically consume around 1.5x the raw log volume on SSD storage.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Indexing every token and JSON field in Lucene adds substantial SSD and RAM overhead (~1.5x raw data size)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a tiered log retention policy, what characterizes the 'Hot' tier (0–7 days)?",
+      "options": [
+        { "id": "a", "text": "Glacier tape archive taking hours to restore" },
+        { "id": "b", "text": "Fast NVMe/SSD storage for immediate real-time incident queries" },
+        { "id": "c", "text": "Deleted logs" },
+        { "id": "d", "text": "Logs stored only in browser localStorage" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Hot tier keeps recent logs (0–7 days) on fast SSD/NVMe for instant triage before lifecycle rules transition them to Warm/Cold tiers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do centralized logging architectures often place Kafka between FluentBit/Vector shippers and Elasticsearch/Loki?",
+      "options": [
+        { "id": "a", "text": "To act as a durable buffer during log traffic spikes or downstream indexing slowdowns" },
+        { "id": "b", "text": "To translate JSON into XML" },
+        { "id": "c", "text": "To terminate TLS for browsers" },
+        { "id": "d", "text": "To replace Kubernetes pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Kafka buffer absorbs bursty log volume without dropping events or overwhelming indexing backends during incidents."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which set of Loki stream labels follows low-cardinality best practices?",
+      "options": [
+        { "id": "a", "text": "`{app=\"billing\", env=\"prod\", namespace=\"payments\"}`" },
+        { "id": "b", "text": "`{app=\"billing\", request_id=\"req_99a1\", client_ip=\"203.0.113.5\"}`" },
+        { "id": "c", "text": "`{trace_id=\"4bf9...\", user_email=\"a@b.com\"}`" },
+        { "id": "d", "text": "`{timestamp_ns=\"1700000000\"}`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`app`, `env`, and `namespace` have small, bounded cardinalities; `request_id`, `client_ip`, `trace_id`, and `timestamp_ns` are unbounded."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the W3C `traceparent` header `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`, what does the 32-hex segment `4bf92f3577b34da6a3ce929d0e0e4736` represent?",
+      "options": [
+        { "id": "a", "text": "The HTTP status code" },
+        { "id": "b", "text": "The distributed `trace_id`" },
+        { "id": "c", "text": "The Kubernetes pod IP" },
+        { "id": "d", "text": "The TLS cipher suite" }
+      ],
+      "answer": ["b"],
+      "explanation": "`traceparent` is structured as `version-trace_id-parent_id-trace_flags`, where the second segment is the 16-byte (32-hex) `trace_id`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Managed logging services like CloudWatch Logs or Datadog require zero cluster operations, but can become expensive at high volume because they charge per GB ingested and scanned.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Managed SaaS loggers eliminate cluster ops at the cost of per-GB ingestion and scan pricing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens to logs in the Cold tier (30–365 days) once the 365-day compliance window expires?",
+      "options": [
+        { "id": "a", "text": "They move back to Hot NVMe" },
+        { "id": "b", "text": "They are automatically purged via TTL deletion lifecycle rules" },
+        { "id": "c", "text": "They are emailed to users" },
+        { "id": "d", "text": "They are converted to Prometheus gauges" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lifecycle TTL rules purge expired Cold-tier logs after the retention period to control storage and compliance exposure."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is Elasticsearch/OpenSearch a better fit than Grafana Loki?",
+      "options": [
+        { "id": "a", "text": "When you need instant sub-second full-text search across billions of arbitrary words and complex security audit queries" },
+        { "id": "b", "text": "When you want ultra-low-cost S3 chunk storage with label-only indexing" },
+        { "id": "c", "text": "When you have zero RAM or SSD budget" },
+        { "id": "d", "text": "When your app doesn't emit logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Elasticsearch excels at instant arbitrary full-text search across massive datasets when you are willing to pay for Lucene index SSDs and cluster ops."
+    }
+  ]
+}

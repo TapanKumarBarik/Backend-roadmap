@@ -1,14 +1,33 @@
 # Module 01: Injection Attacks (SQLi, Command, and NoSQL)
 
-> **Prerequisites**: [Module 00: OWASP Top 10 Overview](../00-owasp-top-10-overview/README.md), basic SQL relational database literacy, and shell command execution concepts.  
-> **Estimated Reading Time**: 35 minutes.  
-> **Target Audience**: Senior Backend Engineers, Application Security Specialists, and Cloud Infrastructure Developers.
+<!-- hero: hld -->
+**Track 09: Security Deep Dive · Lesson 2 of 8** · Prerequisites: [Module 00: OWASP Top 10 Overview](../00-owasp-top-10-overview/README.md), basic SQL relational database literacy, and shell command execution concepts
+
+> [!sixty]
+> 1. **Injection happens when code and data share one channel.** Concatenating user strings into SQL, shell commands, or LDAP queries lets the parser reinterpret data characters (`'`, `;`, `$()`) as syntax tokens.
+> 2. **Prepared statements enforce mathematical separation.** In the database binary protocol, `PREPARE` compiles the AST before `EXECUTE` binds scalar parameter bytes—making SQL value injection impossible.
+> 3. **Placeholders cannot bind structural identifiers.** Table names, column names, `ORDER BY` fields, and `ASC`/`DESC` cannot be parameterized with `$1` or `?` and must be validated against strict in-memory allowlists.
+> 4. **OS command execution requires `shell=False` and argument arrays.** Passing a list of arguments to `execve` / `subprocess.run(..., shell=False)` bypasses `/bin/sh`, neutralizing `;`, `|`, `&&`, and subshell expansion.
+> 5. **NoSQL injection exploits JSON object smuggling.** If an endpoint forwards raw `req.body` into MongoDB, an attacker can send `{"$ne": null}` instead of a string to bypass authentication unless strict schema validation (Pydantic/Zod) enforces primitive types.
 
 ---
 
 > [!TIP]
 > **The Golden Rule of Injection Defense**  
 > Injection vulnerabilities only occur when **code structure and untrusted data travel across the same channel**. The interpreter cannot differentiate between developer instructions and hostile user payloads. To achieve absolute mathematical immunity against injection, enforce **dual-channel separation**: transmit query blueprints as static code templates, bind untrusted values through dedicated parameter transport protocols (prepared statements), map dynamic structural identifiers (tables, columns, sort directions) against strict compile-time allowlists, and invoke operating system processes using isolated argument vectors with `shell=False`.
+
+## Roadmap
+
+Injection remains one of the fastest paths from a public HTTP parameter to a full database dump or Remote Code Execution. This lesson shows how parsers turn concatenated strings into hostile Abstract Syntax Trees—and how dual-channel separation stops every variant at the protocol level.
+
+After this lecture you will be able to:
+- Explain how the `PREPARE` / `EXECUTE` binary protocol prevents SQL value injection at the AST level.
+- Identify which SQL components (values vs. column names, table names, and sort directions) can and cannot be parameterized.
+- Implement strict allowlists for dynamic sorting/filtering and `shell=False` argument vectors for OS subprocesses.
+- Neutralize NoSQL operator smuggling (`$ne`, `$gt`, `$where`) using strict runtime schema validation.
+
+> [!key]
+> Never sanitize or regex-escape your way out of injection—separate code structure from untrusted data using parameterized protocols, strict identifier allowlists, and `shell=False` argument vectors.
 
 ---
 
@@ -54,6 +73,12 @@ sequenceDiagram
     PG->>Plan: Run Plan #42 (scalar byte string)
     PG-->>App: 0 rows (treated as literal)
 ```
+
+> [!model]
+> Think of a prepared statement like **a printed Mad Libs form**: the sentence grammar (`PREPARE`) is locked in ink before the player arrives, so whatever word (`EXECUTE`) the player writes in the blank box can only fill that noun slot—it can never rewrite the surrounding sentence into a new command.
+
+> [!pitfall]
+> **Assuming an ORM automatically prevents SQL injection.** ORMs parameterize `WHERE` values by default, but methods like `db.Order(userInput)`, `text(f"...")`, or `.raw()` interpolate strings directly into the SQL AST—opening the door to time-based blind SQLi (`pg_sleep(5)`).
 
 ---
 
@@ -633,6 +658,79 @@ D) The query succeeds but returns an empty cursor due to strict collection schem
 **Answer:**
 **B is correct.** Because Express's JSON body parser parses arbitrary JSON objects, the attacker injects the MongoDB `$ne` (Not Equal) query operator directly into the query dictionary. The database checks if `password != "random_guess"`, which evaluates to `true`, instantly returning the administrator's account document. The remediation is strict schema validation (using Pydantic, Zod, or Joi) ensuring that `username` and `password` are strictly primitive strings.
 
+</details>
+
+---
+
+> [!cheatsheet] Injection Attacks (SQLi, Command, NoSQL) — Master Cheat Sheet
+> ### 1. Dual-Channel Defense Patterns
+> - **SQL Data Values:** Always use bound parameters (`$1`, `?`, `:param`); never string interpolation (`f"..."`, `+`).
+> - **SQL Identifiers (`ORDER BY`, table/column):** Map user keys through an explicit `Map`/`Set` allowlist; reject unknown keys with `400`.
+> - **OS Commands:** Use `subprocess.run(["tool", arg], shell=False)` / `exec.Command("tool", arg)`—never `shell=True` or `sh -c`.
+> - **NoSQL Queries:** Validate payloads with Pydantic/Zod so fields are strictly primitive strings/numbers, never `$`-operator dicts.
+>
+> ### 2. Production Hardening Checklist
+> - [ ] Audit all ORM `.raw()`, `.Order()`, and `text()` calls for dynamic string formatting
+> - [ ] Enforce strict schema validation on JSON bodies before passing filters to MongoDB/document stores
+> - [ ] Run database app roles with least privilege (no `DROP`, `COPY PROGRAM`, or superuser rights)
+> - [ ] Disable MongoDB `$where` server-side JavaScript evaluation
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can't you use a SQL prepared statement placeholder (`$1` or `?`) for an `ORDER BY` column name?**  
+> The database engine must know table and column identifiers during the `PREPARE` phase to resolve schema metadata, verify permissions, and build the query execution plan. Placeholders only bind scalar data values during `EXECUTE`. Dynamic `ORDER BY` columns must be mapped through a strict in-memory allowlist (e.g., `ALLOWED_SORT_COLUMNS[param]`).
+
+> [!interview]
+> **How does `subprocess.run(["grep", pattern, path], shell=False)` prevent OS command injection even if `pattern` contains `; rm -rf /`?**  
+> With `shell=False`, the runtime invokes `execve()` directly with an `argv` array rather than spawning `/bin/sh -c`. Because no shell parses the string, metacharacters like `;`, `|`, `&&`, and `$(...)` are passed as literal bytes in `argv[1]` to `grep` rather than interpreted as command separators.
+
+> [!interview]
+> **Explain NoSQL operator smuggling in MongoDB and how to stop it.**  
+> In Express/Node or Python apps that pass parsed JSON directly into `collection.findOne(req.body)`, an attacker can send `{"username": "admin", "password": {"$ne": ""}}` instead of a string password. MongoDB evaluates `$ne` as an operator and returns the admin user. Stopping it requires strict schema validation (Zod/Pydantic) asserting `password` is a primitive `string`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Injection Attacks Quiz](/practice/quiz/backend-sec-injection-attacks/).
+
+<details>
+<summary><strong>1. In PostgreSQL's extended query protocol, why does <code>' OR '1'='1</code> fail to alter a parameterized query?</strong></summary>
+
+`PREPARE` parses and locks the SQL Abstract Syntax Tree before any parameters arrive. During `EXECUTE`, the parameter is transmitted as a typed scalar value and never re-tokenized by the SQL lexer.
+</details>
+
+<details>
+<summary><strong>2. Which of these SQL parts CANNOT be parameterized with <code>$1</code>: <code>WHERE email = $1</code>, <code>LIMIT $1</code>, or <code>ORDER BY $1</code> (column name)?</strong></summary>
+
+<code>ORDER BY $1</code> as a dynamic column identifier cannot be parameterized (passing a string literal sorts by a constant; passing a column name requires an explicit allowlist).
+</details>
+
+<details>
+<summary><strong>3. What is the primary danger of calling <code>subprocess.run(f"convert {filename} out.png", shell=True)</code>?</strong></summary>
+
+`shell=True` passes the concatenated string to `/bin/sh -c`, allowing an attacker to inject `;`, `|`, or `$(...)` in `filename` and execute arbitrary OS commands.
+</details>
+
+<details>
+<summary><strong>4. How can an attacker exploit a vulnerable <code>ORDER BY</code> clause if the API returns identical HTTP 200 responses?</strong></summary>
+
+Via **time-based blind SQL injection** (e.g., injecting `CASE WHEN ... THEN pg_sleep(5) END`) and measuring response latency byte by byte.
+</details>
+
+<details>
+<summary><strong>5. Why is regex-escaping quotes or blocking keywords like <code>SELECT</code> and <code>UNION</code> considered an anti-pattern?</strong></summary>
+
+Blocklists and custom escaping miss encoding variants, comments (`/**/`), case tricks, and context-specific syntax; only structural separation (prepared statements + allowlists) guarantees safety.
+</details>
+
+<details>
+<summary><strong>6. What defense stops MongoDB <code>{"$gt": ""}</code> login bypasses at the API boundary?</strong></summary>
+
+Strict runtime type and schema validation (e.g., Pydantic `str` or Zod `z.string()`) that rejects objects/operators where primitive strings are expected.
 </details>
 
 ---

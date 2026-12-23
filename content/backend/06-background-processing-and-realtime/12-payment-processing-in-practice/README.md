@@ -1,5 +1,28 @@
 # Module 12: Payment Processing in Practice
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 13 of 16** · Prerequisites: Task dependencies (`01-task-dependencies-and-groups`), Webhooks security and reliability (`06-webhooks-security-and-reliability`)
+
+> [!sixty]
+> 1. **Use deterministic `Idempotency-Key` headers for outbound charges.** Generating a fresh UUID inside a retry loop causes double-billing on network timeouts; derive one stable key per logical attempt (`idem_order_{order_id}_v1`).
+> 2. **Verify webhook HMAC signatures over raw request bytes.** Never parse JSON before verifying `Stripe-Signature` (or equivalent), and enforce anti-replay timestamp tolerance.
+> 3. **Reconcile state by event timestamp, never arrival order.** Delayed `payment_failed` webhooks can arrive after `payment_succeeded`; guard updates with `WHERE last_event_time < :event_timestamp`.
+> 4. **Record transitions in an append-only ledger.** Overwriting a single mutable `status` column destroys audit history; insert immutable ledger rows keyed by `event_id`.
+> 5. **Never trust client-supplied prices and compensate failed sagas.** Always compute totals server-side from DB prices, and issue automated refunds if downstream fulfillment fails after capture.
+
+## Roadmap
+
+Payment processing is the most unforgiving domain in backend engineering: a transient timeout or out-of-order webhook moves real money incorrectly and triggers chargebacks. This lesson brings together outbound idempotency keys, inbound webhook verification, and append-only financial ledgers.
+
+After this lecture you will be able to:
+- Prevent double-charging on network timeouts using deterministic outbound `Idempotency-Key` headers.
+- Verify inbound payment webhooks over raw bytes and deduplicate deliveries by `event_id`.
+- Protect subscription and order state from out-of-order webhook races using `event.created` timestamp guards and append-only ledgers.
+- Calculate authoritative pricing server-side and implement Saga compensation (`refund`) when downstream steps fail after capture.
+
+> [!key]
+> Safe payment systems separate outbound idempotent commands (`Idempotency-Key` derived before retries) from inbound asynchronous truth (HMAC-verified webhooks reconciled by event timestamp into an append-only ledger).
+
 Payment processing represents the most unforgiving domain in backend engineering. A transient network timeout, a malformed database transaction, or a missed validation check does not merely return an error page—it moves real customer money incorrectly, incurs credit card network fines, and triggers chargeback penalties. A robust payment integration requires mastering two independent flows: **Outbound API dispatches** (where your server charges cards using deterministic idempotency keys) and **Inbound Webhooks** (where the payment gateway asynchronously notifies your system of settlement, refunds, or chargebacks).
 
 > [!TIP]
@@ -10,6 +33,12 @@ Payment processing represents the most unforgiving domain in backend engineering
 ## 1. Visual Mental Models
 
 ### The Complete Bidirectional Payment Lifecycle
+
+> [!model]
+> Think of payment processing like **a bank wire with a numbered check and a certified ledger**: your outbound `Idempotency-Key` is the check number so a lost-in-the-mail retry never cashes twice, and your inbound webhook ledger is an accounting journal where every entry is timestamped and never erased.
+
+> [!pitfall]
+> **Generating `uuid4()` inside a retry loop or overwriting `status` on webhook arrival.** Regenerating the idempotency key per retry double-charges customers on timeouts, while blind `UPDATE`s let a 45-minute-delayed `payment_failed` webhook revoke a paid subscription.
 
 Payment flows span synchronous client requests, gateway authorizations, and asynchronous webhook confirmations:
 
@@ -421,6 +450,82 @@ An attacker intercepts the HTTP request using browser devtools or a proxy and ta
 *Explanation:*
 The customer's credit card was charged $500, but the pipeline aborted, leaving the order unfulfilled and the money trapped in your bank account without an automated refund.
 **The Fix:** Implement the **Saga Pattern** with explicit compensation handlers (`on_error`). If any step following payment authorization/capture fails, the pipeline automatically issues a `stripe.Refund.create(payment_intent=pi_id)` or releases the authorization hold.
+</details>
+
+---
+
+> [!cheatsheet] Payment Processing in Practice — Master Cheat Sheet
+> ### 1. Outbound vs. Inbound Guarantees
+> - **Outbound (`POST /v1/payment_intents`):** Generate deterministic `Idempotency-Key` *before* any retry loop; Stripe returns `Idempotent-Replayed: true` on duplicates.
+> - **Inbound (`POST /webhooks/stripe`):** Verify HMAC signature + timestamp over raw body bytes; deduplicate by `event_id`; return `200 OK` fast.
+>
+> ### 2. State & Ledger Invariants
+> - **Append-Only Ledger:** Insert immutable rows (`IntentCreated`, `Authorized`, `Captured`, `Refunded`, `Disputed`) rather than overwriting a single mutable column.
+> - **Out-of-Order Guard:** `UPDATE ... SET status = :s, last_event_time = :ts WHERE id = :id AND last_event_time < :ts`.
+> - **Saga Compensation:** If inventory/shipping fails after payment capture, automatically trigger `stripe.Refund.create(...)`.
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Compute all prices, taxes, and discounts server-side from DB records—never trust client totals
+> - [ ] Derive `Idempotency-Key` deterministically per logical checkout attempt, never inside retry loops
+> - [ ] Verify webhook HMAC over raw unparsed request bytes and guard state transitions by `event.created`
+> - [ ] Record every payment event in an append-only ledger with a `UNIQUE (event_id)` constraint
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Your checkout service retries a Stripe `PaymentIntent` creation 3 times on `TimeoutError` using `idempotency_key=str(uuid.uuid4())` inside the `for` loop. What goes wrong?**  
+> If the first request succeeded on Stripe's servers but the HTTP response timed out on the way back, generating a new UUID on attempt 2 tells Stripe it is a brand-new charge—double-billing the customer. The idempotency key must be generated deterministically from the domain entity (`idem_order_{order_id}_v1`) or once before the retry loop.
+
+> [!interview]
+> **A customer's card initially fails, they immediately update it and succeed, yet 45 minutes later their account is marked `delinquent`. How did this happen and how do you fix it?**  
+> The earlier `payment_intent.payment_failed` webhook was delayed in transit and arrived after `payment_intent.succeeded`. Because the webhook handler blindly ran `UPDATE subscriptions SET status = ...`, the stale event overwrote the newer `active` state. Fix it by comparing `event.created` timestamps (`WHERE last_event_time < :event_timestamp`) and logging all events in an append-only ledger.
+
+> [!interview]
+> **Why should you never accept `total_amount` from the frontend checkout payload, and how do you handle failures after a card is charged?**  
+> A user can tamper with client-side JSON via DevTools to pay \$1.00 for a \$199.00 cart, so the backend must always look up item prices and compute totals server-side. If a downstream step (like inventory reservation) fails after charging the card, implement the **Saga Pattern** with an explicit compensating action (`stripe.Refund.create` or voiding an authorization hold).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Payment Processing Quiz](/practice/quiz/backend-bg-payment-processing-in-practice/).
+
+<details>
+<summary><strong>1. Where must an outbound `Idempotency-Key` be generated relative to an HTTP retry loop?</strong></summary>
+
+Deterministically from the business operation (or once **before** entering the retry loop) so every retry of the same logical charge sends the exact same key.
+</details>
+
+<details>
+<summary><strong>2. What HTTP response header does Stripe return when it replays a cached response for a duplicate `Idempotency-Key`?</strong></summary>
+
+`Idempotent-Replayed: true`.
+</details>
+
+<details>
+<summary><strong>3. How do you prevent a delayed `payment_intent.payment_failed` webhook from overwriting a newer `payment_intent.succeeded` state?</strong></summary>
+
+Use conditional SQL updates comparing the gateway's event creation timestamp: `WHERE id = :id AND last_event_time < :event_timestamp`.
+</details>
+
+<details>
+<summary><strong>4. Why must webhook HMAC signature verification run on the raw request body rather than re-serialized JSON?</strong></summary>
+
+Re-serializing parsed JSON can alter whitespace or key ordering, changing the byte stream and breaking HMAC-SHA256 verification.
+</details>
+
+<details>
+<summary><strong>5. What pattern resolves a multi-step checkout where `Charge Card` succeeds but `Reserve Inventory` fails?</strong></summary>
+
+The **Saga Pattern** with compensating transactions—automatically issuing a refund (`stripe.Refund.create`) or voiding the authorization hold when a downstream step fails.
+</details>
+
+<details>
+<summary><strong>6. Why should payment systems use an append-only ledger table instead of a single mutable `status` column?</strong></summary>
+
+An append-only ledger preserves the complete, auditable chronological history of authorizations, captures, refunds, and disputes, and enables `event_id` deduplication.
 </details>
 
 ---

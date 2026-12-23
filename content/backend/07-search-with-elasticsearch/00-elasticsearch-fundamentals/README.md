@@ -1,11 +1,30 @@
 # Module 00: Elasticsearch Fundamentals & Core Architecture
 
-> **Prerequisites**: [Module 04: Databases & The Data Layer](../../04-databases-and-data-layer/README.md), [Module 05: Caching & Performance](../../05-caching-and-performance/README.md).  
-> **Estimated Reading Time**: 25 minutes  
-> **Target Audience**: Backend Engineers, Search Infrastructure Engineers, Distributed Systems Architects.
+<!-- hero: hld -->
+**Track 07: Search with Elasticsearch · Lesson 1 of 8** · Prerequisites: [Module 04: Databases & The Data Layer](../../04-databases-and-data-layer/README.md), [Module 05: Caching & Performance](../../05-caching-and-performance/README.md)
+
+> [!sixty]
+> 1. **Elasticsearch is a search engine, not a system of record.** Built on Apache Lucene, it lacks cross-document ACID transactions; keep PostgreSQL/MySQL as the source of truth and sync to Elasticsearch asynchronously.
+> 2. **Inverted indexes power sub-second full-text lookup.** Instead of scanning rows with `LIKE '%...%'`, Lucene tokenizes text into terms and maps each term to a sorted postings list of document IDs.
+> 3. **Every shard is an autonomous Lucene index of immutable segments.** Data is partitioned across primary shards and replicated to replica shards; updates mark old docs deleted and write new immutable segments.
+> 4. **Near-Real-Time (NRT) means a ~1s refresh delay.** Writes hit an in-memory buffer and disk Translog (WAL) immediately, but only become searchable after the periodic 1-second refresh creates an OS-cached segment.
+> 5. **Right-size shards (20–50 GB) to prevent JVM heap OOM.** Every shard consumes heap for FST term dictionaries and metadata; thousands of tiny shards exhaust heap and crash nodes.
 
 > [!TIP]
 > **Golden Rule of Search Architecture**: Elasticsearch is a specialized, distributed inverted-index engine built on Apache Lucene—it is **NOT** a system of record. Maintain your relational database (PostgreSQL/MySQL) as the authoritative source of truth and synchronize data into Elasticsearch asynchronously. Never rely on Elasticsearch for ACID transactions, financial bookkeeping, or non-rebuildable business state.
+
+## Roadmap
+
+Before you design mappings or write Query DSL, you need an accurate physical model of how Elasticsearch stores text, distributes shards, and commits writes.
+
+After this lecture you will be able to:
+- Explain how Lucene's inverted index and postings lists outperform relational `LIKE '%...%'` full-table scans.
+- Trace the hierarchy of Cluster, Node, Index, Primary/Replica Shards, Immutable Segments, and Translog WAL.
+- Distinguish Near-Real-Time (`refresh`, 1s) visibility from durable disk persistence (`flush`, fsync/Translog truncation).
+- Diagnose `YELLOW` vs. `RED` cluster health and prevent shard-explosion OutOfMemory cascades.
+
+> [!key]
+> Elasticsearch trades immediate read-after-write ACID guarantees for distributed, Near-Real-Time inverted-index search and columnar analytics—treat it as a derived read replica, never your primary database.
 
 ---
 
@@ -18,6 +37,12 @@ Elasticsearch solves this by organizing data into **Inverted Indexes**, sharded 
 ### 1.1 The Inverted Index vs. Relational Storage
 
 While a relational database maps an identifier to a row of text, an **inverted index** tokenizes text into distinct terms and maps each term to the sorted list of document IDs (the **postings list**) in which it appears.
+
+> [!model]
+> Think of an **inverted index** like the **alphabetical index at the back of a textbook**: instead of flipping through every page (a SQL full-table scan) to find "Lucene", you look up "Lucene" in the back and immediately get the exact list of page numbers (`[1, 14, 42]`).
+
+> [!pitfall]
+> **Calling `?refresh=true` on production writes for read-after-write consistency.** Forcing an immediate refresh on every `POST`/`PUT` generates hundreds of tiny Lucene segments per second, causing severe disk I/O thrashing, merge saturation, and thread-pool rejections. Return the newly created object from app memory or read from your primary SQL DB instead.
 
 ```mermaid
 flowchart TD
@@ -579,6 +604,83 @@ curl -s -X PUT "http://localhost:9200/products" -H "Content-Type: application/js
 1. **Lack of ACID Transactions & Multi-Document Isolation**: Elasticsearch has no cross-document transactions or rollbacks. If a financial transfer deducts from User A and crashes before crediting User B, the system is left in a corrupted, unrecoverable state.
 2. **Silent Data Loss on Segment Corruption**: Lucene segments can suffer disk write corruptions during ungraceful hardware shutdowns. Without a relational database WAL or authoritative database to replay from, lost data is gone permanently.
 3. **Expensive Updates & Compaction Overhead**: Updating a document in Lucene does not modify bytes in-place; it marks the old document deleted and appends an entirely new document in a new segment. High-frequency write/update workloads cause massive disk bloat and heavy CPU merge overhead.
+</details>
+
+---
+
+> [!cheatsheet] Elasticsearch Fundamentals — Master Cheat Sheet
+> ### 1. Storage & NRT Write Pipeline
+> - **Index -> Primary/Replica Shards -> Lucene Segments (Immutable) + Translog (WAL).**
+> - **Refresh (~1s):** Indexing buffer -> OS-cached Lucene segment (document becomes searchable).
+> - **Flush (30m or 512 MB):** `fsync()` segments to disk and truncate Translog.
+>
+> ### 2. Cluster Health States
+> - **`GREEN`:** All primary and replica shards allocated.
+> - **`YELLOW`:** All primary shards allocated; at least one replica unassigned (common on 1-node dev clusters).
+> - **`RED`:** At least one primary shard unassigned (partial data unavailability / downtime).
+>
+> ### 3. Production Sizing & Operations Checklist
+> - [ ] Keep relational DB as system of record; sync to Elasticsearch asynchronously
+> - [ ] Target **20–50 GB** per shard; avoid thousands of tiny `<20 MB` shards
+> - [ ] Set `number_of_replicas: 0` on single-node dev/test clusters to reach `GREEN`
+> - [ ] Enforce `cluster.max_shards_per_node` and ILM rollover policies
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why shouldn't you use Elasticsearch as your primary database (system of record)?**  
+> Elasticsearch lacks cross-document ACID transactions and isolation, meaning multi-document updates can leave state partially applied on crashes. In addition, Lucene updates are implemented as mark-deleted + append-new-segment (creating merge overhead), and ungraceful hardware failures can corrupt un-replicated segments without a relational WAL you can replay into arbitrary business tables. Keep PostgreSQL or MySQL as the authoritative source of truth and treat Elasticsearch as a rebuildable search index.
+
+> [!interview]
+> **A developer writes a document to Elasticsearch, queries for it 50 ms later, and gets 0 results. Why, and why is `?refresh=true` the wrong fix?**  
+> New writes land in an in-memory indexing buffer and the Translog, becoming searchable only after the periodic `refresh` cycle (default `1s`) creates an OS-cached Lucene segment. Calling `?refresh=true` on production writes forces tiny segments on every request, thrashing disk I/O and overwhelming background segment merging. Instead, return the created entity from application state or read from the primary database for immediate read-after-write views.
+
+> [!interview]
+> **Your 3-node cluster has 4,800 shards averaging 15 MB each and crashes with `OutOfMemoryError`. What happened and how do you fix it?**  
+> Every shard is an independent Lucene index that keeps FST term dictionaries, postings headers, and field metadata in JVM heap. Thousands of tiny shards exhaust heap purely on metadata, starving query execution. Fix it by consolidating into fewer, larger indices (targeting 20–50 GB per shard) via reindexing/rollover, adding ILM deletion policies, and capping `cluster.max_shards_per_node`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Elasticsearch Fundamentals Quiz](/practice/quiz/backend-es-elasticsearch-fundamentals/).
+
+<details>
+<summary><strong>1. Why does SQL <code>LIKE '%running shoes%'</code> degrade on large tables while Elasticsearch stays fast?</strong></summary>
+
+A leading-wildcard `LIKE` cannot use a standard B-tree index and forces a full-table scan without relevance ranking. Elasticsearch tokenizes text at index time into an inverted index mapping each term to its sorted postings list, enabling $\mathcal{O}(1)$ term lookup and BM25 ranking.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between a primary shard and a replica shard?</strong></summary>
+
+A primary shard is the authoritative partition of an index (an independent Lucene instance) where writes are first indexed; a replica shard is a real-time copy hosted on a different node for fault tolerance and read scaling.
+</details>
+
+<details>
+<summary><strong>3. What does a <code>YELLOW</code> cluster health status mean on a single-node dev cluster?</strong></summary>
+
+All primary shards are active and searchable, but at least one replica shard is unassigned because Elasticsearch refuses to place a replica on the same node as its primary. Setting `number_of_replicas: 0` turns it `GREEN`.
+</details>
+
+<details>
+<summary><strong>4. What is the difference between <code>refresh</code> and <code>flush</code> in Elasticsearch?</strong></summary>
+
+`refresh` (default every 1s) moves documents from the in-memory indexing buffer into a new OS-cached Lucene segment so they become searchable (Near-Real-Time). `flush` (every 30m or 512 MB Translog) calls `fsync()` to commit segments durably to disk and truncates the Translog.
+</details>
+
+<details>
+<summary><strong>5. How does Lucene "update" an existing document on disk?</strong></summary>
+
+Lucene segments are strictly immutable. Updating a document marks the old document ID in a `.liv` deleted-documents bitmap and appends the new version as a brand-new document in a new segment; deleted space is reclaimed later during background segment merging.
+</details>
+
+<details>
+<summary><strong>6. What is the recommended target size range for a production Elasticsearch shard?</strong></summary>
+
+**20 GB to 50 GB** per shard. Tiny shards waste JVM heap on per-shard metadata, while oversized shards slow down recovery and shard rebalancing.
 </details>
 
 ---

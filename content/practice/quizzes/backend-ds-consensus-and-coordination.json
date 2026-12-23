@@ -1,0 +1,213 @@
+{
+  "title": "Consensus and Coordination",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/10-distributed-systems-patterns/07-consensus-and-coordination/README.md",
+  "description": "Raft leader election, odd-numbered majority quorums, R+W>N overlap math, partition safety, etcd leases, and why you never roll custom consensus.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the majority quorum size required for a consensus cluster of $N$ nodes?",
+      "options": [
+        { "id": "a", "text": "$N$" },
+        { "id": "b", "text": "$\\lfloor N/2 \\rfloor + 1$" },
+        { "id": "c", "text": "$N - 1$" },
+        { "id": "d", "text": "$\\lceil N/3 \\rceil$" }
+      ],
+      "answer": ["b"],
+      "explanation": "A strict majority $\\lfloor N/2 \\rfloor + 1$ guarantees that any two quorums overlap in at least one node."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many simultaneous node failures can a 5-node Raft/etcd cluster tolerate while remaining available for writes?",
+      "options": [
+        { "id": "a", "text": "1 failure" },
+        { "id": "b", "text": "2 failures (quorum is 3 of 5)" },
+        { "id": "c", "text": "3 failures" },
+        { "id": "d", "text": "4 failures" }
+      ],
+      "answer": ["b"],
+      "explanation": "With $N = 5$ and quorum $Q = \\lfloor 5/2 \\rfloor + 1 = 3$, the cluster can lose $5 - 3 = 2$ nodes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is a 4-node consensus cluster operationally worse than a 3-node cluster?",
+      "options": [
+        { "id": "a", "text": "Both tolerate only 1 failure, but 4 nodes require 3 acks instead of 2 and can split 2-vs-2 into a deadlock" },
+        { "id": "b", "text": "4-node clusters cannot run Raft" },
+        { "id": "c", "text": "4-node clusters tolerate 0 failures" },
+        { "id": "d", "text": "etcd refuses to start with an even number of nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "For $N=4$, quorum is $\\lfloor 4/2 \\rfloor + 1 = 3$, leaving fault tolerance $4 - 3 = 1$ (same as $N=3$) with worse latency and a 2-vs-2 split risk."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What are the three node roles in the Raft consensus algorithm?",
+      "options": [
+        { "id": "a", "text": "Producer, Broker, Consumer" },
+        { "id": "b", "text": "Follower, Candidate, Leader" },
+        { "id": "c", "text": "Master, Slave, Arbiter" },
+        { "id": "d", "text": "Client, Proxy, Origin" }
+      ],
+      "answer": ["b"],
+      "explanation": "Followers passively replicate and reset timers on leader heartbeats; on timeout they become Candidates to run for Leader."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do Raft Followers use **randomized** election timeouts (e.g., 150–300 ms)?",
+      "options": [
+        { "id": "a", "text": "To save CPU cycles" },
+        { "id": "b", "text": "To prevent multiple Followers from timing out simultaneously and causing repeated split votes" },
+        { "id": "c", "text": "To encrypt `RequestVote` RPCs" },
+        { "id": "d", "text": "To slow down leader heartbeats" }
+      ],
+      "answer": ["b"],
+      "explanation": "Randomization ensures one Follower usually times out first, requests votes, and wins before others start competing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A 5-node Raft cluster splits into a 2-node minority (including the Term 1 Leader) and a 3-node majority. What happens to writes sent to the old Term 1 Leader?",
+      "options": [
+        { "id": "a", "text": "It commits them locally, creating split-brain" },
+        { "id": "b", "text": "It cannot reach quorum (3 nodes), so it cannot commit; when the partition heals and it sees Term 2, it steps down and truncates uncommitted entries" },
+        { "id": "c", "text": "It lowers quorum to 2 automatically" },
+        { "id": "d", "text": "It shuts down the 3-node majority" }
+      ],
+      "answer": ["b"],
+      "explanation": "Raft requires majority replication to commit; the minority leader is safely powerless."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Raft, what does a **Term** represent?",
+      "options": [
+        { "id": "a", "text": "A monotonically increasing logical epoch number incremented on each election, acting as a logical clock to detect stale leaders" },
+        { "id": "b", "text": "The physical NTP timestamp in UTC" },
+        { "id": "c", "text": "The TCP port number" },
+        { "id": "d", "text": "The number of keys in etcd" }
+      ],
+      "answer": ["a"],
+      "explanation": "Whenever any node sees a higher Term, it immediately updates its term and reverts to Follower."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or False: Writing your own leader-election protocol using Redis `SET` + WebSocket heartbeats is recommended for production because it avoids deploying etcd.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Home-rolled heartbeat scripts consistently suffer dual-leader split-brain during asymmetric network partitions and GC pauses."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Dynamo-style quorum systems ($N$ replicas, write quorum $W$, read quorum $R$), what inequality guarantees strong read-after-write overlap?",
+      "options": [
+        { "id": "a", "text": "$R + W < N$" },
+        { "id": "b", "text": "$R + W > N$" },
+        { "id": "c", "text": "$R \\times W = N$" },
+        { "id": "d", "text": "$W = 1, R = 1$" }
+      ],
+      "answer": ["b"],
+      "explanation": "When $R + W > N$, the read set and write set must share at least one overlapping replica holding the newest version."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which consensus algorithm powers `etcd` and `Consul`?",
+      "options": [
+        { "id": "a", "text": "Raft" },
+        { "id": "b", "text": "Two-Phase Commit" },
+        { "id": "c", "text": "Round-Robin DNS" },
+        { "id": "d", "text": "BGP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both `etcd` (used by Kubernetes) and `Consul` implement the Raft consensus protocol."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the FLP Impossibility theorem tell us about distributed consensus?",
+      "options": [
+        { "id": "a", "text": "In a purely asynchronous network where messages can be delayed arbitrarily, no deterministic consensus protocol can guarantee both safety and liveness if even one node can crash" },
+        { "id": "b", "text": "Consensus requires at least 100 nodes" },
+        { "id": "c", "text": "Raft only works on UDP" },
+        { "id": "d", "text": "PostgreSQL cannot use advisory locks" }
+      ],
+      "answer": ["a"],
+      "explanation": "FLP proves why practical consensus protocols like Raft use randomized timeouts to achieve liveness while strictly preserving safety."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does `etcd` clean up a leader's election key if the leader process crashes with `SIGKILL`?",
+      "options": [
+        { "id": "a", "text": "Through a **Lease** with a TTL that expires if the leader stops sending keep-alive heartbeats" },
+        { "id": "b", "text": "By SSHing into the leader container" },
+        { "id": "c", "text": "It never cleans up the key; manual deletion is required" },
+        { "id": "d", "text": "By restarting all followers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leader election keys in `etcd` are attached to a Lease; when keep-alives stop, the lease expires and triggers a new election."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Even with Raft leader election, why should downstream storage still check a leader's **epoch/term** (fencing token)?",
+      "options": [
+        { "id": "a", "text": "A deposed leader that paused in GC can wake up and send a stale write packet before realizing it lost leadership" },
+        { "id": "b", "text": "Raft does not support leader election" },
+        { "id": "c", "text": "To disable TLS" },
+        { "id": "d", "text": "To convert odd clusters into even clusters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking the monotonic term/revision at the storage boundary prevents zombie writes from a paused ex-leader."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: In a 7-node Raft cluster, the majority quorum is 4 and the cluster can tolerate up to 3 node failures.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "$\\lfloor 7/2 \\rfloor + 1 = 4$, and $7 - 4 = 3$ tolerated failures."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a service already uses PostgreSQL and needs simple leader election for a background cron worker without adding etcd, what is the pragmatic choice?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL Advisory Locks (`pg_try_advisory_lock`)" },
+        { "id": "b", "text": "Implementing Paxos from scratch in Python" },
+        { "id": "c", "text": "Using a local file `/tmp/leader.lock`" },
+        { "id": "d", "text": "Random `sleep()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Postgres advisory locks leverage your existing database without introducing a new distributed coordinator."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the Home-Rolled Heartbeat Script war story, what caused two nodes to act as Leader simultaneously?",
+      "options": [
+        { "id": "a", "text": "An asymmetric network drop delayed heartbeats long enough for the backup to promote itself while the primary was still alive and serving traffic" },
+        { "id": "b", "text": "etcd ran out of disk space" },
+        { "id": "c", "text": "A 3-node cluster had quorum 2" },
+        { "id": "d", "text": "PostgreSQL rolled back a prepared transaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Simple heartbeat timeouts without majority quorums and monotonic terms cannot distinguish a dead peer from a slow network."
+    }
+  ]
+}

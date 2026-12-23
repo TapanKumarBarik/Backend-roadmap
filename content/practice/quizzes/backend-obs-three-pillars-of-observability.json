@@ -1,0 +1,213 @@
+{
+  "title": "The Three Pillars of Observability",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/08-observability-and-operational-readiness/07-the-three-pillars-of-observability/README.md",
+  "description": "Correlating Metrics, Distributed Traces, and Structured Logs with OpenTelemetry (OTel), OTLP, Prometheus Exemplars, Tail-Based Sampling, and Baggage security.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Observability Triad workflow, what is the primary operational role of each pillar?",
+      "options": [
+        { "id": "a", "text": "Logs detect, Metrics localize, Traces diagnose" },
+        { "id": "b", "text": "Metrics detect (*when*/*that*), Traces localize (*where* in the dependency graph), and Logs diagnose (*why* at the code line)" },
+        { "id": "c", "text": "Traces replace both Metrics and Logs completely" },
+        { "id": "d", "text": "Metrics store full SQL queries and stack traces" }
+      ],
+      "answer": ["b"],
+      "explanation": "Metrics alert you to anomalies, Traces pinpoint the slow/failing span in the distributed call graph, and Logs reveal exact error details."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What identifier anchors Metrics, Traces, and Logs together for a single distributed request?",
+      "options": [
+        { "id": "a", "text": "The container's MAC address" },
+        { "id": "b", "text": "A shared W3C `trace_id`" },
+        { "id": "c", "text": "The HTTP `User-Agent` header" },
+        { "id": "d", "text": "The Linux kernel version" }
+      ],
+      "answer": ["b"],
+      "explanation": "Propagating the W3C `trace_id` across spans, logs, and metric exemplars connects all three signals for the same request."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a **Span** in OpenTelemetry distributed tracing?",
+      "options": [
+        { "id": "a", "text": "A single timed unit of work (e.g., `db.query`, `http.handler`) with timestamps, name, status, and attributes" },
+        { "id": "b", "text": "A Prometheus Alertmanager silencing rule" },
+        { "id": "c", "text": "A Kubernetes Pod restart count" },
+        { "id": "d", "text": "An unformatted `print()` statement" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Trace is a directed acyclic graph (DAG) of Spans, where each Span models one contiguous timed operation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What standard protocol and gRPC port does the OpenTelemetry Collector use to receive telemetry from instrumented services?",
+      "options": [
+        { "id": "a", "text": "SMTP on port 25" },
+        { "id": "b", "text": "OTLP over gRPC on port 4317" },
+        { "id": "c", "text": "FTP on port 21" },
+        { "id": "d", "text": "SSH on port 22" }
+      ],
+      "answer": ["b"],
+      "explanation": "Services export metrics, traces, and logs via OpenTelemetry Protocol (OTLP) over gRPC (`:4317`) or HTTP (`:4318`) to the OTel Collector."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What telemetry feature lets an engineer click a spike dot on a Grafana Prometheus latency chart and open the exact slow trace in Tempo/Jaeger?",
+      "options": [
+        { "id": "a", "text": "OpenMetrics / Prometheus Exemplars" },
+        { "id": "b", "text": "Head-based random sampling" },
+        { "id": "c", "text": "Gzip log compression" },
+        { "id": "d", "text": "DNS TTL caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exemplars attach a `trace_id` to specific histogram bucket observations, enabling one-click Metric-to-Trace pivoting in Grafana."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does 1% Head-Based Sampling fail during rare production incidents?",
+      "options": [
+        { "id": "a", "text": "It doubles the cost of Prometheus metrics" },
+        { "id": "b", "text": "It decides whether to drop a trace at request start before knowing if it will fail or be slow, dropping 99% of rare 500 error traces" },
+        { "id": "c", "text": "It blocks HTTP Keep-Alive" },
+        { "id": "d", "text": "It removes timestamps from logs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Head sampling makes a blind coin-flip decision before the request finishes, discarding most of the error and high-latency traces you actually need."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does **Tail-Based Sampling** in the OpenTelemetry Collector solve the cost vs. error-visibility trade-off at 50,000 RPS?",
+      "options": [
+        { "id": "a", "text": "It deletes all logs older than 1 minute" },
+        { "id": "b", "text": "It buffers spans until the trace completes, keeping 100% of `ERROR` and slow traces while sampling fast `200 OK` traces at 0.1%" },
+        { "id": "c", "text": "It disables distributed tracing completely" },
+        { "id": "d", "text": "It stores traces in browser cookies" }
+      ],
+      "answer": ["b"],
+      "explanation": "The `tail_sampling` processor inspects the completed trace outcome, guaranteeing 100% capture of outages and latency spikes while slashing storage volume."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is calling `propagation.setBaggage(context, 'credit_card', '4111...')` a severe security and compliance violation?",
+      "options": [
+        { "id": "a", "text": "Baggage slows down Go garbage collection" },
+        { "id": "b", "text": "OTel Baggage is forwarded in plaintext `baggage:` HTTP headers on outbound calls, exposing PII/card data to external third-party APIs" },
+        { "id": "c", "text": "Baggage only works in Python" },
+        { "id": "d", "text": "Baggage overwrites the HTTP status code" }
+      ],
+      "answer": ["b"],
+      "explanation": "Baggage propagates automatically in plaintext HTTP headers to downstream callers, including external vendors (Stripe, webhooks), violating PCI-DSS and GDPR."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Distributed traces tolerate high-cardinality attributes like `user_id` and `order_id` on spans, whereas Prometheus metric labels must remain strictly low-cardinality.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Trace backends (Tempo/Jaeger) and log stores handle high-cardinality attributes well, while TSDB metric labels explode in memory if given unbounded values."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which OpenTelemetry component is initialized once at process boot to manage tracer configuration and span exporters?",
+      "options": [
+        { "id": "a", "text": "`TracerProvider`" },
+        { "id": "b", "text": "`Alertmanager`" },
+        { "id": "c", "text": "`FluentBit`" },
+        { "id": "d", "text": "`IngressController`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`TracerProvider` is the central factory holding sampling, resource attributes, and OTLP exporter configuration."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the OTel unified pipeline, which three backends typically receive Metrics, Traces, and Logs from the OTel Collector?",
+      "options": [
+        { "id": "a", "text": "Prometheus (Metrics), Tempo/Jaeger (Traces), Loki/Elasticsearch (Logs)" },
+        { "id": "b", "text": "DNS (Metrics), NAT (Traces), TCP (Logs)" },
+        { "id": "c", "text": "Git (Metrics), Docker (Traces), Cron (Logs)" },
+        { "id": "d", "text": "Nginx (Metrics), Redis (Traces), SQLite (Logs)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The OTel Collector exports OTLP telemetry to specialized storage backends: Prometheus for metrics, Tempo/Jaeger for traces, and Loki/Elastic for logs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What kind of metadata is safe and appropriate to store in OpenTelemetry Baggage?",
+      "options": [
+        { "id": "a", "text": "Plaintext passwords and JWTs" },
+        { "id": "b", "text": "Non-sensitive operational metadata like `routing_zone=us-east` or `experiment_id=exp_42`" },
+        { "id": "c", "text": "Customer Social Security Numbers" },
+        { "id": "d", "text": "Database root credentials" }
+      ],
+      "answer": ["b"],
+      "explanation": "Use Baggage strictly for non-sensitive operational routing or experiment flags, never PII or secrets."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which 2010 Google research paper laid the foundation for modern distributed tracing systems like OpenTelemetry and Jaeger?",
+      "options": [
+        { "id": "a", "text": "Google MapReduce" },
+        { "id": "b", "text": "Google Dapper" },
+        { "id": "c", "text": "Google Spanner" },
+        { "id": "d", "text": "The Twelve-Factor App" }
+      ],
+      "answer": ["b"],
+      "explanation": "Google's *Dapper* paper (2010) introduced the span-tree distributed tracing model used across OpenTelemetry and Jaeger."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Metric storage cost is roughly constant and independent of traffic volume, whereas un-sampled trace volume scales directly with request traffic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Metrics aggregate observations into fixed time series regardless of RPS, while traces emit spans per request—making sampling essential at scale."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Grafana, you see a spike in `Checkout p99 > 2000ms` (Metric), click the Exemplar to see `Postgres Query 1920ms` (Trace), and then pivot by `trace_id` to `WARN: Connection pool exhausted (20/20)` (Log). What does the Log step provide?",
+      "options": [
+        { "id": "a", "text": "Root-cause diagnosis (*why* the query stalled)" },
+        { "id": "b", "text": "Network DNS resolution" },
+        { "id": "c", "text": "Load balancer TLS termination" },
+        { "id": "d", "text": "Docker image layering" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logs provide the exact application-level reason and state (`Connection pool exhausted (20/20)`) at the moment the slow span occurred."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do teams deploy an out-of-process OTel Collector rather than having every app pod export directly to multiple vendor SaaS APIs?",
+      "options": [
+        { "id": "a", "text": "To centralize batching, tail sampling, PII scrubbing, retries, and vendor-agnostic routing without changing app code" },
+        { "id": "b", "text": "Because OTel SDKs cannot speak TCP" },
+        { "id": "c", "text": "To disable `trace_id` propagation" },
+        { "id": "d", "text": "To replace Kubernetes Ingress" }
+      ],
+      "answer": ["a"],
+      "explanation": "The OTel Collector offloads batching, tail-based sampling, attribute filtering, and multi-backend exporting from application processes."
+    }
+  ]
+}

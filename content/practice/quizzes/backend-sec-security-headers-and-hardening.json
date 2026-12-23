@@ -1,0 +1,213 @@
+{
+  "title": "Security Headers and Hardening",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/09-security-deep-dive/06-security-headers-and-hardening/README.md",
+  "description": "HSTS preload against SSL-stripping MITM, X-Frame-Options & CSP frame-ancestors against clickjacking, nosniff, Referrer-Policy, generic error handling, and CI CVE scanning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What attack does `Strict-Transport-Security` (HSTS) with `preload` prevent on untrusted public networks?",
+      "options": [
+        { "id": "a", "text": "SQL injection in PostgreSQL" },
+        { "id": "b", "text": "SSL-stripping Man-in-the-Middle (MITM) downgrade attacks on initial `http://` requests" },
+        { "id": "c", "text": "Python `pickle` deserialization RCE" },
+        { "id": "d", "text": "NoSQL operator smuggling" }
+      ],
+      "answer": ["b"],
+      "explanation": "HSTS instructs the browser to internally upgrade `http://` URLs to `https://` before sending any packets over the network, defeating SSL-stripping MITM proxies."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you verify all subdomains support HTTPS before deploying `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`?",
+      "options": [
+        { "id": "a", "text": "Browsers will refuse plain HTTP connections to any subdomain, locking out users of HTTP-only subdomains" },
+        { "id": "b", "text": "HSTS disables TLS 1.3 on subdomains" },
+        { "id": "c", "text": "HSTS automatically deletes `HttpOnly` cookies" },
+        { "id": "d", "text": "HSTS turns off DNS caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "`includeSubDomains` applies strict HTTPS enforcement across every subdomain; any subdomain without a valid TLS certificate becomes unreachable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Clickjacking Wire Transfer war story, how did `FreeGamePromo.com` trick bank customers into approving $500 transfers?",
+      "options": [
+        { "id": "a", "text": "It embedded `BankPortal.com/transfer` in a transparent `<iframe>` directly beneath a decoy game button" },
+        { "id": "b", "text": "It exploited a DNS rebinding vulnerability" },
+        { "id": "c", "text": "It stole AWS IAM keys from `169.254.169.254`" },
+        { "id": "d", "text": "It brute-forced Argon2id hashes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Missing `X-Frame-Options` and CSP `frame-ancestors` allowed the attacker to overlay an invisible iframe of the bank's transfer confirmation button."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which two headers work together to block Clickjacking across both modern and legacy browsers?",
+      "options": [
+        { "id": "a", "text": "`X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`" },
+        { "id": "b", "text": "`X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`" },
+        { "id": "c", "text": "`X-Powered-By: Express` and `Server: nginx`" },
+        { "id": "d", "text": "`RateLimit-Limit` and `Retry-After`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`frame-ancestors 'none'` is the modern CSP standard for frame control, while `X-Frame-Options: DENY` protects older browsers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What vulnerability does `X-Content-Type-Options: nosniff` prevent?",
+      "options": [
+        { "id": "a", "text": "MIME-confusion XSS where a browser sniffs a non-script file (like an uploaded `.png`) and executes it as HTML/JavaScript" },
+        { "id": "b", "text": "Credential stuffing on `/login`" },
+        { "id": "c", "text": "Time-based blind SQL injection" },
+        { "id": "d", "text": "Git secret leaks" }
+      ],
+      "answer": ["a"],
+      "explanation": "`nosniff` forces browsers to strictly honor the declared `Content-Type` header rather than guessing executable types from response bytes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is `Referrer-Policy: unsafe-url` dangerous?",
+      "options": [
+        { "id": "a", "text": "It leaks full URLs including sensitive query parameters (e.g., password reset tokens) in the `Referer` header to third-party origins" },
+        { "id": "b", "text": "It disables HTTPS on all routes" },
+        { "id": "c", "text": "It allows `eval()` in CSP" },
+        { "id": "d", "text": "It blocks `SameSite=Lax` cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use `strict-origin-when-cross-origin` so third-party requests only receive the origin domain, never paths or query strings."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()` accomplish?",
+      "options": [
+        { "id": "a", "text": "Explicitly disables sensitive browser hardware/payment APIs for the document and embedded iframes" },
+        { "id": "b", "text": "Grants camera access to all third-party scripts" },
+        { "id": "c", "text": "Enables Redis Lua rate limiting" },
+        { "id": "d", "text": "Encrypts database columns at rest" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Permissions-Policy` enforces least privilege in the browser by disabling powerful Web APIs that your app does not need."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should reverse proxies strip headers like `Server: nginx/1.18.0` and `X-Powered-By: Express`?",
+      "options": [
+        { "id": "a", "text": "To reduce technology fingerprinting and prevent automated scanners from targeting version-specific CVEs" },
+        { "id": "b", "text": "Because HTTP/2 rejects `Server` headers" },
+        { "id": "c", "text": "To make CSS load faster" },
+        { "id": "d", "text": "Because `nosniff` requires stripping `Server`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exposing exact framework and server versions gives attackers free reconnaissance for known-CVE exploits."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which OWASP category covers leaving `debug=True` enabled in production so unhandled exceptions return full stack traces and environment variables?",
+      "options": [
+        { "id": "a", "text": "A05: Security Misconfiguration" },
+        { "id": "b", "text": "A01: Broken Access Control" },
+        { "id": "c", "text": "A10: Server-Side Request Forgery" },
+        { "id": "d", "text": "A03: Injection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verbose debug tracebacks in production are a classic A05: Security Misconfiguration flaw; log details to SIEM and return a generic `500`."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In `X-Frame-Options`, `ALLOW-FROM https://partner.com` is supported consistently across all modern browsers and is preferred over CSP `frame-ancestors`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`ALLOW-FROM` is deprecated and ignored by modern browsers; always use `Content-Security-Policy: frame-ancestors ...`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which tools should run in CI/CD to detect known CVEs in Python dependencies and container images before deployment?",
+      "options": [
+        { "id": "a", "text": "`pip-audit` and `trivy`" },
+        { "id": "b", "text": "`dig` and `nslookup`" },
+        { "id": "c", "text": "`pickle` and `yaml.load`" },
+        { "id": "d", "text": "`traceroute` and `ping`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pip-audit` scans Python packages against vulnerability databases, and `trivy` scans containers, OS packages, and lockfiles."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does adding `'unsafe-inline'` or `'unsafe-eval'` to `Content-Security-Policy` do?",
+      "options": [
+        { "id": "a", "text": "Significantly weakens or neutralizes CSP's protection against XSS" },
+        { "id": "b", "text": "Enables HSTS preload automatically" },
+        { "id": "c", "text": "Prevents clickjacking" },
+        { "id": "d", "text": "Enforces `HttpOnly` on all cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "`'unsafe-inline'` allows injected `<script>` and `onerror=` payloads to run, defeating CSP's primary XSS barrier."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which cookie attribute ensures a session cookie is never transmitted over unencrypted `http://` connections?",
+      "options": [
+        { "id": "a", "text": "`Secure`" },
+        { "id": "b", "text": "`HttpOnly`" },
+        { "id": "c", "text": "`Max-Age`" },
+        { "id": "d", "text": "`Path=/`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `Secure` flag instructs the browser to send the cookie only over HTTPS/TLS connections."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where is the ideal place to inject global HTTP security headers so no individual route handler can accidentally omit them?",
+      "options": [
+        { "id": "a", "text": "Centralized edge proxy (NGINX/Envoy/CDN) and/or global application middleware" },
+        { "id": "b", "text": "Inside each SQL stored procedure" },
+        { "id": "c", "text": "Only on the `/login` HTML page" },
+        { "id": "d", "text": "In client-side `localStorage`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralized middleware and edge ingress configuration ensure uniform header enforcement across all endpoints and static responses."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Setting `X-Frame-Options: DENY` alone without re-authentication on high-value wire transfers is sufficient defense-in-depth.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "As shown in the war story, defense-in-depth pairs frame suppression (`X-Frame-Options` + `frame-ancestors`) with step-up re-authentication/MFA for sensitive financial mutations."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Mozilla tool can you run against your staging or production URL to audit HTTP security headers and get a letter grade?",
+      "options": [
+        { "id": "a", "text": "Mozilla Observatory" },
+        { "id": "b", "text": "Mozilla Pickle" },
+        { "id": "c", "text": "Mozilla Redis" },
+        { "id": "d", "text": "Mozilla Traceroute" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mozilla Observatory evaluates HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, and cookie flags."
+    }
+  ]
+}

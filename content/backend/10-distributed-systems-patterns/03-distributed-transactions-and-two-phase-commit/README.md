@@ -1,5 +1,28 @@
 # Module 03: Distributed Transactions and Two-Phase Commit
 
+<!-- hero: hld -->
+**Track 10: Distributed Systems Patterns · Lesson 3 of 9** · Prerequisites: [02-distributed-locking](../02-distributed-locking/README.md), ACID transactions and WAL fundamentals
+
+> [!sixty]
+> 1. **Single-DB `BEGIN ... COMMIT` does not span networks.** Atomic commits across separate databases or microservices require a coordination protocol such as **Two-Phase Commit (2PC)**.
+> 2. **2PC splits execution into Voting (Phase 1) and Decision (Phase 2).** Participants write to their WAL and hold row locks during `PREPARE`, then release locks only after `COMMIT PREPARED` or `ROLLBACK PREPARED`.
+> 3. **2PC is a blocking protocol.** If the coordinator crashes after participants vote `YES`, participants enter the **In-Doubt** state—holding locks indefinitely and stalling all concurrent queries.
+> 4. **Multi-hop latency amplifies lock contention.** Holding locks across 2 sequential network round-trips to every participant collapses throughput and exhausts connection pools.
+> 5. **Prefer Sagas + Outbox over 2PC across microservices.** Reserve 2PC for homogeneous, low-latency LAN databases where strict immediate atomicity is legally mandatory; third-party APIs cannot participate in 2PC at all.
+
+## Roadmap
+
+When a business operation touches two separate databases, developers often reach for distributed transactions—only to discover that Two-Phase Commit turns a single coordinator crash into a cluster-wide lock freeze.
+
+After this lecture you will be able to:
+- Trace the exact message flow and lock lifetime of Phase 1 (`PREPARE`) and Phase 2 (`COMMIT PREPARED` / `ROLLBACK PREPARED`).
+- Explain why a coordinator crash leaves participants in the blocking **In-Doubt** state.
+- Execute and inspect PostgreSQL `PREPARE TRANSACTION` and `pg_prepared_xacts` recovery queries.
+- Apply clear architectural criteria to choose between 2PC and eventual consistency (Sagas + Transactional Outbox).
+
+> [!key]
+> Two-Phase Commit trades availability and throughput for strict cross-node atomicity—holding database row locks across network round-trips and blocking whenever the coordinator fails.
+
 In a single relational database, atomicity is a solved engineering problem: you wrap statements in `BEGIN ... COMMIT`, and the database engine's Write-Ahead Log (WAL) guarantees that either every update commits or all changes roll back. However, modern architectures distribute data across multiple databases, cloud storage buckets, third-party payment gateways, and independent microservices. There is no native `BEGIN` statement that can atomically wrap a debit in PostgreSQL, a payment capture in Stripe, and an inventory reservation in MongoDB. **Two-Phase Commit (2PC)** is the classic protocol designed to achieve atomic consensus across heterogeneous databases. Understanding its mechanics—and its fatal scalability bottlenecks—is essential for designing high-throughput distributed systems.
 
 > [!TIP]
@@ -48,6 +71,12 @@ sequenceDiagram
     Note over Coord: CRASH before sending COMMIT!
     Note over P1,P2: In-Doubt: Cannot commit or abort, locks stall all queries!
 ```
+
+> [!model]
+> Think of **Two-Phase Commit** like a **wedding officiant asking "Do you?" to two people over bad phone lines**: once both say "Yes" (`PREPARE`), they are legally bound to wait on the line holding their breath until the officiant says "I now pronounce you…" (`COMMIT`). If the officiant's phone dies in between, both guests are stuck frozen on hold forever.
+
+> [!pitfall]
+> **Leaving `max_prepared_transactions = 0` or ignoring orphaned `pg_prepared_xacts` rows.** In PostgreSQL, prepared transactions survive client disconnects and restarts—if a coordinator crashes without committing or rolling back, those orphaned transactions hold row locks indefinitely and block `VACUUM` until manually resolved.
 
 ---
 
@@ -399,6 +428,82 @@ Because row locks are held on all 4 databases for the entire 850ms duration, con
 2. All participants are **databases within the same local data center LAN** (latency $< 1\text{ms}$) that natively support XA / 2PC.
 3. No third-party APIs (Stripe, Twilio, Shipping) are involved (external APIs cannot vote in 2PC).
 In virtually all other scenarios, use the **Saga Pattern** or the **Transactional Outbox Pattern**.
+</details>
+
+---
+
+> [!cheatsheet] Distributed Transactions & 2PC — Master Cheat Sheet
+> ### 1. Two-Phase Commit Protocol Flow
+> - **Phase 1 (Prepare / Vote):** Coordinator sends `PREPARE TRANSACTION 'gid'`; each participant flushes undo/redo to WAL, acquires/retains row locks, and replies `YES` or `NO`.
+> - **Phase 2 (Commit / Abort):** If all vote `YES`, coordinator logs decision and sends `COMMIT PREPARED 'gid'`; if any votes `NO` or times out, coordinator sends `ROLLBACK PREPARED 'gid'`.
+>
+> ### 2. PostgreSQL Operational Commands
+> - **Config:** `max_prepared_transactions >= max_connections` (requires restart)
+> - **Inspect:** `SELECT gid, prepared, owner, database FROM pg_prepared_xacts;`
+> - **Recover:** `COMMIT PREPARED 'tx_id';` or `ROLLBACK PREPARED 'tx_id';`
+>
+> ### 3. When to Avoid 2PC Checklist
+> - [ ] Never run 2PC across WAN / high-latency microservice boundaries
+> - [ ] Never include third-party REST APIs (Stripe, Twilio) that cannot participate in `PREPARE`
+> - [ ] Always monitor `pg_prepared_xacts` age and alert on transactions older than a few seconds
+> - [ ] Prefer Sagas + Transactional Outbox for high-throughput microservice workflows
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is Two-Phase Commit called a blocking protocol?**  
+> After a participant votes `YES` in Phase 1 (`PREPARE`), it has promised to honor the coordinator's final decision and cannot unilaterally commit or abort. If the coordinator crashes before sending Phase 2 (`COMMIT`/`ROLLBACK`), participants remain in the **In-Doubt** state holding row locks until the coordinator recovers or an operator intervenes.
+
+> [!interview]
+> **Why does 2PC scale poorly in a microservice architecture?**  
+> Every distributed transaction requires at least two sequential network round-trips (`PREPARE` then `COMMIT`) to every participant while holding database locks across the entire duration. Latency multiplies lock-hold time, causing thread/connection pool exhaustion under concurrent load.
+
+> [!interview]
+> **When is 2PC still a valid engineering choice?**  
+> Only when strict immediate atomicity is legally or financially required, all participants are XA/2PC-capable databases in the same low-latency local data center (`< 1 ms` RTT), and no external third-party HTTP APIs are part of the transaction.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Transactions & 2PC Quiz](/practice/quiz/backend-ds-distributed-transactions-2pc/).
+
+<details>
+<summary><strong>1. What happens in Phase 1 (`PREPARE`) of Two-Phase Commit?</strong></summary>
+
+Each participant writes the transaction's changes to its durable Write-Ahead Log (WAL), retains all row locks, and votes `YES` (ready to commit) or `NO` (must abort).
+</details>
+
+<details>
+<summary><strong>2. What is the "In-Doubt" state in 2PC?</strong></summary>
+
+The state of a participant that has voted `YES` in Phase 1 and is waiting for the coordinator's Phase 2 decision—unable to commit or roll back on its own while holding locks.
+</details>
+
+<details>
+<summary><strong>3. Which PostgreSQL system view lets you inspect in-doubt prepared transactions?</strong></summary>
+
+`pg_prepared_xacts` (showing `gid`, `prepared` timestamp, `owner`, and `database`).
+</details>
+
+<details>
+<summary><strong>4. Why can't Stripe or a third-party shipping API participate in a 2PC transaction?</strong></summary>
+
+External HTTP APIs do not expose a `PREPARE` / `COMMIT PREPARED` two-phase protocol and cannot hold uncommitted locks across an external coordinator's voting phase.
+</details>
+
+<details>
+<summary><strong>5. What PostgreSQL configuration parameter must be non-zero to use `PREPARE TRANSACTION`?</strong></summary>
+
+`max_prepared_transactions` in `postgresql.conf` (typically set at least equal to `max_connections`).
+</details>
+
+<details>
+<summary><strong>6. What pattern is preferred over 2PC for high-throughput microservice workflows?</strong></summary>
+
+The **Saga Pattern** (paired with the **Transactional Outbox Pattern** and idempotent consumers).
 </details>
 
 ---

@@ -1,0 +1,213 @@
+{
+  "title": "XSS and CSRF Defense",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/09-security-deep-dive/02-xss-and-csrf/README.md",
+  "description": "Reflected/Stored/DOM XSS, context-aware output encoding, allowlist HTML sanitization, CSP nonces, HttpOnly/SameSite cookies, and constant-time CSRF tokens.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the fundamental difference between Cross-Site Scripting (XSS) and Cross-Site Request Forgery (CSRF)?",
+      "options": [
+        { "id": "a", "text": "XSS only affects mobile apps, while CSRF only affects desktop browsers" },
+        { "id": "b", "text": "XSS injects executable code into the victim's browser parser; CSRF abuses the browser's automatic cookie transmission on cross-origin requests" },
+        { "id": "c", "text": "XSS requires SQL injection first, while CSRF requires DNS rebinding" },
+        { "id": "d", "text": "There is no difference; both are prevented solely by prepared statements" }
+      ],
+      "answer": ["b"],
+      "explanation": "XSS executes attacker JavaScript within your origin's DOM, whereas CSRF tricks the browser into sending an authenticated request using ambient session cookies."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why did the Samy-style Stored XSS worm in the war story bypass a custom regex filter blocking `<script>` tags?",
+      "options": [
+        { "id": "a", "text": "The browser executed JavaScript inside an HTML5 event handler (`<img src=x onerror=\"...\">`)" },
+        { "id": "b", "text": "The server disabled TLS 1.3" },
+        { "id": "c", "text": "The database converted `<script>` to uppercase" },
+        { "id": "d", "text": "The browser ignored the `Content-Type` header" }
+      ],
+      "answer": ["a"],
+      "explanation": "HTML5 allows JavaScript execution in dozens of contexts outside `<script>` tags, including `onerror`, `onload`, and `javascript:` URIs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which tool/approach is recommended for safely rendering user-supplied rich HTML?",
+      "options": [
+        { "id": "a", "text": "A regex replacing `<script>` with an empty string" },
+        { "id": "b", "text": "An allowlist DOM-tree HTML sanitizer like `nh3` or DOMPurify" },
+        { "id": "c", "text": "Passing raw HTML through `{{ body | safe }}`" },
+        { "id": "d", "text": "Setting `SameSite=Strict` on the session cookie" }
+      ],
+      "answer": ["b"],
+      "explanation": "DOM-tree allowlist sanitizers parse the HTML structure and strip all event handlers (`on*`), `javascript:` URIs, and non-approved tags."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In an HTML `href` attribute (`<a href=\"/profile?ref={{ ref }}\">`), why is HTML entity encoding (`&lt;`, `&gt;`) alone insufficient if `{{ url }}` controls the full `href`?",
+      "options": [
+        { "id": "a", "text": "An attacker can supply `javascript:alert(1)`, which contains no `<` or `>` characters" },
+        { "id": "b", "text": "HTML entity encoding breaks UTF-8 characters in URLs" },
+        { "id": "c", "text": "Browsers decode `<` inside `href` before parsing" },
+        { "id": "d", "text": "URLs cannot be longer than 64 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Full URL attributes must validate that the scheme is strictly `https://` or `http://` (and percent-encode parameters) to block `javascript:` and `data:` URIs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the safest way to pass server-rendered JSON data into a browser page for client-side JavaScript to read?",
+      "options": [
+        { "id": "a", "text": "Interpolating it directly into `<script>const user = \"{{ name }}\";</script>`" },
+        { "id": "b", "text": "Serializing it inside `<script type=\"application/json\">` and parsing with `JSON.parse()`" },
+        { "id": "c", "text": "Concatenating it into `element.innerHTML`" },
+        { "id": "d", "text": "Passing it in a URL hash fragment" }
+      ],
+      "answer": ["b"],
+      "explanation": "`<script type=\"application/json\">` is non-executable data; parsing `textContent` with `JSON.parse()` avoids JavaScript string-breakout XSS."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does DOM-based XSS differ from Reflected and Stored XSS?",
+      "options": [
+        { "id": "a", "text": "DOM-based XSS only occurs in PostgreSQL stored procedures" },
+        { "id": "b", "text": "Client-side JavaScript reads an untrusted source (like `location.hash`) and writes it to a sink like `innerHTML` without the payload ever reaching the server" },
+        { "id": "c", "text": "DOM-based XSS is automatically blocked by `HttpOnly` cookies" },
+        { "id": "d", "text": "DOM-based XSS requires a `POST` form submission from `evil.com`" }
+      ],
+      "answer": ["b"],
+      "explanation": "DOM-based XSS happens entirely in client-side JavaScript when untrusted sources flow into unsafe DOM sinks (`innerHTML`, `eval()`) instead of `textContent`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Content Security Policy (CSP) directive blocks inline `<script>` tags and `onerror=` attributes?",
+      "options": [
+        { "id": "a", "text": "`script-src 'self' 'unsafe-inline'`" },
+        { "id": "b", "text": "`script-src 'self' 'nonce-<random>'` (without `'unsafe-inline'`)" },
+        { "id": "c", "text": "`default-src *`" },
+        { "id": "d", "text": "`object-src 'unsafe-eval'`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Omitting `'unsafe-inline'` and requiring `'self'` or per-request cryptographic nonces prevents injected inline scripts and event handlers from executing."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Setting `HttpOnly` on a session cookie completely prevents Cross-Site Request Forgery (CSRF) attacks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`HttpOnly` stops JavaScript (`document.cookie`) from reading the cookie, which mitigates XSS token theft, but the browser still automatically sends `HttpOnly` cookies on cross-origin requests."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should sensitive session tokens be stored in `HttpOnly; Secure; SameSite=Lax` cookies rather than `localStorage` or `sessionStorage`?",
+      "options": [
+        { "id": "a", "text": "`localStorage` is limited to 10 bytes" },
+        { "id": "b", "text": "Any XSS payload can read and exfiltrate `localStorage`/`sessionStorage`, whereas `HttpOnly` cookies cannot be read by JavaScript" },
+        { "id": "c", "text": "`localStorage` is sent in plain HTTP headers automatically" },
+        { "id": "d", "text": "Cookies are encrypted by the browser's CSS engine" }
+      ],
+      "answer": ["b"],
+      "explanation": "In the war story, the XSS worm exfiltrated tokens from `sessionStorage`; `HttpOnly` cookies isolate session credentials from JavaScript."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why must anti-CSRF synchronizer token validation use `secrets.compare_digest` or `crypto.timingSafeEqual` instead of `==`?",
+      "options": [
+        { "id": "a", "text": "To compress the token before storing it in Redis" },
+        { "id": "b", "text": "To prevent timing side-channel attacks that infer token bytes from early-exit string comparisons" },
+        { "id": "c", "text": "Because `==` only works on integers" },
+        { "id": "d", "text": "To allow cross-origin requests without cookies" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standard `==` returns immediately on the first mismatched byte; constant-time comparison takes the same time regardless of where a mismatch occurs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which browser API provides a modern defense-in-depth guardrail against DOM-based XSS by locking down `innerHTML`?",
+      "options": [
+        { "id": "a", "text": "Trusted Types API (`require-trusted-types-for 'script'`)" },
+        { "id": "b", "text": "WebRTC DataChannel" },
+        { "id": "c", "text": "Navigator Geolocation API" },
+        { "id": "d", "text": "LocalStorage Quota API" }
+      ],
+      "answer": ["a"],
+      "explanation": "CSP `require-trusted-types-for 'script'` forces DOM sinks like `innerHTML` to accept only sanitized TrustedHTML objects rather than raw strings."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the `__Host-` cookie prefix guarantee?",
+      "options": [
+        { "id": "a", "text": "The cookie is accessible to all subdomains" },
+        { "id": "b", "text": "The cookie has `Secure` set, `Path=/`, and no `Domain` attribute (host-locked)" },
+        { "id": "c", "text": "The cookie never expires" },
+        { "id": "d", "text": "The cookie can be read by `document.cookie` even with `HttpOnly`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`__Host-` prevents subdomain cookie tossing and enforces HTTPS (`Secure`) and root path (`Path=/`)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When `SameSite=Lax` is set on a session cookie, what happens when `evil.com` submits a cross-site `POST` form to `bank.com/transfer`?",
+      "options": [
+        { "id": "a", "text": "The browser attaches the session cookie automatically" },
+        { "id": "b", "text": "The browser withholds the session cookie on the cross-site `POST` request" },
+        { "id": "c", "text": "The browser deletes the cookie permanently" },
+        { "id": "d", "text": "The browser converts the `POST` to a `GET`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SameSite=Lax` allows cookies on top-level cross-site `GET` navigations but withholds them on cross-site `POST` form submissions and subresource requests."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Replacing `element.innerHTML = userInput` with `element.textContent = userInput` neutralizes HTML/script injection in that DOM sink.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`textContent` inserts raw text nodes without invoking the HTML parser, so `<script>` or `<img onerror=...>` is rendered literally as text."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which HTTP response status code should a backend return when a state-changing `POST /api/transfer` request is missing or fails `X-CSRF-Token` validation?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "302 Found" },
+        { "id": "c", "text": "403 Forbidden" },
+        { "id": "d", "text": "404 Not Found" }
+      ],
+      "answer": ["c"],
+      "explanation": "A missing or mismatched CSRF token is an authorization/origin validation failure, so the server rejects the mutation with `403 Forbidden`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the CSS style context (`<div style=\"color: {{ color }};\">`), why can unvalidated user input still be dangerous?",
+      "options": [
+        { "id": "a", "text": "CSS values can break out of the attribute or inject `url(...)` / expression payloads" },
+        { "id": "b", "text": "CSS executes SQL queries directly" },
+        { "id": "c", "text": "CSS disables `SameSite` cookies" },
+        { "id": "d", "text": "CSS causes TCP socket pinning failures" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unvalidated CSS style strings can break out of quotes/parentheses or abuse CSS `url()` exfiltration; always restrict style values to a rigid server-side allowlist or hex-color regex."
+    }
+  ]
+}

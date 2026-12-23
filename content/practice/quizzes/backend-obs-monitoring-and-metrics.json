@@ -1,0 +1,213 @@
+{
+  "title": "Monitoring and Metrics",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/08-observability-and-operational-readiness/06-monitoring-and-metrics/README.md",
+  "description": "Prometheus Counter, Gauge, Histogram, and Summary types, RED and USE methods, PromQL rate() and histogram_quantile(), and label cardinality limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Prometheus primarily collect metrics from backend microservices?",
+      "options": [
+        { "id": "a", "text": "Services push every HTTP request over UDP to Prometheus" },
+        { "id": "b", "text": "Prometheus scrapes (pulls) each service's HTTP `/metrics` endpoint on a regular interval (e.g., every 15s)" },
+        { "id": "c", "text": "Prometheus parses `/var/log/app.log` with regex" },
+        { "id": "d", "text": "Services write metrics into a shared CSV file" }
+      ],
+      "answer": ["b"],
+      "explanation": "Prometheus uses a pull-based model, scraping `/metrics` over HTTP on a configured interval and storing samples in its TSDB."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Prometheus metric type is strictly monotonically increasing (only resetting to 0 on process restart)?",
+      "options": [
+        { "id": "a", "text": "Gauge" },
+        { "id": "b", "text": "Counter" },
+        { "id": "c", "text": "Summary" },
+        { "id": "d", "text": "Label" }
+      ],
+      "answer": ["b"],
+      "explanation": "Counters only increase (e.g., `http_requests_total`, `errors_total`) and reset to 0 only when the process restarts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Prometheus metric type should you use to measure current worker queue depth or active in-flight HTTP connections?",
+      "options": [
+        { "id": "a", "text": "Counter" },
+        { "id": "b", "text": "Gauge" },
+        { "id": "c", "text": "Histogram" },
+        { "id": "d", "text": "Traceparent" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Gauge represents a snapshot value that can both increase and decrease arbitrarily, such as active connections, memory, or queue depth."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is alerting on `http_requests_total{status=\"500\"} > 50` flawed?",
+      "options": [
+        { "id": "a", "text": "Counters cannot have a `status` label" },
+        { "id": "b", "text": "A Counter accumulates monotonically; once 51 errors occur over weeks of healthy traffic, the alert stays stuck firing until pod restart" },
+        { "id": "c", "text": "Prometheus resets all Counters every 15 seconds" },
+        { "id": "d", "text": "Status 500 is only tracked in Gauges" }
+      ],
+      "answer": ["b"],
+      "explanation": "Never alert on a raw Counter total; always wrap Counters in `rate()` or `increase()` over a time window (e.g., `[5m]`)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which PromQL expression computes the 5xx error ratio across all HTTP requests over a 5-minute window?",
+      "options": [
+        { "id": "a", "text": "`http_requests_total{status=\"500\"} / http_requests_total`" },
+        { "id": "b", "text": "`sum(rate(http_requests_total{status=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m]))`" },
+        { "id": "c", "text": "`avg_over_time(http_requests_total[5m])`" },
+        { "id": "d", "text": "`histogram_quantile(0.99, http_requests_total)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Taking `sum(rate(...[5m]))` for 5xx responses divided by `sum(rate(...[5m]))` for all responses yields the real-time 5xx error ratio."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is `avg(http_request_duration_seconds{quantile=\"0.99\"})` across 10 replicas mathematically invalid?",
+      "options": [
+        { "id": "a", "text": "PromQL does not have an `avg()` function" },
+        { "id": "b", "text": "Averaging pre-computed percentiles ignores traffic weights and sample distributions across pods" },
+        { "id": "c", "text": "Summary metrics do not support `quantile=\"0.99\"`" },
+        { "id": "d", "text": "Only 1 pod can expose `/metrics`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Summary quantiles are calculated client-side and cannot be aggregated across instances. Use a Histogram and `histogram_quantile(0.99, sum(rate(..._bucket[5m])) by (le))`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "An API defines histogram buckets `[1.0, 5.0, 10.0, 30.0]` seconds. Grafana shows p99 flat at `1.0s` while users experience 250ms–400ms slowdowns. Why?",
+      "options": [
+        { "id": "a", "text": "Grafana rounds all numbers to 1.0" },
+        { "id": "b", "text": "All requests under 1.0s land in the first `le=\"1.0\"` bucket, destroying sub-second linear interpolation resolution" },
+        { "id": "c", "text": "Prometheus ignores requests faster than 1.0s" },
+        { "id": "d", "text": "The metric should be a Counter instead" }
+      ],
+      "answer": ["b"],
+      "explanation": "Histogram quantile accuracy depends on bucket boundaries matching your SLA; add sub-second buckets like `0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the **RED Method** stand for when monitoring request-driven microservices?",
+      "options": [
+        { "id": "a", "text": "Retries, Exceptions, Deadlocks" },
+        { "id": "b", "text": "Rate, Errors, Duration" },
+        { "id": "c", "text": "Read, Execute, Delete" },
+        { "id": "d", "text": "RAM, Ephemeral ports, Disk" }
+      ],
+      "answer": ["b"],
+      "explanation": "The RED Method monitors **R**ate (requests/sec), **E**rrors (failed requests/sec), and **D**uration (latency distribution) for every service."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "The USE Method (Utilization, Saturation, Errors) is designed primarily for hardware and infrastructure resources like CPUs, disks, and memory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "USE focuses on physical/virtual resources (Utilization, Saturation, Errors), complementing RED for request-driven services."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How is total metric cardinality calculated from label dimensions?",
+      "options": [
+        { "id": "a", "text": "The sum of unique values per label" },
+        { "id": "b", "text": "The product of the number of unique values across all labels" },
+        { "id": "c", "text": "Always equal to the number of pods" },
+        { "id": "d", "text": "The number of HTTP status codes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Total time series = product of unique values per label (`method(4) * status(5) * handler(20) = 400`), so unbounded labels cause exponential explosion."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which label set is safe for Prometheus without causing a cardinality explosion?",
+      "options": [
+        { "id": "a", "text": "`method`, `status`, `handler`" },
+        { "id": "b", "text": "`user_id`, `email`, `request_uuid`" },
+        { "id": "c", "text": "`client_ip`, `session_token`" },
+        { "id": "d", "text": "`order_id`, `timestamp`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`method`, `status`, and normalized route `handler` have small bounded sets; user IDs, emails, and UUIDs create unbounded time series."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What are Google's Four Golden Signals of monitoring?",
+      "options": [
+        { "id": "a", "text": "CPU, RAM, Disk, Network" },
+        { "id": "b", "text": "Latency, Traffic, Errors, Saturation" },
+        { "id": "c", "text": "Logs, Traces, Alerts, Runbooks" },
+        { "id": "d", "text": "DNS, TCP, TLS, HTTP" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Four Golden Signals in Google SRE are Latency, Traffic, Errors, and Saturation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Prometheus exposition format, what suffix identifies histogram bucket time series?",
+      "options": [
+        { "id": "a", "text": "`_total`" },
+        { "id": "b", "text": "`_bucket` (with label `le`)" },
+        { "id": "c", "text": "`_gauge`" },
+        { "id": "d", "text": "`_quantile`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Prometheus Histograms emit `<name>_bucket{le=\"...\"}`, `<name>_sum`, and `<name>_count`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Metric updates happen in-memory and are scraped periodically, giving metrics near-zero per-request overhead compared to emitting a full log line.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Incrementing an in-memory atomic counter or histogram bucket takes nanoseconds, making metrics cost-independent of traffic spikes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which PromQL aggregation must be included in `histogram_quantile(0.99, ...)` so Prometheus preserves the bucket upper-bound label?",
+      "options": [
+        { "id": "a", "text": "`by (le)`" },
+        { "id": "b", "text": "`by (user_id)`" },
+        { "id": "c", "text": "`without (le)`" },
+        { "id": "d", "text": "`by (timestamp)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`histogram_quantile` requires the `le` (less-than-or-equal) label to remain intact after summing rates across pods: `sum(rate(..._bucket[5m])) by (le)`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which curl command inspects the raw `http_requests_total` metric exposed by a local service on port 8000?",
+      "options": [
+        { "id": "a", "text": "`curl -s http://localhost:8000/metrics | grep -E \"^http_requests_total\"`" },
+        { "id": "b", "text": "`curl -s http://localhost:8000/debug/config`" },
+        { "id": "c", "text": "`curl -X POST http://localhost:8000/prometheus`" },
+        { "id": "d", "text": "`dig localhost:8000/metrics`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prometheus-instrumented services expose plain-text OpenMetrics/Prometheus format at `/metrics`."
+    }
+  ]
+}

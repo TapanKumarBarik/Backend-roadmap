@@ -1,0 +1,213 @@
+{
+  "title": "Capstone Project: Production-Ready Microservice",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/08-observability-and-operational-readiness/11-capstone-project/README.md",
+  "description": "End-to-end Production Readiness Review (PRR), chaos verification drills, 3-state Circuit Breaker lifecycle, zero-downtime rolling deploys, and full Track 08 synthesis.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "According to the Golden Rule of Operational Readiness, how is a microservice proven production-ready?",
+      "options": [
+        { "id": "a", "text": "By passing unit tests on a developer laptop" },
+        { "id": "b", "text": "By demonstrating via active failure injection that it fails visibly, safely, and predictably under chaos" },
+        { "id": "c", "text": "By returning HTTP 200 on every request even when the DB is down" },
+        { "id": "d", "text": "By disabling all alerts" }
+      ],
+      "answer": ["b"],
+      "explanation": "Production readiness requires proving behavior under failure: fail-fast boot on missing config, circuit-breaker fallbacks, zero-drop `SIGTERM` drains, and burn-rate alerts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the PRR Acceptance Matrix, what must happen when the capstone container boots with a missing `DATABASE_URL`?",
+      "options": [
+        { "id": "a", "text": "Bind port 8080 and return HTTP 500 on `/orders`" },
+        { "id": "b", "text": "Exit immediately with code `1` and a diagnostic message before binding any port" },
+        { "id": "c", "text": "Fall back to an in-memory SQLite file" },
+        { "id": "d", "text": "Print all secrets to `stdout`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fail-fast configuration validation aborts startup (`Exit 1`) before binding the listening port so orchestrators halt broken rollouts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "During a `SIGTERM` graceful shutdown drill while a 2-second request is in flight, what must `/live` and `/ready` return?",
+      "options": [
+        { "id": "a", "text": "Both return `503`" },
+        { "id": "b", "text": "`/live` returns `200` and `/ready` returns `503`, while the active request finishes `200` and the process exits `0`" },
+        { "id": "c", "text": "Both return `200` until `SIGKILL`" },
+        { "id": "d", "text": "`/live` returns `503` and `/ready` returns `200`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`/ready = 503` removes the pod from load balancers while `/live = 200` prevents Kubelet from killing the pod before the 2-second request finishes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a 3-state Circuit Breaker protecting an external payment API, what happens when the breaker is in the **Open** state?",
+      "options": [
+        { "id": "a", "text": "Every request waits 30 seconds for a TCP timeout" },
+        { "id": "b", "text": "Incoming calls fail fast locally in `< 1 ms` (returning an RFC 7807 `503` fallback) without network I/O until the cooldown timer expires" },
+        { "id": "c", "text": "All requests are retried 10 times" },
+        { "id": "d", "text": "The pod restarts itself" }
+      ],
+      "answer": ["b"],
+      "explanation": "An Open circuit breaker shields caller thread pools and the struggling downstream by failing fast locally without network I/O."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does a Circuit Breaker transition from **Half-Open** back to **Closed**?",
+      "options": [
+        { "id": "a", "text": "Immediately when the cooldown timer starts" },
+        { "id": "b", "text": "After the cooldown expires, a small trial batch (e.g., 5 requests) is allowed through and all succeed" },
+        { "id": "c", "text": "Only when an engineer manually restarts the pod" },
+        { "id": "d", "text": "When 50% of requests fail" }
+      ],
+      "answer": ["b"],
+      "explanation": "Half-Open sends a bounded canary batch; if all probes succeed, it resets to Closed; if any fail, it trips back to Open."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which set of metrics confirms zero-downtime during a `vegeta`/`k6` load test at 500 RPS across a rolling Kubernetes deploy?",
+      "options": [
+        { "id": "a", "text": "`0` transport/gateway errors (`502`/`503`/`504`/`ECONNRESET`), `0` `SIGKILL` exits (all old pods exit `0`), and a smooth `rate(http_requests_total[1m])` line" },
+        { "id": "b", "text": "Less than 5% `502 Bad Gateway` errors" },
+        { "id": "c", "text": "CPU staying below 50%" },
+        { "id": "d", "text": "Logs containing stack traces" }
+      ],
+      "answer": ["a"],
+      "explanation": "True zero-downtime means zero dropped connections (`502`/`ECONNRESET`), clean `exit 0` on every old pod, and no dip in request throughput."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What are the three non-negotiable deliverables for an enterprise Production Readiness Review (PRR)?",
+      "options": [
+        { "id": "a", "text": "SLO & multi-burn-rate alerting, actionable runbooks linked in alerts, and verified graceful shutdown + `/live`/`/ready` probes" },
+        { "id": "b", "text": "A 100-page PDF, manual SSH scripts, and a `.env` committed to Git" },
+        { "id": "c", "text": "SQLite in production, raw counter alerts, and `except Exception: pass`" },
+        { "id": "d", "text": "Summary metrics, 1% head sampling, and PII in Baggage" }
+      ],
+      "answer": ["a"],
+      "explanation": "SRE PRRs require SLO burn-rate alerting, tested runbooks linked in alert annotations, and proven zero-downtime shutdown/probe behavior."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When sending `{\"amount\": -50}` to `POST /api/order`, what response format and status code satisfy the PRR Global Error Handling check?",
+      "options": [
+        { "id": "a", "text": "HTTP `500` with a full Python/Go traceback" },
+        { "id": "b", "text": "HTTP `422` with `Content-Type: application/problem+json` (RFC 7807) and an `instance` correlation ID" },
+        { "id": "c", "text": "HTTP `200 OK` with `{\"ok\": false}`" },
+        { "id": "d", "text": "HTTP `404 Not Found` in plain text" }
+      ],
+      "answer": ["b"],
+      "explanation": "Semantic payload validation failures return `422 Unprocessable Entity` formatted as RFC 7807 `application/problem+json` with zero leaked internals."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In the Capstone `/metrics` check, exposing `http_requests_total` and `http_request_duration_seconds_bucket` satisfies Prometheus RED monitoring.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`http_requests_total` (with status labels) provides Rate and Errors, and `http_request_duration_seconds_bucket` provides Duration."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When an inbound request includes `traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-...`, what must the capstone service do?",
+      "options": [
+        { "id": "a", "text": "Strip the header and generate a brand new unrelated ID" },
+        { "id": "b", "text": "Extract `trace_id`, attach it to all structured `stdout` JSON logs, and forward `traceparent` on outbound RPCs" },
+        { "id": "c", "text": "Add it as a Prometheus Counter label" },
+        { "id": "d", "text": "Store it in `/var/log/trace.txt`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Propagating W3C `traceparent` across logs and outbound calls keeps the end-to-end trace unified across services."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Capstone war story, why did a chaos drill on one staging service freeze the shared Kubernetes API server and crash 45 unrelated services?",
+      "options": [
+        { "id": "a", "text": "Lack of blast-radius isolation and retry/connection-pool amplification in a shared environment" },
+        { "id": "b", "text": "Because `SIGTERM` is uncatchable" },
+        { "id": "c", "text": "Because RFC 7807 uses too much JSON" },
+        { "id": "d", "text": "Because Prometheus scraped `/metrics` every 15s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded chaos drills in shared clusters without blast-radius limits or circuit breaking can cascade across shared infrastructure."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens in Drill 3 when you inject a 5% HTTP 500 error rate on the Order Service?",
+      "options": [
+        { "id": "a", "text": "Nothing alerts for 30 days" },
+        { "id": "b", "text": "The `14.4×` multi-window burn-rate PromQL rule fires an Alertmanager page containing a verified `runbook_url`" },
+        { "id": "c", "text": "The service silently swallows the 500s" },
+        { "id": "d", "text": "Docker deletes the image" }
+      ],
+      "answer": ["b"],
+      "explanation": "A sustained 5% error rate against a 99.9% SLO (0.1% budget) is a `50×` burn rate, rapidly triggering the `14.4×` multi-window alert."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does the Capstone verify Secret Zero-Leakage?",
+      "options": [
+        { "id": "a", "text": "Printing settings or inspecting logs shows `********` (`SecretStr` masking) with zero plaintext credentials" },
+        { "id": "b", "text": "Storing `.env` in Git for auditability" },
+        { "id": "c", "text": "Exposing `/debug/config` publicly" },
+        { "id": "d", "text": "Putting the DB password in OTel Baggage" }
+      ],
+      "answer": ["a"],
+      "explanation": "`SecretStr` / redacted config types mask credentials as `********` across stdout, logs, and reprs."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If a pod is terminated mid-session while a user is shopping, Factor VI statelessness is proven when the user's next request to another replica still sees their cart from Redis.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Externalizing session state to Redis/Postgres ensures pod eviction is completely invisible to active users."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "During transient network blips to a downstream service, how should the Capstone's retry policy space attempts?",
+      "options": [
+        { "id": "a", "text": "Immediate back-to-back retries in a `while True` loop" },
+        { "id": "b", "text": "Bounded exponential backoff with Full Jitter" },
+        { "id": "c", "text": "Fixed 60-second sleep on every attempt" },
+        { "id": "d", "text": "Retry `400 Bad Request` 5 times" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bounded exponential backoff with Full Jitter resolves micro-blips without creating thundering-herd retry storms."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which single middleware stack order is shown in the Capstone Request Path architecture?",
+      "options": [
+        { "id": "a", "text": "Client -> Ingress -> Middleware (Trace · RED · Logs · RFC 7807) -> Router -> Circuit Breaker + Retry -> Order Service" },
+        { "id": "b", "text": "Client -> Database -> Middleware -> Ingress" },
+        { "id": "c", "text": "Client -> OTel Collector -> Router -> DNS" },
+        { "id": "d", "text": "Router -> Middleware -> Client" }
+      ],
+      "answer": ["a"],
+      "explanation": "Outermost middleware handles tracing, RED metrics, structured logging, and RFC 7807 error translation before routing into resilient service calls."
+    }
+  ]
+}

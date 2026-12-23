@@ -1,5 +1,28 @@
 # Module 05: CQRS (Command Query Responsibility Segregation)
 
+<!-- hero: hld -->
+**Track 10: Distributed Systems Patterns · Lesson 5 of 9** · Prerequisites: [04-the-saga-pattern](../04-the-saga-pattern/README.md), relational indexing, message queues / CDC
+
+> [!sixty]
+> 1. **CQRS separates the Write Model from the Read Model.** Commands enforce ACID invariants on normalized tables; queries hit denormalized projections optimized for `O(1)` or full-text lookups.
+> 2. **Start with CRUD or Logical CQRS before Physical CQRS.** Only split into separate read/write databases (e.g., PostgreSQL + Elasticsearch) when workload contention or search needs demand it.
+> 3. **Synchronize read models via the Transactional Outbox.** Never dual-write to PostgreSQL and Kafka/Elasticsearch from app code; write to an outbox table in the same DB transaction and project asynchronously.
+> 4. **Read models are disposable, rebuildable projections.** If a projector bug corrupts a read table, fix the code, truncate/recreate the view, and replay from the authoritative write store.
+> 5. **Handle Read-Your-Writes lag explicitly.** Asynchronous projections introduce replication lag; mitigate stale reads after a write using Optimistic UI or consistency timestamps/cookies.
+
+## Roadmap
+
+A single normalized database table that works great for transactional `INSERT`s often turns into a lock-contended bottleneck when dashboards run multi-table `JOIN`s and full-text searches.
+
+After this lecture you will be able to:
+- Contrast Unified CRUD, Logical CQRS, and Physical CQRS across consistency, latency, and operational complexity.
+- Design a **Transactional Outbox + Projector** pipeline that keeps read stores synchronized without dual-write data loss.
+- Mitigate **Read-Your-Writes** inconsistency using Optimistic UI and primary-fallback consistency tokens.
+- Decide when CQRS is justified versus when it is cargo-cult over-engineering for simple CRUD apps.
+
+> [!key]
+> CQRS trades synchronous read freshness for independent read/write scaling—making the write store the single source of truth and every read model a disposable, rebuildable projection.
+
 In traditional web architectures, applications rely on a unified CRUD (Create, Read, Update, Delete) model: the same database tables and entity classes that enforce write validation are used to serve user queries. At scale, this design creates conflicting architectural pressures. The **Write Path** requires normalized schemas, strict ACID constraints, and isolation to preserve business invariants. The **Read Path** demands denormalized views, pre-aggregated summaries, full-text search, and horizontal read scalability where millisecond latency is paramount. **CQRS (Command Query Responsibility Segregation)** resolves this tension by splitting the application into two distinct paths: a **Write Model** that processes state-changing commands and a **Read Model** optimized exclusively for queries.
 
 > [!TIP]
@@ -60,6 +83,12 @@ sequenceDiagram
     ReadDB-->>Client: 404 Not Found!
     Note over Client,ReadDB: Fix: Optimistic UI or Sticky Read
 ```
+
+> [!model]
+> Think of **CQRS** like a **restaurant kitchen and a printed menu board**: the kitchen (Write Model) maintains strict inventory, recipes, and safety checks in the back, while the front-of-house menu board (Read Model) is a pre-formatted summary updated asynchronously whenever a dish sells out—fast for customers to read without walking into the kitchen.
+
+> [!pitfall]
+> **Dual-writing to PostgreSQL and Elasticsearch inside the same HTTP handler.** If PostgreSQL commits and the Elasticsearch network call times out or crashes, the two stores permanently drift out of sync. Always use the **Transactional Outbox** or CDC to project read models reliably.
 
 ---
 
@@ -437,6 +466,82 @@ In CQRS, **the read model is derived and disposable**. The write database is the
 *Explanation:*
 This is **Cargo-Cult Over-Engineering**. CQRS introduces massive operational overhead: managing two database systems, eventual consistency lag, schema migration synchronization, and outbox relay infrastructure.
 **The Rule:** If a single PostgreSQL instance running standard indexes and simple SQL queries handles your throughput with $< 20\text{ms}$ latency, **do not use Physical CQRS**. Use a standard CRUD model until clear scale bottlenecks emerge.
+</details>
+
+---
+
+> [!cheatsheet] CQRS — Master Cheat Sheet
+> ### 1. The CQRS Spectrum
+> - **Unified CRUD:** One DB, one model. Best default for < 20 ms simple queries.
+> - **Logical CQRS:** Separate Command and Query classes/DTOs hitting the same DB (e.g., primary + read replica).
+> - **Physical CQRS:** Separate Write DB (PostgreSQL) and Read Store (Elasticsearch / Redis / Denormalized views) synced via Outbox/CDC.
+>
+> ### 2. Consistency & Projection Patterns
+> - **Transactional Outbox:** Persist business row + outbox event in one ACID transaction; projector consumes asynchronously.
+> - **Read-Your-Writes Fix:** Return created/updated state in the command response (Optimistic UI) or route reads to primary until `read_store.updated_at >= write_ts`.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Never dual-write to Write DB and Read Store directly from request handlers
+> - [ ] Make projectors idempotent so replaying events never duplicates or corrupts read views
+> - [ ] Treat every read model as disposable and test full rebuilds from the write store
+> - [ ] Avoid Physical CQRS when a single PostgreSQL instance + indexes already meets latency SLAs
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you solve "Read-Your-Writes" inconsistency in a Physical CQRS system?**  
+> Because the read store updates asynchronously, a client that writes `POST /orders` and immediately queries `GET /orders/{id}` can get `404` or stale data. Solve it by returning the newly created payload in the `POST` response for Optimistic UI rendering, or by issuing a consistency token/timestamp (`write_ts`) and routing subsequent reads to the primary write DB until the read store catches up.
+
+> [!interview]
+> **Why is a read model considered "disposable" in CQRS, and why does that matter operationally?**  
+> The write store (or event log) is the sole source of truth; the read store is strictly a derived projection. If a projector bug corrupts a read table or you need a brand-new query layout, you can build a new read table/index (`v2`), replay from the write store, and atomically swap an alias without touching authoritative data.
+
+> [!interview]
+> **When should you NOT use Physical CQRS?**  
+> When a standard relational database with proper indexing and/or a read replica already serves your read and write workloads within latency targets. Physical CQRS adds eventual consistency, dual-schema maintenance, and outbox/CDC infrastructure that is pure overhead for simple CRUD apps.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CQRS Quiz](/practice/quiz/backend-ds-cqrs/).
+
+<details>
+<summary><strong>1. What core problem does CQRS solve compared to Unified CRUD?</strong></summary>
+
+It decouples the transactional Write Path (normalized, ACID-focused) from the Query Path (denormalized, read-optimized) so neither compromises the other's performance or schema.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between Logical CQRS and Physical CQRS?</strong></summary>
+
+Logical CQRS separates command and query models in application code against the same database, whereas Physical CQRS uses separate storage engines (e.g., PostgreSQL for writes, Elasticsearch for reads) synced asynchronously.
+</details>
+
+<details>
+<summary><strong>3. Why should a command handler never dual-write directly to PostgreSQL and Elasticsearch?</strong></summary>
+
+If one write succeeds and the other fails or times out, the two stores silently diverge; a **Transactional Outbox** or CDC pipeline guarantees reliable asynchronous propagation.
+</details>
+
+<details>
+<summary><strong>4. Why might a user see stale data for 500 ms right after updating their profile in Physical CQRS?</strong></summary>
+
+**Projection Lag** (Read-Your-Writes inconsistency): the command committed to the write DB, but the asynchronous projector has not yet updated the read store.
+</details>
+
+<details>
+<summary><strong>5. How do you recover when a projector bug corrupts a column in the CQRS read database?</strong></summary>
+
+Fix the projector, drop or recreate a new read view/index, and replay the authoritative records from the write store—no manual data-patching scripts needed.
+</details>
+
+<details>
+<summary><strong>6. When is Physical CQRS an anti-pattern?</strong></summary>
+
+For low-scale or simple CRUD systems where a single PostgreSQL instance with standard indexes already meets latency and throughput requirements.
 </details>
 
 ---

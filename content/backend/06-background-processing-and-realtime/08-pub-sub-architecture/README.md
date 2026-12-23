@@ -1,5 +1,28 @@
 # Module 08: Pub/Sub Architecture
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 9 of 16** · Prerequisites: Task queues (`00-task-queues-fundamentals`), WebSockets and SSE (`07-websockets-and-server-sent-events`)
+
+> [!sixty]
+> 1. **Pub/Sub broadcasts 1-to-many; queues distribute 1-to-1.** Every active subscriber on a Pub/Sub channel receives a copy of each published message, whereas competing-consumer queues deliver each job to exactly one worker.
+> 2. **Classic Redis Pub/Sub is fire-and-forget in RAM.** Messages are never persisted to disk, have no acknowledgments, and are silently dropped if zero subscribers are listening or a client disconnects.
+> 3. **Check `PUBLISH` return counts for observability.** `PUBLISH` returns the integer count of subscribers that received the message—ignoring a `0` return hides silent message loss during deployments.
+> 4. **Slow consumers trigger output-buffer disconnects.** Redis buffers Pub/Sub frames in RAM (`client-output-buffer-limit pubsub`); a stalled subscriber that exceeds the hard limit is forcibly disconnected to protect the broker from OOM.
+> 5. **Use Pub/Sub as a multi-pod backplane, not a job queue.** Pair Redis Pub/Sub with WebSocket/SSE gateways for ephemeral live fan-out, and use Redis Streams or Kafka whenever replayability or durability is required.
+
+## Roadmap
+
+In single-node prototypes, broadcasting updates between components is straightforward: you iterate through an in-memory list of active sockets. In modern distributed systems, backends run across dozens of container replicas where an event on Container A must reach users connected to Containers B, C, and D.
+
+After this lecture you will be able to:
+- Distinguish 1-to-many Pub/Sub fan-out from 1-to-1 competing-consumer task queues and durable append-only event logs.
+- Design a multi-pod WebSocket or SSE backplane using Redis `PUBLISH` and `SUBSCRIBE`.
+- Diagnose silent message loss during rolling deployments and slow-consumer `client-output-buffer-limit` disconnects.
+- Choose between Redis Pub/Sub, RabbitMQ/Celery queues, and Redis Streams/Kafka based on durability and replay requirements.
+
+> [!key]
+> Classic Pub/Sub trades durability and replayability for microsecond, memory-only 1-to-many fan-out—use it for ephemeral live telemetry and multi-pod socket backplanes, never for critical business transactions.
+
 In single-node prototypes, broadcasting updates between components is straightforward: you iterate through an in-memory list of active sockets. In modern distributed systems, backends run across dozens of container replicas. An event generated on Container A—such as a user posting a message or a background job completing—must be transmitted to users connected to Containers B, C, and D. **Publish/Subscribe (Pub/Sub)** decouples producers from consumers: publishers broadcast messages to named **channels** without knowing or caring how many subscribers exist. However, confusing fire-and-forget Pub/Sub with durable task queues is one of the most destructive architectural mistakes in backend engineering.
 
 > [!TIP]
@@ -10,6 +33,12 @@ In single-node prototypes, broadcasting updates between components is straightfo
 ## 1. Visual Mental Models
 
 ### Pub/Sub Fan-Out vs. Task Queue Competing Consumers
+
+> [!model]
+> Think of Redis Pub/Sub like **a live radio broadcast**: the station transmits on a frequency (`events:orders`), and every radio currently tuned in hears the exact same broadcast simultaneously—anyone whose radio is off during the broadcast misses it forever.
+
+> [!pitfall]
+> **Using `SUBSCRIBE` for competing workers or critical state.** Subscribing 4 order workers to `orders:new` delivers every order to all 4 workers (quadruple execution), while a 5-second rolling restart with zero subscribers drops every published event silently.
 
 A task queue balances work among workers (1-to-1), while a pub/sub channel broadcasts each event to every listener (1-to-many):
 
@@ -371,6 +400,83 @@ Pub/Sub is fundamentally a **broadcast / fan-out** architecture. Every active su
 *Explanation:*
 No. Redis Pub/Sub retains zero message history. Once a message is transmitted across the TCP socket to active subscribers, it is instantly discarded from memory.
 **The Fix:** If consumers require historical replay or reconnect recovery, use **Redis Streams** (`XRANGE` / `XREAD` from the last known stream ID) or an external database to query events occurring between $T_{\text{disconnect}}$ and $T_{\text{reconnect}}$.
+</details>
+
+---
+
+> [!cheatsheet] Pub/Sub Architecture — Master Cheat Sheet
+> ### 1. Messaging Model Selection
+> - **Classic Pub/Sub (Redis):** 1-to-many RAM broadcast, zero history, zero ACK—use for live UI telemetry and WebSocket/SSE pod backplanes.
+> - **Task Queue (Redis List / RabbitMQ):** 1-to-1 competing consumers, explicit ACK—use for emails, PDFs, payments, and webhooks.
+> - **Event Log (Redis Streams / Kafka):** Partitioned/append-only log with consumer group offsets—use when replay or offline recovery is required.
+>
+> ### 2. Redis Pub/Sub Operations
+> - **`PUBLISH <chan> <msg>`:** Returns integer count of reached subscribers (`0` = dropped).
+> - **`SUBSCRIBE` / `PSUBSCRIBE`:** Dedicated blocking connection; cannot run normal `GET`/`SET` commands on the same socket.
+> - **`PUBSUB NUMSUB <chan>`:** Inspect active subscriber count per channel.
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Separate `pubClient` and `subClient` Redis connections in every service process
+> - [ ] Monitor `PUBLISH` return values and `PUBSUB NUMSUB` for unexpected `0`-subscriber drops
+> - [ ] Tune `client-output-buffer-limit pubsub` and keep subscriber callbacks non-blocking
+> - [ ] Move critical or replayable workflows to Redis Streams (`XADD`/`XREADGROUP`) or Kafka
+
+---
+
+## Interview questions
+
+> [!interview]
+> **When should you use Redis Pub/Sub instead of a task queue or Kafka, and when is it the wrong choice?**  
+> Use Redis Pub/Sub for ephemeral, latency-sensitive 1-to-many broadcasts where occasional dropped messages during a disconnect are acceptable—such as fanning out WebSocket chat frames across container pods or invalidating local caches. It is the wrong choice for orders, payments, or background jobs because messages live only in RAM with no acknowledgments or replay, so any offline consumer or rolling restart loses data silently.
+
+> [!interview]
+> **A subscriber to a high-throughput Redis Pub/Sub channel keeps getting disconnected during GC pauses while other clients stay connected. What is happening?**  
+> Redis buffers outgoing Pub/Sub messages in per-client RAM and enforces `client-output-buffer-limit pubsub` (soft and hard memory limits). When a slow consumer falls behind the publish rate and its output buffer exceeds the limit, Redis forcibly closes its TCP socket to prevent the broker itself from running out of memory. Fix it by offloading heavy work to local async queues or switching to a pull-based log like Redis Streams or Kafka.
+
+> [!interview]
+> **How do you scale a stateful WebSocket service horizontally across 10 Kubernetes pods so a user on Pod 1 can message a user on Pod 7?**  
+> Each pod maintains its own in-memory map of locally connected WebSockets and opens a dedicated Redis `subClient` subscribed to a shared channel (or per-room channels). When Pod 1 receives a frame from Alice, it calls `PUBLISH` on a separate `pubClient`; Redis fans the frame out to all 10 pods, and Pod 7 forwards the message to Bob's local socket.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Pub/Sub Architecture Quiz](/practice/quiz/backend-bg-pub-sub-architecture/).
+
+<details>
+<summary><strong>1. What happens when you call `PUBLISH orders:new payload` in Redis and zero subscribers are currently connected?</strong></summary>
+
+Redis returns `(integer) 0` and immediately discards the message from memory; future subscribers will never see it.
+</details>
+
+<details>
+<summary><strong>2. Why can't a Redis client run `SET` or `GET` on the same connection after calling `SUBSCRIBE`?</strong></summary>
+
+Once a client enters Pub/Sub mode via `SUBSCRIBE` or `PSUBSCRIBE`, the connection is dedicated to streaming pushed messages and only accepts Pub/Sub-related commands (`UNSUBSCRIBE`, `PING`, `QUIT`), requiring a separate connection for `PUBLISH` and normal commands.
+</details>
+
+<details>
+<summary><strong>3. What happens if you scale 4 workers using Redis `SUBSCRIBE` on the same channel to process orders?</strong></summary>
+
+All 4 workers receive and process every single order simultaneously (fan-out), causing quadruple execution instead of load-balanced competing consumption.
+</details>
+
+<details>
+<summary><strong>4. Which Redis configuration protects the server from OOM when a Pub/Sub subscriber stops reading from its socket?</strong></summary>
+
+`client-output-buffer-limit pubsub <hard-limit> <soft-limit> <soft-seconds>`, which disconnects slow consumers whose in-memory output buffer grows past the configured threshold.
+</details>
+
+<details>
+<summary><strong>5. How does `PSUBSCRIBE orders.*` differ from `SUBSCRIBE orders.created`?</strong></summary>
+
+`PSUBSCRIBE` matches channel names against glob-style patterns (receiving messages from `orders.created`, `orders.paid`, etc.), whereas `SUBSCRIBE` listens only to exact channel names.
+</details>
+
+<details>
+<summary><strong>6. What should you replace Redis Pub/Sub with if consumers must replay missed events after a 30-second network blip?</strong></summary>
+
+An append-only event log with consumer offsets, such as **Redis Streams** (`XADD` / `XREADGROUP`) or **Apache Kafka**.
 </details>
 
 ---

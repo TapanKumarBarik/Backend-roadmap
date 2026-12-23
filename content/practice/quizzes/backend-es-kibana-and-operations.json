@@ -1,0 +1,213 @@
+{
+  "title": "Kibana, Cluster Operations & Index Lifecycle Management (ILM)",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/07-search-with-elasticsearch/06-kibana-and-operations/README.md",
+  "description": "ILM Hot-Warm-Cold-Frozen-Delete tiers, Composable Index Templates, Rollover Write Aliases (is_write_index), disk watermarks, _cluster/allocation/explain, and force-merge safety.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the five sequential phases of a full Index Lifecycle Management (ILM) pipeline?",
+      "options": [
+        { "id": "a", "text": "Hot -> Warm -> Cold -> Frozen -> Delete" },
+        { "id": "b", "text": "Cold -> Hot -> Delete -> Warm -> Frozen" },
+        { "id": "c", "text": "Refresh -> Flush -> Merge -> Scroll -> Delete" },
+        { "id": "d", "text": "Primary -> Replica -> Translog -> Kibana -> Delete" }
+      ],
+      "answer": ["a"],
+      "explanation": "ILM transitions time-series indices from **Hot** (active NVMe writes) to **Warm**, **Cold**, **Frozen**, and finally **Delete**."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a Rollover Write Alias architecture, how many backing indices may have `is_write_index: true` at the same time for a given write alias?",
+      "options": [
+        { "id": "a", "text": "As many as needed" },
+        { "id": "b", "text": "Exactly one" },
+        { "id": "c", "text": "Zero" },
+        { "id": "d", "text": "One per shard" }
+      ],
+      "answer": ["b"],
+      "explanation": "A read alias can span hundreds of indices, but a write alias must resolve unambiguously to **exactly one** index with `is_write_index: true`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when a data node crosses the `95%` `flood_stage` disk watermark?",
+      "options": [
+        { "id": "a", "text": "Elasticsearch sets `index.blocks.read_only_allow_delete: true` on indices, rejecting writes with HTTP 403 Forbidden" },
+        { "id": "b", "text": "Elasticsearch automatically deletes the oldest 50% of indices" },
+        { "id": "c", "text": "Elasticsearch doubles the JVM heap" },
+        { "id": "d", "text": "Elasticsearch converts all `keyword` fields to `text`" }
+      ],
+      "answer": ["a"],
+      "explanation": "To protect Lucene from disk corruption, the `95%` flood stage locks indices read-only (`read_only_allow_delete: true`), returning HTTP `403` on writes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "After freeing 50 GB of disk space following a `95%` flood-stage lockout, writes still fail with HTTP 403. Why, and what command unblocks the cluster?",
+      "options": [
+        { "id": "a", "text": "The read-only block persists until explicitly cleared with `PUT /*/_settings { \"index.blocks.read_only_allow_delete\": null }`" },
+        { "id": "b", "text": "You must run `POST /_forcemerge` first" },
+        { "id": "c", "text": "You must restart Kibana" },
+        { "id": "d", "text": "You must set `number_of_replicas: 0`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Freeing disk space alone does not remove `index.blocks.read_only_allow_delete`; an admin must explicitly reset it to `null`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is running `POST /logs-active/_forcemerge?max_num_segments=1` on an actively ingesting Hot index dangerous?",
+      "options": [
+        { "id": "a", "text": "It temporarily doubles disk usage while rewriting segments and thrashes I/O while new small segments keep arriving" },
+        { "id": "b", "text": "It deletes all documents newer than 1 hour" },
+        { "id": "c", "text": "It disables TLS on port 9200" },
+        { "id": "d", "text": "It sets `max_result_window` to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Force-merging keeps old and new segments on disk simultaneously until completion and fights incoming writes. Only force-merge read-only Warm/Cold indices."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which API gives the exact scheduler reason why a shard is stuck in `UNASSIGNED`?",
+      "options": [
+        { "id": "a", "text": "GET /_cluster/allocation/explain" },
+        { "id": "b", "text": "POST /_analyze" },
+        { "id": "c", "text": "GET /_cat/aliases" },
+        { "id": "d", "text": "POST /_reindex" }
+      ],
+      "answer": ["a"],
+      "explanation": "`GET /_cluster/allocation/explain` explains node-by-node why Elasticsearch could not allocate a shard (e.g., same-host replica colocation or disk watermark)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the healthy target range for Elasticsearch JVM heap usage?",
+      "options": [
+        { "id": "a", "text": "40% to 65%" },
+        { "id": "b", "text": "90% to 99%" },
+        { "id": "c", "text": "0% to 5%" },
+        { "id": "d", "text": "75% to 85%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Healthy JVM heap sits at `40%–65%`; sustained `>75%` is a warning and `>85%` risks long Stop-the-World GC pauses."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the default `85%` `low` disk watermark cause Elasticsearch to do?",
+      "options": [
+        { "id": "a", "text": "Stop allocating new shards to that node" },
+        { "id": "b", "text": "Lock all indices read-only" },
+        { "id": "c", "text": "Delete all replica shards" },
+        { "id": "d", "text": "Shut down Kibana" }
+      ],
+      "answer": ["a"],
+      "explanation": "At `85%` (`low` watermark), Elasticsearch stops placing new shards on the node; at `90%` (`high`), it relocates shards off; at `95%` (`flood_stage`), it locks indices read-only."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the role of a Composable Index Template (`_index_template`) in an ILM setup?",
+      "options": [
+        { "id": "a", "text": "It automatically applies consistent mappings, shard settings, and the ILM policy name whenever ILM rolls over to a new index like `telemetry-000002`" },
+        { "id": "b", "text": "It renders React charts in Kibana" },
+        { "id": "c", "text": "It replaces the Translog WAL" },
+        { "id": "d", "text": "It runs `search_after` queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composable Index Templates ensure every newly rolled-over backing index inherits exact explicit mappings, shard counts, and ILM settings."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which ILM phase is designed for rare compliance lookups mounted directly from S3/GCS object storage with 0 replicas?",
+      "options": [
+        { "id": "a", "text": "Hot" },
+        { "id": "b", "text": "Warm" },
+        { "id": "c", "text": "Frozen" },
+        { "id": "d", "text": "Delete" }
+      ],
+      "answer": ["c"],
+      "explanation": "The **Frozen** tier mounts searchable snapshots directly over object storage (S3/GCS) for rare compliance queries."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Kibana (`:5601`) stores its own separate copy of all Elasticsearch documents inside Node.js memory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Kibana is a stateless/lightweight Node.js UI and control plane that issues REST queries directly to Elasticsearch (`:9200`)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is an ILM `rollover` in the Hot phase typically triggered?",
+      "options": [
+        { "id": "a", "text": "When the primary shard reaches `30–50 GB` or the index reaches a max age (e.g., `7 days`)" },
+        { "id": "b", "text": "Every 1 second on `refresh`" },
+        { "id": "c", "text": "Only when disk hits 95%" },
+        { "id": "d", "text": "After every single document insert" }
+      ],
+      "answer": ["a"],
+      "explanation": "Size-and-age rollover (`max_primary_shard_size: 30-50gb` or `max_age: 7d`) keeps shards in the optimal 20–50 GB range."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens to a node if Old Gen Garbage Collection triggers a >5,000 ms Stop-the-World pause?",
+      "options": [
+        { "id": "a", "text": "The node misses master heartbeats and risks being dropped/evicted from the cluster" },
+        { "id": "b", "text": "All `keyword` fields become `text`" },
+        { "id": "c", "text": "ILM immediately deletes the Hot index" },
+        { "id": "d", "text": "The node upgrades itself to a newer Elasticsearch version" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long STW GC pauses freeze the JVM, causing heartbeat timeouts and node eviction/shard reallocation cascades."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Warm phase, what two space-saving actions are commonly executed on the now read-only rolled-over index?",
+      "options": [
+        { "id": "a", "text": "`shrink` (reduce primary shards) and `forcemerge` (`max_num_segments: 1` to reclaim deleted-doc space)" },
+        { "id": "b", "text": "`dynamic: true` and `fielddata: true`" },
+        { "id": "c", "text": "`refresh_interval: 10ms` and `replicas: 5`" },
+        { "id": "d", "text": "`max_result_window: 1000000`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Warm indices are read-only, making it safe to `shrink` shard counts and `forcemerge` segments down to 1."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a Search Thread Pool Queue depth >500 (with rejections) indicate?",
+      "options": [
+        { "id": "a", "text": "Inefficient scoring queries, un-cached filters, or insufficient compute capacity causing requests to queue and reject" },
+        { "id": "b", "text": "Disk space is below 10%" },
+        { "id": "c", "text": "All shards are `GREEN`" },
+        { "id": "d", "text": "Kibana Dev Tools is closed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Search thread pool rejections mean nodes cannot keep up with incoming queries—often fixed by moving filters from `must` to `filter` or scaling out."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A read alias can point to multiple backing indices simultaneously, whereas a write alias must point to exactly one `is_write_index: true` index.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Searches fan out cleanly across many indices behind a read alias, while writes require a single unambiguous `is_write_index: true` target."
+    }
+  ]
+}

@@ -1,5 +1,28 @@
 # Module 06: Event Sourcing
 
+<!-- hero: hld -->
+**Track 10: Distributed Systems Patterns · Lesson 6 of 9** · Prerequisites: [05-cqrs](../05-cqrs/README.md), PostgreSQL transactions, optimistic concurrency
+
+> [!sixty]
+> 1. **Store immutable domain events, not mutable current state.** Instead of overwriting rows with `UPDATE`, append facts (`MoneyDeposited`, `MoneyWithdrawn`) and derive state by folding over the stream.
+> 2. **Reducers (`apply`) must be 100% pure functions.** Never send emails, call APIs, or query the clock inside `apply()`—replaying historical events on boot would re-trigger side effects.
+> 3. **Enforce Optimistic Concurrency Control (OCC) via `expected_version`.** A unique constraint on `(stream_id, version)` rejects concurrent writers with a conflict error instead of silently overwriting history.
+> 4. **Snapshots are disposable performance caches.** Periodically cache folded state (e.g., every 100 events) to bound replay latency, but never treat snapshots as the source of truth.
+> 5. **Handle schema evolution and GDPR without mutating history.** Use **Upcasters** to translate old event versions at read time, and **Crypto-Shredding** (deleting per-user KMS keys) to satisfy Right-to-be-Forgotten requests.
+
+## Roadmap
+
+In-place `UPDATE` statements erase the "how" and "why" of every state change—making financial audits, time-travel debugging, and zero-loss history impossible unless you invert storage around immutable events.
+
+After this lecture you will be able to:
+- Model an aggregate's current state as a pure deterministic fold: $\text{State} = \text{reduce}(\text{apply}, \text{Events}, \text{InitialState})$.
+- Enforce **Optimistic Concurrency Control (OCC)** on an append-only SQL event store using `(stream_id, version)`.
+- Accelerate long event-stream hydration with **Snapshots** and evolve old event schemas safely with **Upcasters**.
+- Implement GDPR erasure in an immutable log using **Cryptographic Shredding**.
+
+> [!key]
+> In Event Sourcing, the append-only event log is the sole authoritative truth—current state, snapshots, and CQRS read models are all deterministic, rebuildable projections of that log.
+
 Traditional relational applications rely on state-in-place mutation: executing an SQL `UPDATE orders SET status = 'shipped'` overwrites prior data on disk. While simple, in-place updates discard the historical record of *how* and *why* an entity transitioned between states. When audit compliance, financial forensics, or time-travel queries are required ("What was this customer's balance last Tuesday at 3:15 PM?"), state-in-place storage cannot answer. **Event Sourcing** inverts this paradigm: instead of storing current state, you store the **complete, immutable, append-only sequence of domain events** that occurred (`AccountOpened`, `MoneyDeposited`, `MoneyWithdrawn`). Current state is never stored as the source of truth—it is computed dynamically as a mathematical **fold (reduction)** over the event log.
 
 > [!TIP]
@@ -45,6 +68,12 @@ sequenceDiagram
     Store-->>App: Committed
     App-->>Client: 200 OK (balance: $160)
 ```
+
+> [!model]
+> Think of **Event Sourcing** like a **bank passbook ledger**: the bank never erases your previous balance with correction fluid; it appends `+100`, `-30`, `+50` on new lines, and your current balance is simply the sum of all lines—with a periodic "balance brought forward" line (a snapshot) so you don't have to add from page 1 every time.
+
+> [!pitfall]
+> **Putting side effects (`send_email()`, `http.post()`, `datetime.now()`) inside the `apply()` reducer.** Every time the service hydrates an aggregate by replaying its event stream, `apply()` re-runs on historical events—re-sending thousands of old customer emails or diverging on timestamps. Keep `apply()` 100% pure.
 
 ---
 
@@ -455,6 +484,84 @@ Use **Cryptographic Shredding (Crypto-Shredding)**:
 *Explanation:*
 Snapshots are **disposable performance caches**, not the source of truth. If you treat snapshots as authoritative truth, bugs become permanent, and you destroy your ability to rebuild state from the event log.
 **The Fix:** Simply delete the corrupted snapshot: `DELETE FROM aggregate_snapshots WHERE stream_id = :id`. The event sourcing engine falls back to replaying from the authoritative immutable event stream, restoring the correct balance immediately.
+</details>
+
+---
+
+> [!cheatsheet] Event Sourcing — Master Cheat Sheet
+> ### 1. Core Building Blocks
+> - **Command:** Imperative intent (`WithdrawMoney`); validated against current folded state; may be rejected.
+> - **Event:** Past-tense immutable fact (`MoneyWithdrawn`); never rejected once appended.
+> - **Reducer (`apply`):** Pure function `(state, event) -> new_state` with zero I/O or side effects.
+> - **OCC:** `UNIQUE (stream_id, version)` prevents two concurrent commands from appending the same version.
+>
+> ### 2. Scale, Evolution & Compliance
+> - **Snapshots:** Cache `(stream_id, version, state)` every $N$ events; delete and recompute if ever corrupted.
+> - **Upcasters:** Transform `v1` event JSON to `v2` shape in memory during replay without mutating stored rows.
+> - **Crypto-Shredding:** Encrypt PII with a per-user KMS key; delete the key on GDPR erasure requests.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Keep `apply()` strictly pure—move all emails, webhooks, and external calls to Command Handlers or Projectors
+> - [ ] Enforce `UNIQUE (stream_id, version)` in the event store for Optimistic Concurrency Control
+> - [ ] Version every event schema (`event_version`) and write Upcasters before deploying breaking payload changes
+> - [ ] Never mutate or `UPDATE` historical rows in the event store
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must the `apply()` / reducer function in Event Sourcing be strictly pure and side-effect-free?**  
+> Because `apply()` is executed repeatedly whenever an aggregate is hydrated from its event log (on restarts, cache misses, or time-travel queries). Any I/O—such as sending an email, calling a webhook, or reading `time.Now()`—would re-execute for historical events or produce different state on replay.
+
+> [!interview]
+> **How does Event Sourcing prevent two concurrent requests from double-spending the same account?**  
+> Through **Optimistic Concurrency Control (OCC)** on the event stream. When loading the account at version `102`, the command handler attempts to `INSERT` the new event at `version = 103`. A `UNIQUE (stream_id, version)` constraint guarantees only one writer succeeds; the second hits a unique violation and must reload and re-validate.
+
+> [!interview]
+> **How do you satisfy GDPR "Right to be Forgotten" deletion requests if the event store is append-only and immutable?**  
+> Using **Cryptographic Shredding (Crypto-Shredding)**: encrypt PII fields inside events using a per-user symmetric key stored in a KMS. When the user requests erasure, delete their KMS key—rendering the PII permanently unreadable while keeping the immutable event log intact.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Event Sourcing Quiz](/practice/quiz/backend-ds-event-sourcing/).
+
+<details>
+<summary><strong>1. In Event Sourcing, what is the authoritative source of truth?</strong></summary>
+
+The **append-only, immutable stream of domain events**; current entity state is derived by folding (`reduce`) over those events.
+</details>
+
+<details>
+<summary><strong>2. What happens if you put `send_email()` inside an aggregate's `apply(state, event)` method?</strong></summary>
+
+Every time the aggregate is rehydrated by replaying its event stream, historical `OrderPlaced` events will re-trigger `send_email()`, spamming customers on restarts or rebuilds.
+</details>
+
+<details>
+<summary><strong>3. How does Optimistic Concurrency Control (OCC) work in a SQL event store?</strong></summary>
+
+By enforcing a `UNIQUE (stream_id, version)` constraint and inserting the next event with `expected_version + 1`; concurrent writers collide on the unique key and must retry.
+</details>
+
+<details>
+<summary><strong>4. If a snapshot in Redis or PostgreSQL becomes corrupted by a bug, how do you fix it?</strong></summary>
+
+Delete the corrupted snapshot row; snapshots are disposable performance caches, so the engine simply replays from the authoritative event stream to reconstruct the true state.
+</details>
+
+<details>
+<summary><strong>5. How do you handle old `v1` events in an immutable log after your code expects `v2` fields?</strong></summary>
+
+Use an **Upcaster** during event deserialization/replay to transform `v1` payloads into `v2` structures in memory without modifying the stored events.
+</details>
+
+<details>
+<summary><strong>6. How does Crypto-Shredding reconcile GDPR erasure with an immutable event log?</strong></summary>
+
+PII is encrypted with a per-user key in a KMS; deleting that single key makes the PII inside all historical events permanently unrecoverable without `DELETE`ing log rows.
 </details>
 
 ---

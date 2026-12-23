@@ -1,14 +1,33 @@
 # Module 00: The OWASP Top 10 as a Way of Thinking
 
-> **Prerequisites**: [Track 03: Authentication & Authorization](../../03-authentication-and-authorization/README.md) (AuthN/AuthZ, JWTs, sessions, RBAC/ABAC).  
-> **Estimated Reading Time**: 35 minutes.  
-> **Target Audience**: Backend Engineers, Platform Engineers, and Application Security Practitioners.
+<!-- hero: hld -->
+**Track 09: Security Deep Dive · Lesson 1 of 8** · Prerequisites: [Track 03: Authentication & Authorization](../../03-authentication-and-authorization/README.md) (AuthN/AuthZ, JWTs, sessions, RBAC/ABAC)
+
+> [!sixty]
+> 1. **Every OWASP flaw is a trust boundary violation.** Vulnerabilities happen when untrusted input crosses into a privileged interpreter (SQL, OS shell, DOM, deserializer, or outbound HTTP) and is executed as instructions rather than passive data.
+> 2. **Authentication is not authorization.** A valid JWT only proves *who* the caller is (`401` if invalid); preventing IDOR (A01) requires scoping every database query and mutation to the authenticated principal (`WHERE id = $1 AND owner_id = $2`).
+> 3. **Frontend controls are UX, never security.** Disabled buttons, hidden fields, and client-side validators are trivially bypassed with `curl`; all authorization, rate limits, and input validation must be enforced on the server.
+> 4. **Security misconfigurations and integrity gaps compound code flaws.** Verbose stack traces, default credentials, unpinned dependencies, and unsafe deserialization (`pickle`, `yaml.load`) turn minor bugs into full RCE or credential leaks.
+> 5. **Defense-in-depth assumes any single layer can fail.** Pair parameterized queries, strict schema validation, least-privilege IAM/DB roles, and immutable audit logging so one bypassed check does not yield total compromise.
 
 ---
 
 > [!TIP]
 > **The Golden Rule of Application Security Architecture**  
 > Every security vulnerability in the OWASP Top 10 fundamentally reduces to a single violation: **untrusted input crossing a trust boundary and being interpreted as executable instructions rather than passive data**. Never rely on frontend constraints as security controls—the browser is a client-side convenience, not an execution boundary. Secure your systems by design through defense-in-depth: validate and type-cast at the edge, strictly decouple code from data using parameterized parsers, enforce authorization checks scoped to the authenticated principal at the resource layer, and apply the principle of least privilege everywhere.
+
+## Roadmap
+
+Every security incident—from multi-tenant IDOR leaks to cloud metadata breaches—traces back to a missing or misconfigured trust boundary. Instead of memorizing ten isolated bug classes, this lesson gives you a unified architectural lens for reasoning about where untrusted input meets privileged execution.
+
+After this lecture you will be able to:
+- Map the OWASP Top 10 (2021) categories onto concrete backend trust boundaries and interpreters.
+- Distinguish authentication (`AuthN`) from resource-scoped authorization (`AuthZ`) to eliminate IDOR (`A01`) vulnerabilities.
+- Design defense-in-depth request pipelines combining schema validation, parameterized queries, and least-privilege execution.
+- Audit endpoints for architectural `A04: Insecure Design` flaws versus implementation-level bugs.
+
+> [!key]
+> Treat every external input—HTTP parameters, headers, webhooks, and deserialized payloads—as hostile data until it is strictly typed, authorized against the caller's principal, and bound through a safe, non-executable interface.
 
 ---
 
@@ -43,6 +62,12 @@ sequenceDiagram
         DB-->>Attacker: 404 Not Found (0 rows)
     end
 ```
+
+> [!model]
+> Think of an application's trust boundaries like **airport security checkpoints**: passing the front-door ID check (authentication) lets you into the terminal, but it does not let you walk onto any plane or open the cockpit door—every gate and restricted room enforces its own scoped boarding pass check (authorization) and scans baggage as passive cargo rather than active tools.
+
+> [!pitfall]
+> **Relying on JWT verification alone to prevent IDOR.** Middleware that validates a JWT signature only proves *who* the caller is; if your handler runs `SELECT * FROM invoices WHERE id = $1` without scoping by `owner_id = claims.sub` (or checking role permissions), any authenticated user can enumerate and read every tenant's data.
 
 ---
 
@@ -579,6 +604,80 @@ D) A06 Vulnerable Components; the SMS SDK has an unpatched CVE.
 **Answer:**
 **B is correct.** This is an **A04: Insecure Design** flaw. The code operates exactly as programmed without memory leaks or syntax bugs; however, the business architecture failed to include abuse deterrence, rate limiting, and cost controls during the initial design and threat modeling phases. Such flaws cannot be resolved with a simple bugfix—they require architectural redesign of the password recovery workflow.
 
+</details>
+
+---
+
+> [!cheatsheet] OWASP Top 10 & Trust Boundaries — Master Cheat Sheet
+> ### 1. Core Security Reflexes
+> - **A01 Broken Access Control:** Scope every query/mutation to `owner_id` / `tenant_id` from the verified token, never from request body/params.
+> - **A02 Cryptographic Failures:** Use Argon2id for passwords, AES-256-GCM / ChaCha20 for data at rest, and TLS 1.3 in transit.
+> - **A03 Injection & A08 Integrity:** Separate code from data (prepared statements, `shell=False`, JSON/Protobuf instead of `pickle`).
+> - **A10 SSRF:** Validate schemes (`https` only), resolve DNS once, block RFC 1918 / link-local (`169.254.169.254`), and disable redirects.
+>
+> ### 2. Production Hardening Checklist
+> - [ ] Enforce resource-level authorization on every endpoint (deny by default)
+> - [ ] Validate and type-cast all incoming payloads at the API boundary (Pydantic / Zod)
+> - [ ] Strip stack traces, debug endpoints, and default credentials in production
+> - [ ] Emit structured, immutable audit logs for auth failures and privileged mutations
+> - [ ] Run automated SBOM and dependency CVE scans in CI/CD
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you explain the difference between Broken Access Control (A01) and Identification & Authentication Failures (A07) using a real endpoint example?**  
+> Authentication (A07) verifies identity—for example, checking a session cookie or JWT signature and returning `401 Unauthorized` if missing or invalid. Broken Access Control (A01) happens *after* authentication succeeds: User A presents a valid JWT, requests `GET /api/invoices/9924` owned by User B, and the server returns `200 OK` because it never checked `invoice.owner_id == claims.sub`.
+
+> [!interview]
+> **What distinguishes an `A04: Insecure Design` vulnerability from an `A03: Injection` bug?**  
+> Injection (A03) is an implementation-level flaw where untrusted input is concatenated into a parser (like SQL or OS shell) and can be fixed with parameterized queries. Insecure Design (A04) is a missing architectural control—such as a password-reset SMS endpoint with no rate limit, CAPTCHA, or cost cap—where the code runs as written but the workflow itself enables abuse.
+
+> [!interview]
+> **Why is client-side validation or disabling UI buttons insufficient for backend security?**  
+> The browser is an untrusted environment controlled by the user. Anyone can inspect network calls, replay modified payloads with `curl`, or bypass the UI entirely. Client-side checks improve UX, but all authentication, authorization, schema validation, and business invariants must be enforced authoritatively on the server.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question OWASP Top 10 Overview Quiz](/practice/quiz/backend-sec-owasp-top-10-overview/).
+
+<details>
+<summary><strong>1. What single root cause underlies almost every vulnerability in the OWASP Top 10?</strong></summary>
+
+Untrusted input crossing a trust boundary and being interpreted as executable instructions (or privileged authority) rather than passive data.
+</details>
+
+<details>
+<summary><strong>2. An endpoint checks a valid JWT on every request, yet User A can delete User B's project via <code>DELETE /api/projects/42</code>. Which OWASP category is this?</strong></summary>
+
+**A01: Broken Access Control** (specifically Insecure Direct Object Reference / IDOR). Authentication succeeded, but resource-level authorization was missing.
+</details>
+
+<details>
+<summary><strong>3. Why should a hardened backend return <code>404 Not Found</code> (or uniform <code>403</code>) when scoping a query like <code>WHERE id = $1 AND owner_id = $2</code>?</strong></summary>
+
+Scoping the query prevents unauthorized access and avoids leaking whether a specific resource ID exists for another tenant (preventing resource enumeration).
+</details>
+
+<details>
+<summary><strong>4. Which OWASP category covers Python <code>pickle</code> deserialization of untrusted payloads or unsigned CI/CD artifacts?</strong></summary>
+
+**A08: Software and Data Integrity Failures**—deserializing untrusted binary objects allows arbitrary type instantiation and Remote Code Execution.
+</details>
+
+<details>
+<summary><strong>5. Why does OWASP A09 (Security Logging & Monitoring Failures) matter if your WAF already blocks some attacks?</strong></summary>
+
+Without centralized, immutable audit logs and alerting on repeated auth/AuthZ failures, breaches go undetected for months and post-incident forensics become impossible.
+</details>
+
+<details>
+<summary><strong>6. Name two controls required to prevent A10 (Server-Side Request Forgery) when a backend fetches user-supplied webhook URLs.</strong></summary>
+
+Enforcing a strict URL/host allowlist (or pre-dial DNS resolution that blocks private/loopback/link-local CIDRs like `169.254.169.254`), pinning the resolved IP socket, and disabling HTTP redirects.
 </details>
 
 ---

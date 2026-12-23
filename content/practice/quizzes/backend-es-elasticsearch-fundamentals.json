@@ -1,0 +1,213 @@
+{
+  "title": "Elasticsearch Fundamentals & Core Architecture",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/07-search-with-elasticsearch/00-elasticsearch-fundamentals/README.md",
+  "description": "Inverted indexes, shards, immutable Lucene segments, Near-Real-Time refresh vs. Translog flush, cluster health states, and shard sizing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a SQL `LIKE '%running shoes%'` query degrade severely on large relational tables?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL refuses to execute LIKE on VARCHAR columns" },
+        { "id": "b", "text": "A leading wildcard bypasses standard B-tree indexes, forcing a full-table scan without relevance ranking" },
+        { "id": "c", "text": "B-tree indexes only store numeric values" },
+        { "id": "d", "text": "SQL engines always lock the entire table for 10 seconds on LIKE queries" }
+      ],
+      "answer": ["b"],
+      "explanation": "Leading-wildcard `LIKE` queries cannot use B-tree prefix ordering, forcing full-table scans and offering no BM25 probabilistic relevance scoring."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does an Apache Lucene inverted index map each tokenized term to?",
+      "options": [
+        { "id": "a", "text": "A SQL foreign key constraint" },
+        { "id": "b", "text": "A sorted list of document IDs (postings list) in which the term appears" },
+        { "id": "c", "text": "A compressed JPEG thumbnail of the document" },
+        { "id": "d", "text": "An encrypted TLS session key" }
+      ],
+      "answer": ["b"],
+      "explanation": "An inverted index tokenizes text into terms and maps each term to a sorted postings list of matching document IDs."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Elasticsearch provides full cross-document ACID transactions and should replace PostgreSQL as your primary system of record.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Elasticsearch lacks cross-document ACID transactions and isolation. Keep a relational database as the authoritative system of record and sync to Elasticsearch asynchronously."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a single Elasticsearch shard physically under the hood?",
+      "options": [
+        { "id": "a", "text": "A standalone Apache Lucene index composed of immutable segments and a Translog" },
+        { "id": "b", "text": "A single JSON file stored in `/tmp`" },
+        { "id": "c", "text": "A Redis hash table in memory" },
+        { "id": "d", "text": "A Kubernetes Pod running nginx" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each shard is an independent, fully autonomous Apache Lucene index made up of immutable inverted-index segments plus an append-only Translog WAL."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You spin up a single-node Elasticsearch cluster for local tests and create an index with default settings (1 replica). What does `_cat/health` report and why?",
+      "options": [
+        { "id": "a", "text": "RED, because a single node cannot hold primary shards" },
+        { "id": "b", "text": "YELLOW, because all primary shards are active but the replica shard cannot be allocated on the same node" },
+        { "id": "c", "text": "GREEN, because replicas are optional" },
+        { "id": "d", "text": "BLUE, indicating maintenance mode" }
+      ],
+      "answer": ["b"],
+      "explanation": "Elasticsearch never places a replica shard on the same node as its primary shard. On a 1-node cluster, primaries are active (`YELLOW`) while replicas remain `UNASSIGNED`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you turn a single-node dev index from `YELLOW` to `GREEN`?",
+      "options": [
+        { "id": "a", "text": "Restart the Elasticsearch JVM" },
+        { "id": "b", "text": "Update the index setting `number_of_replicas` to `0`" },
+        { "id": "c", "text": "Run `POST /_forcemerge`" },
+        { "id": "d", "text": "Increase `refresh_interval` to `60s`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting `number_of_replicas: 0` removes the unassigned replica requirement so `_cat/health` immediately turns `GREEN`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does a `RED` cluster health status indicate?",
+      "options": [
+        { "id": "a", "text": "Only replica shards are unassigned" },
+        { "id": "b", "text": "At least one primary shard is unassigned, causing partial data unavailability" },
+        { "id": "c", "text": "Disk usage is at 50%" },
+        { "id": "d", "text": "Kibana is disconnected" }
+      ],
+      "answer": ["b"],
+      "explanation": "`RED` means at least one primary shard is missing or unallocated; searches against that index will fail or return incomplete results."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When a document is indexed into Elasticsearch, when does it normally become searchable?",
+      "options": [
+        { "id": "a", "text": "Immediately before the HTTP 201 response is returned" },
+        { "id": "b", "text": "After the periodic Near-Real-Time (NRT) `refresh` cycle (default 1 second) creates an OS-cached Lucene segment" },
+        { "id": "c", "text": "Only after a 30-minute `flush` truncates the Translog" },
+        { "id": "d", "text": "Only after a manual `_forcemerge`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Writes enter an in-memory indexing buffer and Translog immediately, then become searchable after the 1-second `refresh` publishes a new Lucene segment into OS page cache."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you avoid passing `?refresh=true` on every production write to get immediate read-after-write consistency?",
+      "options": [
+        { "id": "a", "text": "It deletes the Translog before fsyncing" },
+        { "id": "b", "text": "It forces Lucene to create hundreds of tiny segments per second, causing disk I/O thrashing and merge saturation" },
+        { "id": "c", "text": "It disables replica synchronization" },
+        { "id": "d", "text": "It converts `keyword` fields into `text` fields" }
+      ],
+      "answer": ["b"],
+      "explanation": "Calling `?refresh=true` under write load spawns tiny ~2 KB segments continuously, overwhelming background segment merging and disk I/O."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the role of the Translog (Write-Ahead Log) in Elasticsearch?",
+      "options": [
+        { "id": "a", "text": "It stores Kibana dashboard layouts" },
+        { "id": "b", "text": "It records operations on disk so uncommitted writes in the memory buffer can be replayed after a crash before a `flush`" },
+        { "id": "c", "text": "It caches BM25 scores for repeat queries" },
+        { "id": "d", "text": "It routes HTTP requests across data nodes" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Translog provides crash durability for documents that have been indexed into memory/OS cache but not yet `fsync`ed to disk by a `flush`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does Lucene handle updating an existing document?",
+      "options": [
+        { "id": "a", "text": "It overwrites the bytes in-place inside the existing segment" },
+        { "id": "b", "text": "It marks the old document as deleted and appends a new version in a new immutable segment" },
+        { "id": "c", "text": "It locks the entire cluster until a SQL UPDATE finishes" },
+        { "id": "d", "text": "It stores a diff patch inside the Translog forever" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lucene segments are strictly immutable. Updates mark the old doc deleted in a bitmap and write a brand-new document; background segment merges later reclaim space."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "An Elasticsearch `flush` occurs more frequently than a `refresh` (every 100 ms vs. 30 minutes).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`refresh` runs every 1 second by default (making docs searchable in OS cache), while `flush` runs every 30 minutes or 512 MB of Translog to `fsync()` segments to disk."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the recommended target size range for a single production Elasticsearch shard?",
+      "options": [
+        { "id": "a", "text": "1 MB to 20 MB" },
+        { "id": "b", "text": "20 GB to 50 GB" },
+        { "id": "c", "text": "500 GB to 1 TB" },
+        { "id": "d", "text": "Exact 64 KB blocks" }
+      ],
+      "answer": ["b"],
+      "explanation": "20–50 GB per shard balances JVM heap metadata overhead against recovery and shard rebalancing speed."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why did creating 4,800 tiny (<20 MB) shards on a 3-node cluster (16 GB heap each) cause an OutOfMemoryError crash?",
+      "options": [
+        { "id": "a", "text": "Every shard keeps FST term dictionaries, postings headers, and field caches in JVM heap, exhausting heap purely on metadata" },
+        { "id": "b", "text": "Elasticsearch limits clusters to 100 total documents" },
+        { "id": "c", "text": "Tiny shards disable TCP Keep-Alive" },
+        { "id": "d", "text": "Replica shards double the size of the JVM heap" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-shard Lucene metadata lives in JVM heap; thousands of tiny shards consume almost all heap even when idle, leaving no room for query execution."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which cluster setting acts as a hard guardrail to prevent unbounded shard explosion on data nodes?",
+      "options": [
+        { "id": "a", "text": "cluster.max_shards_per_node" },
+        { "id": "b", "text": "index.refresh_interval" },
+        { "id": "c", "text": "http.max_content_length" },
+        { "id": "d", "text": "indices.breaker.request.limit" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cluster.max_shards_per_node` (paired with ILM rollover policies) prevents runaway index creation from overloading node JVM heap."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `_cat` endpoint shows you each shard's primary/replica role (`p`/`r`), state (`STARTED`/`UNASSIGNED`), doc count, and node?",
+      "options": [
+        { "id": "a", "text": "GET /_cat/health?v" },
+        { "id": "b", "text": "GET /_cat/shards?v" },
+        { "id": "c", "text": "GET /_cat/aliases?v" },
+        { "id": "d", "text": "GET /_cat/plugins?v" }
+      ],
+      "answer": ["b"],
+      "explanation": "`GET /_cat/shards?v` lists every primary and replica shard, its state, document count, store size, and assigned node."
+    }
+  ]
+}

@@ -1,11 +1,30 @@
 # Module 04: Aggregations & Fuzzy Search Engine Architecture
 
-> **Prerequisites**: [Module 01: Indexes and Mappings](../01-indexes-and-mappings/README.md), [Module 02: Basic and Full-Text Search](../02-basic-and-full-text-search/README.md).  
-> **Estimated Reading Time**: 25 minutes  
-> **Target Audience**: Backend Engineers, Analytics Developers, Search Infrastructure Specialists.
+<!-- hero: hld -->
+**Track 07: Search with Elasticsearch · Lesson 5 of 8** · Prerequisites: [Module 01: Indexes and Mappings](../01-indexes-and-mappings/README.md), [Module 02: Basic and Full-Text Search](../02-basic-and-full-text-search/README.md)
+
+> [!sixty]
+> 1. **Aggregations read columnar Doc Values, not the inverted index.** Bucket (`terms`, `range`, `date_histogram`) and metric (`avg`, `stats`) aggregations scan on-disk Doc Values on `keyword`/numeric fields—never `text`.
+> 2. **Use `cardinality` (HyperLogLog++), not `terms`, to count unique IDs.** Running `terms` with `size: 1000000` on 48M UUIDs instantiates millions of heap buckets and triggers Stop-the-World GC crashes; `cardinality` uses `<5 KB` per query with `<1%` error.
+> 3. **Raise `shard_size` to fix distributed top-N count skew.** Each shard returns only its local top `shard_size` buckets before merging; increasing `shard_size` prevents low-rank terms on individual shards from being undercounted.
+> 4. **Use `post_filter` or `global` to keep facet sidebars populated.** `post_filter` filters hits *after* aggregations run, so selecting `"Nike"` still shows counts for `"Adidas"` and `"Brooks"` in the sidebar.
+> 5. **Tame fuzzy expansion with `fuzziness: "AUTO"` and `prefix_length: 2`.** Unbounded `fuzziness: 2` on 3-letter words like `"cat"` matches `"car"`, `"bat"`, and `"hat"`; `AUTO` + `prefix_length: 2` + `max_expansions: 50` keeps Levenshtein automata fast and accurate.
 
 > [!TIP]
 > **Golden Rule of Aggregations & Fuzzy Matching**: Aggregations execute on **Doc Values** (columnar on-disk storage), completely bypassing the inverted index. Never execute bucket aggregations on high-cardinality fields without setting **`shard_size`** to eliminate distributed count-merge skew. In typo-tolerant search, always use **`fuzziness: "AUTO"`** with a non-zero **`prefix_length`** (e.g., 2) to prevent combinatorial query expansion storms.
+
+## Roadmap
+
+Modern search UIs pair typo-tolerant queries with live faceted sidebars and real-time analytics—features that can silently exhaust JVM heap or return skewed counts if misconfigured.
+
+After this lecture you will be able to:
+- Design nested **Bucket** (`terms`, `range`, `date_histogram`) and **Metric** (`avg`, `stats`, `cardinality`, `percentiles`) aggregation trees over Doc Values.
+- Prevent high-cardinality `terms` OOM crashes using `cardinality` (HyperLogLog++), circuit breakers, and `shard_size` tuning.
+- Implement `post_filter` and `global` aggregations so facet sidebars stay accurate even when users apply filters or get 0 hits.
+- Configure Damerau-Levenshtein fuzzy search safely with `fuzziness: "AUTO"`, `prefix_length`, and `max_expansions`.
+
+> [!key]
+> Columnar Doc Values make faceted analytics sub-second, provided you bound `terms` cardinality, tune `shard_size`, and constrain fuzzy Levenshtein expansion with `AUTO` and `prefix_length`.
 
 ---
 
@@ -16,6 +35,12 @@ Elasticsearch operates simultaneously as a full-text search engine and an ultra-
 ### 1.1 The Nested Aggregation Tree
 
 Aggregations partition documents into **Buckets** (sets of documents) and compute **Metrics** (mathematical summaries) over each bucket. Buckets can be recursively nested to compute multi-dimensional metrics in a single pass:
+
+> [!model]
+> Think of **Aggregations** like a **SQL `GROUP BY` running on a columnar Parquet file** (Doc Values) in a single pass, and **Fuzzy Search** like a **spellchecker limited by a Levenshtein edit budget** (`AUTO`: 0 edits for $<3$ chars, 1 for $3-5$, 2 for $>5$) anchored by `prefix_length`.
+
+> [!pitfall]
+> **Running `terms` with a huge `size` on high-cardinality UUIDs or setting `fuzziness: 2` on short words.** Enumerating 1M `user_id.keyword` buckets in JVM heap triggers 45-second Stop-the-World GC pauses and cluster eviction (use `cardinality` instead), while `fuzziness: 2` on `"cat"` expands into `"car"`, `"bat"`, `"hat"`, and `"can"`.
 
 ```mermaid
 flowchart TD
@@ -573,6 +598,84 @@ curl -s -X POST "http://localhost:9200/products/_search" -H "Content-Type: appli
 - **Resolution**:
   - Increase **`shard_size`**: Set `shard_size: 50` or higher.
   - Each shard evaluates and sends its top 50 terms, allowing low-frequency or distributed terms to be merged accurately before final top-10 truncation.
+</details>
+
+---
+
+> [!cheatsheet] Aggregations & Fuzzy Search — Master Cheat Sheet
+> ### 1. Aggregation Families (Backed by Doc Values)
+> - **Bucket:** `terms`, `range`, `date_histogram`, `filter`, `global`.
+> - **Metric:** `avg`, `sum`, `min`, `max`, `stats`, `extended_stats`.
+> - **Approximate ($\mathcal{O}(1)$ Memory):** `cardinality` (HyperLogLog++), `percentiles` (T-Digest).
+> - **Facet UX:** Use `post_filter` so selected facets filter hits *after* sidebar counts are computed.
+>
+> ### 2. Safe Fuzzy Search Defaults
+> - **`fuzziness: "AUTO"`** (0 edits $<3$ chars, 1 edit $3–5$ chars, 2 edits $>5$ chars).
+> - **`prefix_length: 2`** (locks first 2 characters to prevent full-alphabet FST expansion).
+> - **`max_expansions: 50`** and **`transpositions: true`**.
+>
+> ### 3. Production Analytics Checklist
+> - [ ] Set `shard_size` higher than `size` on `terms` aggregations to prevent top-N merge skew
+> - [ ] Use `cardinality` instead of `terms` to count distinct high-cardinality IDs
+> - [ ] Enable `indices.breaker.total.use_real_memory: true` (`70%` limit) to abort runaway aggs with HTTP 429
+> - [ ] Cap API-exposed `terms.size` (e.g., max `100`)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did `terms` aggregation for `size: 10` report `doc_count: 5,420` for BrandX when `GET /_count` shows `7,890` documents?**  
+> Each of the index's shards computes only its local top `shard_size` buckets and sends them to the coordinating node. If BrandX ranked #11 or #12 on several shards, those shards dropped BrandX from their local top 10, causing the coordinator to sum only the shards where BrandX made the cut. Increasing `shard_size` (e.g. `50` or `100`) fixes this distributed top-N truncation skew.
+
+> [!interview]
+> **How do you count unique `user_id` values across 150 million logs without crashing the JVM heap?**  
+> Never run a `terms` aggregation with a large `size` on a high-cardinality UUID field—it allocates millions of heap bucket objects and triggers Stop-the-World GC pauses. Use a **`cardinality`** aggregation, which uses HyperLogLog++ to estimate distinct counts in $\mathcal{O}(1)$ memory (<5 KB per query) with under 1% error, backed by `indices.breaker.total.limit` circuit breakers.
+
+> [!interview]
+> **How do you keep an e-commerce facet sidebar showing all brand counts after the user selects `brand: Nike`?**  
+> Standard `bool.filter` clauses restrict both the hits and the aggregations. Move the user's selected facet filter into **`post_filter`**, which runs *after* the query and aggregations are evaluated—filtering the returned search hits to Nike while letting the brand aggregation still compute counts for Adidas, Brooks, and other brands.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Aggregations & Fuzzy Search Quiz](/practice/quiz/backend-es-aggregations-and-fuzzy-search/).
+
+<details>
+<summary><strong>1. Which on-disk data structure do Elasticsearch aggregations read instead of the inverted index?</strong></summary>
+
+**Doc Values** — a column-oriented on-disk structure built at index time for `keyword`, numeric, date, and boolean fields.
+</details>
+
+<details>
+<summary><strong>2. What does <code>fuzziness: "AUTO"</code> do for a 2-character, 4-character, and 7-character term?</strong></summary>
+
+0 edits for $<3$ characters, 1 edit for $3–5$ characters, and 2 edits for $>5$ characters.
+</details>
+
+<details>
+<summary><strong>3. Why should you set <code>prefix_length: 2</code> on fuzzy queries in production?</strong></summary>
+
+It requires the first 2 characters to match exactly, preventing the Levenshtein automaton from expanding across the entire alphabet in the FST term dictionary.
+</details>
+
+<details>
+<summary><strong>4. Which algorithm powers the <code>cardinality</code> aggregation for $\mathcal{O}(1)$ distinct counting?</strong></summary>
+
+**HyperLogLog++**, which estimates unique counts using fixed, tiny memory (~5 KB) regardless of dataset cardinality.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between <code>query</code> + <code>post_filter</code> and putting a filter inside <code>bool.filter</code>?</strong></summary>
+
+`bool.filter` runs *before* aggregations (shrinking facet counts), whereas `post_filter` runs *after* aggregations (filtering only the returned hits while preserving facet options).
+</details>
+
+<details>
+<summary><strong>6. What happens if <code>transpositions: true</code> (default) in a fuzzy query?</strong></summary>
+
+Swapping two adjacent characters (like `"ab"` $\rightarrow$ `"ba"`) counts as **1** Damerau-Levenshtein edit instead of 2 (delete + insert).
 </details>
 
 ---

@@ -1,5 +1,28 @@
 # Module 11: Mobile Push Notifications
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 12 of 16** · Prerequisites: Task queues (`00-task-queues-fundamentals`), Retries and backoff (`02-retries-prioritization-and-rate-limiting`)
+
+> [!sixty]
+> 1. **Never connect directly to mobile handsets.** Your backend dispatches push payloads to platform gateways—Apple Push Notification service (**APNs**) and Google Firebase Cloud Messaging (**FCM**)—which hold persistent, battery-optimized OS connections.
+> 2. **Purge dead tokens immediately on `404` / `410`.** `404 UNREGISTERED` (FCM) and `410 Unregistered` (APNs) are permanent failures; retrying dead tokens wastes quota and can trigger APNs certificate revocation.
+> 3. **Retry only transient gateway errors (`429` / `5xx`).** Apply exponential backoff with jitter when gateways throttle or return server errors, never on `400`/`404`/`410`.
+> 4. **Keep payloads $\le 4\text{KB}$ and treat silent pushes as best-effort.** iOS and Android aggressively throttle background/silent pushes (`content-available: 1`) under battery budgets, so never rely on them for critical state sync.
+> 5. **Deduplicate on the client using a unique `notification_id`.** Neither APNs nor FCM offers request-level idempotency keys, so mobile apps must check a local store before rendering banners.
+
+## Roadmap
+
+Reaching a user when your application is closed and their phone is locked requires mobile push notifications via Apple APNs and Google FCM. Unlike WebSockets or SMTP, push gateways enforce strict token hygiene, payload limits, and error-classification rules.
+
+After this lecture you will be able to:
+- Architect device token registration, multi-device user fan-out, and gateway hand-off to APNs and FCM.
+- Classify gateway responses into permanent token deaths (`404 UNREGISTERED`, `410 Unregistered`, `400`) versus transient throttling (`429`, `500`/`503`).
+- Design token lifecycle pruning and startup refresh hooks to prevent ghost-token storms and IP/certificate bans.
+- Explain why silent background pushes are throttled by mobile OS energy budgets and how to implement client-side deduplication.
+
+> [!key]
+> Reliable mobile push delivery depends on treating device tokens as ephemeral state: prune `404`/`410` tokens on first failure, retry only `429`/`5xx` with backoff, and deduplicate retried deliveries on the client.
+
 Reaching a user when your application is closed and their phone is locked requires mobile push notifications. Unlike WebSockets (where you maintain an active TCP socket) or transactional emails (where you connect directly to recipient mail servers), mobile push notifications require an intermediary architecture. You never connect directly to the user's handset; instead, your backend transmits payloads to Apple Push Notification service (**APNs**) or Google Firebase Cloud Messaging (**FCM**), which manage durable battery-optimized connections to the operating system. Successfully running push notifications at scale requires rigorous device token lifecycle management, handling gateway error classifications, and avoiding token ghosting disasters.
 
 > [!TIP]
@@ -10,6 +33,12 @@ Reaching a user when your application is closed and their phone is locked requir
 ## 1. Visual Mental Models
 
 ### Mobile Push Gateway Hand-Off & The Delivery Loop
+
+> [!model]
+> Think of APNs and FCM like **national postal carriers for locked apartment buildings**: your backend drops a postcard ($\le 4\text{KB}$) with an apartment number (device token) at the post office, and Apple or Google's carrier holds the master key to wake the device and deliver it—if the tenant moved out (`404`/`410`), the post office tells you to stop mailing that address immediately.
+
+> [!pitfall]
+> **Retrying `404 UNREGISTERED` or `410 Unregistered` in a generic Celery retry loop.** Treating permanent token errors as transient retries hammers APNs/FCM with millions of dead tokens, exhausting rate limits and risking certificate revocation or IP bans.
 
 Your backend communicates exclusively with platform gateway APIs; Apple and Google manage the last-mile delivery to physical devices:
 
@@ -427,6 +456,82 @@ Because push gateways lack request-level idempotency guarantees, the responsibil
 1. Always include a stable, unique identifier in the notification data payload: `{"data": {"notification_id": "notif_msg_89012"}}`.
 2. On Android/iOS, the app's notification handling delegate checks local storage (SQLite/CoreData/SharedPreferences) before displaying the notification banner.
 3. If `notification_id` was already rendered within the past 10 minutes, the OS silently suppresses the duplicate banner.
+</details>
+
+---
+
+> [!cheatsheet] Mobile Push Notifications — Master Cheat Sheet
+> ### 1. Gateway Error Classification
+> - **Permanent (`404 UNREGISTERED` FCM, `410 Unregistered` APNs, `400 BadDeviceToken`):** Delete or mark `is_active = FALSE` immediately; **never retry**.
+> - **Transient (`429 Too Many Requests`, `500`, `503`):** Retry with exponential backoff + jitter.
+>
+> ### 2. Payload & Delivery Modes
+> - **Display / Alert Push:** High priority, up to 4KB, rendered by OS even when app is killed.
+> - **Silent / Background Push (`content-available: 1`):** Best-effort only; throttled by iOS/Android battery budgets and blocked if user force-quit the app.
+> - **Client Deduplication:** Include `notification_id` in `data` so the mobile app suppresses duplicate banners on backend retries.
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Inspect gateway error codes explicitly before calling `self.retry()`
+> - [ ] Upsert tokens by device UUID and refresh on every app launch; purge stale tokens (> 90 days)
+> - [ ] Keep payloads $\le 4\text{KB}$ (send IDs, fetch rich content on tap)
+> - [ ] Include a unique `notification_id` for client-side deduplication
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Your push worker retries all failed HTTP calls to APNs and FCM up to 5 times. Why is this dangerous at scale?**  
+> When users uninstall an app or switch phones, APNs returns `410 Unregistered` and FCM returns `404 UNREGISTERED`. Those are permanent failures—retrying them wastes worker capacity, burns gateway quotas, and violates Apple's delivery policy, which can result in IP throttling or revocation of your APNs TLS certificate. Only `429` and `5xx` responses should be retried.
+
+> [!interview]
+> **Neither APNs nor FCM supports an `Idempotency-Key` header. How do you prevent duplicate lock-screen alerts when a worker times out and retries?**  
+> Shift deduplication to the mobile client: attach a stable `notification_id` inside the `data` payload, and have the iOS/Android notification service extension check local storage (SQLite/SharedPreferences/CoreData) before displaying the alert, suppressing any `notification_id` already shown.
+
+> [!interview]
+> **Why shouldn't an app rely on silent background pushes (`content-available: 1`) to sync critical data every 10 minutes?**  
+> Mobile operating systems treat silent pushes as best-effort background work governed by strict battery and user-engagement budgets. iOS throttles or drops silent pushes if they arrive too frequently or the battery is low, and neither OS wakes an app that the user force-quit—so clients must always fetch fresh state when foregrounded.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Mobile Push Notifications Quiz](/practice/quiz/backend-bg-mobile-push-notifications/).
+
+<details>
+<summary><strong>1. What should your backend do immediately upon receiving `410 Unregistered` from APNs or `404 UNREGISTERED` from FCM?</strong></summary>
+
+Delete or deactivate (`is_active = FALSE`) that device token in your database immediately and **do not** retry the request.
+</details>
+
+<details>
+<summary><strong>2. Which push gateway HTTP status codes are transient and safe to retry with exponential backoff and jitter?</strong></summary>
+
+`429 Too Many Requests` (`RESOURCE_EXHAUSTED` / `TooManyRequests`) and `500` / `503` server errors.
+</details>
+
+<details>
+<summary><strong>3. What is the maximum payload size for standard APNs and FCM push messages?</strong></summary>
+
+**4 KB** (4,096 bytes)—send compact identifiers and have the app fetch heavy media when opened.
+</details>
+
+<details>
+<summary><strong>4. Why did the war story's fitness app lose all global push delivery for 48 hours?</strong></summary>
+
+It retried 800,000 permanent `410 Unregistered` responses 5 times each instead of pruning dead tokens, triggering Apple's abuse detection to revoke its APNs certificates.
+</details>
+
+<details>
+<summary><strong>5. What happens to silent background pushes (`content-available: 1`) if a user force-quits the app or has low battery?</strong></summary>
+
+The mobile OS aggressively throttles or drops silent pushes and will not wake a force-quit app in the background.
+</details>
+
+<details>
+<summary><strong>6. How can a mobile app prevent showing two identical banners if the backend retries after a gateway timeout?</strong></summary>
+
+Include a unique `notification_id` in the payload's `data` map and deduplicate against local device storage before rendering the notification.
 </details>
 
 ---

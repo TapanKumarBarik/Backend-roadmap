@@ -1,5 +1,28 @@
 # Module 14: Object Storage and Large Files
 
+<!-- hero: hld -->
+**Track 06: Background Processing & Realtime · Lesson 15 of 16** · Prerequisites: Task queues (`00-task-queues-fundamentals`), HTTP request/response lifecycle (Track 01)
+
+> [!sixty]
+> 1. **Never proxy large files through your API or store `BLOB`s in SQL.** Buffering multi-GB uploads in RAM triggers OOM kills (`502 Bad Gateway`), and database `BYTEA` columns evict index pages from the buffer pool.
+> 2. **Use short-lived Presigned URLs for direct-to-S3 transfers.** The API generates a signed `PUT`/`GET` URL in milliseconds, and the client streams bytes directly to Object Storage with zero API bandwidth or memory overhead.
+> 3. **Pass immutable `s3_key` strings to workers, never file bytes.** Message brokers are built for $\le 10\text{KB}$ envelopes; workers pull large assets directly from S3 when executing.
+> 4. **Use S3 Multipart Upload for files over 100 MB.** Splitting large uploads into parallel, independently retryable parts (assembled via ETags) prevents a 99% network drop from restarting a 2 GB transfer.
+> 5. **Scope presigned URLs tightly ($\le 15$ min TTL, MIME, size, UUID prefix).** Unscoped 7-day URLs invite arbitrary overwrites, malware uploads, and storage-bill abuse.
+
+## Roadmap
+
+Handling 4K videos, massive CSVs, and binary archives requires a completely different architecture than JSON APIs. This final building block before the capstone shows how to keep gigabytes of binary data out of your database, message broker, and web server RAM.
+
+After this lecture you will be able to:
+- Explain why storing binary `BLOB`s in PostgreSQL or proxying uploads through FastAPI/Express causes buffer-pool thrashing and OOM crashes.
+- Implement direct-to-storage upload and download workflows using short-lived S3/GCS/MinIO Presigned URLs.
+- Design S3 Multipart Uploads and HTTP `206 Partial Content` `Range` streaming for large media files.
+- Harden presigned URL policies with tight `ExpiresIn` windows, `ContentType` bindings, `ContentLengthRange` limits, and UUID-prefixed object keys.
+
+> [!key]
+> Keep binary bytes out of your API servers, databases, and message brokers: issue tightly scoped Presigned URLs for direct client-to-object-storage transfers and pass only immutable `s3_key` pointers through your backend.
+
 Handling large binary files—4K videos, massive CSV exports, disk images, and high-resolution photo archives—demands a fundamentally different architectural strategy than handling structured JSON. The naive approach (accepting file uploads in a web request handler, reading them into memory buffers, and storing them as database `BLOB`s) is disastrous at scale. Buffering a 2GB file in RAM instantaneously triggers kernel Out-Of-Memory (OOM) killer sweeps. Furthermore, proxying gigabytes of binary data through application web servers ties up HTTP worker threads, saturates ingress network bandwidth, and increases hosting costs. Production systems decouple storage completely using **Object Storage** (Amazon S3, Google Cloud Storage, or MinIO) and **Direct-to-Storage Presigned URLs**.
 
 > [!TIP]
@@ -10,6 +33,12 @@ Handling large binary files—4K videos, massive CSV exports, disk images, and h
 ## 1. Visual Mental Models
 
 ### API Proxy Upload vs. Direct-to-Storage Presigned URLs
+
+> [!model]
+> Think of Presigned URLs like **a time-limited warehouse loading-dock pass**: instead of asking the front-desk receptionist (your API server) to carry a 2-ton crate through the lobby, the receptionist hands the driver a 10-minute signed pass (`PUT` URL) to unload directly at Bay 4 (`S3`), then logs the receipt (`s3_key`) in the ledger.
+
+> [!pitfall]
+> **Calling `await file.read()` in an upload route or passing `image_bytes` into Celery/RabbitMQ.** Reading a 4 GB video into process RAM triggers instant OS OOM-killer crashes across your web cluster, and stuffing 20 MB blobs into Redis/RabbitMQ stalls broker serialization and triggers eviction.
 
 Proxying uploads wastes server memory and pins threads; Presigned URLs remove your API completely from the heavy data transfer path:
 
@@ -414,6 +443,84 @@ Task brokers (Redis lists, RabbitMQ channels) are designed for lightweight messa
 1. **Prolonged Leak Window:** Anyone who obtains the URL (via client browser history, reverse proxy access logs, or network interception) can upload arbitrary files to that exact key for an entire week.
 2. **Malware / Overwrite Risk:** An attacker can upload executable binaries (`exploit.exe`) disguised as an image, or upload a 500GB file to exhaust your cloud storage budget.
 **The Fix:** Restrict presigned URL lifespans to $\le 15$ minutes, bind the expected `ContentType` in the signature, and enforce random cryptographic UUID prefixes in the object key (`uploads/{user_id}/{uuid}-{filename}`).
+</details>
+
+---
+
+> [!cheatsheet] Object Storage and Large Files — Master Cheat Sheet
+> ### 1. Storage & Transfer Architecture
+> - **Relational DB:** Store only lightweight metadata pointers (`s3_key`, `size_bytes`, `content_type`), never `BLOB`/`BYTEA`.
+> - **Presigned `PUT` / `GET`:** Client transfers bytes directly with S3/GCS/MinIO; API stays at flat RAM (~150 MB).
+> - **Multipart Upload (> 100 MB):** Split into parallel chunks, upload parts, finalize with `CompleteMultipartUpload` + ETags.
+> - **Streaming & Range:** Use `io.Copy` (32 KB buffer) when a worker must stream, and support HTTP `206 Partial Content` (`Range: bytes=0-1023`).
+>
+> ### 2. Presigned URL Security Policy
+> - **`ExpiresIn`:** Keep short (**300–900 seconds** / 5–15 minutes).
+> - **`Key`:** Enforce server-generated UUID prefix (`uploads/{user_id}/{uuid}-{filename}`).
+> - **`ContentType` & `ContentLengthRange`:** Lock MIME type and min/max byte size in the signature.
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Remove any `file.read()` full-body buffering routes from web servers
+> - [ ] Pass only `s3_key` strings to background workers, never binary payloads
+> - [ ] Set `ExpiresIn` $\le 15$ minutes and bind `ContentType` + UUID key prefixes on presigned URLs
+> - [ ] Verify upload completion via client callback + `HeadObject` or S3 Event notifications before processing
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why shouldn't you accept a 2 GB video upload in FastAPI/Express and forward it to S3 from your backend?**  
+> Proxying large uploads ties up web worker threads for minutes, saturates API ingress/egress bandwidth, and risks OOM crashes if any middleware or handler buffers the stream in RAM. Issuing a short-lived S3 Presigned `PUT` URL lets the client upload directly to Object Storage in parallel while your API spends < 10 ms and constant memory.
+
+> [!interview]
+> **A team stores user avatars in a PostgreSQL `BYTEA` column, and now `SELECT id, name, email FROM users` is 200x slower and backups take 6 hours. Why?**  
+> Large binary values spill into PostgreSQL TOAST tables and bloat disk I/O, pulling megabytes of binary pages into the shared buffer pool and evicting hot relational index pages. Moving avatars to S3 and storing only a 60-byte `avatar_key` string in PostgreSQL restores fast queries and compact backups.
+
+> [!interview]
+> **What security risks arise if you generate an S3 Presigned `PUT` URL with a 7-day expiration and no `ContentType` or size constraints?**  
+> Anyone who intercepts or finds the URL in logs or browser history can overwrite the object for an entire week, upload malicious executables disguised as images, or upload a 500 GB file to inflate your storage bill. Always cap `ExpiresIn` at 5–15 minutes, bind `ContentType` and `ContentLengthRange`, and use server-generated UUID object keys.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Object Storage Quiz](/practice/quiz/backend-bg-object-storage-and-large-files/).
+
+<details>
+<summary><strong>1. Why does `await file.read()` on a 4 GB upload crash a 2 GB container cluster?</strong></summary>
+
+`file.read()` buffers the entire payload into process RAM at once, exceeding the container's memory limit and triggering the Linux kernel OOM killer (`SIGKILL`), which causes `502 Bad Gateway` errors.
+</details>
+
+<details>
+<summary><strong>2. What should your API pass to a background thumbnail worker after a photo is uploaded to S3?</strong></summary>
+
+Only the lightweight, immutable `s3_key` string (e.g., `"raw/img_901.jpg"`), never the raw image bytes.
+</details>
+
+<details>
+<summary><strong>3. When should you use S3 Multipart Upload instead of a single `PUT` request?</strong></summary>
+
+For large files (typically > 100 MB), so the client can upload chunks in parallel and retry individual failed parts without restarting the entire transfer.
+</details>
+
+<details>
+<summary><strong>4. What HTTP status code and header does an object store return for a seekable `Range: bytes=0-1023` download?</strong></summary>
+
+`206 Partial Content` with a `Content-Range: bytes 0-1023/<total>` header.
+</details>
+
+<details>
+<summary><strong>5. What is a safe recommended `ExpiresIn` lifetime for a presigned upload URL?</strong></summary>
+
+**300 to 900 seconds** (5–15 minutes), minimizing the window if a signed URL leaks.
+</details>
+
+<details>
+<summary><strong>6. In Go, why does `io.Copy(destination, resp.Body)` keep memory flat when streaming a 5 GB S3 object?</strong></summary>
+
+`io.Copy` streams data through a fixed 32 KB internal buffer instead of loading the entire object into RAM.
 </details>
 
 ---

@@ -1,0 +1,213 @@
+{
+  "title": "Capstone Project — End-to-End Application Hardening",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/09-security-deep-dive/07-capstone-project/README.md",
+  "description": "Synthesizing Track 09: defending SecureNoteFlow against chained SSRF + deserialization RCE, multi-tenant IDOR, XSS/CSRF, Redis Lua rate limiting, dual-key rotation, and CI/CD security audits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Multi-Vector Chained Breach war story, how did an SSRF vulnerability lead to Remote Code Execution on a Celery background worker?",
+      "options": [
+        { "id": "a", "text": "SSRF smuggled commands to internal Redis (`127.0.0.1:6379`) to poison a cache key with a malicious `pickle` payload that the worker deserialized" },
+        { "id": "b", "text": "SSRF injected `<script>` tags into PostgreSQL" },
+        { "id": "c", "text": "SSRF disabled HSTS on the browser" },
+        { "id": "d", "text": "SSRF caused a Fixed Window rate-limit boundary burst" }
+      ],
+      "answer": ["a"],
+      "explanation": "Attackers chained SSRF + protocol smuggling against unauthenticated internal Redis with insecure `pickle.loads()` deserialization in the worker."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In `SecureNoteFlow`, a user from Org 104 calls `GET /notes/9912` (owned by Org 200). Which SQL pattern enforces tenant isolation?",
+      "options": [
+        { "id": "a", "text": "`SELECT * FROM notes WHERE id = $1`" },
+        { "id": "b", "text": "`SELECT * FROM notes WHERE id = $1 AND organization_id = $2` (using `organization_id` from the verified token)" },
+        { "id": "c", "text": "`SELECT * FROM notes WHERE id = ` + req.params.id" },
+        { "id": "d", "text": "Checking `organization_id` only in the React frontend" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scoping the parameterized query by both `id` and the caller's verified `organization_id` prevents A01 multi-tenant IDOR."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which set of defenses hardens `SecureNoteFlow`'s Link Preview Engine against SSRF and DNS Rebinding?",
+      "options": [
+        { "id": "a", "text": "A regex checking the URL does not contain `127.0.0.1`" },
+        { "id": "b", "text": "`http`/`https` scheme allowlist + pre-dial DNS resolution blocking private/link-local CIDRs + TCP socket pinning + disabled redirects" },
+        { "id": "c", "text": "Enabling `follow_redirects=True` with `pickle.loads`" },
+        { "id": "d", "text": "Allowing `gopher://` and `file://` for internal previews" }
+      ],
+      "answer": ["b"],
+      "explanation": "Socket pinning eliminates DNS rebinding TOCTOU, CIDR filtering blocks `169.254.169.254`/RFC 1918, and disabling redirects prevents 302 bypasses."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should `SecureNoteFlow`'s Notes Service safely store and render rich HTML notes without enabling Stored XSS?",
+      "options": [
+        { "id": "a", "text": "Render raw user HTML with `{{ body | safe }}` after a `<script>` regex" },
+        { "id": "b", "text": "Sanitize with an allowlist DOM sanitizer (`nh3` / DOMPurify) + context-aware escaping + strict CSP without `'unsafe-inline'`" },
+        { "id": "c", "text": "Store JWTs in `localStorage`" },
+        { "id": "d", "text": "Use `X-Content-Type-Options: allow`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Allowlist DOM sanitization strips `on*` event handlers and dangerous tags, while strict CSP provides defense-in-depth containment."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which combination protects `SecureNoteFlow`'s `POST /notes` mutation endpoint against CSRF?",
+      "options": [
+        { "id": "a", "text": "`__Host-` `HttpOnly; Secure; SameSite=Lax` cookies + constant-time `X-CSRF-Token` validation" },
+        { "id": "b", "text": "`SameSite=None` without HTTPS" },
+        { "id": "c", "text": "Comparing `X-CSRF-Token` with `==` and `localStorage` tokens" },
+        { "id": "d", "text": "`X-Frame-Options: ALLOW-FROM *`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`SameSite=Lax` blocks cross-site `POST` cookie transmission, and constant-time `X-CSRF-Token` verification (`compare_digest`/`timingSafeEqual`) blocks forged state mutations."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What data format and validation library should `SecureNoteFlow` use between its API and background workers instead of Python `pickle`?",
+      "options": [
+        { "id": "a", "text": "`yaml.load()` with `FullLoader`" },
+        { "id": "b", "text": "JSON or Protocol Buffers validated against static schemas (Pydantic / Zod)" },
+        { "id": "c", "text": "Java `ObjectInputStream`" },
+        { "id": "d", "text": "Base64-encoded `pickle`" }
+      ],
+      "answer": ["b"],
+      "explanation": "JSON and Protobuf are data-only formats that cannot execute `__reduce__()` or gadget chains during deserialization."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which tool flags `pickle.loads()` (`B301`) and `subprocess(..., shell=True)` in Python CI pipelines?",
+      "options": [
+        { "id": "a", "text": "`bandit -r .`" },
+        { "id": "b", "text": "`sqlmap --batch`" },
+        { "id": "c", "text": "`k6 run`" },
+        { "id": "d", "text": "`dig +short`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bandit is a Python Static Application Security Testing (SAST) tool that detects dangerous calls like `pickle`, `yaml.load`, and `shell=True`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which tools scan `SecureNoteFlow`'s repository and Git history for accidentally committed secrets?",
+      "options": [
+        { "id": "a", "text": "`gitleaks` and `trufflehog`" },
+        { "id": "b", "text": "`vegeta` and `wrk`" },
+        { "id": "c", "text": "`nh3` and `DOMPurify`" },
+        { "id": "d", "text": "`curl -s -I`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`gitleaks` and `trufflehog` detect leaked API keys, private keys, and tokens across commits and branches."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must `SecureNoteFlow`'s Redis Lua rate limiter execute *before* database queries or Argon2id password checks?",
+      "options": [
+        { "id": "a", "text": "To reject abusive traffic cheaply with `429 Too Many Requests` before saturating DB connections or CPU" },
+        { "id": "b", "text": "Because Redis Lua scripts cannot run after SQL queries" },
+        { "id": "c", "text": "Because `429` responses require an Argon2id hash" },
+        { "id": "d", "text": "To disable `Retry-After` headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rate limiting at the ingress/middleware chokepoint protects downstream CPUs and connection pools from exhaustion."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does `SecureNoteFlow` rotate JWT signing keys (`v1` -> `v2`) during a rolling deployment without logging out users?",
+      "options": [
+        { "id": "a", "text": "Dual-key overlapping validity: expose `[v1, v2]` in JWKS tagged by `kid`, switch signing to `v2`, and revoke `v1` after `max_ttl`" },
+        { "id": "b", "text": "Swap `v1` for `v2` instantaneously and reject all `v1` tokens" },
+        { "id": "c", "text": "Commit the private key to `.env` in Git" },
+        { "id": "d", "text": "Disable signature verification during deployments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Overlapping `kid` validity ensures both old and new pods verify active tokens seamlessly across rolling deploys."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In `SecureNoteFlow`, returning `404 Not Found` when `WHERE id = $1 AND organization_id = $2` matches 0 rows helps prevent cross-tenant ID enumeration.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Returning `404` instead of `403` avoids confirming whether a given `note_id` exists in another organization."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which set of tools verifies distributed rate-limiting behavior under burst traffic (`429 Too Many Requests` + `Retry-After`)?",
+      "options": [
+        { "id": "a", "text": "`k6`, `wrk`, or `vegeta`" },
+        { "id": "b", "text": "`gitleaks` or `trufflehog`" },
+        { "id": "c", "text": "`pip-audit` or `trivy`" },
+        { "id": "d", "text": "`git-filter-repo`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Load testing tools like `k6`, `wrk`, and `vegeta` generate concurrent request bursts to verify atomic rate-limit thresholds and `429` headers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which HTTP response header suite should `SecureNoteFlow`'s global middleware inject on every response?",
+      "options": [
+        { "id": "a", "text": "HSTS, strict CSP (`frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy`" },
+        { "id": "b", "text": "`X-Powered-By: FastAPI` and `Server: Uvicorn/0.29`" },
+        { "id": "c", "text": "`Access-Control-Allow-Origin: *` with credentials enabled" },
+        { "id": "d", "text": "`Content-Security-Policy: default-src * 'unsafe-inline'`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The global security header baseline enforces HTTPS, blocks framing/clickjacking, prevents MIME sniffing, and restricts script/referrer leakage."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Even if `SecureNoteFlow` uses parameterized SQL everywhere, running the database connection under a least-privilege DB role (no `DROP` or superuser rights) still provides valuable defense-in-depth.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Defense-in-depth assumes any single layer could have a bug; least-privilege DB roles contain blast radius if a query flaw is ever introduced."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should `SecureNoteFlow` do when an unhandled exception occurs in production?",
+      "options": [
+        { "id": "a", "text": "Log the full stack trace internally (with secrets redacted) and return a generic `500 Internal Server Error` to the client" },
+        { "id": "b", "text": "Enable `debug=True` so users can report exact line numbers" },
+        { "id": "c", "text": "Return `os.environ` in the JSON error body" },
+        { "id": "d", "text": "Silently return `200 OK`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Generic client errors prevent A05 information disclosure while redacted internal logs preserve forensic visibility."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which tool verifies `SecureNoteFlow`'s dynamic sorting/filtering endpoints against SQL injection?",
+      "options": [
+        { "id": "a", "text": "`sqlmap --batch` (alongside static allowlist unit tests)" },
+        { "id": "b", "text": "`Mozilla Observatory`" },
+        { "id": "c", "text": "`trufflehog`" },
+        { "id": "d", "text": "`DOMPurify`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sqlmap` probes endpoints for SQLi vectors (including time-based blind payloads), complementing unit tests on identifier allowlists."
+    }
+  ]
+}

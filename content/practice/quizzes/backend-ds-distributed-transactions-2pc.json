@@ -1,0 +1,213 @@
+{
+  "title": "Distributed Transactions and Two-Phase Commit",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/10-distributed-systems-patterns/03-distributed-transactions-and-two-phase-commit/README.md",
+  "description": "Two-Phase Commit (2PC) Prepare/Commit protocol, In-Doubt coordinator crash blocking, PostgreSQL pg_prepared_xacts recovery, latency amplification, and Saga trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the two phases of the Two-Phase Commit (2PC) protocol?",
+      "options": [
+        { "id": "a", "text": "Read Phase and Write Phase" },
+        { "id": "b", "text": "Voting/Prepare Phase (Phase 1) and Decision/Commit-or-Abort Phase (Phase 2)" },
+        { "id": "c", "text": "Lock Phase and Compaction Phase" },
+        { "id": "d", "text": "Compensation Phase and Replay Phase" }
+      ],
+      "answer": ["b"],
+      "explanation": "In Phase 1 (`PREPARE`), participants flush to WAL and vote `YES`/`NO`; in Phase 2, the coordinator broadcasts `COMMIT` or `ROLLBACK`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens to a participant's row locks after it votes `YES` in Phase 1 (`PREPARE`)?",
+      "options": [
+        { "id": "a", "text": "They are released immediately so other transactions can read the rows" },
+        { "id": "b", "text": "They remain held until Phase 2 (`COMMIT PREPARED` or `ROLLBACK PREPARED`) completes" },
+        { "id": "c", "text": "They are transferred to Redis" },
+        { "id": "d", "text": "They expire after 100 milliseconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Participants must hold all locks across Phase 1 and Phase 2 to guarantee isolation and atomicity."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is Two-Phase Commit classified as a **blocking** protocol?",
+      "options": [
+        { "id": "a", "text": "Because it uses TCP instead of UDP" },
+        { "id": "b", "text": "If the coordinator crashes after participants vote `YES`, participants enter the In-Doubt state and cannot unilaterally commit or abort while holding locks" },
+        { "id": "c", "text": "Because it only runs in single-threaded languages" },
+        { "id": "d", "text": "Because PostgreSQL blocks all `SELECT` queries globally" }
+      ],
+      "answer": ["b"],
+      "explanation": "An In-Doubt participant has promised to obey the coordinator's decision and must wait—holding locks indefinitely—until the coordinator recovers or an operator intervenes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In PostgreSQL, which setting must be configured above `0` in `postgresql.conf` before `PREPARE TRANSACTION` will succeed?",
+      "options": [
+        { "id": "a", "text": "`max_worker_processes`" },
+        { "id": "b", "text": "`max_prepared_transactions`" },
+        { "id": "c", "text": "`shared_buffers`" },
+        { "id": "d", "text": "`wal_level`" }
+      ],
+      "answer": ["b"],
+      "explanation": "PostgreSQL ships with `max_prepared_transactions = 0` by default to prevent accidental orphaned prepared transactions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which PostgreSQL system view lists all currently in-doubt prepared transactions?",
+      "options": [
+        { "id": "a", "text": "`pg_stat_activity`" },
+        { "id": "b", "text": "`pg_prepared_xacts`" },
+        { "id": "c", "text": "`pg_locks`" },
+        { "id": "d", "text": "`pg_replication_slots`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SELECT gid, prepared, owner, database FROM pg_prepared_xacts;` reveals orphaned prepared transactions waiting for commit or rollback."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You inspect `pg_prepared_xacts` and find an orphaned transaction `'tx_901'` whose coordinator crashed before deciding. Which SQL command cleanly aborts it?",
+      "options": [
+        { "id": "a", "text": "`DELETE FROM pg_prepared_xacts WHERE gid = 'tx_901';`" },
+        { "id": "b", "text": "`ROLLBACK PREPARED 'tx_901';`" },
+        { "id": "c", "text": "`ABORT TRANSACTION 'tx_901';`" },
+        { "id": "d", "text": "`VACUUM FULL;`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`ROLLBACK PREPARED 'tx_901'` (or `COMMIT PREPARED 'tx_901'`) is the official command to resolve an in-doubt prepared transaction and release its locks."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if one participant votes `NO` (or times out) during Phase 1 of 2PC?",
+      "options": [
+        { "id": "a", "text": "The coordinator commits the other participants anyway" },
+        { "id": "b", "text": "The coordinator sends `ROLLBACK PREPARED` / `ABORT` to all participants so none commit" },
+        { "id": "c", "text": "The coordinator retries Phase 1 forever without releasing locks" },
+        { "id": "d", "text": "The participant is removed from the cluster" }
+      ],
+      "answer": ["b"],
+      "explanation": "2PC requires unanimous `YES` votes; any `NO` vote or timeout forces a global abort across all participants."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or False: Third-party HTTP APIs like Stripe or Twilio can natively participate in an XA / Two-Phase Commit transaction.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "External SaaS APIs do not expose a `PREPARE` / `COMMIT PREPARED` protocol and cannot hold uncommitted locks for an external coordinator."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does running 2PC across 4 microservices over a high-latency network cause connection pool exhaustion?",
+      "options": [
+        { "id": "a", "text": "2PC requires 2 sequential network round-trips to every participant while holding database row locks and connections open for the entire duration" },
+        { "id": "b", "text": "2PC disables TCP Keep-Alive" },
+        { "id": "c", "text": "2PC forces all microservices to use UDP" },
+        { "id": "d", "text": "2PC deletes connection pools after every commit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Holding locks across sequential multi-hop network RTTs multiplies lock-hold duration, queuing concurrent requests and exhausting pools."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the CAP theorem trade-off, what does 2PC prioritize when a network partition separates the coordinator from participants?",
+      "options": [
+        { "id": "a", "text": "Availability over Consistency" },
+        { "id": "b", "text": "Strict Consistency over Availability (it blocks)" },
+        { "id": "c", "text": "Eventual Consistency with zero locks" },
+        { "id": "d", "text": "Neither Consistency nor Availability" }
+      ],
+      "answer": ["b"],
+      "explanation": "2PC chooses strict immediate consistency and sacrifices availability by blocking in-doubt participants."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is 2PC still an appropriate architectural choice?",
+      "options": [
+        { "id": "a", "text": "When strict immediate atomicity is legally/financially mandatory, all participants are XA/2PC databases in the same low-latency LAN, and no external APIs are involved" },
+        { "id": "b", "text": "Whenever a monolith is split into microservices across multiple cloud regions" },
+        { "id": "c", "text": "Whenever Stripe and SendGrid must execute in the same checkout flow" },
+        { "id": "d", "text": "For high-throughput social media view counters" }
+      ],
+      "answer": ["a"],
+      "explanation": "2PC is only viable within a local, low-latency, homogeneous database environment where strict immediate atomicity is non-negotiable."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In PostgreSQL, what makes a prepared transaction durable even if the database server restarts between Phase 1 and Phase 2?",
+      "options": [
+        { "id": "a", "text": "It is stored in browser cookies" },
+        { "id": "b", "text": "`PREPARE TRANSACTION` flushes the transaction state to the Write-Ahead Log (WAL) on disk" },
+        { "id": "c", "text": "Redis caches the prepared state" },
+        { "id": "d", "text": "PostgreSQL keeps it only in RAM" }
+      ],
+      "answer": ["b"],
+      "explanation": "Flushing to the WAL guarantees that a participant's `YES` vote survives crashes and restarts."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens to PostgreSQL `VACUUM` if an orphaned prepared transaction sits unresolved in `pg_prepared_xacts` for hours?",
+      "options": [
+        { "id": "a", "text": "`VACUUM` runs twice as fast" },
+        { "id": "b", "text": "The orphaned transaction holds back the `xmin` horizon, preventing `VACUUM` from reclaiming dead tuples and causing table bloat" },
+        { "id": "c", "text": "`VACUUM` automatically commits the prepared transaction" },
+        { "id": "d", "text": "Nothing; prepared transactions do not affect `VACUUM`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Long-lived prepared transactions pin the oldest active transaction ID, blocking dead-tuple cleanup and holding locks."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: In PostgreSQL, closing the client TCP connection automatically rolls back a transaction that has already executed `PREPARE TRANSACTION 'tx_1'`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Once `PREPARE TRANSACTION` succeeds, the transaction is detached from the session and persists on disk until `COMMIT PREPARED` or `ROLLBACK PREPARED`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the minimum number of network round-trips required by a 2PC coordinator for a successful transaction across participants?",
+      "options": [
+        { "id": "a", "text": "1 round-trip" },
+        { "id": "b", "text": "2 sequential round-trips (`PREPARE` then `COMMIT`)" },
+        { "id": "c", "text": "5 round-trips" },
+        { "id": "d", "text": "0 round-trips" }
+      ],
+      "answer": ["b"],
+      "explanation": "The coordinator must complete the `PREPARE` round-trip to collect votes before starting the `COMMIT` round-trip."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which pair of patterns is the standard high-throughput replacement for 2PC across independent microservices?",
+      "options": [
+        { "id": "a", "text": "The Saga Pattern and the Transactional Outbox Pattern" },
+        { "id": "b", "text": "Global mutexes and FTP file transfers" },
+        { "id": "c", "text": "HTTP `GET` polling and `SELECT FOR UPDATE` across services" },
+        { "id": "d", "text": "Disabling ACID transactions on all databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sagas + Transactional Outbox achieve eventual consistency without holding cross-service locks."
+    }
+  ]
+}

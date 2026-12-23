@@ -1,0 +1,213 @@
+{
+  "title": "Message Brokers: Kafka",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/06-background-processing-and-realtime/10-message-brokers-kafka/README.md",
+  "description": "Kafka's append-only partitioned commit log, consumer group parallelism, partition key ordering, manual offset commits, rebalance storms, and lag inspection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What fundamentally distinguishes Apache Kafka from destructive queues like RabbitMQ?",
+      "options": [
+        { "id": "a", "text": "Kafka deletes each message as soon as a consumer acknowledges it" },
+        { "id": "b", "text": "Kafka stores events in an immutable, append-only partitioned log where independent consumer groups track their own offsets and can replay history" },
+        { "id": "c", "text": "Kafka stores all topics strictly in RAM with no disk persistence" },
+        { "id": "d", "text": "Kafka only supports 1 consumer per topic globally" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kafka retains events in an append-only disk log; consuming simply advances a consumer group's offset pointer, enabling independent fan-out and replay."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A Kafka topic has 4 partitions. You scale your consumer group from 4 pods to 12 pods. How many pods actively consume partitions?",
+      "options": [
+        { "id": "a", "text": "All 12 pods share the 4 partitions equally" },
+        { "id": "b", "text": "Only 4 pods consume 1 partition each; the other 8 pods sit completely idle" },
+        { "id": "c", "text": "Kafka automatically creates 8 new partitions" },
+        { "id": "d", "text": "All 12 pods read duplicate copies of Partition 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Within a single consumer group, each partition is assigned to at most one consumer instance, so partition count is the concurrency ceiling."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you allow both `fulfillment-service` and `analytics-service` to read every single event from the `orders.v1` topic independently?",
+      "options": [
+        { "id": "a", "text": "Put all pods of both services in the same `group.id`" },
+        { "id": "b", "text": "Give each service its own distinct `group.id` (e.g., `fulfillment-group` and `analytics-group`)" },
+        { "id": "c", "text": "Set `enable.auto.commit=true`" },
+        { "id": "d", "text": "Use `key=None` on all produced messages" }
+      ],
+      "answer": ["b"],
+      "explanation": "Different consumer groups maintain independent committed offsets and each receive the full stream, while pods sharing a `group.id` split partitions for work-sharing."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A producer emits user email updates (`A -> B`, then `B -> C`) with `key=None`. In PostgreSQL, the final email ends up as `B` instead of `C`. Why?",
+      "options": [
+        { "id": "a", "text": "Kafka reverses message order when `acks=all`" },
+        { "id": "b", "text": "With `key=None`, the two updates landed on different partitions and two consumers processed them out of order" },
+        { "id": "c", "text": "PostgreSQL rejects updates within 500ms" },
+        { "id": "d", "text": "`auto.offset.reset=earliest` replayed an old event" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kafka guarantees strict ordering only within a single partition. Passing `key=user_id` hashes all updates for that user to the same partition."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the war story, why did 12,000 package status events disappear when consumer pods crashed due to DB pool exhaustion?",
+      "options": [
+        { "id": "a", "text": "`enable.auto.commit=True` committed offset 1,500 on a background timer before the worker finished writing to PostgreSQL" },
+        { "id": "b", "text": "Kafka's retention policy deleted the topic after 5 seconds" },
+        { "id": "c", "text": "The producer used `key=order_id`" },
+        { "id": "d", "text": "`max.poll.interval.ms` was set too high" }
+      ],
+      "answer": ["a"],
+      "explanation": "Timer-based auto-commit can advance the committed offset ahead of actual database commits, so restarted pods skip unprocessed events."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When should a reliable Kafka consumer commit offsets when `enable.auto.commit=false`?",
+      "options": [
+        { "id": "a", "text": "Immediately before calling `poll()`" },
+        { "id": "b", "text": "Strictly after the database transaction or business side effect has succeeded" },
+        { "id": "c", "text": "Every 100ms on a separate background thread" },
+        { "id": "d", "text": "Only when `LAG` reaches zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "Manual synchronous commits after durable DB writes guarantee at-least-once processing without silent data loss on crashes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A consumer pulls 100 heavy image-processing messages and takes 8 minutes to process the batch, then fails with `CommitFailedException` and triggers a rebalance storm. Why?",
+      "options": [
+        { "id": "a", "text": "The consumer exceeded `max.poll.interval.ms` (default 5 minutes) without calling `.poll()`, so the coordinator evicted it" },
+        { "id": "b", "text": "The producer set `acks=all`" },
+        { "id": "c", "text": "The topic had too many partitions" },
+        { "id": "d", "text": "`auto.offset.reset` was set to `earliest`" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a consumer does not call `.poll()` within `max.poll.interval.ms`, Kafka assumes it is stuck, evicts it from the group, and triggers a rebalance."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you fix a consumer group experiencing `max.poll.interval.ms` rebalance storms on heavy batches?",
+      "options": [
+        { "id": "a", "text": "Enable `enable.auto.commit=true`" },
+        { "id": "b", "text": "Decrease `max.poll.records` (smaller batches) and/or increase `max.poll.interval.ms` above p99 batch duration" },
+        { "id": "c", "text": "Remove message keys (`key=None`)" },
+        { "id": "d", "text": "Set `acks=0` on the producer" }
+      ],
+      "answer": ["b"],
+      "explanation": "Smaller `max.poll.records` batches finish faster so `.poll()` is called well within `max.poll.interval.ms`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `auto.offset.reset=earliest` prevent?",
+      "options": [
+        { "id": "a", "text": "A brand-new consumer group skipping existing unread backlog in the topic" },
+        { "id": "b", "text": "Duplicate writes when a consumer crashes" },
+        { "id": "c", "text": "Out-of-order messages across partitions" },
+        { "id": "d", "text": "Broker disk exhaustion" }
+      ],
+      "answer": ["a"],
+      "explanation": "When a consumer group has no prior committed offset, `earliest` starts reading from offset 0 rather than `latest` (skipping prior events)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does setting `acks=all` (`-1`) on a Kafka producer guarantee?",
+      "options": [
+        { "id": "a", "text": "Every consumer group has finished processing the message" },
+        { "id": "b", "text": "The leader waits until all in-sync replicas (ISRs) have written the message to their logs before acknowledging" },
+        { "id": "c", "text": "The message is compressed with gzip" },
+        { "id": "d", "text": "The message is routed to all partitions simultaneously" }
+      ],
+      "answer": ["b"],
+      "explanation": "`acks=all` prevents broker data loss if the partition leader crashes immediately after acknowledging a write."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `kafka-consumer-groups.sh --describe`, Partition 1 shows `CURRENT-OFFSET: 89` and `LOG-END-OFFSET: 92`. What is the consumer lag?",
+      "options": [
+        { "id": "a", "text": "89" },
+        { "id": "b", "text": "3" },
+        { "id": "c", "text": "92" },
+        { "id": "d", "text": "181" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lag equals `LOG-END-OFFSET - CURRENT-OFFSET` (`92 - 89 = 3` unread/uncommitted messages)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `kafka-consumer-groups.sh` flag rewinds a stopped consumer group to reprocess historical events from the start of a topic?",
+      "options": [
+        { "id": "a", "text": "`--reset-offsets --to-earliest --execute`" },
+        { "id": "b", "text": "`--delete --topic orders.v1`" },
+        { "id": "c", "text": "`--alter --partitions 1`" },
+        { "id": "d", "text": "`--auto-commit true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--reset-offsets --to-earliest --topic <name> --execute` resets the group's committed offsets back to the beginning of each partition."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Kafka provides global total ordering across all partitions of a multi-partition topic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Kafka guarantees strict ordering only *per partition*, not globally across different partitions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In `KafkaJS`, if `message.offset` is `\"41\"`, what offset value do you pass to `consumer.commitOffsets(...)`?",
+      "options": [
+        { "id": "a", "text": "`\"40\"`" },
+        { "id": "b", "text": "`\"41\"`" },
+        { "id": "c", "text": "`\"42\"` (`BigInt(offset) + 1n` — the next offset to read)" },
+        { "id": "d", "text": "`\"0\"`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Kafka committed offsets represent the *next* offset the consumer should fetch upon restart, so committing after processing offset `41` commits `42`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why can Apache Kafka sustain millions of messages per second on commodity disks?",
+      "options": [
+        { "id": "a", "text": "It skips writing to disk entirely" },
+        { "id": "b", "text": "Sequential append-only disk I/O combined with OS page cache and zero-copy `sendfile` transfers" },
+        { "id": "c", "text": "It stores messages as relational `BLOB` rows" },
+        { "id": "d", "text": "It requires every consumer to use HTTP/1.1 polling" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sequential log appends and zero-copy `sendfile` avoid random disk seeks and user-space buffer copies."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In `segmentio/kafka-go`, setting `CommitInterval: 0` configures synchronous manual commits via `reader.CommitMessages(ctx, m)`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "With `CommitInterval: 0`, `kafka-go` disables background periodic commits so `CommitMessages` commits synchronously after your handler succeeds."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Indexes, Mappings & The Text vs. Keyword Divide",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/07-search-with-elasticsearch/01-indexes-and-mappings/README.md",
+  "description": "String bifurcation (text vs. keyword), analyzer pipelines, multi-fields, Doc Values vs. fielddata, preventing mapping explosions, and zero-downtime reindexing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three sequential stages of an Elasticsearch text Analyzer?",
+      "options": [
+        { "id": "a", "text": "Tokenizer -> Character Filters -> Token Filters" },
+        { "id": "b", "text": "Character Filters -> Tokenizer -> Token Filters" },
+        { "id": "c", "text": "Doc Values -> Tokenizer -> BKD-Tree" },
+        { "id": "d", "text": "Token Filters -> Stemmer -> Translog" }
+      ],
+      "answer": ["b"],
+      "explanation": "An analyzer first cleans raw text with Character Filters, splits it into tokens via a Tokenizer, and normalizes/lowercases/stems them with Token Filters."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does a `keyword` field differ from a `text` field when indexed?",
+      "options": [
+        { "id": "a", "text": "`keyword` is lowercased and stemmed into multiple tokens" },
+        { "id": "b", "text": "`keyword` bypasses analysis, preserves the exact verbatim string, and enables Doc Values for sorting and aggregations" },
+        { "id": "c", "text": "`keyword` cannot be used in `term` queries" },
+        { "id": "d", "text": "`keyword` is stored only in JVM heap" }
+      ],
+      "answer": ["b"],
+      "explanation": "`keyword` fields are unanalyzed (case-sensitive exact strings) and backed by columnar on-disk Doc Values."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "An index has `status` mapped as `type: \"text\"` and a document has `status: \"PENDING_APPROVAL\"`. Why does `{ \"term\": { \"status\": \"PENDING_APPROVAL\" } }` return 0 hits?",
+      "options": [
+        { "id": "a", "text": "The `term` query is unanalyzed and looks for uppercase `PENDING_APPROVAL`, while the standard analyzer indexed lowercase `[\"pending\", \"approval\"]`" },
+        { "id": "b", "text": "`term` queries only work on numeric fields" },
+        { "id": "c", "text": "Elasticsearch ignores underscores in all field types" },
+        { "id": "d", "text": "The `status` field requires `fielddata: true` for `term` queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "`term` does not analyze its input, whereas the `text` field tokenized and lowercased the value at index time. Status enums should be mapped as `keyword`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you reject a pull request that sets `fielddata=true` on a `text` field to fix a `terms` aggregation error?",
+      "options": [
+        { "id": "a", "text": "`fielddata=true` disables replication across nodes" },
+        { "id": "b", "text": "`fielddata=true` un-inverts the index into uncompressed JVM heap memory, causing GC pauses and OOM crashes" },
+        { "id": "c", "text": "`fielddata=true` deletes all existing documents in the index" },
+        { "id": "d", "text": "`fielddata=true` turns off the standard analyzer" }
+      ],
+      "answer": ["b"],
+      "explanation": "Loading `fielddata` into JVM heap causes severe heap bloat and GC freezes. Use a `keyword` field or `.keyword` multi-field backed by on-disk Doc Values instead."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which pattern lets a single JSON field like `category` support both full-text `match` search and exact `terms` aggregations?",
+      "options": [
+        { "id": "a", "text": "Multi-fields (`category` as `text` with a `fields.raw` or `fields.keyword` sub-field of type `keyword`)" },
+        { "id": "b", "text": "Enabling `dynamic: true` on the cluster" },
+        { "id": "c", "text": "Mapping `category` as `long`" },
+        { "id": "d", "text": "Setting `fielddata: true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-fields index the same input string both as analyzed `text` and as verbatim `keyword` (e.g., `category.raw` or `category.keyword`)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What causes a \"mapping explosion\" in an Elasticsearch cluster?",
+      "options": [
+        { "id": "a", "text": "Indexing documents larger than 10 KB" },
+        { "id": "b", "text": "Dynamic mapping registering thousands of unique JSON keys (like `device_uuid_...`) into Cluster State RAM" },
+        { "id": "c", "text": "Using `scaled_float` for prices" },
+        { "id": "d", "text": "Running `GET /_analyze` too frequently" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every new field key updates the global Cluster State in master-node RAM and is broadcast to all nodes; 100k+ fields bloat Cluster State and cause split-brain freezes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which dynamic mapping setting rejects any document containing an undeclared field with HTTP 400?",
+      "options": [
+        { "id": "a", "text": "\"dynamic\": false" },
+        { "id": "b", "text": "\"dynamic\": \"strict\"" },
+        { "id": "c", "text": "\"dynamic\": \"runtime\"" },
+        { "id": "d", "text": "\"dynamic\": \"ignore\"" }
+      ],
+      "answer": ["b"],
+      "explanation": "`\"dynamic\": \"strict\"` immediately rejects documents with unknown fields (HTTP 400), whereas `false` silently ignores them without indexing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which field type safely stores arbitrary, unpredictable nested JSON key-value metadata without creating individual field mappings in Cluster State?",
+      "options": [
+        { "id": "a", "text": "nested" },
+        { "id": "b", "text": "flattened" },
+        { "id": "c", "text": "text" },
+        { "id": "d", "text": "object" }
+      ],
+      "answer": ["b"],
+      "explanation": "The `flattened` type indexes an entire arbitrary JSON sub-object as a single field of leaf keywords, making it immune to mapping explosions."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Once a field's type is created in an Elasticsearch index mapping (e.g., `price: integer`), you can mutate it in-place to `scaled_float` using `PUT /_mapping`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Existing field mappings are immutable because Lucene segments on disk are already encoded for that type. You must create a new index, `_reindex`, and swap an alias."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you migrate a 50M-document index from `products_v1` to `products_v2` (updated mapping) with zero API downtime?",
+      "options": [
+        { "id": "a", "text": "Delete `products_v1`, create `products_v2`, and re-ingest" },
+        { "id": "b", "text": "Create `products_v2`, run `POST /_reindex`, catch up deltas, and atomically swap the `products` alias via `POST /_aliases`" },
+        { "id": "c", "text": "Run `POST /products_v1/_forcemerge`" },
+        { "id": "d", "text": "Update the mapping with `dynamic: true`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Querying an alias lets you build `products_v2` in the background, `_reindex`, and atomically remove `products_v1` / add `products_v2` in 1 ms."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which data type should you choose for numeric-looking identifiers such as zip codes (`\"02138\"`) or order IDs?",
+      "options": [
+        { "id": "a", "text": "long" },
+        { "id": "b", "text": "keyword" },
+        { "id": "c", "text": "scaled_float" },
+        { "id": "d", "text": "text" }
+      ],
+      "answer": ["b"],
+      "explanation": "IDs and zip codes are used for exact equality/prefix lookups and may have leading zeros; `keyword` preserves them and avoids unnecessary BKD-tree range indexing."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What data structure backs numeric (`integer`/`long`) range queries (`gte`, `lte`) in Lucene?",
+      "options": [
+        { "id": "a", "text": "BKD-tree" },
+        { "id": "b", "text": "Stop-word hash map" },
+        { "id": "c", "text": "HyperLogLog++" },
+        { "id": "d", "text": "Levenshtein automaton" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lucene stores numeric and date fields in a BKD-tree for $\\mathcal{O}(\\log N)$ range queries."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do arrays of JSON objects often need `type: \"nested\"` instead of default `object` mapping?",
+      "options": [
+        { "id": "a", "text": "Default `object` flattens array elements independently, losing which sub-fields belonged to the same object; `nested` indexes each sub-object as a hidden Lucene document" },
+        { "id": "b", "text": "Default `object` only supports 2 items per array" },
+        { "id": "c", "text": "`nested` automatically enables `fielddata`" },
+        { "id": "d", "text": "`nested` disables Doc Values" }
+      ],
+      "answer": ["a"],
+      "explanation": "`nested` preserves per-element correlation in arrays of objects by storing each element as a separate hidden Lucene document."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which default safeguard limits the maximum number of fields per index to protect Cluster State?",
+      "options": [
+        { "id": "a", "text": "index.mapping.total_fields.limit (default 1000)" },
+        { "id": "b", "text": "index.max_result_window (default 10000)" },
+        { "id": "c", "text": "cluster.max_shards_per_node (default 1000)" },
+        { "id": "d", "text": "index.number_of_replicas (default 1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "`index.mapping.total_fields.limit` defaults to `1000` to halt runaway dynamic mappings before Cluster State bloats."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which API lets you inspect the exact tokens produced by `standard` vs. `keyword` analyzers on a sample string?",
+      "options": [
+        { "id": "a", "text": "GET /_cat/indices" },
+        { "id": "b", "text": "POST /_analyze" },
+        { "id": "c", "text": "GET /_cluster/allocation/explain" },
+        { "id": "d", "text": "POST /_pit" }
+      ],
+      "answer": ["b"],
+      "explanation": "`POST /_analyze` runs an analyzer on sample text and returns the exact generated tokens, positions, and offsets."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In `keyword` fields, `\"Active\"` and `\"active\"` match each other automatically in a `term` query.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`keyword` fields are unanalyzed and strictly case-sensitive unless you attach a lowercase `normalizer`."
+    }
+  ]
+}

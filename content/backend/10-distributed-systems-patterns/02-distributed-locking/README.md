@@ -1,5 +1,28 @@
 # Module 02: Distributed Locking
 
+<!-- hero: hld -->
+**Track 10: Distributed Systems Patterns · Lesson 2 of 9** · Prerequisites: [01-idempotency-in-practice](../01-idempotency-in-practice/README.md), Redis fundamentals, PostgreSQL transactions
+
+> [!sixty]
+> 1. **In-process mutexes stop at the container boundary.** `sync.Mutex` and `threading.Lock` only coordinate threads inside one process; multi-replica fleets require an external coordinator like Redis, etcd, or PostgreSQL advisory locks.
+> 2. **Every distributed lock must have a bounded TTL.** Without `EX`/`PX` expiration, a crashed worker leaves an orphaned lock forever; acquire atomically with `SET key uuid NX EX ttl`.
+> 3. **Never release a lock with a bare `DEL`.** A slow worker whose TTL expired would delete another worker's active lock; use an atomic Lua `GET` + `DEL` script that checks ownership `uuid`.
+> 4. **GC pauses break TTL-based mutual exclusion.** If Worker 1 freezes for 14s on a 10s lock, Worker 2 acquires the lock and both write concurrently (split-brain).
+> 5. **Correctness locks require Fencing Tokens.** The lock service issues a monotonically increasing token (`33`, `34`, …) and the storage layer rejects any write carrying a token lower than the highest seen.
+
+## Roadmap
+
+When scaling from one process to a fleet of containers, `threading.Lock` silently stops protecting shared resources—and naive Redis locks fail just as badly under GC pauses and stale `DEL` calls.
+
+After this lecture you will be able to:
+- Distinguish **efficiency locks** (avoiding duplicate work) from **correctness locks** (preventing data corruption).
+- Implement atomic lock acquisition (`SET ... NX EX`) and ownership-checked Lua release scripts in Redis.
+- Explain why stop-the-world GC pauses cause split-brain writes and how **Fencing Tokens** prevent them at the storage layer.
+- Choose between Redis, PostgreSQL advisory locks (`pg_advisory_xact_lock`), and consensus-backed locks (etcd/ZooKeeper).
+
+> [!key]
+> A distributed lock service alone cannot guarantee mutual exclusion against process pauses—true correctness requires the downstream storage engine to enforce monotonically increasing Fencing Tokens.
+
 When scaling an application from a single process to a fleet of container replicas, in-process synchronization primitives (`sync.Mutex`, `threading.Lock`, or Java's `synchronized`) become completely ineffective. An in-memory mutex only coordinates threads sharing the same process address space; it has zero visibility into concurrent workers running on separate containers or physical servers. If multiple microservices must guarantee that only one node executes a critical operation at a time—such as generating a sequential invoice, draining a shared payment queue, or running a nightly reconciliation—they require **Distributed Locking**. However, distributed locks are notoriously prone to subtle, high-severity bugs: orphaned locks from unexpected crashes, accidental lock releases from expired TTLs, and catastrophic split-brain writes caused by garbage collection pauses.
 
 > [!TIP]
@@ -51,6 +74,12 @@ flowchart TD
     class ST st;
     class REJ err;
 ```
+
+> [!model]
+> Think of a **Fencing Token** like a **hotel keycard with an incrementing generation number**: when a new guest checks in, the front desk issues keycard `#34`; the door lock updates its memory to `34`, so even if the previous guest wakes up later with old keycard `#33`, the door refuses to open.
+
+> [!pitfall]
+> **Releasing a Redis lock with unconditional `redis.delete(key)`.** If Worker A stalls past its TTL and Worker B acquires the lock, Worker A's unconditional `DEL` deletes Worker B's active lock—opening the door for Worker C to enter while Worker B is still mutating state.
 
 ---
 
@@ -424,6 +453,81 @@ If a physical clock leaps forward, the node believes the lock expired much earli
 *Explanation:*
 No! `pg_advisory_lock` is a **session-level lock**—it lives until explicitly released or until the physical database connection closes. Reusing that pooled connection leaves the lock held forever, deadlocking other workers.
 **The Fix:** For operations bound to database transactions, use `pg_advisory_xact_lock(1001)`. Transaction-level advisory locks **automatically release the microsecond the transaction commits or rolls back**, guaranteeing zero lock leaks.
+</details>
+
+---
+
+> [!cheatsheet] Distributed Locking — Master Cheat Sheet
+> ### 1. Efficiency vs. Correctness Locks
+> - **Efficiency lock:** Prevents redundant work (e.g., cache rebuild); occasional overlap is harmless. Single-instance Redis `SET NX EX` + Lua release suffices.
+> - **Correctness lock:** Prevents data corruption or double-billing; overlap is fatal. Requires **Fencing Tokens** verified by the target storage/DB, or consensus-backed leases (etcd/ZooKeeper).
+>
+> ### 2. Safe Redis Lock Primitives
+> - **Acquire:** `SET lock:{resource} {unique_uuid} NX EX {ttl_seconds}`
+> - **Release (Lua):** `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`
+>
+> ### 3. Production Safety Checklist
+> - [ ] Always set a finite TTL (`NX EX`) so crashed workers cannot deadlock the fleet
+> - [ ] Always verify the owner UUID inside an atomic Lua script before deleting the key
+> - [ ] Enforce monotonic Fencing Tokens in the destination database/storage for correctness locks
+> - [ ] Prefer `pg_advisory_xact_lock` over session-level `pg_advisory_lock` when using connection pools
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `SET lock_key true NX EX 10` followed by `DEL lock_key` unsafe in production?**  
+> First, `true` does not identify the lock owner. If Worker A pauses for 12 seconds, its 10s lock expires and Worker B acquires the key; when Worker A finishes and calls `DEL`, it deletes Worker B's lock. You must store a unique per-attempt UUID and release only via an atomic Lua script that compares `GET` against that UUID.
+
+> [!interview]
+> **How can two workers hold the same Redis lock at the same time even when using `SET NX EX` and Lua release?**  
+> Through a stop-the-world GC pause or VM stall. Worker 1 acquires the lock with a 10s TTL, freezes for 14s, and wakes up unaware its TTL expired. Meanwhile, Worker 2 legitimately acquires the lock. Both workers now execute the critical section simultaneously. Only **Fencing Tokens** validated by the storage layer prevent Worker 1's stale write.
+
+> [!interview]
+> **When should you use PostgreSQL `pg_advisory_xact_lock` instead of Redis for distributed locking?**  
+> When the protected state already lives in PostgreSQL and you want ACID-backed mutual exclusion tied to the database transaction lifecycle—`pg_advisory_xact_lock` automatically releases on `COMMIT` or `ROLLBACK`, avoiding connection-pool lock leaks and clock-drift issues.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Locking Quiz](/practice/quiz/backend-ds-distributed-locking/).
+
+<details>
+<summary><strong>1. Why does an in-process `sync.Mutex` or `threading.Lock` fail in a Kubernetes deployment with 5 replicas?</strong></summary>
+
+Each pod/process has its own isolated memory address space; an in-process mutex cannot coordinate threads running in other containers or hosts.
+</details>
+
+<details>
+<summary><strong>2. What two flags make a Redis `SET` command an atomic lock acquisition with crash protection?</strong></summary>
+
+`NX` (set only if the key does not exist) and `EX <seconds>` (or `PX <ms>`, automatic TTL expiration if the holder crashes).
+</details>
+
+<details>
+<summary><strong>3. Why must lock ownership verification and deletion happen inside a Lua script rather than `GET` followed by `DEL`?</strong></summary>
+
+Redis executes a Lua script atomically without interleaving other commands; a separate `GET` then `DEL` has a race window where the TTL can expire between the two calls.
+</details>
+
+<details>
+<summary><strong>4. What is a Fencing Token and where is it checked?</strong></summary>
+
+A monotonically increasing number issued by the lock service on each acquisition (`33`, `34`, …) and checked by the **destination storage/database**, which rejects writes with a token smaller than the highest token already processed.
+</details>
+
+<details>
+<summary><strong>5. Why is `pg_advisory_xact_lock` safer than `pg_advisory_lock` behind PgBouncer or an application connection pool?</strong></summary>
+
+`pg_advisory_lock` is session-level and stays held when a pooled TCP connection is returned to the pool, whereas `pg_advisory_xact_lock` releases automatically when the transaction commits or rolls back.
+</details>
+
+<details>
+<summary><strong>6. Why does a sudden NTP clock jump invalidate Redlock's safety assumptions?</strong></summary>
+
+Redlock relies on physical wall-clock elapsed time (`TTL - (now - start)`) to judge lock validity; a forward clock jump can cause a node to expire a lock prematurely while the holder is still active.
 </details>
 
 ---

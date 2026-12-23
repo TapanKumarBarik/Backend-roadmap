@@ -1,0 +1,213 @@
+{
+  "title": "The OWASP Top 10 as a Way of Thinking",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/09-security-deep-dive/00-owasp-top-10-overview/README.md",
+  "description": "Trust boundaries, OWASP Top 10 (2021) threat taxonomy, authentication vs. resource-scoped authorization (IDOR), and defense-in-depth architecture.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What single architectural failure underlies nearly every vulnerability in the OWASP Top 10?",
+      "options": [
+        { "id": "a", "text": "Using interpreted languages instead of compiled languages" },
+        { "id": "b", "text": "Untrusted input crossing a trust boundary and being interpreted as executable instructions rather than passive data" },
+        { "id": "c", "text": "Running backend services inside containers without root privileges" },
+        { "id": "d", "text": "Storing static assets on a CDN without cache-control headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Whether it is SQL injection, XSS, SSRF, or insecure deserialization, the root cause is untrusted data crossing a trust boundary into an interpreter that executes it as instructions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A user with a valid JWT for account 104 calls `GET /invoices/9924` (owned by user 550) and receives `200 OK` with user 550's PII. Which OWASP category is this?",
+      "options": [
+        { "id": "a", "text": "A02: Cryptographic Failures" },
+        { "id": "b", "text": "A03: Injection" },
+        { "id": "c", "text": "A01: Broken Access Control" },
+        { "id": "d", "text": "A07: Identification and Authentication Failures" }
+      ],
+      "answer": ["c"],
+      "explanation": "Authentication succeeded (the JWT was valid), but resource-level authorization failed because the query was not scoped to `owner_id = 104`. This is an IDOR under A01: Broken Access Control."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How should a hardened SQL query enforce tenant/owner scoping for `GET /invoices/{id}`?",
+      "options": [
+        { "id": "a", "text": "Rely on the frontend React router to hide links to other users' invoices" },
+        { "id": "b", "text": "Scope the query with `WHERE id = $1 AND owner_id = $2` using the verified JWT subject" },
+        { "id": "c", "text": "Pass `owner_id` as a hidden form field from the browser" },
+        { "id": "d", "text": "Check only that the JWT signature is valid in middleware" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scoping the database query directly with the verified `owner_id` from the server-validated token ensures a caller can never read or mutate another user's record."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Disabling a 'Delete Project' button in the React UI and hiding admin routes in client-side JavaScript provides meaningful security against unauthorized API calls.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The browser is an untrusted client environment. An attacker can bypass the UI completely by sending a direct `DELETE` request via `curl` with their valid session cookie or token."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A password-reset endpoint sends an SMS immediately upon receiving an email address, with no rate limit, CAPTCHA, or cost cap, leading to an $85,000 carrier bill. Which OWASP category applies?",
+      "options": [
+        { "id": "a", "text": "A04: Insecure Design" },
+        { "id": "b", "text": "A06: Vulnerable and Outdated Components" },
+        { "id": "c", "text": "A08: Software and Data Integrity Failures" },
+        { "id": "d", "text": "A03: Injection" }
+      ],
+      "answer": ["a"],
+      "explanation": "A04: Insecure Design covers missing architectural controls and threat modeling—the code runs without syntax bugs, but the workflow itself lacks abuse deterrence."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which password hashing algorithm is recommended under A02: Cryptographic Failures?",
+      "options": [
+        { "id": "a", "text": "SHA-256 without a salt" },
+        { "id": "b", "text": "MD5 with a static pepper" },
+        { "id": "c", "text": "Argon2id" },
+        { "id": "d", "text": "Base64 encoding" }
+      ],
+      "answer": ["c"],
+      "explanation": "Argon2id is memory-hard and resistant to GPU/ASIC brute-force attacks, unlike fast general-purpose hashes like SHA-256 or MD5."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Deserializing untrusted Python `pickle` payloads or Java `ObjectInputStream` bytes falls under which OWASP Top 10 category?",
+      "options": [
+        { "id": "a", "text": "A05: Security Misconfiguration" },
+        { "id": "b", "text": "A08: Software and Data Integrity Failures" },
+        { "id": "c", "text": "A09: Security Logging and Monitoring Failures" },
+        { "id": "d", "text": "A10: Server-Side Request Forgery" }
+      ],
+      "answer": ["b"],
+      "explanation": "A08 covers software and data integrity failures, including insecure deserialization of untrusted binary objects that can instantiate arbitrary callables and trigger RCE."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "An attacker supplies `http://169.254.169.254/latest/meta-data/` to an image-preview endpoint, causing the server to fetch its own cloud IAM credentials. Which OWASP category is this?",
+      "options": [
+        { "id": "a", "text": "A10: Server-Side Request Forgery (SSRF)" },
+        { "id": "b", "text": "A01: Broken Access Control" },
+        { "id": "c", "text": "A06: Vulnerable and Outdated Components" },
+        { "id": "d", "text": "A07: Identification and Authentication Failures" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSRF (A10) occurs when an attacker tricks a server into making outbound HTTP requests to internal services or cloud instance metadata endpoints."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the primary defensive reflex for A06: Vulnerable and Outdated Components?",
+      "options": [
+        { "id": "a", "text": "Enabling verbose stack traces in production" },
+        { "id": "b", "text": "Maintaining a Software Bill of Materials (SBOM) and running continuous dependency CVE scanning" },
+        { "id": "c", "text": "Replacing JSON with Python pickle" },
+        { "id": "d", "text": "Disabling TLS 1.3 on the edge proxy" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tracking transitive dependencies via SBOMs and automated scanners (Dependabot, Snyk, Grype) catches known CVEs before attackers exploit them."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Leaving debug mode enabled with verbose stack traces and default admin passwords in production is classified as:",
+      "options": [
+        { "id": "a", "text": "A05: Security Misconfiguration" },
+        { "id": "b", "text": "A03: Injection" },
+        { "id": "c", "text": "A02: Cryptographic Failures" },
+        { "id": "d", "text": "A10: Server-Side Request Forgery" }
+      ],
+      "answer": ["a"],
+      "explanation": "A05: Security Misconfiguration covers unsafe defaults, exposed debug endpoints, verbose error traces, and missing security headers."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If an API gateway validates a user's JWT signature, the downstream microservice can safely skip checking whether the user owns the requested resource ID.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "JWT validation only proves identity (AuthN). Resource ownership and permissions (AuthZ) must be enforced at the resource/data layer on every request."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does A09: Security Logging & Monitoring Failures recommend centralized, immutable audit logs?",
+      "options": [
+        { "id": "a", "text": "To speed up SQL query planning" },
+        { "id": "b", "text": "To detect breaches early via alerting and preserve tamper-resistant evidence for post-incident forensics" },
+        { "id": "c", "text": "To eliminate the need for TLS encryption" },
+        { "id": "d", "text": "To automatically patch OS kernel vulnerabilities" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without centralized immutable audit trails and anomaly alerts, attackers can operate undetected for months and erase local logs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the defense-in-depth trust boundary model, which layer should enforce strict type-casting and schema validation?",
+      "options": [
+        { "id": "a", "text": "Only the browser form's HTML5 `pattern` attribute" },
+        { "id": "b", "text": "The server-side API boundary before business logic or database queries run" },
+        { "id": "c", "text": "Only the database backup cron job" },
+        { "id": "d", "text": "DNS recursive resolvers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Validating and type-casting incoming payloads at the server-side API boundary rejects malformed or smuggled structures before they reach interpreters."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which STRIDE threat category corresponds most directly to A01: Broken Access Control (e.g., a regular user invoking an admin endpoint)?",
+      "options": [
+        { "id": "a", "text": "Elevation of Privilege" },
+        { "id": "b", "text": "Denial of Service" },
+        { "id": "c", "text": "Repudiation" },
+        { "id": "d", "text": "Information Disclosure only when TLS is disabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bypassing authorization to perform privileged or cross-tenant actions is a classic Elevation of Privilege threat in STRIDE."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is returning `404 Not Found` (rather than `403 Forbidden`) often preferred when a scoped query `WHERE id = $1 AND owner_id = $2` returns 0 rows?",
+      "options": [
+        { "id": "a", "text": "It prevents attackers from enumerating which IDs belong to other users" },
+        { "id": "b", "text": "HTTP 403 is deprecated in HTTP/2" },
+        { "id": "c", "text": "HTTP 404 automatically revokes the attacker's JWT" },
+        { "id": "d", "text": "HTTP 404 bypasses load balancer logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning `403` confirms that the ID exists and belongs to someone else; returning `404` avoids leaking resource existence across tenants."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which combination best exemplifies defense-in-depth for a backend service?",
+      "options": [
+        { "id": "a", "text": "A strong WAF rule alone, with raw SQL string concatenation inside the app" },
+        { "id": "b", "text": "Schema validation at the edge + scoped AuthZ + parameterized queries + least-privilege DB roles + audit logging" },
+        { "id": "c", "text": "Client-side TypeScript types + CORS `*`" },
+        { "id": "d", "text": "Hardcoded admin credentials + daily server restarts" }
+      ],
+      "answer": ["b"],
+      "explanation": "Defense-in-depth layers independent controls across the edge, application, database, and observability stack so a single bypass does not cause total compromise."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Aggregations & Fuzzy Search Engine Architecture",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/07-search-with-elasticsearch/04-aggregations-and-fuzzy-search/README.md",
+  "description": "Doc Values, bucket vs. metric aggregations, HyperLogLog++ cardinality, distributed shard_size merge skew, post_filter facets, and Damerau-Levenshtein fuzzy search.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which on-disk storage structure do Elasticsearch aggregations read instead of the inverted index?",
+      "options": [
+        { "id": "a", "text": "The Translog WAL" },
+        { "id": "b", "text": "Columnar Doc Values" },
+        { "id": "c", "text": "Kibana saved objects" },
+        { "id": "d", "text": "The Cluster State JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "Aggregations execute on columnar on-disk **Doc Values**, bypassing the inverted index."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the difference between a Bucket aggregation and a Metric aggregation?",
+      "options": [
+        { "id": "a", "text": "Bucket aggregations partition documents into groups (`terms`, `range`, `date_histogram`); Metric aggregations compute numeric summaries (`avg`, `sum`, `stats`) over each bucket" },
+        { "id": "b", "text": "Bucket aggregations only run on `text` fields; Metric aggregations only run on `keyword`" },
+        { "id": "c", "text": "Bucket aggregations are deprecated in favor of Metric aggregations" },
+        { "id": "d", "text": "Metric aggregations cannot be nested inside Bucket aggregations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bucket aggregations group documents into sets, and Metric aggregations compute numeric reductions per bucket (and can be nested recursively)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did running `terms` with `size: 1000000` on `user_id.keyword` (48M unique UUIDs) crash an 8-node cluster?",
+      "options": [
+        { "id": "a", "text": "It instantiated millions of string bucket objects in JVM heap simultaneously, triggering 45s Stop-the-World GC pauses and node eviction" },
+        { "id": "b", "text": "UUIDs cannot be indexed in `keyword` fields" },
+        { "id": "c", "text": "`size: 0` on the outer query disabled all shards" },
+        { "id": "d", "text": "It triggered a `95%` disk flood-stage lock" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-cardinality `terms` aggregations with huge `size` allocate massive in-memory bucket maps on every shard, exhausting JVM heap."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which aggregation counts distinct values across 48M UUIDs using `<5 KB` of memory per query (with `<1%` error)?",
+      "options": [
+        { "id": "a", "text": "`terms` with `size: 1000000`" },
+        { "id": "b", "text": "`cardinality` (powered by HyperLogLog++)" },
+        { "id": "c", "text": "`extended_stats`" },
+        { "id": "d", "text": "`date_histogram`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`cardinality` uses HyperLogLog++ to estimate unique counts in $\\mathcal{O}(1)$ memory."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which setting enables real-memory circuit breakers to abort runaway aggregations with HTTP 429 before they crash the JVM?",
+      "options": [
+        { "id": "a", "text": "`indices.breaker.total.use_real_memory: true` with `indices.breaker.total.limit: 70%`" },
+        { "id": "b", "text": "`index.refresh_interval: -1`" },
+        { "id": "c", "text": "`index.number_of_replicas: 0`" },
+        { "id": "d", "text": "`dynamic: true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Real-memory total circuit breakers reject memory-exhausting queries cleanly with HTTP `429` rather than letting the JVM hit OOM."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A 10-shard index runs a `terms` aggregation with `size: 10` and reports `doc_count: 5,420` for BrandX, even though `GET /_count` shows `7,890`. Why?",
+      "options": [
+        { "id": "a", "text": "Each shard only returned its local top 10 terms (`shard_size` too small), omitting BrandX on shards where it ranked #11+" },
+        { "id": "b", "text": "Doc Values drop 30% of documents randomly" },
+        { "id": "c", "text": "The coordinating node divides counts by 2" },
+        { "id": "d", "text": "BrandX was filtered out by `fuzziness: AUTO`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributed top-N truncation skew occurs when a term misses the local top `shard_size` on some shards. Raising `shard_size` (e.g., to `50`+) fixes the merge."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you keep a facet sidebar showing all available brands even after the shopper clicks `brand: Nike`?",
+      "options": [
+        { "id": "a", "text": "Put `brand: Nike` inside `post_filter` instead of `query.bool.filter`" },
+        { "id": "b", "text": "Put `brand: Nike` inside `must_not`" },
+        { "id": "c", "text": "Set `fielddata: true` on `brand`" },
+        { "id": "d", "text": "Set `shard_size: 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`post_filter` executes *after* aggregations are computed, so hits are filtered to Nike while facet counts still reflect all matching brands."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which aggregation escapes the current `query` context to compute counts across every document in the index (useful when a query returns 0 hits)?",
+      "options": [
+        { "id": "a", "text": "`global`" },
+        { "id": "b", "text": "`missing`" },
+        { "id": "c", "text": "`derivative`" },
+        { "id": "d", "text": "`percentiles`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `global` aggregation evaluates over the entire index regardless of the main `query`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What edit distance does `fuzziness: \"AUTO\"` allow for terms of length <3, 3–5, and >5 characters?",
+      "options": [
+        { "id": "a", "text": "2, 2, 2" },
+        { "id": "b", "text": "0 (<3), 1 (3–5), 2 (>5)" },
+        { "id": "c", "text": "1 (<3), 2 (3–5), 3 (>5)" },
+        { "id": "d", "text": "0 for all lengths" }
+      ],
+      "answer": ["b"],
+      "explanation": "`AUTO` dynamically scales edit distance (0 for <3 chars, 1 for 3–5, 2 for >5) so short words aren't polluted by unrelated matches."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why did setting `fuzziness: 2` on `\"cat\"` return `\"car\"`, `\"bat\"`, `\"hat\"`, and `\"can\"`?",
+      "options": [
+        { "id": "a", "text": "Edit distance 2 on a 3-letter word allows changing 2/3 of the entire word, matching almost every 3-letter word in English" },
+        { "id": "b", "text": "Lucene treats `\"cat\"` as a stop word" },
+        { "id": "c", "text": "`transpositions: true` forces 2 edits" },
+        { "id": "d", "text": "HyperLogLog++ expanded `\"cat\"`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using `fuzziness: \"AUTO\"` with `prefix_length: 1` or `2` prevents short words from matching unrelated terms."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does setting `\"prefix_length\": 2` on a fuzzy query do?",
+      "options": [
+        { "id": "a", "text": "Truncates all search terms to 2 characters" },
+        { "id": "b", "text": "Requires the first 2 characters to match exactly, preventing full-alphabet FST expansion" },
+        { "id": "c", "text": "Limits `terms` aggregations to 2 buckets" },
+        { "id": "d", "text": "Adds 2 replica shards" }
+      ],
+      "answer": ["b"],
+      "explanation": "Most typos occur after the first 1–2 characters; locking `prefix_length: 2` drastically reduces the Levenshtein automaton search space."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "With `transpositions: true` (the default), swapping two adjacent characters (`\"ab\"` -> `\"ba\"`) counts as 1 Damerau-Levenshtein edit rather than 2.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Damerau-Levenshtein distance treats adjacent character transpositions as a single edit when `transpositions: true`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which parameter bounds the maximum number of candidate terms a fuzzy query's Levenshtein automaton may expand to per shard?",
+      "options": [
+        { "id": "a", "text": "`max_expansions` (e.g., 20–50)" },
+        { "id": "b", "text": "`shard_size`" },
+        { "id": "c", "text": "`slop`" },
+        { "id": "d", "text": "`tie_breaker`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`max_expansions` (default `50`) caps how many fuzzy-matching terms are expanded into the query."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which probabilistic metric aggregation computes approximate p50/p95/p99 latency distributions in $\\mathcal{O}(1)$ memory?",
+      "options": [
+        { "id": "a", "text": "`percentiles` (using T-Digest)" },
+        { "id": "b", "text": "`terms`" },
+        { "id": "c", "text": "`filter`" },
+        { "id": "d", "text": "`global`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`percentiles` uses the T-Digest algorithm to compute streaming percentile approximations with bounded memory."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which aggregation family computes meta-calculations like `derivative` or `moving_fn` on the outputs of other aggregations?",
+      "options": [
+        { "id": "a", "text": "Pipeline aggregations" },
+        { "id": "b", "text": "Bucket aggregations" },
+        { "id": "c", "text": "Fuzzy aggregations" },
+        { "id": "d", "text": "Translog aggregations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pipeline aggregations (`derivative`, `moving_fn`, `cumulative_sum`) operate over the bucket outputs produced by parent aggregations."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "By default, Elasticsearch aggregations run over all documents in the index, ignoring the `query` block.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Standard aggregations run *only* over the documents matching the `query` (before `post_filter`). You must wrap an aggregation in `global` to escape the `query` scope."
+    }
+  ]
+}

@@ -1,5 +1,28 @@
 # Module 01: Idempotency in Practice
 
+<!-- hero: hld -->
+**Track 10: Distributed Systems Patterns · Lesson 1 of 9** · Prerequisites: HTTP semantics (`01-request-response-fundamentals`), relational transactions (`04-databases-and-storage`), Redis basics
+
+> [!sixty]
+> 1. **Exactly-once network delivery is mathematically impossible.** The Two Generals Problem proves that dropped ACKs leave clients unsure whether a mutation executed—so reliable systems combine **at-least-once delivery** with **idempotent processing**.
+> 2. **Atomic claim-first beats check-then-insert.** Never run `SELECT` then `INSERT`; concurrent retries race past the `SELECT` and double-execute. Claim the key atomically with `INSERT ... ON CONFLICT DO NOTHING` or `SET key val NX EX ttl`.
+> 3. **Bind keys to a cryptographic hash of the payload.** Storing `SHA-256(body)` alongside the idempotency key catches client bugs or tampering where the same key is reused with different parameters, returning `422 Unprocessable Entity`.
+> 4. **Distinguish in-flight from completed states.** When a retry arrives while the first request is still executing (`IN_PROGRESS`), return `409 Conflict` (or `425 Too Early`) rather than starting a duplicate execution.
+> 5. **Namespace keys by authenticated tenant and route.** Scoping keys as `idem:{user_id}:{path}:{client_key}` prevents cross-tenant data leaks when two users happen to pick the same key string.
+
+## Roadmap
+
+Every payment gateway, order API, and webhook consumer eventually faces a client retry after a dropped TCP `ACK`—and without idempotency, that retry bills the customer twice.
+
+After this lecture you will be able to:
+- Explain why the Two Generals Problem forces distributed systems to rely on at-least-once delivery plus idempotent handlers.
+- Design an atomic idempotency key state machine (`IN_PROGRESS`, `COMPLETED`, `FAILED`) in PostgreSQL and Redis.
+- Bind idempotency keys to SHA-256 payload digests and tenant namespaces to prevent tampering and cross-user leaks.
+- Verify duplicate replay, payload tampering (`422`), and concurrent in-flight collision (`409`) behavior via `curl`.
+
+> [!key]
+> Idempotency is not a retry policy—it is a server-side state-machine invariant that turns unavoidable duplicate deliveries into safe, cached replays.
+
 In distributed systems, network partitions, transient packet drops, and process crashes make duplicate requests the default operating condition. A client transmits an HTTP `POST /charges` request with amount $50; the payment gateway charges the customer's card, but a network router drops the TCP `ACK` frame before the client receives the `200 OK` response. From the client's perspective, the request timed out. Did the payment execute? If the client retries naively, the customer is billed twice; if the client aborts, the order is dropped. This classical **Two Generals Problem** proves that *exactly-once network delivery is mathematically impossible*. Reliability in distributed systems is achieved through **At-Least-Once Delivery coupled with Idempotent Processing**.
 
 > [!TIP]
@@ -48,6 +71,12 @@ flowchart LR
     class EXEC,REPLAY ok;
     class ERR422,ERR409 err;
 ```
+
+> [!model]
+> Think of an idempotency key like a **numbered coat-check ticket**: the first time you hand over your coat with ticket `#901`, the attendant hangs it up and writes `#901` in the ledger; if you come back with `#901` claiming you never got your receipt, they hand you a copy of the same receipt rather than charging you for a second coat.
+
+> [!pitfall]
+> **Generating a fresh UUID inside the retry loop.** If a mobile client calls `uuid.v4()` per HTTP attempt instead of once per logical user checkout intent, every network timeout produces a brand-new idempotency key and bypasses server deduplication completely.
 
 ---
 
@@ -501,9 +530,86 @@ This guarantees complete tenant isolation and prevents cross-user key collisions
 
 ---
 
+> [!cheatsheet] Idempotency in Practice — Master Cheat Sheet
+> ### 1. Atomic Claim Primitives
+> - **PostgreSQL:** `INSERT INTO idempotency_keys (...) VALUES (...) ON CONFLICT (idempotency_key) DO NOTHING RETURNING *`
+> - **Redis:** `SET idem:{user}:{path}:{key} "{status,hash}" NX EX 86400`
+>
+> ### 2. HTTP Response Contract
+> - **New key:** Claim `IN_PROGRESS`, execute side effect, persist `COMPLETED` + response body, return `200`/`201`.
+> - **Completed + matching hash:** Skip side effect, replay stored status code and JSON body.
+> - **Completed + mismatched hash:** Reject with `422 Unprocessable Entity` (never replay or re-run).
+> - **In-progress collision:** Reject with `409 Conflict` so the client backs off and retries.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Generate the `Idempotency-Key` once per user intent, never inside the HTTP retry loop
+> - [ ] Store and compare `SHA-256` of the raw request payload on every replay
+> - [ ] Namespace keys by authenticated `user_id` (or `tenant_id`) and endpoint path
+> - [ ] Set a bounded TTL (`expires_at`) and run periodic cleanup on expired ledger rows
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can't we just run `SELECT` to check if an idempotency key exists and then `INSERT` it after charging the card?**  
+> Check-then-insert has a classic TOCTOU (Time-of-Check to Time-of-Use) race condition: two concurrent retries arriving milliseconds apart both observe an empty `SELECT`, both pass the guard, and both charge the card. You must claim the key in a single atomic operation (`INSERT ... ON CONFLICT DO NOTHING` or Redis `SET ... NX EX`) before executing any external side effect.
+
+> [!interview]
+> **What happens if a client reuses an existing `Idempotency-Key` with a different request body (for example, changing `$50` to `$500`)?**  
+> The server compares the incoming payload's `SHA-256` digest against the `request_hash` stored with the original claim. Because the hashes differ, the server must reject the request with `422 Unprocessable Entity` instead of replaying the old `$50` response or executing a new `$500` charge.
+
+> [!interview]
+> **How is an idempotency key different from a distributed lock?**  
+> A distributed lock provides mutual exclusion over a short *time slice* (only one worker runs right now), whereas an idempotency key provides *historical deduplication across time* (once an operation completes, it never executes again for that key, even hours later).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Idempotency in Practice Quiz](/practice/quiz/backend-ds-idempotency-in-practice/).
+
+<details>
+<summary><strong>1. Why does the Two Generals Problem make exactly-once network delivery impossible?</strong></summary>
+
+Because network packets and `ACK` frames can always be dropped, neither sender nor receiver can be 100% certain the other received the final acknowledgment; systems therefore pair at-least-once delivery with idempotent processing.
+</details>
+
+<details>
+<summary><strong>2. Which SQL pattern atomically claims an idempotency key without a check-then-insert race?</strong></summary>
+
+`INSERT INTO idempotency_keys (...) VALUES (...) ON CONFLICT (idempotency_key) DO NOTHING RETURNING *` — only the single caller that inserts the row proceeds to execute the mutation.
+</details>
+
+<details>
+<summary><strong>3. What HTTP status code should the server return if a retry arrives with the same `Idempotency-Key` but a different `SHA-256` payload hash?</strong></summary>
+
+`422 Unprocessable Entity`, signaling that the key was reused with conflicting parameters.
+</details>
+
+<details>
+<summary><strong>4. What should the server return when a duplicate request arrives while the first request is still `IN_PROGRESS`?</strong></summary>
+
+`409 Conflict` (or `425 Too Early`) so the client knows the operation is currently executing and backs off before retrying.
+</details>
+
+<details>
+<summary><strong>5. Why must idempotency keys be namespaced with `user_id` and `request.path`?</strong></summary>
+
+Without tenant and route scoping, two different users submitting the same key string (e.g. `"1001"`) would collide, leaking one user's cached response to another.
+</details>
+
+<details>
+<summary><strong>6. In the transit gate incident, what client-side bug caused riders to be billed up to 7 times?</strong></summary>
+
+The mobile client generated a new `uuid.v4()` inside its retry loop on every timeout instead of deriving a single deterministic key per checkout intent.
+</details>
+
+---
+
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-009: Idempotency Keys](https://backendroadmap.com/notes/system-design/SD-C-009.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-009: Idempotency Keys](/notes/system-design/SD-C-009.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ## Next
 

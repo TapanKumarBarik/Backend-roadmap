@@ -1,10 +1,27 @@
 # Module 04: GraphQL Advanced Patterns (Subscriptions, Relay Pagination, and Field Authorization)
 
-> **Prerequisites**: [Module 03: GraphQL Fundamentals](../03-graphql-fundamentals/README.md), [Track 03: Authentication & Authorization](../../03-authentication-and-authorization/README.md), and WebSocket connection management concepts.  
-> **Estimated Reading Time**: 35 minutes.  
-> **Target Audience**: Senior Backend Engineers, Full-Stack Architects, and Enterprise API Developers.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 5 of 13** · Prerequisites: [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), [Track 03: Authentication & Authorization](../../03-authentication-and-authorization/README.md)
 
----
+> [!sixty]
+> 1. **Enforce authorization at the field/resolver level, never only at `/graphql`.** A single GraphQL endpoint can traverse nested paths to private fields unless every sensitive field checks caller permissions.
+> 2. **Use Relay Cursor Pagination (`edges`, `pageInfo`, `after`) instead of `OFFSET`.** Cursor pagination anchors to an immutable ID (`WHERE id < cursor LIMIT N+1`), preventing skipped or duplicate rows under concurrent writes.
+> 3. **Always clamp `first` / `last` and enforce static Query Depth & Complexity limits.** Unbounded nested circular queries (`author { books { author { ... } } }`) cause exponential AST DoS attacks.
+> 4. **Back GraphQL Subscriptions with Redis Pub/Sub across replicas.** In-memory subscription event emitters break as soon as you scale past one container.
+> 5. **Prefer Apollo Federation v2 over monolithic Schema Stitching.** Federation lets autonomous microservice teams own subgraphs (`@key`, `@external`) without a central gateway code bottleneck.
+
+## Roadmap
+
+Once your GraphQL API hits production, attackers probe recursive nested queries, concurrent writes scramble `OFFSET` pages, and a single missed field permission leaks private user emails through an indirect relation.
+
+After this lecture you will be able to:
+- Implement **Relay Cursor Connections** (`edges`, `node`, `cursor`, `pageInfo`) with server-side page-size clamping.
+- Defend against recursive GraphQL DoS attacks using **Depth Limiting** and **Query Complexity Analysis**.
+- Enforce **Field-Level Authorization** via schema directives and permission classes rather than route-level checks.
+- Scale **GraphQL Subscriptions** (WebSockets + Pub/Sub) and multi-team schemas (**Apollo Federation v2**).
+
+> [!key]
+> Production GraphQL security and scale depend on three invariants: field-level authorization on every sensitive node, clamped Relay cursor pagination, and pre-execution query depth/complexity caps.
 
 > [!TIP]
 > **The Golden Rule of Production GraphQL Architecture**  
@@ -43,6 +60,12 @@ sequenceDiagram
     GQL->>DB: SELECT ... WHERE id < 99 LIMIT 3
     DB-->>GQL: [Book 98, Book 97] (0 skips/dups)
 ```
+
+> [!model]
+> Think of **Relay Cursor Pagination** like **using a physical bookmark on page 99** rather than saying "skip the first 2 books from the top of the stack": even if someone drops 5 new books onto the top of the stack while you're reading, your bookmark (`after: "c99"`) still points to the exact next book (`98`) with zero duplicates or skips.
+
+> [!pitfall]
+> **Relying on `/graphql` route-level auth or leaving introspection + unbounded circular queries enabled in production.** Route-level middleware only checks if the user can hit `/graphql`—it won't stop `{ publicPost { author { privateEmail } } }`, and an attacker can send a 20-level circular query to exhaust server RAM and DB connections in one request.
 
 ---
 
@@ -766,6 +789,81 @@ D) Federation eliminates the need for database indexing.
 **Answer:**
 **B is correct.** Centralized schema stitching forces a single gateway team to maintain brittle custom resolver glue code that links disparate backend schemas, recreating a development bottleneck. **Apollo Federation v2** is a declarative, distributed architecture: each microservice team owns their autonomous subgraph and publishes schema extensions using standardized directives. The federation router dynamically composes the supergraph, enabling teams to deploy independently without coordination bottlenecks.
 
+</details>
+
+---
+
+> [!cheatsheet] GraphQL Advanced Patterns — Master Cheat Sheet
+> ### 1. Relay Cursor Connections
+> - **Shape:** `Connection { edges { node, cursor }, pageInfo { hasNextPage, endCursor } }`
+> - **Query:** Fetch `limit = clamp(first, max=50) + 1` rows (`WHERE id < decoded_cursor`); extra row proves `hasNextPage` without a `COUNT(*)` query.
+>
+> ### 2. Security & DoS Defenses
+> - **Field-Level Auth:** Check permissions per field/directive (`@auth(role: ADMIN)`); return `null` or `FORBIDDEN` on unauthorized fields.
+> - **Depth & Complexity:** Reject ASTs exceeding `max_depth` (e.g., `7`) or `max_cost` before any resolver runs; disable introspection in public prod if required.
+>
+> ### 3. Subscriptions & Federation Checklist
+> - [ ] Clamp `first`/`last` on every Relay connection to prevent `first: 1000000` memory exhaustion
+> - [ ] Back WebSocket Subscriptions with Redis Pub/Sub (or Kafka) for multi-replica fan-out
+> - [ ] Use Apollo Federation v2 (`@key`, `@external`) instead of monolithic Schema Stitching for multi-team graphs
+> - [ ] Test indirect graph paths (`publicNode -> owner -> secretField`) in authorization test suites
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `OFFSET` pagination broken for live feeds, and how does Relay Cursor Pagination fix it?**  
+> With `OFFSET 20 LIMIT 10`, if a new row is inserted at the top while a user paginates, row 20 shifts to position 21 and appears again as a duplicate on Page 2. Relay Cursor Pagination anchors to an opaque cursor (`WHERE id < cursor ORDER BY id DESC LIMIT N+1`), guaranteeing zero duplicates or skips and avoiding `OFFSET` full-scan cost.
+
+> [!interview]
+> **Why isn't Express/FastAPI route-level authentication middleware sufficient for a GraphQL API?**  
+> GraphQL exposes a single `/graphql` endpoint where clients can traverse arbitrary relationships (e.g., `publicComment -> author -> ssn`). Route-level auth cannot inspect which nested fields a query requests; authorization must be enforced at the **field/resolver** (or directive) level.
+
+> [!interview]
+> **How do you stop a malicious client from crashing your GraphQL server with a deeply nested circular query?**  
+> Run static **AST validation rules** before execution: enforce a **maximum query depth** (e.g., 5–7 levels), assign **query complexity weights** to list fields (multiplying by `first` argument), and cap `first`/`last` page sizes server-side.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GraphQL Advanced Patterns Quiz](/practice/quiz/backend-adv-graphql-advanced-patterns/).
+
+<details>
+<summary><strong>1. How does Relay Cursor Pagination determine `hasNextPage` without running a separate `SELECT COUNT(*)` query?</strong></summary>
+
+By querying `LIMIT first + 1` rows: if `first + 1` rows are returned, `hasNextPage` is `true` and the extra row is trimmed before returning `edges`.
+</details>
+
+<details>
+<summary><strong>2. What anomaly does `OFFSET` pagination suffer from when new items are inserted while a user is scrolling?</strong></summary>
+
+Row shifting causes **duplicate items** (or skipped items on deletions) across consecutive pages, plus `OFFSET` degrades linearly as page depth grows.
+</details>
+
+<details>
+<summary><strong>3. Why must GraphQL authorization be enforced at the field/resolver level rather than the HTTP route?</strong></summary>
+
+Because all operations share `/graphql` and clients can traverse from public objects to private nested fields unless each sensitive field enforces its own permission check.
+</details>
+
+<details>
+<summary><strong>4. What two static AST guards prevent recursive circular GraphQL DoS attacks?</strong></summary>
+
+**Query Depth Limiting** (capping nesting depth) and **Query Complexity / Cost Analysis** (scoring list multipliers before execution).
+</details>
+
+<details>
+<summary><strong>5. Why do in-memory GraphQL Subscriptions fail when you deploy 3 replicas behind a load balancer?</strong></summary>
+
+A mutation handled by Replica A only publishes to Replica A's local memory, so clients connected over WebSockets to Replicas B and C never receive the event unless backed by **Redis Pub/Sub** (or Kafka).
+</details>
+
+<details>
+<summary><strong>6. Why does Apollo Federation v2 scale better across multiple teams than centralized Schema Stitching?</strong></summary>
+
+Each domain team autonomously owns and deploys its own subgraph with declarative `@key` directives, avoiding a single central gateway team writing brittle resolver glue code.
 </details>
 
 ---

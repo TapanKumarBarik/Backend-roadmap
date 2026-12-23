@@ -1,0 +1,213 @@
+{
+  "title": "Basic & Full-Text Search Queries",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/07-search-with-elasticsearch/02-basic-and-full-text-search/README.md",
+  "description": "Analysis symmetry, Query Context vs. Filter Context, Roaring Bitset caching, compound bool queries, match_phrase slop, minimum_should_match, and wildcard pitfalls.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the two execution contexts inside an Elasticsearch `bool` query?",
+      "options": [
+        { "id": "a", "text": "Read Context (`get`) and Write Context (`post`)" },
+        { "id": "b", "text": "Query Context (`must`, `should`) and Filter Context (`filter`, `must_not`)" },
+        { "id": "c", "text": "Hot Context and Warm Context" },
+        { "id": "d", "text": "Primary Context and Replica Context" }
+      ],
+      "answer": ["b"],
+      "explanation": "Query Context (`must`, `should`) computes BM25 relevance scores and is never cached; Filter Context (`filter`, `must_not`) performs binary yes/no matching and is cached in Roaring Bitsets."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which `bool` clauses automatically cache their results in compressed Roaring Bitsets with `_score = 0.0`?",
+      "options": [
+        { "id": "a", "text": "`must` and `should`" },
+        { "id": "b", "text": "`filter` and `must_not`" },
+        { "id": "c", "text": "`match` and `multi_match`" },
+        { "id": "d", "text": "`function_score` and `rescore`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`filter` and `must_not` run in Filter Context, skipping BM25 math and caching matching doc ID bitsets."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did placing `tenant_id`, `status`, and `created_at` range inside `bool.must` cause CPU spikes and 8,500 ms latency at 25,000 QPS?",
+      "options": [
+        { "id": "a", "text": "`must` forces Lucene to compute BM25 scores on static equality/range checks and disables bitset filter caching" },
+        { "id": "b", "text": "`must` triggers a `_reindex` on every query" },
+        { "id": "c", "text": "`must` only queries replica shards" },
+        { "id": "d", "text": "`must` forces `fielddata: true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Moving deterministic constraints (`tenant_id`, `status`, `range`) from `must` to `filter` eliminates useless BM25 math and enables Roaring Bitset caching."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does \"Analysis Symmetry\" mean for a `match` query?",
+      "options": [
+        { "id": "a", "text": "The query string is passed through the same analyzer configured on the target field before looking up terms in the inverted index" },
+        { "id": "b", "text": "The query must contain the exact same number of words as the document" },
+        { "id": "c", "text": "Both primary and replica shards must have identical CPU speeds" },
+        { "id": "d", "text": "Upper and lowercase letters are treated as distinct tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "`match` applies the field's analyzer at search time so normalized query tokens match the normalized tokens indexed at write time."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A document has `\"The quick brown fox jumps\"`. A `match_phrase` query for `\"quick fox\"` returns 0 hits. Which parameter allows 1 intervening word?",
+      "options": [
+        { "id": "a", "text": "\"fuzziness\": 1" },
+        { "id": "b", "text": "\"slop\": 1" },
+        { "id": "c", "text": "\"minimum_should_match\": 1" },
+        { "id": "d", "text": "\"tie_breaker\": 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "`match_phrase` requires adjacent positions (`slop: 0`) by default. Setting `\"slop\": 1` permits 1 intervening token between `\"quick\"` and `\"fox\"`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You write a `bool` query with one `must` clause and three `should` clauses, without setting `minimum_should_match`. How many `should` clauses must match?",
+      "options": [
+        { "id": "a", "text": "At least 1" },
+        { "id": "b", "text": "All 3" },
+        { "id": "c", "text": "0 (they act only as optional score boosters)" },
+        { "id": "d", "text": "At least 2" }
+      ],
+      "answer": ["c"],
+      "explanation": "When a `bool` query has `must` (or `filter`), `minimum_should_match` defaults to `0`. Set `\"minimum_should_match\": 1` explicitly if at least one `should` is required."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "When a `bool` query contains ONLY `should` clauses (no `must` or `filter`), at least one `should` clause must match by default.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "With no `must` or `filter` clauses present, `minimum_should_match` defaults to `1`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which query clause is best for checking set membership like `status IN ('ACTIVE', 'PENDING')` on a `keyword` field?",
+      "options": [
+        { "id": "a", "text": "`match_phrase`" },
+        { "id": "b", "text": "`terms` inside `bool.filter`" },
+        { "id": "c", "text": "`wildcard`" },
+        { "id": "d", "text": "`multi_match`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`terms` performs exact set membership without analysis and caches cleanly inside `bool.filter`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why are leading wildcard queries (`*phone`) catastrophic under concurrent search load?",
+      "options": [
+        { "id": "a", "text": "They cannot use Lucene's sorted FST term dictionary and must scan every term across all shards" },
+        { "id": "b", "text": "They delete documents from the Translog" },
+        { "id": "c", "text": "They disable TLS encryption" },
+        { "id": "d", "text": "They force `number_of_replicas` to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "While `phone*` jumps to the `\"phone\"` range in $\\mathcal{O}(\\log T)$ time, `*phone` must scan the entire inverted index dictionary on every shard."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the recommended production alternative to leading wildcard (`*phone`) queries?",
+      "options": [
+        { "id": "a", "text": "Raising `index.max_result_window` to 1,000,000" },
+        { "id": "b", "text": "Using Edge N-Grams or a Reverse Analyzer to turn suffix lookups into fast prefix queries" },
+        { "id": "c", "text": "Enabling `fielddata: true`" },
+        { "id": "d", "text": "Moving the wildcard into `must_not`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Edge N-Grams or reverse token filters index substrings/reversed terms so suffix searches become $\\mathcal{O}(\\log T)$ prefix lookups."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which query clause searches a single query string across multiple fields (`title^3`, `tags^2`, `body`)?",
+      "options": [
+        { "id": "a", "text": "`term`" },
+        { "id": "b", "text": "`multi_match`" },
+        { "id": "c", "text": "`range`" },
+        { "id": "d", "text": "`exists`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`multi_match` runs analyzed full-text search across multiple fields with optional per-field boosts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `bool` clause excludes documents (e.g., `in_stock == false`) without affecting `_score`?",
+      "options": [
+        { "id": "a", "text": "`must_not`" },
+        { "id": "b", "text": "`should`" },
+        { "id": "c", "text": "`must`" },
+        { "id": "d", "text": "`rescore`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`must_not` executes in Filter Context (`_score = 0.0`) and excludes matching documents."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "`range` queries (`gte`, `lte`) on numeric or date fields should be placed in `bool.filter` rather than `bool.must` when you don't need them to affect relevance scores.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Placing `range` inside `bool.filter` avoids scoring overhead and allows Lucene to cache the resulting bitset."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In `match` queries, what is the default boolean operator between multiple query terms (e.g., `\"running shoes\"`) unless configured otherwise?",
+      "options": [
+        { "id": "a", "text": "`OR` (documents matching either `running` or `shoes` match, with both scoring higher)" },
+        { "id": "b", "text": "`XOR`" },
+        { "id": "c", "text": "`NOT`" },
+        { "id": "d", "text": "`NAND`" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default `match` uses `operator: \"or\"` so partial matches are still returned (ranked lower than documents containing all terms); you can set `\"operator\": \"and\"` when all terms are required."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What score does a document receive if a `bool` query contains ONLY a `filter` clause and no `must` or `should` clauses?",
+      "options": [
+        { "id": "a", "text": "100.0" },
+        { "id": "b", "text": "0.0" },
+        { "id": "c", "text": "-1.0" },
+        { "id": "d", "text": "1.2" }
+      ],
+      "answer": ["b"],
+      "explanation": "Filter Context does not compute relevance scores, so matching documents receive `_score: 0.0`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which structure does Lucene's filter cache use to intersect multiple filter bitsets in sub-millisecond time?",
+      "options": [
+        { "id": "a", "text": "Roaring Bitsets" },
+        { "id": "b", "text": "Linked lists in JVM heap" },
+        { "id": "c", "text": "CSV files on NFS" },
+        { "id": "d", "text": "B-tree string pointers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lucene stores cached filter results as compressed Roaring Bitsets, supporting ultra-fast bitwise `AND`/`OR` intersections."
+    }
+  ]
+}

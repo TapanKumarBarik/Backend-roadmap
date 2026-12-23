@@ -1,0 +1,213 @@
+{
+  "title": "Alerting Without Fatigue",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/08-observability-and-operational-readiness/08-alerting-without-fatigue/README.md",
+  "description": "Symptom-based SLO alerting, SLIs/SLOs/SLAs/Error Budgets, Google SRE multi-window multi-burn-rate rules, and Alertmanager inhibition.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Golden Rule of Alerting regarding *what* should wake an on-call engineer?",
+      "options": [
+        { "id": "a", "text": "Page on every internal resource threshold like `CPU > 85%` or `Disk > 80%`" },
+        { "id": "b", "text": "Page only on actionable, user-impacting symptoms that threaten your SLO, paired with a verified runbook" },
+        { "id": "c", "text": "Page on every individual HTTP 404 response" },
+        { "id": "d", "text": "Page only once per quarter" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cause-based alerts (`CPU > 85%`) without user impact create noise and Alert Fatigue; page only on user-impacting SLO symptoms."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How are SLI, SLO, and Error Budget related for a 30-day 99.9% availability target?",
+      "options": [
+        { "id": "a", "text": "SLI is the target (99.9%), SLO is the legal fine, Error Budget is 100%" },
+        { "id": "b", "text": "SLI measures actual success ratio; SLO sets the `>= 99.9%` target; Error Budget is `1 - SLO = 0.1%` allowable failure" },
+        { "id": "c", "text": "Error Budget is the total cloud AWS bill" },
+        { "id": "d", "text": "SLI and SLA are identical" }
+      ],
+      "answer": ["b"],
+      "explanation": "The SLI is the quantitative measurement, the SLO is the agreed target (`99.9%`), and the Error Budget (`0.1%`) is the allowable failure margin."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does an SLA (Service Level Agreement) differ from an SLO (Service Level Objective)?",
+      "options": [
+        { "id": "a", "text": "An SLA is a legal contract with financial credit/penalty consequences, usually looser than the internal SLO" },
+        { "id": "b", "text": "An SLA is stricter than the internal SLO" },
+        { "id": "c", "text": "An SLA is a Prometheus PromQL function" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Internal SLOs (e.g., 99.9%) are tighter than external legal SLAs (e.g., 99.5%) so teams intervene before breaching customer contracts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "On a 30-day (720-hour) SLO, what does a `14.4×` error budget burn rate mean?",
+      "options": [
+        { "id": "a", "text": "14.4% of requests are failing" },
+        { "id": "b", "text": "It consumes 2% of the entire 30-day error budget in 1 hour (exhausting the full budget in 50 hours if sustained)" },
+        { "id": "c", "text": "The service is 14.4× faster than its SLO" },
+        { "id": "d", "text": "14.4 pods are restarting" }
+      ],
+      "answer": ["b"],
+      "explanation": "`(720 hours / 1 hour) * 0.02 = 14.4×`: at 14.4× burn rate, 2% of the 30-day budget burns every hour, exhausting the month's budget in 50 hours."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What are the long and short windows for Google SRE's `6.0×` critical burn-rate alert consuming 5% of a 30-day budget?",
+      "options": [
+        { "id": "a", "text": "Long window: 6 hours; Short window: 30 minutes" },
+        { "id": "b", "text": "Long window: 5 minutes; Short window: 1 second" },
+        { "id": "c", "text": "Long window: 30 days; Short window: 24 hours" },
+        { "id": "d", "text": "Long window: 1 hour; Short window: 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "The two standard SEV-1 multi-burn-rate pairs are `14.4×` over `(1h AND 5m)` and `6.0×` over `(6h AND 30m)`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does a single 1-hour window alert (`burn_rate_1h > 14.4`) cause false 2:45 AM wake-ups after a 45-second 2:00 AM cron blip?",
+      "options": [
+        { "id": "a", "text": "Because the 1-hour trailing average remains elevated for the rest of the hour even after the 45-second spike has resolved" },
+        { "id": "b", "text": "Because Prometheus clocks run 45 minutes slow" },
+        { "id": "c", "text": "Because Alertmanager delays all alerts by 45 minutes" },
+        { "id": "d", "text": "Because cron jobs disable metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "A short burst pulls up the 1-hour trailing average; pairing it with `AND burn_rate_5m > 14.4` ensures the alert suppresses/resolves as soon as the 5m rate drops."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A brief 2-minute spike hits `20×` burn rate in the 5-minute window, while the 1-hour window is only `0.5×`. Does a `14.4×` multi-window alert fire?",
+      "options": [
+        { "id": "a", "text": "Yes, because 5m > 14.4" },
+        { "id": "b", "text": "No, because BOTH the 1h long window and 5m short window must exceed 14.4× concurrently" },
+        { "id": "c", "text": "Yes, after 10 seconds" },
+        { "id": "d", "text": "Only on weekends" }
+      ],
+      "answer": ["b"],
+      "explanation": "Requiring `1h > 14.4 AND 5m > 14.4` filters out brief transient spikes that don't meaningfully threaten the 30-day error budget."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A top-of-rack switch fails and triggers `NodeNetworkInterfaceDown` alongside 119 derivative `PodCrashLoop` and `DatabaseUnreachable` alerts. How do you ensure on-call receives only 1 page?",
+      "options": [
+        { "id": "a", "text": "Delete all pod and database alerts permanently" },
+        { "id": "b", "text": "Configure Alertmanager `inhibit_rules` so the active root-cause alert suppresses matching child alerts on the same `node`/`zone`" },
+        { "id": "c", "text": "Turn off PagerDuty" },
+        { "id": "d", "text": "Increase Prometheus scrape interval to 1 hour" }
+      ],
+      "answer": ["b"],
+      "explanation": "Alertmanager Inhibition (`inhibit_rules`) suppresses lower-level derivative alerts when a matching higher-level root-cause alert is already firing."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Non-urgent operational warnings (e.g., slow budget burn or disk trending toward 80% in 3 days) should route to Jira tickets or a Slack channel rather than waking an engineer via PagerDuty.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Reserve PagerDuty SMS/phone pages strictly for urgent, user-impacting SLO threats; route non-urgent work to tickets or async channels."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens when an engineering team suffers from chronic Alert Fatigue?",
+      "options": [
+        { "id": "a", "text": "Incident response becomes faster" },
+        { "id": "b", "text": "Engineers mute alert channels or ignore pages, causing genuine SEV-1 outages to go unnoticed" },
+        { "id": "c", "text": "Prometheus automatically deletes noisy rules" },
+        { "id": "d", "text": "SLOs automatically improve to 100%" }
+      ],
+      "answer": ["b"],
+      "explanation": "Noisy, non-actionable alerts desensitize on-call engineers, leading directly to missed critical outages."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Alertmanager feature combines multiple related firing alerts (e.g., 5 pods of the same service) into a single notification?",
+      "options": [
+        { "id": "a", "text": "Grouping (`group_by`)" },
+        { "id": "b", "text": "Tail sampling" },
+        { "id": "c", "text": "DNS TTL" },
+        { "id": "d", "text": "Exponential backoff" }
+      ],
+      "answer": ["a"],
+      "explanation": "Alertmanager `group_by` aggregates related alerts into one grouped notification rather than firing N separate pages."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What field should every pageable alert annotation include to minimize Mean Time To Recovery (MTTR) at 3:00 AM?",
+      "options": [
+        { "id": "a", "text": "`runbook_url` pointing to verified triage and mitigation steps" },
+        { "id": "b", "text": "The developer's home address" },
+        { "id": "c", "text": "A raw binary core dump" },
+        { "id": "d", "text": "The entire Kubernetes YAML manifest" }
+      ],
+      "answer": ["a"],
+      "explanation": "A verified `runbook_url` tells the on-call engineer exactly how to diagnose and mitigate the symptom without guessing."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Alertmanager `inhibit_rules` config, what does `equal: ['node', 'zone']` enforce?",
+      "options": [
+        { "id": "a", "text": "Suppression only applies when the source root alert and target child alert share the same `node` and `zone` labels" },
+        { "id": "b", "text": "All alerts across the entire globe are suppressed" },
+        { "id": "c", "text": "Prometheus only scrapes nodes in alphabetical order" },
+        { "id": "d", "text": "Only 2 alerts can fire per day" }
+      ],
+      "answer": ["a"],
+      "explanation": "`equal` scopes inhibition so a switch outage in `zone-a` doesn't accidentally mute an unrelated database outage in `zone-b`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If a service's 30-day Error Budget is completely exhausted (0% remaining), SRE teams typically freeze risky feature launches and prioritize reliability work.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Error budgets align product velocity and reliability: once spent, feature deploys pause until reliability stabilizes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which of the following is a **symptom-based** alert?",
+      "options": [
+        { "id": "a", "text": "`node_cpu_seconds_total > 85%`" },
+        { "id": "b", "text": "`Billing API 5xx Error Budget Burn > 14.4x` or `Checkout p99 Latency > 2.0s`" },
+        { "id": "c", "text": "`db_connections_active > 50`" },
+        { "id": "d", "text": "`container_memory_usage > 75%`" }
+      ],
+      "answer": ["b"],
+      "explanation": "5xx error burn and checkout p99 latency directly measure user-facing degradation; CPU, memory, and connection counts are internal causes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How many hours are in a standard 30-day SLO evaluation window?",
+      "options": [
+        { "id": "a", "text": "360 hours" },
+        { "id": "b", "text": "720 hours" },
+        { "id": "c", "text": "1,000 hours" },
+        { "id": "d", "text": "24 hours" }
+      ],
+      "answer": ["b"],
+      "explanation": "`30 days * 24 hours/day = 720 hours`, which is the denominator used to derive Google SRE burn rates."
+    }
+  ]
+}

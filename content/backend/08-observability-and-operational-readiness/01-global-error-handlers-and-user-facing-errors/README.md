@@ -1,13 +1,30 @@
 # Module 01: Global Error Handlers and User-Facing Errors
 
-> **Prerequisites:** [Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md), [Module 02: API Layer & Request Handling](../../02-api-layer-and-request-handling/README.md).
-> **Estimated Reading Time:** 30 minutes
-> **Target Audience:** Backend Engineers, Security Engineers, API Platform Architects.
+<!-- hero: hld -->
+**Track 08: Observability & Operational Readiness · Lesson 2 of 12** · Prerequisites: [Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md), [Module 02: API Layer & Request Handling](../../02-api-layer-and-request-handling/README.md)
 
----
+> [!sixty]
+> 1. **Enforce one outermost error boundary.** Every API service needs a single global error handler that intercepts all escaped exceptions so no route ever leaks raw HTML tracebacks, SQL queries, or internal file paths.
+> 2. **Standardize on RFC 7807 (`application/problem+json`).** Returning consistent `type`, `title`, `status`, `detail`, and `instance` fields lets frontend and SDK interceptors handle errors uniformly across polyglot microservices.
+> 3. **Correlate client errors with server logs via `instance` / `X-Request-ID`.** An opaque correlation ID (`urn:request:req_...`) gives support and users a safe reference code while mapping 1-to-1 to the full server-side stack trace.
+> 4. **Keep `title` static and `detail` safe.** `title` must describe the problem class (not vary per request), while `detail` must never expose sequential DB primary keys, shard names, or framework internals.
+> 5. **Audit middleware registration order and catch-all handlers.** In Express, error middleware `(err, req, res, next)` must be registered last; in FastAPI, you need `@app.exception_handler(Exception)` alongside domain handlers.
 
 > [!TIP]
 > **Golden Rule of User-Facing Error Responses**: Enforce a single centralized global error handler at the outermost application boundary that formats all client responses according to the **RFC 7807 Problem Details** specification (`application/problem+json`). Every error response must include an opaque correlation identifier (`req_...`) logged alongside the full internal diagnostic stack trace server-side, while strictly stripping database queries, internal file paths, framework versions, and stack traces from the client-facing payload.
+
+## Roadmap
+
+When an unhandled exception escapes a controller, your framework's default behavior decides whether attackers see your SQL schema and file paths or clients get an opaque, consistent contract.
+
+After this lecture you will be able to:
+- Design a single outermost **Global Error Boundary** that separates internal diagnostics from external HTTP contracts.
+- Format all `4xx` and `5xx` error responses using **RFC 7807 Problem Details** (`application/problem+json`) with extension fields like `invalid_params` and `code`.
+- Prevent **information disclosure and IDOR enumeration** by stripping stack traces, SQL errors, and internal shard/primary-key identifiers.
+- Configure catch-all exception handlers and middleware ordering correctly in FastAPI, Express, and Go.
+
+> [!key]
+> A global error handler turns chaotic framework crashes into a **predictable, zero-leak API contract** where clients get actionable `4xx` details or an opaque `500` correlation ID, and engineers get full server-side diagnostics.
 
 ---
 
@@ -72,6 +89,12 @@ classDiagram
     }
     note for ProblemDetails "Content-Type: application/problem+json\nStandardized by IETF RFC 7807"
 ```
+
+> [!model]
+> Think of the global error boundary like **diplomatic customs at a border**: internal systems speak raw diagnostic truth (stack traces, SQL constraint names, shard IDs), but nothing crosses the border to the client without being inspected, translated into a standardized passport (`application/problem+json`), and stamped with an opaque tracking number (`instance: urn:request:req_...`).
+
+> [!pitfall]
+> **Registering only custom domain exception handlers without a catch-all `Exception` handler.** If your FastAPI app registers `@app.exception_handler(DomainError)` but forgets `@app.exception_handler(Exception)`—or your Express error middleware is registered *before* routes—raw `UniqueViolation` or `TypeError` exceptions bypass your RFC 7807 formatter and leak default framework 500 responses.
 
 ---
 
@@ -602,6 +625,82 @@ What security risk does this create, and how should it be rewritten?
 - [IETF RFC 7807: Problem Details for HTTP APIs](https://datatracker.ietf.org/doc/html/rfc7807) — Official specification for standardized HTTP error representation.
 - [OWASP API Security Top 10: API3 Broken Object Property Level Authorization](https://owasp.org/www-project-api-security/) — Guidelines on preventing sensitive diagnostic data leakage.
 - [FastAPI: Handling Errors](https://fastapi.tiangolo.com/tutorial/handling-errors/) — Official documentation on custom exception handlers and request validation overrides.
+
+---
+
+> [!cheatsheet] Global Error Handlers & RFC 7807 — Master Cheat Sheet
+> ### 1. RFC 7807 Problem Details Anatomy
+> - **Media Type:** `Content-Type: application/problem+json`
+> - **Core Fields:** `type` (URI), `title` (static class summary), `status` (HTTP code), `detail` (safe occurrence message), `instance` (`urn:request:req_...` correlation ID).
+> - **Extensions:** `code` (machine-readable SDK constant), `invalid_params` (per-field validation map).
+>
+> ### 2. Security & Sanitization Rules
+> - **Never Leak:** Stack traces, file paths, SQL queries, DB table/shard names, sequential primary keys, or framework versions.
+> - **Opaque 500s:** Log full traceback + `req_id` at `ERROR` server-side; return generic `500` with `instance` to the client.
+>
+> ### 3. Boundary Verification Checklist
+> - [ ] Single outermost error boundary registered after all routes (Express) or with catch-all `Exception` (FastAPI)
+> - [ ] All `4xx` and `5xx` responses emit `application/problem+json`
+> - [ ] `X-Request-ID` / `instance` matches the server-side structured error log
+> - [ ] Automated test verifies `/panic` returns `500` with zero file paths or SQL strings
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why should an API standardize on RFC 7807 (`application/problem+json`) instead of ad-hoc `{ "error": "..." }` JSON?**  
+> In multi-service architectures, ad-hoc error shapes force frontend and SDK teams to write brittle per-endpoint parsers. RFC 7807 guarantees a uniform envelope (`type`, `title`, `status`, `detail`, `instance`) plus structured extensions (`invalid_params`, `code`), allowing a single client interceptor to handle `401` redirects, map form validation errors, and display a support correlation ID (`instance`) across every service.
+
+> [!interview]
+> **A developer returns `"Record with primary key 104928 on shard_db_03 does not exist"` in a 404 response. What are the risks and how do you fix it?**  
+> It leaks two sensitive facts: sequential auto-increment IDs (`104928`) enable enumeration of customer count and growth velocity, and `shard_db_03` exposes internal database sharding topology. Fix it by using opaque public IDs (UUIDv7 or prefixed tokens like `usr_...`) and returning a sanitized RFC 7807 `404` with a generic `detail` and a server-side correlation `instance`.
+
+> [!interview]
+> **Why might an unhandled database `UniqueViolation` bypass your Express or FastAPI error handler and return a raw 500?**  
+> In Express, error-handling middleware `(err, req, res, next)` must be registered *after* all routes; if registered earlier, thrown route errors never reach it. In FastAPI, a handler registered only for `DomainException` ignores driver exceptions like `psycopg.errors.UniqueViolation`—you must also register a catch-all `@app.exception_handler(Exception)` to guarantee RFC 7807 formatting and sanitization.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Global Error Handlers Quiz](/practice/quiz/backend-obs-global-error-handlers/).
+
+<details>
+<summary><strong>1. What is the standard `Content-Type` header for an RFC 7807 Problem Details response?</strong></summary>
+
+`application/problem+json`.
+</details>
+
+<details>
+<summary><strong>2. Which RFC 7807 field must remain static across occurrences of the same problem type, and which field is specific to this occurrence?</strong></summary>
+
+`title` must remain static for the problem type (e.g., `"Insufficient Account Balance"`), while `detail` explains the specific occurrence safely for the caller.
+</details>
+
+<details>
+<summary><strong>3. What role does the `instance` field (e.g., `urn:request:req_c0012fab`) play in production debugging?</strong></summary>
+
+It provides an opaque correlation identifier returned to the user/client that maps directly to the full stack trace and diagnostic context in server-side logs.
+</details>
+
+<details>
+<summary><strong>4. Why must Express error-handling middleware `(err, req, res, next)` be registered last?</strong></summary>
+
+Express invokes middleware in registration order; error middleware only catches errors passed via `next(err)` or thrown from routes/middleware registered *before* it.
+</details>
+
+<details>
+<summary><strong>5. Why is `422 Unprocessable Entity` often used instead of `400 Bad Request` for schema validation errors?</strong></summary>
+
+`422` indicates the request was syntactically valid JSON, but semantically failed domain or schema validation rules (such as `body.amount <= 0`), often paired with `invalid_params`.
+</details>
+
+<details>
+<summary><strong>6. What should a global error handler return to the client when an unexpected `ZeroDivisionError` or `NullPointerException` occurs?</strong></summary>
+
+An HTTP `500 Internal Server Error` formatted as `application/problem+json` with a generic `detail` and an opaque `instance` correlation ID—never the raw stack trace or file paths.
+</details>
 
 ---
 

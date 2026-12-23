@@ -1,13 +1,30 @@
 # Module 11: Capstone Project: Production-Ready Microservice
 
-> **Prerequisites:** All modules in Track 08 ([Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md) through [Module 10: The 12-Factor App](../10-the-12-factor-app/README.md)).
-> **Estimated Reading Time:** 45 minutes
-> **Target Audience:** Senior Backend Engineers, Site Reliability Engineers, Platform Architects.
+<!-- hero: hld -->
+**Track 08: Observability & Operational Readiness · Lesson 12 of 12** · Prerequisites: All modules in Track 08 ([Module 00: Error Handling Strategies](../00-error-handling-strategies/README.md) through [Module 10: The 12-Factor App](../10-the-12-factor-app/README.md))
 
----
+> [!sixty]
+> 1. **Prove operational readiness under failure, not just on the happy path.** A service is production-ready only when chaos drills confirm it fails visibly, safely, and predictably—missing secrets fail fast at boot (`Exit 1`), and downstream outages trip circuit breakers cleanly.
+> 2. **Wire all 12 PRR dimensions into one cohesive service.** Combine fail-fast config (`SecretStr`), `stdout` JSON logs with W3C `trace_id`, RED `/metrics`, RFC 7807 error boundaries, `/live` + `/ready` probes, and `SIGTERM` draining.
+> 3. **Verify zero-downtime rolling deploys under continuous load.** Running `vegeta`/`k6` during a rolling update must yield `0` `502`/`503`/`504`/`ECONNRESET` errors, `0` `SIGKILL` exits, and a flat `rate(http_requests_total[1m])` line.
+> 4. **Understand the 3-state Circuit Breaker lifecycle.** `Closed` forwards traffic until failure thresholds trip it `Open` (failing fast in `< 0.1 ms` with RFC 7807 `503`), then `Half-Open` probes with a small trial batch after cooldown.
+> 5. **Bring three non-negotiable deliverables to every Production Readiness Review (PRR).** Every tier-1 launch requires SLO + multi-burn-rate alerts, actionable runbooks linked in alert annotations, and verified graceful shutdown + probes.
 
 > [!TIP]
 > **Golden Rule of Operational Readiness**: A service is never proven production-ready by demonstrating that it succeeds under ideal conditions; it is proven ready only by demonstrating that it fails **visibly, safely, and predictably** under chaos. Prove operational readiness through active failure injection: verify that database disconnects trip circuit breakers with clean RFC 7807 fallbacks, unhandled errors emit structured JSON with correlation IDs without leaking stack traces, sudden traffic bursts trigger multi-burn-rate alerts before error budgets collapse, and rolling deployments drain in-flight connections with zero HTTP 502 errors.
+
+## Roadmap
+
+This Capstone synthesizes every discipline in Track 08—error boundaries, immutable config, secret hygiene, structured telemetry, RED metrics, SLO alerting, graceful shutdown, and 12-factor statelessness—into one production-grade microservice.
+
+After this lecture you will be able to:
+- Architect a complete **Production-Ready Microservice** integrating middleware for tracing, RED metrics, JSON logging, and RFC 7807 error handling.
+- Execute the **four operational verification drills** (downstream kill, `SIGTERM` under 100 QPS, 5% error injection, missing secret boot).
+- Validate **Circuit Breaker** transitions (`Closed` → `Open` → `Half-Open`) and **zero-downtime rolling deployments** under load.
+- Pass an enterprise **Production Readiness Review (PRR)** across all 12 operational acceptance criteria.
+
+> [!key]
+> Production readiness is **provable behavior under chaos**: fail fast on bad config, fail fast via circuit breakers on dead downstreams, drain cleanly on `SIGTERM`, and correlate every fault across Metrics, Traces, and Logs.
 
 ---
 
@@ -43,6 +60,12 @@ flowchart TD
     D1["1. Kill Payment Gateway<br/>-> Breaker opens, 503 RFC 7807"] ~~~ D2["2. SIGTERM @ 100 QPS<br/>-> preStop 5s, drain, 0 drops"]
     D3["3. Inject 5% 500s<br/>-> 14.4x burn alert + runbook"] ~~~ D4["4. Boot Missing Secret<br/>-> Fail-fast exit(1) at startup"]
 ```
+
+> [!model]
+> Think of the Production-Ready Microservice like a **commercial airliner undergoing pre-flight certification**: you don't certify the plane by flying on a sunny day—you intentionally shut down one engine (downstream kill / circuit breaker), test emergency evacuation slides (`SIGTERM` drain under 100 QPS), verify black-box telemetry (OTel `trace_id` + RED `/metrics`), and confirm pre-flight interlocks refuse takeoff if a sensor is missing (fail-fast `Exit 1`).
+
+> [!pitfall]
+> **Running chaos drills in shared staging without blast-radius isolation or skipping load verification during deploys.** An uncontained chaos drill can saturate shared Kubernetes API servers or databases, while deploying without testing `SIGTERM` under active traffic leaves `502` races hidden until production peak hours.
 
 ---
 
@@ -736,6 +759,85 @@ http_requests_total{method="POST",path="/api/order",status="422"} 1.0
 - [Google SRE Workbook: Production Readiness Reviews](https://sre.google/workbook/production-readiness/) — Standard enterprise PRR checklist and framework.
 - [The Twelve-Factor App](https://12factor.net/) — Principles of cloud-native systems architecture.
 - [Chaos Engineering: Building Confidence in System Behavior (O'Reilly)](https://www.oreilly.com/library/view/chaos-engineering/9781492043850/) — Designing automated resilience failure drills.
+
+---
+
+> [!cheatsheet] Production-Ready Microservice — Master Cheat Sheet
+> ### 1. The 4 Operational Chaos Drills
+> - **Drill 1 (Kill Downstream):** Breaker trips `Open` -> RFC 7807 `503` in `< 1 ms`.
+> - **Drill 2 (`SIGTERM` @ 100 QPS):** `preStop 5s` + `/ready=503` + drain -> `0` dropped requests, `Exit 0`.
+> - **Drill 3 (Inject 5% 500s):** `14.4×` multi-window burn alert fires with `runbook_url`.
+> - **Drill 4 (Missing Secret):** App aborts startup immediately (`Exit 1`) before binding port.
+>
+> ### 2. Circuit Breaker State Machine
+> - **`Closed` -> `Open`:** Failure rate exceeds threshold (e.g., 50% over 10s).
+> - **`Open` -> `Half-Open`:** Cooldown timer expires (e.g., 30s); allow trial batch (e.g., 5 requests).
+> - **`Half-Open` -> `Closed` / `Open`:** All 5 succeed -> `Closed`; any fail -> `Open`.
+>
+> ### 3. Enterprise PRR Acceptance Checklist
+> - [ ] Fail-fast config validation + `SecretStr` masking (zero leaks on `/debug` or logs)
+> - [ ] Structured JSON `stdout` logs + W3C `traceparent` propagation
+> - [ ] `/metrics` exposes RED Counters & Histograms (`http_requests_total`, `http_request_duration_seconds_bucket`)
+> - [ ] Global RFC 7807 handler + `/live` & `/ready` probes + `SIGTERM` drain verified under load
+> - [ ] Multi-window burn-rate alerts + verified `runbook_url`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you prove during a load test (`k6` / `vegeta` at 500 RPS) that a Kubernetes rolling deployment achieved true zero downtime?**  
+> Verify three acceptance criteria concurrently: (1) `0` transport/gateway errors (`502`, `503`, `504`, `ECONNRESET`), (2) every terminated old pod exited cleanly with code `0` and zero `SIGKILL` terminations, and (3) `sum(rate(http_requests_total[1m]))` in Prometheus remained a smooth line with no dips during pod replacement.
+
+> [!interview]
+> **Walk through the three states of a Circuit Breaker protecting an external payment API.**  
+> In **Closed**, requests flow normally while tracking failure rate over a sliding window; if failures exceed the threshold (e.g., 50% over 10s), it trips **Open**. In **Open**, calls fail fast locally in `< 1 ms` with an RFC 7807 `503` fallback for a cooldown period (e.g., 30s). After cooldown, **Half-Open** sends a small trial batch (e.g., 5 requests): if all succeed, it resets to **Closed**; if any fail, it trips back to **Open**.
+
+> [!interview]
+> **What three non-negotiable deliverables must an engineer bring to an enterprise Production Readiness Review (PRR) before launching a tier-1 service?**  
+> (1) **SLO & Burn-Rate Alerting:** Defined availability/latency SLIs, an agreed SLO/Error Budget, and multi-window burn-rate rules in Alertmanager; (2) **Actionable Runbooks:** Tested step-by-step triage and rollback procedures linked directly in every alert's `runbook_url`; (3) **Verified Shutdown & Probes:** Demonstrated `/live` and `/ready` behavior with `preStop` hooks achieving zero `502`s under load.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Operational Readiness Quiz](/practice/quiz/backend-obs-capstone-project/).
+
+<details>
+<summary><strong>1. In the Capstone PRR matrix, what must happen when a container boots with a missing `DATABASE_URL`?</strong></summary>
+
+The process must fail fast immediately (`Exit 1`) with a clear diagnostic message *before* binding the HTTP port.
+</details>
+
+<details>
+<summary><strong>2. What should `/live` and `/ready` return while a pod is draining in-flight requests after `SIGTERM`?</strong></summary>
+
+`/live` returns `200` (so Kubernetes does not prematurely kill the pod), and `/ready` returns `503` (so load balancers stop sending new traffic).
+</details>
+
+<details>
+<summary><strong>3. When a circuit breaker is in the **Open** state, how fast should incoming calls fail and why?</strong></summary>
+
+In under `1 ms` (`< 0.1 ms`) locally without network I/O, protecting caller thread/connection pools and giving the degraded downstream room to recover.
+</details>
+
+<details>
+<summary><strong>4. What transitions a circuit breaker from **Half-Open** back to **Closed**?</strong></summary>
+
+A small trial/canary batch of requests (e.g., 5 consecutive probes) all succeeding after the cooldown timer expires.
+</details>
+
+<details>
+<summary><strong>5. Which HTTP `Content-Type` and status code should be returned when a JSON payload fails semantic validation (e.g., `amount: -50`)?</strong></summary>
+
+HTTP `422 Unprocessable Entity` with `Content-Type: application/problem+json` (RFC 7807) and an `instance` correlation ID.
+</details>
+
+<details>
+<summary><strong>6. What proves that a service's session handling satisfies Factor VI (Stateless Processes) during a pod termination drill?</strong></summary>
+
+Terminating the pod mid-session and routing the user's next request to another replica seamlessly preserves their cart/auth state via Redis/DB.
+</details>
 
 ---
 

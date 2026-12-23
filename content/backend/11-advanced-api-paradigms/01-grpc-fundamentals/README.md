@@ -1,10 +1,27 @@
 # Module 01: gRPC Fundamentals and Protocol Buffers
 
-> **Prerequisites**: [Module 00: Beyond REST — When and Why](../00-beyond-rest-when-and-why/README.md), [Track 02: HTTP Request-Response Fundamentals](../../01-request-response-fundamentals/README.md), and standard multi-threading/async networking concepts.  
-> **Estimated Reading Time**: 35 minutes.  
-> **Target Audience**: Backend Engineers, Systems Architects, and Microservice Platform Engineers.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 2 of 13** · Prerequisites: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md), [Track 01: Request-Response Fundamentals](../../01-request-response-fundamentals/README.md)
 
----
+> [!sixty]
+> 1. **gRPC is built on Protobuf + HTTP/2 + `protoc` codegen.** Contracts live in `.proto` files (`proto3`) that compile into type-safe client stubs and server interfaces across languages.
+> 2. **Field numbers are permanent wire identity; names are not.** Protobuf encodes `(field_number << 3) | wire_type`—renaming a field is wire-safe, while renumbering or reusing a tag silently corrupts data.
+> 3. **Proto3 scalar fields default to zero-values and are omitted on the wire.** An unset `int32` and an explicit `0` look identical unless wrapped with `optional` or `google.protobuf.Int32Value`.
+> 4. **gRPC status codes travel in HTTP/2 `TRAILERS`.** HTTP status stays `200`, while `grpc-status` (e.g., `0 OK`, `5 NOT_FOUND`, `4 DEADLINE_EXCEEDED`) and `grpc-message` arrive in trailing headers.
+> 5. **Never leak raw exceptions into `grpc-message`.** Catch internal errors and abort explicitly with canonical `StatusCode` values and sanitized messages.
+
+## Roadmap
+
+In JSON APIs, renaming a key breaks clients; in Protocol Buffers, changing a single integer field tag silently decodes a `user_id` as an `amount`—and `0` disappears on the wire unless you know `proto3` rules.
+
+After this lecture you will be able to:
+- Design backward-compatible `proto3` contracts using immutable field numbers, `reserved` tags, and dedicated request/response messages.
+- Explain Protobuf binary wire encoding (`(field_number << 3) | wire_type`), Varints, and `proto3` default zero-value omission.
+- Trace a unary gRPC call across HTTP/2 `HEADERS`, `DATA` (5-byte length prefix + Protobuf), and `TRAILERS` (`grpc-status`).
+- Compile `.proto` stubs, inspect services with `grpcurl` Server Reflection, and map domain errors to canonical gRPC status codes.
+
+> [!key]
+> In gRPC, the `.proto` file is the single source of truth—where immutable numeric field tags govern wire compatibility and HTTP/2 trailers carry canonical RPC status codes.
 
 > [!TIP]
 > **The Golden Rule of gRPC Architecture**  
@@ -47,6 +64,12 @@ sequenceDiagram
     Server->>HTTP2: TRAILERS (END_STREAM, grpc-status: 0)
     HTTP2-->>Client: Return typed Order object
 ```
+
+> [!model]
+> Think of **Protocol Buffers** like a **numbered form where the boxes have no text labels on the envelope**: the sender only writes `1: 42` and `2: "USD"`, and the receiver looks up box `1` and box `2` in its `.proto` key. As long as nobody ever reassigns box `1` to mean something else, old and new readers stay compatible forever.
+
+> [!pitfall]
+> **Renumbering or reusing a deleted `.proto` field tag, or assuming `0` / `false` is distinguishable from unset in `proto3`.** Deleting field `3` and assigning a new field to tag `3` causes old clients to decode garbage types silently (`reserved 3;` prevents this), and scalar `0` is omitted on the wire unless marked `optional`.
 
 ---
 
@@ -595,6 +618,82 @@ D) The HTTP/2 transport downgrades to HTTP/1.1.
 
 ---
 
+> [!cheatsheet] gRPC Fundamentals & Protobuf — Master Cheat Sheet
+> ### 1. Protobuf Wire & Schema Rules
+> - **Tag Formula:** `Key = (field_number << 3) | wire_type` (tags `1–15` encode in 1 byte—save them for frequent fields).
+> - **Evolution:** Never reuse or renumber a field tag; mark deleted fields `reserved 4, 5;` and `reserved "old_name";`.
+> - **Zero-Value Trap:** In `proto3`, `0`, `false`, and `""` are omitted on the wire; use `optional` when presence (`has_*`) matters.
+>
+> ### 2. HTTP/2 Framing & Status Codes
+> - **Frame Prefix:** 1-byte compression flag + 4-byte big-endian message length + Protobuf bytes.
+> - **Status Delivery:** HTTP status is `200`; `grpc-status` (`0 OK`, `3 INVALID_ARGUMENT`, `5 NOT_FOUND`, `14 UNAVAILABLE`) arrives in `TRAILERS`.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Run `buf breaking` in CI to block field renumbering or wire-breaking `.proto` edits
+> - [ ] Give every RPC its own `CreateOrderRequest` / `CreateOrderResponse` wrapper message
+> - [ ] Map internal exceptions to explicit `StatusCode`s—never leak raw stack traces in `grpc-message`
+> - [ ] Enable gRPC Server Reflection in dev/staging for `grpcurl` inspection (disable or lock down on public edge)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is renaming a field in a `.proto` file safe on the wire, whereas changing its field number breaks everything?**  
+> Protobuf binary payloads do not transmit field names—only numeric tags `(field_number << 3) | wire_type`. Renaming a field only changes generated code identifiers, while changing or reusing a field number causes old and new services to misinterpret each other's bytes or fail decoding.
+
+> [!interview]
+> **How does `proto3` handle default values like `0` or `false`, and when does that cause bugs?**  
+> `proto3` omits scalar fields set to their default zero-value (`0`, `false`, `""`) from the wire to save space. If an update endpoint needs to distinguish "user did not send `discount`" from "user explicitly set `discount = 0`", you must mark the field `optional` (or use a wrapper / field mask).
+
+> [!interview]
+> **Where does gRPC return its RPC status code, and why shouldn't you let unhandled exceptions bubble out of a handler?**  
+> gRPC returns `grpc-status` and `grpc-message` inside HTTP/2 trailing `HEADERS` (`TRAILERS`). Unhandled exceptions default to `UNKNOWN` (`2`) and in dev configurations can serialize raw stack traces and internal DB details into `grpc-message`—so handlers must catch and abort with explicit canonical `StatusCode`s.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question gRPC Fundamentals & Protocol Buffers Quiz](/practice/quiz/backend-adv-grpc-fundamentals/).
+
+<details>
+<summary><strong>1. What three technologies form the foundation of gRPC?</strong></summary>
+
+**Protocol Buffers** (binary serialization + `.proto` IDL), **HTTP/2** (multiplexed framing + header compression), and **Code Generation** (`protoc`).
+</details>
+
+<details>
+<summary><strong>2. How is a Protobuf field key computed on the wire?</strong></summary>
+
+`(field_number << 3) | wire_type`—packing both the numeric tag and the wire type (e.g., Varint, Length-delimited) into a single Varint key.
+</details>
+
+<details>
+<summary><strong>3. What happens if you delete field `4` in a `.proto` message and later assign a new field to number `4`?</strong></summary>
+
+Old clients still sending or reading tag `4` will silently decode the wrong data or fail wire-type checks. Always mark removed numbers `reserved 4;`.
+</details>
+
+<details>
+<summary><strong>4. Why are field numbers `1` through `15` special in Protobuf?</strong></summary>
+
+Their field key fits in a single byte on the wire, so tags `1–15` should be reserved for the most frequently populated fields.
+</details>
+
+<details>
+<summary><strong>5. In `proto3`, how do you distinguish an unset `int32` from an explicit `0`?</strong></summary>
+
+Declare the field with `optional int32 count = 1;` (enabling explicit field presence tracking) or use `google.protobuf.Int32Value`.
+</details>
+
+<details>
+<summary><strong>6. Where does a gRPC server send `grpc-status: 0` at the end of a Unary RPC?</strong></summary>
+
+In the HTTP/2 `TRAILERS` frame (trailing `HEADERS` with `END_STREAM`) after the `DATA` frame.
+</details>
+
+---
+
 ## 7. Further Reading & Sources
 
 - [gRPC Official Python Basics Tutorial](https://grpc.io/docs/languages/python/basics/)
@@ -607,7 +706,7 @@ D) The HTTP/2 transport downgrades to HTTP/1.1.
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-003: gRPC & Protocol Buffers](https://backendroadmap.com/notes/system-design/SD-C-003.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-003: gRPC & Protocol Buffers](/notes/system-design/SD-C-003.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

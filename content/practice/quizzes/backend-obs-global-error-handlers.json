@@ -1,0 +1,213 @@
+{
+  "title": "Global Error Handlers and User-Facing Errors",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/08-observability-and-operational-readiness/01-global-error-handlers-and-user-facing-errors/README.md",
+  "description": "Centralized global error boundaries, RFC 7807 Problem Details (application/problem+json), correlation IDs, and preventing information disclosure.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which `Content-Type` header is specified by IETF RFC 7807 for standardized HTTP API error responses?",
+      "options": [
+        { "id": "a", "text": "text/plain" },
+        { "id": "b", "text": "application/json" },
+        { "id": "c", "text": "application/problem+json" },
+        { "id": "d", "text": "application/x-www-form-urlencoded" }
+      ],
+      "answer": ["c"],
+      "explanation": "RFC 7807 defines `application/problem+json` as the media type for machine-readable Problem Details responses."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In an RFC 7807 Problem Details payload, which field must remain static across occurrences of the same problem class?",
+      "options": [
+        { "id": "a", "text": "instance" },
+        { "id": "b", "text": "detail" },
+        { "id": "c", "text": "title" },
+        { "id": "d", "text": "timestamp" }
+      ],
+      "answer": ["c"],
+      "explanation": "`title` is a short, human-readable summary of the problem type that must not change from occurrence to occurrence; `detail` and `instance` are occurrence-specific."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the purpose of the `instance` attribute (e.g., `urn:request:req_89bc712f`) in an RFC 7807 response?",
+      "options": [
+        { "id": "a", "text": "It identifies the AWS EC2 instance hostname" },
+        { "id": "b", "text": "It provides an opaque correlation ID mapping the client's error to the full server-side log and stack trace" },
+        { "id": "c", "text": "It contains the raw SQL query that failed" },
+        { "id": "d", "text": "It specifies the client's IP address" }
+      ],
+      "answer": ["b"],
+      "explanation": "`instance` gives the caller a safe, opaque reference code that support and engineers can look up in centralized logs to inspect the internal stack trace."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which information must NEVER appear in a client-facing HTTP 500 error response?",
+      "options": [
+        { "id": "a", "text": "An opaque correlation ID (`req_...`)" },
+        { "id": "b", "text": "The HTTP status code `500`" },
+        { "id": "c", "text": "Stack traces, internal file paths, SQL queries, and database shard names" },
+        { "id": "d", "text": "A generic `title` like `Internal Server Error`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Exposing stack traces, file paths, SQL statements, or shard names leaks internal architecture and aids attackers in crafting exploits."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Returning `'Record with primary key 104928 on shard_db_03 does not exist'` in a 404 response creates which two risks?",
+      "options": [
+        { "id": "a", "text": "DNS cache poisoning and TLS downgrade" },
+        { "id": "b", "text": "Sequential ID enumeration (IDOR/growth leakage) and internal sharding topology disclosure" },
+        { "id": "c", "text": "Keep-Alive socket exhaustion and 502 errors" },
+        { "id": "d", "text": "CORS preflight failure and cookie expiration" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sequential auto-increment IDs reveal total record counts/velocity, and `shard_db_03` reveals internal database topology. Use opaque IDs and sanitized messages."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Express.js, where must the 4-argument error-handling middleware `(err, req, res, next)` be registered?",
+      "options": [
+        { "id": "a", "text": "At the very top, before `express.json()` and all routes" },
+        { "id": "b", "text": "Last, after all routes and normal middleware" },
+        { "id": "c", "text": "Inside each individual database query callback" },
+        { "id": "d", "text": "In `package.json` scripts" }
+      ],
+      "answer": ["b"],
+      "explanation": "Express executes middleware sequentially; error middleware registered before routes will never catch errors thrown by those routes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In FastAPI, your app defines `@app.exception_handler(DomainException)`, but an unhandled `psycopg.errors.UniqueViolation` still returns a plain 500 instead of RFC 7807 JSON. Why?",
+      "options": [
+        { "id": "a", "text": "FastAPI ignores all PostgreSQL exceptions" },
+        { "id": "b", "text": "`UniqueViolation` inherits from `Exception`, not `DomainException`, and no catch-all `@app.exception_handler(Exception)` was registered" },
+        { "id": "c", "text": "RFC 7807 does not support HTTP 500" },
+        { "id": "d", "text": "FastAPI requires `Content-Type: text/html` for 500 errors" }
+      ],
+      "answer": ["b"],
+      "explanation": "Driver exceptions do not inherit from your custom `DomainException`. You must register a catch-all `@app.exception_handler(Exception)` to sanitize and format unexpected errors."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which HTTP status code best maps to a syntactically valid JSON payload that fails schema/field validation (e.g., `amount: -5`)?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "422 Unprocessable Entity" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["c"],
+      "explanation": "`422 Unprocessable Entity` indicates the request body was well-formed JSON but violated semantic validation rules, typically paired with `invalid_params`."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A global error handler should return the exact same verbose exception details in production as in local development so frontend engineers can debug faster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Production responses must strip internal stack traces, file paths, and SQL errors to prevent information disclosure, relying on `instance` correlation IDs instead."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does standardizing on RFC 7807 across 40 polyglot microservices benefit frontend and mobile clients?",
+      "options": [
+        { "id": "a", "text": "It eliminates the need for HTTPS" },
+        { "id": "b", "text": "A single universal HTTP interceptor can parse `status`, `detail`, `instance`, and `invalid_params` across all services" },
+        { "id": "c", "text": "It allows the frontend to query the backend database directly" },
+        { "id": "d", "text": "It automatically fixes all 500 errors on the server" }
+      ],
+      "answer": ["b"],
+      "explanation": "Uniform RFC 7807 contracts let client SDKs and UI interceptors handle auth redirects, form field errors, and support incident IDs without per-service custom parsers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which RFC 7807 extension field is typically used to return per-field form validation errors?",
+      "options": [
+        { "id": "a", "text": "stack_trace" },
+        { "id": "b", "text": "invalid_params" },
+        { "id": "c", "text": "sql_state" },
+        { "id": "d", "text": "server_pid" }
+      ],
+      "answer": ["b"],
+      "explanation": "`invalid_params` (an array or map of field names and reasons) is the standard RFC 7807 extension pattern for validation errors."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What HTTP status code should be returned when a user is authenticated (`Bearer` token valid) but lacks permission `billing.invoices.delete`?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "409 Conflict" }
+      ],
+      "answer": ["b"],
+      "explanation": "`401` means unauthenticated (missing/invalid credentials); `403 Forbidden` means the caller's identity is known, but they lack authorization for the action."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What HTTP status code is appropriate when an invoice was modified concurrently by another user (optimistic locking conflict)?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request" },
+        { "id": "b", "text": "404 Not Found" },
+        { "id": "c", "text": "409 Conflict" },
+        { "id": "d", "text": "500 Internal Server Error" }
+      ],
+      "answer": ["c"],
+      "explanation": "`409 Conflict` communicates a resource state conflict such as a duplicate key or concurrent edit version mismatch."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Including `X-Request-ID` in response headers alongside the RFC 7807 `instance` field helps trace errors across reverse proxies and application logs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Propagating the request ID in both `X-Request-ID` and the Problem Details `instance` links edge/proxy logs, app logs, and the client's view."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which RFC 7807 attribute is a URI reference that identifies the problem type and, when dereferenced, can point to documentation?",
+      "options": [
+        { "id": "a", "text": "type" },
+        { "id": "b", "text": "title" },
+        { "id": "c", "text": "status" },
+        { "id": "d", "text": "detail" }
+      ],
+      "answer": ["a"],
+      "explanation": "`type` is a URI reference (e.g., `https://api.example.com/errors/insufficient-funds`) that uniquely identifies the problem class."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When verifying your global error handler with `curl -i http://localhost:8000/api/v1/debug/panic`, what should you observe?",
+      "options": [
+        { "id": "a", "text": "HTTP 200 OK with `{}`" },
+        { "id": "b", "text": "HTTP 500, `Content-Type: application/problem+json`, an `instance` request ID, and zero file paths or stack frames" },
+        { "id": "c", "text": "HTTP 500 with a full Python/Node traceback in HTML" },
+        { "id": "d", "text": "Connection reset by peer with no HTTP response" }
+      ],
+      "answer": ["b"],
+      "explanation": "A hardened global error boundary returns `500` with `application/problem+json`, a correlation `instance`, and zero leaked internal paths or stack frames."
+    }
+  ]
+}

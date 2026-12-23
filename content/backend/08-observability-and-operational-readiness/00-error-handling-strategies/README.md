@@ -1,13 +1,30 @@
 # Module 00: Error Handling Strategies
 
-> **Prerequisites:** [Module 01: Request & Response Fundamentals](../../01-request-response-fundamentals/README.md), [Module 02: API Layer & Request Handling](../../02-api-layer-and-request-handling/README.md).
-> **Estimated Reading Time:** 30 minutes
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Distributed Systems Architects.
+<!-- hero: hld -->
+**Track 08: Observability & Operational Readiness · Lesson 1 of 12** · Prerequisites: [Module 01: Request & Response Fundamentals](../../01-request-response-fundamentals/README.md), [Module 02: API Layer & Request Handling](../../02-api-layer-and-request-handling/README.md)
 
----
+> [!sixty]
+> 1. **Separate operational errors from programmer bugs.** Expected domain failures (invalid input, 404s, upstream timeouts) are translated into typed HTTP responses; unexpected bugs (null dereferences, panics) must log full stack traces server-side and fail loudly or return an opaque `500`.
+> 2. **Never swallow exceptions silently.** An empty `catch (e) {}` or `except Exception: pass` destroys diagnostic evidence, hides credential expirations or disk-full failures, and drops work without metrics or dead-letter routing.
+> 3. **Preserve causal chains across layer boundaries.** Always wrap low-level driver errors with `raise DomainError(...) from err` (Python), `fmt.Errorf("%w", err)` (Go), or `{ cause: err }` (Node.js) so root-cause socket or SQL errors remain inspectable.
+> 4. **Retry only transient failures—and always with Full Jitter.** Retrying `4xx` client errors wastes capacity; retrying `503`/`429` without exponential backoff and Full Jitter triggers a thundering herd that collapses recovering downstreams.
+> 5. **Pair retries with `Retry-After` and circuit breakers.** Respect upstream `Retry-After` headers and trip a circuit breaker open when failure rates cross a threshold so your service fails fast instead of exhausting thread pools.
 
 > [!TIP]
 > **Golden Rule of Backend Error Handling**: Distinguish sharply between **expected operational domain failures** (invalid inputs, resource conflicts, upstream timeouts) and **unexpected programmer bugs or system panics** (null pointer dereferences, divide-by-zero, unhandled exceptions). Translate operational errors into typed, safe, actionable responses at the API boundary, while letting unexpected bugs crash loudly or bubble up to a centralized error boundary with full diagnostic stack traces logged server-side—never swallow exceptions silently with empty `catch` or `except: pass` blocks.
+
+## Roadmap
+
+Every production backend spends more code handling things going wrong—dropped database connections, `429` rate limits, malformed payloads, and deadlocks—than executing the happy path.
+
+After this lecture you will be able to:
+- Classify failures into **operational errors** (expected domain/network friction) versus **programmer errors** (code defects and broken invariants).
+- Preserve causal error chains (`raise ... from`, `%w`, `Error.cause`) across repository, service, and API boundaries.
+- Implement safe transient retries using **exponential backoff with Full Jitter**, `Retry-After` compliance, and circuit breakers.
+- Route unrecoverable background-worker failures to **Dead-Letter Queues (DLQs)** with explicit metrics instead of swallowing exceptions.
+
+> [!key]
+> Resilient error handling is about **containment and observability**: translate expected domain failures into explicit contracts at the boundary, preserve full causal context for unexpected faults, and never retry or swallow blindly.
 
 ---
 
@@ -65,6 +82,12 @@ stateDiagram-v2
     Done --> [*]
     Fail --> [*]
 ```
+
+> [!model]
+> Think of backend error handling like **triage in a hospital emergency room**: routine operational cases (sprains, mild fevers) follow structured, predictable treatment protocols (`400`/`404`/`409` domain responses), whereas unexpected critical trauma (programmer bugs, memory corruption) triggers immediate escalation to specialists with full telemetry (`ERROR` + stack trace + opaque `500`), never gets hidden in a closet (`except: pass`).
+
+> [!pitfall]
+> **Retrying non-idempotent or `4xx` errors without jitter.** Blindly retrying `400 Bad Request` or `401 Unauthorized` wastes CPU and downstream quota, while retrying `503`/`429` in a tight loop without **Full Jitter** synchronizes thousands of clients into a thundering herd that keeps a recovering dependency down.
 
 ---
 
@@ -502,7 +525,82 @@ Why is Implementation B mandatory in enterprise production environments?
 - [Martin Fowler — Fail Fast](https://www.martinfowler.com/ieeeSoftware/failFast.pdf) — Architectural essay on why loud, immediate crashes beat silent limping.
 - [AWS Builders' Library — Timeouts, retries, and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) — Practical guidance on retrying transient failures safely.
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-011: API Error Handling](https://backendroadmap.com/notes/system-design/SD-C-011.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-011: API Error Handling](/notes/system-design/SD-C-011.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
+
+---
+
+> [!cheatsheet] Error Handling Strategies — Master Cheat Sheet
+> ### 1. Operational vs. Programmer Errors
+> - **Operational Errors:** Expected world friction (`400`, `401`, `404`, `409`, `503`). Catch at domain boundary, translate to typed HTTP/domain response, log at `INFO`/`WARN`.
+> - **Programmer Errors:** Broken invariants (`NullPointer`, `TypeError`, `nil` panic). Fail fast, log full traceback at `ERROR`/`CRITICAL`, return opaque `500`.
+>
+> ### 2. Propagation & Retry Formula
+> - **Causal Chaining:** Python `raise DomainErr() from err`, Go `fmt.Errorf("...: %w", err)`, Node `new Error("...", { cause: err })`.
+> - **Full Jitter Backoff:** `sleep = random(0, min(MaxBackoff, InitialDelay * 2^attempt))`.
+>
+> ### 3. Production Hardening Checklist
+> - [ ] Zero empty `catch {}` or `except Exception: pass` blocks in request or worker paths
+> - [ ] Only retry idempotent operations on transient `429`/`502`/`503`/`504` or network timeouts
+> - [ ] Honor upstream `Retry-After` headers and front retries with a circuit breaker
+> - [ ] Route permanently failing async jobs to a Dead-Letter Queue (DLQ) with failure metrics
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you decide whether to catch an error locally, wrap and rethrow it, or let it crash the process?**  
+> First classify the failure. If it is an **operational error** you can meaningfully recover from or translate (e.g., `ErrDuplicateKey` -> `409 Conflict`, or a transient `503` -> retry with jitter), catch it at the appropriate layer, wrap it with causal context (`from err` / `%w`), and return a typed domain outcome. If it is a **programmer error** (broken invariant, nil dereference, corrupted startup state), do not swallow it—let it bubble to the global error boundary (for per-request isolation with an opaque `500` + full stack log) or crash loudly at boot so the orchestrator restarts a clean instance.
+
+> [!interview]
+> **Why does naive exponential backoff without jitter still cause outages during downstream recovery?**  
+> When 1,000 clients fail at `t = 0` and all use deterministic `2^attempt` backoff (e.g., 100 ms, 200 ms, 400 ms), they remain synchronized and slam the recovering server in lockstep waves. Adding **Full Jitter** (`random(0, min(Max, Base * 2^attempt))`) spreads retry attempts uniformly across the backoff window, flattening traffic spikes and giving the dependency headroom to recover.
+
+> [!interview]
+> **A background worker swallows exceptions with `except Exception: pass` so one bad message doesn't crash the loop. What goes wrong and how do you fix it?**  
+> Swallowing `Exception` hides systemic outages (expired DB credentials, disk full, OOM) alongside bad payloads, silently acknowledging and dropping messages while emitting zero logs or alerts. The fix is to log the full traceback (`logger.exception`), increment an explicit error counter metric, retry transient errors with backoff, and `nack` poison messages into a **Dead-Letter Queue (DLQ)** after `N` attempts.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Error Handling Strategies Quiz](/practice/quiz/backend-obs-error-handling-strategies/).
+
+<details>
+<summary><strong>1. What is the fundamental difference between an operational error and a programmer error?</strong></summary>
+
+Operational errors are expected runtime failures from interacting with the real world (invalid input, missing records, network timeouts), whereas programmer errors are bugs and broken invariants in code logic (null dereferences, bad type casts).
+</details>
+
+<details>
+<summary><strong>2. Why is `raise DomainError("...") from exc` preferred over `raise DomainError("...")` in Python?</strong></summary>
+
+Using `from exc` sets `__cause__` and preserves the original low-level exception and traceback in logs, whereas omitting it can obscure the underlying socket, SQL, or HTTP failure during incident triage.
+</details>
+
+<details>
+<summary><strong>3. Which HTTP status codes should generally NEVER be retried automatically?</strong></summary>
+
+Client errors like `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, and `422 Unprocessable Entity`—they are deterministic failures where retrying the identical payload will fail again. (Note: `429 Too Many Requests` *is* transient and retryable with `Retry-After` / backoff.)
+</details>
+
+<details>
+<summary><strong>4. What problem does Full Jitter solve in retry loops?</strong></summary>
+
+It prevents synchronized retry waves (the thundering herd problem) by randomizing each client's sleep duration across `[0, min(MaxBackoff, InitialDelay * 2^attempt)]`.
+</details>
+
+<details>
+<summary><strong>5. What happens when a circuit breaker transitions to the Open state?</strong></summary>
+
+It fails fast locally without sending network requests to the degraded downstream dependency, protecting both the caller's thread/connection pool and the struggling upstream service.
+</details>
+
+<details>
+<summary><strong>6. Where should unprocessable "poison pill" messages go in an async queue consumer after N retries?</strong></summary>
+
+Into a Dead-Letter Queue (DLQ) with full diagnostic logs and an incremented error metric, rather than being silently dropped or infinitely requeued.
+</details>
 
 ---
 

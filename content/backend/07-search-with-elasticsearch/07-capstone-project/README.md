@@ -1,14 +1,31 @@
 # Module 07: Capstone Project — Production Product Search Service
 
-> **Prerequisites**: Modules 00 through 06 of this track (Cluster topology, Mappings & Analyzers, Full-Text DSL, BM25 Relevance Tuning, Aggregations & Fuzzy Match, Pagination & PIT, and Kibana Operations).  
-> **Estimated Reading Time**: 40 minutes (plus 4–8 hours implementation time).  
-> **Target Audience**: Senior Backend Engineers, Distributed Systems Engineers, and Search Platform Architects.
+<!-- hero: hld -->
+**Track 07: Search with Elasticsearch · Lesson 8 of 8** · Prerequisites: Modules 00–06 of Track 07 (Cluster topology, Mappings & Analyzers, Full-Text DSL, BM25 Relevance, Aggregations & Fuzzy Match, Pagination & PIT, Kibana Operations)
 
----
+> [!sixty]
+> 1. **Decouple scoring (`must`/`should`) from deterministic filtering (`filter`/`must_not`).** Full-text `multi_match` drives BM25 relevance, while `category`, `in_stock`, and `price` ranges belong in `bool.filter` for zero-score Roaring Bitmap caching.
+> 2. **Use `completion` suggesters or `edge_ngram` analyzers for `<5 ms` autocomplete.** Never run `prefix` or `match_phrase_prefix` at high concurrency over millions of products; FST-backed completion suggesters serve type-ahead in memory.
+> 3. **Blend text relevance with commercial signals via `function_score`.** Multiply BM25 by `rating` and `sales_count` (or `gauss` decay) while keeping `fuzziness: "AUTO:4,7"` + `prefix_length: 2` for safe typo tolerance.
+> 4. **Keep facet sidebars interactive with `post_filter` and `keyword` Doc Values.** Never enable `fielddata: true` on `text` fields; aggregate on `keyword`/numeric Doc Values and apply active facet selections in `post_filter`.
+> 5. **Enforce strict guardrails: bounded `from + size`, `PIT + search_after`, and circuit breakers.** Cap shallow pagination at `index.max_result_window: 5000`, use `PIT + search_after` for deep paging, and trim payloads with `_source` filtering.
 
 > [!TIP]
 > **The Golden Rule of Production Search Architecture**  
 > Never treat a search engine as an opaque query executor or a relational database substitute. Every performant search architecture strictly decouples **free-text candidate scoring** (`must`/`should` clauses evaluated via Lucene inverted indexes and BM25) from **deterministic business filtering** (`filter` clauses evaluated via bitsets and roaring bitmaps with zero scoring overhead and automatic cacheability). Keep your primary search requests bounded, paginate deep result sets using deterministic `search_after` with Point-in-Time (PIT) tokens, and enforce strict execution circuit breakers on aggregation cardinality.
+
+## Roadmap
+
+This capstone synthesizes every pattern from Track 07 into a production-grade e-commerce Product Search Service across Go, TypeScript, Python, and C#.
+
+After this lecture you will be able to:
+- Architect an end-to-end search service combining `multi_match` typo tolerance, `bool.filter` bitset caching, `function_score` business boosting, and `completion` autocomplete.
+- Design hardened explicit index mappings (`dynamic: "strict"`, multi-fields, `edge_ngram` / `completion` types) that prevent `fielddata` heap blowups.
+- Implement `post_filter` faceted navigation alongside `PIT + search_after` deep pagination and `_source` payload filtering.
+- Enforce production safety guardrails (`max_result_window`, `indices.breaker.fielddata.limit`, and bounded `terms` sizes) to survive Black Friday traffic spikes.
+
+> [!key]
+> A production search service succeeds when every subsystem—FST autocomplete, BM25 + `function_score` ranking, bitset `filter` caching, Doc-Values facets, and `PIT + search_after` paging—operates within strict heap and latency guardrails.
 
 ---
 
@@ -34,6 +51,12 @@ flowchart TD
 ### Complete Query Execution Lifecycle
 
 When the search query arrives at the coordinating node, the execution splits into distinct Lucene subsystem paths:
+
+> [!model]
+> Think of the **Product Search Service** like a **three-stage assembly line**: `filter` bitsets first eliminate out-of-stock/wrong-category items in microseconds, `multi_match` + `function_score` then ranks the surviving candidates by text + ratings, and **Doc Values** + `post_filter` compute sidebar facets and trim `_source` before returning JSON.
+
+> [!pitfall]
+> **Leaving `fielddata: true` enabled or `from + size > 5000` exposed to public scrapers.** During peak traffic (e.g., Black Friday), a bot hitting `from: 9500` alongside a `terms` agg on an unindexed `text` field triggers 30-second Stop-the-World GC pauses and cascading `HTTP 503` cluster outages.
 
 ```mermaid
 sequenceDiagram
@@ -1035,6 +1058,80 @@ D) The Lucene segment merge thread blocks all incoming reads during offset pagin
 **Answer:**
 **A is correct.** Offset pagination (`from` + `size`) requires each participating shard to fetch the entire top $(from + size)$ documents. For 5 shards at `from: 80,000`, the shards collectively produce $5 \times 80,100 = 400,500$ documents across the cluster network. The coordinating node must deserialize, priority-queue sort, and discard 400,400 documents to return 100 hits. The correct solution is cursor pagination using `search_after` with Point-in-Time (PIT).
 
+</details>
+
+---
+
+> [!cheatsheet] Production Product Search Service — Master Cheat Sheet
+> ### 1. End-to-End Query Blueprint
+> - **Autocomplete:** `completion` suggester (memory-mapped FST, `<5 ms`).
+> - **Text + Typo Scoring (`must`):** `multi_match` (`title^3`, `description`) with `fuzziness: "AUTO:4,7"` + `function_score` (`rating`, `sales`).
+> - **Hard Constraints (`filter`):** `term` (`in_stock: true`, `category.keyword`) + `range` (`price`) — cached in Roaring Bitsets.
+> - **Facets & Payload:** `terms` / `stats` on `keyword`/numeric Doc Values + `post_filter` + `_source` `includes`/`excludes`.
+> - **Deep Paging:** `POST /_pit` + `search_after` with unique tie-breaker (`_shard_doc` or `sku.keyword`).
+>
+> ### 2. Production Hardening Checklist
+> - [ ] `"dynamic": "strict"` on catalog index mapping; zero `fielddata: true` on `text` fields
+> - [ ] `indices.breaker.fielddata.limit: 30%` and `index.max_result_window: 5000`
+> - [ ] API gateway caps `from + size <= 2000` and `terms.size <= 20`
+> - [ ] Connection pooling, retry with backoff, and `_source` filtering enabled
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did putting `{"term": {"in_stock": true}}` inside `bool.must` instead of `bool.filter` distort search relevance?**  
+> Every clause inside `must` runs in Query Context and contributes its IDF-weighted BM25 score to `_score`. If `in_stock: true` is rare or uneven across shards, it adds a non-zero score that shuffles text relevance. Moving `in_stock` to `bool.filter` enforces a `0.0` score contribution and enables automatic Roaring Bitset caching.
+
+> [!interview]
+> **Why is a `completion` suggester or `edge_ngram` analyzer preferred over `prefix` / `match_phrase_prefix` for e-commerce autocomplete?**  
+> `prefix` and `match_phrase_prefix` expand matching terms at query time, which degrades rapidly under high QPS across millions of products. A `completion` suggester compiles entries into a memory-mapped Finite State Transducer (FST) at index time, serving type-ahead suggestions in under 5 ms.
+
+> [!interview]
+> **During Black Friday, a scraper sends `from: 9500, size: 50` alongside a `terms` agg on a `text` field with `fielddata: true`, crashing the cluster. How do you harden all three layers?**  
+> 1) Disable `fielddata` (`indices.breaker.fielddata.limit: 30%`) and migrate faceted fields to `keyword` Doc Values; 2) Lower `index.max_result_window` (e.g. `5000`) and reject `from + size > 2000` at the API gateway with HTTP 400, routing deep exports to `PIT + search_after`; 3) Bound `terms.size` (e.g. `20`) and enforce gateway rate limiting.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Search Service Quiz](/practice/quiz/backend-es-capstone-project/).
+
+<details>
+<summary><strong>1. Why should <code>_source</code> filtering (<code>includes</code>/<code>excludes</code>) be used on search responses?</strong></summary>
+
+It prevents Elasticsearch from serializing and transmitting large unused fields (like raw metadata blobs) over the network, reducing latency and memory copies.
+</details>
+
+<details>
+<summary><strong>2. What is the role of <code>post_filter</code> in a faceted product search request?</strong></summary>
+
+It filters the returned search hits by the user's selected facet (e.g., `brand: Nike`) *after* aggregations have been computed, so the sidebar still shows counts for other brands.
+</details>
+
+<details>
+<summary><strong>3. Which data structure backs the <code>completion</code> suggester for sub-5 ms autocomplete?</strong></summary>
+
+An in-memory / memory-mapped **Finite State Transducer (FST)**.
+</details>
+
+<details>
+<summary><strong>4. Why does `from: 80000, size: 100` across 5 shards cause coordinating node CPU and heap spikes?</strong></summary>
+
+Each shard collects `80,100` documents and sends `5 × 80,100 = 400,500` candidates to the coordinating node to sort and discard `400,400` of them.
+</details>
+
+<details>
+<summary><strong>5. What error does Elasticsearch throw when <code>fielddata</code> or aggregations exceed JVM heap circuit breakers?</strong></summary>
+
+`CircuitBreakingException [parent] Data too large` (returned as HTTP `429` / `500` depending on configuration), protecting the node from an unrecoverable OOM crash.
+</details>
+
+<details>
+<summary><strong>6. Which combination of features enables deterministic, constant-memory deep pagination in the capstone?</strong></summary>
+
+Opening a **Point-in-Time (`PIT`)** snapshot and paging with **`search_after`** using a unique sort tie-breaker (`_shard_doc` or `sku.keyword`).
 </details>
 
 ---

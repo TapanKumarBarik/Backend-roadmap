@@ -1,0 +1,213 @@
+{
+  "title": "Config Management Fundamentals",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/08-observability-and-operational-readiness/02-config-management-fundamentals/README.md",
+  "description": "Build immutability, separating code from configuration, eager fail-fast startup validation, delivery mechanisms, and secret masking.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does 'Build Immutability' mean in production configuration management?",
+      "options": [
+        { "id": "a", "text": "Configuration values can never be changed in production" },
+        { "id": "b", "text": "A single CI-built binary or container image deploys identically across dev, staging, and prod, varying only by runtime-injected environment config" },
+        { "id": "c", "text": "Source code is edited directly inside running production containers" },
+        { "id": "d", "text": "Each environment builds its own Docker image with a baked-in `.env` file" }
+      ],
+      "answer": ["b"],
+      "explanation": "Build immutability means the exact same SHA-digest artifact tested in staging is promoted to production with different runtime environment variables."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is building separate `my-api:dev`, `my-api:staging`, and `my-api:prod` Docker images with baked-in `.env` files an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Docker does not support copying `.env` files" },
+        { "id": "b", "text": "You are not deploying the exact artifact tested in staging, and prod secrets leak into container registry layers" },
+        { "id": "c", "text": "Environment variables are slower than `.env` files" },
+        { "id": "d", "text": "It prevents the app from binding to port 8080" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rebuilding per environment breaks artifact parity between staging and production and embeds production credentials into image layers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Applying the configuration litmus test, how should `DATABASE_URL` be classified?",
+      "options": [
+        { "id": "a", "text": "Code constant" },
+        { "id": "b", "text": "Static Config (varies per environment)" },
+        { "id": "c", "text": "Dynamic Feature Flag" },
+        { "id": "d", "text": "HTTP response header" }
+      ],
+      "answer": ["b"],
+      "explanation": "`DATABASE_URL` varies across dev, staging, and production without code changes, making it environment configuration."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Applying the configuration litmus test, how should `MAX_ORDER_ITEMS = 100` (a core business rule) be classified?",
+      "options": [
+        { "id": "a", "text": "Code (source code constant)" },
+        { "id": "b", "text": "Kubernetes Secret" },
+        { "id": "c", "text": "`.env` file entry" },
+        { "id": "d", "text": "TLS certificate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Core business invariants that do not vary across environments belong in source code and unit tests, not environment config."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should a promotional `DISCOUNT_PERCENT` that marketing updates weekly without engineering deployments be classified?",
+      "options": [
+        { "id": "a", "text": "Hardcoded constant" },
+        { "id": "b", "text": "Dynamic Config (Feature Flag / Remote Config Store)" },
+        { "id": "c", "text": "Dockerfile `ENV` instruction" },
+        { "id": "d", "text": "OS kernel parameter" }
+      ],
+      "answer": ["b"],
+      "explanation": "Values that change at runtime without redeploying the service belong in a dynamic configuration or feature flag store."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the key advantage of eager fail-fast startup validation over lazy `os.getenv()` reads inside request handlers?",
+      "options": [
+        { "id": "a", "text": "Fail-fast crashes immediately at boot (`Exit 1`) before binding the port if a key is missing/invalid, preventing broken deployments from serving traffic" },
+        { "id": "b", "text": "Lazy evaluation automatically fixes misspelled variable names" },
+        { "id": "c", "text": "Fail-fast allows the app to run without a database" },
+        { "id": "d", "text": "Lazy evaluation uses less RAM at startup" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lazy reads hide config typos until a user hits that endpoint in production; fail-fast aborts boot immediately so orchestrators keep healthy replicas running."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Kubernetes, what happens when a new pod fails fast at boot due to a missing required `DATABASE_URL`?",
+      "options": [
+        { "id": "a", "text": "Kubernetes silently injects a default SQLite database" },
+        { "id": "b", "text": "The pod exits with code 1 and enters `CrashLoopBackOff`, preventing it from replacing healthy replicas" },
+        { "id": "c", "text": "The pod is routed production traffic anyway" },
+        { "id": "d", "text": "Kubernetes deletes the entire cluster" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the new pod crashes before passing readiness probes, Kubernetes halts the rollout and keeps existing healthy pods serving traffic."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which library is commonly used in Python for type-safe environment variable parsing, coercion, and validation at startup?",
+      "options": [
+        { "id": "a", "text": "Pydantic Settings (`BaseSettings`)" },
+        { "id": "b", "text": "Matplotlib" },
+        { "id": "c", "text": "BeautifulSoup" },
+        { "id": "d", "text": "Pillow" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pydantic Settings (`BaseSettings`) reads env vars, coerces types, validates constraints, and supports `SecretStr` masking."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Committing a `.env.example` file with placeholder keys (no real secrets) to Git is a good practice, whereas committing `.env` with real credentials is dangerous.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`.env.example` documents required configuration keys for developers without exposing real credentials; `.env` must be in `.gitignore`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is exposing an unauthenticated `/debug/config` endpoint that serializes `settings.dict()` a severe security risk?",
+      "options": [
+        { "id": "a", "text": "It slows down DNS resolution" },
+        { "id": "b", "text": "It leaks database passwords, JWT signing keys, and API tokens to automated scanners" },
+        { "id": "c", "text": "It causes TCP Keep-Alive timeouts" },
+        { "id": "d", "text": "It invalidates HTTP ETags" }
+      ],
+      "answer": ["b"],
+      "explanation": "Automated bots continuously scan `/debug/config` and `/actuator/env` to harvest credentials from raw configuration dumps."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does Pydantic's `SecretStr` protect sensitive configuration values from accidental exposure?",
+      "options": [
+        { "id": "a", "text": "It encrypts the value in the CPU cache" },
+        { "id": "b", "text": "Its `__str__` and `__repr__` methods output `'**********'` instead of the raw secret" },
+        { "id": "c", "text": "It deletes the environment variable after 5 seconds" },
+        { "id": "d", "text": "It automatically uploads the secret to GitHub" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SecretStr` masks its string representation (`**********`) so accidental `print(settings)` or exception tracebacks do not leak the secret."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a key limitation of OS environment variables as a configuration delivery mechanism?",
+      "options": [
+        { "id": "a", "text": "They are flat key-value strings with no native hierarchical nesting" },
+        { "id": "b", "text": "They only work on Windows" },
+        { "id": "c", "text": "They require a distributed consensus cluster like etcd" },
+        { "id": "d", "text": "They cannot be read by Python or Node.js" }
+      ],
+      "answer": ["a"],
+      "explanation": "Environment variables are flat strings, so deeply nested structures require naming conventions (e.g., `DB__HOST`) or JSON encoding."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the payload size ceiling for a Kubernetes ConfigMap?",
+      "options": [
+        { "id": "a", "text": "64 KB" },
+        { "id": "b", "text": "1 MB" },
+        { "id": "c", "text": "100 MB" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kubernetes ConfigMaps (stored in etcd) have a 1 MB payload ceiling."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Using a dynamic key-value store like Consul or etcd for configuration enables hot-reloading without container restarts, but adds a distributed system dependency to your boot path.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Dynamic KV stores allow live updates without restarts, at the cost of operational complexity and potential boot failures during network partitions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the configuration startup lifecycle, what happens immediately after reading and type-coercing environment variables?",
+      "options": [
+        { "id": "a", "text": "Accepting public HTTP traffic first, then validating later" },
+        { "id": "b", "text": "Validating schema and ranges, exiting with code 1 on failure before binding the HTTP port" },
+        { "id": "c", "text": "Writing the secrets to `stdout` for verification" },
+        { "id": "d", "text": "Rebuilding the Docker image" }
+      ],
+      "answer": ["b"],
+      "explanation": "Validation runs right after reading and coercing types; only after validation passes does the server bind its HTTP listening port."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Twelve-Factor App principle directly mandates storing configuration in the environment rather than in code?",
+      "options": [
+        { "id": "a", "text": "Factor I: Codebase" },
+        { "id": "b", "text": "Factor III: Config" },
+        { "id": "c", "text": "Factor VII: Port Binding" },
+        { "id": "d", "text": "Factor XII: Admin Processes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Factor III (Config) of the Twelve-Factor App specifies strict separation of config from code by storing config in environment variables."
+    }
+  ]
+}

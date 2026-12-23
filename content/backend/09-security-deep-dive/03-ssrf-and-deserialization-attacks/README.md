@@ -1,14 +1,33 @@
 # Module 03: SSRF and Deserialization Attacks
 
-> **Prerequisites**: [Module 00: OWASP Top 10 Overview](../00-owasp-top-10-overview/README.md), [Module 01: Injection Attacks](../01-injection-attacks/README.md), and standard TCP/IP networking fundamentals.  
-> **Estimated Reading Time**: 35 minutes.  
-> **Target Audience**: Backend Engineers, Cloud Platform Architects, and Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 09: Security Deep Dive · Lesson 4 of 8** · Prerequisites: [Module 00: OWASP Top 10 Overview](../00-owasp-top-10-overview/README.md), [Module 01: Injection Attacks](../01-injection-attacks/README.md), and standard TCP/IP networking fundamentals
+
+> [!sixty]
+> 1. **SSRF turns your server into an internal network proxy.** Any endpoint that fetches user-supplied URLs (webhooks, PDF generators, image previews) can be aimed at `169.254.169.254` (cloud metadata) or private VPC services (`10.0.0.0/8`, Redis).
+> 2. **String blocklists for `127.0.0.1` always fail.** Attackers bypass literal string checks using decimal/hex IPs (`2130706433`, `0x7f000001`), IPv6 loopback (`[::1]`), `302` redirects, and non-HTTP schemes (`gopher://`, `file://`).
+> 3. **DNS Rebinding defeats naive pre-checks via TOCTOU.** Resolving a domain to verify it is public and then calling `http.Get(url)` lets an evil DNS server return a public IP first and `169.254.169.254` on the second lookup; you must pin the socket to the validated IP and disable redirects.
+> 4. **AWS IMDSv2 blocks simple SSRF credential theft.** Requiring a `PUT` session token with `HttpTokens: required` and IP TTL=1 stops GET-based SSRF proxies from reading EC2 IAM role credentials.
+> 5. **`pickle`, `yaml.load`, and native binary serializers are RCE primitives.** Never deserialize untrusted payloads with `pickle` or `yaml.load`; use data-only JSON or Protocol Buffers validated against strict schemas.
 
 ---
 
 > [!TIP]
 > **The Golden Rule of Outbound Trust & Deserialization**  
 > Never delegate outbound network authority or object instantiation to untrusted inputs. **For SSRF**: Blocklists of `127.0.0.1` and `169.254.169.254` always fail against IP alternate encodings, DNS rebinding, and HTTP redirects. To make outbound HTTP fetches secure, enforce a strict host allowlist; when accepting arbitrary domains, perform **pre-dial DNS resolution**, reject all private, link-local, and loopback IP addresses, pin the socket connection directly to the validated IP, and disable automatic redirects. **For Deserialization**: Treat `pickle`, `yaml.load`, and binary object serializers as arbitrary code execution primitives. Use strict, data-only formats (JSON, Protocol Buffers) validated against rigid static schemas.
+
+## Roadmap
+
+When attackers cannot break in through your SQL or DOM layers, they target your server's own outbound network trust and binary object unmarshallers. This lesson explains how SSRF and insecure deserialization achieve internal VPC access and Remote Code Execution—and how socket pinning, IMDSv2, and schema-enforced data formats stop them.
+
+After this lecture you will be able to:
+- Explain how SSRF bypasses firewalls via alternate IP encodings, HTTP `302` redirects, IPv6 dual-stacking, and DNS rebinding.
+- Implement pre-dial DNS resolution, CIDR filtering, TCP socket pinning, and redirect disabling in outbound HTTP clients.
+- Enforce cloud metadata protections (AWS IMDSv2, VPC egress rules, least-privilege IAM).
+- Replace RCE-prone deserializers (`pickle`, `yaml.load`, Java `ObjectInputStream`) with safe data-only formats (JSON, Protobuf).
+
+> [!key]
+> Never let untrusted URLs drive unpinned outbound HTTP clients or untrusted bytes drive polymorphic object deserializers—validate and pin the resolved IP socket at dial time, and restrict data interchange to schema-validated JSON or Protobuf.
 
 ---
 
@@ -52,6 +71,12 @@ sequenceDiagram
     App->>IMDS: GET /secret -> Returns IAM Credentials
     App-->>Attacker: Leaks AWS STS Token
 ```
+
+> [!model]
+> Think of **DNS Rebinding** like checking a visitor's ID at the front gate, then letting them walk through a side door without checking again—an attacker's DNS server swaps a public IP for `169.254.169.254` between your check and your `http.Get()` dial. Socket pinning locks the door to the exact IP you already inspected.
+
+> [!pitfall]
+> **Validating the URL string before calling a standard HTTP client with redirects enabled.** Even if `example.com` resolves to a public IP, `example.com` can return `302 Found -> Location: http://169.254.169.254/latest/meta-data/`, causing your HTTP client to follow the redirect straight into your cloud metadata service.
 
 ---
 
@@ -662,6 +687,79 @@ D) Disallow all HTTPS URLs.
 **Answer:**
 **B is correct.** When an HTTP client automatically follows redirects, the subsequent request to the `Location` target is initiated without re-running the initial URL validation checks. The client will happily follow the redirect inward to the private RFC 1918 internal IP address. Setting `follow_redirects=False` or configuring a redirect hook that re-evaluates the destination IP prevents redirect bouncing.
 
+</details>
+
+---
+
+> [!cheatsheet] SSRF & Deserialization Defense — Master Cheat Sheet
+> ### 1. Airtight Outbound HTTP & Serialization Rules
+> - **Scheme Allowlist:** Only permit `http://` and `https://` (block `file://`, `gopher://`, `ftp://`).
+> - **IP CIDR Filtering:** Parse with `net.ParseIP` / `ipaddress`; block loopback (`127.0.0.0/8`, `::1/128`), RFC 1918 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), link-local (`169.254.0.0/16`, `fe80::/10`), and IPv4-mapped IPv6 (`::ffff:127.0.0.1`).
+> - **Socket Pinning & Redirects:** Resolve DNS once, dial the validated IP directly, and set `follow_redirects=False` (or re-validate every hop).
+> - **Safe Deserialization:** Ban `pickle.loads` and `yaml.load`; use `json.loads` + Pydantic/Zod or Protobuf.
+>
+> ### 2. Production Hardening Checklist
+> - [ ] Mandate AWS IMDSv2 (`HttpTokens: required`) on all EC2/EKS compute nodes
+> - [ ] Disable automatic HTTP redirects on all user-triggered outbound HTTP clients
+> - [ ] Replace any `yaml.load()` calls with `yaml.safe_load()` across the codebase
+> - [ ] Scope instance IAM roles to least-privilege resource ARNs
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does checking `ipaddress.is_private` on a resolved hostname before calling `requests.get(url)` still leave your app vulnerable to SSRF?**  
+> Two reasons: **DNS Rebinding (TOCTOU)**—where the attacker's DNS server returns a public IP on the first lookup with `TTL=0` and `169.254.169.254` on the second lookup inside `requests.get()`—and **HTTP 302 Redirects**, where a public server redirects the client to an internal IP. You must pin the TCP socket to the validated IP and disable (or re-validate) redirects.
+
+> [!interview]
+> **How did AWS IMDSv2 mitigate the SSRF pattern used in the 2019 Capital One breach?**  
+> IMDSv1 allowed simple `GET` requests to `http://169.254.169.254` to return IAM credentials. IMDSv2 requires an initial `PUT` request with `X-aws-ec2-metadata-token-ttl-seconds` to obtain a session token, which must then be sent in `X-aws-ec2-metadata-token` on subsequent `GET` requests—and sets IP packet TTL=1 so responses cannot traverse proxies.
+
+> [!interview]
+> **Why is Python `pickle` unsafe for untrusted payloads, and what should you use instead?**  
+> `pickle` is a stack-based virtual machine whose `__reduce__()` hook can instruct the deserializer to invoke arbitrary callables like `os.system` during `pickle.loads()`. Across trust boundaries, use data-only formats like JSON (validated with Pydantic/Zod) or Protocol Buffers, which cannot instantiate arbitrary code objects.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question SSRF & Deserialization Quiz](/practice/quiz/backend-sec-ssrf-and-deserialization/).
+
+<details>
+<summary><strong>1. Why do regex checks looking for <code>127.0.0.1</code> fail to block SSRF to localhost?</strong></summary>
+
+Attackers can represent `127.0.0.1` as decimal (`2130706433`), hex (`0x7f000001`), octal (`0177.0.0.1`), or IPv6 (`[::1]`, `[::ffff:127.0.0.1]`). Only proper IP parsing (`ipaddress` / `net.ParseIP`) catches all representations.
+</details>
+
+<details>
+<summary><strong>2. What is DNS Rebinding in the context of SSRF?</strong></summary>
+
+A TOCTOU race where an attacker's DNS server returns a valid public IP during the app's pre-check (with TTL 0–1s), then returns an internal/metadata IP (`169.254.169.254`) milliseconds later when the HTTP client re-resolves the hostname to connect.
+</details>
+
+<details>
+<summary><strong>3. How does TCP socket pinning eliminate DNS Rebinding?</strong></summary>
+
+The application resolves the hostname once, validates the IP against blocked CIDRs, and dials the TCP socket directly to that exact IP address (passing the original `Host` header and SNI) so no second DNS lookup occurs.
+</details>
+
+<details>
+<summary><strong>4. Why should outbound webhook fetchers reject <code>gopher://</code> and <code>file://</code> schemes?</strong></summary>
+
+`file://` can read local server files (`/etc/passwd`), and `gopher://` lets attackers send raw multi-line TCP payloads to internal services like Redis or SMTP. Only `http://` and `https://` should be allowed.
+</details>
+
+<details>
+<summary><strong>5. What is the safe replacement for Python's <code>yaml.load(data)</code>?</strong></summary>
+
+<code>yaml.safe_load(data)</code>, which restricts deserialization to primitive scalar/list/dict types and blocks `!!python/object/apply` RCE tags.
+</details>
+
+<details>
+<summary><strong>6. Why are JSON and Protocol Buffers immune to object-gadget RCE by design?</strong></summary>
+
+They only deserialize passive data primitives and compiled schema structs; unlike `pickle` or Java `ObjectInputStream`, their parsers cannot instantiate arbitrary runtime classes or invoke constructors/destructors.
 </details>
 
 ---
