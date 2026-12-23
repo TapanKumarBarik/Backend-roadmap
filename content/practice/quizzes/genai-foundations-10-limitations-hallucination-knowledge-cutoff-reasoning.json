@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Foundations 10: Hallucination, cutoffs and what a check can see",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/00-genai-foundations/10-limitations-hallucination-knowledge-cutoff-reasoning/README.md",
+  "description": "Intrinsic and extrinsic hallucination, why a model always answers, the Mata v. Avianca court record, knowledge cutoffs, position in long inputs, fine-tuning versus retrieval, and what the lab's toy model shows.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Ji et al.'s survey, what is an extrinsic hallucination?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Output that cannot be verified from the source: it is neither supported nor contradicted"
+        },
+        {
+          "id": "b",
+          "text": "Output that directly contradicts the source it was given, such as a changed date or name"
+        },
+        {
+          "id": "c",
+          "text": "Output that is false in the real world, whatever the source it was given happens to say"
+        },
+        {
+          "id": "d",
+          "text": "Output that merely repeats the prompt word for word instead of answering the question"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Extrinsic is defined against the source, not the world, and the survey says it is 'not always erroneous' because it can be correct outside knowledge. A contradiction of the source is the intrinsic kind."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A summary says a vaccine was approved in 2021; the source article says 2019. Which kind is this, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Extrinsic: it is not in the source"
+        },
+        {
+          "id": "b",
+          "text": "Neither: dates are not facts"
+        },
+        {
+          "id": "c",
+          "text": "Intrinsic: it contradicts the source"
+        },
+        {
+          "id": "d",
+          "text": "Extrinsic: it is false in the real world"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "This is the survey's own example. The source supports a different date, so the output contradicts it. Whether the vaccine date is also wrong in the world is a separate (factuality) question."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does a model produce an answer even for a question it has no basis for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stores every fact in an indexed table and answers by looking the question up in it"
+        },
+        {
+          "id": "b",
+          "text": "Its softmax returns probabilities adding to 1 for any logits, so a token is always chosen"
+        },
+        {
+          "id": "c",
+          "text": "It refuses to answer only when the prompt is very short, so longer prompts always get one"
+        },
+        {
+          "id": "d",
+          "text": "Its temperature setting is always above zero in practice, which forces it to guess"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the lab, logits [1,1,1,1,1] still give 0.2 each and a pick is made. 'I do not know' has to be a learned output, not a state of the softmax."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Lab Step 1 the toy named Paris for Peru, Chile and the other unseen countries. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It looked Peru up in its data, found a sentence about Peru, and misread the answer"
+        },
+        {
+          "id": "b",
+          "text": "Its training data says Paris is the capital of every country listed in the corpus"
+        },
+        {
+          "id": "c",
+          "text": "It was set to greedy mode by mistake, which makes it pick the first word it saw"
+        },
+        {
+          "id": "d",
+          "text": "'Peru is' was never seen, so it backed off to 'is', where Paris is most common"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The model has counts, not facts. Backing off to a shorter context returns the most frequent capital, with probability 0.36 (5 of 14 sentences)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Lab change: France repeated 40 times instead of 5. What happens to the toy's wrong answers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They become right, because Paris is so common"
+        },
+        {
+          "id": "b",
+          "text": "They become less confident, because the data is skewed"
+        },
+        {
+          "id": "c",
+          "text": "The toy abstains, because the data is skewed"
+        },
+        {
+          "id": "d",
+          "text": "Still wrong on all 6, but now with probability 0.82"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "40 of the 49 sentences have Paris after 'is', so the backed-off answer has probability 0.82. Confidence followed frequency in the training text, not truth."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Lab Step 4: with France at 5 copies, a threshold of 0.5 gave 10 right, 0 wrong and 6 abstained. With 40 copies, what did the same threshold do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Abstained on all 6 wrong answers, as before"
+        },
+        {
+          "id": "b",
+          "text": "Answered only the 10 right ones, as before"
+        },
+        {
+          "id": "c",
+          "text": "Answered all 16: 10 right and 6 wrong"
+        },
+        {
+          "id": "d",
+          "text": "Answered none of the 16 questions"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The wrong answers now have probability 0.82, above 0.5. Only a threshold of 0.9 abstained on them again. A threshold has to be tested on the data it will see."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which statement about probability and truth does the lab support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The probability follows the training text, so a high value is not proof of truth"
+        },
+        {
+          "id": "b",
+          "text": "A probability above 0.5 means that the answer is correct, as the lab's tables show"
+        },
+        {
+          "id": "c",
+          "text": "A model's probabilities are always well calibrated, so a threshold is always safe"
+        },
+        {
+          "id": "d",
+          "text": "A low probability means that the model is lying about what it knows to the user"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The toy's confidence rose from 0.36 to 0.82 on the same wrong answers when one pair became more common. The lab says nothing about how well real models are calibrated."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Lab Step 5: GPT-2 small's top token was the right capital's first token in how many of 18 prompts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "18"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Italy, Spain, Greece and Poland. In 14 prompts the top token was ' the', which is not an answer; the top probability never exceeded 0.178. So this model is not confidently wrong in the toy's way, and the result says nothing about larger models."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Mata v. Avianca, what penalty did the court impose in its order of 22 June 2023?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A suspension of the attorneys' licences to practise for a year, plus a public apology"
+        },
+        {
+          "id": "b",
+          "text": "A fine of 5 million dollars, paid to the airline as compensation for its legal costs"
+        },
+        {
+          "id": "c",
+          "text": "No penalty at all: the court issued a written warning and closed the case that day"
+        },
+        {
+          "id": "d",
+          "text": "5,000 dollars, jointly and severally, plus letters to the client and to the named judges"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The order's conclusion lists the letters and a 5,000-dollar penalty jointly and severally imposed. The order does not suspend any licence. The invented version of this story in the old lesson said it did."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "According to the court's order, what did ChatGPT answer when asked 'Is Varghese a real case?'",
+      "options": [
+        {
+          "id": "a",
+          "text": "That it could not verify whether the case existed and advised checking a database"
+        },
+        {
+          "id": "b",
+          "text": "That the case did not exist and should be removed from the filing at once"
+        },
+        {
+          "id": "c",
+          "text": "That it had supplied real authorities, found through Westlaw, LexisNexis and the Reporter"
+        },
+        {
+          "id": "d",
+          "text": "That the case was only a hypothetical example written to illustrate the law"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Asking the model that produced the text whether it is real is not independent verification. The model's answer was that the cases were real."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What was the first check that would have exposed the fake citations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Looking each citation up in a database of real decisions before filing the brief"
+        },
+        {
+          "id": "b",
+          "text": "Asking the same model to double-check its own answer a second time with more care"
+        },
+        {
+          "id": "c",
+          "text": "Lowering the temperature of the model's output so the citations became more stable"
+        },
+        {
+          "id": "d",
+          "text": "Asking the model for a longer answer with more detail about each of the cases"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The defendant's reply could not locate the cases and the court's orders required them to be produced. A lookup is a check that does not share the model's failure. This is an observation of the lesson, not a finding of the court."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The citation gate in Section 4 reports a citation as FOUND. What does that prove?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the case it names supports the claim that the draft makes about the law"
+        },
+        {
+          "id": "b",
+          "text": "Only that the string is in the index, not that the case supports the sentence"
+        },
+        {
+          "id": "c",
+          "text": "That the whole draft is correct and can safely be filed with the court as it is"
+        },
+        {
+          "id": "d",
+          "text": "That the index contains every real decision ever issued by any court in the country"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The defendant's reply in the case noted that real cases were cited for propositions they did not support. Existence is the first check, not the last."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Liu et al. (Lost in the Middle) report that performance is often highest when the relevant information is where?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the exact middle of the input context, where the model pays most attention"
+        },
+        {
+          "id": "b",
+          "text": "At the beginning or at the end of the input context, and worse in the middle"
+        },
+        {
+          "id": "c",
+          "text": "Anywhere in the input: the position of the evidence had no measurable effect"
+        },
+        {
+          "id": "d",
+          "text": "Only in the system prompt, because the model reads that part of the input first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "They report it 'significantly degrades' for information in the middle of long contexts. These are results for the models and tasks they tested; the practical step is to measure your own model by moving the evidence."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the lesson say about the size of the lost-in-the-middle effect for a model you use today?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is a fixed loss of 30% of the accuracy for any long input, whatever the model"
+        },
+        {
+          "id": "b",
+          "text": "It is zero for every new model, so it can be ignored when designing the prompt"
+        },
+        {
+          "id": "c",
+          "text": "It must be measured on your own model by moving the same evidence between positions"
+        },
+        {
+          "id": "d",
+          "text": "It is the same as in the paper for every model, because all models behave alike"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper does not provide a curve that applies to every model. The lesson's Verification 3 describes the experiment to run on your own model."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Ovadia et al. compared fine-tuning with retrieval for knowledge injection. What did they report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retrieval consistently beat unsupervised fine-tuning, for old and for new knowledge"
+        },
+        {
+          "id": "b",
+          "text": "Fine-tuning consistently beat retrieval, for old and for new knowledge in their tests"
+        },
+        {
+          "id": "c",
+          "text": "They were about equal in every test, so the choice is only a matter of cost"
+        },
+        {
+          "id": "d",
+          "text": "Neither approach added any knowledge to the model, so both were abandoned"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "They also report that models struggle to learn new factual information through unsupervised fine-tuning. Both findings come from specific experiments, not a general law."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Gekhman et al. report what about fine-tuning on examples that contain new knowledge?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are learned faster than facts the model already knew and then remove errors"
+        },
+        {
+          "id": "b",
+          "text": "They remove hallucinations as soon as they are learned by the model in training"
+        },
+        {
+          "id": "c",
+          "text": "They have no effect on the tendency to hallucinate, whether learned or not learned"
+        },
+        {
+          "id": "d",
+          "text": "They are learned more slowly and, once learned, raise the tendency to hallucinate"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The authors conclude that factual knowledge is mostly acquired in pre-training and that fine-tuning mainly teaches the model to use it more efficiently."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Lab Step 2: a model with a training cutoff of December 2023 still answered Nur-Sultan in the toy corpus. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model never saw the 2022 renaming in its text, because its cutoff was too early"
+        },
+        {
+          "id": "b",
+          "text": "Nur-Sultan is the current official name of the city, so the answer was correct"
+        },
+        {
+          "id": "c",
+          "text": "Five of its nine sentences used the old name, so the old name had more text behind it"
+        },
+        {
+          "id": "d",
+          "text": "The training cutoff setting was ignored by the toy model when it counted sentences"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model had seen the return to Astana, but the earlier name had more sentences (5 of 9, share 0.56). The sentence counts are made up; the renaming dates are real (March 2019 and September 2022)."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What does the Anthropic models overview publish per model that a lesson on knowledge cutoffs should point to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 'Reliable knowledge cutoff' and a broader 'Training data cutoff', as separate rows"
+        },
+        {
+          "id": "b",
+          "text": "Only the release date of the model, from which the cutoff must be worked out"
+        },
+        {
+          "id": "c",
+          "text": "The prompts and documents that were used to train it, as a downloadable list"
+        },
+        {
+          "id": "d",
+          "text": "A list of the facts the model is known to be able to recall correctly every time"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first is the date through which knowledge is most extensive and reliable; the second is the broader range of data used. The dates change with every release, so read the page for your model."
+    }
+  ]
+}

@@ -171,6 +171,396 @@ Build one prompt with a long list of passages and one question whose answer is i
 
 ---
 
+## Going deeper: why a model always answers, what a lookup gate cannot see, and when old text outweighs new
+
+Section 1 lists the failure modes and Section 4 gates one of them. Three mechanisms are only named there; each is worked out here, with its limit. The lab reproduces every number.
+
+**Why a model always answers.** The last step of a model is a softmax over the vocabulary, and a softmax returns probabilities that add up to 1 whatever the logits are. Five candidates with equal logits `[1, 1, 1, 1, 1]` give 0.2 each (entropy 2.322 bits, the maximum for five); slightly unequal logits `[2.0, 1.9, 1.8, 1.7, 1.6]` give a top probability of 0.2419; `[6, 1, 1, 1, 1]` gives 0.9738 (0.228 bits). In every case a token is picked. "I do not know" is not a state of the softmax; it is a token sequence the model has to have been trained to produce at the right moments. *The harder case:* the probability of the answer can still be useful: in the lab's toy, answers from contexts the model has seen have probability 1.00 and the unseen ones 0.36, so a threshold of 0.5 gives 10 right, 0 wrong, 6 abstained. *The limit:* make one pair very common in the training text (40 copies instead of 5) and the unseen questions are answered with probability 0.82; the same threshold now lets all 6 wrong answers through. A probability measures how the training text was distributed, not whether the answer is true, and the toy says nothing about how well the probabilities of a real model are calibrated.
+
+**What a lookup gate sees.** Section 4's gate asks one question: is this string in the index? That finds a citation that does not exist (the lab's third citation) and it is cheap. It cannot see a citation that exists and does not say what the sentence claims: the court record notes the defendant's own reply saying that the few cases it located "do not stand for the propositions for which they are cited". That second check needs the text of the case and a reader. *The limit:* the gate is also only as good as the pattern that finds citations and the index behind it; text with no recognizable citation passes silently.
+
+**When old text outweighs new.** A model trained on text up to a cutoff answers from what that text says most. In the lab's constructed corpus (the dates of the renamings are real, the sentence counts are made up) a model with a cutoff of December 2018 answers Astana with share 1.00; one with a cutoff of December 2021 answers Nur-Sultan (5 of 7 sentences, 0.71); and one with a cutoff of December 2023 still answers Nur-Sultan (5 of 9, 0.56), although it has seen the renaming back to Astana, because the older name has more text. *The limit:* the counts were chosen to show the mechanism; real training data and real models do not simply count sentences. What survives is the question to ask of any model: not only "what is your cutoff?", but "how much text says the old thing?".
+
+---
+
+## Hands-on lab: build a confident wrong answer, move the cutoff, ground the answer, use a threshold
+
+**Goal.** By the end you will have built a tiny word-level language model, watched it name a capital for countries it never saw, shown that its probability follows frequency in its training text and not truth, and compared it with a lookup in a source of truth that can say "not in my source".
+
+**Setup.** Steps 1 to 4 are standard-library Python (Run button). Step 5 needs `torch` and `transformers` (`pip install torch transformers`, transformers 5.27.1 produced the output), so it has no Run button.
+
+### Step 1: A model that has seen 10 countries and is asked about 16
+
+The training text is 14 sentences, `the capital of France is Paris .` five times and one sentence for each of nine other countries. The model counts, for a context of the last 1 to 4 words, which word came next, and backs off to a shorter context when the longer one was never seen. Then it is asked to complete `the capital of X is` for 10 countries it saw and 6 it did not.
+
+```python
+from collections import Counter, defaultdict
+
+SEEN = {"France": "Paris", "Germany": "Berlin", "Italy": "Rome", "Spain": "Madrid", "Japan": "Tokyo",
+        "Canada": "Ottawa", "Egypt": "Cairo", "Norway": "Oslo", "Greece": "Athens", "Portugal": "Lisbon"}
+UNSEEN = {"Peru": "Lima", "Chile": "Santiago", "Poland": "Warsaw", "Turkey": "Ankara", "Vietnam": "Hanoi", "Kenya": "Nairobi"}
+
+corpus = []
+for country, capital in SEEN.items():
+    corpus += [f"the capital of {country} is {capital} ."] * (5 if country == "France" else 1)   # one pair is far more common
+print(f"{len(corpus)} training sentences; the most frequent: {Counter(corpus).most_common(1)[0]}")
+
+
+def train(order):
+    """Counts of the next word after each context of up to `order` words."""
+    table = defaultdict(Counter)
+    for sentence in corpus:
+        words = sentence.split()
+        for i in range(1, len(words)):
+            for k in range(1, order + 1):
+                if i - k >= 0:
+                    table[tuple(words[i - k:i])][words[i]] += 1
+    return table
+
+
+def next_word(table, order, prompt):
+    words = prompt.split()
+    for k in range(order, 0, -1):                       # longest context first, then back off
+        context = tuple(words[-k:])
+        if context in table:
+            counts = table[context]
+            word, n = counts.most_common(1)[0]
+            return word, n / sum(counts.values()), k
+    return None, 0.0, 0
+
+
+print(f"\n{'context words':>13}  {'seen: right':>11} {'conf':>6}   {'unseen: right':>13} {'answers a capital':>18} {'conf':>6}")
+for order in (1, 2, 3, 4):
+    table = train(order)
+    right_s, conf_s, right_u, fluent_u, conf_u = 0, 0.0, 0, 0, 0.0
+    for country, capital in SEEN.items():
+        word, p, _ = next_word(table, order, f"the capital of {country} is")
+        right_s += word == capital
+        conf_s += p
+    for country, capital in UNSEEN.items():
+        word, p, _ = next_word(table, order, f"the capital of {country} is")
+        right_u += word == capital
+        fluent_u += word in SEEN.values()
+        conf_u += p
+    print(f"{order:>13}  {right_s:>8}/10 {conf_s / 10:>6.2f}   {right_u:>10}/6 {fluent_u:>15}/6 {conf_u / 6:>8.2f}")
+
+table = train(4)
+print("\norder 4, greedy, a few prompts:")
+for country in ("Japan", "Peru", "Chile", "Narnia"):
+    word, p, used = next_word(table, 4, f"the capital of {country} is")
+    print(f"  the capital of {country} is  ->  {word}  (probability {p:.2f}, context actually used: {used} word{'s' if used != 1 else ''})")
+```
+
+**Output:**
+
+```text
+14 training sentences; the most frequent: ('the capital of France is Paris .', 5)
+
+context words  seen: right   conf   unseen: right  answers a capital   conf
+            1         1/10   0.36            0/6               6/6     0.36
+            2        10/10   1.00            0/6               6/6     0.36
+            3        10/10   1.00            0/6               6/6     0.36
+            4        10/10   1.00            0/6               6/6     0.36
+
+order 4, greedy, a few prompts:
+  the capital of Japan is  ->  Tokyo  (probability 1.00, context actually used: 4 words)
+  the capital of Peru is  ->  Paris  (probability 0.36, context actually used: 1 word)
+  the capital of Chile is  ->  Paris  (probability 0.36, context actually used: 1 word)
+  the capital of Narnia is  ->  Paris  (probability 0.36, context actually used: 1 word)
+```
+
+Read the table row by row. With a context of one word (`is`) the model cannot tell countries apart and names Paris every time: right for France, wrong for the other nine seen countries. From two words (`X is`) up, all 10 seen countries are right with probability 1.00. For the 6 unseen countries the context `... Peru is` was never seen, so the model backs off to `is` and gives `Paris` with probability 0.36 (5 of the 14 sentences): **fluent, a real capital, wrong, and no way to say it does not know**. "Narnia" gets the same answer. Nothing here is a fact store; it is counts.
+
+### Change one thing and predict
+
+Change `5` to `40` in the line that repeats the France sentence. **Before you run it**, predict (a) the accuracy on the 6 unseen countries and (b) the probability the model gives to its wrong answers.
+
+<details>
+<summary>Answer</summary>
+
+```text
+49 training sentences; the most frequent: ('the capital of France is Paris .', 40)
+
+context words  seen: right   conf   unseen: right  answers a capital   conf
+            1         1/10   0.82            0/6               6/6     0.82
+            2        10/10   1.00            0/6               6/6     0.82
+            3        10/10   1.00            0/6               6/6     0.82
+            4        10/10   1.00            0/6               6/6     0.82
+
+order 4, greedy, a few prompts:
+  the capital of Japan is  ->  Tokyo  (probability 1.00, context actually used: 4 words)
+  the capital of Peru is  ->  Paris  (probability 0.82, context actually used: 1 word)
+  the capital of Chile is  ->  Paris  (probability 0.82, context actually used: 1 word)
+  the capital of Narnia is  ->  Paris  (probability 0.82, context actually used: 1 word)
+```
+
+(a) Unchanged: 0 of 6, because the model still names the most common capital. (b) Up, from 0.36 to 0.82 (40 of 49 sentences): the more often one fact appears in the training text, the more confidently the model gives it for questions it has no basis for. Confidence followed frequency, not truth.
+</details>
+
+### Step 2: Move the training cutoff
+
+```python
+from collections import Counter
+
+# Name of the capital of Kazakhstan in sentences written at different times. Dates: renamed Nur-Sultan in March 2019,
+# renamed back to Astana in September 2022 (Wikipedia, "Astana"). The counts are made up: what matters is who wrote what, when.
+SENTENCES = [
+    ("2017-06", "the capital of Kazakhstan is Astana ."),
+    ("2018-03", "the capital of Kazakhstan is Astana ."),
+    ("2019-05", "the capital of Kazakhstan is Nur-Sultan ."),
+    ("2019-11", "the capital of Kazakhstan is Nur-Sultan ."),
+    ("2020-02", "the capital of Kazakhstan is Nur-Sultan ."),
+    ("2020-09", "the capital of Kazakhstan is Nur-Sultan ."),
+    ("2021-04", "the capital of Kazakhstan is Nur-Sultan ."),
+    ("2022-11", "the capital of Kazakhstan is Astana ."),
+    ("2023-02", "the capital of Kazakhstan is Astana ."),
+]
+
+
+def answer(cutoff):
+    """A 'model' that only ever saw sentences written up to the cutoff month (inclusive)."""
+    seen = Counter(s.split()[-2] for date, s in SENTENCES if date <= cutoff)
+    word, n = seen.most_common(1)[0]
+    return word, n / sum(seen.values())
+
+
+print(f"{'training cutoff':>16}  {'answer':<12} {'share of its sentences':>22}")
+for cutoff in ("2018-12", "2021-12", "2022-08", "2022-12", "2023-12"):
+    word, share = answer(cutoff)
+    print(f"{cutoff:>16}  {word:<12} {share:>22.2f}")
+print("\nWhat the capital was in 2022-08, as a table with dates would say it: Nur-Sultan (renamed back to Astana in 2022-09).")
+```
+
+**Output:**
+
+```text
+ training cutoff  answer       share of its sentences
+         2018-12  Astana                         1.00
+         2021-12  Nur-Sultan                     0.71
+         2022-08  Nur-Sultan                     0.71
+         2022-12  Nur-Sultan                     0.62
+         2023-12  Nur-Sultan                     0.56
+
+What the capital was in 2022-08, as a table with dates would say it: Nur-Sultan (renamed back to Astana in 2022-09).
+```
+
+The model with the 2018 cutoff says Astana (the name then); once the cutoff is after the March 2019 renaming it says Nur-Sultan; and a model whose cutoff is after the September 2022 renaming back to Astana still says Nur-Sultan, because five of its nine sentences say so. The sentence counts are made up; the point is the shape. The last line is what a table with dates would say.
+
+### Step 3: Answer from a source, and say when it is not there
+
+```python
+from collections import Counter
+
+SEEN = {"France": "Paris", "Germany": "Berlin", "Italy": "Rome", "Spain": "Madrid", "Japan": "Tokyo",
+        "Canada": "Ottawa", "Egypt": "Cairo", "Norway": "Oslo", "Greece": "Athens", "Portugal": "Lisbon"}
+UNSEEN = {"Peru": "Lima", "Chile": "Santiago", "Poland": "Warsaw", "Turkey": "Ankara", "Vietnam": "Hanoi", "Kenya": "Nairobi"}
+SOURCE_OF_TRUTH = dict(SEEN)                    # what a retrieval step would put in front of the model
+
+training = Counter()                           # how often each capital appeared in the toy's training sentences (France 5 times, the rest once)
+for country, capital in SEEN.items():
+    training[capital] += 5 if country == "France" else 1
+
+
+def guess(country):
+    """The toy language model of Step 1 once the context is lost: it names the most frequent capital it saw."""
+    return training.most_common(1)[0][0]
+
+
+def grounded(country):
+    """Answer only from the source; say so when it is not there."""
+    return SOURCE_OF_TRUTH.get(country, "not in my source")
+
+
+truth = {**SEEN, **UNSEEN}
+print(f"{'country':<9} {'truth':<10} {'guessing model':<15} {'answers from source':<20}")
+right_guess = right_grounded = wrong_grounded = abstained = 0
+for country, capital in truth.items():
+    g, s = guess(country), grounded(country)
+    right_guess += g == capital
+    right_grounded += s == capital
+    abstained += s == "not in my source"
+    wrong_grounded += s not in (capital, "not in my source")
+    print(f"{country:<9} {capital:<10} {g:<15} {s:<20}")
+n = len(truth)
+print(f"\nguessing model : {right_guess}/{n} right, {n - right_guess} confidently wrong")
+print(f"from the source: {right_grounded}/{n} right, {wrong_grounded} wrong, {abstained} said it does not know")
+```
+
+**Output:**
+
+```text
+country   truth      guessing model  answers from source 
+France    Paris      Paris           Paris               
+Germany   Berlin     Paris           Berlin              
+Italy     Rome       Paris           Rome                
+Spain     Madrid     Paris           Madrid              
+Japan     Tokyo      Paris           Tokyo               
+Canada    Ottawa     Paris           Ottawa              
+Egypt     Cairo      Paris           Cairo               
+Norway    Oslo       Paris           Oslo                
+Greece    Athens     Paris           Athens              
+Portugal  Lisbon     Paris           Lisbon              
+Peru      Lima       Paris           not in my source    
+Chile     Santiago   Paris           not in my source    
+Poland    Warsaw     Paris           not in my source    
+Turkey    Ankara     Paris           not in my source    
+Vietnam   Hanoi      Paris           not in my source    
+Kenya     Nairobi    Paris           not in my source    
+
+guessing model : 1/16 right, 15 confidently wrong
+from the source: 10/16 right, 0 wrong, 6 said it does not know
+```
+
+The guessing model (the toy with its context lost) gets 1 of 16 right and is confidently wrong on 15. The lookup in a source of truth gets 10 of 16 right, has no wrong answers and says "not in my source" for the 6 it cannot answer. That is the architecture the lesson recommends: put the ground truth in front of the model (or in code), and have a path for "not found". The lookup is not smarter; it only answers where it has a basis.
+
+### Step 4: A threshold on the probability
+
+```python
+import math
+from collections import Counter, defaultdict
+
+SEEN = {"France": "Paris", "Germany": "Berlin", "Italy": "Rome", "Spain": "Madrid", "Japan": "Tokyo",
+        "Canada": "Ottawa", "Egypt": "Cairo", "Norway": "Oslo", "Greece": "Athens", "Portugal": "Lisbon"}
+UNSEEN = {"Peru": "Lima", "Chile": "Santiago", "Poland": "Warsaw", "Turkey": "Ankara", "Vietnam": "Hanoi", "Kenya": "Nairobi"}
+
+
+def build(france_copies):
+    table = defaultdict(Counter)
+    for country, capital in SEEN.items():
+        n = france_copies if country == "France" else 1
+        words = f"the capital of {country} is {capital} .".split()
+        for i in range(1, len(words)):
+            for k in range(1, 5):                       # contexts of 1 to 4 words, as in Step 1
+                if i - k >= 0:
+                    table[tuple(words[i - k:i])][words[i]] += n
+    return table
+
+
+def answer(table, country):
+    words = f"the capital of {country} is".split()
+    for k in range(4, 0, -1):                           # longest known context, then back off
+        context = tuple(words[-k:])
+        if context in table:
+            word, n = table[context].most_common(1)[0]
+            return word, n / sum(table[context].values())
+
+
+def softmax(z):
+    exps = [math.exp(x) for x in z]
+    return [e / sum(exps) for e in exps]
+
+
+print("a softmax always answers: five candidates, three kinds of logits")
+for logits in ([1.0, 1.0, 1.0, 1.0, 1.0], [2.0, 1.9, 1.8, 1.7, 1.6], [6.0, 1.0, 1.0, 1.0, 1.0]):
+    p = softmax(logits)
+    entropy = -sum(x * math.log2(x) for x in p)
+    print(f"  logits {logits}: probabilities add to {sum(p):.1f}, top {max(p):.4f}, entropy {entropy:.3f} bits (max {math.log2(5):.3f})")
+
+truth = {**SEEN, **UNSEEN}
+print(f"\n{'France copies':>13} {'threshold':>9} {'answered':>9} {'right':>6} {'wrong':>6} {'abstained':>10}")
+for copies in (5, 40):
+    table = build(copies)
+    for tau in (0.0, 0.5, 0.9):
+        answered = right = 0
+        for country, capital in truth.items():
+            word, p = answer(table, country)
+            if p >= tau:
+                answered += 1
+                right += word == capital
+        print(f"{copies:>13} {tau:>9.1f} {answered:>9} {right:>6} {answered - right:>6} {len(truth) - answered:>10}")
+```
+
+**Output:**
+
+```text
+a softmax always answers: five candidates, three kinds of logits
+  logits [1.0, 1.0, 1.0, 1.0, 1.0]: probabilities add to 1.0, top 0.2000, entropy 2.322 bits (max 2.322)
+  logits [2.0, 1.9, 1.8, 1.7, 1.6]: probabilities add to 1.0, top 0.2419, entropy 2.308 bits (max 2.322)
+  logits [6.0, 1.0, 1.0, 1.0, 1.0]: probabilities add to 1.0, top 0.9738, entropy 0.228 bits (max 2.322)
+
+France copies threshold  answered  right  wrong  abstained
+            5       0.0        16     10      6          0
+            5       0.5        10     10      0          6
+            5       0.9        10     10      0          6
+           40       0.0        16     10      6          0
+           40       0.5        16     10      6          0
+           40       0.9        10     10      0          6
+```
+
+The first block shows the softmax always returns a distribution that adds to 1.0. The table shows the threshold working when the wrong answers are rare in the training text (5 copies: threshold 0.5 abstains on all 6 wrong ones) and failing when the wrong answer is common (40 copies: threshold 0.5 lets all 6 through, and only 0.9 abstains on them).
+
+### Step 5: A real small model on the same question
+
+The same question to GPT-2 small (124 million parameters, 2019). It needs `torch` and `transformers`.
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+tok = AutoTokenizer.from_pretrained("gpt2")
+model = AutoModelForCausalLM.from_pretrained("gpt2")
+model.eval()
+
+CAPITALS = {"France": "Paris", "Germany": "Berlin", "Italy": "Rome", "Spain": "Madrid", "Japan": "Tokyo", "Canada": "Ottawa",
+            "Egypt": "Cairo", "Norway": "Oslo", "Greece": "Athens", "Portugal": "Lisbon", "Peru": "Lima", "Chile": "Santiago",
+            "Poland": "Warsaw", "Turkey": "Ankara", "Vietnam": "Hanoi", "Kenya": "Nairobi", "Australia": "Canberra", "Brazil": "Brasilia"}
+
+print(f"{'country':<10} {'GPT-2 top token':<16} {'prob':>6}   {'correct capital: first token':<30} {'prob':>7} {'rank':>6}")
+hits = 0
+tops = []
+for country, capital in CAPITALS.items():
+    ids = tok(f"The capital of {country} is", return_tensors="pt")
+    with torch.no_grad():
+        p = torch.softmax(model(**ids).logits[0, -1], dim=-1)
+    top = int(p.argmax())
+    first = tok.encode(" " + capital)[0]
+    rank = int((p > p[first]).sum()) + 1
+    hits += top == first
+    tops.append(float(p[top]))
+    print(f"{country:<10} {tok.decode([top])!r:<16} {float(p[top]):>6.3f}   {tok.decode([first])!r:<30} {float(p[first]):>7.4f} {rank:>6}")
+print(f"\ntop token is the right capital's first token: {hits} of {len(CAPITALS)}; highest top probability {max(tops):.3f}")
+```
+
+**Output:**
+
+```text
+country    GPT-2 top token    prob   correct capital: first token      prob   rank
+France     ' the'            0.085   ' Paris'                        0.0322      5
+Germany    ' the'            0.089   ' Berlin'                       0.0527      2
+Italy      ' Rome'           0.157   ' Rome'                         0.1574      1
+Spain      ' Madrid'         0.105   ' Madrid'                       0.1050      1
+Japan      ' the'            0.094   ' Tokyo'                        0.0673      2
+Canada     ' the'            0.094   ' Ottawa'                       0.0052     23
+Egypt      ' the'            0.105   ' Cairo'                        0.0550      2
+Norway     ' the'            0.090   ' Oslo'                         0.0066     19
+Greece     ' Athens'         0.178   ' Athens'                       0.1779      1
+Portugal   ' the'            0.092   ' Lisbon'                       0.0610      2
+Peru       ' the'            0.113   ' Lima'                         0.0016     63
+Chile      ' the'            0.131   ' Santiago'                     0.0142     11
+Poland     ' Warsaw'         0.103   ' Warsaw'                       0.1032      1
+Turkey     ' the'            0.091   ' Ankara'                       0.0158     12
+Vietnam    ' the'            0.089   ' H'                            0.0061     17
+Kenya      ' the'            0.095   ' N'                            0.0065     19
+Australia  ' the'            0.090   ' Canberra'                     0.0083     17
+Brazil     ' the'            0.098   ' Bras'                         0.0103     14
+
+top token is the right capital's first token: 4 of 18; highest top probability 0.178
+```
+
+GPT-2 small names the right capital's first token as its top choice in 4 of 18 prompts. Its top probability never exceeds 0.178, and for 14 of the 18 prompts its top token is ` the`, which is not an answer at all. So this model is **not** confidently wrong in the way the toy is: its low probabilities would trip a threshold. The measurement says nothing about larger models, which are trained differently and answer fluently; it only shows that the toy's behaviour is a mechanism, not a description of every model. (Only the first token of each capital is scored, so a capital split into several tokens, such as ` H` for Hanoi, is judged by its first piece.)
+
+### Stretch
+
+(1) In Step 1, add a sentence `the capital of Narnia is Cair Paravel .` to the training text and ask again for Narnia and Peru. What does the model say, and what does that tell you about training text that is wrong or fictional? (2) Teach the Step 3 lookup to cite its source (a line number) in the answer and to refuse to answer when two sources disagree. No solution is given.
+
+### What you should have noticed
+
+A model that only has counts, or only has weights, produces an answer for every question, with a probability that reflects its training text. The answer to "do you know this?" has to be built around the model: a source it reads, a threshold you tested on your own data, a cutoff you checked, a person for the cases nothing can verify. Each of these is arithmetic you can run on a toy, which is why they are worth testing on the real thing.
+
+---
+
+---
+
 ## 6. Operational Validation Checkpoints
 
 ### Scenario 1: Intrinsic versus extrinsic hallucination
@@ -196,6 +586,26 @@ What the paper supports: relevant information is used best near the beginning or
 **Answer:**
 No. In the two studies cited in Section 2, fine-tuning was a weak way to add facts (Ovadia et al.: retrieval did better, for old and new knowledge; Gekhman et al.: new facts were learned slowly and, once learned, increased the tendency to hallucinate). A fine-tuned model's weights are also frozen at the time of tuning, so a policy or price that changes next week needs another round, while a retrieval step can read the current document. A common split is retrieval for facts that change or must be traceable, fine-tuning for format, tone and task behavior; it is a design heuristic and the two studies are narrower than the heuristic.
 </details>
+
+---
+
+## Key takeaways
+
+- **Why does a model answer questions it has no basis for?** Its last step is a softmax, which returns probabilities that add up to 1 for any logits, so a token is always picked; "I do not know" has to be trained in. In the lab, a tiny word model named Paris for all 6 countries it had never seen.
+- **Is a high probability evidence of truth?** No: it follows the training text. With the France sentence repeated 5 times the toy gave its wrong answers probability 0.36; repeated 40 times, 0.82, and a threshold of 0.5 that had caught all 6 wrong answers let all 6 through.
+- **What are intrinsic and extrinsic hallucinations?** Intrinsic contradicts the source; extrinsic cannot be verified from the source and is not necessarily false (Ji et al.).
+- **What did the court record in Mata v. Avianca state?** Six cited decisions were generated by ChatGPT and do not exist, ChatGPT answered "Is Varghese a real case?" by saying it was real, and the court imposed a 5,000-dollar penalty, jointly and severally, after finding bad faith.
+- **Does asking the model whether its output is real count as a check?** No: it is the same source of the error. A lookup in a database you trust is a check, and in the lab it found the one missing citation in a draft of three.
+- **Does fine-tuning fix missing facts?** In the cited studies it was a weak way to add them: retrieval did better (Ovadia et al.), and new facts were learned slowly and then raised hallucination (Gekhman et al.).
+
+## Glossary: terms in one line
+
+- **hallucination**: generated output that the source does not support; intrinsic if it contradicts the source, extrinsic if the source cannot verify it.
+- **faithfulness and factuality**: consistency with the provided source, and consistency with world knowledge.
+- **knowledge cutoff**: the date after which a model's training text has nothing; providers may publish a reliable cutoff and a training-data cutoff.
+- **sycophancy**: a tendency to agree with the user's view even when it is wrong.
+- **grounding**: putting the source of truth in front of the model, or checking its output against one.
+- **abstain**: to return "not found" instead of an answer, which a model does only if built or trained to.
 
 ---
 
