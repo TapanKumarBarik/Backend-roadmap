@@ -1,0 +1,460 @@
+{
+  "title": "GenAI Transformers 15: Stacking Blocks Into a Model",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/02-transformer-architecture/15-stacking-blocks-into-a-model/README.md",
+  "description": "From token ids to logits: what sits around the stack of blocks, the step-zero loss of ln(V), counting the parameters of GPT-2 small and Llama 3 from their configs, and tied against separate output matrices.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In what order does data pass through a decoder-only model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Token ids, L blocks, embedding lookup, output matrix, final norm"
+        },
+        {
+          "id": "b",
+          "text": "Embedding lookup, output matrix, L blocks, softmax"
+        },
+        {
+          "id": "c",
+          "text": "Token ids, embedding lookup, L blocks, final norm, output matrix, logits"
+        },
+        {
+          "id": "d",
+          "text": "Token ids, final norm, L blocks, embedding lookup, logits"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The embedding table turns ids into vectors, the repeated blocks transform them, the final norm rescales the stream and the output matrix gives one logit per vocabulary entry."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does a Pre-LN stack end with an extra final norm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The residual stream has never been normalized in place, so it is normalized once before the output matrix"
+        },
+        {
+          "id": "b",
+          "text": "To remove the position information from the stream"
+        },
+        {
+          "id": "c",
+          "text": "To make the vocabulary size equal to d_model"
+        },
+        {
+          "id": "d",
+          "text": "Because the last block has no norm of its own"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In Pre-LN each norm only feeds its sub-layer; the running sum itself is not normalized. GPT-2 added ln_f and Llama 3 has model.norm."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the cross-entropy loss of a model that gives all V tokens equal probability?",
+      "options": [
+        {
+          "id": "a",
+          "text": "V, the number of tokens"
+        },
+        {
+          "id": "b",
+          "text": "1/V, the probability of each token"
+        },
+        {
+          "id": "c",
+          "text": "0, because it is not confident in anything"
+        },
+        {
+          "id": "d",
+          "text": "ln(V), because each correct token gets probability 1/V"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "-ln(1/V) = ln(V): 3.4657 for the toy's 32 tokens, 10.8249 for GPT-2's 50,257 and 11.7618 for Llama 3's 128,256."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the toy experiment every standard deviation is 0.02, and the initial losses for 1, 4 and 8 layers are 3.4881, 3.4813 and 3.4587. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More layers make the initial loss fall steadily towards zero"
+        },
+        {
+          "id": "b",
+          "text": "Depth did not move the step-zero loss: all three are within 0.03 of ln 32 = 3.4657"
+        },
+        {
+          "id": "c",
+          "text": "The loss should equal exactly 3.4657, so the model has a bug"
+        },
+        {
+          "id": "d",
+          "text": "Eight layers are needed before the loss reaches ln V"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Logits are small with small weights, so the softmax is near uniform. The small gaps come from finite random targets and tiny non-zero logits."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With embedding standard deviation 1.0 and the other weights at 0.02, the toy's initial loss was 10.6210. Where does the damage come through?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The residual stream, whose length grew from 4.92 to 430"
+        },
+        {
+          "id": "b",
+          "text": "The tied output head: large embedding rows give logits with standard deviation near 4"
+        },
+        {
+          "id": "c",
+          "text": "The causal mask, which stops working above std 1"
+        },
+        {
+          "id": "d",
+          "text": "The position table, which has a different shape"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The stream's length stayed at 4.92 in that row. The final norm makes vectors of length 4, and multiplying by a tied matrix with std 1 gives logits of std about 4, far from uniform."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the toy row where every weight has standard deviation 1.0, the mean vector length grows from 4.92 to 430.67 across four blocks. What does this illustrate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pre-LN normalizes the stream and shrinks it at each block"
+        },
+        {
+          "id": "b",
+          "text": "Attention scores grow linearly with the vocabulary"
+        },
+        {
+          "id": "c",
+          "text": "Weight tying multiplies the stream by V"
+        },
+        {
+          "id": "d",
+          "text": "The residual stream is a running sum, so large sub-layer outputs pile up with depth"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each block adds its outputs to the stream. With large weights those outputs are large, so the sum grows. This is also why GPT-2 scales residual-layer weights by 1/sqrt(N) at initialization."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "With embedding standard deviations 0.2, 0.1 and 0.05, the losses are 3.8908, 3.5908 and 3.5100. Which pass the rule |loss - ln V| <= 0.15?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.1 and 0.05 pass; 0.2 fails (0.425 above ln 32)"
+        },
+        {
+          "id": "b",
+          "text": "All three pass, since all are below 4"
+        },
+        {
+          "id": "c",
+          "text": "Only 0.05 passes"
+        },
+        {
+          "id": "d",
+          "text": "None pass, because the loss must equal ln V exactly"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The excesses are 0.425, 0.125 and 0.044. The threshold 0.15 is a convention that catches an embedding that is far too large."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A fresh model's step-zero loss is far BELOW ln V. What should you suspect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model has learned very quickly in a single step"
+        },
+        {
+          "id": "b",
+          "text": "The vocabulary is smaller than reported"
+        },
+        {
+          "id": "c",
+          "text": "The model can see the answer or the targets are degenerate, for instance a missing causal mask or misaligned targets"
+        },
+        {
+          "id": "d",
+          "text": "The learning rate is too high"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With no training, a loss well under ln V means the answer is available to the model some other way. Both directions of deviation need an explanation before training starts."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the formula for a decoder-only model without biases, which terms are inside the per-layer bracket?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4d^2 + 2 d d_ff + d: four attention matrices, a two-matrix FFN and one norm"
+        },
+        {
+          "id": "b",
+          "text": "V d + d: the embedding and the final norm"
+        },
+        {
+          "id": "c",
+          "text": "2d^2 + 2 d d_kv + 3 d d_ff + 2d: attention q/o, attention k/v, the three FFN matrices and two norms"
+        },
+        {
+          "id": "d",
+          "text": "d_ff x d_kv: the FFN and key/value widths multiplied"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "q and o are d x d (2d^2); k and v are d x d_kv (2 d d_kv); gate, up and down are 3 d d_ff; two RMSNorm weights are 2d. The embedding and final norm sit outside the bracket."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The formula gives 8,030,261,248 for Llama 3 8B. How was it checked against the files?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The weight index reports 16,060,522,496 bytes, which is 2 bytes (bfloat16) per parameter"
+        },
+        {
+          "id": "b",
+          "text": "The index file lists the parameter count directly"
+        },
+        {
+          "id": "c",
+          "text": "It was compared with the number in the model's name, 8B"
+        },
+        {
+          "id": "d",
+          "text": "It was not checked, because only the architecture matters"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "16,060,522,496 / 2 = 8,030,261,248. For the 70B mirror the index gives 141,107,412,992 bytes, exactly twice 70,553,706,496."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which statement about the 405B parameter count in the lesson is accurate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was verified against the weight index of a public mirror"
+        },
+        {
+          "id": "b",
+          "text": "It was copied from the model's name"
+        },
+        {
+          "id": "c",
+          "text": "It is exactly 405,000,000,000"
+        },
+        {
+          "id": "d",
+          "text": "It comes from the hyperparameters of Table 3 (405,853,388,800); no public weight file was found to check it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lesson reports the formula's result for 126 layers, d = 16,384, d_ff = 53,248 and says it could not verify it against a file."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the GPT-2 small safetensors header show outside its 12 blocks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only an lm_head tensor of 50,257 x 768"
+        },
+        {
+          "id": "b",
+          "text": "ln_f, wpe (1,024 x 768) and wte (50,257 x 768), and no lm_head tensor"
+        },
+        {
+          "id": "c",
+          "text": "A separate input table and output table, like Llama 3"
+        },
+        {
+          "id": "d",
+          "text": "Nothing: GPT-2 has no embedding table in the file"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "GPT-2 ties its output matrix to wte, so there is no separate lm_head. It also has a learned position table, wpe."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does the Llama 3 8B index show outside its 32 layers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only model.embed_tokens.weight, since it ties the output head"
+        },
+        {
+          "id": "b",
+          "text": "model.embed_tokens.weight, lm_head.weight and model.norm.weight: separate input and output tables"
+        },
+        {
+          "id": "c",
+          "text": "A position table named wpe"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, since all tensors are inside the layers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Llama 3 8B's config has tie_word_embeddings false, so its 128,256 x 4,096 table is stored twice (1,050,673,152 numbers, 13.1% of the total)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In GPT-2 small, what share of the 124,439,808 parameters is in the 12 blocks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 99%, since embeddings are tiny"
+        },
+        {
+          "id": "b",
+          "text": "About 32%, with 68% in the embeddings"
+        },
+        {
+          "id": "c",
+          "text": "Exactly 50%"
+        },
+        {
+          "id": "d",
+          "text": "About 68%: 85,054,464, with about 32% in the token and position tables"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "wte (38,597,376) and wpe (786,432) hold 39,383,808, 31.6% of the total. A small model with a large vocabulary spends a third of its weights on lookup."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Across Llama 3 8B, 70B and 405B, how do width and depth scale?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Width doubles each time (4,096, 8,192, 16,384) while layers grow more slowly (32, 80, 126)"
+        },
+        {
+          "id": "b",
+          "text": "Layers double each time while width stays at 4,096"
+        },
+        {
+          "id": "c",
+          "text": "Both width and layers grow by exactly the same factor"
+        },
+        {
+          "id": "d",
+          "text": "Width stays constant and only the vocabulary grows"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Table 3 of the Llama 3 paper lists 32, 80 and 126 layers and model dimensions 4,096, 8,192 and 16,384. The lesson reports the numbers without explaining the designers' choice."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What do the configs of both GPT-2 and Llama 3 give for initializer_range?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.0, the PyTorch default for embeddings"
+        },
+        {
+          "id": "b",
+          "text": "0.5"
+        },
+        {
+          "id": "c",
+          "text": "0.02, the standard deviation used by the toy's good rows"
+        },
+        {
+          "id": "d",
+          "text": "It is not set in either config"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both configs list initializer_range 0.02. The default for torch.nn.Embedding is N(0, 1), which is why the toy's embedding of std 1.0 failed the step-zero check."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "A step-zero loss near ln(V) proves that the data pipeline is correct and the model will train well.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It only says the logits are small and near uniform at initialization. It says nothing about whether the data is right or the model will train; a loss far above or far below ln V is the alarm."
+    }
+  ]
+}
