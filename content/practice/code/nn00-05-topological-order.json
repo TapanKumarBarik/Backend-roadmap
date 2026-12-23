@@ -1,0 +1,60 @@
+{
+  "title": "A Topological Order That Names Its Cycle",
+  "topic": "ml-from-scratch",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand/README.md",
+  "description": "Order the nodes of a graph so that every node comes after its parents, deterministically, without recursion, and reject a cycle or an unknown parent.",
+  "related": [
+    {
+      "slug": "nn00-05-reverse-pass",
+      "why": "The reverse of this order is the order of the backward walk."
+    },
+    {
+      "slug": "scalar-reverse-autograd",
+      "why": "Builds the same order with a depth-first search."
+    }
+  ],
+  "statement": "A computation graph is stored as a dict `parents` that maps each node name (a `str`) to the list or tuple of names of the nodes it was computed from. The same parent may be listed more than once (`b = a + a` lists `a` twice).\n\nWrite `topological_order(parents)` that returns a list of every node in an order where each node comes **after all its parents**, chosen like this: repeatedly output, among the nodes that are not output yet and whose parents are all output, the one that appears **first in the dict**. (The result is therefore unique.)\n\n- An empty dict returns `[]`.\n- It must work for a chain of 5,000 nodes, so it cannot recurse once per node.\n- Raise `ValueError` if the graph has a cycle (a node that is its own parent counts), if a node lists a parent that is not a key, or if `parents` is not a dict, a key is not a `str`, or a value is not a list or tuple of `str`.\n\n**Example**\n\n```python\ntopological_order({'L': ['p', 'q'], 'p': ['x'], 'q': ['x', 'x'], 'x': []})   # ['x', 'p', 'q', 'L']\n```",
+  "starter": "import heapq\n\n\ndef topological_order(parents):\n    \"\"\"Return the nodes so that every node comes after its parents.\"\"\"\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef valid(graph, order):\n    position = {name: i for i, name in enumerate(order)}\n    return len(order) == len(graph) == len(position) and all(position[p] < position[n] for n, ps in graph.items() for p in ps)",
+    "assert topological_order({}) == []",
+    "assert topological_order({'a': []}) == ['a']",
+    "assert topological_order({'L': ['p', 'q'], 'p': ['x'], 'q': ['x', 'x'], 'x': []}) == ['x', 'p', 'q', 'L']",
+    "assert topological_order({'x': [], 'y': [], 'z': []}) == ['x', 'y', 'z']",
+    "assert topological_order({'z': [], 'y': [], 'x': []}) == ['z', 'y', 'x']",
+    "assert topological_order({'c': ['a', 'b'], 'b': [], 'a': []}) == ['b', 'a', 'c']",
+    "assert topological_order({'c': ['b'], 'b': ['a'], 'a': []}) == ['a', 'b', 'c']",
+    "assert topological_order({'b': ['a'], 'a': [], 'c': []}) == ['a', 'b', 'c']",
+    "assert topological_order({'a': [], 'b': ['a'], 'c': []}) == ['a', 'b', 'c']",
+    "assert topological_order({'a': [], 'c': [], 'b': ['a']}) == ['a', 'c', 'b']",
+    "assert topological_order({'d': ['b', 'c'], 'b': ['a'], 'c': ['a'], 'a': []}) == ['a', 'b', 'c', 'd']",
+    "assert topological_order({'b': ['a'], 'c': ['a'], 'd': ['b', 'c'], 'a': []}) == ['a', 'b', 'c', 'd']",
+    "assert topological_order({'out': ('u', 'v'), 'u': (), 'v': ('u',)}) == ['u', 'v', 'out']",
+    "assert topological_order({'k': ['a', 'a', 'a'], 'a': []}) == ['a', 'k']",
+    "f = {'v9': ['v6', 'v8'], 'v8': ['v7'], 'v7': ['v1', 'v2'], 'v6': ['v4', 'v5'], 'v5': ['v3'], 'v4': ['v1', 'v2'], 'v3': [], 'v2': [], 'v1': []}\norder = topological_order(f)",
+    "assert valid(f, order) and order == ['v3', 'v5', 'v2', 'v1', 'v7', 'v8', 'v4', 'v6', 'v9']",
+    "chain = {'n%d' % i: (['n%d' % (i - 1)] if i else []) for i in range(5000)}",
+    "assert topological_order(chain) == ['n%d' % i for i in range(5000)]",
+    "backwards = {'n%d' % i: (['n%d' % (i + 1)] if i < 4999 else []) for i in range(5000)}",
+    "assert topological_order(backwards) == ['n%d' % i for i in range(4999, -1, -1)]",
+    "wide = {'root': ['leaf%d' % i for i in range(3000)]}\nwide.update({'leaf%d' % i: [] for i in range(3000)})\norder = topological_order(wide)",
+    "assert order[-1] == 'root' and order[:3] == ['leaf0', 'leaf1', 'leaf2'] and len(order) == 3001",
+    "graph = {'m': ['a', 'b'], 'n': ['m'], 'a': [], 'b': ['a'], 'o': ['n', 'b']}\nbefore = {k: list(v) for k, v in graph.items()}\norder = topological_order(graph)",
+    "assert valid(graph, order) and order == ['a', 'b', 'm', 'n', 'o'] and graph == before and list(graph) == ['m', 'n', 'a', 'b', 'o']",
+    "assert type(topological_order(graph)) is list",
+    "for cyc in ({'a': ['a']}, {'a': ['b'], 'b': ['a']}, {'a': ['b'], 'b': ['c'], 'c': ['a']}, {'x': [], 'a': ['b'], 'b': ['a'], 'y': ['x']}, {'r': ['a'], 'a': ['b'], 'b': ['c'], 'c': ['b']}, {'a': ['a', 'a']}):\n    assert raises(ValueError, topological_order, cyc), cyc",
+    "assert raises(ValueError, topological_order, {'a': ['ghost']}) and raises(ValueError, topological_order, {'a': [], 'b': ['a', 'ghost']})",
+    "loop = {'n%d' % i: ['n%d' % (i - 1)] for i in range(1, 5000)}\nloop['n0'] = ['n4999']",
+    "assert raises(ValueError, topological_order, loop)",
+    "for bad in (None, [], (), \"a\", 5, [('a', [])]):\n    assert raises(ValueError, topological_order, bad), bad\nfor bad in ({1: []}, {'a': None}, {'a': 'b', 'b': []}, {'a': [1]}, {'a': [None]}, {'a': {'b'}, 'b': []}, {'a': [['b']], 'b': []}, {None: []}):\n    assert raises(ValueError, topological_order, bad), bad",
+    "assert topological_order({'a': ('b',), 'b': []}) == ['b', 'a']"
+  ],
+  "hints": [
+    "Count, for each node, how many distinct parents are not output yet. A node whose count is 0 is ready. Use a `set` of the parents so a parent listed twice counts once.",
+    "Keep the ready nodes in a `heapq` of their positions in the dict, so the earliest-listed one is always popped first. When you output a node, decrement its children.",
+    "If you output fewer nodes than the graph has, some are on a cycle: raise `ValueError`. Validate the types before using the data, and check every parent is a key."
+  ],
+  "solution": "import heapq\n\n\ndef topological_order(parents):\n    if not isinstance(parents, dict):\n        raise ValueError(\"parents must be a dict\")\n    position = {}\n    for i, (name, plist) in enumerate(parents.items()):\n        if not isinstance(name, str) or not isinstance(plist, (list, tuple)) or not all(isinstance(p, str) for p in plist):\n            raise ValueError(\"names are strings and parents are lists of names\")\n        position[name] = i\n    waiting = {}\n    children = {name: [] for name in parents}\n    for name, plist in parents.items():\n        unique = set(plist)\n        for p in unique:\n            if p not in position:\n                raise ValueError(\"unknown parent\")\n            children[p].append(name)\n        waiting[name] = len(unique)\n    ready = [position[name] for name in parents if waiting[name] == 0]\n    heapq.heapify(ready)\n    names = list(parents)\n    order = []\n    while ready:\n        name = names[heapq.heappop(ready)]\n        order.append(name)\n        for child in children[name]:\n            waiting[child] -= 1\n            if waiting[child] == 0:\n                heapq.heappush(ready, position[child])\n    if len(order) != len(parents):\n        raise ValueError(\"the graph has a cycle\")\n    return order\n",
+  "explanation": "This is Kahn's algorithm with a priority queue. Each node counts its **distinct** parents that are not output yet (a parent listed twice must be counted once, or `b = a + a` would never become ready). Nodes with count zero sit in a heap keyed by their position in the dict, so the earliest-listed ready node always goes next; that rule makes the answer unique and testable. When a node is output, each child's count drops by one, and a child that reaches zero joins the heap.\n\nIf the loop ends with fewer nodes than the graph has, the rest are on a cycle or hang from one, so the graph has a cycle. There is no recursion, so a chain of 5,000 nodes is no problem in Pyodide, whose stack is small. In a network the backward pass walks this order in reverse, which is why a cycle can never be differentiated: no node could be visited after all the nodes that use it."
+}

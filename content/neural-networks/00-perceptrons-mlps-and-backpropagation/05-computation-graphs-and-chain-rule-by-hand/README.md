@@ -1,746 +1,851 @@
 # Module 05: Computation Graphs and Reverse-Mode Differentiation by Hand
 
 > **Prerequisites:** [Track 00, Module 04: Neural Network Loss Functions: MSE, BCE, and Cross-Entropy](../04-loss-functions-mse-bce-softmax-cross-entropy/README.md)  
-> **Estimated Reading Time:** 35-45 minutes  
-> **Target Audience:** Deep Learning Engineers, Systems Engineers building Autograd engines, Machine Learning Researchers analyzing gradient flow.
+> **Estimated Time:** 70 to 90 minutes with the lab and the programs  
+> **Target Audience:** Deep learning engineers who want to know what `loss.backward()` does, and backend engineers who debug training loops that give wrong, doubled or ever-growing gradients
 
 > [!TIP]
-> **The Golden Rule of Computation Graphs:** During the backward adjoint pass, every node must accumulate incoming gradients from all its dependent consumers via addition ($\bar{v}_i = \sum_{j \in \text{children}(i)} \bar{v}_j \frac{\partial v_j}{\partial v_i}$); overwriting gradients with `=` instead of accumulating with `+=` drops partial derivatives across branching computational paths, completely severing the chain rule.
+> **The Golden Rule of Computation Graphs:** In the backward pass every node must **add** what each of its users sends back ($\bar v_i = \sum_{j \in \text{children}(i)} \bar v_j \, \partial v_j / \partial v_i$). Writing `=` where you meant `+=` keeps only the last user's contribution and the gradient is silently too small: no error, no `nan`, just a network that learns the wrong thing.
 
 ---
 
 ## Why This Matters
 
-Every modern deep learning framework—whether PyTorch, JAX, TensorFlow, or a custom CUDA inference/training runtime—is fundamentally an engine for evaluating and differentiating **Directed Acyclic Graphs (DAGs)** of mathematical operations. When you write a forward pass in PyTorch, you are not merely executing floating-point arithmetic; you are dynamically constructing a computation graph where nodes represent intermediate variables and directed edges represent functional dependencies.
+Every deep learning framework is, at its core, a machine that records the arithmetic you run and then walks the record backwards. Andrej Karpathy's `micrograd` shows how small that machine can be: its README calls it "A tiny Autograd engine" that implements "backpropagation (reverse-mode autodiff) over a dynamically built DAG", with the engine and a small neural-network library in "about 100 and 50 lines of code respectively". The engine of section 1.4 below has the same shape, and it is the thing PyTorch's `.backward()` is a large, fast version of.
 
-Automatic differentiation (Autograd) is neither numerical differentiation (finite differences) nor symbolic algebra (Mathematica-style expression trees). It is the exact, mechanical application of the chain rule to elementary operations executed at runtime. 
+The rule that makes it correct fits in one sentence, and Stanford's CS231n notes state it as a warning: "Gradients add up at forks", so "we must be careful to use += instead of = to accumulate the gradient", otherwise "we would overwrite it".
 
-When engineers treat automatic differentiation as a black box, catastrophic architectural bugs inevitably emerge. In 2021, an autonomous robotics lab spent three weeks debugging a custom CUDA backward kernel written for a deep residual network with skip connections:
+The failures are quiet. The PyTorch documentation says that only leaf tensors have gradients accumulated into `.grad`, that `backward()` releases the values the graph saved, and (in the FAQ) that you should not accumulate history across a training loop with `total_loss += loss`. Section 3 measures each on a run: a second `backward()` doubles `.grad`, a third triples it. The cost side comes from the survey of automatic differentiation in machine learning by Baydin, Pearlmutter, Radul and Siskind: a reverse sweep costs a small constant multiple of the original function, which is why one sweep can serve a network with millions of weights.
 
-$$y = x + \mathcal{F}(x)$$
+After this module you will be able to:
 
-In the CUDA implementation, the kernel developer wrote:
-
-```cuda
-// CATASTROPHIC BUG IN CUSTOM BACKWARD KERNEL:
-grad_x[idx] = grad_shortcut[idx];  // Overwrites memory!
-grad_x[idx] = grad_residual[idx];  // Erases the shortcut gradient!
-```
-
-Because the input $x$ was referenced twice (branching into the residual function $\mathcal{F}(x)$ and the identity shortcut), the gradient of the loss with respect to $x$ mathematically required **accumulating** the gradients from both branches: $\bar{x} = \bar{x}_{\text{shortcut}} + \bar{x}_{\text{residual}}$. By assigning with `=` instead of accumulating with `+=`, the identity shortcut was completely severed from backpropagation. A 50-layer residual network degraded into an un-trainable deep chain of non-linearities where gradients vanished to zero by layer 5.
-
-To write custom autograd functions, debug vanishing and exploding gradients, implement memory-efficient gradient checkpointing, or build an autograd engine from scratch, you must be able to trace a computation graph by hand and compute both forward evaluation and reverse-mode adjoint passes with mathematical precision.
+- Trace a forward pass and a reverse pass by hand on a graph in which one node has several users, and say where each term comes from.
+- Explain why finite differences cost two evaluations per input and what limits their accuracy.
+- Write a reverse-mode engine in about 50 lines and check it against the slow way.
+- Choose between forward and reverse mode from the shape of the function (inputs against outputs), and give the matrix-multiply rule.
+- Recognise gradients that are too small (`=` for `+=`), doubled (no `zero_grad`) or refused (a second `backward`).
 
 ---
 
-## 1. Architectural Mental Model
+## 1. Build It Up: From One Derivative to a Reverse-Mode Engine
 
-A computation graph represents a complex mathematical function as a network of elementary operations (addition, multiplication, exponentials, activations).
+### 1.1 By Hand: Two Roads Into One Node
 
-**Step 1: Build the first computation branch.**
+Take $f(x, y) = x\,y + x$ at $x = 3$, $y = 2$. Write the arithmetic as steps, each one operation:
 
-```mermaid
-flowchart TD
-    X["v1: x = 2.0"] --> V4["v4 = v1 + v2"]
-    Y["v2: y = -1.0"] --> V4
-    Z["v3: z = 0.0"] --> V5["v5 = sigma(v3)"]
-    V4 --> V6["v6 = v4 * v5"]
-    V5 --> V6
-```
+$$v_1 = x = 3, \quad v_2 = y = 2, \quad v_3 = v_1 v_2 = 6, \quad v_4 = v_3 + v_1 = 9.$$
 
-**Step 2: Build the exponential branch.**
+The value is $f = 9$. Now ask how much $f$ changes if a node changes, **starting from the output**. The **adjoint** of a node is $\bar v_i = \partial f / \partial v_i$, the slope of the output with respect to that node. The output's own slope is 1, so $\bar v_4 = 1$. Then visit the nodes from the last to the first, and let each node pass its adjoint to the nodes it was computed from, multiplied by the **local slope** of the operation:
 
-```mermaid
-flowchart TD
-    X["v1: x = 2.0"] --> V7["v7 = v1 * v2"]
-    Y["v2: y = -1.0"] --> V7
-    V7 --> V8["v8 = exp(v7)"]
-```
+- $v_4 = v_3 + v_1$: both local slopes are 1, so $v_3$ receives $1 \cdot 1 = 1$ and $v_1$ receives $1 \cdot 1 = 1$.
+- $v_3 = v_1 v_2$: the local slope with respect to $v_1$ is $v_2 = 2$ and with respect to $v_2$ is $v_1 = 3$, so $v_1$ receives $1 \cdot 2 = 2$ more and $v_2$ receives $1 \cdot 3 = 3$.
 
-**Step 3: Combine both branches into the objective.**
+Node $v_1$ ($x$) has **two users**, $v_3$ and $v_4$, and it received a term from each: $\bar v_1 = 1 + 2 = 3$. Check with calculus: $\partial f / \partial x = y + 1 = 3$ and $\partial f / \partial y = x = 3$. Both match. The two terms are the two roads from $x$ to the output: the direct one through the `+`, and the one through the product. A rule that kept only one of them would give 1 or 2, not 3.
 
-```mermaid
-flowchart TD
-    V6["v6 = (x + y) * sigma(z)"] --> V9["v9 = v6 + v8"]
-    V8["v8 = exp(x * y)"] --> V9
-    V9 --> L["Scalar objective L"]
-```
+The same walk on a bigger function, $f(x, y, z) = (x + y)\,\sigma(z) + e^{xy}$ at $x = 2$, $y = -1$, $z = 0$. Nine steps (the numbering is the one the program of section 1.4 prints):
 
-### Graph Anatomy: Nodes, Edges, and Passes
+| node | computed as | value | adjoint, from the users | adjoint value |
+| :--- | :--- | :---: | :--- | :---: |
+| $v_1$ | $x$ | 2 | $\bar v_3 \cdot 1 + \bar v_7 \cdot v_2$ | $0.5 + 1\cdot0.135335\cdot(-1) = 0.364665$ |
+| $v_2$ | $y$ | $-1$ | $\bar v_3 \cdot 1 + \bar v_7 \cdot v_1$ | $0.5 + 0.135335\cdot 2 = 0.770671$ |
+| $v_3$ | $v_1 + v_2$ | 1 | $\bar v_6 \cdot v_5$ | $1 \cdot 0.5 = 0.5$ |
+| $v_4$ | $z$ | 0 | $\bar v_5 \cdot \sigma'(0)$ | $1 \cdot 0.25 = 0.25$ |
+| $v_5$ | $\sigma(v_4)$ | 0.5 | $\bar v_6 \cdot v_3$ | $1 \cdot 1 = 1$ |
+| $v_6$ | $v_3 \cdot v_5$ | 0.5 | $\bar v_9 \cdot 1$ | 1 |
+| $v_7$ | $v_1 \cdot v_2$ | $-2$ | $\bar v_8 \cdot e^{v_7}$ | $1 \cdot 0.135335 = 0.135335$ |
+| $v_8$ | $\exp(v_7)$ | 0.135335 | $\bar v_9 \cdot 1$ | 1 |
+| $v_9$ | $v_6 + v_8$ | 0.635335 | the seed | 1 |
 
-A computation graph $\mathcal{G} = (\mathcal{V}, \mathcal{E})$ consists of:
-1. **Nodes ($\mathcal{V}$):** Represent intermediate variables $v_1, v_2, \dots, v_n$. Input variables are leaf nodes (in-degree 0); the objective loss $L$ is the root node (out-degree 0).
-2. **Edges ($\mathcal{E}$):** Directed arrows $(u, v)$ indicating that node $u$ is an input to node $v$. Node $u$ is a **parent** of $v$, and $v$ is a **child** (or consumer) of $u$.
+Both $x$ and $y$ are used by an addition and by a product, so each adds two terms. That is the whole algorithm. The rest of this module makes it precise, costs the alternative, and turns it into code.
 
-The graph execution lifecycle occurs in two strictly ordered phases:
+### 1.2 The Slow Way: Nudge Each Input and Watch the Output
 
-#### 1. The Forward Evaluation Pass (Topological Order)
-Before any node $v_i$ can compute its scalar value, all of its incoming parent dependencies must already have been evaluated. This requires sorting the DAG in **topological order**:
-
-$$\text{Parents}(v_i) \subseteq \{v_1, \dots, v_{i-1}\}$$
-
-During the forward pass:
-- Each node computes its elementary function: $v_i = \phi_i(\text{Parents}(v_i))$.
-- **Forward Activation Caching:** The resulting values $v_i$ are cached in memory because the subsequent backward pass requires them to evaluate local partial derivatives (e.g., evaluating $\frac{\partial}{\partial x}(x \cdot y) = y$ requires reading $y$).
-
-#### 2. The Reverse Adjoint Pass (Reverse Topological Order)
-Automatic differentiation introduces the **adjoint** notation. The adjoint $\bar{v}_i$ represents the sensitivity of the final scalar output $L$ with respect to intermediate variable $v_i$:
-
-$$\bar{v}_i \equiv \frac{\partial L}{\partial v_i}$$
-
-The reverse pass runs in the exact opposite order of the forward pass:
-1. **Seed:** Initialize the terminal root node's adjoint:
-   $$\bar{v}_n = \bar{L} = \frac{\partial L}{\partial L} = 1.0$$
-2. **Backpropagation:** Traverse nodes from $n-1$ down to 1. Each node pulls adjoints from all its child consumers and computes its own adjoint via the multivariate chain rule.
-
-### Forward-Mode vs Reverse-Mode Automatic Differentiation
-
-There are two primary modes of automatic differentiation. Understanding their computational trade-offs explains why deep learning frameworks universally rely on reverse-mode AD:
-
-```
-    FORWARD-MODE AD (Tangent Mode)               REVERSE-MODE AD (Adjoint Mode)
-    Propagates derivatives forward:               Propagates sensitivities backward:
-        x_j -> dv_i / dx_j                           L -> dL / dv_i
-
-    [ x1 ] ---> [ v1 ] --->                      [ x1 ] <--- [ v1 ] <---
-    [ x2 ] ---> [ v2 ] ---> [ L ]                [ x2 ] <--- [ v2 ] <--- [ L = 1.0 ]
-    [ xN ] ---> [ vN ] --->                      [ xN ] <--- [ vN ] <---
-
-    Complexity for N inputs, M outputs:          Complexity for N inputs, M outputs:
-    Number of forward passes = N                 Number of backward passes = M
-    Memory overhead = O(1)                       Memory overhead = O(V) (Must cache activations)
-```
-
-| Dimension | Forward-Mode AD (Tangent Mode) | Reverse-Mode AD (Adjoint Mode) |
-| :--- | :--- | :--- |
-| **Quantity Propagated** | Tangent: $\dot{v}_i = \frac{\partial v_i}{\partial x}$ | Adjoint: $\bar{v}_i = \frac{\partial L}{\partial v_i}$ |
-| **Propagation Direction** | Inputs $\to$ Outputs (with forward evaluation) | Outputs $\to$ Inputs (after forward evaluation) |
-| **Passes to Compute Gradient** | $\mathcal{O}(N)$ passes for $N$ input parameters | $\mathcal{O}(1)$ pass for any number of inputs $N$ |
-| **Ideal Architectural Domain** | $N \ll M$ (Few inputs, many outputs; e.g. robotics kinematics) | $N \gg M$ (Millions of inputs, 1 scalar loss; **Neural Networks**) |
-| **Memory Footprint** | $\mathcal{O}(1)$ (No activation caching needed) | $\mathcal{O}(\text{Graph Size})$ (Must store all forward tensors) |
-
-In a modern Large Language Model with $N = 70,000,000,000$ parameters and $M = 1$ scalar loss, Forward-Mode AD would require **70 billion forward passes** to compute a single gradient update. Reverse-Mode AD computes the exact gradient for all 70 billion parameters in **a single reverse pass**! The trade-off is memory: every forward activation must be stored until backpropagation finishes.
-
----
-
-## 2. Mathematical Foundation & Geometric Intuition
-
-### 2.1 The Multivariate Chain Rule Summation Theorem
-
-In single-variable calculus, the chain rule is linear: if $y = f(u)$ and $u = g(x)$, then $\frac{dy}{dx} = \frac{dy}{du} \frac{du}{dx}$.
-
-In a computation graph, an intermediate node $v_i$ is frequently consumed by **multiple** downstream nodes. If $v_i$ affects $L$ through multiple independent functional pathways, what is $\frac{\partial L}{\partial v_i}$?
-
-Consider the total differential of the loss $L$ as a function of its immediate inputs $v_{j_1}, v_{j_2}, \dots, v_{j_m}$:
-
-$$dL = \sum_{j \in \text{children}(i)} \frac{\partial L}{\partial v_j} dv_j$$
-
-Dividing through by the differential perturbation $dv_i$:
-
-$$\frac{\partial L}{\partial v_i} = \sum_{j \in \text{children}(i)} \frac{\partial L}{\partial v_j} \frac{\partial v_j}{\partial v_i}$$
-
-Substituting the adjoint notation $\bar{v} \equiv \frac{\partial L}{\partial v}$:
-
-$$\bar{v}_i = \sum_{j \in \text{children}(i)} \bar{v}_j \cdot \frac{\partial v_j}{\partial v_i}$$
-
-```
-                   THE GRADIENT ACCUMULATION THEOREM
-                             
-                             v_j1 (Adjoint: v_bar_j1)
-                           ^      \
-                          /        \
-     (Local: dv_j1/dv_i) /          \
-                        /            v
-                     v_i              [ Loss L ]
-                        \            ^
-     (Local: dv_j2/dv_i) \          /
-                          v        /
-                             v_j2 (Adjoint: v_bar_j2)
-
-     Total Adjoint:  v_bar_i = (v_bar_j1 * dv_j1/dv_i) + (v_bar_j2 * dv_j2/dv_i)
-```
-
-This theorem proves why **gradient accumulation via addition (`+=`)** is mathematically non-negotiable. When a tensor is forked into $K$ different branches:
-1. Each branch computes its incoming adjoint contribution: $\bar{v}_i^{(j)} = \bar{v}_j \cdot \frac{\partial v_j}{\partial v_i}$.
-2. The total sensitivity of the loss to $v_i$ is the **sum** of all branch contributions.
-3. If an engineer uses assignment (`=`), only the last executed branch contributes, discarding all prior gradient paths.
-
----
-
-### 2.2 Step-by-Step Hand Calculation of a Composite Expression
-
-Let us trace the forward and backward passes by hand on a non-linear composite expression containing addition, multiplication, exponential, and sigmoid operations:
-
-$$f(x, y, z) = (x + y) \cdot \sigma(z) + \exp(x \cdot y)$$
-
-We evaluate the function and all partial derivatives at the input point:
-$$x_0 = 2.0, \quad y_0 = -1.0, \quad z_0 = 0.0$$
-
-#### Forward Pass Decomposition
-
-We break the expression into elementary binary and unary primitive operations:
-
-1. $v_1 = x = 2.0$
-2. $v_2 = y = -1.0$
-3. $v_3 = z = 0.0$
-4. $v_4 = v_1 + v_2 = 2.0 + (-1.0) = 1.0$
-5. $v_5 = \sigma(v_3) = \frac{1}{1 + e^{-0.0}} = \frac{1}{1 + 1} = 0.5$
-6. $v_6 = v_4 \cdot v_5 = 1.0 \cdot 0.5 = 0.5$
-7. $v_7 = v_1 \cdot v_2 = 2.0 \cdot (-1.0) = -2.0$
-8. $v_8 = \exp(v_7) = e^{-2.0} \approx 0.135335$
-9. $v_9 = v_6 + v_8 = 0.5 + 0.135335 = 0.635335$
-
-The final scalar objective is $L = v_9 = 0.635335$.
-
-#### Reverse Pass (Adjoint Calculation)
-
-We initialize the seed adjoint at the root:
-$$\bar{v}_9 = \frac{\partial L}{\partial v_9} = 1.0$$
-
-Now we step backward in reverse topological order from $v_8$ down to $v_1$:
-
-**Node $v_8$:** Child is $v_9$ ($v_9 = v_6 + v_8$)  
-$$\frac{\partial v_9}{\partial v_8} = 1.0 \implies \bar{v}_8 = \bar{v}_9 \cdot \frac{\partial v_9}{\partial v_8} = 1.0 \cdot 1.0 = 1.000000$$
-
-**Node $v_7$:** Child is $v_8$ ($v_8 = \exp(v_7)$)  
-$$\frac{\partial v_8}{\partial v_7} = \exp(v_7) = v_8 \implies \bar{v}_7 = \bar{v}_8 \cdot \exp(v_7) = 1.0 \cdot 0.135335 = 0.135335$$
-
-**Node $v_6$:** Child is $v_9$ ($v_9 = v_6 + v_8$)  
-$$\frac{\partial v_9}{\partial v_6} = 1.0 \implies \bar{v}_6 = \bar{v}_9 \cdot \frac{\partial v_9}{\partial v_6} = 1.0 \cdot 1.0 = 1.000000$$
-
-**Node $v_5$:** Child is $v_6$ ($v_6 = v_4 \cdot v_5$)  
-$$\frac{\partial v_6}{\partial v_5} = v_4 \implies \bar{v}_5 = \bar{v}_6 \cdot v_4 = 1.0 \cdot 1.0 = 1.000000$$
-
-**Node $v_4$:** Child is $v_6$ ($v_6 = v_4 \cdot v_5$)  
-$$\frac{\partial v_6}{\partial v_4} = v_5 \implies \bar{v}_4 = \bar{v}_6 \cdot v_5 = 1.0 \cdot 0.5 = 0.500000$$
-
-**Node $v_3$ ($z$):** Child is $v_5$ ($v_5 = \sigma(v_3)$)  
-Recall $\sigma'(z) = \sigma(z)(1 - \sigma(z)) = v_5(1 - v_5) = 0.5 \cdot (1 - 0.5) = 0.25$.  
-$$\bar{v}_3 = \bar{v}_5 \cdot \sigma'(v_3) = 1.0 \cdot 0.25 = 0.250000$$
-$$\implies \frac{\partial L}{\partial z} = \bar{v}_3 = 0.250000$$
-
----
-
-#### The Multi-Path Gradient Accumulation at $x$ and $y$
-
-Notice the structure of the graph: input $v_1$ ($x$) feeds into **both** $v_4$ ($v_4 = v_1 + v_2$) and $v_7$ ($v_7 = v_1 \cdot v_2$). It has two children: $\text{children}(v_1) = \{v_4, v_7\}$.
-
-Applying the summation theorem to $v_1$:
-
-$$\bar{v}_1 = \sum_{j \in \{4, 7\}} \bar{v}_j \frac{\partial v_j}{\partial v_1} = \bar{v}_4 \frac{\partial v_4}{\partial v_1} + \bar{v}_7 \frac{\partial v_7}{\partial v_1}$$
-
-Compute local derivatives:
-- $\frac{\partial v_4}{\partial v_1} = \frac{\partial}{\partial v_1}(v_1 + v_2) = 1.0$
-- $\frac{\partial v_7}{\partial v_1} = \frac{\partial}{\partial v_1}(v_1 \cdot v_2) = v_2 = -1.0$
-
-Accumulate the branches:
-$$\bar{v}_1 = (0.500000 \cdot 1.0) + (0.135335 \cdot (-1.0)) = 0.500000 - 0.135335 = 0.364665$$
-$$\implies \frac{\partial L}{\partial x} = \bar{v}_1 = 0.364665$$
-
-Similarly, $v_2$ ($y$) feeds into both $v_4$ and $v_7$: $\text{children}(v_2) = \{v_4, v_7\}$.
-
-$$\bar{v}_2 = \sum_{j \in \{4, 7\}} \bar{v}_j \frac{\partial v_j}{\partial v_2} = \bar{v}_4 \frac{\partial v_4}{\partial v_2} + \bar{v}_7 \frac{\partial v_7}{\partial v_2}$$
-
-Compute local derivatives:
-- $\frac{\partial v_4}{\partial v_2} = \frac{\partial}{\partial v_2}(v_1 + v_2) = 1.0$
-- $\frac{\partial v_7}{\partial v_2} = \frac{\partial}{\partial v_2}(v_1 \cdot v_2) = v_1 = 2.0$
-
-Accumulate the branches:
-$$\bar{v}_2 = (0.500000 \cdot 1.0) + (0.135335 \cdot 2.0) = 0.500000 + 0.270671 = 0.770671$$
-$$\implies \frac{\partial L}{\partial y} = \bar{v}_2 = 0.770671$$
-
-#### Complete Execution Audit Table
-
-| Node ID | Variable Expression | Parents | Forward Value $v_i$ | Children | Local Gradient Rule $\frac{\partial v_j}{\partial v_i}$ | Backward Adjoint $\bar{v}_i$ |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **$v_9$** | $v_6 + v_8$ | $v_6, v_8$ | **0.635335** | Root ($L$) | Seed: $\frac{\partial L}{\partial L} = 1.0$ | **1.000000** |
-| **$v_8$** | $\exp(v_7)$ | $v_7$ | **0.135335** | $v_9$ | $\bar{v}_9 \cdot 1.0$ | **1.000000** |
-| **$v_7$** | $v_1 \cdot v_2$ | $v_1, v_2$ | **-2.000000** | $v_8$ | $\bar{v}_8 \cdot \exp(v_7)$ | **0.135335** |
-| **$v_6$** | $v_4 \cdot v_5$ | $v_4, v_5$ | **0.500000** | $v_9$ | $\bar{v}_9 \cdot 1.0$ | **1.000000** |
-| **$v_5$** | $\sigma(v_3)$ | $v_3$ | **0.500000** | $v_6$ | $\bar{v}_6 \cdot v_4$ | **1.000000** |
-| **$v_4$** | $v_1 + v_2$ | $v_1, v_2$ | **1.000000** | $v_6$ | $\bar{v}_6 \cdot v_5$ | **0.500000** |
-| **$v_3$ ($z$)**| Leaf input $z$ | None | **0.000000** | $v_5$ | $\bar{v}_5 \cdot (v_5(1-v_5))$ | **0.250000** |
-| **$v_2$ ($y$)**| Leaf input $y$ | None | **-1.000000** | $v_4, v_7$ | $\bar{v}_4 \cdot 1 + \bar{v}_7 \cdot v_1$ | **0.770671** |
-| **$v_1$ ($x$)**| Leaf input $x$ | None | **2.000000** | $v_4, v_7$ | $\bar{v}_4 \cdot 1 + \bar{v}_7 \cdot v_2$ | **0.364665** |
-
----
-
-## 3. Real-World Case Study / Production Failure
-
-### The Overwrite (`=`) vs Accumulate (`+=`) Disaster in Residual Connections
-
-#### Architecture Context
-A deep learning research team was optimizing a custom generative diffusion model. To minimize kernel launch overhead and optimize VRAM bandwidth, they replaced PyTorch's native autograd graph for the residual building block with a hand-fused C++/CUDA kernel written with custom backward routines.
-
-The building block had a classic residual structure:
-
-$$\mathbf{y} = \mathbf{x} + \mathcal{F}(\mathbf{x}; \mathcal{W})$$
-
-where $\mathcal{F}$ represents a sequence of LayerNorm, Linear projections, and SwiGLU activations.
-
-**Step 4: Follow the residual block’s forward paths.**
-
-```mermaid
-flowchart TD
-    X["Input tensor x"] -->|"Shortcut path"| Add["y = x + F(x)"]
-    X -->|"Residual path"| F["Nonlinear transform F(x)"]
-    F --> Add
-```
-
-**Step 5: Route backward adjoints and accumulate both paths.**
-
-```mermaid
-flowchart TD
-    YBar["Incoming adjoint y_bar"] --> Split["Addition splits y_bar"]
-    Split -->|"Shortcut adjoint y_bar"| Accumulate["Accumulate x_bar = y_bar + F_bar"]
-    Split --> Residual["F_bar = y_bar * F'(x)"]
-    Residual -->|"Residual adjoint F_bar"| Accumulate
-```
-
-#### The Defective CUDA Implementation
-In the CUDA backward kernel, the engineer was tasked with computing $\nabla_{\mathbf{x}} L$. The mathematical specification was:
-
-$$\frac{\partial L}{\partial \mathbf{x}} = \frac{\partial L}{\partial \mathbf{y}} \cdot \frac{\partial \mathbf{y}}{\partial \mathbf{x}} = \frac{\partial L}{\partial \mathbf{y}} \cdot \left(\mathbf{I} + \frac{\partial \mathcal{F}(\mathbf{x})}{\partial \mathbf{x}}\right) = \bar{\mathbf{y}} + \bar{\mathbf{y}} \frac{\partial \mathcal{F}(\mathbf{x})}{\partial \mathbf{x}}$$
-
-However, inside the kernel thread loop, the implementation was written as:
-
-```cuda
-// Defective custom kernel snippet:
-__global__ void backward_residual_kernel(
-    const float* grad_output,     // y_bar
-    const float* grad_from_f,     // y_bar * dF/dx
-    float* grad_input_x,          // destination x_bar
-    int N
-) {
-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    if (idx < N) {
-        // Step 1: Assign gradient from identity shortcut
-        grad_input_x[idx] = grad_output[idx];
-
-        // Step 2: CATASTROPHIC BUG: Assignment instead of atomic/accumulate!
-        grad_input_x[idx] = grad_from_f[idx]; 
-    }
-}
-```
-
-#### The Production Manifestation
-1. **Vanishing Gradients on the Superhighway:** The primary mathematical purpose of a residual connection is to provide an uninterrupted gradient "superhighway" where $\bar{\mathbf{x}} = \bar{\mathbf{y}} + \dots$, ensuring that $\bar{\mathbf{x}}$ receives the unattenuated signal $\bar{\mathbf{y}}$ regardless of how deep the network is. By writing `grad_input_x[idx] = grad_from_f[idx]`, the identity shortcut was erased.
-2. **Gradient Starvation in Early Layers:** Because the residual path $\mathcal{F}$ contained non-linearities and weights initialized to small variances, $\frac{\partial \mathcal{F}}{\partial \mathbf{x}}$ had an operator norm significantly less than 1 ($\approx 0.15$). Compounding this across 32 sequential residual blocks, the backpropagated gradient decayed by $0.15^{32} \approx 10^{-26}$.
-3. **Training Behavior:** The model's loss decreased slightly during the first 200 iterations (as the final 2 layers adapted), and then hit a permanent plateau. For three weeks, researchers hypothesized that the learning rate was too high, the dataset had corrupted embeddings, or the AdamW weight decay was exploding.
-4. **Root Cause Isolation:** The bug was exposed only when an infrastructure engineer wrote a numerical finite-difference verification test that evaluated:
-   $$\frac{\partial L}{\partial x_i} \approx \frac{L(x_i + \epsilon) - L(x_i - \epsilon)}{2\epsilon}$$
-   The analytical gradient returned $1.2 \times 10^{-5}$, whereas the numerical gradient was $1.000012$. The shortcut signal ($1.0$) was completely missing from the analytical output.
-
-#### The Fix
-```cuda
-// FIXED: Accumulate both incoming branches
-__global__ void backward_residual_kernel_fixed(
-    const float* grad_output,
-    const float* grad_from_f,
-    float* grad_input_x,
-    int N
-) {
-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    if (idx < N) {
-        // Mathematical accumulation: y_bar + (y_bar * dF/dx)
-        grad_input_x[idx] = grad_output[idx] + grad_from_f[idx];
-    }
-}
-```
-
-Once fixed, the 32-layer model converged in under 12 hours.
-
----
-
-## 4. Hands-on Implementation from Scratch
-
-Below is a complete, self-contained Python computation graph engine. It constructs dynamic DAGs with automatic operator overloading, builds a topological sort using post-order depth-first search, executes reverse-mode adjoint accumulation, generates an audit table matching our manual calculations, and verifies gradients against numerical finite differences to $10^{-11}$ precision.
+Without adjoints, the only generic way to get a slope is to try it: change one input by a small $h$ and see how the output moves, $\big(f(x + h) - f(x)\big)/h$ (a **forward difference**) or $\big(f(x + h) - f(x - h)\big)/(2h)$ (a **central difference**). The program measures the error against the exact slope of the function above, for a range of $h$, and counts the cost.
 
 ```python
+"""The slow way to get a gradient: nudge each input and watch the output.
+
+Standard library only, so it runs in the page.
 """
-computation_graph_tracer.py
-Pure Python/NumPy reverse-mode automatic differentiation engine and execution auditor.
-Demonstrates:
-- Dynamic computation graph construction
-- Post-order DFS topological sorting
-- Multi-path gradient accumulation (+=)
-- Exact execution audit table generation
-- Finite-difference gradient verification
-"""
-
-import numpy as np
+import math
 
 
-class Var:
-    """
-    A variable node in the computation graph.
-    Tracks scalar value, accumulated adjoint (grad), parents, and backward gradient function.
-    """
-    def __init__(self, val: float, name: str = ""):
-        self.val = float(val)
-        self.grad = 0.0
-        self.name = name
-        self.parents = []
-        self._backward = lambda: None
-        self.op_name = "Leaf"
+def sigmoid(z):
+    return 1.0 / (1.0 + math.exp(-z))
 
-    def __repr__(self):
-        return f"Var(name={self.name}, val={self.val:.6f}, grad={self.grad:.6f})"
 
-    def __add__(self, other):
-        other = other if isinstance(other, Var) else Var(other, name=str(other))
-        out = Var(self.val + other.val, name=f"({self.name}+{other.name})")
-        out.parents = [self, other]
-        out.op_name = "Add"
+def f(x, y, z):
+    return (x + y) * sigmoid(z) + math.exp(x * y)
 
-        def _backward():
-            # Multivariate chain rule: Accumulate gradients via +=
-            self.grad += 1.0 * out.grad
-            other.grad += 1.0 * out.grad
 
-        out._backward = _backward
-        return out
+point = (2.0, -1.0, 0.0)
 
-    def __radd__(self, other):
-        return self.__add__(other)
+# exact slopes of f, from calculus (used only to measure the error)
+x, y, z = point
+exact_x = sigmoid(z) + y * math.exp(x * y)
+print(f"f{point} = {f(*point):.6f}   exact df/dx = {exact_x:.9f}")
+
+print("\n      h   forward-difference error   central-difference error")
+for exponent in range(1, 13):
+    h = 10.0 ** -exponent
+    forward = (f(x + h, y, z) - f(x, y, z)) / h
+    central = (f(x + h, y, z) - f(x - h, y, z)) / (2 * h)
+    print(f"  1e-{exponent:02d}   {abs(forward - exact_x):24.3e}   {abs(central - exact_x):24.3e}")
+
+# the cost: one nudge per input, and central differences use two evaluations per nudge
+for n_inputs in (3, 1000, 651_000):
+    print(f"{n_inputs:>8} inputs: {2 * n_inputs:>9} evaluations of f for one gradient (central), 1 reverse pass")
+```
+
+**Observed output (Python 3.13.14; the Run button in the page prints the same text):**
+
+```text
+f(2.0, -1.0, 0.0) = 0.635335   exact df/dx = 0.364664717
+
+      h   forward-difference error   central-difference error
+  1e-01                  6.547e-03                  2.257e-04
+  1e-02                  6.744e-04                  2.256e-06
+  1e-03                  6.765e-05                  2.256e-08
+  1e-04                  6.767e-06                  2.250e-10
+  1e-05                  6.767e-07                  1.279e-12
+  1e-06                  6.772e-08                  6.830e-12
+  1e-07                  6.099e-09                  6.830e-12
+  1e-08                  7.223e-09                  7.223e-09
+  1e-09                  2.608e-08                  2.608e-08
+  1e-10                  2.481e-07                  2.481e-07
+  1e-11                  8.621e-07                  8.621e-07
+  1e-12                  4.355e-05                  4.355e-05
+       3 inputs:         6 evaluations of f for one gradient (central), 1 reverse pass
+    1000 inputs:      2000 evaluations of f for one gradient (central), 1 reverse pass
+  651000 inputs:   1302000 evaluations of f for one gradient (central), 1 reverse pass
+```
+
+What to notice:
+
+- **The error falls with $h$, then rises again.** The forward difference loses a factor 10 for each factor 10 in $h$ (its error is proportional to $h$) and the central difference a factor 100 (proportional to $h^2$). Below about $10^{-5}$ the two function values are so close that their difference is mostly rounding error, and the error grows as $h$ shrinks. The best central error here is about $10^{-12}$, near $h = 10^{-5}$.
+- **The cost is the real problem:** two evaluations of $f$ for every input. A network with 651,000 weights needs 1,302,000 evaluations of the whole network for one gradient, where a reverse sweep needs one forward pass and one backward pass.
+
+![Log-log chart of the error of the forward and central difference estimates of df/dx for h from 1e-1 to 1e-12. The forward error falls to about 1e-8 near h = 1e-7, the central error falls to 1.3e-12 near h = 1e-5, and both rise again below that. A dashed line at the bottom marks the reverse sweep, which has no error at double precision.](images/finite-difference-error.svg)
+
+*The slow way has an error that falls and then rises with $h$. The reverse sweep has neither problem, because it does not use a step.*
+
+Finite differences are still worth having as a check on an engine: a different way to compute the same number (a **gradient check**, used in Section 3).
+
+### 1.3 One Change at a Time: Build the Engine
+
+**Change 1: record the graph while computing.** The forward pass already knows, for every operation, what it used and what its local slope is. Store those two things in the node. For a product the local slopes are the other operand's value:
+
+```ipython
+class Node:
+    def __init__(self, value, parents=(), local=()):
+        self.value = value        # the forward value
+        self.parents = parents    # the nodes this one was computed from
+        self.local = local        # d(this)/d(parent) for each parent
+        self.grad = 0.0           # the adjoint, filled in later
 
     def __mul__(self, other):
-        other = other if isinstance(other, Var) else Var(other, name=str(other))
-        out = Var(self.val * other.val, name=f"({self.name}*{other.name})")
-        out.parents = [self, other]
-        out.op_name = "Mul"
+        return Node(self.value * other.value, (self, other), (other.value, self.value))
+```
 
-        def _backward():
-            # Local derivatives: d(u*v)/du = v, d(u*v)/dv = u
-            self.grad += other.val * out.grad
-            other.grad += self.val * out.grad
+`add`, `exp` and `sigmoid` are the same with different local slopes: $(1, 1)$, $(e^{v},)$ and $(s(1 - s),)$ with $s$ the output. Nothing is differentiated yet; the graph is just written down.
 
-        out._backward = _backward
-        return out
+**Change 2: put the nodes in an order in which every node comes after the nodes it uses** (a **topological order**). A depth-first walk from the output that lists a node after its parents does it. It also lists a shared node only once, however many users it has.
 
-    def __rmul__(self, other):
-        return self.__mul__(other)
+**Change 3: seed and walk backwards.** Set the output's adjoint to 1 and visit the nodes in the reverse of that order. When a node is visited all of its users have already been visited, because users come later in the forward order, so its adjoint is complete and it can pass it on:
 
-    def exp(self):
-        out = Var(np.exp(self.val), name=f"exp({self.name})")
-        out.parents = [self]
-        out.op_name = "Exp"
+```ipython
+self.grad = 1.0
+for node in reversed(order):
+    for parent, local in zip(node.parents, node.local):
+        parent.grad += node.grad * local
+```
 
-        def _backward():
-            # d(exp(u))/du = exp(u) = out.val
-            self.grad += out.val * out.grad
+**Change 4: the `+=` is the algorithm.** The line above says `+=`. Replace it with `=` and the code still runs, still produces numbers of the right size and shape, and is wrong whenever a node has more than one user: each user overwrites the last. On the lesson's function, with `=`, $\partial f/\partial x$ comes out as 0.500000 instead of 0.364665, because the walk visits $v_7$ first and $v_3$ later, and $v_3$'s term replaces the one from $v_7$. The program in 1.4 runs both versions and prints them.
 
-        out._backward = _backward
-        return out
+### 1.4 The Finished Engine
+
+The four changes together, about 50 lines, with the nine-step function of 1.1 and a check against nudging each input by $10^{-6}$:
+
+```python
+"""A reverse-mode engine in 50 lines: record the graph while computing, then walk it backwards.
+
+Standard library only, so it runs in the page.
+"""
+import math
+
+
+class Node:
+    def __init__(self, value, parents=(), local=(), name=""):
+        self.value = value          # forward value
+        self.parents = parents      # the nodes this one was computed from
+        self.local = local          # d(this)/d(parent) for each parent, known at forward time
+        self.name = name
+        self.grad = 0.0             # the adjoint: d(output)/d(this)
+
+    def __add__(self, other):
+        return Node(self.value + other.value, (self, other), (1.0, 1.0), "+")
+
+    def __mul__(self, other):
+        return Node(self.value * other.value, (self, other), (other.value, self.value), "*")
 
     def sigmoid(self):
-        s = 1.0 / (1.0 + np.exp(-self.val))
-        out = Var(s, name=f"sigma({self.name})")
-        out.parents = [self]
-        out.op_name = "Sigmoid"
+        s = 1.0 / (1.0 + math.exp(-self.value))
+        return Node(s, (self,), (s * (1.0 - s),), "sigmoid")
 
-        def _backward():
-            # d(sigma(u))/du = sigma(u) * (1 - sigma(u))
-            ds = s * (1.0 - s)
-            self.grad += ds * out.grad
+    def exp(self):
+        e = math.exp(self.value)
+        return Node(e, (self,), (e,), "exp")
 
-        out._backward = _backward
-        return out
+    def backward(self, accumulate=True):
+        order, seen = [], set()
 
-    def backward(self):
-        """
-        Executes reverse-mode differentiation from this root node down to all leaves.
-        """
-        # Step 1: Build Topological Order via Post-Order DFS
-        topo = []
-        visited = set()
+        def visit(node):            # depth-first: parents are listed before the node
+            if id(node) in seen:
+                return
+            seen.add(id(node))
+            for parent in node.parents:
+                visit(parent)
+            order.append(node)
 
-        def build_topo(v):
-            if v not in visited:
-                visited.add(v)
-                for parent in v.parents:
-                    build_topo(parent)
-                topo.append(v)
-
-        build_topo(self)
-
-        # Step 2: Seed the root adjoint
-        self.grad = 1.0
-
-        # Step 3: Traverse nodes in reverse topological order
-        for node in reversed(topo):
-            node._backward()
-
-        return topo
+        visit(self)
+        for node in order:
+            node.grad = 0.0
+        self.grad = 1.0             # seed: d(output)/d(output)
+        for node in reversed(order):
+            for parent, local in zip(node.parents, node.local):
+                if accumulate:
+                    parent.grad += node.grad * local
+                else:
+                    parent.grad = node.grad * local    # the bug: overwrites
+        return order
 
 
-# =====================================================================
-# Verification and Demonstration Test Suite
-# =====================================================================
-if __name__ == "__main__":
-    print("=" * 80)
-    print("TEST 1: FORWARD AND REVERSE EXECUTION ON COMPOSITE EXPRESSION")
-    print("Expression: f(x, y, z) = (x + y) * sigma(z) + exp(x * y)")
-    print("Input point: x = 2.0, y = -1.0, z = 0.0")
-    print("=" * 80)
+def leaf(value, name):
+    return Node(value, name=name)
 
-    # Instantiate leaf variables
-    x = Var(2.0, name="x")
-    y = Var(-1.0, name="y")
-    z = Var(0.0, name="z")
 
-    # Build the computation graph
-    # Assign explicit intermediate names matching the module text
-    v4 = x + y
-    v4.name = "v4 (x+y)"
+x, y, z = leaf(2.0, "x"), leaf(-1.0, "y"), leaf(0.0, "z")
+v4 = x + y
+v5 = z.sigmoid()
+v6 = v4 * v5
+v7 = x * y
+v8 = v7.exp()
+L = v6 + v8
 
-    v5 = z.sigmoid()
-    v5.name = "v5 (sig_z)"
+for accumulate in (True, False):
+    order = L.backward(accumulate)
+    print("accumulate with +=" if accumulate else "overwrite with =")
+    for number, node in enumerate(order, start=1):
+        label = node.name or "?"
+        print(f"  v{number} {label:<8} value {node.value:+.6f}   adjoint {node.grad:+.6f}")
+    print(f"  d/dx = {x.grad:+.6f}   d/dy = {y.grad:+.6f}   d/dz = {z.grad:+.6f}\n")
 
-    v6 = v4 * v5
-    v6.name = "v6 (v4*v5)"
+# the same walk checked against nudging each input by 1e-6 (central differences)
+def f(a, b, c):
+    return (a + b) * (1.0 / (1.0 + math.exp(-c))) + math.exp(a * b)
 
-    v7 = x * y
-    v7.name = "v7 (x*y)"
 
-    v8 = v7.exp()
-    v8.name = "v8 (exp_v7)"
-
-    L = v6 + v8
-    L.name = "v9 (Loss L)"
-
-    # Execute reverse-mode differentiation
-    topo_order = L.backward()
-
-    # Print execution audit table
-    print(f"{'Node':<14} | {'Op Type':<10} | {'Value':<12} | {'Adjoint (Grad)':<14} | {'Parents'}")
-    print("-" * 80)
-    for node in reversed(topo_order):
-        parent_names = ", ".join([p.name for p in node.parents]) if node.parents else "None (Leaf)"
-        print(f"{node.name:<14} | {node.op_name:<10} | {node.val:<12.6f} | {node.grad:<14.6f} | {parent_names}")
-
-    print("-" * 80)
-    print(f"Computed Output L:        {L.val:.6f}")
-    print(f"Analytical Grad df/dx:    {x.grad:.6f}")
-    print(f"Analytical Grad df/dy:    {y.grad:.6f}")
-    print(f"Analytical Grad df/dz:    {z.grad:.6f}")
-    print("=" * 80)
-
-    print("\n" + "=" * 80)
-    print("TEST 2: NUMERICAL FINITE-DIFFERENCE GRADIENT CHECK")
-    print("=" * 80)
-
-    # Define standard mathematical function for numerical perturbation
-    def f_eval(x_val, y_val, z_val):
-        sig_z = 1.0 / (1.0 + np.exp(-z_val))
-        return (x_val + y_val) * sig_z + np.exp(x_val * y_val)
-
-    eps = 1e-6
-    x_val, y_val, z_val = 2.0, -1.0, 0.0
-
-    # Numerical two-sided differences
-    df_dx_num = (f_eval(x_val + eps, y_val, z_val) - f_eval(x_val - eps, y_val, z_val)) / (2 * eps)
-    df_dy_num = (f_eval(x_val, y_val + eps, z_val) - f_eval(x_val, y_val - eps, z_val)) / (2 * eps)
-    df_dz_num = (f_eval(x_val, y_val, z_val + eps) - f_eval(x_val, y_val, z_val - eps)) / (2 * eps)
-
-    diff_x = abs(df_dx_num - x.grad)
-    diff_y = abs(df_dy_num - y.grad)
-    diff_z = abs(df_dz_num - z.grad)
-
-    print(f"{'Input':<6} | {'Analytical':<14} | {'Numerical':<14} | {'Absolute Error':<16} | {'Status'}")
-    print("-" * 70)
-    print(f"{'df/dx':<6} | {x.grad:<14.6f} | {df_dx_num:<14.6f} | {diff_x:<16.2e} | {'PASS' if diff_x < 1e-8 else 'FAIL'}")
-    print(f"{'df/dy':<6} | {y.grad:<14.6f} | {df_dy_num:<14.6f} | {diff_y:<16.2e} | {'PASS' if diff_y < 1e-8 else 'FAIL'}")
-    print(f"{'df/dz':<6} | {z.grad:<14.6f} | {df_dz_num:<14.6f} | {diff_z:<16.2e} | {'PASS' if diff_z < 1e-8 else 'FAIL'}")
-    print("=" * 80)
+h = 1e-6
+point = (2.0, -1.0, 0.0)
+for index, name in enumerate("xyz"):
+    up = list(point)
+    down = list(point)
+    up[index] += h
+    down[index] -= h
+    print(f"d/d{name} by nudging: {(f(*up) - f(*down)) / (2 * h):+.6f}")
 ```
 
-### Execution Output
+**Observed output (Python 3.13.14; the Run button in the page prints the same text):**
 
-```
-================================================================================
-TEST 1: FORWARD AND REVERSE EXECUTION ON COMPOSITE EXPRESSION
-Expression: f(x, y, z) = (x + y) * sigma(z) + exp(x * y)
-Input point: x = 2.0, y = -1.0, z = 0.0
-================================================================================
-Node           | Op Type    | Value        | Adjoint (Grad) | Parents
---------------------------------------------------------------------------------
-v9 (Loss L)    | Add        | 0.635335     | 1.000000       | v6 (v4*v5), v8 (exp_v7)
-v8 (exp_v7)    | Exp        | 0.135335     | 1.000000       | v7 (x*y)
-v7 (x*y)       | Mul        | -2.000000    | 0.135335       | x, y
-v6 (v4*v5)     | Mul        | 0.500000     | 1.000000       | v4 (x+y), v5 (sig_z)
-v5 (sig_z)     | Sigmoid    | 0.500000     | 1.000000       | z
-v4 (x+y)       | Add        | 1.000000     | 0.500000       | x, y
-z              | Leaf       | 0.000000     | 0.250000       | None (Leaf)
-y              | Leaf       | -1.000000    | 0.770671       | None (Leaf)
-x              | Leaf       | 2.000000     | 0.364665       | None (Leaf)
---------------------------------------------------------------------------------
-Computed Output L:        0.635335
-Analytical Grad df/dx:    0.364665
-Analytical Grad df/dy:    0.770671
-Analytical Grad df/dz:    0.250000
-================================================================================
+```text
+accumulate with +=
+  v1 x        value +2.000000   adjoint +0.364665
+  v2 y        value -1.000000   adjoint +0.770671
+  v3 +        value +1.000000   adjoint +0.500000
+  v4 z        value +0.000000   adjoint +0.250000
+  v5 sigmoid  value +0.500000   adjoint +1.000000
+  v6 *        value +0.500000   adjoint +1.000000
+  v7 *        value -2.000000   adjoint +0.135335
+  v8 exp      value +0.135335   adjoint +1.000000
+  v9 +        value +0.635335   adjoint +1.000000
+  d/dx = +0.364665   d/dy = +0.770671   d/dz = +0.250000
 
-================================================================================
-TEST 2: NUMERICAL FINITE-DIFFERENCE GRADIENT CHECK
-================================================================================
-Input  | Analytical     | Numerical      | Absolute Error   | Status
-----------------------------------------------------------------------
-df/dx  | 0.364665       | 0.364665       | 6.83e-12         | PASS
-df/dy  | 0.770671       | 0.770671       | 1.28e-12         | PASS
-df/dz  | 0.250000       | 0.250000       | 3.49e-11         | PASS
-================================================================================
+overwrite with =
+  v1 x        value +2.000000   adjoint +0.500000
+  v2 y        value -1.000000   adjoint +0.500000
+  v3 +        value +1.000000   adjoint +0.500000
+  v4 z        value +0.000000   adjoint +0.250000
+  v5 sigmoid  value +0.500000   adjoint +1.000000
+  v6 *        value +0.500000   adjoint +1.000000
+  v7 *        value -2.000000   adjoint +0.135335
+  v8 exp      value +0.135335   adjoint +1.000000
+  v9 +        value +0.635335   adjoint +1.000000
+  d/dx = +0.500000   d/dy = +0.500000   d/dz = +0.250000
+
+d/dx by nudging: +0.364665
+d/dy by nudging: +0.770671
+d/dz by nudging: +0.250000
 ```
+
+What to notice:
+
+- **The adjoints are the hand-walk's.** $\bar v_7 = 0.135335$, $\bar v_3 = 0.5$, and the final slopes $0.364665$, $0.770671$ and $0.25$ for $x$, $y$ and $z$ are the last column of the table in 1.1. They agree with the slow way to the printed six digits.
+- **With `=`, $x$ and $y$ are wrong and $z$ is right.** $z$ has one user, so there is nothing to overwrite: the bug hides in every node with one user and shows only at the ones with two. That is why a test that checks only a chain of operations never finds it.
+
+![The computation graph of the function in four columns. Inputs z, x and y on the left; v5 = sigma(z), v3 = x + y and v7 = x times y next; v6 = v3 times v5 and v8 = exp(v7); the output v9 on the right. Each box shows its forward value and its adjoint. The two edges leaving x are drawn in amber (to v3) and red (to v7), and a note says that x receives 0.5000 and -0.1353, which add up to 0.3647.](images/graph-walk.svg)
+
+*The graph of section 1.1 with its forward values and adjoints. Node $x$ has two users, so it receives two terms.*
+
+Step through it yourself. The lab below walks a reverse sweep node by node on three graphs, with the overwrite bug as a check box, and also shows the **forward** sweep that section 2.2 explains: there, one input is seeded and each node gets its slope with respect to that input.
+
+<!-- play: graph-modes-lab -->
+
+![Two bar charts. For the lesson function, the slow way and the add version give 0.3647, 0.7707 and 0.25 for x, y and z; the overwrite version gives 0.5, 0.5 and 0.25. For x times y plus x at (3, 2), the slow way and the add version give 3 and 3; the overwrite version gives 2 and 3.](images/overwrite-vs-add.svg)
+
+*Only the nodes with two users go wrong when `+=` becomes `=`: $z$ is unchanged, $x$ and $y$ are not.*
 
 ---
 
-## 5. Common Pitfalls & Anti-Patterns
+## 2. The Mathematics
 
-| Anti-Pattern | Manifestation in Production | Root Cause | Production Solution |
-| :--- | :--- | :--- | :--- |
-| **Overwriting Gradients (`=`)** | Missing gradient pathways; early layers fail to learn; skip connections become disconnected. | Assigning `node.grad = ...` instead of accumulating `node.grad += ...` drops all but the final downstream consumer. | Enforce `+=` in all adjoint accumulation rules across custom backward functions. |
-| **Leaking Graphs Across Iterations** | GPU Out-Of-Memory (OOM) after 5–20 training steps; memory grows linearly. | Appending output loss tensors (with attached `.grad_fn` graphs) directly to Python lists for logging. | Always call `loss.item()` or `loss.detach()` when extracting scalar values for telemetry or metrics. |
-| **In-Place Mutation of Cached Tensors** | `RuntimeError: one of the variables needed for gradient computation has been modified by an in-place operation`. | Modifying tensors (`x += 1` or `x[idx] = val`) whose original forward values are required to evaluate local derivatives. | Treat all forward tensors as strictly immutable; clone or return new tensors when transforming data. |
-| **Selecting Forward-Mode AD for ML Training** | Extreme CPU/GPU compute exhaustion; training runs take months instead of hours. | Forward-mode AD scales with input parameters $O(N)$. For an MLP with $10^7$ weights, it runs $10^7$ passes. | Use Reverse-Mode AD (standard backprop), which computes all parameter gradients in a single $O(1)$ reverse pass. |
+### 2.1 The Sum Over the Children
 
-### Code Comparison: Dangerous vs Robust
+For a node $v_i$ whose users (children) are the nodes $v_j$ computed from it, the chain rule says
 
-#### Pitfall: Graph Memory Leak in Training Loop
+$$\bar v_i = \frac{\partial f}{\partial v_i} = \sum_{j \,\in\, \text{children}(i)} \bar v_j \, \frac{\partial v_j}{\partial v_i}.$$
+
+Each term is one road from $v_i$ to the output: the adjoint that already reached $v_j$, times the local slope of the step from $v_i$ to $v_j$. The sum runs over the children because a change in $v_i$ reaches the output through all of them at once. A node that is used twice by the same operation ($v_2 = v_1 \cdot v_1$) counts as two terms. The local slopes of the operations in this module:
+
+| operation | $v_j$ | slope with respect to its inputs |
+| :--- | :--- | :--- |
+| add | $a + b$ | $1$ and $1$ |
+| multiply | $a \cdot b$ | $b$ and $a$ |
+| exp | $e^{a}$ | $e^{a} = v_j$ |
+| sigmoid | $\sigma(a)$ | $v_j(1 - v_j)$ |
+| matrix multiply | $C = A B$ | $\bar A = \bar C B^{\top}$ and $\bar B = A^{\top} \bar C$ |
+
+Every local slope is computed from the values the forward pass already had, which is why a reverse sweep needs them: the values are **saved** during the forward pass and used in the backward pass. The matrix rule is the multiply rule with the shapes fixed up: if $A$ is $3 \times 4$, $B$ is $4 \times 2$ and $C$ is $3 \times 2$, then $\bar C$ is $3 \times 2$, $\bar C B^{\top}$ is $3 \times 4$ (the shape of $A$) and $A^{\top}\bar C$ is $4 \times 2$ (the shape of $B$). Workflow 3 checks the rule on real tensors.
+
+### 2.2 Forward Mode and Reverse Mode
+
+There are two ways to run the chain rule over a graph. **Forward mode** carries, next to every value, its slope with respect to **one chosen input** (a **tangent**) and sweeps from the first node to the last. **Reverse mode** carries the slope of **one chosen output** with respect to every node (the adjoint) and sweeps from the last node to the first. For a function with $N$ inputs and $M$ outputs:
+
+| | forward mode | reverse mode |
+| :--- | :--- | :--- |
+| one sweep gives | one column of the $M \times N$ Jacobian (one input's slope for all outputs) | one row (one output's slope for all inputs) |
+| sweeps for the whole Jacobian | $N$ | $M$ |
+| a loss ($M = 1$) with $N$ weights | $N$ sweeps | **1 sweep** |
+| what must be kept | nothing from earlier nodes | the forward values the local slopes need |
+
+Baydin et al. state the cost: for $f : \mathbb{R}^n \to \mathbb{R}^m$ the Jacobian takes $n \cdot c \cdot \text{ops}(f)$ in forward mode and $m \cdot c \cdot \text{ops}(f)$ in reverse mode, with a constant $c$ that is guaranteed to be below 6 and is typically 2 to 3 (they credit Griewank and Walther, 2008). So reverse mode wins when there are many more inputs than outputs, which is every neural-network loss: Workflow 3 counts 1 sweep against 1,000 for a loss of 1,000 inputs, and the opposite for 2 inputs and 1,000 outputs.
+
+The price of reverse mode is memory: the forward values must be kept until the backward sweep needs them. The same survey reports one way to trade it back, **checkpointing** (store some values and recompute the others): in one recurrent-network example it saved up to 95% of the memory for 33% more computation time.
+
+![Two bar charts on a log scale. With 1000 inputs and 1 output, forward mode needs 1000 sweeps and reverse mode 1. With 2 inputs and 1000 outputs, forward mode needs 2 sweeps and reverse mode 1000.](images/sweeps-needed.svg)
+
+*The shape of the function decides the mode. A network's loss is the left panel.*
+
+---
+
+## 3. Real Case Study: What the Graph Does in a Training Loop
+
+PyTorch's own documentation describes these behaviours, and Workflow 2 shows each on a run. Three facts about the graph decide what a training loop does.
+
+- **Users add.** `b = a + a` followed by `b.backward()` gives `a.grad = 2.0`, the two terms of section 1.1. The engine of 1.4 agrees only with `+=`.
+- **`.grad` adds across calls.** For $L = (4w)^2$ at $w = 1.5$ the slope is 48. Three `backward()` calls without clearing leave 144; clearing (`w.grad = None`, or `optimizer.zero_grad()`) restores 48. A loop that forgets trains on a gradient that grows with the step count.
+- **`backward()` frees the graph.** The saved values are released when it runs, so a second `backward()` through the same graph is refused (the message is quoted in Workflow 2). That also changes the old advice "never keep the loss tensor": after `backward()` the large activations are gone, and a kept loss holds only a small chain of graph nodes. The FAQ's `total_loss += loss` grows the graph by 6 nodes per step in our run on a small model (8, 62 and 602 nodes after 1, 10 and 100 steps). The big leak is a loss kept from a step that **never** ran `backward()`, such as a validation pass outside `torch.no_grad()`: every saved activation stays alive (5 of 5 in the run).
+
+**Illustrative scenario: a backward written with `=`.** You write a custom operation and, in its backward, assign the incoming gradient instead of adding it. The model still trains and the loss still falls; nothing fails. The only symptom is that on the lesson's function the gradient for $x$ is 0.500000 where the true slope is 0.364665 (the program of 1.4). A **gradient check** finds it in seconds: compute the slope by central differences, compare, and name the input that disagrees. It costs two evaluations per input, so it belongs in tests on a small input, not in training. (The scenario is constructed to show the mechanism; the numbers are from our run, not from an incident.)
+
+---
+
+## 4. Practical Hands-On Verification Workflows (Python 3.13, PyTorch 2.16 CPU)
+
+### Workflow 1: PyTorch Records the Same Graph
+
 ```python
-# -------------------------------------------------------------
-# DANGEROUS: Storing raw graph tensors causes fatal VRAM leak
-# -------------------------------------------------------------
-loss_history = []
-for batch_idx, (inputs, targets) in enumerate(dataloader):
-    outputs = model(inputs)
-    loss = criterion(outputs, targets)
-    loss.backward()
-    optimizer.step()
-    optimizer.zero_grad()
-    
-    # FATAL BUG: loss holds a reference to the entire computation graph!
-    # The entire activation history of all batches is permanently pinned in VRAM.
-    loss_history.append(loss)
+"""Workflow 1: PyTorch records the same graph. Compare its gradient with the hand walk."""
+import sys
 
-# -------------------------------------------------------------
-# PRODUCTION-GRADE: Detaching scalars from the DAG
-# -------------------------------------------------------------
-loss_history = []
-for batch_idx, (inputs, targets) in enumerate(dataloader):
-    outputs = model(inputs)
-    loss = criterion(outputs, targets)
-    loss.backward()
-    optimizer.step()
-    optimizer.zero_grad()
-    
-    # SAFE: .item() extracts the raw Python float, freeing the DAG memory immediately
-    loss_history.append(loss.item())
+import torch
+
+x = torch.tensor(2.0, requires_grad=True)
+y = torch.tensor(-1.0, requires_grad=True)
+z = torch.tensor(0.0, requires_grad=True)
+
+v3 = x + y
+v5 = torch.sigmoid(z)
+v6 = v3 * v5
+v7 = x * y
+v8 = torch.exp(v7)
+L = v6 + v8
+
+print("forward value L          :", f"{L.item():.6f}")
+L.backward()
+print("x.grad, y.grad, z.grad   :", f"{x.grad.item():.6f} {y.grad.item():.6f} {z.grad.item():.6f}")
+print("hand walk (section 1.4)  : 0.364665 0.770671 0.250000")
+
+
+def walk(fn, depth=0, seen=None):
+    """Print the backward graph that PyTorch recorded, one line per node, children indented."""
+    seen = set() if seen is None else seen
+    name = type(fn).__name__
+    again = id(fn) in seen
+    print("  " * depth + name + ("  (already shown)" if again else ""))
+    if again:
+        return
+    seen.add(id(fn))
+    for child, _ in fn.next_functions:
+        if child is not None:
+            walk(child, depth + 1, seen)
+
+
+print("\nthe recorded backward graph, from the output:")
+walk(L.grad_fn)
+
+# a check against nudging, the library's own tool for it
+a = torch.tensor([2.0, -1.0, 0.0], dtype=torch.float64, requires_grad=True)
+ok = torch.autograd.gradcheck(lambda t: (t[0] + t[1]) * torch.sigmoid(t[2]) + torch.exp(t[0] * t[1]), (a,))
+print("\ntorch.autograd.gradcheck :", ok)
+print("python", sys.version.split()[0], "| torch", torch.__version__.split("+")[0])
 ```
 
+**Observed output:**
+
+```text
+forward value L          : 0.635335
+x.grad, y.grad, z.grad   : 0.364665 0.770671 0.250000
+hand walk (section 1.4)  : 0.364665 0.770671 0.250000
+
+the recorded backward graph, from the output:
+AddBackward0
+  MulBackward0
+    AddBackward0
+      AccumulateGrad
+      AccumulateGrad
+    SigmoidBackward0
+      AccumulateGrad
+  ExpBackward0
+    MulBackward0
+      AccumulateGrad  (already shown)
+      AccumulateGrad  (already shown)
+
+torch.autograd.gradcheck : True
+python 3.13.14 | torch 2.16.0
+```
+
+What to notice:
+
+- **Same numbers as the hand walk:** `0.364665 0.770671 0.250000`, and `torch.autograd.gradcheck` (a central-difference check) agrees.
+- **The recorded graph is the one in the figure.** `grad_fn` is the last node and `next_functions` are the edges. The `AccumulateGrad` nodes of `x` and `y` are reached twice: first below the `AddBackward0` of $x + y$, then again below the `MulBackward0` of $x \cdot y$, where they print as `(already shown)`. It is one leaf reached by two roads, and that leaf is where the two terms are added.
+
+### Workflow 2: Accumulation, Freeing and Kept Graphs
+
+```python
+"""Workflow 2: where the accumulation shows up in a training loop: .grad adds up, and a kept loss keeps its graph."""
+import weakref
+
+import torch
+
+# 1. b = a + a: the same node is used twice, so its adjoint is 2, not 1
+a = torch.tensor(3.0, requires_grad=True)
+b = a + a
+b.backward()
+print("b = a + a              : a.grad =", a.grad.item())
+
+# 2. .grad adds up across backward() calls until you clear it
+w = torch.tensor(1.5, requires_grad=True)
+for call in (1, 2, 3):
+    loss = (w * 4.0) ** 2          # d loss / d w = 2 * (4w) * 4 = 48 at w = 1.5
+    loss.backward()
+    print(f"backward call {call}      : w.grad = {w.grad.item()}")
+w.grad = None
+loss = (w * 4.0) ** 2
+loss.backward()
+print("after clearing         : w.grad =", w.grad.item())
+
+# 3. a second backward through the same graph is refused, because the graph's saved tensors were freed
+w.grad = None
+loss = (w * 4.0) ** 2
+loss.backward()
+try:
+    loss.backward()
+except RuntimeError as error:
+    print("second backward        :", str(error))
+
+# 4. does keeping the loss tensor keep the activations alive? It depends on whether backward() ran on that graph
+torch.manual_seed(0)
+model = torch.nn.Linear(4, 4)
+data = torch.randn(8, 4)
+
+
+def run(label, do_backward, keep_tensor, no_grad=False):
+    history, probes = [], []
+    for step in range(5):
+        with torch.set_grad_enabled(not no_grad):
+            hidden = torch.tanh(model(data))
+            probes.append(weakref.ref(hidden))     # a weak reference does not keep the tensor alive
+            loss = hidden.pow(2).mean()
+        if do_backward:
+            loss.backward()
+        history.append(loss if keep_tensor else loss.item())
+        del hidden, loss
+    alive = sum(1 for p in probes if p() is not None)
+    print(f"{label:<52}: {alive} of 5 activations still in memory")
+
+
+run("train step, backward(), keep the loss tensor", True, True)
+run("train step, backward(), keep loss.item()", True, False)
+run("validation step, no backward, keep the loss tensor", False, True)
+run("validation step, no backward, keep loss.item()", False, False)
+run("validation step under no_grad, keep the loss tensor", False, True, no_grad=True)
+
+
+# 5. the PyTorch FAQ's own example: total_loss += loss. How many graph nodes does total_loss reach after n steps?
+def count_nodes(fn):
+    seen, stack = set(), [fn]
+    while stack:
+        node = stack.pop()
+        if node is None or id(node) in seen:
+            continue
+        seen.add(id(node))
+        stack.extend(child for child, _ in node.next_functions)
+    return len(seen)
+
+
+total = 0.0
+sizes = {}
+for step in range(1, 101):
+    loss = torch.tanh(model(data)).pow(2).mean()
+    loss.backward()
+    total = total + loss                       # the FAQ's mistake: loss still has its history
+    if step in (1, 10, 100):
+        sizes[step] = count_nodes(total.grad_fn)
+print("total_loss += loss        : graph nodes reachable after 1, 10, 100 steps:", sizes)
+
+total = 0.0
+for step in range(100):
+    loss = torch.tanh(model(data)).pow(2).mean()
+    loss.backward()
+    total = total + loss.item()
+print("total_loss += loss.item() : a", type(total).__name__, "with no graph")
+```
+
+**Observed output:**
+
+```text
+b = a + a              : a.grad = 2.0
+backward call 1      : w.grad = 48.0
+backward call 2      : w.grad = 96.0
+backward call 3      : w.grad = 144.0
+after clearing         : w.grad = 48.0
+second backward        : Trying to backward through the graph a second time (or directly access saved tensors after they have already been freed). Saved intermediate values of the graph are freed when you call .backward() or autograd.grad(). Specify retain_graph=True if you need to backward through the graph a second time or if you need to access saved tensors after calling backward.
+train step, backward(), keep the loss tensor        : 0 of 5 activations still in memory
+train step, backward(), keep loss.item()            : 0 of 5 activations still in memory
+validation step, no backward, keep the loss tensor  : 5 of 5 activations still in memory
+validation step, no backward, keep loss.item()      : 0 of 5 activations still in memory
+validation step under no_grad, keep the loss tensor : 0 of 5 activations still in memory
+total_loss += loss        : graph nodes reachable after 1, 10, 100 steps: {1: 8, 10: 62, 100: 602}
+total_loss += loss.item() : a float with no graph
+```
+
+What to notice:
+
+- **`b = a + a` gives 2.0, and `.grad` goes 48, 96, 144** until it is cleared, then 48 again.
+- **A second `backward()` is refused** after the first one released the saved values. The message names the cure (`retain_graph=True`).
+- **A kept loss after `backward()` holds no activations** (0 of 5), but a loss kept from a step with no `backward()` holds all of them (5 of 5), and `loss.item()` or `torch.no_grad()` makes the difference disappear. `total_loss += loss` grows by 6 nodes a step.
+
+### Workflow 3: How Many Sweeps, and the Matrix Rule
+
+```python
+"""Workflow 3: how many passes each mode needs, and the matrix-multiply rule, checked on real tensors."""
+import warnings
+
+import torch
+
+warnings.filterwarnings("ignore", category=FutureWarning)   # torch.func still uses the deprecated jit.script inside
+from torch.func import jvp, vjp
+
+torch.manual_seed(0)
+dtype = torch.float64
+
+# --- 1. many inputs, one output (a loss): reverse mode needs 1 pass, forward mode needs one per input
+n_inputs = 1000
+W = torch.randn(n_inputs, dtype=dtype) / n_inputs ** 0.5
+v = torch.randn(n_inputs, dtype=dtype)
+
+
+def loss(t):
+    return torch.tanh(t * W).sum() + (t * v).pow(2).sum() * 1e-3
+
+
+theta = torch.randn(n_inputs, dtype=dtype)
+
+output, pullback = vjp(loss, theta)
+(g_reverse,) = pullback(torch.ones(()).to(dtype))        # one backward pass seeded with 1
+reverse_passes = 1
+
+g_forward = torch.empty(n_inputs, dtype=dtype)
+forward_passes = 0
+for i in range(n_inputs):                                  # one forward pass per input direction
+    direction = torch.zeros(n_inputs, dtype=dtype)
+    direction[i] = 1.0
+    _, tangent = jvp(loss, (theta,), (direction,))
+    g_forward[i] = tangent
+    forward_passes += 1
+
+print(f"{n_inputs} inputs, 1 output")
+print(f"  reverse mode: {reverse_passes} pass; forward mode: {forward_passes} passes")
+print("  the two gradients agree to 1e-12:", bool(torch.allclose(g_reverse, g_forward, atol=1e-12)))
+
+# --- 2. few inputs, many outputs: the other way round
+n_outputs = 1000
+A = torch.randn(n_outputs, 2, dtype=dtype)
+
+
+def many(t):
+    return torch.tanh(A @ t)
+
+
+t0 = torch.randn(2, dtype=dtype)
+forward_passes = 0
+columns = []
+for i in range(2):
+    direction = torch.zeros(2, dtype=dtype)
+    direction[i] = 1.0
+    _, column = jvp(many, (t0,), (direction,))
+    columns.append(column)
+    forward_passes += 1
+J_forward = torch.stack(columns, dim=1)
+
+_, pullback = vjp(many, t0)
+rows = []
+reverse_passes = 0
+for k in range(n_outputs):
+    seed = torch.zeros(n_outputs, dtype=dtype)
+    seed[k] = 1.0
+    (row,) = pullback(seed)
+    rows.append(row)
+    reverse_passes += 1
+J_reverse = torch.stack(rows, dim=0)
+
+print("2 inputs, 1000 outputs")
+print(f"  forward mode: {forward_passes} passes; reverse mode: {reverse_passes} passes")
+print("  the two Jacobians agree to 1e-12:", bool(torch.allclose(J_forward, J_reverse, atol=1e-12)))
+
+# --- 3. the matrix-multiply node: C = A B, adjoint of C is Cbar
+A = torch.randn(3, 4, dtype=dtype, requires_grad=True)
+B = torch.randn(4, 2, dtype=dtype, requires_grad=True)
+C = A @ B
+Cbar = torch.randn(3, 2, dtype=dtype)
+C.backward(Cbar)
+print("matrix multiply, shapes A 3x4, B 4x2, C 3x2")
+print("  A.grad equals Cbar @ B.T :", torch.allclose(A.grad, Cbar @ B.detach().T))
+print("  B.grad equals A.T @ Cbar :", torch.allclose(B.grad, A.detach().T @ Cbar))
+print("  shapes of A.grad and B.grad:", tuple(A.grad.shape), tuple(B.grad.shape))
+```
+
+**Observed output:**
+
+```text
+1000 inputs, 1 output
+  reverse mode: 1 pass; forward mode: 1000 passes
+  the two gradients agree to 1e-12: True
+2 inputs, 1000 outputs
+  forward mode: 2 passes; reverse mode: 1000 passes
+  the two Jacobians agree to 1e-12: True
+matrix multiply, shapes A 3x4, B 4x2, C 3x2
+  A.grad equals Cbar @ B.T : True
+  B.grad equals A.T @ Cbar : True
+  shapes of A.grad and B.grad: (3, 4) (4, 2)
+```
+
+What to notice:
+
+- **The counts are the table of 2.2:** 1 reverse sweep against 1,000 forward ones for 1,000 inputs and one output; 2 against 1,000 the other way. The gradients (or Jacobians) agree, so the modes differ in cost, not in the answer.
+- **The matrix rule holds:** `A.grad` is `Cbar @ B.T` and `B.grad` is `A.T @ Cbar`, with the shapes of $A$ and $B$.
+
 ---
 
-## 6. Self-Check & Exercises
+## 5. Hands-On Exercises and Independent Challenge
 
-### Drill 1: Manual DAG Trace on a Trigonometric Polynomial
-**Question:** Consider the scalar function:
-$$f(a, b) = a^2 \cdot b + \sin(a \cdot b)$$
-Evaluate the forward pass and analytical backward adjoints $\frac{\partial f}{\partial a}$ and $\frac{\partial f}{\partial b}$ at the point $a = 2.0, b = \frac{\pi}{2} \approx 1.570796$.
-1. Decompose into elementary nodes $v_1, \dots, v_6$.
-2. Compute the forward value of each node.
-3. Compute the reverse adjoint of each node, showing explicit accumulation for variables with multiple consumers.
+### Practical Exercises
 
-<details>
-<summary>View Solution</summary>
+1. **A trigonometric polynomial.** For $f(a, b) = a^2 b + \sin(ab)$ at $a = 2$, $b = \pi/2$: write the nodes, the forward values, and the adjoints of $a$ and $b$, showing the two terms each receives.
+2. **A node used four times.** $f(x) = x^3 + x^2 + 2x$, built as $v_2 = v_1 v_1$, $v_3 = v_2 v_1$, $v_4 = 2 v_1$, $v_5 = v_3 + v_2$, $v_6 = v_5 + v_4$. Find $\bar v_1$ at $x = 3$ as a sum of terms and compare it with $3x^2 + 2x + 2$.
+3. **Count the sweeps.** A network $1000 \to 500 \to 250 \to 100 \to 10$ with a scalar loss has $1000{\cdot}500 + 500{\cdot}250 + 250{\cdot}100 + 100{\cdot}10$ weights. How many sweeps does forward mode need for the gradient, and reverse mode? And for the Jacobian of its 10 outputs with respect to its 1000 inputs?
+4. **The matrix rule.** $A = \begin{pmatrix}1&2\\3&4\end{pmatrix}$, $B = \begin{pmatrix}5&6\\7&8\end{pmatrix}$, $C = AB$, and the adjoint of $C$ is $\bar C = \begin{pmatrix}1&0\\0&2\end{pmatrix}$. Find $\bar A$ and $\bar B$.
+5. **Find the bug.** An engine that uses `=` instead of `+=` differentiates $f(x) = x \cdot x$ at $x = 3$. What does it return, and what should it return?
 
-1. **Forward Decomposition:**
-   - $v_1 = a = 2.0$
-   - $v_2 = b = \frac{\pi}{2} \approx 1.570796$
-   - $v_3 = v_1^2 = 2.0^2 = 4.0$
-   - $v_4 = v_3 \cdot v_2 = 4.0 \cdot 1.570796 = 2\pi \approx 6.283185$
-   - $v_5 = v_1 \cdot v_2 = 2.0 \cdot 1.570796 = \pi \approx 3.141593$
-   - $v_6 = \sin(v_5) = \sin(\pi) = 0.0$
-   - $v_7 = v_4 + v_6 = 6.283185 + 0.0 = 6.283185$ ($L$)
+<details><summary>Answers</summary>
 
-2. **Reverse Pass Adjoints:**
-   - $\bar{v}_7 = 1.0$
-   - $\bar{v}_6 = \bar{v}_7 \cdot 1.0 = 1.0$
-   - $\bar{v}_5 = \bar{v}_6 \cdot \cos(v_5) = 1.0 \cdot \cos(\pi) = 1.0 \cdot (-1.0) = -1.0$
-   - $\bar{v}_4 = \bar{v}_7 \cdot 1.0 = 1.0$
-   - $\bar{v}_3 = \bar{v}_4 \cdot v_2 = 1.0 \cdot \frac{\pi}{2} \approx 1.570796$
+1. Nodes: $v_1 = a = 2$, $v_2 = b = \pi/2$, $v_3 = v_1^2 = 4$, $v_4 = v_3 v_2 = 2\pi = 6.283185$, $v_5 = v_1 v_2 = \pi$, $v_6 = \sin v_5 = 0$, $v_7 = v_4 + v_6 = 6.283185$. Adjoints: $\bar v_7 = \bar v_4 = \bar v_6 = 1$; $\bar v_5 = \cos\pi = -1$; $\bar v_3 = \bar v_4 v_2 = \pi/2$. Then $\bar a = \bar v_3 \cdot 2v_1 + \bar v_5 \cdot v_2 = 2\pi - \pi/2 =$ **4.712389** ($= 3\pi/2$) and $\bar b = \bar v_4 v_3 + \bar v_5 v_1 = 4 - 2 =$ **2**. A run of the same function in PyTorch gives 4.71238898 and 2.0.
+2. $\bar v_6 = 1$, $\bar v_5 = \bar v_4 = 1$. From $v_5 = v_3 + v_2$: $\bar v_3 = 1$, and $v_2$ gets 1. From $v_3 = v_2 v_1$: $v_2$ gets $v_1 = 3$ more, so $\bar v_2 = 4$, and $v_1$ gets $v_2 = 9$. From $v_2 = v_1 v_1$: $v_1$ gets $v_1 + v_1 = 6$ per unit of $\bar v_2$, so $4 \cdot 6 = 24$. From $v_4 = 2 v_1$: $v_1$ gets 2. Sum: $9 + 24 + 2 =$ **35** $= 3\cdot 9 + 6 + 2$. (A run gives $f(3) = 42$ and slope 35.0.)
+3. Weights: $500{,}000 + 125{,}000 + 25{,}000 + 1{,}000 =$ **651,000**. Forward mode: **651,000** sweeps. Reverse mode: **1**. The Jacobian of the 10 outputs with respect to the 1000 inputs: reverse needs **10** sweeps, forward needs **1,000**.
+4. $\bar A = \bar C B^{\top} = \begin{pmatrix}1&0\\0&2\end{pmatrix}\begin{pmatrix}5&7\\6&8\end{pmatrix} =$ **$\begin{pmatrix}5&7\\12&16\end{pmatrix}$** and $\bar B = A^{\top}\bar C = \begin{pmatrix}1&3\\2&4\end{pmatrix}\begin{pmatrix}1&0\\0&2\end{pmatrix} =$ **$\begin{pmatrix}1&6\\2&8\end{pmatrix}$**. (A run on these tensors gives the same two matrices.)
+5. The node $v_2 = v_1 \cdot v_1$ uses $v_1$ twice, and each use writes $1 \cdot 3$. With `=` the second write replaces the first and the result is **3.0**. It should be $3 + 3 =$ **6.0** ($= 2x$). A run of the engine gives 3.0 with `=` and 6.0 with `+=`.
 
-3. **Multi-Path Accumulation:**
-   - Variable $v_1$ ($a$) feeds into $v_3$ ($v_3 = v_1^2$) and $v_5$ ($v_5 = v_1 \cdot v_2$):
-     $$\bar{v}_1 = \bar{v}_3 \cdot \frac{\partial v_3}{\partial v_1} + \bar{v}_5 \cdot \frac{\partial v_5}{\partial v_1} = \bar{v}_3 \cdot (2 v_1) + \bar{v}_5 \cdot (v_2)$$
-     $$\bar{v}_1 = (1.570796 \cdot 4.0) + (-1.0 \cdot 1.570796) = 6.283185 - 1.570796 = 4.712389 \quad \left(\text{Exact: } \frac{3\pi}{2}\right)$$
-   - Variable $v_2$ ($b$) feeds into $v_4$ ($v_4 = v_3 \cdot v_2$) and $v_5$ ($v_5 = v_1 \cdot v_2$):
-     $$\bar{v}_2 = \bar{v}_4 \cdot \frac{\partial v_4}{\partial v_2} + \bar{v}_5 \cdot \frac{\partial v_5}{\partial v_2} = \bar{v}_4 \cdot (v_3) + \bar{v}_5 \cdot (v_1)$$
-     $$\bar{v}_2 = (1.0 \cdot 4.0) + (-1.0 \cdot 2.0) = 4.0 - 2.0 = 2.000000$$
+</details>
 
-Check via calculus: $\frac{\partial f}{\partial a} = 2ab + b\cos(ab) = 2(2)(\frac{\pi}{2}) + \frac{\pi}{2}\cos(\pi) = 2\pi - \frac{\pi}{2} = \frac{3\pi}{2} \approx 4.712389$. Matches exactly!
+### Independent Challenge
+
+Add a `tanh` node to the engine of 1.4 (the local slope is $1 - \tanh^2$ of the input) and check $\tanh(wx + b)$ against central differences at five points of your choice. Report the largest difference over both slopes.
+
+<details><summary>Answer</summary>
+
+```ipython
+def tanh(self):
+    t = math.tanh(self.value)
+    return Node(t, (self,), (1.0 - t * t,))
+```
+
+At the five points $(w, b, x)$ = (0.5, -0.2, 1.5), (-1, 0.3, 2), (2, 0, -0.4), (0.1, 1, 3) and (1.2, -1.1, 0.9) the largest difference between the engine and central differences with $h = 10^{-6}$ is $8.3 \times 10^{-11}$, over both $\partial/\partial w$ and $\partial/\partial b$. For example at the first point $\partial/\partial w = 1.124219$ and $\partial/\partial b = 0.749480$ from both. Any points will do; what the check tests is that the local slope is right.
 
 </details>
 
 ---
 
-### Drill 2: Forward-Mode vs Reverse-Mode Computational Cost
-**Question:** Consider a neural network feature extractor that maps an input vector $\mathbf{x} \in \mathbb{R}^{1000}$ through 4 dense layers:
-$$\mathbf{z}_1 \in \mathbb{R}^{500}, \quad \mathbf{z}_2 \in \mathbb{R}^{250}, \quad \mathbf{z}_3 \in \mathbb{R}^{100}, \quad \mathbf{z}_4 \in \mathbb{R}^{10}$$
-The network concludes with a scalar cross-entropy loss $L \in \mathbb{R}$.
-1. Total number of scalar inputs to the loss is the count of all network parameters: $W_1 (1000 \times 500) + W_2 (500 \times 250) + W_3 (250 \times 100) + W_4 (100 \times 10) \approx 651,000$ weights.
-2. How many forward/backward passes are required to compute all weight gradients using Forward-Mode AD?
-3. How many passes are required using Reverse-Mode AD?
-4. What would happen to Reverse-Mode memory consumption if the batch size is scaled from 32 to 2048?
+## 6. Common Mistakes and Troubleshooting
 
-<details>
-<summary>View Solution</summary>
+| Mistake | What you see | Cause | Fix |
+| :--- | :--- | :--- | :--- |
+| **`=` instead of `+=` in a backward** | A gradient too small at nodes with several users; training works, badly | Each user overwrites the one before | Always add; test on a node used twice (`b = a + a` must give 2) |
+| **No `zero_grad()` between steps** | A gradient that grows with the number of steps (48, 96, 144) | `backward()` adds into `.grad` | Clear `.grad` (or `optimizer.zero_grad()`) before each backward |
+| **A second `backward()` on the same graph** | `RuntimeError: Trying to backward through the graph a second time` | The first call released the saved values | Rebuild the graph with a new forward pass, or `retain_graph=True` if you really need two sweeps |
+| **Keeping tensors that carry history** | Memory that grows; a validation loop that holds every activation (5 of 5) | The loss was kept from a step with no `backward()`, or `total_loss += loss` links the graphs | `loss.item()`, `.detach()`, and `torch.no_grad()` for evaluation |
+| **Changing a saved tensor in place** | `RuntimeError: one of the variables needed for gradient computation has been modified by an inplace operation` | The backward pass needs the value the forward pass saved | Do not modify tensors the graph saved; make a new one |
+| **Forward mode for a training gradient** | One sweep per weight (651,000 for a small network) | The mode was chosen without counting inputs and outputs | Reverse mode for a scalar loss |
 
-1. **Forward-Mode AD passes:**
-   Forward-mode computes one column of the Jacobian per pass (differentiating with respect to 1 input scalar at a time). To compute gradients for 651,000 parameters, Forward-Mode requires **651,000 passes**.
-2. **Reverse-Mode AD passes:**
-   Because the loss is a single scalar ($M = 1$), Reverse-Mode seeds $\bar{L} = 1.0$ and pulls gradients backward across the entire graph in **exactly 1 reverse pass**.
-3. **Memory Scaling:**
-   Reverse-mode must cache every intermediate activation matrix $\mathbf{Z}_1, \dots, \mathbf{Z}_4$ across all samples in the batch. Scaling batch size from 32 to 2048 ($64\times$ increase) increases activation memory consumption linearly by **$64\times$**, frequently triggering CUDA Out-Of-Memory errors unless activation checkpointing is employed.
+---
+
+## 7. Operational Validation Checkpoints and Checkpoint Quiz
+
+<details><summary><strong>Checkpoint 1: A custom operation's gradient is correct for a chain but wrong inside a residual block. Where do you look?</strong></summary>
+
+At nodes with more than one user: a residual connection makes a node feed both the block and the skip. Test the operation on `b = a + a` and on $x \cdot x + x$; the correct gradients are 2 and $2x + 1$. If the backward assigns (`=`), it passes every chain test and fails these.
+
+</details>
+
+### Checkpoint Quiz
+
+1. What is the adjoint of a node, and what does a node do with it during the backward sweep?
+2. Why must the backward pass visit the nodes in reverse topological order?
+3. Why does a reverse sweep need the forward values, and what does that cost?
+4. For $f : \mathbb{R}^N \to \mathbb{R}^M$, how many sweeps does each mode need for the whole Jacobian?
+
+<details><summary>Answers</summary>
+
+1. $\bar v_i = \partial f / \partial v_i$, the slope of the output with respect to that node. A visited node multiplies it by each local slope and adds the result to the adjoint of the node it used.
+2. A node's adjoint is complete only when every user has added its term. Users come after the node in forward order, so the reverse order visits them first.
+3. The local slopes (the other factor of a product, $e^{a}$, $s(1-s)$) are functions of forward values, so the values are saved. The cost is memory, which grows with the graph; checkpointing trades it for recomputation.
+4. Forward: $N$. Reverse: $M$. A scalar loss has $M = 1$.
+
+</details>
+
+For more practice, take the full quiz set [Reading and building a computation graph](/practice/quiz/nn00-05-computation-graphs/) (16 questions).
+
+---
+
+## 8. Interview Practice
+
+> [!interview]
+> Why do deep learning frameworks use reverse-mode differentiation, and when would you not?
+
+<details><summary>What a strong answer covers</summary>
+
+- Cost shape: a Jacobian takes $N$ sweeps in forward mode and $M$ in reverse, each a small constant multiple of the function's cost ($c < 6$, typically 2 to 3, in the Baydin survey). A loss has $M = 1$ and $N$ in the millions.
+- Price: the forward values are kept until the backward sweep needs them; checkpointing trades memory for recomputation.
+- When not: few inputs and many outputs (a Jacobian of 2 inputs and 1,000 outputs is 2 forward sweeps against 1,000 reverse ones), and Jacobian-vector products, which forward mode gives in one sweep.
+
+</details>
+
+> [!interview]
+> Your training loss goes down, but a gradient check says the gradient of one custom operation is wrong by a factor that depends on the input. How do you find it?
+
+<details><summary>What a strong answer covers</summary>
+
+- Test the operation alone against central differences on a small input, and name the entries that disagree. A wrong local slope shows on every input; a gradient wrong only inside some graphs points at accumulation.
+- Test a node with two users: `b = a + a` must give 2 and $x \cdot x$ must give $2x$. Overwriting passes chain tests and fails these.
+
+</details>
+
+> [!interview]
+> Memory grows during training, and someone suggests the loss is being kept. What do you check, and what do you say if backward is called every step?
+
+<details><summary>What a strong answer covers</summary>
+
+- After `backward()` the saved activations are released, so a kept loss holds only a few graph nodes (6 per step in a measured `total_loss += loss`). Do not promise a large leak from that alone; measure.
+- The large leak is a graph kept from a step with no `backward()` (evaluation outside `no_grad`), or `retain_graph=True` in a loop.
+- Fix: `.item()` or `.detach()` for logging, `torch.no_grad()` for evaluation; measure before and after.
+
+</details>
+
+**Senior drill: why does the gradient of a node used twice come out as a sum, not a product or an average?** Argue from the definition of the derivative.
+
+<details><summary>Answer</summary>
+
+A small change $\delta$ in $v_i$ changes each child by (local slope) $\cdot\ \delta$, and the output is a function of all of its children, so to first order the output changes by the sum over the children of (slope of the output in that child) $\cdot$ (local slope) $\cdot\ \delta$. The sum is the total derivative: first-order effects of separate paths add. A product would double count and an average would divide by the number of paths for no reason. In section 1.1, $\bar x = 1 + 2 = 3$ is exactly what $d(xy + x)/dx = y + 1$ says.
 
 </details>
 
 ---
 
-### Drill 3: The Multi-Path Summation Theorem Verification
-**Question:** Given the function $f(x) = x^3 + x^2 + 2x$:
-1. Represent $f(x)$ as a computation graph where $x$ is referenced 3 times.
-2. Formulate the adjoint equation $\bar{x} = \sum_{j} \bar{v}_j \frac{\partial v_j}{\partial x}$.
-3. Evaluate at $x = 3.0$ and confirm that the adjoint sum matches the analytic derivative $f'(x) = 3x^2 + 2x + 2 = 3(9) + 2(3) + 2 = 35.0$.
+## Problems to solve in the code editor
 
-<details>
-<summary>View Solution</summary>
+Write the code yourself, press **Run tests**, and fix it until every test passes.
 
-1. **Graph Construction:**
-   - $v_1 = x$
-   - $v_2 = v_1 \cdot v_1 = x^2$
-   - $v_3 = v_2 \cdot v_1 = x^3$
-   - $v_4 = 2 \cdot v_1 = 2x$
-   - $v_5 = v_3 + v_2 = x^3 + x^2$
-   - $v_6 = v_5 + v_4 = x^3 + x^2 + 2x$ ($L$)
-
-2. **Adjoint Formulation:**
-   Notice $v_1$ ($x$) is a parent to:
-   - $v_2$ (appears twice: $v_1 \cdot v_1$)
-   - $v_3$ (appears once: $v_2 \cdot v_1$)
-   - $v_4$ (appears once: $2 \cdot v_1$)
-   Total adjoint:
-   $$\bar{v}_1 = \bar{v}_2 \cdot \frac{\partial v_2}{\partial v_1} + \bar{v}_3 \cdot \frac{\partial v_3}{\partial v_1} + \bar{v}_4 \cdot \frac{\partial v_4}{\partial v_1}$$
-   - From $v_6$: $\bar{v}_6 = 1.0 \implies \bar{v}_5 = 1.0, \bar{v}_4 = 1.0$
-   - From $v_5$: $\bar{v}_3 = 1.0, \bar{v}_2^{\text{direct}} = 1.0$
-   - From $v_3$: $\bar{v}_2^{\text{from } v_3} = \bar{v}_3 \cdot v_1 = 1.0 \cdot 3 = 3.0$
-   - Total $\bar{v}_2 = 1.0 + 3.0 = 4.0$
-   - Branch contributions to $v_1$:
-     - Path through $v_4$: $\bar{v}_4 \cdot 2 = 1.0 \cdot 2 = 2.0$
-     - Path through $v_3$: $\bar{v}_3 \cdot v_2 = 1.0 \cdot (3^2) = 9.0$
-     - Path through $v_2$: $\bar{v}_2 \cdot (2 v_1) = 4.0 \cdot (2 \cdot 3) = 24.0$
-   - Sum: $\bar{v}_1 = 2.0 + 9.0 + 24.0 = 35.0$. Matches $f'(3) = 35$ exactly!
-
-</details>
+- **[Reverse Pass Over a Recorded Program](/practice/code/nn00-05-reverse-pass/):** evaluate a straight-line program, then return the adjoint of every node.
+- **[A Gradient Tape That Adds Up and Frees Its Graph](/practice/code/nn00-05-gradient-tape/):** a class that accumulates leaf gradients across calls and refuses a second backward through a freed graph.
+- **[A Topological Order That Names Its Cycle](/practice/code/nn00-05-topological-order/):** order the nodes of a graph after their parents, without recursion, and reject a cycle.
 
 ---
 
-[$\leftarrow$ Previous Module](../04-loss-functions-mse-bce-softmax-cross-entropy/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../06-backpropagation-step-by-step-derivation/README.md)
+## Further Reading and Sources
+
+- [Karpathy, `micrograd`](https://github.com/karpathy/micrograd) and the video [The spelled-out intro to neural networks and backpropagation](https://www.youtube.com/watch?v=VMj-3S1tku0): a reverse-mode engine in about 100 lines, built from scratch; the README is the source of the line counts quoted above.
+- [Baydin, Pearlmutter, Radul and Siskind, "Automatic Differentiation in Machine Learning: a Survey", JMLR 18 (2018)](https://www.jmlr.org/papers/v18/17-468.html): forward and reverse mode, their costs ($n \cdot c \cdot \text{ops}(f)$ and $m \cdot c \cdot \text{ops}(f)$, $c < 6$), and checkpointing.
+- [PyTorch, Autograd mechanics](https://docs.pytorch.org/docs/stable/notes/autograd.html): leaf tensors, accumulation into `.grad`, saved tensors and `retain_graph`.
+- [PyTorch FAQ, "Don't accumulate history across your training loop"](https://docs.pytorch.org/docs/stable/notes/faq.html): the `total_loss += loss` example.
+- [Rumelhart, Hinton and Williams, "Learning representations by back-propagating errors", Nature 323 (1986)](https://doi.org/10.1038/323533a0): the 1986 Nature paper on back-propagation.
+- [Stanford CS231n, Backpropagation, Intuitions](https://cs231n.github.io/optimization-2/): the same walk on small circuits, and the passage "Gradients add up at forks" quoted above.
+
+## Cheat Sheet
+
+> [!cheatsheet] Computation graphs and the chain rule
+> ### The moves
+> - Forward: compute every node, save its value and its local slopes.
+> - Seed: the output's adjoint is 1.
+> - Backward: visit the nodes last to first; each adds $\bar v_j \cdot \partial v_j / \partial v_i$ to every node it used.
+> - Add, multiply: slopes $1, 1$ and $b, a$. Exp: $v$. Sigmoid: $v(1 - v)$.
+> - Matrix multiply $C = AB$: $\bar A = \bar C B^{\top}$, $\bar B = A^{\top}\bar C$.
+>
+> ### Decide
+> - Many inputs, one output (a loss): reverse mode, 1 sweep.
+> - Few inputs, many outputs: forward mode, $N$ sweeps against $M$.
+> - A custom operation: write the backward, then gradient-check it on `b = a + a` and on a small input.
+>
+> ### Numbers worth remembering
+> - $f = (x+y)\sigma(z) + e^{xy}$ at $(2, -1, 0)$: $0.635335$; slopes $0.364665$, $0.770671$, $0.25$.
+> - With `=`: $x$ and $y$ both give 0.5, wrong; $z$ is unchanged.
+> - Central differences: best error near $10^{-12}$ at $h \approx 10^{-5}$; $2N$ evaluations.
+> - Reverse cost: a constant $c < 6$, typically 2 to 3, times one evaluation, per output.
+> - `.grad` after 1, 2, 3 backward calls: 48, 96, 144.
+>
+> ### Traps
+> - `=` where `+=` belongs: wrong at nodes with two users, right everywhere else.
+> - No `zero_grad()`: gradients grow with the step count.
+> - A second `backward()`: refused unless `retain_graph=True`.
+> - A graph kept from a step with no `backward()` keeps its activations.
+> - Changing a saved tensor in place: an error at backward time.
+>
+> ### Before you ship
+> - [ ] `b = a + a` gives a gradient of 2 in the custom code.
+> - [ ] A gradient check on a small input passes.
+> - [ ] `zero_grad()` runs once per step.
+> - [ ] Logged losses are `.item()`, evaluation runs under `no_grad`.
+
+## Next
+
+Continue to **[Module 06: Backpropagation: A Step-by-Step Derivation](../06-backpropagation-step-by-step-derivation/README.md)**, which applies this walk to a network with weights: the adjoints become the deltas of each layer, and the matrix rule of this module is the line that moves them backwards.
+
+[← Previous Module](../04-loss-functions-mse-bce-softmax-cross-entropy/README.md) | [Track Overview](../README.md) | [Next Module →](../06-backpropagation-step-by-step-derivation/README.md)

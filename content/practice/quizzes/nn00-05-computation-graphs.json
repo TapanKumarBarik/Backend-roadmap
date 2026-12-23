@@ -1,0 +1,433 @@
+{
+  "title": "Reading and building a computation graph",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand/README.md",
+  "description": "Adjoints and the sum over users, the += rule, finite-difference cost, forward against reverse mode, the matrix rule, and how PyTorch accumulates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In reverse-mode differentiation of a function f, what is the adjoint of a node v?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The value that v had in the forward pass"
+        },
+        {
+          "id": "b",
+          "text": "The slope of v with respect to the nodes it was computed from"
+        },
+        {
+          "id": "c",
+          "text": "The slope of v with respect to the inputs of the function"
+        },
+        {
+          "id": "d",
+          "text": "The slope of the output f with respect to v"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The adjoint is the slope of the output with respect to that node, the number the backward sweep builds up. The forward value is what the forward pass stores. The slope of v with respect to the nodes it used is the local slope, which is multiplied by the adjoint. The slope of v with respect to the inputs is what forward mode carries (a tangent), not the adjoint."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "f(x, y) = x*y + x is evaluated at x = 3, y = 2. What does the reverse sweep give for the slope with respect to x, and where do the terms come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1: only the addition contributes"
+        },
+        {
+          "id": "b",
+          "text": "6: the two terms multiply"
+        },
+        {
+          "id": "c",
+          "text": "3: one term from the product (y = 2) and one from the addition (1)"
+        },
+        {
+          "id": "d",
+          "text": "2: only the product contributes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "x has two users. The addition passes back 1 and the product passes back y = 2, and the two terms add: 3, which is df/dx = y + 1. Keeping only one of them gives 2 or 1, and multiplying them (6) is not what the chain rule says: separate roads from x to the output add."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "An engine uses `parent.grad = node.grad * local` (an assignment) instead of `+=`. It differentiates f(x) = x * x at x = 3, computed as one multiplication node with both operands the same node x. What does it return for the slope of f at 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.0"
+        },
+        {
+          "id": "b",
+          "text": "3.0, where the right answer is 6.0"
+        },
+        {
+          "id": "c",
+          "text": "6.0"
+        },
+        {
+          "id": "d",
+          "text": "9.0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The product node writes 1 * 3 to x's gradient for the first operand and 1 * 3 again for the second: the second assignment replaces the first, so x ends with 3.0 instead of 3 + 3 = 6. A run of the lesson's engine with = prints 3.0 and with += prints 6.0."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "In `b = a + a`, the node a has a single user, so the adjoint of a is 1.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The same node is used twice, which counts as two uses: each passes back 1 and the adjoint of a is 2. PyTorch prints a.grad = 2.0 for this case, and it is the simplest test that catches an overwriting backward."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does the backward sweep visit the nodes in reverse topological order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the forward values must be recomputed in reverse"
+        },
+        {
+          "id": "b",
+          "text": "Because it reduces rounding error"
+        },
+        {
+          "id": "c",
+          "text": "Because multiplication is not commutative"
+        },
+        {
+          "id": "d",
+          "text": "Because the adjoint of a node is complete only when every node that uses it has already added its term"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Users come after the node in the forward order, so walking the order backwards visits all the users first; by the time a node is visited its adjoint is the full sum and can be passed on. Nothing is recomputed (the forward values are reused), the order does not change rounding in a way that matters, and commutativity has nothing to do with it."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A node v = a * b has adjoint 3, with a = 2 and b = 5. What does the backward step add to the adjoints of a and b?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 to each"
+        },
+        {
+          "id": "b",
+          "text": "10 to a and 10 to b"
+        },
+        {
+          "id": "c",
+          "text": "15 to a and 6 to b"
+        },
+        {
+          "id": "d",
+          "text": "6 to a and 15 to b"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The local slope of a product with respect to a is b, and with respect to b is a, so a receives 3 * 5 = 15 and b receives 3 * 2 = 6. Swapping them is the usual slip: each factor is multiplied by the other factor."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A node v = sigmoid(u) has u = 0 and adjoint 4. What does the backward step add to the adjoint of u?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.5"
+        },
+        {
+          "id": "b",
+          "text": "1.0"
+        },
+        {
+          "id": "c",
+          "text": "2.0"
+        },
+        {
+          "id": "d",
+          "text": "4.0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The local slope of the sigmoid is s(1 - s) with s = sigmoid(0) = 0.5, which is 0.25, so u receives 4 * 0.25 = 1.0. 4.0 forgets the local slope, 2.0 uses the output 0.5 instead of its slope, and 0.5 is the output itself."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A network has 651,000 weights. How many evaluations of the whole network does one gradient cost with central finite differences (two evaluations per weight)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,302,000"
+        },
+        {
+          "id": "b",
+          "text": "651,000"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        },
+        {
+          "id": "d",
+          "text": "651,000 squared"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each weight needs f(w + h) and f(w - h): 2 * 651,000 = 1,302,000 evaluations, against one forward and one backward pass for the reverse sweep. 651,000 would be a forward difference, which also needs the unperturbed value. The cost is linear, not quadratic, in the number of weights, and it never depends on the number of outputs being 1 or more."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the lesson's example, the error of the central difference estimate of df/dx is about 1e-12 at h = 1e-5. What happens when h is reduced further, to 1e-12?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It keeps falling towards 0"
+        },
+        {
+          "id": "b",
+          "text": "It stays at 1e-12"
+        },
+        {
+          "id": "c",
+          "text": "It becomes exactly 0"
+        },
+        {
+          "id": "d",
+          "text": "The error grows again (to about 4e-5), because the two function values are so close that rounding dominates"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Truncation error falls with h but the difference of two nearly equal numbers loses digits, so below about 1e-5 the rounding error grows. At h = 1e-12 the lesson's run gives 4.4e-5, far worse than at 1e-5. Smaller is not better with finite differences."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A function has 1,000 inputs and 1 output (a loss). How many sweeps does each mode need for the whole gradient?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both 1"
+        },
+        {
+          "id": "b",
+          "text": "Both 1,000"
+        },
+        {
+          "id": "c",
+          "text": "Forward mode 1,000 and reverse mode 1"
+        },
+        {
+          "id": "d",
+          "text": "Forward mode 1 and reverse mode 1,000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Forward mode gives one column of the Jacobian per sweep (the slope with respect to one input), so it needs one sweep per input. Reverse mode gives one row (one output with respect to every input), and a loss has one row. Workflow 3 of the lesson counts exactly 1,000 and 1."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A function has 2 inputs and 1,000 outputs and you need its whole Jacobian. Which mode is cheaper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Neither can compute it"
+        },
+        {
+          "id": "b",
+          "text": "Forward mode: 2 sweeps, against 1,000 for reverse mode"
+        },
+        {
+          "id": "c",
+          "text": "Reverse mode: 1 sweep"
+        },
+        {
+          "id": "d",
+          "text": "They cost the same"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Forward mode needs one sweep per input and reverse mode one per output, so with 2 inputs and 1,000 outputs forward mode wins 2 to 1,000. The rule is about the shape of the function, not a preference for one mode. Reverse mode wins for a loss only because it has one output."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a reverse sweep need from the forward pass, and what does that cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The values that the local slopes use (such as the other factor of a product); it costs memory that grows with the graph"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: the local slopes are recomputed from the adjoints"
+        },
+        {
+          "id": "c",
+          "text": "Only the final output; it costs nothing"
+        },
+        {
+          "id": "d",
+          "text": "The gradient of every node; it costs time but not memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The local slope of a product is the other operand's value, of exp its own value, of a sigmoid s(1 - s): all functions of forward values, which are therefore saved until the backward sweep needs them. Checkpointing saves memory by recomputing some of them, at the price of extra computation. The adjoints do not contain the forward values."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "C = A B, with A of shape 3x4 and B of shape 4x2, and the adjoint of C is Cbar (3x2). Which expression is the adjoint of B?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cbar times B transposed, of shape 3x4"
+        },
+        {
+          "id": "b",
+          "text": "Cbar times A transposed"
+        },
+        {
+          "id": "c",
+          "text": "B transposed times Cbar"
+        },
+        {
+          "id": "d",
+          "text": "A transposed times Cbar, of shape 4x2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The adjoint of B is A^T Cbar: (4x3)(3x2) = 4x2, the shape of B. Cbar B^T (3x2)(2x4) = 3x4 is the adjoint of A. The other two products have mismatched shapes (3x2 times 4x3, and 2x4 times 3x2) and are not defined. Checking that the shape of each adjoint equals the shape of its variable catches most mistakes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For L = (4w)^2 at w = 1.5 the slope is 48. In PyTorch, backward() is called three times in a row on freshly built graphs, with no clearing of .grad. What is w.grad at the end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "96.0"
+        },
+        {
+          "id": "b",
+          "text": "16.0"
+        },
+        {
+          "id": "c",
+          "text": "144.0"
+        },
+        {
+          "id": "d",
+          "text": "48.0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "backward() adds into the .grad of a leaf: 48, then 96, then 144. The lesson's run prints exactly these. 48.0 is what you get after clearing .grad (with zero_grad or by setting it to None) before each call, and a training loop must do that once per step."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "You call loss.backward() twice on the same graph, with no retain_graph. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It behaves exactly like the first call"
+        },
+        {
+          "id": "b",
+          "text": "The second call raises a RuntimeError, because the first one released the values the graph saved"
+        },
+        {
+          "id": "c",
+          "text": "The second call silently doubles .grad"
+        },
+        {
+          "id": "d",
+          "text": "The second call returns all zeros"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "backward() frees the saved tensors of the graph it walked, and the second call stops with: Trying to backward through the graph a second time. retain_graph=True keeps them, in which case the second call adds into .grad as in the previous question. A silent doubling is what happens when a new graph is built and backward is called without clearing .grad."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which of these keeps the large saved activations alive in a training run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A loss tensor kept from a step that never ran backward (for example evaluation outside torch.no_grad())"
+        },
+        {
+          "id": "b",
+          "text": "A loss tensor kept from a step after its backward() call"
+        },
+        {
+          "id": "c",
+          "text": "loss.item() appended to a list"
+        },
+        {
+          "id": "d",
+          "text": "A loss computed under torch.no_grad()"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson measured it: after backward() the saved activations are released (0 of 5 still alive, even with the loss kept), but a loss kept from a step with no backward keeps all of them (5 of 5), while .item() or no_grad keeps none. A kept loss after backward still holds a few graph nodes, which is why the FAQ's total_loss += loss grows the graph by 6 nodes a step in the run."
+    }
+  ]
+}
