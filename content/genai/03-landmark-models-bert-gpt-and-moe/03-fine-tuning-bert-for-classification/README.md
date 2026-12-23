@@ -1,594 +1,458 @@
 # Module 03: Fine-Tuning BERT for Classification
 
-> **Prerequisites:** [Module 00: The Pretraining Paradigm](../00-the-pretraining-paradigm/README.md) and [Module 02: BERT Architecture Deep Dive](../02-bert-architecture-deep-dive/README.md).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, Applied ML Engineers, Production NLP Developers
+> **Difficulty**: Intermediate | **Estimated Time**: 50m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of BERT Fine-Tuning:** `AutoModelForSequenceClassification` attaches only **`768 * num_labels + num_labels`** new parameters (`1,538` for binary classification) atop `109.48M` pretrained weights; use small AdamW learning rates (`2e-5` to `5e-5`), always call `model.eval()` before inference to disable stochastic dropout, and validate generalization strictly on **held-out** examples rather than training loss.
+> **The Golden Rule of Fine-Tuning:**
+> **Fine-tuning adds a small head and nudges a large body.** `BertForSequenceClassification` puts one new linear layer (768 x labels + labels numbers) on top of the pooled `[CLS]` vector and trains everything, body included, with a very small learning rate on a few hundred to a few thousand labelled examples. It works because the body already encodes language (Modules 00 to 02); it fails in four predictable ways: too few examples, a learning rate from the wrong decade, a model left in training mode, and a score computed on the training data.
+
+**The question this lesson answers:** how do you turn a pretrained BERT into a classifier, how much new there really is, how many labelled examples it takes, and what goes wrong? You should leave able to build the model in three lines, to read its parameter list, to run a fine-tuning loop whose every number you can check, and to say why a held-out set and `model.eval()` are not optional.
 
 ---
 
-## Why This Matters
+## 1. Visual Mental Models: One Small Head on a Large Body
 
-[Module 00](../00-the-pretraining-paradigm/README.md) introduced the two-phase pretrain-then-adapt paradigm. [Module 02](../02-bert-architecture-deep-dive/README.md) verified that `pooler_output`—`[CLS]`'s specifically trained, whole-sequence summary vector—is what a classification head attaches to.
+**Step 1: the forward pass of a classifier**
 
-This module actually **runs** that adaptation: loading a pretrained `bert-base-uncased`, attaching a fresh (randomly initialized) classification head, and fine-tuning the whole model on a tiny labeled dataset—verified to work with real numbers in just 20 training steps. This provides the concrete mechanism behind "start from a pretrained model instead of from scratch," rather than an abstract claim.
+```mermaid
+flowchart TD
+    A["Input: [CLS] text [SEP]"] --> B["BERT body: 12 layers<br/>109,482,240 parameters"]
+    B --> C["pooler_output<br/>one 768 vector"]
+    C --> D["Dropout 0.1"]
+    D --> E["Linear 768 to labels<br/>the only new weights"]
+    E --> F["Softmax and cross-entropy"]
+```
+
+**Step 2: what the optimiser is allowed to change**
+
+```mermaid
+flowchart TD
+    L["Loss on a labelled batch"] --> R{"Which parameters get gradients?"}
+    R -- all of them --> F["Full fine-tuning<br/>109,483,778 trainable"]
+    R -- head only --> H["Frozen body, linear probe<br/>1,538 trainable"]
+    R -- all, with a huge step --> X["Learning rate 1e-3<br/>the body is overwritten"]
+```
+
+**Step 3: the two modes a PyTorch model has**
+
+```mermaid
+flowchart TD
+    T["model.train()"] --> T1["Dropout active<br/>outputs differ per call"]
+    V["model.eval()"] --> V1["Dropout off<br/>same input, same output"]
+    T1 --> U["Right for the training loop"]
+    V1 --> W["Right for evaluation and serving"]
+```
+
+Module 02 ended with two output tensors. Classification uses `pooler_output`: the `[CLS]` vector passed through the pooler that next-sentence prediction trained. The classification head is a single `nn.Linear(768, num_labels)` preceded by dropout, and `BertForSequenceClassification` adds nothing else. For three labels the head holds 768 x 3 + 3 = 2,307 numbers, against 109 million in the body.
+
+The paper's recipe (Appendix A.3) is deliberately plain: a batch size of 16 or 32, an Adam learning rate of 5e-5, 3e-5 or 2e-5, and 2 to 4 epochs, with dropout kept at 0.1. It adds that data sets with more than about 100,000 examples "were far less sensitive to hyperparameter choice than small data sets", and in Section 4 that fine-tuning of the large model "was sometimes unstable on small datasets", so the authors ran several random restarts and kept the best on the development set. Both remarks matter below: a few hundred examples is exactly the regime where results move from run to run.
+
+Fine-tuning is also cheap relative to pretraining. The paper states that all of its results "can be replicated in at most 1 hour on a single Cloud TPU, or a few hours on a GPU, starting from the exact same pre-trained model" (Section 3.2). Module 00 gave the other side of that ratio.
 
 ---
 
-## 1. Visual Mental Models & Verified Fine-Tuning Experiments
+## 2. Reference: Adaptation Regimes and What They Cost
 
-### Attaching One Small Classification Head & Updating Weights
+| Regime | Trainable parameters (2 labels) | Typical learning rate | Memory for optimiser state | When it is the right choice |
+| :--- | :--- | :--- | :--- | :--- |
+| **Full fine-tuning** | 109,483,778 (100%) | 2e-5 to 5e-5 | Adam keeps two extra copies of every trainable weight | The default when you have hundreds of labels or more |
+| **Frozen body, linear head** | 1,538 (0.0014%) | 1e-3 or higher for the head | Almost none | Features are already good, or you must not change the body |
+| **Training from scratch** | 109,483,778 (100%) | 1e-4 or higher plus warmup | As full | Only with very large labelled data; no pretraining benefit |
+| **Prompting a decoder** | 0 | none | none | Lesson 08 onwards; no weight updates at all |
 
-**Step 1: Forward Pass Through the Classification Head**
+| Quantity | Value | How it is known |
+| :--- | :--- | :--- |
+| Head size, 2 labels | 1,538 | 768 x 2 + 2, checked in the lab |
+| Head size, 5 labels | 3,845 | 768 x 5 + 5, checked in the lab |
+| Loss of an untrained head, k labels | ln k (0.693 for 2) | uniform guess, checked in Section 4 |
+| Default dropout | 0.1 | `hidden_dropout_prob` in the config, checked in the lab |
+| Random seed effect on tiny data | large | paper Section 4; the lab uses one seed only |
 
-```mermaid
-flowchart TD
-    Input["Input: CLS + Tokens + SEP"] --> Body["BERT-base Body (109.48M params)"]
-    Body --> Pool["pooler_output (B x 768) + Dropout"]
-    Pool --> Head["Linear Head (1,538 params)"]
-    Head --> Loss["CrossEntropyLoss vs Labels"]
+---
+
+## 3. Worked Example: How Many Labelled Examples Is Enough?
+
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The team is invented and no company, date or cost is claimed. The numbers are real: they come from the lab below, which fine-tunes `bert-base-uncased` on slices of SST-2, a public movie-review sentiment set from the GLUE benchmark, and evaluates on its 872-sentence validation split.
+
+**Setup (assumptions).** A team has no labelled data for a two-class text problem and can afford to label either 32, 128 or 256 examples before the first release. They ask what each choice buys. SST-2 stands in for their data: two classes, short texts. Everything is trained for 3 epochs with batch size 16 and learning rate 2e-5, from one random seed.
+
+**Measured held-out accuracy (872 sentences):**
+
+| Labelled training examples | Held-out accuracy | What it means |
+| :--- | :--- | :--- |
+| 0 (head left random) | 0.491 | a coin: nothing has been learned |
+| 32 | 0.503 | still a coin: 6 optimiser steps are not enough |
+| 128 | 0.700 | the first real signal: 24 steps |
+| 256 | 0.828 | 48 steps |
+| 67,349 (the public DistilBERT SST-2 checkpoint, a different, smaller model, for scale only) | 0.9106 | what a full training set reached |
+
+Two reading rules before drawing conclusions. First, a held-out set of 872 sentences cannot resolve small differences: at an accuracy near 0.7 the standard error is about sqrt(0.7 x 0.3 / 872) = 0.016, so the 95% interval is roughly plus or minus 3 points, and a different seed would move each row by more than that for the small training sets (the paper says the same about its large model). The ordering 0.50, 0.70, 0.83 is far beyond that noise, but a gap of one or two points between two settings would not be.
+
+Second, 32 examples gave 0.503, which is not "BERT cannot learn from 32 examples": it is "6 steps at 2e-5 move the head very little". With more epochs or a larger learning rate the picture would change. The table answers a narrow question, how this recipe behaves as data grows, and it is the right shape of evidence for a decision: a number per budget, on data the model never trained on.
+
+**What the team should take away.** A few hundred labels bought a classifier well above chance, 0.83 at 256, and a full training set bought 0.91 with a smaller model. The labels are the scarce input; the compute for the experiment above is a few minutes on a laptop CPU. The next section shows the same procedure in numbers small enough to run in your browser.
+
+---
+
+## 4. Runnable Python Example: The Head, the Loss, Dropout and the Memoriser
+
+The program below uses only the standard library (Run button). It checks four facts that the rest of the lesson relies on: how small the head is, what loss an untrained head must start at, what dropout does to repeated calls, and why training accuracy on a tiny set proves nothing. The output was produced by running it.
+
+### Python (`fine_tuning_facts.py`)
+
+```python
+import math
+import random
+
+# 1. The classification head is tiny next to the body
+BODY = 109_482_240                                   # bert-base-uncased, Module 02
+for labels in (2, 3, 5):
+    head = 768 * labels + labels                     # one 768 x labels matrix plus labels biases
+    print(f"{labels} labels: head {head:>5,} parameters = {100 * head / (BODY + head):.4f}% of the model")
+
+# 2. An untrained head knows nothing, so its loss is ln(number of labels)
+for labels in (2, 3, 5):
+    print(f"{labels} labels: loss of a uniform guess = ln({labels}) = {math.log(labels):.3f}")
+
+# 3. Dropout: random in training mode, off in evaluation mode
+def forward(x, training, rng, p=0.1):
+    if not training:
+        return sum(x)
+    kept = [v / (1 - p) if rng.random() >= p else 0.0 for v in x]     # inverted dropout
+    return sum(kept)
+
+x = [1.0] * 100
+rng = random.Random(0)
+print("\ntrain mode, same input, five calls:", [round(forward(x, True, rng), 1) for _ in range(5)])
+print("eval mode,  same input, five calls:", [round(forward(x, False, rng), 1) for _ in range(5)])
+
+# 4. A memoriser: perfect on its 30 training examples, a coin flip on new ones (labels here are pure noise)
+rng = random.Random(1)
+def sample(n):
+    return [((rng.random(), rng.random()), rng.randint(0, 1)) for _ in range(n)]
+
+train, fresh = sample(30), sample(2000)
+def nearest_label(point):
+    return min(train, key=lambda t: (t[0][0] - point[0]) ** 2 + (t[0][1] - point[1]) ** 2)[1]
+
+for name, data in (("training", train), ("held-out", fresh)):
+    acc = sum(nearest_label(pt) == y for pt, y in data) / len(data)
+    print(f"{name:<9} accuracy of the memoriser: {acc:.3f}")
 ```
 
-**Step 2: Backward Update Regimes (Full vs. Frozen-Body)**
+**Output:**
 
-```mermaid
-flowchart TD
-    Loss["CrossEntropyLoss"] -->|"Full Fine-Tuning (lr 5e-5)"| All["Update All 109,483,778 Params<br/>(Body + Head)"]
-    Loss -->|"Frozen-Body Probing"| HeadOnly["Update ONLY 1,538 Head Params<br/>(Body Frozen)"]
+```text
+2 labels: head 1,538 parameters = 0.0014% of the model
+3 labels: head 2,307 parameters = 0.0021% of the model
+5 labels: head 3,845 parameters = 0.0035% of the model
+2 labels: loss of a uniform guess = ln(2) = 0.693
+3 labels: loss of a uniform guess = ln(3) = 1.099
+5 labels: loss of a uniform guess = ln(5) = 1.609
+
+train mode, same input, five calls: [105.6, 98.9, 97.8, 97.8, 94.4]
+eval mode,  same input, five calls: [100.0, 100.0, 100.0, 100.0, 100.0]
+training  accuracy of the memoriser: 1.000
+held-out  accuracy of the memoriser: 0.494
 ```
 
-### What Fine-Tuning Actually Adds: One Small Layer on Top of Everything Pretrained
+Reading it. The head is about one part in 70,000 of the model, so "fine-tuning" is mostly adjusting what already exists. The loss of an untrained head is the log of the number of classes, a number you can check before training starts (the lab's first row: an accuracy of 0.491 with a random head). In training mode the same input gives five different sums because dropout zeroes a random tenth of the values; in evaluation mode it gives the same number every time. And the memoriser, which stores its 30 points and answers with the nearest one, scores 1.000 on the points it has seen and 0.494 on 2,000 new ones, because the labels were noise and there was nothing to learn: training accuracy is the number that cannot detect this.
+
+---
+
+## 5. Practical CLI Workflows: Reading a Fine-Tuned Checkpoint
+
+A practitioner usually starts from somebody else's classifier. Everything below was run on real artifacts.
+
+**Read the config of a published fine-tuned model** (the `distilbert-base-uncased-finetuned-sst-2-english` repository on the Hugging Face Hub):
+
+```bash
+curl -sL https://huggingface.co/distilbert/distilbert-base-uncased-finetuned-sst-2-english/resolve/main/config.json
+```
+
+```text
+{
+  "activation": "gelu",
+  "architectures": [
+    "DistilBertForSequenceClassification"
+  ],
+  "attention_dropout": 0.1,
+  "dim": 768,
+  "dropout": 0.1,
+  "finetuning_task": "sst-2",
+  "hidden_dim": 3072,
+  "id2label": {
+    "0": "NEGATIVE",
+    "1": "POSITIVE"
+  },
+  "label2id": {
+    "NEGATIVE": 0,
+    "POSITIVE": 1
+  },
+  "max_position_embeddings": 512,
+  "model_type": "distilbert",
+  "n_heads": 12,
+  "n_layers": 6,
+  "seq_classif_dropout": 0.2,
+  "vocab_size": 30522
+}
+```
+
+(Lines that carry no information for this lesson are omitted.) Four things to read: the `architectures` entry names the head class, `id2label` is the only place the class names live, `finetuning_task` says what it was trained for, and `seq_classif_dropout` is the dropout applied just before the classifier. Using the wrong label order is silent: if you invert `id2label`, every prediction is wrong and nothing fails.
+
+**Build your own head and read its parameters** (three custom labels, the labels travel with the config):
 
 ```python
 from transformers import AutoModelForSequenceClassification
 
-model = AutoModelForSequenceClassification.from_pretrained(
-    "bert-base-uncased", num_labels=2
-)
+m = AutoModelForSequenceClassification.from_pretrained(
+    "bert-base-uncased", num_labels=3,
+    id2label={0: "bug", 1: "feature", 2: "question"},
+    label2id={"bug": 0, "feature": 1, "question": 2})
+print(m.config.id2label, m.config.hidden_dropout_prob)
+for name, p in list(m.named_parameters())[-4:]:
+    print(f"{name:<26}{str(tuple(p.shape)):<12}{p.numel():>9,}")
+print(m.classifier, m.dropout)
+print("trainable", f"{sum(p.numel() for p in m.parameters() if p.requires_grad):,}")
 ```
-
-This loads all `109.5M` of BERT-base's pretrained parameters ([Module 02](../02-bert-architecture-deep-dive/README.md)) **and** adds a brand-new, randomly initialized linear layer (`classifier.weight`, `classifier.bias`) mapping `pooler_output`'s `768` dimensions down to `num_labels=2` class scores. Verified: Hugging Face reports this exact initialization delta explicitly:
 
 ```text
-classifier.weight | MISSING (newly initialized)
-classifier.bias   | MISSING (newly initialized)
+{0: 'bug', 1: 'feature', 2: 'question'} 0.1
+bert.pooler.dense.weight  (768, 768)    589,824
+bert.pooler.dense.bias    (768,)            768
+classifier.weight         (3, 768)        2,304
+classifier.bias           (3,)                3
+Linear(in_features=768, out_features=3, bias=True) Dropout(p=0.1, inplace=False)
+trainable 109,484,547
 ```
 
-Everything except this small new head starts from pretrained weights rather than random initialization.
+The last two parameters are the new head: 2,304 + 3 = 2,307 numbers. The pooler directly before it is pretrained (it came from Module 02's checkpoint) and is trained further along with the body. The model has 109,484,547 trainable parameters: 109,482,240 + 2,307.
 
-### Verified: Fine-Tuning on a Tiny Labeled Dataset Works Fast
+**Check a fine-tuned checkpoint on data you hold out.** The public DistilBERT SST-2 model (66,955,010 parameters, six layers plus a pre-classifier layer and the head) scored 0.9106 on the 872 validation sentences, which is the reference line in Section 3. Evaluating somebody's checkpoint on your own held-out set before relying on it is the cheapest check there is.
+
+---
+
+## Going deeper: what changes, what stays, and why small data is fragile
+
+**What gets updated.** With a learning rate of 2e-5 and 24 steps, no weight of the body moves far: AdamW changes each weight by about the learning rate per step, so after 24 steps by at most about 24 x 2e-5 = 5e-4 per weight, against typical weight scales of order 0.02 (the config's `initializer_range`). The body is nudged, not rewritten. At 1e-3, fifty times larger, the same count of steps can move weights by 0.024, as large as the weights themselves, which is why the lab's 1e-3 run has lost what pretraining gave it. This is an order-of-magnitude argument, not a measurement of the weights; the lab measures its consequence instead.
+
+**Why the head's loss starts near ln k.** With a random head the logits are tiny, the softmax is close to uniform, and the cross-entropy sits near ln k. In the lab the from-scratch run in Step 3 ended at 0.704, essentially ln 2, which is what a model that learnt nothing looks like. A starting loss far above ln k means the head was initialised badly or the labels are mis-aligned; a start near it is the healthy case, and the number is worth printing.
+
+**Why the learning rate is small.** The head starts from random values and needs to move; the body starts from values that took days of TPU time to find. A single rate for both is a compromise. Practitioners therefore often give the head a larger rate than the body (two parameter groups), and warm the rate up from zero over the first few percent of the steps; RoBERTa's paper used a linear warmup over 6% of the steps for its GLUE runs. The lab keeps one constant rate to keep every number checkable.
+
+**Unstable on small data.** The paper's remark that fine-tuning "was sometimes unstable on small datasets" is the practical reason for restarts: the head's random initialisation and the data order change from seed to seed, and with 128 examples the result can differ by several points. Report the mean and spread over several seeds or pick on a validation set that is separate from your test set, as the paper did with its development set.
+
+**Evaluation hygiene.** Three sets are used in practice: the training set that updates weights, a development (validation) set for choosing epochs and learning rates, and a test set that is touched once. The lab's 872 sentences are SST-2's validation split, never used for training; they act as the held-out set for a sweep, and a real project would also keep a test set that the sweep never saw.
+
+**Sequence length and padding.** The lab truncates to 64 word pieces and pads each batch only to its longest sentence, which keeps CPU time down. For tasks with longer texts the 512 limit of Module 02 applies, and the choice between truncating the end, the start or both is a modelling decision, because the pooled `[CLS]` vector summarises whatever fits.
+
+**Multi-label and regression.** The same class handles other targets: `problem_type` in the config switches the loss. With `num_labels=1` it becomes regression (mean squared error), and with multi-label classification it uses a sigmoid per label and binary cross-entropy. The head size stays 768 x labels + labels.
+
+---
+
+## Hands-on lab: the data sweep, the learning-rate trap, the frozen body and the eval switch
+
+**Goal.** By the end you will have fine-tuned `bert-base-uncased` on slices of SST-2 and measured held-out accuracy at four data sizes, compared full fine-tuning with a frozen body and with a learning rate of 1e-3, and with a randomly initialised BERT, and shown that a model left in training mode answers differently on repeated calls.
+
+**Setup.** Step 1 is the standard-library program of Section 4 (Run button). Steps 2 to 4 need `pip install torch transformers datasets` and download `bert-base-uncased`, the SST-2 dataset and (step 4) nothing else. They are plain code blocks. Versions used: transformers 5.27.1, torch 2.16.0 (CPU), datasets from the same environment. Timings in parentheses were measured on a CPU shared with other jobs, so they are only an order of magnitude; your accuracy may differ in the last digit or two because of threading.
+
+### Step 1: The head, the loss and the memoriser
+
+Run the program of Section 4. Find (a) the head size for 5 labels, (b) the loss of a uniform guess for 2 labels, and (c) the gap between the memoriser's training and held-out accuracy.
+
+### Change one thing and predict
+
+In the memoriser, change `sample(30)` for the training set to `sample(2000)` (and keep the 2000 fresh points). **Before you run it**, predict the training and held-out accuracy of the memoriser.
+
+<details>
+<summary>Answer</summary>
+
+The training accuracy stays 1.000 (each stored point is its own nearest neighbour), and the held-out accuracy stays near 0.5, because the labels are random and a bigger memory does not make them predictable. With real structure in the labels the held-out accuracy would rise with more data; with noise it does not. This is the same reason the lab reports held-out numbers only.
+</details>
+
+### Step 2: The data sweep
 
 ```python
-texts = ["I love this movie", "This film is amazing", "Best day ever",
-          "I hate this movie", "This film is terrible", "Worst day ever"]
-labels = [1, 1, 1, 0, 0, 0]
+import time, random
+import torch
+from datasets import load_dataset
+from transformers import AutoTokenizer, AutoConfig, AutoModelForSequenceClassification
 
 tok = AutoTokenizer.from_pretrained("bert-base-uncased")
-enc = tok(texts, padding=True, return_tensors="pt")
-y = torch.tensor(labels)
+data = load_dataset("nyu-mll/glue", "sst2")
+dev = data["validation"]                                    # 872 sentences, never trained on
 
-opt = torch.optim.AdamW(model.parameters(), lr=5e-5)
-model.train()
+def batches(texts, labels, size, shuffle_seed=None):
+    idx = list(range(len(texts)))
+    if shuffle_seed is not None:
+        random.Random(shuffle_seed).shuffle(idx)
+    for i in range(0, len(idx), size):
+        sel = idx[i:i + size]
+        enc = tok([texts[j] for j in sel], padding=True, truncation=True, max_length=64, return_tensors="pt")
+        yield enc, torch.tensor([labels[j] for j in sel])
 
-out0 = model(**enc, labels=y)
-print(out0.loss.item())
+def accuracy(model):
+    model.eval()                                            # dropout off for evaluation
+    right = 0
+    with torch.no_grad():
+        for enc, y in batches(dev["sentence"], dev["label"], 128):
+            right += (model(**enc).logits.argmax(-1) == y).sum().item()
+    return right / len(dev)
 
-for step in range(20):
-    out = model(**enc, labels=y)
-    opt.zero_grad()
-    out.loss.backward()
-    opt.step()
-print(out.loss.item())
-```
-
-**Verified output:**
-
-```text
-loss before fine-tuning:  0.679
-loss after 20 steps:      0.039
-```
-
-A **6-example** dataset, 20 training steps, and loss dropped by more than **17x** (`0.679 -> 0.039`). This works only because the pretrained `109.5M`-parameter body already encodes substantial language understanding—fine-tuning only teaches it the specific *mapping* from that understanding to these two sentiment labels, not language structure from scratch, exactly as [Module 00](../00-the-pretraining-paradigm/README.md)'s two-phase paradigm predicts.
-
-### Verified: The Fine-Tuned Model Generalizes Beyond Its Training Examples
-
-```python
-model.eval()
-test_enc = tok(["I really enjoyed that", "That was awful"], padding=True, return_tensors="pt")
-preds = model(**test_enc).logits.argmax(dim=-1)
-print(preds.tolist())
-```
-
-**Verified output:** **`[1, 0]`** — correctly classifying `"I really enjoyed that"` as positive (`1`) and `"That was awful"` as negative (`0`), even though **neither sentence appeared anywhere in the 6-example training set**. This is the checkable payoff of fine-tuning: generalizing sentiment to genuinely unseen sentences after just 6 labeled examples—something training a `109M`-parameter transformer from random initialization on 6 examples has essentially zero chance of achieving.
-
-### Verified: The Classification Head Is a Tiny Addition, Not a Re-Architecture
-
-```python
-print(sum(p.numel() for p in model.parameters()))
-```
-
-**Verified output:** **`109,483,778`** — compare against [Module 02](../02-bert-architecture-deep-dive/README.md)'s verified `109,482,240` for plain `bert-base-uncased`. The difference is exactly **`1,538`** parameters (`768 * 2 + 2`, i.e., a `768 -> 2` linear layer's weight matrix plus 2-element bias)—confirming fine-tuning is lightweight task adaptation on top of an unchanged pretrained backbone.
-
-### Full Fine-Tuning vs. Frozen-Body Training
-
-By default (as run above), **every** parameter in the model—the pretrained body included—receives gradient updates during fine-tuning ("full fine-tuning"). A common alternative—freezing `model.bert` parameters (`requires_grad = False`) and updating only the `1,538`-parameter head—trains far fewer parameters per step, at the cost of typically needing more labeled data or training steps to match full fine-tuning accuracy because internal encoder features cannot adapt to the specific downstream domain.
-
----
-
-## 2. Systematic Reference & Comparison Matrix
-
-### Verified Fine-Tuning Metrics
-
-| Quantity | Verified Value |
-| :--- | :--- |
-| **New Parameters Added by Head (`num_labels=2`)** | `1,538` (`768 * 2 + 2` — a `768 -> 2` linear layer) |
-| **Total Model Parameters (`BertForSequenceClassification`)** | `109,483,778` (vs `109,482,240` base `BertModel`) |
-| **Loss Before Fine-Tuning** | `0.679` |
-| **Loss After 20 Fine-Tuning Steps (`lr=5e-5`)** | `0.039` (`>17x` reduction) |
-| **Held-Out Generalization Check** | `2/2` (`[1, 0]` on two unseen sentences) |
-
-### Adaptation Regimes Compared
-
-| Strategy | Trainable Parameters (2-Class BERT-Base) | Typical Learning Rate | Data Requirement | Convergence & Risk Profile |
-| :--- | :--- | :--- | :--- | :--- |
-| **Training from Scratch** | `109,483,778` (`100%`) | `1e-4` to `5e-4` + warmup | Tens of thousands+ | Overfits instantly on small datasets; fails on 6 examples |
-| **Full Fine-Tuning** | `109,483,778` (`100%`) | `2e-5` to `5e-5` (AdamW) | Dozens to thousands | Highest task adaptation; too high LR (`1e-3`) destroys pretraining |
-| **Frozen-Body Linear Probe** | `1,538` (`0.0014%`) | `1e-3` to `1e-2` (head only) | Moderate | Minimal VRAM/optimizer memory; cannot reshape BERT layers |
-
----
-
-## 3. Production War Story Post-Mortem: Training-Mode Dropout Variance & Catastrophic-LR Incident
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Non-Deterministic Classification Responses & Class-Collapse Rollout) |
-| **Detection / Resolution Time** | Detected in 18 minutes via user appeal spike & shadow-eval drift / Resolved in 25 minutes |
-| **Impact** | Identical moderation requests returned flipping positive/negative labels across retries, misrouting `11%` of flagged abuse reviews |
-
-### What Happened
-
-Two compounding errors disrupted a production `bert-base-uncased` abuse-classification service. First, during a scheduled retrain on `400` newly labeled tickets, an engineer copied a generic PyTorch AdamW training template configured with `lr=1e-3` instead of BERT's `2e-5`–`5e-5` fine-tuning range. At `1e-3`, massive early gradients from the randomly initialized `1,538`-parameter head shattered BERT's pretrained self-attention weights within 30 steps, causing class collapse (every input predicted the majority class). Second, after rolling back to the previous checkpoint, the serving wrapper ran inside `with torch.no_grad():` **without** calling `model.eval()` at startup—leaving BERT's `10%` dropout layers active during live inference, so identical texts returned non-deterministic scores on repeated API calls.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Client as API Client
-    participant Serving as Python Worker
-    participant Model as BERT Classifier
-
-    Note over Serving: model.eval() omitted at startup
-    Client->>Serving: POST /classify (Call 1)
-    Serving->>Model: Forward (training=True, dropout on)
-    Model-->>Serving: Logits [0.42, 0.58] -> Label 1
-    Client->>Serving: POST /classify (Call 2, same text)
-    Serving->>Model: Forward (new dropout mask) -> Label 0
-    Note over Serving,Model: Fix: model.eval() + lr in [2e-5, 5e-5]
-```
-
-### Root Cause Analysis
-
-1. **Omitting `model.eval()` in production serving:** `torch.no_grad()` disables gradient tracking only; it does **not** disable stochastic `nn.Dropout` layers in BERT's embeddings, attention probabilities, or classifier head.
-2. **Oversized fine-tuning learning rate (`1e-3` vs `5e-5`):** Pretrained transformer weights sit in a delicate basin of attraction; applying `20x` larger gradients destroys general language features before the linear head aligns.
-
-### The Fix & Architectural Hardening
-
-- Added a mandatory startup health assertion (`assert not model.training`) and wrapped inference inside `torch.inference_mode()`.
-- Built a CI determinism test running the same sentence twice consecutively and asserting `torch.equal(logits_1, logits_2)`.
-- Enforced bounded fine-tuning hyperparameters (`lr in [1e-5, 5e-5]` with linear warmup) and automated held-out F1 gating prior to model promotion.
-
----
-
-## 4. Multi-Language Production Implementation: Classifier Head Auditor & Fine-Tuning Harness
-
-````carousel
-```go
-package classification
-
-import (
-	"errors"
-	"math"
-)
-
-// HeadSpec calculates parameter overhead added by AutoModelForSequenceClassification.
-type HeadSpec struct {
-	HiddenSize int
-	NumLabels  int
-}
-
-// AddedParameters returns exact classifier.weight + classifier.bias parameter count.
-func (h HeadSpec) AddedParameters() (int, error) {
-	if h.HiddenSize <= 0 || h.NumLabels <= 0 {
-		return 0, errors.New("hidden size and num labels must be positive")
-	}
-	return h.HiddenSize*h.NumLabels + h.NumLabels, nil
-}
-
-// PredictionResult encapsulates calibrated class probabilities and confidence margin.
-type PredictionResult struct {
-	PredictedLabel int
-	Probabilities  []float64
-	Confidence     float64
-}
-
-// SoftmaxFromLogits computes numerically stable probabilities using log-sum-exp shifting.
-func SoftmaxFromLogits(logits []float64) (PredictionResult, error) {
-	if len(logits) == 0 {
-		return PredictionResult{}, errors.New("logits slice cannot be empty")
-	}
-
-	maxLogit := logits[0]
-	bestIdx := 0
-	for i, v := range logits {
-		if v > maxLogit {
-			maxLogit = v
-			bestIdx = i
-		}
-	}
-
-	probs := make([]float64, len(logits))
-	sumExp := 0.0
-	for i, v := range logits {
-		probs[i] = math.Exp(v - maxLogit)
-		sumExp += probs[i]
-	}
-	for i := range probs {
-		probs[i] /= sumExp
-	}
-
-	return PredictionResult{
-		PredictedLabel: bestIdx,
-		Probabilities:  probs,
-		Confidence:     probs[bestIdx],
-	}, nil
-}
-```
-<!-- slide -->
-```typescript
-export interface ClassificationDecision {
-  readonly label: string;
-  readonly confidence: number;
-  readonly probabilities: readonly number[];
-  readonly requiresHumanReview: boolean;
-}
-
-/**
- * Computes stable softmax probabilities from BERT classifier logits and applies confidence gating.
- */
-export function classifyFromLogits(
-  logits: readonly number[],
-  id2label: readonly string[],
-  minConfidenceThreshold = 0.7
-): ClassificationDecision {
-  if (logits.length === 0 || logits.length !== id2label.length) {
-    throw new Error("Logits length must match id2label mapping length.");
-  }
-
-  const maxLogit = Math.max(...logits);
-  const exps = logits.map((x) => Math.exp(x - maxLogit));
-  const sumExps = exps.reduce((acc, v) => acc + v, 0);
-  const probabilities = exps.map((e) => Number((e / sumExps).toFixed(6)));
-
-  let bestIdx = 0;
-  for (let i = 1; i < probabilities.length; i++) {
-    if (probabilities[i] > probabilities[bestIdx]) bestIdx = i;
-  }
-
-  return {
-    label: id2label[bestIdx],
-    confidence: probabilities[bestIdx],
-    probabilities,
-    requiresHumanReview: probabilities[bestIdx] < minConfidenceThreshold,
-  };
-}
-```
-<!-- slide -->
-```python
-"""
-fine_tune_bert_classifier.py
-Verifies parameter delta (1,538 params), runs 20-step full fine-tuning vs frozen-body probing,
-asserts model.eval() determinism, and evaluates held-out generalization.
-"""
-
-import torch
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
-
-
-def count_params(model, only_trainable: bool = False) -> int:
-    return sum(p.numel() for p in model.parameters() if (not only_trainable or p.requires_grad))
-
-
-def run_experiment(freeze_body: bool = False):
-    torch.manual_seed(42)
-    tok = AutoTokenizer.from_pretrained("bert-base-uncased")
-    model = AutoModelForSequenceClassification.from_pretrained("bert-base-uncased", num_labels=2)
-
-    if freeze_body:
+def run(n, lr=2e-5, epochs=3, freeze=False, scratch=False, seed=0, bs=16):
+    torch.manual_seed(seed)
+    train = data["train"].shuffle(seed=seed).select(range(n)) if n else None
+    if scratch:                                             # same architecture, random weights
+        model = AutoModelForSequenceClassification.from_config(AutoConfig.from_pretrained("bert-base-uncased", num_labels=2))
+    else:
+        model = AutoModelForSequenceClassification.from_pretrained("bert-base-uncased", num_labels=2)
+    if freeze:
         for p in model.bert.parameters():
             p.requires_grad = False
+    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    t0, last = time.time(), float("nan")
+    if n:
+        opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr)
+        model.train()                                       # dropout on for training
+        for ep in range(epochs):
+            losses = []
+            for enc, y in batches(train["sentence"], train["label"], bs, shuffle_seed=ep):
+                loss = model(**enc, labels=y).loss
+                opt.zero_grad(); loss.backward(); opt.step(); losses.append(loss.item())
+            last = sum(losses) / len(losses)
+    acc = accuracy(model)
+    print(f"n={n:<4} lr={lr:<7} freeze={freeze!s:<5} scratch={scratch!s:<5} trainable={trainable:>11,} last-epoch loss={last:.3f} dev accuracy={acc:.3f}  ({time.time()-t0:.0f}s)", flush=True)
 
-    texts = [
-        "I love this movie", "This film is amazing", "Best day ever",
-        "I hate this movie", "This film is terrible", "Worst day ever",
-    ]
-    labels = torch.tensor([1, 1, 1, 0, 0, 0])
-    enc = tok(texts, padding=True, return_tensors="pt")
-
-    opt = torch.optim.AdamW(filter(lambda p: p.requires_grad, model.parameters()), lr=5e-5)
-    model.train()
-    initial_loss = model(**enc, labels=labels).loss.item()
-
-    for _ in range(20):
-        out = model(**enc, labels=labels)
-        opt.zero_grad()
-        out.loss.backward()
-        opt.step()
-
-    final_loss = out.loss.item()
-
-    # Switch strictly to eval mode and verify deterministic held-out inference
-    model.eval()
-    assert not model.training
-    test_enc = tok(["I really enjoyed that", "That was awful"], padding=True, return_tensors="pt")
-    with torch.inference_mode():
-        logits_a = model(**test_enc).logits
-        logits_b = model(**test_enc).logits
-    assert torch.equal(logits_a, logits_b), "Non-deterministic inference detected!"
-
-    mode_name = "Frozen-Body" if freeze_body else "Full Fine-Tune"
-    print(f"[{mode_name}] total={count_params(model):,} | trainable={count_params(model, True):,}")
-    print(f"  loss: {initial_loss:.3f} -> {final_loss:.3f} | held-out preds={logits_a.argmax(-1).tolist()}")
-
-
-if __name__ == "__main__":
-    run_experiment(freeze_body=False)
-    run_experiment(freeze_body=True)
+for n in (0, 32, 128, 256):
+    run(n)
 ```
-<!-- slide -->
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
 
-namespace GenAI.BertClassification;
+**Output:**
 
-public sealed record ClassificationOutput(int ClassIndex, double Confidence, IReadOnlyList<double> Probabilities);
-
-public static class BertClassifierPostProcessor
-{
-    /// <summary>
-    /// Computes exact parameter count added by BertForSequenceClassification head.
-    /// </summary>
-    public static int CalculateHeadParameters(int hiddenSize, int numLabels)
-    {
-        if (hiddenSize <= 0 || numLabels <= 0)
-            throw new ArgumentOutOfRangeException(nameof(numLabels), "Dimensions must be positive.");
-        return (hiddenSize * numLabels) + numLabels;
-    }
-
-    /// <summary>
-    /// Applies numerically stable softmax over raw classification logits.
-    /// </summary>
-    public static ClassificationOutput Predict(ReadOnlySpan<float> logits)
-    {
-        if (logits.IsEmpty) throw new ArgumentException("Logits cannot be empty.", nameof(logits));
-
-        float max = logits[0];
-        int bestIdx = 0;
-        for (int i = 1; i < logits.Length; i++)
-        {
-            if (logits[i] > max)
-            {
-                max = logits[i];
-                bestIdx = i;
-            }
-        }
-
-        double[] probs = new double[logits.Length];
-        double sum = 0.0;
-        for (int i = 0; i < logits.Length; i++)
-        {
-            probs[i] = Math.Exp(logits[i] - max);
-            sum += probs[i];
-        }
-        for (int i = 0; i < probs.Length; i++) probs[i] /= sum;
-
-        return new ClassificationOutput(bestIdx, probs[bestIdx], probs);
-    }
-}
+```text
+n=0    lr=2e-05   freeze=False scratch=False trainable=109,483,778 last-epoch loss=nan dev accuracy=0.491  (55s)
+n=32   lr=2e-05   freeze=False scratch=False trainable=109,483,778 last-epoch loss=0.587 dev accuracy=0.503  (93s)
+n=128  lr=2e-05   freeze=False scratch=False trainable=109,483,778 last-epoch loss=0.532 dev accuracy=0.700  (289s)
+n=256  lr=2e-05   freeze=False scratch=False trainable=109,483,778 last-epoch loss=0.330 dev accuracy=0.828  (210s)
 ```
-````
 
----
+This is the table of Section 3. The first row has no training at all, so its 0.491 is the accuracy of a random head on a split that is 50.9% positive. The last-epoch loss is the mean training loss of the third epoch, which is a training number: it falls from 0.587 to 0.330 as data grows, and the accuracy on unseen sentences rises with it, but neither says the other is trustworthy until the held-out column agrees.
 
-## 5. Practical Hands-On Verification CLI Workflows
+### Step 3: Break the recipe three ways
 
-### Workflow 1 (Exercise 1): Reproduce the Full Fine-Tuning Loop & Held-Out Check
+```python
+run(128, freeze=True, lr=1e-3)          # only the 1,538 head parameters, with a larger head rate
+run(128, lr=1e-3)                       # full fine-tuning with a learning rate 50 times too large
+run(256, scratch=True, lr=5e-5)         # the same architecture without pretraining
+```
 
-Run the exact 6-example sentiment fine-tuning experiment (`20` steps, `lr=5e-5`), verify loss drops from `~0.679` to `~0.039`, and test generalization on unseen sentences with `model.eval()`:
+**Output:**
 
-```bash
-python -c '
+```text
+n=128  lr=0.001   freeze=True  scratch=False trainable=      1,538 last-epoch loss=0.743 dev accuracy=0.539  (73s)
+n=128  lr=0.001   freeze=False scratch=False trainable=109,483,778 last-epoch loss=0.732 dev accuracy=0.509  (228s)
+n=256  lr=5e-05   freeze=False scratch=True  trainable=109,483,778 last-epoch loss=0.704 dev accuracy=0.509  (135s)
+```
+
+Compare each line with its healthy counterpart (n=128, lr 2e-5: 0.700 and loss 0.532; n=256, lr 2e-5: 0.828 and loss 0.330). The frozen body with only the head trained reached 0.539 on the held-out set, barely above chance: with 128 examples and 24 steps the pooled `[CLS]` vector from a body pretrained for masked words and next-sentence prediction did not make a good sentiment feature on its own in 24 steps, and the likely reason is that nothing in the body could move to help. The 1e-3 run has a final loss of 0.732, above ln 2 = 0.693, and 0.509 held-out accuracy: the large steps destroyed what the body knew and the model is no better than a coin. The scratch run with the same architecture and 256 examples ended at loss 0.704 (about ln 2) and 0.509 accuracy: without pretraining nothing is learnt from so little data, which is the point of Module 00 in one line.
+
+### Step 4: Training mode and the eval switch
+
+```python
 import torch
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
 torch.manual_seed(0)
 tok = AutoTokenizer.from_pretrained("bert-base-uncased")
 model = AutoModelForSequenceClassification.from_pretrained("bert-base-uncased", num_labels=2)
+enc = tok("a quiet, moving film", return_tensors="pt")
+print("model.training right after from_pretrained:", model.training)
 
-texts = ["I love this movie", "This film is amazing", "Best day ever",
-         "I hate this movie", "This film is terrible", "Worst day ever"]
-enc = tok(texts, padding=True, return_tensors="pt")
-y = torch.tensor([1, 1, 1, 0, 0, 0])
+def three_calls():
+    with torch.no_grad():                                   # no_grad switches off gradients, not dropout
+        return [[round(v, 4) for v in model(**enc).logits[0].tolist()] for _ in range(3)]
 
-opt = torch.optim.AdamW(model.parameters(), lr=5e-5)
-model.train()
-print(f"loss before fine-tuning: {model(**enc, labels=y).loss.item():.3f}")
-
-for _ in range(20):
-    out = model(**enc, labels=y)
-    opt.zero_grad()
-    out.loss.backward()
-    opt.step()
-print(f"loss after 20 steps:     {out.loss.item():.3f}")
-
+model.train()                                               # what a fine-tuning loop does
+print("after model.train(), under no_grad:", three_calls())
 model.eval()
-test_enc = tok(["I really enjoyed that", "That was awful"], padding=True, return_tensors="pt")
-with torch.no_grad():
-    preds = model(**test_enc).logits.argmax(dim=-1)
-print("held-out predictions:   ", preds.tolist())
-'
+print("after model.eval():                ", three_calls())
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-loss before fine-tuning: 0.679
-loss after 20 steps:     0.039
-held-out predictions:    [1, 0]
+model.training right after from_pretrained: False
+after model.train(), under no_grad: [[-0.3045, -0.1109], [0.1434, -0.2118], [0.0362, -0.5568]]
+after model.eval():                 [[-0.0855, -0.3016], [-0.0855, -0.3016], [-0.0855, -0.3016]]
 ```
 
-### Workflow 2 (Exercise 2): Confirm the Parameter-Count Difference (`num_labels=2` and `num_labels=5`)
+Three facts. `from_pretrained` returns the model already in evaluation mode, so a service that only loads and serves is fine. A fine-tuning loop calls `model.train()`; if the same process then serves or evaluates without calling `model.eval()`, dropout stays on and identical requests get different answers (the second line: the first logit ranges from -0.30 to 0.14 for one input). And `torch.no_grad()` is not a substitute for `eval()`: it was active on that line and the outputs still varied.
 
-Verify `AutoModel` (`109,482,240`) against `AutoModelForSequenceClassification` (`109,483,778` for `2` labels, and `109,486,085` for `5` labels), proving exact adherence to `768 * num_labels + num_labels`:
+### Stretch
 
-```bash
-python -c '
-from transformers import AutoModel, AutoModelForSequenceClassification
-base = sum(p.numel() for p in AutoModel.from_pretrained("bert-base-uncased").parameters())
-for k in [2, 5]:
-    cls_params = sum(p.numel() for p in AutoModelForSequenceClassification.from_pretrained("bert-base-uncased", num_labels=k).parameters())
-    delta = cls_params - base
-    expected = 768 * k + k
-    print(f"num_labels={k} | total={cls_params:,} | added={delta:,} | expected(768*{k}+{k})={expected:,}")
-'
-```
+Repeat the n=128 and n=256 runs for seeds 1 and 2 (`run(128, seed=1)` and so on) and report the mean and range of the held-out accuracy at each size. Decide whether the 128 versus 256 difference survives the seed-to-seed spread. No solution is given.
 
-**Expected Output:**
+### What you should have noticed
 
-```text
-num_labels=2 | total=109,483,778 | added=1,538 | expected(768*2+2)=1,538
-num_labels=5 | total=109,486,085 | added=3,845 | expected(768*5+5)=3,845
-```
+Three numbers, 0.50, 0.70 and 0.83, say more about fine-tuning than any description: it needs enough steps and examples to move the head, and then it climbs quickly. The three broken runs all ended near 0.5, and each had a different cause (a body that could not adapt, a step size that wiped the body, no pretraining), which is why the recipe's constants are not decoration. The training loss did not say any of this; the held-out column did.
 
-### Workflow 3 (Exercise 3): Compare Full Fine-Tuning Against a Frozen-Body Baseline
+---
 
-Freeze `model.bert` parameters (`p.requires_grad = False`) so only the `1,538`-parameter head updates, and compare its 20-step loss curve against full fine-tuning:
+## 6. Operational Validation Checkpoints
 
-```bash
-python -c '
-import torch
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
+<details>
+<summary><b>Checkpoint 1: A classifier fine-tuned for 50 epochs on 30 tickets has 0.002 training loss and scores 51% on 100 held-out tickets. What happened and what do you change?</b></summary>
 
-tok = AutoTokenizer.from_pretrained("bert-base-uncased")
-texts = ["I love this movie", "This film is amazing", "Best day ever",
-         "I hate this movie", "This film is terrible", "Worst day ever"]
-enc = tok(texts, padding=True, return_tensors="pt")
-y = torch.tensor([1, 1, 1, 0, 0, 0])
+It memorised the training set, as the nearest-neighbour memoriser of Section 4 did: 109 million parameters can store 30 examples exactly while learning nothing that transfers. Check: print training and held-out accuracy side by side after every epoch; when the training number keeps rising while the held-out one is flat or falling, stop. Change: 2 to 4 epochs as in the paper, more labels, a held-out set used for choosing the epoch, and several seeds.
+</details>
 
-for freeze in [False, True]:
-    torch.manual_seed(0)
-    m = AutoModelForSequenceClassification.from_pretrained("bert-base-uncased", num_labels=2)
-    if freeze:
-        for p in m.bert.parameters():
-            p.requires_grad = False
-    opt = torch.optim.AdamW(filter(lambda p: p.requires_grad, m.parameters()), lr=5e-5)
-    m.train()
-    for _ in range(20):
-        loss = m(**enc, labels=y).loss
-        opt.zero_grad(); loss.backward(); opt.step()
-    trainable = sum(p.numel() for p in m.parameters() if p.requires_grad)
-    print(f"freeze={str(freeze):<5} | trainable={trainable:<11,} | final_loss={loss.item():.3f}")
-'
-```
+<details>
+<summary><b>Checkpoint 2: The same text sent twice to your service returns different labels. What do you check first?</b></summary>
 
-**Expected Output:**
+Whether the model is in training mode. Print `model.training` at startup and after any code path that may call `model.train()`; assert it is `False` in the serving process, and add a test that sends one input twice and requires identical logits. In Step 4 `no_grad` alone did not prevent the variation.
+</details>
 
-```text
-freeze=False | trainable=109,483,778 | final_loss=0.039
-freeze=True  | trainable=1,538       | final_loss=0.664
-```
+<details>
+<summary><b>Checkpoint 3: After a retraining with a template that sets <code>lr=1e-3</code>, the new model predicts one class for every input. Is the data to blame?</b></summary>
 
-*(Notice why frozen-body linear probing barely moved at `lr=5e-5` over 20 steps: a freshly initialized linear head with frozen features needs either a higher head learning rate or substantially more optimization steps than full fine-tuning.)*
-
-### Independent Challenge
-
-A team wants to fine-tune BERT for a specialized medical text classification task but only has 20 labeled examples, and worries this is far too little data. Using this module's verified findings about what fine-tuning actually does (adapting an already-pretrained model, not learning language from scratch), write two or three sentences on why 20 examples might be more viable here than the same number would be for training a model from random initialization, and what would still be a reasonable concern with so few examples.
-
-<details><summary>Discussion</summary>
-
-Because the pretrained body already encodes substantial general language understanding ([Module 00](../00-the-pretraining-paradigm/README.md), [Module 02](../02-bert-architecture-deep-dive/README.md)), fine-tuning with even a handful of labeled examples—verified above with just 6—can teach the model the specific task mapping without needing to relearn language itself, which is why 20 examples is a far more realistic amount for fine-tuning than for training from scratch. A reasonable remaining concern: with very few examples, the model risks overfitting to idiosyncrasies of those specific 20 sentences (memorizing them rather than learning a generalizable pattern)—the loss-dropping-fast result verified above is a genuinely good sign, but checking generalization on truly held-out examples (as done above) remains essential, and a domain like medical text may also differ enough from BERT's original pretraining corpus that the "already understands language" assumption transfers less cleanly than for everyday sentiment text.
-
+Suspect the learning rate first: the lab's 1e-3 run ended with a loss above ln 2 and 0.509 held-out accuracy, a model that had lost its pretraining. Check: the training loss in the first epoch (it should fall from near ln k, not stay flat or rise), the share of predictions per class on the held-out set, and rerun with 2e-5. Only then look at the data.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Assuming fine-tuning trains a new model from scratch.** Verified above: the vast majority of parameters (`109.48M` of `109.48M`) come pretrained; only a genuinely tiny classification head (`1,538` parameters) is newly initialized.
-- **Evaluating only on the training examples themselves.** Verified above: the meaningful check is on genuinely new, held-out sentences—a model can trivially drive training loss to near-zero by memorizing a tiny dataset without confirming it generalizes at all.
-- **Forgetting to call `model.eval()` before evaluating**, leaving the model in training mode during inference—a real, easy-to-miss source of subtly incorrect or non-deterministic evaluation results due to active dropout layers.
-- **Assuming freezing the pretrained body (partial fine-tuning) always performs as well as full fine-tuning.** It is a real, valid technique (Workflow 3 / Exercise 3), but trades off differently—often needing more data, a higher head learning rate, or more steps to reach comparable performance, since the frozen body cannot adapt its representations to the specific task.
-- **Using standard from-scratch learning rates (`1e-3`) during full BERT fine-tuning.** Gradients of that magnitude shatter pretrained attention representations; stick to `2e-5` to `5e-5` with AdamW.
+- **What does fine-tuning add to BERT?** One linear layer of 768 x labels + labels numbers (1,538 for two labels, 2,307 for three) on the pooled `[CLS]` vector, while all 109 million body parameters keep training.
+- **What loss should a new head start at?** About ln k for k labels, 0.693 for two, so a first-epoch loss far from that points to bad labels or bad initialisation.
+- **How many labels does it take?** On SST-2 with this recipe, 0.503 held-out accuracy at 32 examples, 0.700 at 128 and 0.828 at 256, against 0.9106 for a public model trained on 67,349; single-seed numbers on 872 sentences carry about plus or minus 3 points.
+- **What breaks it?** A frozen body gave 0.539 at 128 examples, a learning rate of 1e-3 gave 0.509 with a loss above ln 2, and the same architecture without pretraining gave 0.509 at 256 examples.
+- **Why do you need `model.eval()` and a held-out set?** In training mode the same input gave logits from -0.30 to 0.14 across three calls (and `no_grad` did not help), and a memoriser scored 1.000 on its training data and 0.494 on new data.
+- **What is the paper's recipe?** Batch size 16 or 32, learning rate 5e-5, 3e-5 or 2e-5, 2 to 4 epochs, dropout 0.1, with several restarts on small data sets because fine-tuning was sometimes unstable there.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing training-loss overfitting on small labeled datasets</strong></summary>
-
-A model fine-tuned for 50 epochs on 30 customer escalation tickets hits `0.002` training loss, yet scores `51%` (random chance) on a 100-ticket held-out validation split. Why did low training loss fail to predict real performance?
-
-**Validation:** With `109.48M` trainable parameters and only `30` training examples, full fine-tuning has vastly more capacity than needed to memorize superficial lexical cues (specific ticket IDs, names, or punctuation) in the training batch. Always evaluate early-stopping checkpoints against a stratified **held-out validation set**, limit epochs (`2–4` typical for standard datasets), and watch for rising validation loss even while training loss drops.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Explaining non-deterministic production predictions</strong></summary>
-
-Two consecutive requests containing the exact same text return probabilities `[0.53, 0.47]` (label `0`) and `[0.48, 0.52]` (label `1`) from your Python microservice even though `torch.no_grad()` is enabled. What is wrong?
-
-**Validation:** `torch.no_grad()` only disables autograd graph construction—it does **not** switch dropout layers off. Because `model.eval()` was omitted after loading or fine-tuning, BERT's `10%` dropout masks randomly zero different neurons on every forward pass. Add `model.eval()` at service initialization and assert `not model.training` before serving.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Choosing between frozen-body probing vs. full fine-tuning</strong></summary>
-
-A team wants to serve 20 distinct internal document classifiers on a single GPU by sharing one frozen `bert-base-uncased` backbone and swapping only the `1,538`-parameter head per tenant, versus fine-tuning 20 separate `109.5M`-parameter models. What is the engineering tradeoff?
-
-**Validation:** Sharing one frozen backbone cuts VRAM footprint by `~20x` (`1` base model + `20` tiny heads = `~109.5M` vs `~2.19B` parameters) and allows batching heterogeneous tenants through the backbone simultaneously. However, because the frozen `pooler_output` cannot specialize its features for domain-specific jargon, per-tenant accuracy may trail full fine-tuning (or LoRA adapters) unless validated on held-out benchmarks with sufficient labeled data per head.
-
-</details>
-
-### Checkpoint Quiz
-
-1. What new parameters does `AutoModelForSequenceClassification` add on top of a pretrained `bert-base-uncased`, and how many are there?
-2. What did the verified loss trajectory (`0.679 -> 0.039`) show, and how many examples and training steps produced it?
-3. Why is the held-out prediction check (`[1, 0]` on two new sentences) a more meaningful verification than the training loss alone?
-4. What is "full fine-tuning" versus a frozen-body approach, and what is the tradeoff between them?
-5. Why can 6 labeled examples be enough to meaningfully fine-tune BERT, when the same number would be hopelessly insufficient to train a transformer of this size from random initialization?
-
-<details><summary>Answers</summary>
-
-1. A new linear classification layer (`classifier.weight`, `classifier.bias`) mapping `pooler_output`'s `768` dimensions to `num_labels` class scores—verified to add exactly `1,538` new parameters for `num_labels=2` (`768 * 2 + 2`).
-2. That fine-tuning meaningfully reduces loss very quickly—from `0.679` to `0.039`, over `17x` lower, using only `6` labeled examples and `20` training steps.
-3. Because low training loss alone can reflect memorization of the specific training examples rather than genuine learning—the held-out check (sentences never seen during training) verifies the model actually generalized the underlying sentiment concept, which it did correctly in the verified example (`[1, 0]`, matching positive/negative as expected).
-4. Full fine-tuning updates every parameter in the model, pretrained body included. A frozen-body approach only trains the new classification head, leaving the pretrained body's parameters unchanged. The tradeoff: freezing trains far fewer parameters (cheaper per step) but typically needs more labeled data or training steps to reach comparable accuracy, since the frozen representations cannot adapt to the specific task.
-5. Because fine-tuning only needs to teach the model a specific task-mapping on top of language understanding it already has from pretraining ([Module 00](../00-the-pretraining-paradigm/README.md)'s two-phase paradigm)—training from random initialization would require learning both general language structure and the specific task from the same tiny dataset, which `6` examples cannot realistically provide.
-
-</details>
+- **fine-tuning**: continuing to train a pretrained model on a small labelled set for one task.
+- **classification head**: the new linear layer that maps the pooled vector to class scores.
+- **linear probe (frozen body)**: training only the head while the pretrained body stays fixed.
+- **learning rate**: the step size of the optimiser, 2e-5 to 5e-5 for BERT fine-tuning.
+- **epoch**: one pass through the training set.
+- **held-out (validation) set**: labelled data the model never trains on, used to measure generalisation.
+- **dropout / `model.eval()`**: random zeroing of activations during training, switched off by `eval()`.
+- **id2label**: the config's map from class number to class name.
 
 ---
 
 ## Further Reading & Sources
 
-- [BERT: Pre-training of Deep Bidirectional Transformers (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - Section 4 describes fine-tuning BERT for downstream tasks, including the classification-head-on-`[CLS]` pattern verified in this module.
-- [Hugging Face documentation: BertForSequenceClassification](https://huggingface.co/docs/transformers/en/model_doc/bert#transformers.BertForSequenceClassification) - the real model class used throughout this module's verification code.
-- [Hugging Face documentation: Fine-tuning a pretrained model](https://huggingface.co/docs/transformers/en/training) - a broader, practical guide to the fine-tuning workflow this module verifies a minimal version of directly.
-- [Track 03, Module 00: The Pretraining Paradigm](../00-the-pretraining-paradigm/README.md) - the two-phase pretrain-then-adapt framing this module's verified experiment is a direct, working instance of.
-- [Track 03, Module 02: BERT Architecture Deep Dive](../02-bert-architecture-deep-dive/README.md) - verifies `pooler_output`, the exact vector this module's classification head attaches to.
+- [BERT (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - Section 3.2 (fine-tuning and its cost), Section 4 (instability on small data sets), Appendix A.3 (the hyperparameter range).
+- [GLUE: A Multi-Task Benchmark and Analysis Platform for Natural Language Understanding (Wang et al., 2018)](https://arxiv.org/abs/1804.07461) - the benchmark SST-2 belongs to.
+- [Recursive Deep Models for Semantic Compositionality Over a Sentiment Treebank (Socher et al., 2013)](https://aclanthology.org/D13-1170/) - the origin of the sentiment treebank behind SST-2.
+- [RoBERTa (Liu et al., 2019)](https://arxiv.org/abs/1907.11692) - the GLUE fine-tuning setup with a linear warmup over 6% of the steps.
+- [distilbert-base-uncased-finetuned-sst-2-english](https://huggingface.co/distilbert/distilbert-base-uncased-finetuned-sst-2-english) - the public checkpoint whose config and accuracy are read above.
+- [Hugging Face documentation: BertForSequenceClassification](https://huggingface.co/docs/transformers/en/model_doc/bert#transformers.BertForSequenceClassification) - the class and its `num_labels` and `problem_type` options.
+
+---
 
 ## Next
 
