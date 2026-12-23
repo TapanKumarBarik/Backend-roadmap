@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="177" viewBox="0 0 428 177" role="img">
+<title>After four roads: stops 1, 2, 3 and 4 hang under the root 4, stop 5 under the root 6, and stop 7 is alone.</title>
+<rect x=".5" y=".5" width="427" height="176" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle">
+<g transform="translate(180 146) rotate(-90)"><path d="M16 0 H28" stroke="#61718b" stroke-width="2.4"/><path d="M36 0 l-9 -5 v10 Z" fill="#61718b"/></g>
+<g transform="translate(180 92) rotate(-135.97)"><path d="M16 0 H57.45" stroke="#61718b" stroke-width="2.4"/><path d="M65.45 0 l-9 -5 v10 Z" fill="#61718b"/></g>
+<g transform="translate(60 92) rotate(-44.03)"><path d="M16 0 H57.45" stroke="#61718b" stroke-width="2.4"/><path d="M65.45 0 l-9 -5 v10 Z" fill="#61718b"/></g>
+<g transform="translate(300 92) rotate(-90)"><path d="M16 0 H32" stroke="#61718b" stroke-width="2.4"/><path d="M40 0 l-9 -5 v10 Z" fill="#61718b"/></g>
+<circle cx="180" cy="146" r="16" fill="#e2ebfa" stroke="#64718b"/><text x="180" y="151" fill="#253656">1</text>
+<circle cx="180" cy="92" r="16" fill="#e2ebfa" stroke="#64718b"/><text x="180" y="97" fill="#253656">2</text>
+<circle cx="60" cy="92" r="16" fill="#e2ebfa" stroke="#64718b"/><text x="60" y="97" fill="#253656">3</text>
+<circle cx="120" cy="34" r="16" fill="#087766" stroke="#64718b"/><text x="120" y="39" fill="white">4</text>
+<circle cx="300" cy="92" r="16" fill="#e2ebfa" stroke="#64718b"/><text x="300" y="97" fill="#253656">5</text>
+<circle cx="300" cy="34" r="16" fill="#087766" stroke="#64718b"/><text x="300" y="39" fill="white">6</text>
+<circle cx="386" cy="34" r="16" fill="#087766" stroke="#64718b"/><text x="386" y="39" fill="white">7</text>
+<text x="330" y="140" fill="#253656" font-size="12">parent of 1 to 7:</text>
+<text x="330" y="160" fill="#087766" font-size="14">2 4 4 4 6 6 7</text>
+</g>
+</svg>

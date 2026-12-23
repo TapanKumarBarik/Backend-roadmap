@@ -1,0 +1,441 @@
+{
+  "title": "Graphs 3",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/09-graphs-3/README.md",
+  "description": "Find loops in directed graphs, order jobs with Kahn's algorithm, run Dijkstra with a heap, and keep groups with union-find.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A directed search reaches job 4 by two different roads (1 to 2 to 4 and 1 to 3 to 4) and nothing leads back to 1. Is there a loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, but only if the roads are two-way"
+        },
+        {
+          "id": "b",
+          "text": "Yes, job 4 was met twice"
+        },
+        {
+          "id": "c",
+          "text": "No, a loop needs a road back to a job still on the current path"
+        },
+        {
+          "id": "d",
+          "text": "Yes, but only if job 1 has two roads"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Meeting a finished job again is harmless. The colour rule only calls it a loop when the road arrives at a job that is still on the path being walked."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the three-state search, a road leads to a job in state 2 (finished). What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A loop is reported"
+        },
+        {
+          "id": "b",
+          "text": "The search walks into it again"
+        },
+        {
+          "id": "c",
+          "text": "Nothing: it was fully explored and found no way back"
+        },
+        {
+          "id": "d",
+          "text": "The job returns to state 0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A finished job was explored completely without reaching the current path, so another road into it creates no loop."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A road from job 5 to job 5 is in the list. What does the colour search do with it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ignores it"
+        },
+        {
+          "id": "b",
+          "text": "It needs a special case"
+        },
+        {
+          "id": "c",
+          "text": "It reports a loop only if job 5 has another road"
+        },
+        {
+          "id": "d",
+          "text": "It reaches job 5 while job 5 is on the path, so it reports a loop"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The road arrives at a job in state 1 (on the path), so a loop of length one is found with no special case."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A chain of 800 jobs with no loop. Searching from every job for a way back costs 320,400 visits. What does one colouring pass read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "800 x 800 roads"
+        },
+        {
+          "id": "b",
+          "text": "1,600 roads"
+        },
+        {
+          "id": "c",
+          "text": "320,400 roads"
+        },
+        {
+          "id": "d",
+          "text": "799 roads"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every road is read once, and a chain of 800 jobs has 799 roads."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The roads are 2 to 1, 3 to 5, 5 to 1, 3 to 4 and 6 to 4. Which jobs wait for nothing at the start?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, 4 and 5"
+        },
+        {
+          "id": "b",
+          "text": "1 and 4"
+        },
+        {
+          "id": "c",
+          "text": "2, 3 and 6"
+        },
+        {
+          "id": "d",
+          "text": "3 only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Jobs 2, 3 and 6 have no road arriving. Jobs 1 and 4 each have two arriving, and 5 has one."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Kahn's algorithm with a plain queue on those five roads places the jobs in the order 2 3 6 5 4 1. Why is that not the smallest valid order 2 3 5 1 6 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The queue is wrong and breaks a road"
+        },
+        {
+          "id": "b",
+          "text": "The queue serves the oldest free job (6) before the smaller job 5 that became free later"
+        },
+        {
+          "id": "c",
+          "text": "Job 6 has a loop"
+        },
+        {
+          "id": "d",
+          "text": "The queue skips job 1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The order is valid, since every road points forward, but a queue serves the oldest free job and not the smallest one."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the cost of Kahn's algorithm with a min-heap of free jobs on V jobs and E roads?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(E + V log V)"
+        },
+        {
+          "id": "b",
+          "text": "O(V * E)"
+        },
+        {
+          "id": "c",
+          "text": "O(V squared)"
+        },
+        {
+          "id": "d",
+          "text": "O(V + E)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every road is read once, and each job enters and leaves the heap once."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Kahn's algorithm places 4 of 6 jobs and then no job is free. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The graph is undirected"
+        },
+        {
+          "id": "b",
+          "text": "The two missing jobs have no roads"
+        },
+        {
+          "id": "c",
+          "text": "Nothing: it is a bug"
+        },
+        {
+          "id": "d",
+          "text": "There is a loop: the two jobs never placed are on it or wait for it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A job that is never placed still has an unplaced job in front of it, which can only happen with a loop."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the course pair [4, 6], which road does the graph get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None"
+        },
+        {
+          "id": "b",
+          "text": "4 to 6"
+        },
+        {
+          "id": "c",
+          "text": "6 to 4"
+        },
+        {
+          "id": "d",
+          "text": "Both"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The pair is [course, first], so first (6) must be taken before course (4): the road runs from 6 to 4."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does the lecture reject trying every order of the courses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It gives wrong answers"
+        },
+        {
+          "id": "b",
+          "text": "Fifteen courses already need 1,307,674,368,000 orders"
+        },
+        {
+          "id": "c",
+          "text": "It cannot detect a loop"
+        },
+        {
+          "id": "d",
+          "text": "It needs recursion"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "There are n! orders: 720 for six courses and 1,307,674,368,000 for fifteen."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Clone Graph, why is the copy put into the map before its neighbours are visited?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A neighbour can lead back to this node, and the visit would make a second copy"
+        },
+        {
+          "id": "b",
+          "text": "The dictionary requires it"
+        },
+        {
+          "id": "c",
+          "text": "To keep the order of the neighbours"
+        },
+        {
+          "id": "d",
+          "text": "To save memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Looking the node up finds its copy. If it were missing, a cycle would create a second copy and could repeat for ever."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "BFS summing minutes on 1 to 2 (4), 1 to 3 (1) and 3 to 2 (2) reports stop 2 at 4. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The road 3 to 2 is missing"
+        },
+        {
+          "id": "b",
+          "text": "BFS counts the source as 1"
+        },
+        {
+          "id": "c",
+          "text": "BFS cannot add numbers"
+        },
+        {
+          "id": "d",
+          "text": "BFS marks a stop the first time it is found, and the road 1 to 2 finds it before the cheaper route through 3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The route 1 to 3 to 2 costs 3, but the stop was already marked when 3 looked at it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is the unfinished stop with the smallest current time final in Dijkstra's algorithm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because it was found first"
+        },
+        {
+          "id": "b",
+          "text": "Because it has the fewest roads"
+        },
+        {
+          "id": "c",
+          "text": "Any other route to it passes through an unfinished stop that is at least as far away, plus minutes that are not negative"
+        },
+        {
+          "id": "d",
+          "text": "Because the heap says so"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is the argument of the algorithm, and it fails if a road can have negative minutes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the heap version, a pair (9, 2) comes out while dist[2] is 7. What should happen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use it and set dist[2] to 9"
+        },
+        {
+          "id": "b",
+          "text": "Skip it: it is an older, longer way to stop 2"
+        },
+        {
+          "id": "c",
+          "text": "Stop the algorithm"
+        },
+        {
+          "id": "d",
+          "text": "Push it again"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The pair is stale. The test is d > dist[u], so the pair that set the time (d equal to dist[u]) is still used."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "To find the fewest roads to flip for a route from stop 1 to stop n, what are the costs of the two edges made from a road u to v?",
+      "options": [
+        {
+          "id": "a",
+          "text": "u to v costs 0 and v to u costs 1"
+        },
+        {
+          "id": "b",
+          "text": "u to v costs 1 and v to u costs 0"
+        },
+        {
+          "id": "c",
+          "text": "Both 0"
+        },
+        {
+          "id": "d",
+          "text": "Both 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Driving along a road is free; driving against it means flipping it, which costs one."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Union-find with the smaller group hung under the larger one. After 799 roads of the form 1-k, plain parents took 318,801 steps. What did the size rule take on 800 stops?",
+      "options": [
+        {
+          "id": "a",
+          "text": "798"
+        },
+        {
+          "id": "b",
+          "text": "4,851"
+        },
+        {
+          "id": "c",
+          "text": "318,801"
+        },
+        {
+          "id": "d",
+          "text": "79,401"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The same roads cost about one step each, 798 steps in all, because the trees stay shallow."
+    }
+  ]
+}

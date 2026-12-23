@@ -1,0 +1,39 @@
+{
+  "title": "Cycle in Directed Graph",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "beginner",
+  "module": "sde-program/07-advanced-dsa-4/09-graphs-3/README.md",
+  "description": "Detect a cycle in a directed graph.",
+  "statement": "Write `has_cycle(n, edges)`. There are n jobs labelled 1 through n. Each pair `[u, v]` says that job u must finish before job v can start. Return `True` if some job has to wait, directly or through other jobs, for itself. Otherwise return `False`.\n\n- A pair `[u, u]` is a loop of length one.\n- Pairs may repeat and come in any order, and some jobs may appear in no pair.\n- n and the number of pairs are at most 100000. A chain of that length is a valid input, so a search that calls itself once per job can run out of stack.\n\n**Examples**\n\n```python\nhas_cycle(3, [[1,2],[2,3]])           # False\nhas_cycle(3, [[1,2],[2,3],[3,1]])     # True\nhas_cycle(4, [[1,2],[1,3],[2,4],[3,4]])  # False\n```",
+  "starter": "def has_cycle(n, edges):\n    \"\"\"True if some job must finish before itself.\"\"\"\n    ...\n",
+  "tests": [
+    "assert has_cycle(3, [[1,2],[2,3]]) == False",
+    "assert has_cycle(3, [[1,2],[2,3],[3,1]]) == True",
+    "assert has_cycle(4, [[1,2],[1,3],[2,4],[3,4]]) == False",
+    "assert has_cycle(1, []) == False",
+    "assert has_cycle(1, [[1,1]]) == True",
+    "assert has_cycle(5, [[1,2],[3,3]]) == True",
+    "assert has_cycle(5, [[2,1],[3,2],[4,3],[5,4]]) == False",
+    "assert has_cycle(2, [[1,2],[2,1]]) == True",
+    "assert has_cycle(2, [[1,2],[1,2],[1,2]]) == False",
+    "assert has_cycle(6, [[1,2],[3,4],[4,5],[5,3]]) == True",
+    "assert has_cycle(6, [[6,5],[5,4],[4,6]]) == True",
+    "assert has_cycle(7, [[1,2],[1,3],[2,4],[3,4],[4,5],[4,6],[5,7],[6,7]]) == False",
+    "assert has_cycle(7, [[1,2],[1,3],[2,4],[3,4],[4,5],[4,6],[5,7],[6,7],[7,4]]) == True",
+    "assert has_cycle(4, []) == False",
+    "def lcg(seed):\n    state = seed\n    while True:\n        state = (state * 7919 + 13) % 1000003\n        yield state\ndef cycle_slow(n, edges):\n    out = [[] for _ in range(n + 1)]\n    for u, v in edges:\n        out[u].append(v)\n    for s in range(1, n + 1):\n        seen, stack = set(), [s]\n        while stack:\n            u = stack.pop()\n            for v in out[u]:\n                if v == s:\n                    return True\n                if v not in seen:\n                    seen.add(v)\n                    stack.append(v)\n    return False\ndef random_maps():\n    rnd = lcg(7)\n    for _ in range(120):\n        n = 1 + next(rnd) % 7\n        edges = [[1 + next(rnd) % n, 1 + next(rnd) % n] for _ in range(next(rnd) % 10)]\n        yield n, edges",
+    "assert all(has_cycle(n, e) == cycle_slow(n, e) for n, e in random_maps())",
+    "assert sum(cycle_slow(n, e) for n, e in random_maps()) > 40",
+    "assert has_cycle(30000, [[i, i + 1] for i in range(1, 30000)]) == False",
+    "assert has_cycle(30000, [[i, i % 30000 + 1] for i in range(1, 30001)]) == True",
+    "assert has_cycle(30000, [[i + 1, i] for i in range(1, 30000)] + [[1, 30000]]) == True",
+    "assert has_cycle(30000, [[i, i + 1] for i in range(1, 29999)] + [[1, 30000]]) == False"
+  ],
+  "hints": [
+    "Two different paths can reach the same job without any path leading back. What is different about a job you reach again *while you are still exploring it*?",
+    "Give each job three states: not met, on the path you are walking, finished. A road into a job that is on the path closes a loop.",
+    "Walk with your own stack of (job, next road) pairs so a chain of 100000 jobs does not need 100000 nested calls, and do not forget a road from a job to itself."
+  ],
+  "solution": "def has_cycle(n, edges):\n    out = [[] for _ in range(n + 1)]\n    for u, v in edges:\n        out[u].append(v)\n    # 0 = not met, 1 = on the path being walked, 2 = finished\n    state = [0] * (n + 1)\n    for s in range(1, n + 1):\n        if state[s]:\n            continue\n        state[s] = 1\n        frames = [(s, 0)]\n        while frames:\n            u, j = frames[-1]\n            if j == len(out[u]):\n                state[u] = 2\n                frames.pop()\n                continue\n            frames[-1] = (u, j + 1)\n            v = out[u][j]\n            if state[v] == 1:\n                return True\n            if state[v] == 0:\n                state[v] = 1\n                frames.append((v, 0))\n    return False\n",
+  "explanation": "Group the roads by their first job. Walk depth first from every job that has not been met, and give each job one of three states: not met (0), on the path being walked (1), finished (2). When the walk reaches a job in state 1, that job is waiting for the job that is exploring it, so the roads form a loop. A job in state 2 was explored completely and found no way back to the path, so reaching it again by another road is harmless: this is why \"I have seen this job\" is not enough, since the diamond 1 to 2 to 4 and 1 to 3 to 4 reaches job 4 twice and has no loop. A road from a job to itself reaches a job in state 1, so it needs no special case.\n\nThe walk keeps its own stack of (job, index of the next road) pairs, advancing the index before it descends, so a chain of 100000 jobs needs no recursion. Every road is read once: O(n + m) time and O(n + m) space.\n\nAnother route to the same answer: place the jobs that wait for nothing, over and over (Kahn's algorithm); a loop is there exactly when some jobs can never be placed."
+}

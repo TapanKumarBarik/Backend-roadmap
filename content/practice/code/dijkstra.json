@@ -1,0 +1,41 @@
+{
+  "title": "Dijkstra",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/09-graphs-3/README.md",
+  "description": "Find the shortest distance from a source to every node in a weighted graph.",
+  "statement": "Write `dijkstra(n, roads, source)`. There are n stops labelled 1 through n. Each road `[u, v, minutes]` is **one-way**: it lets you drive from u to v in `minutes` minutes. Return a list of n numbers: the element at index `i` is the fewest minutes needed to drive from `source` to stop `i + 1`, or `-1` if that stop cannot be reached. The source itself takes 0.\n\n- `minutes` is an integer from 0 to 1000000000 (zero is allowed).\n- Roads may repeat, may join a stop to itself, and come in any order.\n- n is at most 100000 and there are at most 200000 roads.\n\n**Examples**\n\n```python\ndijkstra(3, [[1,2,4],[2,3,1]], 1)\n# [0, 4, 5]\ndijkstra(3, [[1,2,1],[2,3,1],[1,3,3]], 1)\n# [0, 1, 2]: the direct road is slower\ndijkstra(3, [[2,3,1]], 1)\n# [0, -1, -1]\n```",
+  "starter": "def dijkstra(n, roads, source):\n    \"\"\"Fewest minutes from source to each stop 1..n (-1 if none).\"\"\"\n    ...\n",
+  "tests": [
+    "assert dijkstra(3, [[1,2,4],[2,3,1]], 1) == [0, 4, 5]",
+    "assert dijkstra(3, [[1,2,4],[1,3,9],[2,3,1]], 1) == [0, 4, 5]",
+    "assert dijkstra(3, [[2,3,1]], 1) == [0, -1, -1]",
+    "assert dijkstra(3, [[1,2,1],[2,3,1],[1,3,3]], 1) == [0, 1, 2]",
+    "assert dijkstra(1, [], 1) == [0]",
+    "assert dijkstra(6, [[1,2,4],[1,3,1],[3,2,2],[2,4,1],[3,4,5],[4,5,3],[6,5,1]], 1) == [0, 3, 1, 4, 7, -1]",
+    "assert dijkstra(6, [[1,2,4],[1,3,1],[3,2,2],[2,4,1],[3,4,5],[4,5,3],[6,5,1]], 6) == [-1, -1, -1, -1, 1, 0]",
+    "assert dijkstra(4, [[1,2,0],[2,3,0],[3,4,0]], 1) == [0, 0, 0, 0]",
+    "assert dijkstra(3, [[1,1,5],[1,2,3],[2,2,1],[2,3,2]], 1) == [0, 3, 5]",
+    "assert dijkstra(3, [[1,2,5],[1,2,3],[1,2,7]], 1) == [0, 3, -1]",
+    "assert dijkstra(3, [[2,1,1],[3,2,1]], 3) == [2, 1, 0]",
+    "assert dijkstra(3, [[2,1,1],[3,2,1]], 1) == [0, -1, -1]",
+    "assert dijkstra(2, [[1,2,1000000000]], 1) == [0, 1000000000]",
+    "assert dijkstra(4, [[1,2,1000000000],[2,3,1000000000],[3,4,1000000000]], 1) == [0, 1000000000, 2000000000, 3000000000]",
+    "assert dijkstra(5, [[1,2,10],[1,3,1],[3,4,1],[4,2,1],[2,5,1]], 1) == [0, 3, 1, 2, 4]",
+    "def lcg(seed):\n    state = seed\n    while True:\n        state = (state * 7919 + 13) % 1000003\n        yield state\ndef relax_all(n, roads, source):\n    inf = float(\"inf\")\n    dist = [inf] * (n + 1)\n    dist[source] = 0\n    changed = True\n    while changed:\n        changed = False\n        for u, v, w in roads:\n            if dist[u] + w < dist[v]:\n                dist[v] = dist[u] + w\n                changed = True\n    return [-1 if d == inf else d for d in dist[1:]]\ndef random_maps():\n    rnd = lcg(7)\n    for _ in range(120):\n        n = 1 + next(rnd) % 7\n        roads = [[1 + next(rnd) % n, 1 + next(rnd) % n, next(rnd) % 10] for _ in range(next(rnd) % 15)]\n        yield n, roads, 1 + next(rnd) % n",
+    "assert all(dijkstra(n, r, s) == relax_all(n, r, s) for n, r, s in random_maps())",
+    "ladder = [[i, i + 1, 1] for i in range(1, 8000)] + [[i, i + 2, 3] for i in range(1, 7999)]",
+    "assert dijkstra(8000, ladder, 1)[-1] == 7999",
+    "assert dijkstra(8000, ladder, 1)[:5] == [0, 1, 2, 3, 4]",
+    "assert dijkstra(8000, list(reversed(ladder)), 8000)[0] == -1",
+    "wide = [[1, i, i % 7] for i in range(2, 30001)] + [[i, 30000, 3] for i in range(2, 30000)]",
+    "assert dijkstra(30000, wide, 1)[-1] == 3"
+  ],
+  "hints": [
+    "A search that marks a stop the first time it finds it (BFS) is wrong here. Why? Find a map where the first road found is not the cheapest.",
+    "Among the stops whose time is not final yet, the one with the smallest current time cannot be improved: any other route to it passes through a stop that is at least as far away. Take that stop and update the stops its roads lead to.",
+    "Finding the smallest of a changing set is what a heap does. Push (time, stop) whenever a stop gets a better time, and skip a pair that comes out with a time larger than the stop has now."
+  ],
+  "solution": "import heapq\n\n\ndef dijkstra(n, roads, source):\n    out = [[] for _ in range(n + 1)]\n    for u, v, w in roads:\n        out[u].append((v, w))\n    INF = float(\"inf\")\n    dist = [INF] * (n + 1)\n    dist[source] = 0\n    # (distance, stop) pairs: the smallest distance comes out first\n    heap = [(0, source)]\n    while heap:\n        d, u = heapq.heappop(heap)\n        if d > dist[u]:\n            continue\n        for v, w in out[u]:\n            if d + w < dist[v]:\n                dist[v] = d + w\n                heapq.heappush(heap, (dist[v], v))\n    return [-1 if d == INF else d for d in dist[1:]]\n",
+  "explanation": "**Why not BFS.** BFS marks a stop the first time it finds it, which is right when each road costs the same, because the first road found is also the cheapest. With different minutes the first road found can be the slower one, and the stop is never looked at again.\n\n**The idea.** Keep for every stop the best time found so far (infinity at the start, 0 at the source). Among the stops that are not final, take the one with the smallest time. Nothing can make it smaller: any other route to it passes through some other unfinished stop that is already at least as far, and then adds minutes that are not negative. So its time is final, and each of its roads is tried once: if `time[u] + minutes` beats the time of the stop at the other end, update it.\n\n**The heap.** Finding the closest unfinished stop by scanning costs n looks per round, which is too slow for 100000 stops. A heap of (time, stop) pairs hands it back in O(log n). A stop can be pushed several times, once for each improvement; the old pairs stay in the heap and are skipped when they come out with a time larger than the stop's current one. The test is `d > dist[u]`: the pair that set the time has `d == dist[u]` and must be used.\n\n**Negative minutes.** The argument needs minutes that are not negative: zero is fine, but a negative road can make a stop that was already taken better. The statement promises non-negative minutes.\n\n**Complexity.** At most one push for each road plus the first: O((n + m) log n) time, O(n + m) space."
+}
