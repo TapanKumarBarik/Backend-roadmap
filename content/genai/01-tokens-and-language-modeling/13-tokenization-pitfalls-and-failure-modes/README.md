@@ -271,6 +271,278 @@ In `r50k_base` each of these odd strings is a single token. Try the same strings
 
 ---
 
+## Going deeper: where the digit groups come from
+
+Section 3 shows that `cl100k_base` cuts `1234567` into `123`, `456`, `7`, but not why. The groups are not learned by BPE: they come from a regular expression that runs *before* BPE.
+
+**Mechanism, step by step.**
+
+1. **Pre-tokenization.** Before any merge is applied, the text is cut into pieces by a regular expression, the encoding's `pat_str` (tiktoken exposes it as the attribute `_pat_str`; it is a private name, so it may change). In `cl100k_base` and `o200k_base` one alternative of that pattern is `\p{N}{1,3}`: a run of one to three digits. Matching goes left to right, so a long run of digits is cut into groups of three from the left, and whatever is left over (1 or 2 digits) forms the last group.
+2. **BPE inside each piece.** Merges are applied within a piece and never across the boundary between two pieces. Every one of the 1,000 strings `000` to `999` is a single token in both encodings (the lab checks it), so each three-digit group becomes exactly one token.
+3. **Result.** A number of $d$ digits becomes $\lceil d/3 \rceil$ tokens, and the *last* group, the one holding the units digit, has $d \bmod 3$ digits (or 3 if that is 0). So the role of a given digit depends on how many digits come after it, modulo 3.
+
+**A worked trace.** `4567` is cut as `456` + `7`: the digit `4` is the hundreds digit of the first group. In `234567` the pieces are `234` + `567`, and the same `4` is now the units digit of the first group. The model receives the identical character in a different position of a different token, and no token boundary marks a thousand or a million.
+
+**A harder case: separators.** If the writer puts commas in (`1,234,567`) the pattern sees the digit runs `1`, `234` and `567` separately, so the groups are aligned from the right, whatever the number's length: the units digit is always in a group of three after a comma. The cost is extra tokens (the lab measures 5 instead of 3 for 7 to 9 digits). And it depends on the tokenizer: the older `r50k_base` pattern matches a whole digit run at once, leaving BPE to cut it, so `1234567` came out as `123` `45` `67`, and even `1,234,567` ended with `5` `67`.
+
+**An honest limit.** This explains what the model *receives*. It does not show how well any particular model does arithmetic: that depends on the model and has to be measured on your own cases. The research the lesson cites (Singh and Strouse) reports that the direction of the grouping changes accuracy in the models they tested; the lab does not test a model.
+
+---
+
+## Hands-on lab: write the number rule, trace a real tokenizer, and see what spacing does
+
+**Goal.** By the end you will have written the digit rule yourself and checked it against two real encodings on thousands of numbers, traced the pre-tokenizer and BPE step by step, measured what a trailing space does to a prompt, and counted the tokens that contain the letter `r` in `strawberry`.
+
+**Setup.** Step 1 is standard-library Python (Run button). Steps 2 to 5 need `pip install tiktoken` (version 0.14.0 produced the output; it installs the `regex` package that Step 2 imports).
+
+### Step 1: The number rule, by hand
+
+```python
+import re
+
+
+def chunks(text):
+    """The number rule of cl100k_base and o200k_base, by hand: runs of digits are cut into groups of up to 3 from the left."""
+    return re.findall(r"\d{1,3}|\D+", text)
+
+
+print(f"{'digits':>6}  {'chunk sizes, plain':<20} {'units digit in a group of':>25}   {'with commas':<24} {'units digit in a group of':>25}")
+for d in range(1, 11):
+    plain = "9" * d
+    commas = f"{int(plain):,}"
+    p = [len(c) for c in chunks(plain)]
+    c = [len(x) for x in chunks(commas) if x.isdigit()]
+    print(f"{d:>6}  {str(p):<20} {p[-1]:>25}   {str(c):<24} {c[-1]:>25}")
+print()
+for text in ["1234567", "234567", "1,234,567", "$1234567.89"]:
+    print(f"{text!r:<14} -> {chunks(text)}")
+```
+
+**Output:**
+
+```text
+digits  chunk sizes, plain   units digit in a group of   with commas              units digit in a group of
+     1  [1]                                          1   [1]                                              1
+     2  [2]                                          2   [2]                                              2
+     3  [3]                                          3   [3]                                              3
+     4  [3, 1]                                       1   [1, 3]                                           3
+     5  [3, 2]                                       2   [2, 3]                                           3
+     6  [3, 3]                                       3   [3, 3]                                           3
+     7  [3, 3, 1]                                    1   [1, 3, 3]                                        3
+     8  [3, 3, 2]                                    2   [2, 3, 3]                                        3
+     9  [3, 3, 3]                                    3   [3, 3, 3]                                        3
+    10  [3, 3, 3, 1]                                 1   [1, 3, 3, 3]                                     3
+
+'1234567'      -> ['123', '456', '7']
+'234567'       -> ['234', '567']
+'1,234,567'    -> ['1', ',', '234', ',', '567']
+'$1234567.89'  -> ['$', '123', '456', '7', '.', '89']
+```
+
+Without commas the units digit sits in a group of 1, 2 or 3 digits depending on the length (the pattern repeats every three digits); with commas it always sits in a group of three, from 4 digits on. This is the "digit chunking chaos" of Section 3 as a table.
+
+### Step 2: Check the rule against the real tokenizers, and trace one
+
+```python
+import random
+import re
+
+import regex
+import tiktoken
+
+ENCODINGS = ["r50k_base", "cl100k_base", "o200k_base"]
+
+
+def chunks(text):
+    return re.findall(r"\d{1,3}|\D+", text)
+
+
+rng = random.Random(1)
+texts = [str(rng.randrange(10 ** rng.randint(1, 12))) for _ in range(5000)]
+for name in ("cl100k_base", "o200k_base"):
+    enc = tiktoken.get_encoding(name)
+    bad = sum(1 for t in texts if [enc.decode([x]) for x in enc.encode(t)] != chunks(t))
+    print(f"{name}: my rule differs from the real tokens on {bad} of {len(texts)} random integers (1 to 12 digits)")
+print()
+
+
+def trace(enc_name, text):
+    enc = tiktoken.get_encoding(enc_name)
+    pieces = regex.findall(enc._pat_str, text)                              # step 1: the pre-tokenizer cuts the text
+    final = [[enc.decode([t]) for t in enc.encode(p)] for p in pieces]      # step 2: BPE inside each piece
+    assert [x for p in final for x in p] == [enc.decode([t]) for t in enc.encode(text)]   # the two steps give the real answer
+    return pieces, final
+
+
+for text in ["1234567", "1,234,567"]:
+    print(repr(text))
+    for name in ENCODINGS:
+        pieces, final = trace(name, text)
+        print(f"  {name:<12} pre-tokenizer: {pieces}")
+        print(f"  {'':<12} after BPE:     {final}")
+```
+
+**Output:**
+
+```text
+cl100k_base: my rule differs from the real tokens on 0 of 5000 random integers (1 to 12 digits)
+o200k_base: my rule differs from the real tokens on 0 of 5000 random integers (1 to 12 digits)
+
+'1234567'
+  r50k_base    pre-tokenizer: ['1234567']
+               after BPE:     [['123', '45', '67']]
+  cl100k_base  pre-tokenizer: ['123', '456', '7']
+               after BPE:     [['123'], ['456'], ['7']]
+  o200k_base   pre-tokenizer: ['123', '456', '7']
+               after BPE:     [['123'], ['456'], ['7']]
+'1,234,567'
+  r50k_base    pre-tokenizer: ['1', ',', '234', ',', '567']
+               after BPE:     [['1'], [','], ['234'], [','], ['5', '67']]
+  cl100k_base  pre-tokenizer: ['1', ',', '234', ',', '567']
+               after BPE:     [['1'], [','], ['234'], [','], ['567']]
+  o200k_base   pre-tokenizer: ['1', ',', '234', ',', '567']
+               after BPE:     [['1'], [','], ['234'], [','], ['567']]
+```
+
+The three-line rule agrees with `cl100k_base` and `o200k_base` on all 5,000 random integers, so the grouping is the regular expression and nothing else. The trace shows the two stages: the pre-tokenizer cuts `1234567` into `123`, `456`, `7`, and BPE has nothing left to decide (each piece is one token). `r50k_base` keeps the whole run and lets BPE cut it into `123` `45` `67`, and with commas it still ends `5` `67`: separators do not give every encoding aligned groups.
+
+### Step 3: Every group is one token, and what commas cost
+
+```python
+import random
+
+import tiktoken
+
+for name in ("cl100k_base", "o200k_base"):
+    enc = tiktoken.get_encoding(name)
+    one = sum(1 for n in range(1000) if len(enc.encode(f"{n:03d}")) == 1)
+    rng = random.Random(0)
+    nums = [rng.randrange(10 ** 6, 10 ** 9) for _ in range(10000)]
+    plain = sum(len(enc.encode(str(n))) for n in nums) / len(nums)
+    comma = sum(len(enc.encode(f"{n:,}")) for n in nums) / len(nums)
+    print(f"{name}: {one} of 1000 strings '000' to '999' are one token; "
+          f"10,000 random 7-9 digit integers average {plain:.2f} tokens plain and {comma:.2f} with commas")
+```
+
+**Output:**
+
+```text
+cl100k_base: 1000 of 1000 strings '000' to '999' are one token; 10,000 random 7-9 digit integers average 3.00 tokens plain and 5.00 with commas
+o200k_base: 1000 of 1000 strings '000' to '999' are one token; 10,000 random 7-9 digit integers average 3.00 tokens plain and 5.00 with commas
+```
+
+All 1,000 three-digit strings are single tokens in both encodings, which is why each group is exactly one token. Commas align the groups but cost two extra tokens on a 7 to 9 digit number (5 against 3): a trade, not a free fix.
+
+### Change one thing and predict
+
+Take the 20-digit number `12345678901234567890`. Predict how many tokens it is in `cl100k_base`, how many digits the last token holds, and how many tokens `f"{int(text):,}"` (with commas) needs. Run `enc.encode` on both to check.
+
+<details>
+<summary>Answer</summary>
+
+7 tokens: `123` `456` `789` `012` `345` `678` `90`, because 20 = 6 x 3 + 2, so the last group has 2 digits. With commas it is 13 tokens: seven digit groups (`12`, `345`, `678`, `901`, `234`, `567`, `890`) and six commas. With commas the *first* group is the short one and every other group has three digits, which is the right-aligned reading a person uses.
+</details>
+
+### Step 4: Spaces belong to the next word
+
+```python
+import tiktoken
+
+enc = tiktoken.get_encoding("cl100k_base")
+
+
+def show(text):
+    return [enc.decode([t]) for t in enc.encode(text)]
+
+
+print("the sentence as it is normally written:     ", show("The capital of France is Paris"))
+print("a prompt that ends with a space, then Paris:", show("The capital of France is "), "+", show("Paris"))
+print()
+for w in ["Paris", " Paris", "paris", " paris", "PARIS", " PARIS"]:
+    print(f"  {w!r:<9} -> {show(w)}")
+
+# how common are vocabulary entries that start with a space? (entries that are not valid UTF-8 alone are skipped)
+starts_space = starts_letter = total = 0
+for i in range(enc.n_vocab):
+    try:
+        text = enc.decode_single_token_bytes(i).decode("utf-8")
+    except (KeyError, UnicodeDecodeError):
+        continue
+    if not text.strip():
+        continue
+    total += 1
+    if text.startswith(" ") and text[1:2].isalpha():
+        starts_space += 1
+    elif text[:1].isalpha():
+        starts_letter += 1
+print()
+print(f"{total:,} decodable non-blank entries: {starts_space:,} are a space plus a letter ({starts_space / total:.1%}), "
+      f"{starts_letter:,} start with a letter ({starts_letter / total:.1%})")
+```
+
+**Output:**
+
+```text
+the sentence as it is normally written:      ['The', ' capital', ' of', ' France', ' is', ' Paris']
+a prompt that ends with a space, then Paris: ['The', ' capital', ' of', ' France', ' is', ' '] + ['Paris']
+
+  'Paris'   -> ['Paris']
+  ' Paris'  -> [' Paris']
+  'paris'   -> ['par', 'is']
+  ' paris'  -> [' paris']
+  'PARIS'   -> ['PAR', 'IS']
+  ' PARIS'  -> [' PAR', 'IS']
+
+99,047 decodable non-blank entries: 42,605 are a space plus a letter (43.0%), 29,738 start with a letter (30.0%)
+```
+
+In ordinary text the space is part of the word that follows (` capital`, ` Paris`). A prompt that ends with a space makes the model see a lone ` ` token and then, if it continues, `Paris` without its space: a sequence the sentence would not normally produce. Of the vocabulary entries that decode on their own, 43.0% are a space followed by a letter and 30.0% start with a letter: the leading space is not an exception but the most common shape of a word token. Case changes the cut as well: `Paris` is one token, `paris` is two (`par` `is`). Whether a given model is sensitive to this is a matter for your own tests; what is measured here is the token sequence.
+
+### Step 5: What the model gets for "strawberry"
+
+```python
+import tiktoken
+
+word = "strawberry"
+for name in ("cl100k_base", "o200k_base"):
+    enc = tiktoken.get_encoding(name)
+    print(name)
+    for label, text in [("plain", word), ("with a leading space", " " + word),
+                        ("hyphens", "-".join(word)), ("spaces", " ".join(word))]:
+        ids = enc.encode(text)
+        pieces = [enc.decode([t]) for t in ids]
+        r_tokens = sum(1 for p in pieces if "r" in p)
+        letters = sum(p.count("r") for p in pieces)
+        print(f"  {label:<21} {len(ids):>2} token(s), {r_tokens} contain an 'r', {letters} r's in total  {pieces}")
+```
+
+**Output:**
+
+```text
+cl100k_base
+  plain                  3 token(s), 2 contain an 'r', 3 r's in total  ['str', 'aw', 'berry']
+  with a leading space   1 token(s), 1 contain an 'r', 3 r's in total  [' strawberry']
+  hyphens               10 token(s), 3 contain an 'r', 3 r's in total  ['s', '-t', '-r', '-a', '-w', '-b', '-e', '-r', '-r', '-y']
+  spaces                10 token(s), 3 contain an 'r', 3 r's in total  ['s', ' t', ' r', ' a', ' w', ' b', ' e', ' r', ' r', ' y']
+o200k_base
+  plain                  3 token(s), 2 contain an 'r', 3 r's in total  ['st', 'raw', 'berry']
+  with a leading space   1 token(s), 1 contain an 'r', 3 r's in total  [' strawberry']
+  hyphens               10 token(s), 3 contain an 'r', 3 r's in total  ['s', '-t', '-r', '-a', '-w', '-b', '-e', '-r', '-r', '-y']
+  spaces                10 token(s), 3 contain an 'r', 3 r's in total  ['s', ' t', ' r', ' a', ' w', ' b', ' e', ' r', ' r', ' y']
+```
+
+Plain `strawberry` is 3 tokens in both encodings, and only 2 of them contain an `r`: `berry` holds two of the three. Counting the tokens that contain an `r` gives 2, which is the answer people report (whether a particular model counts that way is a hypothesis, not something this run shows). Spelled with hyphens or spaces, each letter is its own token (10 tokens) and the three `r` tokens are visible one by one. Note the extra detail: with a leading space the whole word is one token, ` strawberry`, so the same word is 1 token or 3 depending on a space.
+
+### Stretch
+
+Write a function that left-pads a digit string with zeros to a multiple of three digits (`1234567` becomes `001234567`) and use it to check, for random numbers, that every group is then a three-digit token and the units digit always sits in the last token. Then argue whether padding is safe for money amounts, and what you would do instead. No solution is given.
+
+### What you should have noticed
+
+A tokenizer is two machines in a row: a regular expression that decides where the pieces may end, then BPE inside each piece. Almost every pitfall of this lesson (digit groups, a space glued to the next word, a letter hidden inside a token) is a decision of the first machine or a merge of the second, and you can run both on your own inputs in a few lines. Before you blame a model for a "reasoning" failure, print the tokens it was given.
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 ### Scenario 1: The Strawberry Counting Anomaly
@@ -305,6 +577,24 @@ A glitch token is a vocabulary entry that the model's training barely touched. L
 
 The first public write-up, by Rumbelow and Watkins ([LessWrong, 5 February 2023](https://www.lesswrong.com/posts/aPeJE8bSo6rAFoLqg/solidgoldmagikarp-plus-prompt-generation)), documented that GPT-2 and GPT-3 models evade, hallucinate or produce bizarre output when asked to repeat such tokens. Its own explanation of *why* those strings were in the vocabulary is labelled "A possible, partial explanation": treat claims about where specific tokens came from as hypotheses. In `cl100k_base` and `o200k_base` the same string splits into 5 ordinary tokens, so it is no longer a single rarely-trained entry.
 </details>
+
+## Key takeaways
+
+- **Where do the digit groups of `cl100k_base` come from?** From the pre-tokenizer's `\p{N}{1,3}` rule, not from BPE: a digit run is cut into groups of up to three from the left, and a hand-written rule matched the real tokens on 5,000 of 5,000 random integers in both `cl100k_base` and `o200k_base`.
+- **Which group holds the units digit?** It depends on the length: one digit for 4, 7 and 10 digits, two for 5 and 8, three for 6 and 9; with commas it is always a group of three from 4 digits on.
+- **What do thousands separators cost?** Two extra tokens on a 7 to 9 digit number (5 tokens against 3), and they did not help `r50k_base`, where `1,234,567` still ended `5` `67`.
+- **Why is every group one token?** All 1,000 strings `000` to `999` are single tokens in both encodings, so BPE adds no further cuts inside a group.
+- **How much does a leading space matter?** `Paris` and ` Paris` are different tokens, 43.0% of the decodable vocabulary entries of `cl100k_base` are a space plus a letter, and a prompt ending in a space gives the model a lone ` ` token.
+- **What does the model receive for `strawberry`?** 3 tokens (`str` `aw` `berry`, or `st` `raw` `berry`), of which 2 contain an `r`; spelled with hyphens it is 10 tokens and each of the 3 `r`s is visible.
+
+## Glossary: terms in one line
+
+- **pre-tokenization**: the regular-expression step that cuts the text into pieces before BPE runs, so that merges never cross a piece boundary.
+- **digit chunking**: cutting a run of digits into groups (up to three, from the left, in `cl100k_base` and `o200k_base`) that do not line up with place value.
+- **place value**: the power of ten a digit stands for; digit groups are aligned with it only when the group boundaries fall every three digits from the right.
+- **glitch token**: a vocabulary entry that was nearly or entirely absent from the model's training, such as ` SolidGoldMagikarp` in `r50k_base`.
+- **leading-space token**: a vocabulary entry that begins with a space, the usual form of a word in the middle of a sentence.
+- **canonicalization**: rewriting inputs (numbers, whitespace) into one fixed format before they reach the prompt, so the same value always gives the same tokens.
 
 ---
 

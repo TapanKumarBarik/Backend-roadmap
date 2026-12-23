@@ -1,0 +1,488 @@
+{
+  "title": "GenAI Tokens 13: Tokenization pitfalls and failure modes",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/01-tokens-and-language-modeling/13-tokenization-pitfalls-and-failure-modes/README.md",
+  "description": "Where digit groups come from (the pre-tokenizer, then BPE), what separators and spaces do to the token sequence, and what a model receives for strawberry.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In cl100k_base, what decides that 1234567 is cut into 123, 456 and 7?",
+      "options": [
+        {
+          "id": "a",
+          "text": "BPE merges learned from the training corpus"
+        },
+        {
+          "id": "b",
+          "text": "The model's attention heads at run time"
+        },
+        {
+          "id": "c",
+          "text": "A regular expression that runs before BPE"
+        },
+        {
+          "id": "d",
+          "text": "The Unicode category of each digit"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The encoding's pattern contains a rule for runs of one to three digits, applied left to right, and BPE then runs inside each piece. The lab's three-line rule reproduced the real tokens on 5,000 of 5,000 random integers, which would not happen if the groups were learned."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The 7-digit number 4567890 (written without separators) is how many tokens in cl100k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 (456, 789 and 0)"
+        },
+        {
+          "id": "b",
+          "text": "2 (4567 and 890)"
+        },
+        {
+          "id": "c",
+          "text": "4 (one per two digits)"
+        },
+        {
+          "id": "d",
+          "text": "7 (one per digit)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Digit runs are cut into groups of up to three from the left: 456, 789 and a lone 0. Every group of up to three digits is one token, so 7 digits make ceil(7 / 3) = 3 tokens."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "An 11-digit number is written without separators. How many digits does the last token hold in cl100k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "11 = 3 + 3 + 3 + 2, so the pieces are three groups of three and a last group of two (the lab's 12345678901 style numbers end in 01). The last group holds the units digit, and its size is 11 mod 3 = 2."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Change-and-predict in the lab: 12345678901234567890 has 20 digits. How many tokens is it in cl100k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Six groups of three digits and one group of two: 123, 456, 789, 012, 345, 678 and 90. 20 digits divided by 3 and rounded up is 7. Six would ignore the leftover two digits."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In cl100k_base, 4567 is split as 456 + 7, but 234567 as 234 + 567. What role does the digit 4 play in the second one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The units digit of its token"
+        },
+        {
+          "id": "b",
+          "text": "The hundreds digit of its token"
+        },
+        {
+          "id": "c",
+          "text": "The tens digit of its token"
+        },
+        {
+          "id": "d",
+          "text": "It is not part of any token"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In 234567 the first token is 234, so the 4 is the last digit of a token. In 4567 the same 4 is the first digit of 456, the hundreds position. The character is the same; its position inside the token changed because of the digits before it."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Lab Step 3: for 10,000 random integers of 7 to 9 digits, tokens on average (cl100k_base) plain versus written with commas?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.00 against 3.00"
+        },
+        {
+          "id": "b",
+          "text": "5.00 against 3.00"
+        },
+        {
+          "id": "c",
+          "text": "3.00 against 5.00"
+        },
+        {
+          "id": "d",
+          "text": "9.00 against 5.00"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Plain, 7 to 9 digits are always 3 tokens. With commas there are three groups of digits and two commas, so 5 tokens. Commas align the groups to place value at the price of two extra tokens per number."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Writing 1234567 as 1,234,567 changes which group holds the units digit. Which statement is right (cl100k_base)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With commas the units digit is always alone in its token"
+        },
+        {
+          "id": "b",
+          "text": "Commas make no difference to how the digits are grouped"
+        },
+        {
+          "id": "c",
+          "text": "With commas the first group always holds three digits"
+        },
+        {
+          "id": "d",
+          "text": "With commas the units digit sits in a group of three"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The pre-tokenizer sees each digit run between commas separately, so groups are aligned from the right (1, 234, 567). Without commas the units digit's group has 1, 2 or 3 digits depending on the length. And with commas it is the first group that is short."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lab's trace of 1,234,567, which encoding still ended with an uneven split (5 and 67)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "cl100k_base"
+        },
+        {
+          "id": "b",
+          "text": "r50k_base"
+        },
+        {
+          "id": "c",
+          "text": "o200k_base"
+        },
+        {
+          "id": "d",
+          "text": "All three"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Its pattern matches a whole digit run and leaves BPE to cut it, so even the run 567 came out as 5 and 67. In cl100k_base and o200k_base the run 567 is cut by the digit rule and is one token."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: in these encodings BPE can merge characters across the boundary between two pieces cut by the pre-tokenizer.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "BPE is applied inside each piece separately; the lab's trace confirms it by rebuilding the real encoding from piece-by-piece results. That is why the digit groups, cut first, can never be re-joined."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is each full group of three digits exactly one token in cl100k_base and o200k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All 1,000 strings 000 to 999 are single tokens"
+        },
+        {
+          "id": "b",
+          "text": "The model is trained to read digits three at a time"
+        },
+        {
+          "id": "c",
+          "text": "BPE refuses to merge digits with anything else"
+        },
+        {
+          "id": "d",
+          "text": "Only the strings 100 to 999 are tokens, and the rest pad"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lab counted 1,000 of 1,000 strings from '000' to '999' as one token in both encodings (and 100 of 100 two-digit strings). The cut into threes comes from the pattern; the one-token-per-group part comes from the vocabulary."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Lab Step 4: what token sequence does a prompt ending in 'France is ' (with a trailing space) end with in cl100k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "' is' followed by ' Paris' as one token"
+        },
+        {
+          "id": "b",
+          "text": "'is' followed by a double-space token"
+        },
+        {
+          "id": "c",
+          "text": "' is ' merged into a single token"
+        },
+        {
+          "id": "d",
+          "text": "' is' followed by a lone ' ' token"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The trailing space becomes a token of its own, because in ordinary text a space is attached to the next word. When 'Paris' follows it is the no-space form 'Paris', not ' Paris'. The sequence is one the sentence would not normally produce."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Of the decodable cl100k_base vocabulary entries, which share did the lab measure as a space followed by a letter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4.3%"
+        },
+        {
+          "id": "b",
+          "text": "43.0%"
+        },
+        {
+          "id": "c",
+          "text": "30.0%"
+        },
+        {
+          "id": "d",
+          "text": "99.0%"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "42,605 of 99,047 entries, 43.0%. The 30.0% figure is the share that start with a letter without a space. A leading space is the most common shape of a word token, which is why a missing or extra space changes the tokens."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many tokens is the lowercase word 'paris' (no space) in cl100k_base, in the lab's Step 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 (paris as a whole word)"
+        },
+        {
+          "id": "b",
+          "text": "3 (pa, ri and s)"
+        },
+        {
+          "id": "c",
+          "text": "2 (par and is)"
+        },
+        {
+          "id": "d",
+          "text": "5 (one token per letter)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "'Paris' and ' Paris' are one token each, but 'paris' is 'par' + 'is' and ' PARIS' is ' PAR' + 'IS'. Case and the leading space both change the cut, so normalizing them changes the tokens the model sees."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Lab Step 5: plain 'strawberry' in cl100k_base is 3 tokens. How many of them contain the letter r, and how many r's are there in total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 tokens contain an r; 3 r's in total"
+        },
+        {
+          "id": "b",
+          "text": "3 tokens contain an r; 3 r's in total"
+        },
+        {
+          "id": "c",
+          "text": "2 tokens contain an r; 2 r's in total"
+        },
+        {
+          "id": "d",
+          "text": "1 token contains an r; 3 r's in total"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "'str' has one r and 'berry' has two, 'aw' has none. Counting tokens with an r gives 2, which happens to be the wrong answer people report; whether a model counts that way is a hypothesis the lab does not test. Spelled with hyphens, each r is its own token."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "Which two statements are true for the lab's Step 5 on 'strawberry'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Spelled with hyphens it is 10 tokens in both encodings"
+        },
+        {
+          "id": "b",
+          "text": "o200k_base splits it as str, aw, berry"
+        },
+        {
+          "id": "c",
+          "text": "With a leading space it is a single token"
+        },
+        {
+          "id": "d",
+          "text": "Spelling it out takes fewer tokens than writing it plain"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The hyphenated and spaced forms are 10 tokens each, and ' strawberry' with a leading space is one token. cl100k_base gives str, aw, berry while o200k_base gives st, raw, berry. Spelling out takes 10 tokens against 3 for the plain word."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does the lesson spell a word with hyphens before asking a model to count its letters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hyphens make the tokenizer skip rare and under-trained tokens"
+        },
+        {
+          "id": "b",
+          "text": "Hyphens are always cheaper than letters in every tokenizer"
+        },
+        {
+          "id": "c",
+          "text": "The model can only read words that are hyphenated first"
+        },
+        {
+          "id": "d",
+          "text": "Each letter becomes its own token, so every r is visible"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In the hyphenated form each letter, with its hyphen, is a token (10 tokens for 10 letters), so each r is visible in the input or in the generated prefix. Hyphens are not cheaper: 10 tokens against 3 for the plain word."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "With commas, how many tokens is the 20-digit number 12345678901234567890 in cl100k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "20"
+        },
+        {
+          "id": "c",
+          "text": "13"
+        },
+        {
+          "id": "d",
+          "text": "27"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Seven digit groups (12, 345, 678, 901, 234, 567, 890) and six commas make 13. Seven is the plain count without commas, and the commas add six tokens."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The lab's number rule matches the real tokens on every test integer. What does that NOT show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That a particular model's arithmetic suffers from the grouping"
+        },
+        {
+          "id": "b",
+          "text": "That the digit grouping is produced by a regular expression, not by BPE"
+        },
+        {
+          "id": "c",
+          "text": "That cl100k_base and o200k_base group the digits in the same way"
+        },
+        {
+          "id": "d",
+          "text": "That commas change where the digit groups fall in a number"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The check shows what the model receives, for two encodings. How a given model's arithmetic is affected has to be measured with that model; the research cited in the lesson (Singh and Strouse) reports an effect for the models it tested, not for yours."
+    }
+  ]
+}
