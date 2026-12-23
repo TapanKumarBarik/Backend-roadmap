@@ -1,0 +1,53 @@
+{
+  "title": "Memory Kept for the Backward Pass",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication/README.md",
+  "description": "Count the bytes that autograd keeps for the backward pass of an MLP for a batch, which depend on the activation, and find the largest batch that fits a budget.",
+  "related": [
+    {
+      "slug": "nn00-03-layer-cost",
+      "why": "The parameter and multiply-add counts that go with this memory count."
+    },
+    {
+      "slug": "nn00-06-two-layer-backprop",
+      "why": "The backward pass that uses what is kept here."
+    }
+  ],
+  "statement": "Training keeps some of what the forward pass computed, because the backward pass needs it. For a network of dense layers with an activation after every layer except the last, PyTorch keeps, measured per sample:\n\n- the input and the output of **every** layer (the output of a hidden layer is the activation `A`; for the last layer it is a tensor of the same size that the loss function keeps), each as `widths[k]` numbers;\n- and, for the activations `\"leaky_relu\"`, `\"gelu\"` and `\"silu\"` only, the **input** `Z` of every hidden activation as well, `widths[k]` numbers for each hidden layer `k` (not the input and not the last layer). The activations `\"relu\"`, `\"tanh\"` and `\"sigmoid\"` do not need it.\n\nWrite `kept_bytes(widths, batch, activation, dtype_bytes=4)`: the number of bytes kept for a batch of `batch` samples, `batch` times the per-sample count times `dtype_bytes`. The parameters, the labels and the loss are not counted.\n\nWrite `largest_batch(widths, activation, budget_bytes, dtype_bytes=4)`: the largest batch whose `kept_bytes` is at most `budget_bytes`, or `0` if even one sample does not fit.\n\nBad input raises `ValueError`: `widths` must be a list of at least two positive integers, `activation` one of the five names above, `batch` a positive integer, `dtype_bytes` a positive integer, and `budget_bytes` a non-negative integer (a `bool` is never accepted as an integer).\n\n**Example**\n\n```python\nkept_bytes([64, 256, 128, 10], 256, \"relu\")   # 468992\nkept_bytes([64, 256, 128, 10], 256, \"gelu\")   # 862208\n```",
+  "starter": "def kept_bytes(widths, batch, activation, dtype_bytes=4):\n    ...\n\n\ndef largest_batch(widths, activation, budget_bytes, dtype_bytes=4):\n    ...\n",
+  "tests": [
+    "def raises(call, *args, **kwargs):\n    try:\n        call(*args, **kwargs)\n    except ValueError:\n        return True\n    except Exception:\n        return False\n    return False\nW = [64, 256, 128, 10]",
+    "assert kept_bytes(W, 256, \"relu\") == 468992 and kept_bytes(W, 256, \"tanh\") == 468992 and kept_bytes(W, 256, \"sigmoid\") == 468992",
+    "assert kept_bytes(W, 256, \"gelu\") == 862208 and kept_bytes(W, 256, \"silu\") == 862208 and kept_bytes(W, 256, \"leaky_relu\") == 862208",
+    "assert kept_bytes(W, 64, \"relu\") == 117248 and kept_bytes(W, 1024, \"relu\") == 1875968",
+    "assert kept_bytes(W, 1, \"relu\") == 1832 and kept_bytes(W, 1, \"gelu\") == 3368",
+    "assert kept_bytes(W, 256, \"relu\", 2) == 234496 and kept_bytes(W, 256, \"gelu\", 8) == 1724416",
+    "assert kept_bytes([3, 4, 2], 1, \"relu\") == 4 * 9 and kept_bytes([3, 4, 2], 1, \"gelu\") == 4 * (9 + 4)",
+    "assert kept_bytes([5, 7], 2, \"gelu\") == 4 * 2 * 12 and kept_bytes([5, 7], 2, \"relu\") == 4 * 2 * 12",
+    "assert kept_bytes([2, 3, 4, 5], 1, \"silu\", 1) == 14 + 7 and kept_bytes([2, 3, 4, 5], 1, \"relu\", 1) == 14",
+    "assert type(kept_bytes(W, 3, \"relu\")) is int",
+    "assert kept_bytes(W, 300, \"gelu\") == 300 * kept_bytes(W, 1, \"gelu\")",
+    "assert largest_batch(W, \"relu\", 1048576) == 572 and largest_batch(W, \"gelu\", 1048576) == 311",
+    "assert largest_batch(W, \"relu\", 1832) == 1 and largest_batch(W, \"relu\", 1831) == 0 and largest_batch(W, \"relu\", 0) == 0",
+    "assert largest_batch(W, \"relu\", 3663) == 1 and largest_batch(W, \"relu\", 3664) == 2",
+    "assert largest_batch(W, \"relu\", 468992) == 256 and largest_batch(W, \"relu\", 468991) == 255",
+    "assert largest_batch(W, \"relu\", 468992, 2) == 512 and largest_batch([3, 4, 2], \"relu\", 36, 4) == 1",
+    "assert kept_bytes(W, largest_batch(W, \"gelu\", 10**7), \"gelu\") <= 10**7 < kept_bytes(W, largest_batch(W, \"gelu\", 10**7) + 1, \"gelu\")",
+    "assert type(largest_batch(W, \"relu\", 5000)) is int",
+    "assert raises(kept_bytes, [64], 8, \"relu\") and raises(kept_bytes, [], 8, \"relu\") and raises(kept_bytes, [64, 0, 10], 8, \"relu\")",
+    "assert raises(kept_bytes, [64, 10.0], 8, \"relu\") and raises(kept_bytes, (64, 10), 8, \"relu\") and raises(kept_bytes, [True, 10], 8, \"relu\")",
+    "assert raises(kept_bytes, W, 0, \"relu\") and raises(kept_bytes, W, -3, \"relu\") and raises(kept_bytes, W, 2.0, \"relu\") and raises(kept_bytes, W, True, \"relu\")",
+    "assert raises(kept_bytes, W, 8, \"softmax\") and raises(kept_bytes, W, 8, \"ReLU\") and raises(kept_bytes, W, 8, None)",
+    "assert raises(kept_bytes, W, 8, \"relu\", 0) and raises(kept_bytes, W, 8, \"relu\", 4.0) and raises(kept_bytes, W, 8, \"relu\", True)",
+    "assert raises(largest_batch, W, \"relu\", -1) and raises(largest_batch, W, \"relu\", 1.5) and raises(largest_batch, W, \"relu\", True)",
+    "assert raises(largest_batch, W, \"mish\", 100) and raises(largest_batch, [5], \"relu\", 100) and raises(largest_batch, W, \"relu\", 100, 0)"
+  ],
+  "hints": [
+    "Per sample, the input and every layer's output are `sum(widths)` numbers. The hidden layers are `widths[1:-1]`.",
+    "Only `leaky_relu`, `gelu` and `silu` add `sum(widths[1:-1])` more per sample. Multiply by the batch and by `dtype_bytes`.",
+    "Memory is linear in the batch, so the largest batch is `budget_bytes // (bytes per sample)`. That is 0 when one sample does not fit."
+  ],
+  "solution": "def _positive_int(x):\n    return type(x) is int and x > 0\n\n\n_KEEPS_Z = (\"leaky_relu\", \"gelu\", \"silu\")\n_KEEPS_OUTPUT_ONLY = (\"relu\", \"tanh\", \"sigmoid\")\n\n\ndef _per_sample(widths, activation):\n    if not isinstance(widths, list) or len(widths) < 2 or not all(_positive_int(w) for w in widths):\n        raise ValueError(\"widths must be a list of at least two positive integers\")\n    if activation not in _KEEPS_Z + _KEEPS_OUTPUT_ONLY:\n        raise ValueError(\"unknown activation\")\n    count = sum(widths)\n    if activation in _KEEPS_Z:\n        count += sum(widths[1:-1])\n    return count\n\n\ndef kept_bytes(widths, batch, activation, dtype_bytes=4):\n    per_sample = _per_sample(widths, activation)\n    if not _positive_int(batch):\n        raise ValueError(\"batch must be a positive integer\")\n    if not _positive_int(dtype_bytes):\n        raise ValueError(\"dtype_bytes must be a positive integer\")\n    return batch * per_sample * dtype_bytes\n\n\ndef largest_batch(widths, activation, budget_bytes, dtype_bytes=4):\n    per_sample = _per_sample(widths, activation)\n    if type(budget_bytes) is not int or budget_bytes < 0:\n        raise ValueError(\"budget_bytes must be a non-negative integer\")\n    if not _positive_int(dtype_bytes):\n        raise ValueError(\"dtype_bytes must be a positive integer\")\n    return budget_bytes // (per_sample * dtype_bytes)\n",
+  "explanation": "What the backward pass needs depends on the formulas of the layers. A dense layer `Z = A W + b` needs its input `A` to compute the gradient of `W`; ReLU, tanh and sigmoid can write their slope from their own **output** (the slope of tanh is `1 - tanh^2`, of the sigmoid `s(1 - s)`, of ReLU is read from the sign of the output), and that output is the next layer's input, which is kept anyway, so they cost nothing extra. Leaky ReLU, GELU and SiLU need their **input** `Z`, a second tensor of the same size per hidden layer. The lesson measured this with PyTorch's `saved_tensors_hooks`: 468,992 bytes (plus 2,052 for the labels and the loss) with ReLU and 862,208 (plus the same) with GELU, for the network and batch of the example.\n\nSo the count per sample is `sum(widths)` for the first group and `sum(widths) + sum(widths[1:-1])` for the second: the slice `widths[1:-1]` is exactly the hidden layers. The memory is linear in the batch, so `largest_batch` is one integer division by the bytes per sample. Parameters are not in the count because they do not grow with the batch; the activations are, and for a large batch they are what runs the GPU out of memory."
+}

@@ -1,0 +1,428 @@
+{
+  "title": "Forward pass shapes and cost",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication/README.md",
+  "description": "Shapes of a batched forward pass, shape bugs that run silently, multiply-adds, batch size and the memory autograd keeps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A batch $X$ of 32 images, flattened to 784 numbers each, goes into a layer with 256 units: $Z = XW + b$. What are the shapes of $W$ and $Z$?",
+      "options": [
+        {
+          "id": "a",
+          "text": "$W$ is $(32, 784)$ and $Z$ is $(32, 256)$"
+        },
+        {
+          "id": "b",
+          "text": "$W$ is $(784, 256)$ and $Z$ is $(32, 256)$"
+        },
+        {
+          "id": "c",
+          "text": "$W$ is $(784, 256)$ and $Z$ is $(256, 32)$"
+        },
+        {
+          "id": "d",
+          "text": "$W$ is $(256, 784)$ and $Z$ is $(32, 256)$"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With rows as samples, $X$ is $(32, 784)$, and the product $(32, 784)(784, 256)$ is defined and gives $(32, 256)$: one row per sample, one column per unit. $(256, 784)$ is the layout PyTorch stores, which it transposes before multiplying; it would not multiply with $X$ as written. A $(256, 32)$ result would have one row per unit. A weight with 32 rows depends on the batch size, which a weight never does."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The first layer of the 64-32-16-10 network of the lesson processes a batch of 5. How many multiply-adds does it do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10,240"
+        },
+        {
+          "id": "b",
+          "text": "2,048"
+        },
+        {
+          "id": "c",
+          "text": "13,600"
+        },
+        {
+          "id": "d",
+          "text": "2,080"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "$B \\cdot d_{in} \\cdot d_{out} = 5 \\cdot 64 \\cdot 32 = 10{,}240$. 2,048 is the number of weights, which does not include the batch. 2,080 is the parameter count with the 32 biases. 13,600 is the multiply-adds of all three layers together."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many parameters does a layer from 64 inputs to 32 units have, with a bias?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,048"
+        },
+        {
+          "id": "b",
+          "text": "64"
+        },
+        {
+          "id": "c",
+          "text": "96"
+        },
+        {
+          "id": "d",
+          "text": "2,080"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "$64 \\cdot 32 = 2{,}048$ weights plus 32 biases is 2,080. 2,048 leaves out the biases; 96 is $64 + 32$, a sum where a product is needed; 64 is the input width."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "For a network of dense layers and ReLUs, running a batch of 6 gives the same rows (up to rounding) as running the 6 samples one at a time.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Each row of $AW + b$ depends only on the same row of $A$, and the activation is applied entry by entry, so the rows do not interact. The lesson's check on a real PyTorch network found a largest difference of $3 \\times 10^{-8}$, float32 rounding. Layers that look across the batch, such as batch normalisation in training mode, are the exception."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A layer has 6 units. By mistake a bias of shape $(B,)$, one number per sample, is added to the $(B, 6)$ result in NumPy. For which batch sizes $B$ does the addition run without an error?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only $B = 6$"
+        },
+        {
+          "id": "b",
+          "text": "Only $B = 6$ and $B = 1$"
+        },
+        {
+          "id": "c",
+          "text": "Every $B$"
+        },
+        {
+          "id": "d",
+          "text": "No $B$: NumPy always refuses"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Broadcasting lines the shapes up from the last axis, so a vector of length $B$ meets the 6 units: it fits when $B = 6$, and a vector of length 1 repeats along any axis, so $B = 1$ runs as well (then one number is added to every unit). For $B = 4$ NumPy raises `operands could not be broadcast together with shapes (4,6) (4,)`. So it is neither every $B$ nor never; $B = 1$ is the case that is easy to forget."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A layer from 64 to 64 units has its weight stored as $(d_{out}, d_{in}) = (64, 64)$, as PyTorch stores it, but the code computes `X @ W` without the transpose. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs without an error and computes with the wrong matrix"
+        },
+        {
+          "id": "b",
+          "text": "It runs but returns an array of shape $(64, B)$"
+        },
+        {
+          "id": "c",
+          "text": "It runs and gives the right answer, since the shapes agree"
+        },
+        {
+          "id": "d",
+          "text": "NumPy raises a shape error at once"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The inner sizes are both 64, so the product is defined and has the right shape $(B, 64)$, but it uses the transpose of the matrix the layer needs: the numbers are wrong and nothing complains. Only a layer with $d_{in} \\neq d_{out}$ makes the mistake visible as a shape error. The shape is not $(64, B)$, since the left matrix still has $B$ rows."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the shape of the weight of `torch.nn.Linear(3, 2)`, and what does the layer compute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "$(2, 3)$, and `x @ weight + bias`"
+        },
+        {
+          "id": "b",
+          "text": "$(2, 3)$, and `x @ weight.T + bias`"
+        },
+        {
+          "id": "c",
+          "text": "$(3, 2)$, and `x @ weight + bias`"
+        },
+        {
+          "id": "d",
+          "text": "$(3, 2)$, and `weight @ x + bias`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "PyTorch stores the weight as (out_features, in_features) and multiplies by its transpose; the lesson checked that `layer(x)` equals `x @ weight.T + bias`. The $(3, 2)$ layout is the one used in the lesson's NumPy code, not PyTorch's. `x @ weight` with a $(2, 3)$ weight would not multiply for a batch of 5 rows of 3 numbers."
+    },
+    {
+      "id": "q8",
+      "type": "multiple",
+      "text": "`W` is a NumPy float64 array of shape $(4, 3)$ in C order, and `W.T` is its transpose. Which statements are true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`W.T` is C-contiguous"
+        },
+        {
+          "id": "b",
+          "text": "`W.T` shares its memory with `W`"
+        },
+        {
+          "id": "c",
+          "text": "`W.T` is a copy of the data laid out in a new order"
+        },
+        {
+          "id": "d",
+          "text": "`W.T` has strides $(8, 24)$ where `W` has $(24, 8)$"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "A transpose is a view: the same bytes with the strides swapped, so writing through one is visible through the other, and `W.T[1, 2]` is the element `W[2, 1]`, at byte offset 56 in both. Because the strides are swapped, `W.T` is no longer C-contiguous, and it is not a copy."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The lesson timed `X @ W.T` against `X @ np.ascontiguousarray(W.T)` for a $(256, 1024)$ input and a $1024 \\times 1024$ weight, in five runs. What did it find?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The copy was about five times faster, so copying first always pays"
+        },
+        {
+          "id": "b",
+          "text": "The two took about the same time; making the copy cost as much as the product itself"
+        },
+        {
+          "id": "c",
+          "text": "The view was about five times faster, since it moves no data"
+        },
+        {
+          "id": "d",
+          "text": "The view raised an error until it was made contiguous"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In all five runs the view and the copy were within 4% of each other, and making the copy cost between 0.5 and 1.3 times the product. NumPy passes the transposition to the matrix library as a flag, so no copy is needed for the product. The advice to copy first is not supported by this measurement, and the view is not faster either; it works without being made contiguous."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does the TPU paper explain why it runs inference on batches?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A batch makes each individual answer arrive sooner"
+        },
+        {
+          "id": "b",
+          "text": "A batch lets the network learn from several examples at once"
+        },
+        {
+          "id": "c",
+          "text": "A batch removes the need to read the weights"
+        },
+        {
+          "id": "d",
+          "text": "The same weights are reused across a batch of independent examples, which reduces the cost of reading them"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper says the weights, 5M to 100M per model, take time and energy to read, so \"the same weights are reused across a batch of independent examples during inference or training, which improves performance\". Its Table 4 shows that the individual answers do not arrive sooner: a bigger batch means a longer response time. Nothing is learned at inference, and the weights are still read, once per batch."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For float32 weights (4 bytes each), a layer is run on a batch of 64 and counts 2 FLOPs per multiply-add. How many FLOPs does it do per byte of weights read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16"
+        },
+        {
+          "id": "b",
+          "text": "64"
+        },
+        {
+          "id": "c",
+          "text": "32"
+        },
+        {
+          "id": "d",
+          "text": "128"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each weight is read once and used for one multiply-add (2 FLOPs) per sample, so the FLOPs per weight are $2B = 128$, and per byte $2B/4 = B/2 = 32$. 64 forgets the factor 2 or the 4 bytes; 128 is per weight, not per byte; 16 divides by 8 instead of 4."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the smallest batch that gives at least 200 FLOPs per weight byte for float32 weights, counting 2 FLOPs per multiply-add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "400"
+        },
+        {
+          "id": "b",
+          "text": "200"
+        },
+        {
+          "id": "c",
+          "text": "100"
+        },
+        {
+          "id": "d",
+          "text": "800"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "FLOPs per weight byte are $2B/4 = B/2$, so $B/2 \\ge 200$ gives $B = 400$. 200 would be right if each multiply-add counted as one operation and the weight were one byte. 100 is the answer for 8-bit weights when a multiply-add counts as 2 FLOPs ($2B \\ge 200$). 800 doubles the factor again."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In PyTorch a ReLU network keeps both the pre-activation $Z$ and the output $A$ of every hidden layer for the backward pass.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The lesson measured the saved tensors: for the 64-256-128-10 network at batch 256, ReLU keeps the input and the outputs, 468,992 bytes plus 2,052 for the labels and the loss, 471,044 in all. Keeping $Z$ as well would be 872,448, which is nearly what GELU measured (864,260), because GELU, SiLU and leaky ReLU do keep their input; ReLU, tanh and sigmoid do not."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A network 64-256-128-10 runs a batch of 256 in float32 with ReLU. By the lesson's formula, how many bytes does autograd keep for the backward pass (not counting labels and the loss)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "468,992"
+        },
+        {
+          "id": "b",
+          "text": "203,304"
+        },
+        {
+          "id": "c",
+          "text": "872,448"
+        },
+        {
+          "id": "d",
+          "text": "1,884,164"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The input and the output of every layer: $4 \\cdot 256 \\cdot (64 + 256 + 128 + 10) = 468{,}992$. 872,448 is the wrong rule that keeps $Z$ and $A$ both. 203,304 is the bytes of the parameters, which do not depend on the batch. 1,884,164 is the measured amount for a batch of 1,024."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "Which changes make autograd keep more memory for the backward pass of a dense network?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replacing float32 by float16"
+        },
+        {
+          "id": "b",
+          "text": "Doubling the batch size"
+        },
+        {
+          "id": "c",
+          "text": "Making the hidden layers wider"
+        },
+        {
+          "id": "d",
+          "text": "Replacing ReLU by GELU"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "d"
+      ],
+      "explanation": "The kept memory is proportional to the batch and to the sum of the widths, so doubling the batch doubles it and wider layers raise it. GELU keeps every hidden $Z$ as well (844 KiB against 460 KiB at batch 256 in the lesson's measurement). Half precision stores each number in 2 bytes instead of 4, which lowers it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the TPU paper's Table 4 the CPU runs MLP0 at batch 16 (7.2 ms, 5,482 inferences per second) and at batch 64. What happens at batch 64?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Throughput rises and the response time falls"
+        },
+        {
+          "id": "b",
+          "text": "Throughput falls and the response time falls"
+        },
+        {
+          "id": "c",
+          "text": "Both stay about the same"
+        },
+        {
+          "id": "d",
+          "text": "Throughput rises to 13,194 per second and the 99th-percentile response rises to 21.3 ms"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The larger batch gave 2.4 times the throughput and three times the response time, which exceeds the 7 ms limit. That trade is the reason the paper says the CPU and GPU had to use smaller batches than they could have to meet the limit. A bigger batch does not shorten the wait, because every request waits for the whole batch."
+    }
+  ]
+}

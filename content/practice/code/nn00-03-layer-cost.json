@@ -1,0 +1,53 @@
+{
+  "title": "Parameters and Multiply-Adds of an MLP",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication/README.md",
+  "description": "Count the parameters and multiply-adds of a stack of dense layers for a batch, find the heaviest layer, and find the batch at which each weight is reused enough.",
+  "related": [
+    {
+      "slug": "nn00-03-batch-forward",
+      "why": "The forward pass whose cost is counted here."
+    }
+  ],
+  "statement": "A dense layer with `d_in` inputs and `d_out` outputs, run on a batch of `B` samples, has `d_in * d_out` weights, `d_out` biases (if it has a bias), and does `B * d_in * d_out` multiply-adds (one multiplication and one addition each). Count them for a whole network.\n\nWrite `mlp_cost(widths, batch, bias=True)`. `widths` is the list of layer widths, input first (so `[64, 32, 16, 10]` has three layers), `batch` is the number of samples and `bias` says whether the layers have a bias vector. Return a dict with these keys:\n\n- `\"params_per_layer\"` and `\"macs_per_layer\"`: lists with one entry per layer, in order (`macs` = multiply-adds);\n- `\"params\"` and `\"multiply_adds\"`: the two totals;\n- `\"flops\"`: `2 * multiply_adds` (the bias additions are not counted);\n- `\"heaviest_layer\"`: the number, counting from 1, of the layer with the most multiply-adds; on a tie, the first.\n\nAlso write `min_batch(target, bytes_per_weight)`: each weight is read from memory once per batch and used in `2 * B` FLOPs, so the work per weight byte is `2 * B / bytes_per_weight`. Return the smallest whole `B >= 1` for which that is at least `target`.\n\nBad input raises `ValueError`: `widths` must be a list of at least two positive integers (a `bool` is not an integer here), `batch` a positive integer, `bias` a `bool`; `target` must be a positive number and `bytes_per_weight` a positive integer.\n\n**Example**\n\n```python\nmlp_cost([64, 32, 16, 10], 5)[\"params\"]            # 2778\nmlp_cost([64, 32, 16, 10], 5)[\"multiply_adds\"]     # 13600\nmin_batch(200, 4)                                  # 400\n```",
+  "starter": "import math\n\n\ndef mlp_cost(widths, batch, bias=True):\n    ...\n\n\ndef min_batch(target, bytes_per_weight):\n    ...\n",
+  "tests": [
+    "def raises(call, *args, **kwargs):\n    try:\n        call(*args, **kwargs)\n    except ValueError:\n        return True\n    except Exception:\n        return False\n    return False\ndef names(word, call, *args, **kwargs):\n    try:\n        call(*args, **kwargs)\n    except ValueError as error:\n        return word in str(error)\n    except Exception:\n        return False\n    return False\nc = mlp_cost([64, 32, 16, 10], 5)",
+    "assert c[\"params_per_layer\"] == [2080, 528, 170] and c[\"params\"] == 2778",
+    "assert c[\"macs_per_layer\"] == [10240, 2560, 800] and c[\"multiply_adds\"] == 13600 and c[\"flops\"] == 27200",
+    "assert c[\"heaviest_layer\"] == 1",
+    "d = mlp_cost([64, 256, 128, 10], 256)",
+    "assert d[\"params\"] == 50826 and d[\"multiply_adds\"] == 12910592 and d[\"flops\"] == 25821184",
+    "assert d[\"macs_per_layer\"] == [4194304, 8388608, 327680] and d[\"heaviest_layer\"] == 2",
+    "e = mlp_cost([784, 512, 256, 10], 128)",
+    "assert e[\"params_per_layer\"] == [401920, 131328, 2570] and e[\"macs_per_layer\"] == [51380224, 16777216, 327680]",
+    "assert e[\"params\"] == 535818 and e[\"multiply_adds\"] == 68485120 and e[\"heaviest_layer\"] == 1",
+    "nb = mlp_cost([64, 32, 16, 10], 5, bias=False)",
+    "assert nb[\"params_per_layer\"] == [2048, 512, 160] and nb[\"params\"] == 2720 and nb[\"multiply_adds\"] == 13600",
+    "assert mlp_cost([3, 4, 5], 1)[\"macs_per_layer\"] == [12, 20] and mlp_cost([3, 4, 5], 1)[\"params_per_layer\"] == [16, 25]",
+    "one = mlp_cost([10, 5], 7)",
+    "assert one[\"params\"] == 55 and one[\"multiply_adds\"] == 350 and one[\"heaviest_layer\"] == 1 and one[\"params_per_layer\"] == [55]",
+    "assert mlp_cost([2, 3, 3, 2], 1)[\"macs_per_layer\"] == [6, 9, 6] and mlp_cost([2, 3, 3, 2], 1)[\"heaviest_layer\"] == 2",
+    "assert mlp_cost([2, 2, 2], 3)[\"heaviest_layer\"] == 1 and mlp_cost([10, 2, 9], 1)[\"heaviest_layer\"] == 1",
+    "assert type(c[\"flops\"]) is int and isinstance(c[\"params_per_layer\"], list)",
+    "assert mlp_cost([64, 32, 16, 10], 50)[\"multiply_adds\"] == 10 * 13600 and mlp_cost([64, 32, 16, 10], 50)[\"params\"] == 2778",
+    "assert names(\"widths\", mlp_cost, [64], 5) and raises(mlp_cost, [], 5) and raises(mlp_cost, [64, 0, 10], 5) and raises(mlp_cost, [64, -2], 5)",
+    "assert raises(mlp_cost, [64, 2.0], 5) and raises(mlp_cost, [True, 10], 5) and raises(mlp_cost, (64, 10), 5) and raises(mlp_cost, \"64\", 5)",
+    "assert raises(mlp_cost, [64, 10], 0) and raises(mlp_cost, [64, 10], -1) and raises(mlp_cost, [64, 10], 2.5) and raises(mlp_cost, [64, 10], True)",
+    "assert raises(mlp_cost, [64, 10], 5, bias=1) and raises(mlp_cost, [64, 10], 5, bias=None)",
+    "assert min_batch(200, 4) == 400 and min_batch(200, 1) == 100 and min_batch(1, 4) == 2 and min_batch(1, 1) == 1",
+    "assert min_batch(0.5, 1) == 1 and min_batch(0.25, 4) == 1 and min_batch(32, 4) == 64 and min_batch(33, 4) == 66",
+    "assert min_batch(100, 2) == 100 and min_batch(7, 2) == 7 and min_batch(7, 4) == 14 and min_batch(3, 3) == 5",
+    "assert type(min_batch(200, 4)) is int",
+    "assert raises(min_batch, 0, 4) and raises(min_batch, -1, 4) and raises(min_batch, 10, 0) and raises(min_batch, 10, 2.0)",
+    "assert raises(min_batch, 10, True) and raises(min_batch, \"10\", 4) and raises(min_batch, True, 4) and raises(min_batch, float(\"nan\"), 4)"
+  ],
+  "hints": [
+    "`zip(widths, widths[1:])` gives the `(d_in, d_out)` pair of every layer.",
+    "Per layer: weights `a * b`, biases `b` only when `bias` is true, multiply-adds `batch * a * b`.",
+    "`min_batch` is a ceiling: `math.ceil(target * bytes_per_weight / 2)`, and at least 1. Refuse a `bool` with `type(x) is int`."
+  ],
+  "solution": "import math\n\n\ndef _positive_int(x):\n    return type(x) is int and x > 0\n\n\ndef mlp_cost(widths, batch, bias=True):\n    if not isinstance(widths, list) or len(widths) < 2 or not all(_positive_int(w) for w in widths):\n        raise ValueError(\"widths must be a list of at least two positive integers\")\n    if not _positive_int(batch):\n        raise ValueError(\"batch must be a positive integer\")\n    if type(bias) is not bool:\n        raise ValueError(\"bias must be a bool\")\n    pairs = list(zip(widths, widths[1:]))\n    params = [a * b + (b if bias else 0) for a, b in pairs]\n    macs = [batch * a * b for a, b in pairs]\n    return {\n        \"params_per_layer\": params,\n        \"macs_per_layer\": macs,\n        \"params\": sum(params),\n        \"multiply_adds\": sum(macs),\n        \"flops\": 2 * sum(macs),\n        \"heaviest_layer\": macs.index(max(macs)) + 1,\n    }\n\n\ndef min_batch(target, bytes_per_weight):\n    if type(target) not in (int, float) or not target > 0:\n        raise ValueError(\"target must be a positive number\")\n    if not _positive_int(bytes_per_weight):\n        raise ValueError(\"bytes_per_weight must be a positive integer\")\n    return math.ceil(target * bytes_per_weight / 2)\n",
+  "explanation": "The counts are three products. A layer has `d_in * d_out` weights plus `d_out` biases, and for a batch of `B` it does `B * d_in * d_out` multiply-adds: every sample meets every weight once. Summing over the pairs `zip(widths, widths[1:])` gives the totals. The batch multiplies the work and leaves the parameters alone, which is the whole reason to batch.\n\n`index(max(...))` returns the first position of the maximum, which is the tie rule asked for. In the `[784, 512, 256, 10]` example the first layer does 75% of the multiply-adds: the widest layer next to the input usually dominates, which is why the input width is the first number to question when a model is too slow.\n\n`min_batch` states the arithmetic of reuse. A weight of `bytes_per_weight` bytes is fetched once per batch and then used for one multiply-add (2 FLOPs) per sample, so the FLOPs per byte fetched are `2 * B / bytes_per_weight`, and the smallest batch that reaches `target` is the ceiling of `target * bytes_per_weight / 2` (a positive number, so at least 1). With 4-byte weights and a target of 200 FLOPs per byte that is 400 samples. Halving the bytes per weight halves the batch you need, which is one reason inference engines shrink their weights.\n\nNote that `bool` is a subclass of `int` in Python, so `isinstance(True, int)` is true; the checks use `type(x) is int` to refuse it."
+}

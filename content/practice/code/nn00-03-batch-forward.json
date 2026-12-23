@@ -1,0 +1,55 @@
+{
+  "title": "Batched Forward Pass with Shape Checks",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication/README.md",
+  "description": "Push a batch of rows through dense layers, Z = A W + b with an optional ReLU, and raise an error that names the first layer whose shapes do not fit.",
+  "related": [
+    {
+      "slug": "nn00-02-stable-activations",
+      "why": "The activation functions that sit between the layers."
+    },
+    {
+      "slug": "nn00-06-dense-layer-backward",
+      "why": "The same layer, run backwards in module 06."
+    }
+  ],
+  "statement": "Write `forward(X, layers)`, the forward pass of a multi-layer perceptron for a whole batch at once.\n\n- `X` is the batch: a list of rows, one per sample, all of the same length (the number of features).\n- `layers` is a list of `(W, b, act)` tuples. `W` is a list of `d_in` rows of `d_out` numbers (a matrix of shape `(d_in, d_out)`), `b` is a list of `d_out` numbers, and `act` is `\"relu\"` or `\"none\"`.\n- Each layer computes $Z = AW + b$ (every row of the product gets the same `b` added), then `A = max(0, Z)` for `\"relu\"` or `A = Z` for `\"none\"`. The first `A` is `X`.\n- Return the final `A` as a list of rows of floats. With no layers, return `X` with every entry as a float. Do not change `X` or any `W` or `b`.\n\nShape errors must be named. Raise `ValueError` with these messages, checking the layers in order and stopping at the first problem:\n\n- if `X` is not a non-empty list of non-empty lists of the same length, the message starts with `input`;\n- for layer number `k` (counting from 1), the message starts with `layer k` (for example `layer 2: ...`) when `act` is not `\"relu\"` or `\"none\"`, when `W` is empty or its rows differ in length, when the number of columns of `A` is not `d_in`, or when `len(b)` is not `d_out`.\n\n**Example**\n\n```python\nX = [[1, 2, 3], [0, -1, 2]]\nW1 = [[1, 0, -1, 2], [2, 1, 0, -1], [0, 1, 1, 1]]\nb1 = [0, -1, 1, 0]\nW2 = [[1, -1], [0, 2], [1, 0], [-1, 1]]\nb2 = [1, 0]\nforward(X, [(W1, b1, \"relu\"), (W2, b2, \"none\")])   # [[6.0, 6.0], [1.0, 3.0]]\n```",
+  "starter": "def forward(X, layers):\n    ...\n",
+  "tests": [
+    "def raises(prefix, X, layers):\n    try:\n        forward(X, layers)\n    except ValueError as error:\n        return str(error).startswith(prefix)\n    except Exception:\n        return False\n    return False\ndef close(M, N):\n    return len(M) == len(N) and all(len(r) == len(s) and all(abs(a - b) < 1e-12 for a, b in zip(r, s)) for r, s in zip(M, N))\nX = [[1, 2, 3], [0, -1, 2]]\nW1 = [[1, 0, -1, 2], [2, 1, 0, -1], [0, 1, 1, 1]]\nb1 = [0, -1, 1, 0]\nW2 = [[1, -1], [0, 2], [1, 0], [-1, 1]]\nb2 = [1, 0]\nnet = [(W1, b1, \"relu\"), (W2, b2, \"none\")]\nout = forward(X, net)",
+    "assert close(out, [[6.0, 6.0], [1.0, 3.0]]) and all(type(v) is float for row in out for v in row)",
+    "assert close(forward(X, [(W1, b1, \"none\")]), [[5, 4, 3, 3], [-2, 0, 3, 3]])",
+    "assert close(forward(X, [(W1, b1, \"relu\")]), [[5, 4, 3, 3], [0, 0, 3, 3]])",
+    "assert close(out, [forward([row], net)[0] for row in X])",
+    "assert close(forward([[1.0, -1.0]], [([[1.0, 1.0], [1.0, 1.0]], [0.0, -2.0], \"relu\")]), [[0.0, 0.0]])",
+    "assert close(forward([[2.0, 1.0]], [([[1.0], [-1.0]], [-0.5], \"relu\")]), [[0.5]])",
+    "assert close(forward([[1.0]], [([[-1.0]], [0.5], \"relu\"), ([[2.0]], [1.0], \"none\")]), [[1.0]])",
+    "assert close(forward([[1, 2]], []), [[1.0, 2.0]]) and type(forward([[1, 2]], [])[0][0]) is float",
+    "assert close(forward([[0, 0], [0, 0], [0, 0]], [([[1, 1], [1, 1]], [3, -3], \"none\")]), [[3, -3]] * 3)",
+    "X0 = [[1, 2, 3], [0, -1, 2]]\nW0 = [[row[:] for row in W1], b1[:]]\nforward(X0, [(W0[0], W0[1], \"relu\"), (W2, b2, \"none\")])",
+    "assert X0 == [[1, 2, 3], [0, -1, 2]] and W0 == [W1, b1]",
+    "big = forward([[i, 1] for i in range(5)], [([[1, 0, 2], [0, 1, -1]], [0, 0, 0], \"relu\"), ([[1], [1], [1]], [0], \"relu\")])",
+    "assert close(big, [[1.0], [3.0], [6.0], [9.0], [12.0]])",
+    "assert raises(\"layer 1\", [[1, 2]], [(W1, b1, \"relu\")])                       # 2 columns against d_in = 3",
+    "assert raises(\"layer 1\", [[1, 2, 3]], [([[1, 2], [3, 4]], [0, 0], \"relu\")])",
+    "assert raises(\"layer 2\", X, [(W1, b1, \"relu\"), ([[1, 2], [3, 4]], [0, 0], \"none\")])   # A has 4 columns, d_in is 2",
+    "assert raises(\"layer 2\", X, [(W1, b1, \"relu\"), (W2, [1], \"none\")])           # bias of length 1 for 2 units",
+    "assert raises(\"layer 1\", X, [(W1, b1[:3], \"relu\")])",
+    "assert raises(\"layer 1\", X, [(W1, b1 + [0], \"relu\")])",
+    "assert raises(\"layer 3\", X, [(W1, b1, \"relu\"), (W2, b2, \"relu\"), ([[1.0]], [0.0], \"none\")])",
+    "assert raises(\"layer 1\", X, [(W1, b1, \"tanh\")]) and raises(\"layer 2\", X, [(W1, b1, \"relu\"), (W2, b2, \"RELU\")])",
+    "assert raises(\"layer 1\", X, [([], [], \"relu\")]) and raises(\"layer 1\", X, [([[1, 2, 3, 4], [1, 2, 3], [1, 2, 3]], b1, \"relu\")])",
+    "assert raises(\"layer 1\", X, [([[]], [], \"relu\")]) and raises(\"layer 1\", [[1.0]], [([[]], [], \"relu\")])",
+    "assert raises(\"input\", [], [(W1, b1, \"relu\")]) and raises(\"input\", [[1, 2, 3], [1, 2]], [(W1, b1, \"relu\")])",
+    "assert raises(\"input\", [[]], [(W1, b1, \"relu\")]) and raises(\"input\", [], []) and raises(\"input\", ([1, 2, 3],), [(W1, b1, \"relu\")])",
+    "assert raises(\"layer 1\", [[1, 2]], [(W1, b1, \"relu\"), (W2, [1], \"none\")])"
+  ],
+  "hints": [
+    "Entry `(i, j)` of `A @ W` is `sum(a * w for a, w in zip(A[i], column_j))`, where `column_j` comes from `zip(*W)`.",
+    "Check, in this order for each layer: the activation name, the shape of `W`, `len(A[0]) == d_in`, then `len(b) == d_out`. Put the layer number in the message.",
+    "Check `X` once, before the loop, and copy it into floats so that you never change what the caller passed in."
+  ],
+  "solution": "def forward(X, layers):\n    if not isinstance(X, list) or not all(isinstance(row, list) and row for row in X) or len({len(row) for row in X}) != 1:\n        raise ValueError(\"input: X must be a non-empty list of non-empty rows of the same length\")\n    A = [[float(v) for v in row] for row in X]\n    for k, (W, b, act) in enumerate(layers, start=1):\n        if act not in (\"relu\", \"none\"):\n            raise ValueError(f\"layer {k}: unknown activation {act!r}\")\n        if not W or not W[0] or any(len(row) != len(W[0]) for row in W):\n            raise ValueError(f\"layer {k}: W must be a non-empty matrix with rows of equal length\")\n        d_in, d_out = len(W), len(W[0])\n        if len(A[0]) != d_in:\n            raise ValueError(f\"layer {k}: cannot multiply ({len(A)}, {len(A[0])}) by ({d_in}, {d_out}): {len(A[0])} != {d_in}\")\n        if len(b) != d_out:\n            raise ValueError(f\"layer {k}: bias has {len(b)} numbers but the layer has {d_out} outputs\")\n        columns = list(zip(*W))\n        Z = [[sum(a * w for a, w in zip(row, col)) + bj for col, bj in zip(columns, b)] for row in A]\n        A = [[max(0.0, z) for z in row] for row in Z] if act == \"relu\" else Z\n    return A\n",
+  "explanation": "A layer for a batch is one matrix product. With `A` of shape `(B, d_in)` and `W` of shape `(d_in, d_out)`, entry `(i, j)` of the product is the dot product of row `i` of `A` with column `j` of `W`: `zip(*W)` turns the columns of `W` into rows so the inner expression is a `zip` of two lists. The bias `b` has `d_out` numbers and is added to every row, which is the broadcasting that NumPy does with `A @ W + b`.\n\nThe checks are the point of the exercise. The product is defined only when the columns of `A` equal the rows of `W`, and the bias must match the number of outputs; a check that says which layer failed, and with which shapes, turns a bug that would take an hour to find into one line of text. Checking the layers in order, and stopping at the first, means the message always points at the earliest mistake, which is usually the cause of the later ones.\n\nTwo details keep the function honest. It builds new lists (`float(v)` for the input, a fresh `Z` and `A` for every layer), so the caller's `X`, `W` and `b` are not changed. And ReLU is `max(0.0, z)`, which leaves exactly 0 at 0 and cuts negatives."
+}
