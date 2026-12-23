@@ -1,0 +1,61 @@
+{
+  "title": "Here in India",
+  "topic": "sql-querying",
+  "difficulty": "beginner",
+  "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+  "language": "sql",
+  "dataset": "shop",
+  "description": "Return id and name for customers whose country code is IN.",
+  "statement": "Return id and name for customers whose country code is IN. Sort by name then id.",
+  "starter": "SELECT * FROM customers;\n",
+  "variants": [
+    [
+      "INSERT INTO customers VALUES (7001,'Asha',NULL,'IN','2025-01-01'),(7002,'Indira',NULL,NULL,'2025-01-02')"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          3,
+          "Grace Hopper"
+        ],
+        [
+          9,
+          "Radia Perlman"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          7001,
+          "Asha"
+        ],
+        [
+          3,
+          "Grace Hopper"
+        ],
+        [
+          9,
+          "Radia Perlman"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Compare the stored country code exactly.",
+    "Check the output column names and the order of ties."
+  ],
+  "solution": "SELECT id,name FROM customers WHERE country='IN' ORDER BY name,id;\n",
+  "explanation": "Compare the stored country code exactly. The name and the email give no reliable location information."
+}

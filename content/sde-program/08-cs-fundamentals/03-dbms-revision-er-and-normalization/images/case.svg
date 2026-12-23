@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="121" viewBox="0 0 428 121" role="img">
+<title>The crossing lines are the two stays invented by joining on room alone.</title>
+<rect x=".5" y=".5" width="427" height="120" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<path d="M92 39 L343 39" stroke="#096959" stroke-width="1.8"/>
+<path d="M92 39 L343 91" stroke="#b95331" stroke-width="1.8"/>
+<path d="M92 91 L343 39" stroke="#b95331" stroke-width="1.8"/>
+<path d="M92 91 L343 91" stroke="#096959" stroke-width="1.8"/>
+<rect x="12" y="24" width="92" height="30" rx="5" fill="#e2ebfa"/>
+<text x="58" y="44" font-size="14" fill="#233654">Ana</text>
+<rect x="324" y="24" width="92" height="30" rx="5" fill="#e2ebfa"/>
+<text x="370" y="44" font-size="14" fill="#233654">Mon</text>
+<rect x="12" y="76" width="92" height="30" rx="5" fill="#e2ebfa"/>
+<text x="58" y="96" font-size="14" fill="#233654">Bo</text>
+<rect x="324" y="76" width="92" height="30" rx="5" fill="#e2ebfa"/>
+<text x="370" y="96" font-size="14" fill="#233654">Tue</text>
+<text x="214" y="21" font-size="13" fill="#233654">Room 7</text>
+</g></svg>

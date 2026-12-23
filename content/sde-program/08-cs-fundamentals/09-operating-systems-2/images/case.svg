@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="143" viewBox="0 0 428 143" role="img">
+<title>Lookup finishes at 4 ms under round robin and at 7 ms under FCFS.</title>
+<rect x=".5" y=".5" width="427" height="142" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<text x="42" y="37" font-size="14" fill="#233654">FCFS</text>
+<text x="82" y="65" font-size="12" fill="#233654">0</text>
+<rect x="83.5" y="17" width="227" height="30" rx="5" fill="#e2ebfa"/>
+<text x="197" y="37" font-size="14" fill="#233654">Report</text>
+<text x="312" y="65" font-size="12" fill="#233654">5</text>
+<rect x="313.5" y="17" width="89" height="30" rx="5" fill="#096959"/>
+<text x="358" y="37" font-size="14" fill="white">Lookup</text>
+<text x="404" y="65" font-size="12" fill="#233654">7</text>
+<text x="42" y="98" font-size="14" fill="#233654">RR</text>
+<text x="82" y="126" font-size="12" fill="#233654">0</text>
+<rect x="83.5" y="78" width="89" height="30" rx="5" fill="#e2ebfa"/>
+<text x="128" y="98" font-size="14" fill="#233654">R</text>
+<text x="174" y="126" font-size="12" fill="#233654">2</text>
+<rect x="175.5" y="78" width="89" height="30" rx="5" fill="#096959"/>
+<text x="220" y="98" font-size="14" fill="white">L</text>
+<text x="266" y="126" font-size="12" fill="#233654">4</text>
+<rect x="267.5" y="78" width="89" height="30" rx="5" fill="#e2ebfa"/>
+<text x="312" y="98" font-size="14" fill="#233654">R</text>
+<text x="358" y="126" font-size="12" fill="#233654">6</text>
+<rect x="359.5" y="78" width="43" height="30" rx="5" fill="#e2ebfa"/>
+<text x="381" y="98" font-size="14" fill="#233654">R</text>
+<text x="404" y="126" font-size="12" fill="#233654">7</text>
+</g></svg>

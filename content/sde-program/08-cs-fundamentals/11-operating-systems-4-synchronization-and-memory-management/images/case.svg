@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="127" viewBox="0 0 428 127" role="img">
+<title>F means fault and H means hit. The last reference distinguishes the policies.</title>
+<rect x=".5" y=".5" width="427" height="126" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<text x="55" y="31" font-size="14" fill="#233654">Page</text>
+<rect x="102.5" y="11" width="55" height="30" rx="5" fill="#e2ebfa"/>
+<text x="130" y="31" font-size="14" fill="#233654">A</text>
+<rect x="164.5" y="11" width="55" height="30" rx="5" fill="#e2ebfa"/>
+<text x="192" y="31" font-size="14" fill="#233654">B</text>
+<rect x="226.5" y="11" width="55" height="30" rx="5" fill="#e2ebfa"/>
+<text x="254" y="31" font-size="14" fill="#233654">A</text>
+<rect x="288.5" y="11" width="55" height="30" rx="5" fill="#e2ebfa"/>
+<text x="316" y="31" font-size="14" fill="#233654">C</text>
+<rect x="350.5" y="11" width="55" height="30" rx="5" fill="#e2ebfa"/>
+<text x="378" y="31" font-size="14" fill="#233654">A</text>
+<text x="55" y="68" font-size="14" fill="#233654">FIFO</text>
+<rect x="102.5" y="48" width="55" height="30" rx="5" fill="#f6e5ca"/>
+<text x="130" y="68" font-size="14" fill="#233654">F</text>
+<rect x="164.5" y="48" width="55" height="30" rx="5" fill="#f6e5ca"/>
+<text x="192" y="68" font-size="14" fill="#233654">F</text>
+<rect x="226.5" y="48" width="55" height="30" rx="5" fill="#096959"/>
+<text x="254" y="68" font-size="14" fill="white">H</text>
+<rect x="288.5" y="48" width="55" height="30" rx="5" fill="#f6e5ca"/>
+<text x="316" y="68" font-size="14" fill="#233654">F</text>
+<rect x="350.5" y="48" width="55" height="30" rx="5" fill="#f6e5ca"/>
+<text x="378" y="68" font-size="14" fill="#233654">F</text>
+<text x="55" y="105" font-size="14" fill="#233654">LRU</text>
+<rect x="102.5" y="85" width="55" height="30" rx="5" fill="#f6e5ca"/>
+<text x="130" y="105" font-size="14" fill="#233654">F</text>
+<rect x="164.5" y="85" width="55" height="30" rx="5" fill="#f6e5ca"/>
+<text x="192" y="105" font-size="14" fill="#233654">F</text>
+<rect x="226.5" y="85" width="55" height="30" rx="5" fill="#096959"/>
+<text x="254" y="105" font-size="14" fill="white">H</text>
+<rect x="288.5" y="85" width="55" height="30" rx="5" fill="#f6e5ca"/>
+<text x="316" y="105" font-size="14" fill="#233654">F</text>
+<rect x="350.5" y="85" width="55" height="30" rx="5" fill="#096959"/>
+<text x="378" y="105" font-size="14" fill="white">H</text>
+</g></svg>

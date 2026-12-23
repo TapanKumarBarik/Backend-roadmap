@@ -1,0 +1,61 @@
+{
+  "title": "The Classics",
+  "topic": "sql-querying",
+  "difficulty": "beginner",
+  "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+  "language": "sql",
+  "dataset": "cinema",
+  "description": "List title and year for films released before 1990.",
+  "statement": "List title and year for films released before 1990. Order by year, title and id.",
+  "starter": "SELECT * FROM films;\n",
+  "variants": [
+    [
+      "INSERT INTO films VALUES (6,'Apple',75,1980),(7,'Drift',44,1990)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "title",
+        "year"
+      ],
+      "rows": [
+        [
+          "Blue Moon",
+          1975
+        ],
+        [
+          "North Pier",
+          1980
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "title",
+        "year"
+      ],
+      "rows": [
+        [
+          "Blue Moon",
+          1975
+        ],
+        [
+          "Apple",
+          1980
+        ],
+        [
+          "North Pier",
+          1980
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Keep the cutoff exclusive and give films from the same year a deterministic order.",
+    "Check the output column names and the order of ties."
+  ],
+  "solution": "SELECT title, year FROM films WHERE year < 1990 ORDER BY year, title, id;\n",
+  "explanation": "Keep the cutoff exclusive and give films from the same year a deterministic order."
+}

@@ -1,0 +1,354 @@
+{
+  "title": "Keys, relationships and dependencies",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/08-cs-fundamentals/01-dbms-1-er-diagrams-and-functional-dependencies/README.md",
+  "description": "Which entity represents a student signing up for a course in a specific term? Which property must a candidate key have in addition to uniqueness?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which entity represents a student signing up for a course in a specific term?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Enrollment"
+        },
+        {
+          "id": "b",
+          "text": "Course alone"
+        },
+        {
+          "id": "c",
+          "text": "Student alone"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Enrollment captures facts about one occurrence of the relationship."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which property must a candidate key have in addition to uniqueness?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Minimality"
+        },
+        {
+          "id": "b",
+          "text": "Exactly one column"
+        },
+        {
+          "id": "c",
+          "text": "Numeric values"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Removing any column must destroy the guarantee of uniqueness."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does course_id → title mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every course has one student"
+        },
+        {
+          "id": "b",
+          "text": "Each title names one course"
+        },
+        {
+          "id": "c",
+          "text": "Equal course IDs imply equal titles"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The determinant fixes the right side. The reverse needs another rule."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Two customers share a display name. What fails?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A foreign key to ID"
+        },
+        {
+          "id": "b",
+          "text": "ID as a candidate key"
+        },
+        {
+          "id": "c",
+          "text": "Name as a candidate key"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A shared name cannot distinguish both people."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where should a grade for one course attempt live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Course"
+        },
+        {
+          "id": "b",
+          "text": "Enrollment"
+        },
+        {
+          "id": "c",
+          "text": "Student"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The grade depends on the particular attempt."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What enforces a non-null customer reference to an existing customer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An index on names"
+        },
+        {
+          "id": "b",
+          "text": "A column label"
+        },
+        {
+          "id": "c",
+          "text": "A foreign key and NOT NULL"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The foreign key checks the target and the null constraint requires a value."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A customer has zero or more orders. Each order belongs to one customer. Which side carries the reference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both must store lists"
+        },
+        {
+          "id": "b",
+          "text": "Order"
+        },
+        {
+          "id": "c",
+          "text": "Customer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The many side stores the customer identifier."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How can you represent a many-to-many link?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A junction table"
+        },
+        {
+          "id": "b",
+          "text": "One nullable column on either side"
+        },
+        {
+          "id": "c",
+          "text": "A comma-separated key"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each junction row represents one link."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A determines B and B determines C. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "B must be unique"
+        },
+        {
+          "id": "b",
+          "text": "C determines A"
+        },
+        {
+          "id": "c",
+          "text": "A determines C"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Transitivity lets equal A values force equal C values."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Can five distinct emails in a sample prove a permanent key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, five rows suffice"
+        },
+        {
+          "id": "b",
+          "text": "No, the business needs a uniqueness rule"
+        },
+        {
+          "id": "c",
+          "text": "Only if sorted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An instance can disprove a dependency but cannot establish it for future rows."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A student can repeat a course in another term. Which key allows one attempt per term?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Student, course, term"
+        },
+        {
+          "id": "b",
+          "text": "Student and course"
+        },
+        {
+          "id": "c",
+          "text": "Course and term"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each dimension is needed to distinguish all allowed attempts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What remains possible after adding a surrogate enrollment ID?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Duplicate primary IDs"
+        },
+        {
+          "id": "b",
+          "text": "No more functional dependencies"
+        },
+        {
+          "id": "c",
+          "text": "Duplicate business enrollments"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Enforce the business rule with a separate unique constraint."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which pair of rows disproves X → Y?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(2,a) and (3,b)"
+        },
+        {
+          "id": "b",
+          "text": "(2,a) and (2,b)"
+        },
+        {
+          "id": "c",
+          "text": "(2,a) and (3,a)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Equal determinants cannot select different dependent values."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Given A → B and B → C, what is the closure of A in ABC?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A"
+        },
+        {
+          "id": "b",
+          "text": "ABC"
+        },
+        {
+          "id": "c",
+          "text": "AB"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Add B first. That unlocks C on the next pass."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Can a course exist without an enrollment in a separate Course table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "No"
+        },
+        {
+          "id": "c",
+          "text": "Only after a grade is entered"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An independent entity can exist before its first relationship."
+    }
+  ]
+}

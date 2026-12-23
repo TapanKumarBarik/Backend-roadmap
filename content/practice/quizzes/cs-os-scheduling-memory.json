@@ -1,0 +1,262 @@
+{
+  "title": "Scheduling, synchronization and memory",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/08-cs-fundamentals/09-operating-systems-2/README.md",
+  "description": "What do threads in a process normally share? Which metric ends at first service?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What do threads in a process normally share?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Address space"
+        },
+        {
+          "id": "b",
+          "text": "One call stack"
+        },
+        {
+          "id": "c",
+          "text": "One instruction pointer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each thread has its own execution state while sharing process memory."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which metric ends at first service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Turnaround time"
+        },
+        {
+          "id": "b",
+          "text": "Response time"
+        },
+        {
+          "id": "c",
+          "text": "Total CPU burst"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Response measures arrival to the first chance to run."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A job arrives at 2 and completes at 9. What is its turnaround?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Completion time minus arrival time gives seven."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A thread holds A while waiting for B. Another holds B and waits for A. What can prevent this cycle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adding a delay"
+        },
+        {
+          "id": "b",
+          "text": "One global lock order"
+        },
+        {
+          "id": "c",
+          "text": "More worker threads"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An enforced order prevents circular wait."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which primitive can represent three identical free permits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One Boolean flag"
+        },
+        {
+          "id": "b",
+          "text": "A thread identifier"
+        },
+        {
+          "id": "c",
+          "text": "Counting semaphore initialized to three"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each acquisition consumes a permit and each release returns one."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should a condition wait use a loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes locking unnecessary"
+        },
+        {
+          "id": "b",
+          "text": "A loop always shortens latency"
+        },
+        {
+          "id": "c",
+          "text": "The predicate can become false again"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Another consumer may use the item before the waking thread reacquires the lock."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does a resident-page hit avoid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fetching the missing page"
+        },
+        {
+          "id": "b",
+          "text": "All address translation"
+        },
+        {
+          "id": "c",
+          "text": "Every cache miss"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The mapped page is already present in memory."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which policy takes pending disk requests in arrival order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "LOOK"
+        },
+        {
+          "id": "b",
+          "text": "FCFS"
+        },
+        {
+          "id": "c",
+          "text": "SSTF"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "First come first served ignores current head distance."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A file is 4100 bytes with 4096-byte blocks. How many data blocks are needed without sparse storage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The last four bytes occupy another block."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a working set approximate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only dirty pages"
+        },
+        {
+          "id": "b",
+          "text": "All mapped files ever opened"
+        },
+        {
+          "id": "c",
+          "text": "Recently used distinct pages"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A reference window estimates the active footprint."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is thrashing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Page movement dominates useful work"
+        },
+        {
+          "id": "b",
+          "text": "A process has exactly one thread"
+        },
+        {
+          "id": "c",
+          "text": "Every request hits in RAM"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Too little resident space for active sets can cause repeated expensive faults."
+    }
+  ]
+}

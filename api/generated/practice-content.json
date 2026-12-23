@@ -153054,6 +153054,1063 @@
     }
    ]
   },
+  "cs-er-keys-dependencies": {
+   "title": "Keys, relationships and dependencies",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/08-cs-fundamentals/01-dbms-1-er-diagrams-and-functional-dependencies/README.md",
+   "description": "Which entity represents a student signing up for a course in a specific term? Which property must a candidate key have in addition to uniqueness?",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which entity represents a student signing up for a course in a specific term?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Enrollment"
+      },
+      {
+       "id": "b",
+       "text": "Course alone"
+      },
+      {
+       "id": "c",
+       "text": "Student alone"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Enrollment captures facts about one occurrence of the relationship."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which property must a candidate key have in addition to uniqueness?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Minimality"
+      },
+      {
+       "id": "b",
+       "text": "Exactly one column"
+      },
+      {
+       "id": "c",
+       "text": "Numeric values"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Removing any column must destroy the guarantee of uniqueness."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does course_id → title mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every course has one student"
+      },
+      {
+       "id": "b",
+       "text": "Each title names one course"
+      },
+      {
+       "id": "c",
+       "text": "Equal course IDs imply equal titles"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The determinant fixes the right side. The reverse needs another rule."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Two customers share a display name. What fails?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A foreign key to ID"
+      },
+      {
+       "id": "b",
+       "text": "ID as a candidate key"
+      },
+      {
+       "id": "c",
+       "text": "Name as a candidate key"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A shared name cannot distinguish both people."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Where should a grade for one course attempt live?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Course"
+      },
+      {
+       "id": "b",
+       "text": "Enrollment"
+      },
+      {
+       "id": "c",
+       "text": "Student"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The grade depends on the particular attempt."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What enforces a non-null customer reference to an existing customer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An index on names"
+      },
+      {
+       "id": "b",
+       "text": "A column label"
+      },
+      {
+       "id": "c",
+       "text": "A foreign key and NOT NULL"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The foreign key checks the target and the null constraint requires a value."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "A customer has zero or more orders. Each order belongs to one customer. Which side carries the reference?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both must store lists"
+      },
+      {
+       "id": "b",
+       "text": "Order"
+      },
+      {
+       "id": "c",
+       "text": "Customer"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The many side stores the customer identifier."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How can you represent a many-to-many link?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A junction table"
+      },
+      {
+       "id": "b",
+       "text": "One nullable column on either side"
+      },
+      {
+       "id": "c",
+       "text": "A comma-separated key"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each junction row represents one link."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "A determines B and B determines C. What follows?",
+     "options": [
+      {
+       "id": "a",
+       "text": "B must be unique"
+      },
+      {
+       "id": "b",
+       "text": "C determines A"
+      },
+      {
+       "id": "c",
+       "text": "A determines C"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Transitivity lets equal A values force equal C values."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Can five distinct emails in a sample prove a permanent key?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, five rows suffice"
+      },
+      {
+       "id": "b",
+       "text": "No, the business needs a uniqueness rule"
+      },
+      {
+       "id": "c",
+       "text": "Only if sorted"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An instance can disprove a dependency but cannot establish it for future rows."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "A student can repeat a course in another term. Which key allows one attempt per term?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Student, course, term"
+      },
+      {
+       "id": "b",
+       "text": "Student and course"
+      },
+      {
+       "id": "c",
+       "text": "Course and term"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each dimension is needed to distinguish all allowed attempts."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What remains possible after adding a surrogate enrollment ID?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Duplicate primary IDs"
+      },
+      {
+       "id": "b",
+       "text": "No more functional dependencies"
+      },
+      {
+       "id": "c",
+       "text": "Duplicate business enrollments"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Enforce the business rule with a separate unique constraint."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which pair of rows disproves X → Y?",
+     "options": [
+      {
+       "id": "a",
+       "text": "(2,a) and (3,b)"
+      },
+      {
+       "id": "b",
+       "text": "(2,a) and (2,b)"
+      },
+      {
+       "id": "c",
+       "text": "(2,a) and (3,a)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Equal determinants cannot select different dependent values."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Given A → B and B → C, what is the closure of A in ABC?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A"
+      },
+      {
+       "id": "b",
+       "text": "ABC"
+      },
+      {
+       "id": "c",
+       "text": "AB"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Add B first. That unlocks C on the next pass."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Can a course exist without an enrollment in a separate Course table?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes"
+      },
+      {
+       "id": "b",
+       "text": "No"
+      },
+      {
+       "id": "c",
+       "text": "Only after a grade is entered"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "An independent entity can exist before its first relationship."
+    }
+   ]
+  },
+  "cs-index-design-basics": {
+   "title": "Index design and B-trees",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/08-cs-fundamentals/07-dbms-indexing/README.md",
+   "description": "Which ordinary composite index best fits equality on customer and a range on date? A B-tree node holds at most five keys. How many children can an internal node have at most?",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which ordinary composite index best fits equality on customer and a range on date?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Customer then date"
+      },
+      {
+       "id": "b",
+       "text": "Status alone"
+      },
+      {
+       "id": "c",
+       "text": "Date alone"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Within one customer the dates are contiguous in index order."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A B-tree node holds at most five keys. How many children can an internal node have at most?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "10"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Five separators divide the key space into six intervals."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In a conventional B-tree, what happens when a full root is split?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every leaf is deleted"
+      },
+      {
+       "id": "b",
+       "text": "A new root raises the height"
+      },
+      {
+       "id": "c",
+       "text": "The tree becomes a list"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A separator and two children form a new level."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why are B+ tree leaves commonly linked?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To scan a range after locating its start"
+      },
+      {
+       "id": "b",
+       "text": "To avoid every write"
+      },
+      {
+       "id": "c",
+       "text": "To enforce foreign keys"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The next leaf continues the sorted key order."
+    }
+   ]
+  },
+  "cs-normal-forms-review": {
+   "title": "Normal forms and anomalies",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/08-cs-fundamentals/02-dbms-2-normalization/README.md",
+   "description": "What is the risk of storing multiple contact numbers in one comma-separated field? A non-prime column depends on part of a candidate key. Which rule fails?",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the risk of storing multiple contact numbers in one comma-separated field?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Individual contacts are hard to constrain"
+      },
+      {
+       "id": "b",
+       "text": "It automatically creates a key"
+      },
+      {
+       "id": "c",
+       "text": "It prevents duplicates"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Separate rows let each contact participate in constraints and joins."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A non-prime column depends on part of a candidate key. Which rule fails?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No rule"
+      },
+      {
+       "id": "b",
+       "text": "Only BCNF"
+      },
+      {
+       "id": "c",
+       "text": "2NF"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Second normal form disallows partial dependencies of non-prime attributes."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Order ID determines customer ID, which determines address. What is the address dependency on order ID through customer ID?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Transitive"
+      },
+      {
+       "id": "b",
+       "text": "Multivalued by definition"
+      },
+      {
+       "id": "c",
+       "text": "Independent"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The address follows through an intermediate determinant."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is a lossless decomposition?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All joins become faster"
+      },
+      {
+       "id": "b",
+       "text": "All new tables have fewer rows"
+      },
+      {
+       "id": "c",
+       "text": "Joining restores exactly the original relation"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Losslessness rules out missing facts and invented combinations."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which condition does BCNF impose for each nontrivial functional dependency?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each table needs one column"
+      },
+      {
+       "id": "b",
+       "text": "The right side must be a key"
+      },
+      {
+       "id": "c",
+       "text": "The determinant is a superkey"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Every determinant must determine the whole relation."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Deleting the last registration also erases the course title. Which anomaly occurred?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorting"
+      },
+      {
+       "id": "b",
+       "text": "Deletion"
+      },
+      {
+       "id": "c",
+       "text": "Insertion"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An unrelated fact vanished with the relationship."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In R(A,B,C) with only A → B and B → C as a basis, what is the highest form among 1NF, 2NF and 3NF for atomic fields?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1NF only"
+      },
+      {
+       "id": "b",
+       "text": "2NF"
+      },
+      {
+       "id": "c",
+       "text": "3NF"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A is the sole candidate key. B is not a superkey and C is non-prime."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What can 3NF allow that BCNF forbids?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Non-atomic lists"
+      },
+      {
+       "id": "b",
+       "text": "A non-key determinant with a prime dependent attribute"
+      },
+      {
+       "id": "c",
+       "text": "Two rows sharing a primary key"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The prime-attribute exception belongs to 3NF."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What should accompany a deliberately cached order total?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An update and reconciliation rule"
+      },
+      {
+       "id": "b",
+       "text": "Only a new column name"
+      },
+      {
+       "id": "c",
+       "text": "No source rows"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A duplicated fact needs a way to detect and repair drift."
+    }
+   ]
+  },
+  "cs-os-scheduling-memory": {
+   "title": "Scheduling, synchronization and memory",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/08-cs-fundamentals/09-operating-systems-2/README.md",
+   "description": "What do threads in a process normally share? Which metric ends at first service?",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What do threads in a process normally share?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Address space"
+      },
+      {
+       "id": "b",
+       "text": "One call stack"
+      },
+      {
+       "id": "c",
+       "text": "One instruction pointer"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each thread has its own execution state while sharing process memory."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which metric ends at first service?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Turnaround time"
+      },
+      {
+       "id": "b",
+       "text": "Response time"
+      },
+      {
+       "id": "c",
+       "text": "Total CPU burst"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Response measures arrival to the first chance to run."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A job arrives at 2 and completes at 9. What is its turnaround?",
+     "options": [
+      {
+       "id": "a",
+       "text": "9"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Completion time minus arrival time gives seven."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "A thread holds A while waiting for B. Another holds B and waits for A. What can prevent this cycle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Adding a delay"
+      },
+      {
+       "id": "b",
+       "text": "One global lock order"
+      },
+      {
+       "id": "c",
+       "text": "More worker threads"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An enforced order prevents circular wait."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which primitive can represent three identical free permits?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One Boolean flag"
+      },
+      {
+       "id": "b",
+       "text": "A thread identifier"
+      },
+      {
+       "id": "c",
+       "text": "Counting semaphore initialized to three"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each acquisition consumes a permit and each release returns one."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why should a condition wait use a loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It makes locking unnecessary"
+      },
+      {
+       "id": "b",
+       "text": "A loop always shortens latency"
+      },
+      {
+       "id": "c",
+       "text": "The predicate can become false again"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Another consumer may use the item before the waking thread reacquires the lock."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does a resident-page hit avoid?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Fetching the missing page"
+      },
+      {
+       "id": "b",
+       "text": "All address translation"
+      },
+      {
+       "id": "c",
+       "text": "Every cache miss"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The mapped page is already present in memory."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which policy takes pending disk requests in arrival order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "LOOK"
+      },
+      {
+       "id": "b",
+       "text": "FCFS"
+      },
+      {
+       "id": "c",
+       "text": "SSTF"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "First come first served ignores current head distance."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "A file is 4100 bytes with 4096-byte blocks. How many data blocks are needed without sparse storage?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The last four bytes occupy another block."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does a working set approximate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only dirty pages"
+      },
+      {
+       "id": "b",
+       "text": "All mapped files ever opened"
+      },
+      {
+       "id": "c",
+       "text": "Recently used distinct pages"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A reference window estimates the active footprint."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is thrashing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Page movement dominates useful work"
+      },
+      {
+       "id": "b",
+       "text": "A process has exactly one thread"
+      },
+      {
+       "id": "c",
+       "text": "Every request hits in RAM"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Too little resident space for active sets can cause repeated expensive faults."
+    }
+   ]
+  },
+  "cs-process-creation": {
+   "title": "Processes and fork",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/08-cs-fundamentals/08-operating-systems-1/README.md",
+   "description": "A process forks once successfully. Both paths print a fresh line once. How many lines? Every process executes three successful unconditional forks. How many processes exist before any exit?",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "A process forks once successfully. Both paths print a fresh line once. How many lines?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Both processes continue after the call."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Every process executes three successful unconditional forks. How many processes exist before any exit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The population doubles in each round."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Starting from one process, how many new children do three such rounds create in total?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Subtract the original process from the final eight."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which return value identifies a successful fork in the child?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The child PID"
+      },
+      {
+       "id": "b",
+       "text": "Minus one"
+      },
+      {
+       "id": "c",
+       "text": "Zero"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The parent gets the child PID. Failure is reported in the caller."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What happens to the running program after a successful exec?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A second child is created"
+      },
+      {
+       "id": "b",
+       "text": "It returns to the old next instruction"
+      },
+      {
+       "id": "c",
+       "text": "Its process image is replaced"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The new program continues in the existing process."
+    }
+   ]
+  },
   "csharp-clr-and-memory-management": {
    "title": "C# CLR, Structs & Memory Management",
    "topic": "concurrency",
@@ -445594,6 +446651,117 @@
    "solution": "class Speaker:\n    def __init__(self, volume=30):\n        self._volume = self._checked(volume)\n        self._muted = False\n\n    @staticmethod\n    def _checked(value):\n        if type(value) is not int or not 0 <= value <= 100:\n            raise ValueError(\"volume must be a whole number from 0 to 100\")\n        return value\n\n    @property\n    def volume(self):\n        return self._volume\n\n    @volume.setter\n    def volume(self, value):\n        self._volume = self._checked(value)\n\n    @property\n    def muted(self):\n        return self._muted\n\n    def mute(self):\n        self._muted = True\n\n    def unmute(self):\n        self._muted = False\n\n    @property\n    def effective(self):\n        return 0 if self._muted else self._volume\n\n    def step(self, delta):\n        if type(delta) is not int:\n            raise ValueError(\"delta must be a whole number\")\n        self._volume = max(0, min(100, self._volume + delta))\n        if delta > 0:\n            self._muted = False\n        return self._volume\n",
    "explanation": "`speaker.volume = 80` looks like a plain field, but it runs `_checked`, so the rule is in **one** place and the constructor reuses it: no way to create a speaker that a later assignment would have refused. Because the check happens before the assignment, a refused value leaves the old one in place.\n\n`muted` and `effective` have **no setter**, so they are read-only; `effective` is derived (it is not stored), so it cannot go out of date. `step` clamps with `max(0, min(100, ...))` and applies the one real-world rule (turning the volume up unmutes) in the object, not in every caller."
   },
+  "actors-and-their-movies": {
+   "title": "Actors and their Movies",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+   "language": "sql",
+   "dataset": "cinema",
+   "description": "List every credited actor and film pair once.",
+   "statement": "List every credited actor and film pair once. Several characters in the same film count as one credit. Return actor_id, actor, film_id and film. Order by actor_id then film_id.",
+   "starter": "SELECT * FROM films;\n",
+   "variants": [
+    [
+     "INSERT INTO roles VALUES (4,1,'Amy'),(4,1,'Kay')"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "actor_id",
+      "actor",
+      "film_id",
+      "film"
+     ],
+     "rows": [
+      [
+       1,
+       "Nia Ray",
+       1,
+       "North Pier"
+      ],
+      [
+       1,
+       "Nia Ray",
+       2,
+       "Pulse"
+      ],
+      [
+       2,
+       "Sam Paul",
+       1,
+       "North Pier"
+      ],
+      [
+       2,
+       "Sam Paul",
+       2,
+       "Pulse"
+      ],
+      [
+       3,
+       "Asha Roy",
+       3,
+       "Blue Moon"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "actor_id",
+      "actor",
+      "film_id",
+      "film"
+     ],
+     "rows": [
+      [
+       1,
+       "Nia Ray",
+       1,
+       "North Pier"
+      ],
+      [
+       1,
+       "Nia Ray",
+       2,
+       "Pulse"
+      ],
+      [
+       2,
+       "Sam Paul",
+       1,
+       "North Pier"
+      ],
+      [
+       2,
+       "Sam Paul",
+       2,
+       "Pulse"
+      ],
+      [
+       3,
+       "Asha Roy",
+       3,
+       "Blue Moon"
+      ],
+      [
+       4,
+       "Mo Fox",
+       1,
+       "North Pier"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "A role is finer than a credit.",
+    "Check the output column names and the order of ties."
+   ],
+   "solution": "SELECT DISTINCT a.id AS actor_id, a.name AS actor, f.id AS film_id, f.title AS film FROM roles r JOIN actors a ON a.id=r.actor_id JOIN films f ON f.id=r.film_id ORDER BY a.id, f.id;\n",
+   "explanation": "A role is finer than a credit. Project both IDs with their names and remove repeated pairs after joining."
+  },
   "adapter-push-to-pull": {
    "title": "Adapter: A Push Source Behind a Pull Interface",
    "topic": "python-fundamentals",
@@ -463265,6 +464433,67 @@
    ],
    "explanation": "**Why Hashed Timing Wheels?** Standard priority queue timers take $O(\\log N)$ time per insertion and tick. Hashed Timing Wheels reduce both scheduling and expiration to $O(1)$ amortized time by trading clock resolution for constant-time ring indexing, enabling Kafka and Netty to handle millions of active network deadlines."
   },
+  "here-in-india": {
+   "title": "Here in India",
+   "topic": "sql-querying",
+   "difficulty": "beginner",
+   "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+   "language": "sql",
+   "dataset": "shop",
+   "description": "Return id and name for customers whose country code is IN.",
+   "statement": "Return id and name for customers whose country code is IN. Sort by name then id.",
+   "starter": "SELECT * FROM customers;\n",
+   "variants": [
+    [
+     "INSERT INTO customers VALUES (7001,'Asha',NULL,'IN','2025-01-01'),(7002,'Indira',NULL,NULL,'2025-01-02')"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       3,
+       "Grace Hopper"
+      ],
+      [
+       9,
+       "Radia Perlman"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       7001,
+       "Asha"
+      ],
+      [
+       3,
+       "Grace Hopper"
+      ],
+      [
+       9,
+       "Radia Perlman"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Compare the stored country code exactly.",
+    "Check the output column names and the order of ties."
+   ],
+   "solution": "SELECT id,name FROM customers WHERE country='IN' ORDER BY name,id;\n",
+   "explanation": "Compare the stored country code exactly. The name and the email give no reliable location information."
+  },
   "hide-wallet-cents": {
    "title": "Hiding Representation: A Wallet Whose Storage Can Change",
    "topic": "python-fundamentals",
@@ -463323,6 +464552,91 @@
    ],
    "solution": "import re\n\n_AMOUNT = re.compile(r\"[0-9]+(?:\\.[0-9]{1,2})?\")\n\n\ndef _to_cents(text):\n    if not isinstance(text, str):\n        raise TypeError(\"an amount must be a string\")\n    if _AMOUNT.fullmatch(text) is None:\n        raise ValueError(f\"not a valid amount: {text!r}\")\n    whole, _, fraction = text.partition(\".\")\n    return int(whole) * 100 + int((fraction + \"00\")[:2])\n\n\ndef _show(cents):\n    return f\"{cents // 100}.{cents % 100:02d}\"\n\n\nclass Wallet:\n    def __init__(self, opening=\"0.00\"):\n        self._cents = _to_cents(opening)\n        self._log = []\n\n    @property\n    def balance(self):\n        return _show(self._cents)\n\n    @property\n    def history(self):\n        return tuple(self._log)\n\n    def add(self, amount):\n        cents = _to_cents(amount)\n        if cents == 0:\n            raise ValueError(\"amount must be greater than zero\")\n        self._cents += cents\n        self._log.append(\"+\" + _show(cents))\n\n    def spend(self, amount):\n        cents = _to_cents(amount)\n        if cents == 0:\n            raise ValueError(\"amount must be greater than zero\")\n        if cents > self._cents:\n            raise ValueError(\"insufficient funds\")\n        self._cents -= cents\n        self._log.append(\"-\" + _show(cents))\n\n    def can_afford(self, amount):\n        return _to_cents(amount) <= self._cents\n",
    "explanation": "Callers only ever see strings: `balance`, `add(\"2.25\")`, `history`. That is the wall. Behind it the wallet stores **integer cents**, where `0.10 + 0.20` is `10 + 20 == 30` and nothing drifts; with floats the same sum is `0.30000000000000004`. Because no caller ever saw the cents, switching the inside from `float` to `int` changed no caller, which is the whole argument for information hiding in the lesson. The tests enforce the wall from the outside: no float in `vars(wallet)` and no public `cents` name.\n\nAll parsing goes through one function, `_to_cents`, so the rules (digits, an optional `.` and one or two digits, nothing else) exist once; `re.fullmatch` with `[0-9]` rejects `\" 5\"`, `\"1e3\"`, `\"+1\"` and also non-ASCII digits that `\\d` would accept. A bad type is a `TypeError` and a bad string a `ValueError`, checked before any change, so a failed call leaves both the balance and the history alone. `history` returns `tuple(self._log)`, a copy, for the same reason the previous lecture gave: never hand out the inside."
+  },
+  "highly-paid": {
+   "title": "Highly Paid",
+   "topic": "sql-querying",
+   "difficulty": "beginner",
+   "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+   "language": "sql",
+   "dataset": "company",
+   "description": "Return name and salary for employees earning more than 150000.",
+   "statement": "Return name and salary for employees earning more than 150000. Highest salary first. Break ties by name then id.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "INSERT INTO employees VALUES (20,'Kit',NULL,NULL,150000,'2025-02-12'),(21,'Ari',NULL,NULL,190000,'2025-02-12')"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "name",
+      "salary"
+     ],
+     "rows": [
+      [
+       "Maya Chen",
+       250000
+      ],
+      [
+       "Omar Haddad",
+       190000
+      ],
+      [
+       "Priya Nair",
+       185000
+      ],
+      [
+       "Lucas Meyer",
+       170000
+      ],
+      [
+       "Zara Ali",
+       155000
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "name",
+      "salary"
+     ],
+     "rows": [
+      [
+       "Maya Chen",
+       250000
+      ],
+      [
+       "Ari",
+       190000
+      ],
+      [
+       "Omar Haddad",
+       190000
+      ],
+      [
+       "Priya Nair",
+       185000
+      ],
+      [
+       "Lucas Meyer",
+       170000
+      ],
+      [
+       "Zara Ali",
+       155000
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "A strict filter excludes the boundary.",
+    "Check the output column names and the order of ties."
+   ],
+   "solution": "SELECT name,salary FROM employees WHERE salary > 150000 ORDER BY salary DESC,name,id;\n",
+   "explanation": "A strict filter excludes the boundary. Only the first ordering key is descending."
   },
   "hotel-capstone": {
    "title": "Capstone: Hotel with Strategy, Observer and Idempotent Cancel",
@@ -478363,6 +479677,60 @@
    "solution": "def move_zeroes(nums):\n    next_slot = 0                       # everything before this index is a non-zero item, still in its original order\n    for i, value in enumerate(nums):\n        if value != 0:\n            nums[next_slot], nums[i] = nums[i], nums[next_slot]   # the zeros skipped so far end up behind the writer\n            next_slot += 1\n",
    "explanation": "**The idea (two pointers).** One pointer, `i`, reads every item. The other, `next_slot`, marks where the next non-zero item belongs. Whenever the reader finds a non-zero item it is swapped into `next_slot`, and `next_slot` moves one step on. The non-zero items arrive in `next_slot` in the order the reader met them, which is why their order is kept, and the zeros are pushed behind the writer without ever being moved on purpose.\n\n**Complexity.** One pass: O(n) time and O(1) extra space.\n\n**Fewer writes.** The swap writes two slots even when `next_slot == i` (no zero has been skipped yet). Skipping the swap in that case, or copying the non-zero items forward and then filling the tail with zeros, writes less. The tests do not care, but it matters when writes are expensive (flash memory, a database).\n\n**Mistakes to avoid.** Calling `remove(0)` or `pop(i)` while walking the list: every call shifts the rest, so it is O(n²), and removing during a `for` loop makes you skip the item after each removal. Building a new list and returning it: the caller's list stays as it was.\n\n**Follow-up.** The same writer-and-reader pattern removes duplicates from a sorted list in place, or removes every occurrence of a given value."
   },
+  "movie-character": {
+   "title": "Movie Character",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+   "language": "sql",
+   "dataset": "cinema",
+   "description": "Return the character column for every role Nia Ray played in Pulse, in alphabetical order.",
+   "statement": "Return the character column for every role Nia Ray played in Pulse, in alphabetical order. The data has one such actor and one such film.",
+   "starter": "SELECT * FROM films;\n",
+   "variants": [
+    [
+     "INSERT INTO roles VALUES (1,2,'Aunt'),(1,4,'Aunt')"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "character"
+     ],
+     "rows": [
+      [
+       "Ana"
+      ],
+      [
+       "The voice"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "character"
+     ],
+     "rows": [
+      [
+       "Ana"
+      ],
+      [
+       "Aunt"
+      ],
+      [
+       "The voice"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "The actor and film names filter different tables.",
+    "Check the output column names and the order of ties."
+   ],
+   "solution": "SELECT r.character FROM roles r JOIN actors a ON a.id=r.actor_id JOIN films f ON f.id=r.film_id WHERE a.name='Nia Ray' AND f.title='Pulse' ORDER BY r.character;\n",
+   "explanation": "The actor and film names filter different tables. Join through roles and keep every matching character."
+  },
   "movie-ticket-booking": {
    "title": "Movie Ticket Booking",
    "topic": "oop-and-classes",
@@ -478751,6 +480119,51 @@
    ],
    "solution": "def nearest_smaller(a):\n    out = []\n    stack = []\n    for v in a:\n        while stack and stack[-1] >= v:\n            stack.pop()\n        out.append(stack[-1] if stack else -1)\n        stack.append(v)\n    return out\n",
    "explanation": "**The slow way.** For every element, walk to the left until a smaller one turns up. For an ascending list the first step already finds it, but for a descending list every element walks all the way to the start: O(n²).\n\n**The observation.** Keep a stack of values that **could be the answer of a later element**. When `v` arrives, any value on the stack that is **greater than or equal to `v`** can never be the answer for `v` or for anything after it: `v` is nearer, and at least as small. So pop them. What is left on top is the nearest smaller value: that is the answer. Then push `v`. The stack always **goes up from the bottom to the top** (a monotonic stack), which is what makes the top the nearest.\n\n**The same stack as Next Greater, turned round.** Next Greater answers when a value is **popped** (a later value is greater than it); here the answer is read **before pushing**. The comparison flips (`>=` instead of `<`) because the answer is the nearest smaller value, and the direction flips because it looks left.\n\n**Checking it.** The tests compare with walking to the left for 300 random lists (negative numbers and equal values), with a second method run from the right on 200,000 random values, and use an ascending and a descending list of 200,000.\n\n**Complexity.** O(n) time and O(n) memory: each value is pushed once and popped at most once. Mistakes to avoid: `>` instead of `>=` (equal values would be answers), and reading the answer after the push."
+  },
+  "neutral-reviewers": {
+   "title": "Neutral Reviewers",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+   "language": "sql",
+   "dataset": "cinema",
+   "description": "List each reviewer who left at least one review and never supplied a numeric rating.",
+   "statement": "List each reviewer who left at least one review and never supplied a numeric rating. Zero is a rating. Return reviewer, sorted alphabetically.",
+   "starter": "SELECT * FROM films;\n",
+   "variants": [
+    [
+     "INSERT INTO reviews VALUES (7,'Ravi',4,3),(8,'Kim',2,NULL)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "reviewer"
+     ],
+     "rows": [
+      [
+       "Ravi"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "reviewer"
+     ],
+     "rows": [
+      [
+       "Kim"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Group before filtering.",
+    "Check the output column names and the order of ties."
+   ],
+   "solution": "SELECT reviewer FROM reviews GROUP BY reviewer HAVING COUNT(rating)=0 ORDER BY reviewer;\n",
+   "explanation": "Group before filtering. COUNT on the rating column ignores NULL. Filtering missing ratings first would also include reviewers who scored another film."
   },
   "next-greater": {
    "title": "Next Greater",
@@ -480760,6 +482173,180 @@
    ],
    "solution": "def normalize_path(path):\n    stack = []                                # the names accepted so far, from the root down\n    for segment in path.split(\"/\"):\n        if segment in (\"\", \".\"):\n            continue                          # a repeated slash, or \"here\"\n        if segment == \"..\":\n            if stack:\n                stack.pop()                   # at the root there is nothing above to go to\n        else:\n            stack.append(segment)\n    result = \"/\" + \"/\".join(stack)\n    if stack and path.endswith(\"/\"):\n        result += \"/\"                         # keep the trailing slash, except for the root\n    return result\n",
    "explanation": "**The idea.** Treat the path as a stack of names. Read the segments left to right: skip empty ones (repeated slashes) and `.`; for `..` pop the last name if there is one; push anything else. Joining the stack with `/` gives the clean path, and an empty stack is the root.\n\n**Why this is a security fix.** The classic path traversal attack requests `/static/../../etc/passwd`. If the server joins that onto its web root without resolving it, the file system happily climbs out of the directory. Resolving `..` against an empty stack and ignoring it means a request can never leave the root. In production, resolve the path *before* checking permissions, and compare the final real path with the root again.\n\n**The trailing slash** comes from the original string: `/docs/` names a directory and `/docs` a file, so the distinction is kept, except that the root is always just `/`.\n\n**Complexity.** O(n) time and space. Repeatedly replacing `/x/../` pairs inside the string is O(n²) on a deeply nested path.\n\n**Usual mistakes.** Popping from an empty list, treating `...` or `.hidden` as dot segments, and returning `//` for the root.\n\n**Follow-up.** Real servers also decode `%2e%2e` and `%2f` before resolving, and treat backslashes as slashes on Windows. Decoding after the safety check, or decoding twice, are famous vulnerabilities."
+  },
+  "not-alone": {
+   "title": "Not Alone",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "intermediate",
+   "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+   "language": "sql",
+   "dataset": "company",
+   "description": "Return id and name for each employee who shares a non-null department with at least one other employee.",
+   "statement": "Return id and name for each employee who shares a non-null department with at least one other employee. Order by id.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "INSERT INTO departments VALUES (21,'Lab')",
+     "INSERT INTO employees VALUES (21,'Dana',21,NULL,100000,'2025-01-01'),(22,'Ari',NULL,NULL,100000,'2025-01-01'),(23,'Zoe',1,NULL,100000,'2025-01-02')"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       2,
+       "Omar Haddad"
+      ],
+      [
+       3,
+       "Priya Nair"
+      ],
+      [
+       4,
+       "Lucas Meyer"
+      ],
+      [
+       5,
+       "Sofia Rossi"
+      ],
+      [
+       6,
+       "Ethan Brooks"
+      ],
+      [
+       7,
+       "Aiko Tanaka"
+      ],
+      [
+       8,
+       "Noah Kim"
+      ],
+      [
+       9,
+       "Zara Ali"
+      ],
+      [
+       10,
+       "Hugo Martin"
+      ],
+      [
+       11,
+       "Isla Novak"
+      ],
+      [
+       12,
+       "Mateo Silva"
+      ],
+      [
+       13,
+       "Chloe Dubois"
+      ],
+      [
+       14,
+       "Ravi Patel"
+      ],
+      [
+       15,
+       "Elena Popov"
+      ],
+      [
+       16,
+       "Tom Becker"
+      ],
+      [
+       17,
+       "Nina Costa"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       2,
+       "Omar Haddad"
+      ],
+      [
+       3,
+       "Priya Nair"
+      ],
+      [
+       4,
+       "Lucas Meyer"
+      ],
+      [
+       5,
+       "Sofia Rossi"
+      ],
+      [
+       6,
+       "Ethan Brooks"
+      ],
+      [
+       7,
+       "Aiko Tanaka"
+      ],
+      [
+       8,
+       "Noah Kim"
+      ],
+      [
+       9,
+       "Zara Ali"
+      ],
+      [
+       10,
+       "Hugo Martin"
+      ],
+      [
+       11,
+       "Isla Novak"
+      ],
+      [
+       12,
+       "Mateo Silva"
+      ],
+      [
+       13,
+       "Chloe Dubois"
+      ],
+      [
+       14,
+       "Ravi Patel"
+      ],
+      [
+       15,
+       "Elena Popov"
+      ],
+      [
+       16,
+       "Tom Becker"
+      ],
+      [
+       17,
+       "Nina Costa"
+      ],
+      [
+       23,
+       "Zoe"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "A peer must have a different id.",
+    "Check the output column names and the order of ties."
+   ],
+   "solution": "SELECT e.id,e.name FROM employees e WHERE EXISTS (SELECT 1 FROM employees p WHERE p.dept_id=e.dept_id AND p.id<>e.id) ORDER BY e.id;\n",
+   "explanation": "A peer must have a different id. EXISTS keeps the original employee once even when several peers qualify. Equality does not match two NULLs."
   },
   "notification-builder": {
    "title": "Notification Builder",
@@ -496200,6 +497787,67 @@
    "solution": "class Cart:\n    def __init__(self):\n        self._lines = {}                      # item -> [price, quantity]\n\n    def add(self, item, price, quantity=1):\n        if quantity < 1:\n            raise ValueError(\"Quantity must be at least 1\")\n        if item in self._lines:\n            self._lines[item][1] += quantity   # the first price stays\n        else:\n            self._lines[item] = [price, quantity]\n\n    def remove(self, item):\n        return self._lines.pop(item, None) is not None\n\n    def quantity_of(self, item):\n        return self._lines[item][1] if item in self._lines else 0\n\n    def item_count(self):\n        return sum(quantity for _, quantity in self._lines.values())\n\n    def total(self):\n        return round(sum(price * quantity for price, quantity in self._lines.values()), 2)\n",
    "explanation": "**The idea.** The cart keeps one *line* per item: its price and how many there are. A dictionary from item name to a line makes \"is it already here?\" a single check, and adding more of the same item just increases the quantity.\n\n**Keep the inside private.** The dictionary is named `_lines` (the leading underscore is Python's way of saying \"internal\"). Callers use `add`, `remove` and the question methods, so you can change how the cart stores things later without breaking anyone. That freedom is the point of encapsulation.\n\n**Small decisions.** `pop(item, None)` removes the line and returns what was there, so `is not None` turns \"was it there?\" into the `True`/`False` the statement asks for. Rounding the total to 2 decimals keeps floating-point noise (like `9.250000000000002`) out of a price.\n\n**Going further.** Money in floating point is risky; real systems store whole cents. The \"Fix the Float Money Bug\" problem shows why."
   },
+  "short-films": {
+   "title": "Short Films",
+   "topic": "sql-querying",
+   "difficulty": "beginner",
+   "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+   "language": "sql",
+   "dataset": "cinema",
+   "description": "Return title and minutes for films shorter than 40 minutes.",
+   "statement": "Return title and minutes for films shorter than 40 minutes. Order by duration, then title, then id.",
+   "starter": "SELECT * FROM films;\n",
+   "variants": [
+    [
+     "INSERT INTO films VALUES (6,'Earth',39,2015),(7,'Road',40,2020)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "title",
+      "minutes"
+     ],
+     "rows": [
+      [
+       "Skyline",
+       15
+      ],
+      [
+       "Pulse",
+       39
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "title",
+      "minutes"
+     ],
+     "rows": [
+      [
+       "Skyline",
+       15
+      ],
+      [
+       "Earth",
+       39
+      ],
+      [
+       "Pulse",
+       39
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Use a strict comparison.",
+    "Check the output column names and the order of ties."
+   ],
+   "solution": "SELECT title, minutes FROM films WHERE minutes < 40 ORDER BY minutes, title, id;\n",
+   "explanation": "Use a strict comparison. A second ordering key makes equal runtimes deterministic."
+  },
   "shortest-distance-in-a-maze": {
    "title": "Shortest Distance in a Maze",
    "topic": "graphs-and-backtracking",
@@ -501475,6 +503123,67 @@
    ],
    "solution": "class Spy:\n    def __init__(self, returns=(), raises=None):\n        if type(returns) not in (list, tuple):\n            raise TypeError(\"returns must be a list or tuple\")\n        if raises is not None and type(raises) is not dict:\n            raise TypeError(\"raises must be a dict or None\")\n        for number, error in (raises or {}).items():\n            if type(number) is not int or number < 1:\n                raise ValueError(\"call numbers start at 1\")\n            if not isinstance(error, BaseException):\n                raise ValueError(\"raises needs exception instances\")\n        self._returns = list(returns)\n        self._raises = dict(raises or {})\n        self._calls = []\n\n    def __call__(self, *args, **kwargs):\n        self._calls.append((args, dict(kwargs)))\n        number = len(self._calls)\n        value = self._returns[number - 1] if number <= len(self._returns) else None\n        if number in self._raises:\n            raise self._raises[number]\n        return value\n\n    @property\n    def calls(self):\n        return [(args, dict(kwargs)) for args, kwargs in self._calls]\n\n    @property\n    def call_count(self):\n        return len(self._calls)\n\n    def assert_called_with(self, *args, **kwargs):\n        if not self._calls:\n            raise AssertionError(\"the spy was never called\")\n        if self._calls[-1] != (args, kwargs):\n            raise AssertionError(\"last call was \" + repr(self._calls[-1]) + \", not \" + repr((args, kwargs)))\n\n    def assert_called_once(self):\n        if len(self._calls) != 1:\n            raise AssertionError(\"expected one call, got \" + str(len(self._calls)))\n",
    "explanation": "The table in the lecture lists four kinds of test double. A **stub** returns canned answers, a **mock** checks calls, and a **spy** records what happened so the test can look afterwards; this class is all three in one, which is why it is small enough to write yourself and why `unittest.mock.Mock` exists.\n\nThree details are easy to get wrong. The scripted answers go **by call number**, so a call that raises still uses up its slot in `returns`. The call is recorded **before** it raises, otherwise a test of \"the code retried after an error\" would see too few calls. And `calls` hands back copies of the keyword dicts: a double that lets the test edit its own record can hide the very bug it is meant to reveal."
+  },
+  "the-classics": {
+   "title": "The Classics",
+   "topic": "sql-querying",
+   "difficulty": "beginner",
+   "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+   "language": "sql",
+   "dataset": "cinema",
+   "description": "List title and year for films released before 1990.",
+   "statement": "List title and year for films released before 1990. Order by year, title and id.",
+   "starter": "SELECT * FROM films;\n",
+   "variants": [
+    [
+     "INSERT INTO films VALUES (6,'Apple',75,1980),(7,'Drift',44,1990)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "title",
+      "year"
+     ],
+     "rows": [
+      [
+       "Blue Moon",
+       1975
+      ],
+      [
+       "North Pier",
+       1980
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "title",
+      "year"
+     ],
+     "rows": [
+      [
+       "Blue Moon",
+       1975
+      ],
+      [
+       "Apple",
+       1980
+      ],
+      [
+       "North Pier",
+       1980
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Keep the cutoff exclusive and give films from the same year a deterministic order.",
+    "Check the output column names and the order of ties."
+   ],
+   "solution": "SELECT title, year FROM films WHERE year < 1990 ORDER BY year, title, id;\n",
+   "explanation": "Keep the cutoff exclusive and give films from the same year a deterministic order."
   },
   "the-ship-company": {
    "title": "The ship company",
@@ -508404,6 +510113,7 @@
   }
  },
  "sqlData": {
+  "cinema": "-- A small fictional film catalogue for the SQL exercises.\nCREATE TABLE films (id INTEGER PRIMARY KEY, title TEXT NOT NULL, minutes INTEGER NOT NULL, year INTEGER NOT NULL);\nCREATE TABLE actors (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nCREATE TABLE roles (actor_id INTEGER REFERENCES actors(id), film_id INTEGER REFERENCES films(id), character TEXT NOT NULL, PRIMARY KEY (actor_id,film_id,character));\nCREATE TABLE reviews (id INTEGER PRIMARY KEY, reviewer TEXT NOT NULL, film_id INTEGER REFERENCES films(id), rating INTEGER);\nINSERT INTO films VALUES (1,'North Pier',85,1980),(2,'Pulse',39,2012),(3,'Blue Moon',40,1975),(4,'Skyline',15,1999),(5,'Noon',106,1990);\nINSERT INTO actors VALUES (1,'Nia Ray'),(2,'Sam Paul'),(3,'Asha Roy'),(4,'Mo Fox');\nINSERT INTO roles VALUES (1,1,'Lea'),(1,2,'Ana'),(2,1,'Bo'),(3,3,'Uma'),(2,2,'Ben'),(1,2,'The voice');\nINSERT INTO reviews VALUES (1,'Ravi',1,NULL),(2,'Ana',1,4),(3,'Ravi',2,NULL),(4,'Leo',3,5),(5,'Leo',4,NULL),(6,'Noa',2,0);\n",
   "company": "-- A company: its departments and its employees, each with the employee they report to. Dates are text, YYYY-MM-DD.\n-- Made by scripts/dev/make-sql-data.py: do not edit by hand.\n\nCREATE TABLE departments (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nINSERT INTO departments VALUES\n  (1, 'Engineering'),\n  (2, 'Product'),\n  (3, 'Sales'),\n  (4, 'Support'),\n  (5, 'Legal');\n\nCREATE TABLE employees (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept_id INTEGER REFERENCES departments(id),  -- NULL for people in no department\n  manager_id INTEGER REFERENCES employees(id),  -- NULL for the head of the company\n  salary INTEGER NOT NULL,\n  hired_on TEXT NOT NULL\n);\nINSERT INTO employees VALUES\n  (1, 'Maya Chen', NULL, NULL, 250000, '2019-01-10'),\n  (2, 'Omar Haddad', 1, 1, 190000, '2019-03-04'),\n  (3, 'Priya Nair', 2, 1, 185000, '2019-06-17'),\n  (4, 'Lucas Meyer', 3, 1, 170000, '2020-02-01'),\n  (5, 'Sofia Rossi', 1, 2, 150000, '2020-05-11'),\n  (6, 'Ethan Brooks', 1, 5, 120000, '2021-01-18'),\n  (7, 'Aiko Tanaka', 1, 5, 120000, '2021-04-26'),\n  (8, 'Noah Kim', 1, 5, 105000, '2022-09-05'),\n  (9, 'Zara Ali', 1, 5, 155000, '2020-11-23'),\n  (10, 'Hugo Martin', 2, 3, 98000, '2022-02-14'),\n  (11, 'Isla Novak', 2, 3, 112000, '2021-08-30'),\n  (12, 'Mateo Silva', 3, 4, 90000, '2022-06-06'),\n  (13, 'Chloe Dubois', 3, 4, 90000, '2023-01-09'),\n  (14, 'Ravi Patel', 3, 4, 85000, '2023-04-17'),\n  (15, 'Elena Popov', 4, 3, 80000, '2021-10-11'),\n  (16, 'Tom Becker', 4, 15, 62000, '2023-07-03'),\n  (17, 'Nina Costa', 4, 15, 60000, '2024-02-12'),\n  (18, 'Felix Wagner', NULL, 2, 70000, '2024-05-20');\n",
   "events": "-- Product analytics: the users of an app, and what they did and when. Times are text, YYYY-MM-DD HH:MM:SS.\n-- Made by scripts/dev/make-sql-data.py: do not edit by hand.\n\nCREATE TABLE users (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  plan TEXT NOT NULL,  -- free, pro or team\n  signed_up TEXT NOT NULL\n);\nINSERT INTO users VALUES\n  (1, 'Ada', 'pro', '2025-02-03'),\n  (2, 'Alan', 'free', '2025-02-03'),\n  (3, 'Grace', 'team', '2025-02-04'),\n  (4, 'Linus', 'free', '2025-02-04'),\n  (5, 'Margaret', 'pro', '2025-02-05'),\n  (6, 'Dennis', 'free', '2025-02-06'),\n  (7, 'Barbara', 'pro', '2025-02-06'),\n  (8, 'Ken', 'free', '2025-02-07'),\n  (9, 'Radia', 'team', '2025-02-07'),\n  (10, 'Tim', 'free', '2025-02-10'),\n  (11, 'Donald', 'free', '2025-02-10'),\n  (12, 'Edsger', 'pro', '2025-02-11');\n\nCREATE TABLE events (\n  id INTEGER PRIMARY KEY,\n  user_id INTEGER NOT NULL REFERENCES users(id),\n  name TEXT NOT NULL,  -- signup, login, view_pricing, start_trial, purchase or export\n  at TEXT NOT NULL  -- YYYY-MM-DD HH:MM:SS\n);\nINSERT INTO events VALUES\n  (1, 1, 'signup', '2025-02-03 10:59:00'),\n  (2, 2, 'signup', '2025-02-03 11:11:00'),\n  (3, 1, 'view_pricing', '2025-02-03 11:49:00'),\n  (4, 4, 'signup', '2025-02-04 09:35:00'),\n  (5, 3, 'view_pricing', '2025-02-04 10:01:00'),\n  (6, 4, 'view_pricing', '2025-02-04 11:33:00'),\n  (7, 3, 'signup', '2025-02-04 12:25:00'),\n  (8, 3, 'start_trial', '2025-02-04 14:51:00'),\n  (9, 1, 'start_trial', '2025-02-04 14:57:00'),\n  (10, 2, 'login', '2025-02-05 09:11:00'),\n  (11, 2, 'view_pricing', '2025-02-05 09:36:00'),\n  (12, 2, 'export', '2025-02-05 10:01:00'),\n  (13, 5, 'signup', '2025-02-05 10:21:00'),\n  (14, 5, 'view_pricing', '2025-02-05 12:35:00'),\n  (15, 2, 'login', '2025-02-05 14:01:00'),\n  (16, 6, 'signup', '2025-02-06 11:51:00'),\n  (17, 7, 'view_pricing', '2025-02-06 11:53:00'),\n  (18, 7, 'signup', '2025-02-06 12:39:00'),\n  (19, 7, 'start_trial', '2025-02-06 14:11:00'),\n  (20, 5, 'login', '2025-02-06 20:34:00'),\n  (21, 5, 'login', '2025-02-07 00:34:00'),\n  (22, 3, 'login', '2025-02-07 08:34:00'),\n  (23, 3, 'export', '2025-02-07 08:36:00'),\n  (24, 3, 'login', '2025-02-07 08:38:00'),\n  (25, 3, 'view_pricing', '2025-02-07 08:50:00'),\n  (26, 8, 'signup', '2025-02-07 09:13:00'),\n  (27, 9, 'signup', '2025-02-07 10:02:00'),\n  (28, 3, 'login', '2025-02-07 10:20:00'),\n  (29, 9, 'view_pricing', '2025-02-07 10:42:00'),\n  (30, 8, 'view_pricing', '2025-02-07 12:27:00'),\n  (31, 5, 'start_trial', '2025-02-07 14:53:00'),\n  (32, 1, 'purchase', '2025-02-07 16:01:00'),\n  (33, 5, 'login', '2025-02-07 17:17:00'),\n  (34, 7, 'login', '2025-02-07 20:10:00'),\n  (35, 5, 'login', '2025-02-08 08:09:00'),\n  (36, 5, 'export', '2025-02-08 08:13:00'),\n  (37, 5, 'login', '2025-02-08 08:17:00'),\n  (38, 6, 'login', '2025-02-08 08:26:00'),\n  (39, 5, 'export', '2025-02-08 08:29:00'),\n  (40, 6, 'export', '2025-02-08 08:51:00'),\n  (41, 1, 'login', '2025-02-08 09:12:00'),\n  (42, 6, 'export', '2025-02-08 09:16:00'),\n  (43, 6, 'login', '2025-02-08 09:18:00'),\n  (44, 1, 'export', '2025-02-08 09:24:00'),\n  (45, 1, 'login', '2025-02-08 09:28:00'),\n  (46, 6, 'login', '2025-02-08 10:48:00'),\n  (47, 9, 'start_trial', '2025-02-08 14:28:00'),\n  (48, 1, 'login', '2025-02-09 08:05:00'),\n  (49, 1, 'export', '2025-02-09 08:17:00'),\n  (50, 1, 'login', '2025-02-09 08:42:00'),\n  (51, 1, 'export', '2025-02-09 08:51:00'),\n  (52, 1, 'login', '2025-02-09 09:22:00'),\n  (53, 3, 'purchase', '2025-02-09 16:43:00'),\n  (54, 2, 'login', '2025-02-10 08:36:00'),\n  (55, 2, 'export', '2025-02-10 09:01:00'),\n  (56, 7, 'login', '2025-02-10 09:01:00'),\n  (57, 2, 'export', '2025-02-10 09:26:00'),\n  (58, 7, 'view_pricing', '2025-02-10 09:26:00'),\n  (59, 6, 'login', '2025-02-10 09:32:00'),\n  (60, 6, 'login', '2025-02-10 09:34:00'),\n  (61, 6, 'export', '2025-02-10 09:36:00'),\n  (62, 2, 'login', '2025-02-10 10:56:00'),\n  (63, 10, 'signup', '2025-02-10 11:51:00'),\n  (64, 11, 'signup', '2025-02-10 12:42:00'),\n  (65, 11, 'view_pricing', '2025-02-10 12:46:00'),\n  (66, 5, 'login', '2025-02-10 13:30:00'),\n  (67, 5, 'export', '2025-02-10 13:55:00'),\n  (68, 5, 'login', '2025-02-10 14:26:00'),\n  (69, 8, 'login', '2025-02-10 20:27:00'),\n  (70, 8, 'view_pricing', '2025-02-10 20:52:00'),\n  (71, 8, 'export', '2025-02-10 21:17:00'),\n  (72, 12, 'login', '2025-02-11 09:13:00'),\n  (73, 12, 'view_pricing', '2025-02-11 09:15:00'),\n  (74, 12, 'view_pricing', '2025-02-11 09:19:00'),\n  (75, 12, 'signup', '2025-02-11 09:32:00'),\n  (76, 12, 'view_pricing', '2025-02-11 10:35:00'),\n  (77, 6, 'login', '2025-02-11 17:00:00'),\n  (78, 10, 'login', '2025-02-11 17:09:00'),\n  (79, 10, 'export', '2025-02-11 17:11:00'),\n  (80, 6, 'login', '2025-02-11 17:31:00'),\n  (81, 10, 'view_pricing', '2025-02-11 17:36:00'),\n  (82, 1, 'login', '2025-02-11 20:23:00'),\n  (83, 1, 'view_pricing', '2025-02-11 20:48:00'),\n  (84, 11, 'login', '2025-02-12 09:13:00'),\n  (85, 11, 'view_pricing', '2025-02-12 09:15:00'),\n  (86, 4, 'login', '2025-02-12 09:16:00'),\n  (87, 11, 'export', '2025-02-12 09:24:00'),\n  (88, 6, 'login', '2025-02-12 09:36:00'),\n  (89, 6, 'login', '2025-02-12 09:38:00'),\n  (90, 6, 'export', '2025-02-12 09:40:00'),\n  (91, 6, 'export', '2025-02-12 09:44:00'),\n  (92, 11, 'login', '2025-02-12 09:49:00'),\n  (93, 12, 'start_trial', '2025-02-12 14:00:00'),\n  (94, 9, 'login', '2025-02-12 17:01:00'),\n  (95, 9, 'view_pricing', '2025-02-12 17:26:00'),\n  (96, 9, 'view_pricing', '2025-02-12 17:38:00'),\n  (97, 9, 'export', '2025-02-12 17:50:00'),\n  (98, 2, 'login', '2025-02-12 20:19:00'),\n  (99, 2, 'view_pricing', '2025-02-12 20:44:00'),\n  (100, 2, 'view_pricing', '2025-02-12 20:53:00'),\n  (101, 2, 'export', '2025-02-12 20:55:00'),\n  (102, 9, 'login', '2025-02-13 08:25:00'),\n  (103, 9, 'export', '2025-02-13 08:34:00'),\n  (104, 9, 'login', '2025-02-13 08:36:00'),\n  (105, 9, 'export', '2025-02-13 08:48:00'),\n  (106, 2, 'login', '2025-02-13 17:15:00'),\n  (107, 2, 'view_pricing', '2025-02-13 17:40:00'),\n  (108, 2, 'export', '2025-02-13 18:05:00'),\n  (109, 4, 'login', '2025-02-15 08:28:00'),\n  (110, 12, 'login', '2025-02-15 08:39:00'),\n  (111, 4, 'view_pricing', '2025-02-15 08:40:00'),\n  (112, 5, 'login', '2025-02-15 09:03:00'),\n  (113, 12, 'view_pricing', '2025-02-15 09:04:00'),\n  (114, 4, 'login', '2025-02-15 09:05:00'),\n  (115, 12, 'view_pricing', '2025-02-15 09:08:00'),\n  (116, 12, 'export', '2025-02-15 09:10:00'),\n  (117, 5, 'export', '2025-02-15 09:15:00'),\n  (118, 8, 'login', '2025-02-15 09:22:00'),\n  (119, 5, 'login', '2025-02-15 09:27:00'),\n  (120, 2, 'login', '2025-02-15 09:28:00'),\n  (121, 8, 'export', '2025-02-15 09:31:00'),\n  (122, 5, 'export', '2025-02-15 09:36:00'),\n  (123, 8, 'login', '2025-02-15 09:43:00'),\n  (124, 4, 'login', '2025-02-15 09:50:00'),\n  (125, 8, 'view_pricing', '2025-02-15 09:52:00'),\n  (126, 2, 'login', '2025-02-15 13:28:00'),\n  (127, 7, 'login', '2025-02-15 13:30:00'),\n  (128, 7, 'export', '2025-02-15 13:55:00'),\n  (129, 7, 'export', '2025-02-15 13:57:00'),\n  (130, 12, 'login', '2025-02-16 08:37:00'),\n  (131, 12, 'login', '2025-02-16 08:39:00'),\n  (132, 7, 'login', '2025-02-16 09:22:00'),\n  (133, 10, 'login', '2025-02-16 09:22:00'),\n  (134, 10, 'export', '2025-02-16 09:31:00'),\n  (135, 10, 'login', '2025-02-16 09:43:00'),\n  (136, 7, 'login', '2025-02-16 10:07:00'),\n  (137, 9, 'login', '2025-02-16 13:10:00'),\n  (138, 9, 'export', '2025-02-16 13:35:00'),\n  (139, 1, 'login', '2025-02-16 13:36:00'),\n  (140, 1, 'export', '2025-02-16 14:01:00'),\n  (141, 1, 'export', '2025-02-16 14:10:00'),\n  (142, 3, 'login', '2025-02-16 17:35:00'),\n  (143, 3, 'export', '2025-02-16 17:47:00'),\n  (144, 3, 'login', '2025-02-16 18:18:00'),\n  (145, 8, 'login', '2025-02-16 20:10:00'),\n  (146, 4, 'login', '2025-02-16 20:18:00'),\n  (147, 8, 'login', '2025-02-16 20:19:00'),\n  (148, 4, 'export', '2025-02-16 20:30:00'),\n  (149, 4, 'export', '2025-02-16 20:55:00'),\n  (150, 4, 'export', '2025-02-16 21:04:00'),\n  (151, 4, 'login', '2025-02-16 21:49:00'),\n  (152, 7, 'purchase', '2025-02-18 16:39:00'),\n  (153, 10, 'login', '2025-02-18 20:18:00'),\n  (154, 10, 'view_pricing', '2025-02-18 20:20:00'),\n  (155, 10, 'view_pricing', '2025-02-18 20:45:00'),\n  (156, 10, 'login', '2025-02-18 21:30:00'),\n  (157, 8, 'login', '2025-02-19 08:20:00'),\n  (158, 8, 'view_pricing', '2025-02-19 08:32:00'),\n  (159, 8, 'login', '2025-02-19 08:57:00'),\n  (160, 8, 'view_pricing', '2025-02-19 09:06:00'),\n  (161, 12, 'login', '2025-02-20 09:32:00'),\n  (162, 12, 'export', '2025-02-20 09:41:00'),\n  (163, 12, 'view_pricing', '2025-02-20 09:45:00'),\n  (164, 12, 'login', '2025-02-20 09:54:00'),\n  (165, 11, 'login', '2025-02-20 20:36:00'),\n  (166, 11, 'export', '2025-02-20 20:38:00'),\n  (167, 11, 'view_pricing', '2025-02-20 20:42:00'),\n  (168, 11, 'export', '2025-02-20 20:44:00'),\n  (169, 10, 'login', '2025-02-21 08:19:00'),\n  (170, 10, 'export', '2025-02-21 08:21:00'),\n  (171, 10, 'export', '2025-02-21 08:23:00'),\n  (172, 12, 'login', '2025-02-21 09:35:00'),\n  (173, 12, 'export', '2025-02-21 09:44:00'),\n  (174, 10, 'login', '2025-02-22 08:32:00'),\n  (175, 10, 'login', '2025-02-22 08:41:00'),\n  (176, 10, 'view_pricing', '2025-02-22 08:43:00'),\n  (177, 12, 'purchase', '2025-02-24 16:05:00');\n",
   "llm_calls": "-- Telemetry of an app that calls language models: every call (who, which feature, which model, tokens, latency, cost) and the feedback some of them got.\n-- Made by scripts/dev/make-sql-data.py: do not edit by hand.\n\nCREATE TABLE models (\n  name TEXT PRIMARY KEY,\n  input_per_1k REAL NOT NULL,  -- dollars per 1,000 prompt tokens\n  output_per_1k REAL NOT NULL  -- dollars per 1,000 completion tokens\n);\nINSERT INTO models VALUES\n  ('small', 0.0002, 0.0006),\n  ('medium', 0.001, 0.003),\n  ('large', 0.005, 0.015);\n\nCREATE TABLE llm_calls (\n  id INTEGER PRIMARY KEY,\n  user_id INTEGER NOT NULL,\n  feature TEXT NOT NULL,  -- chat, search, summarize or agent\n  model TEXT NOT NULL REFERENCES models(name),\n  prompt_tokens INTEGER NOT NULL,\n  completion_tokens INTEGER NOT NULL,\n  latency_ms INTEGER NOT NULL,\n  status TEXT NOT NULL,  -- ok, error or timeout\n  cost_usd REAL NOT NULL,  -- 0 when the call failed\n  created_at TEXT NOT NULL  -- YYYY-MM-DD HH:MM:SS\n);\nINSERT INTO llm_calls VALUES\n  (1, 4, 'chat', 'medium', 4294, 901, 3439, 'ok', 0.006997, '2025-03-01 13:38:00'),\n  (2, 1, 'chat', 'small', 960, 144, 804, 'ok', 0.000278, '2025-03-01 19:30:00'),\n  (3, 3, 'chat', 'small', 1520, 48, 535, 'ok', 0.000333, '2025-03-02 02:04:00'),\n  (4, 4, 'agent', 'small', 441, 138, 569, 'ok', 0.000171, '2025-03-02 02:24:00'),\n  (5, 5, 'agent', 'large', 1538, 63, 4725, 'ok', 0.008635, '2025-03-02 04:17:00'),\n  (6, 6, 'chat', 'large', 2600, 943, 3232, 'ok', 0.027145, '2025-03-02 05:10:00'),\n  (7, 6, 'search', 'medium', 1560, 123, 2132, 'ok', 0.001929, '2025-03-02 08:06:00'),\n  (8, 10, 'chat', 'medium', 948, 900, 3332, 'ok', 0.003648, '2025-03-02 11:52:00'),\n  (9, 8, 'chat', 'small', 1544, 922, 2168, 'ok', 0.000862, '2025-03-02 13:52:00'),\n  (10, 9, 'search', 'medium', 937, 0, 224, 'error', 0.0, '2025-03-02 15:07:00'),\n  (11, 3, 'chat', 'small', 989, 905, 2173, 'ok', 0.000741, '2025-03-02 20:39:00'),\n  (12, 9, 'search', 'medium', 961, 166, 2291, 'ok', 0.001459, '2025-03-02 21:39:00'),\n  (13, 1, 'chat', 'medium', 932, 521, 1577, 'ok', 0.002495, '2025-03-03 01:26:00'),\n  (14, 3, 'chat', 'small', 4272, 160, 741, 'ok', 0.00095, '2025-03-03 05:58:00'),\n  (15, 9, 'chat', 'small', 1537, 0, 136, 'error', 0.0, '2025-03-03 10:00:00'),\n  (16, 2, 'agent', 'large', 961, 278, 5028, 'ok', 0.008975, '2025-03-03 14:12:00'),\n  (17, 9, 'summarize', 'medium', 500, 501, 2204, 'ok', 0.002003, '2025-03-03 17:45:00'),\n  (18, 9, 'summarize', 'medium', 988, 942, 2801, 'ok', 0.003814, '2025-03-03 22:45:00'),\n  (19, 1, 'search', 'large', 998, 281, 3833, 'ok', 0.009205, '2025-03-04 05:05:00'),\n  (20, 6, 'search', 'small', 4235, 498, 1556, 'ok', 0.001146, '2025-03-04 09:27:00'),\n  (21, 6, 'chat', 'medium', 1544, 164, 1335, 'ok', 0.002036, '2025-03-04 12:45:00'),\n  (22, 7, 'chat', 'large', 466, 498, 4787, 'ok', 0.0098, '2025-03-04 17:30:00'),\n  (23, 5, 'search', 'large', 2685, 499, 4995, 'ok', 0.02091, '2025-03-04 19:17:00'),\n  (24, 3, 'agent', 'medium', 2656, 941, 3493, 'ok', 0.005479, '2025-03-05 01:45:00'),\n  (25, 8, 'summarize', 'large', 441, 48, 4816, 'ok', 0.002925, '2025-03-05 07:28:00'),\n  (26, 6, 'search', 'medium', 948, 904, 2621, 'ok', 0.00366, '2025-03-05 09:27:00'),\n  (27, 5, 'chat', 'large', 1514, 0, 30000, 'timeout', 0.0, '2025-03-05 09:47:00'),\n  (28, 9, 'chat', 'medium', 2637, 268, 2229, 'ok', 0.003441, '2025-03-05 10:55:00'),\n  (29, 6, 'search', 'small', 1572, 0, 30000, 'timeout', 0.0, '2025-03-05 14:24:00'),\n  (30, 10, 'chat', 'small', 2678, 909, 2514, 'ok', 0.001081, '2025-03-05 20:22:00'),\n  (31, 3, 'chat', 'large', 1537, 525, 5744, 'ok', 0.01556, '2025-03-05 23:54:00'),\n  (32, 5, 'search', 'medium', 963, 286, 2468, 'ok', 0.001821, '2025-03-06 05:19:00'),\n  (33, 3, 'agent', 'medium', 195, 928, 2367, 'ok', 0.002979, '2025-03-06 09:50:00'),\n  (34, 3, 'chat', 'medium', 931, 482, 1823, 'ok', 0.002377, '2025-03-06 13:30:00'),\n  (35, 2, 'agent', 'medium', 2660, 941, 3679, 'ok', 0.005483, '2025-03-06 19:59:00'),\n  (36, 8, 'summarize', 'medium', 2690, 299, 1858, 'ok', 0.003587, '2025-03-06 20:27:00'),\n  (37, 2, 'chat', 'medium', 2616, 40, 1227, 'ok', 0.002736, '2025-03-06 23:46:00'),\n  (38, 8, 'search', 'small', 1576, 944, 2439, 'ok', 0.000882, '2025-03-07 05:57:00'),\n  (39, 1, 'search', 'medium', 4225, 289, 1129, 'ok', 0.005092, '2025-03-07 09:34:00'),\n  (40, 9, 'summarize', 'medium', 4299, 499, 2179, 'ok', 0.005796, '2025-03-07 15:49:00'),\n  (41, 2, 'agent', 'large', 1574, 903, 3766, 'ok', 0.021415, '2025-03-07 20:23:00'),\n  (42, 2, 'search', 'small', 4254, 65, 334, 'ok', 0.00089, '2025-03-07 21:15:00'),\n  (43, 3, 'search', 'large', 271, 138, 3014, 'ok', 0.003425, '2025-03-07 23:27:00'),\n  (44, 2, 'chat', 'large', 259, 122, 3813, 'ok', 0.003125, '2025-03-08 04:59:00'),\n  (45, 10, 'chat', 'medium', 4251, 908, 2405, 'ok', 0.006975, '2025-03-08 07:42:00'),\n  (46, 9, 'search', 'large', 907, 164, 3554, 'ok', 0.006995, '2025-03-08 12:12:00'),\n  (47, 5, 'agent', 'large', 2628, 264, 2578, 'ok', 0.0171, '2025-03-08 15:00:00'),\n  (48, 6, 'agent', 'large', 958, 491, 2151, 'ok', 0.012155, '2025-03-08 19:44:00'),\n  (49, 8, 'search', 'small', 244, 929, 2554, 'ok', 0.000606, '2025-03-08 20:47:00'),\n  (50, 7, 'chat', 'medium', 2692, 483, 2861, 'ok', 0.004141, '2025-03-08 23:52:00'),\n  (51, 6, 'summarize', 'medium', 265, 493, 2391, 'ok', 0.001744, '2025-03-09 06:00:00'),\n  (52, 5, 'chat', 'large', 4244, 504, 5216, 'ok', 0.02878, '2025-03-09 08:20:00'),\n  (53, 2, 'chat', 'large', 2604, 936, 3647, 'ok', 0.02706, '2025-03-09 14:03:00'),\n  (54, 7, 'chat', 'small', 425, 510, 1402, 'ok', 0.000391, '2025-03-09 15:12:00'),\n  (55, 3, 'chat', 'large', 1541, 509, 2696, 'ok', 0.01534, '2025-03-09 19:32:00'),\n  (56, 5, 'chat', 'medium', 1519, 916, 3534, 'ok', 0.004267, '2025-03-09 20:28:00'),\n  (57, 8, 'chat', 'medium', 224, 0, 394, 'error', 0.0, '2025-03-10 02:32:00'),\n  (58, 3, 'summarize', 'small', 4241, 289, 1186, 'ok', 0.001022, '2025-03-10 06:53:00'),\n  (59, 6, 'chat', 'small', 504, 79, 912, 'ok', 0.000148, '2025-03-10 07:30:00'),\n  (60, 4, 'chat', 'medium', 908, 490, 1698, 'ok', 0.002378, '2025-03-10 13:38:00'),\n  (61, 3, 'search', 'medium', 900, 483, 2458, 'ok', 0.002349, '2025-03-10 14:20:00'),\n  (62, 8, 'chat', 'large', 2672, 266, 2518, 'ok', 0.01735, '2025-03-10 15:03:00'),\n  (63, 5, 'agent', 'small', 502, 71, 352, 'ok', 0.000143, '2025-03-10 16:10:00'),\n  (64, 9, 'chat', 'medium', 204, 164, 1393, 'ok', 0.000696, '2025-03-10 19:58:00'),\n  (65, 4, 'chat', 'medium', 191, 910, 3580, 'ok', 0.002921, '2025-03-10 22:17:00'),\n  (66, 1, 'chat', 'medium', 1554, 949, 3304, 'ok', 0.004401, '2025-03-11 03:56:00'),\n  (67, 5, 'search', 'large', 490, 48, 1523, 'ok', 0.00317, '2025-03-11 06:53:00'),\n  (68, 10, 'chat', 'small', 240, 164, 758, 'ok', 0.000146, '2025-03-11 10:39:00'),\n  (69, 6, 'chat', 'small', 4231, 85, 515, 'ok', 0.000897, '2025-03-11 16:40:00'),\n  (70, 3, 'chat', 'medium', 1596, 900, 3250, 'ok', 0.004296, '2025-03-11 17:50:00'),\n  (71, 2, 'chat', 'small', 4283, 86, 601, 'ok', 0.000908, '2025-03-11 23:04:00'),\n  (72, 1, 'search', 'medium', 921, 136, 1216, 'ok', 0.001329, '2025-03-12 02:39:00'),\n  (73, 7, 'search', 'medium', 183, 0, 30000, 'timeout', 0.0, '2025-03-12 03:31:00'),\n  (74, 1, 'agent', 'large', 487, 488, 3311, 'ok', 0.009755, '2025-03-12 06:03:00'),\n  (75, 3, 'search', 'large', 4212, 293, 4044, 'ok', 0.025455, '2025-03-12 07:46:00'),\n  (76, 10, 'summarize', 'medium', 1515, 280, 1359, 'ok', 0.002355, '2025-03-12 11:54:00'),\n  (77, 2, 'chat', 'small', 4220, 0, 30000, 'timeout', 0.0, '2025-03-12 15:56:00'),\n  (78, 7, 'summarize', 'medium', 206, 0, 231, 'error', 0.0, '2025-03-12 17:20:00'),\n  (79, 4, 'chat', 'small', 458, 933, 2487, 'ok', 0.000651, '2025-03-12 21:37:00'),\n  (80, 4, 'chat', 'small', 4207, 931, 2122, 'ok', 0.0014, '2025-03-13 01:04:00'),\n  (81, 8, 'chat', 'small', 1512, 272, 1168, 'ok', 0.000466, '2025-03-13 05:34:00'),\n  (82, 10, 'search', 'medium', 205, 524, 2280, 'ok', 0.001777, '2025-03-13 11:43:00'),\n  (83, 8, 'chat', 'medium', 986, 79, 1193, 'ok', 0.001223, '2025-03-13 17:20:00'),\n  (84, 7, 'summarize', 'medium', 2688, 942, 2558, 'ok', 0.005514, '2025-03-13 22:19:00'),\n  (85, 6, 'agent', 'small', 2626, 278, 782, 'ok', 0.000692, '2025-03-14 01:44:00'),\n  (86, 2, 'search', 'medium', 4252, 260, 2065, 'ok', 0.005032, '2025-03-14 07:16:00'),\n  (87, 2, 'summarize', 'medium', 944, 939, 3067, 'ok', 0.003761, '2025-03-14 07:55:00'),\n  (88, 9, 'chat', 'large', 2654, 480, 3473, 'ok', 0.02047, '2025-03-14 09:16:00'),\n  (89, 6, 'agent', 'large', 1541, 84, 3842, 'ok', 0.008965, '2025-03-14 11:22:00'),\n  (90, 7, 'summarize', 'small', 934, 904, 2082, 'ok', 0.000729, '2025-03-14 13:49:00'),\n  (91, 8, 'chat', 'small', 2680, 946, 2204, 'ok', 0.001104, '2025-03-14 15:43:00'),\n  (92, 7, 'search', 'small', 1535, 78, 527, 'ok', 0.000354, '2025-03-14 20:33:00'),\n  (93, 2, 'chat', 'small', 2677, 911, 2191, 'ok', 0.001082, '2025-03-14 21:08:00'),\n  (94, 6, 'summarize', 'medium', 187, 488, 2890, 'ok', 0.001651, '2025-03-15 02:58:00'),\n  (95, 3, 'summarize', 'medium', 509, 930, 2312, 'ok', 0.003299, '2025-03-15 04:54:00'),\n  (96, 3, 'chat', 'small', 2697, 76, 765, 'ok', 0.000585, '2025-03-15 06:11:00'),\n  (97, 4, 'summarize', 'medium', 2680, 63, 674, 'ok', 0.002869, '2025-03-15 12:36:00'),\n  (98, 7, 'chat', 'medium', 4295, 55, 1391, 'ok', 0.00446, '2025-03-15 15:41:00'),\n  (99, 2, 'chat', 'medium', 916, 71, 1116, 'ok', 0.001129, '2025-03-15 16:03:00'),\n  (100, 4, 'summarize', 'medium', 902, 0, 30000, 'timeout', 0.0, '2025-03-15 20:34:00'),\n  (101, 2, 'chat', 'small', 1582, 76, 569, 'ok', 0.000362, '2025-03-15 23:49:00'),\n  (102, 8, 'chat', 'small', 454, 49, 330, 'ok', 0.00012, '2025-03-16 04:34:00'),\n  (103, 1, 'agent', 'large', 1531, 68, 4268, 'ok', 0.008675, '2025-03-16 08:35:00'),\n  (104, 4, 'chat', 'small', 971, 504, 1229, 'ok', 0.000497, '2025-03-16 10:07:00'),\n  (105, 8, 'agent', 'medium', 1566, 57, 1847, 'ok', 0.001737, '2025-03-16 12:06:00'),\n  (106, 1, 'chat', 'small', 2655, 942, 2437, 'ok', 0.001096, '2025-03-16 16:46:00'),\n  (107, 6, 'chat', 'medium', 1555, 0, 30000, 'timeout', 0.0, '2025-03-16 18:56:00'),\n  (108, 8, 'chat', 'small', 227, 145, 626, 'ok', 0.000132, '2025-03-16 20:31:00'),\n  (109, 7, 'chat', 'medium', 278, 168, 899, 'ok', 0.000782, '2025-03-16 23:57:00'),\n  (110, 10, 'summarize', 'large', 502, 87, 4867, 'ok', 0.003815, '2025-03-17 00:35:00'),\n  (111, 5, 'chat', 'small', 979, 40, 510, 'ok', 0.00022, '2025-03-17 04:49:00'),\n  (112, 9, 'summarize', 'medium', 439, 293, 2401, 'ok', 0.001318, '2025-03-17 06:16:00'),\n  (113, 4, 'chat', 'small', 1547, 0, 277, 'error', 0.0, '2025-03-17 07:22:00'),\n  (114, 1, 'chat', 'small', 273, 488, 1546, 'ok', 0.000347, '2025-03-17 12:33:00'),\n  (115, 9, 'chat', 'small', 484, 915, 2038, 'ok', 0.000646, '2025-03-17 12:57:00'),\n  (116, 2, 'chat', 'medium', 999, 75, 1288, 'ok', 0.001224, '2025-03-17 15:19:00'),\n  (117, 2, 'search', 'small', 2676, 504, 1282, 'ok', 0.000838, '2025-03-17 18:48:00'),\n  (118, 6, 'chat', 'medium', 2679, 0, 332, 'error', 0.0, '2025-03-18 00:38:00'),\n  (119, 1, 'chat', 'medium', 1500, 936, 3016, 'ok', 0.004308, '2025-03-18 04:27:00'),\n  (120, 3, 'chat', 'medium', 467, 276, 1742, 'ok', 0.001295, '2025-03-18 11:06:00');\n\nCREATE TABLE feedback (\n  call_id INTEGER NOT NULL REFERENCES llm_calls(id),\n  rating INTEGER NOT NULL,  -- 1 for a thumbs up, -1 for a thumbs down\n  comment TEXT\n);\nINSERT INTO feedback VALUES\n  (2, -1, 'made things up'),\n  (3, 1, NULL),\n  (14, 1, NULL),\n  (20, 1, NULL),\n  (32, 1, NULL),\n  (39, 1, NULL),\n  (42, -1, NULL),\n  (51, -1, 'made things up'),\n  (54, 1, NULL),\n  (61, 1, NULL),\n  (70, 1, NULL),\n  (71, 1, NULL),\n  (74, -1, 'too slow'),\n  (76, 1, NULL),\n  (80, 1, NULL),\n  (81, 1, NULL),\n  (83, 1, NULL),\n  (85, -1, 'off topic'),\n  (86, 1, NULL),\n  (89, 1, NULL),\n  (90, -1, 'made things up'),\n  (91, 1, NULL),\n  (92, 1, NULL),\n  (94, 1, NULL),\n  (99, 1, NULL),\n  (101, 1, NULL),\n  (102, -1, 'made things up'),\n  (103, 1, NULL),\n  (106, -1, 'wrong answer'),\n  (115, 1, NULL);\n",

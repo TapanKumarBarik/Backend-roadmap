@@ -492,6 +492,24 @@
       "source": "c35331baa917314d",
       "pages": 15,
       "bytes": 718677
+    },
+    "08-cs-fundamentals/01-dbms-1-er-diagrams-and-functional-dependencies": {
+      "file": "notes/sde-program/08-cs-fundamentals/01-dbms-1-er-diagrams-and-functional-dependencies.pdf",
+      "source": "a92725ee18419b13",
+      "pages": 10,
+      "bytes": 595473
+    },
+    "08-cs-fundamentals/08-operating-systems-1": {
+      "file": "notes/sde-program/08-cs-fundamentals/08-operating-systems-1.pdf",
+      "source": "e1f3bb2270bb1fa8",
+      "pages": 9,
+      "bytes": 590697
+    },
+    "08-cs-fundamentals/12-computer-networks-1": {
+      "file": "notes/sde-program/08-cs-fundamentals/12-computer-networks-1.pdf",
+      "source": "b1eecc1c88e46765",
+      "pages": 14,
+      "bytes": 691317
     }
   }
 }

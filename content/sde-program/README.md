@@ -2,7 +2,7 @@
 
 A day-by-day software engineering program: problem solving and DSA from basics to advanced, CS fundamentals, low-level and high-level design, and data engineering, with practice problems for every lecture.
 
-> **Build status:** The program has 14 tracks. 83 of the 182 lectures are written. The first seven tracks are complete. [Advanced DSA 4](07-advanced-dsa-4/README.md) has six dynamic programming lectures and five graph lectures, each with runnable examples, a study guide and practice problems. Upcoming lectures are marked *Soon*.
+> **Build status:** 107 of 182 lectures are written across 14 tracks. The first eight tracks are complete. [CS Fundamentals](08-cs-fundamentals/README.md) covers database design, SQL, operating systems and computer networks.
 
 ## Tracks (14 tracks, 182 lectures)
 

@@ -23,6 +23,9 @@ export const HERO_TOPICS = {
   linkedlist: { label: 'Linked lists', hue: 'hld' },
   search: { label: 'Binary search', hue: 'arrays' },
   stack: { label: 'Stacks', hue: 'complexity' },
+  databases: { label: 'Databases', hue: 'hld' },
+  os: { label: 'Operating systems', hue: 'arrays' },
+  networking: { label: 'Computer networks', hue: 'prefix' },
   graphs: { label: 'Graphs', hue: 'prefix' },
   tree: { label: 'Trees', hue: 'matrices' },
   queue: { label: 'Queues', hue: 'prefix' },
@@ -419,7 +422,32 @@ function graphs() {
     'Six vertices with seven undirected edges. The search starts at vertex 1.');
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search, stack, graphs, tree, queue, heap, python };
+function databases() {
+  const rows = [[1,'A'],[2,'B'],[3,'A']];
+  const labels = ['ID','Key','Key','Name'];
+  const columns = [25,66,163,206];
+  const headings = labels.map((label,i) => `<text x="${columns[i]}" y="24" class="m-text m-mono" text-anchor="middle">${label}</text>`).join('');
+  const cell = (x,y,value) => `<rect x="${x-20}" y="${y-12}" width="40" height="24" class="${value === 'A' ? 'm-fill' : 'm-box'}"/><text x="${x}" y="${y+5}" text-anchor="middle" class="${value === 'A' ? 'm-ink' : 'm-text'} m-mono">${value}</text>`;
+  const table = (data,base) => data.map((row,i) => row.map((v,j) => cell(columns[base+j],44+27*i,v)).join('')).join('');
+  return svg(headings + '<path class="m-line" fill="none" d="M86 44 H143 M86 98 L143 44"/>' + table(rows,0) + table([['A','Ada'],['B','Bo']],2),
+    'Two rows refer to the same key A in the lookup table.');
+}
+
+function os() {
+  const blocks = ['A','A','B','B','A','A','A'].map((v,i) =>
+    `<rect x="${13+31*i}" y="47" width="28" height="34" class="${v==='B' ? 'm-fill' : 'm-box'}"/><text x="${27+31*i}" y="69" text-anchor="middle" class="${v==='B' ? 'm-ink' : 'm-text'} m-mono">${v}</text>`).join('');
+  return svg(blocks + '<text x="120" y="107" text-anchor="middle" class="m-soft m-mono">CPU time</text>',
+    'One CPU runs job A for two units, B for two, then A for three.');
+}
+
+function networking() {
+  return svg('<path d="M35 44 H205 L196 38 M205 44 L196 50 M205 82 H35 L44 76 M35 82 L44 88" class="m-line" fill="none"/>' +
+    '<rect x="10" y="30" width="24" height="67" rx="5" class="m-box"/><rect x="206" y="30" width="24" height="67" rx="5" class="m-fill"/>' +
+    '<text x="120" y="34" text-anchor="middle" class="m-text m-mono">Request</text><text x="120" y="104" text-anchor="middle" class="m-text m-mono">Response</text>',
+    'A client sends a request and the server replies.');
+}
+
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search, stack, databases, os, networking, graphs, tree, queue, heap, python };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { sharedGuideOf } from './sdeProgram.mjs';
 import { config } from './config.mjs';
-import { loadProblemMap, loadProgram, loadCodeSlugs, buildProgram, splitName, publicDescription, validateProblemMap, problemMapHtml, problemMapStats, topicOrderOf, topicLabelsOf } from './problemMap.mjs';
+import { loadProblemMap, loadProgram, loadCodeSlugs, loadQuizSlugs, buildProgram, splitName, publicDescription, validateProblemMap, problemMapHtml, problemMapStats, topicOrderOf, topicLabelsOf } from './problemMap.mjs';
 
 const problem = (over = {}) => ({ slug: 'two-sum', title: 'Two Sum', source_topic: 'Arrays', site_topic: 'arrays-and-hashing', kind: 'code', difficulty: 'Easy', companies: [], description: 'Find two numbers that add up to a target.', needs_more_info: false, existing_slug: null, status: 'todo', ...over });
 const map = (...problems) => ({ count: problems.length, problems });
@@ -64,7 +65,7 @@ test('a good map and program have nothing wrong with them, and every kind of mis
   bad({ title: ' ' }, /no title/);
   bad({ status: 'exists' }, /no existing_slug/);
   bad({ status: 'exists', existing_slug: 'nope' }, /not a code problem of the site/);
-  bad({ status: 'exists', existing_slug: 'two-sum', kind: 'quiz' }, /only a coding problem has a page/);
+  bad({ status: 'exists', existing_slug: 'two-sum', kind: 'quiz' }, /missing quiz set/);
   bad({ existing_slug: 'two-sum' }, /has an existing_slug but its status is "todo"/);
   assert.match(validateProblemMap(map(problem(), problem()), { codeSlugs: slugs }).join('\n'), /used twice/);
   assert.match(validateProblemMap({ count: 5, problems: [problem()] }, { codeSlugs: slugs }).join('\n'), /count says 5, the list has 1/);
@@ -79,7 +80,7 @@ test('the real map, days and blueprint agree with each other and with the site: 
   const real = loadProblemMap();
   assert.ok(real.problems.length > 100, 'the file is there');
   const p = buildProgram(real, loadProgram());
-  assert.deepEqual(validateProblemMap(real, { codeSlugs: loadCodeSlugs(), program: p }), []);
+  assert.deepEqual(validateProblemMap(real, { codeSlugs: loadCodeSlugs(), quizSlugs: loadQuizSlugs(), program: p }), []);
   assert.ok(problemMapStats(real, p).lectures > 50, 'many lectures have problems');
   const all = p.tracks.flatMap((t) => t.lectures);
   assert.deepEqual(all.map((l) => l.number), all.map((_, i) => i + 1), 'numbered 1, 2, 3 ... with no gap');
@@ -210,4 +211,21 @@ test("a track's group is shown above its name only when the name does not alread
   assert.match(html, /<p class="pm-eyebrow">Start here<\/p><h2 id="h-01-intro">Intro<\/h2>/);
   const same = buildProgram(m, { byDay: { 2: [{ name: 'Two Sum' }] }, blueprint: { tracks: [{ dir: 'a', title: 'Advanced DSA 1', group: 'Advanced DSA', modules: [{ title: 'T', days: [2] }] }] }, lectureDirs: { a: ['01-t'] } });
   assert.doesNotMatch(problemMapHtml(m, same), /pm-eyebrow">Advanced DSA</);
+});
+
+test('shared workbooks must name a lecture in the same track', () => {
+  const note = '> **Shared workbook** [OS](/notes/sde-program/08-cs/08-os.pdf)';
+  assert.equal(sharedGuideOf(note,'08-cs'), '08-cs/08-os');
+  assert.equal(sharedGuideOf(note,'07-dsa'), null);
+  assert.equal(sharedGuideOf(note.replace('08-os','../08-os'),'08-cs'), null);
+  assert.equal(sharedGuideOf(note.replace('Shared workbook','PDF'),'08-cs'), null);
+});
+
+test('quiz assignments open a validated quiz set rather than the code runner', () => {
+  const m = sample();
+  Object.assign(m.problems[2], { status: 'exists', existing_slug: 'order-of-growth' });
+  assert.deepEqual(validateProblemMap(m, { codeSlugs: slugs, quizSlugs: new Set(['order-of-growth']) }), []);
+  const html = problemMapHtml(m, program(m));
+  assert.ok(html.includes('href="/practice/quiz/order-of-growth/"'));
+  assert.ok(!html.includes('href="/practice/code/order-of-growth/"'));
 });

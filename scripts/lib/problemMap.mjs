@@ -7,7 +7,7 @@ import path from 'node:path';
 import { ROOT, CONTENT_ROOT, isPlaceholderText } from './config.mjs';
 import { CODE_TOPICS, CODE_SHELVES } from '../../webapp/src/config/code.js';
 import { iconKeyFor, iconUse, iconSprite } from './problemMapIcons.mjs';
-import { loadPdfManifest, manifestPath } from './sdeProgram.mjs';
+import { sharedGuideOf, loadPdfManifest, manifestPath } from './sdeProgram.mjs';
 
 const DOCS = path.join(ROOT, 'docs', 'practice-import');
 export const PROBLEM_MAP_FILE = path.join(DOCS, 'problem-map.json');
@@ -59,6 +59,11 @@ export function loadCodeSlugs(file = PRACTICE_CONTENT_FILE) {
   return new Set(Object.entries(code || {}).filter(([, p]) => !(p.topic || '').startsWith('lld-')).map(([slug]) => slug));
 }
 
+/** Quiz assignments link to their question set in the Practice Center. */
+export function loadQuizSlugs(file = PRACTICE_CONTENT_FILE) {
+  return new Set(Object.keys(readJson(file, {}).quizzes || {}));
+}
+
 /**
  * The program: what each day sets, the tracks and lectures, the folder name of each lecture's page (the sorted folders of content/sde-program/<track>/), which lectures are
  * written, and the PDF of each written one (from the manifest npm run sde:pdfs keeps).
@@ -68,17 +73,25 @@ export function loadProgram({ byDayFile = BY_DAY_FILE, blueprintFile = BLUEPRINT
   const blueprint = readJson(blueprintFile, { tracks: [] });
   const lectureDirs = {};
   const written = new Set();
+  const shared = new Map();
   for (const t of blueprint.tracks || []) {
     const dir = path.join(sdeRoot, t.dir);
     lectureDirs[t.dir] = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : [];
     // A lecture is written when its page no longer carries the "not written yet" marker (the same test the build uses to mark a page as planned).
     for (const lecture of lectureDirs[t.dir]) {
       const file = path.join(dir, lecture, 'README.md');
-      if (fs.existsSync(file) && !isPlaceholderText(fs.readFileSync(file, 'utf8'))) written.add(`${t.dir}/${lecture}`);
+      if (!fs.existsSync(file)) continue;
+      const markdown = fs.readFileSync(file, 'utf8');
+      if (isPlaceholderText(markdown)) continue;
+      const key = t.dir + '/' + lecture;
+      written.add(key);
+      const owner = sharedGuideOf(markdown, t.dir);
+      if (owner) shared.set(key, owner);
     }
   }
   const pdfs = {};
   for (const [key, entry] of Object.entries(loadPdfManifest(pdfManifestFile).lectures || {})) pdfs[key] = { href: `/${entry.file}`, pages: entry.pages };
+  for (const [key, owner] of shared) if (pdfs[owner]) pdfs[key] = pdfs[owner];
   return { byDay, blueprint, lectureDirs, written, pdfs };
 }
 
@@ -128,10 +141,10 @@ export function buildProgram(map, { byDay, blueprint, lectureDirs = {}, written 
  * What is wrong with the map and the program, as a list of sentences (empty when it is fine). `codeSlugs` is the set of problems the site has; `program` (from buildProgram) is
  * optional: without it only the map itself is checked.
  * @param {{ problems?: any[], count?: number }} map
- * @param {{ codeSlugs: Set<string>, program?: { tracks: any[], unresolved: string[] } }} options
+ * @param {{ codeSlugs: Set<string>, quizSlugs?: Set<string>, program?: { tracks: any[], unresolved: string[] } }} options
  * @returns {string[]}
  */
-export function validateProblemMap(map, { codeSlugs, program }) {
+export function validateProblemMap(map, { codeSlugs, quizSlugs = new Set(), program }) {
   const problems = [];
   const list = Array.isArray(map.problems) ? map.problems : [];
   if (!list.length) return ['the map has no problems'];
@@ -151,7 +164,9 @@ export function validateProblemMap(map, { codeSlugs, program }) {
     if (!Array.isArray(p.companies)) problems.push(`${at}: companies must be a list`);
     if (p.status === 'exists') {
       if (!p.existing_slug) problems.push(`${at}: it is on the site but has no existing_slug`);
-      else if (p.kind !== 'code') problems.push(`${at}: only a coding problem has a page to link to`);
+      else if (p.kind === 'quiz') {
+        if (!quizSlugs.has(p.existing_slug)) problems.push(`${at}: missing quiz set "${p.existing_slug}"`);
+      } else if (p.kind !== 'code') problems.push(`${at}: only coding problems and quiz sets have practice pages`);
       else if (!codeSlugs.has(p.existing_slug)) problems.push(`${at}: existing_slug "${p.existing_slug}" is not a code problem of the site`);
     } else if (p.existing_slug) problems.push(`${at}: it has an existing_slug but its status is "${p.status}"`);
   }
@@ -215,7 +230,8 @@ export function publicDescription(p) {
 /** One problem: its number in the lecture, its title (a link when it is on the site), its level, its kind, its status, what it asks, and who asked it. */
 function itemHtml({ problem: p, day, companies, again }, n) {
   const onSite = p.status === 'exists';
-  const title = onSite ? `<a class="pm-title" href="/practice/code/${esc(p.existing_slug)}/">${esc(p.title)}</a>` : `<span class="pm-title">${esc(p.title)}</span>`;
+  const route = p.kind === 'quiz' ? 'quiz' : 'code';
+  const title = onSite ? `<a class="pm-title" href="/practice/${route}/${esc(p.existing_slug)}/">${esc(p.title)}</a>` : `<span class="pm-title">${esc(p.title)}</span>`;
   const meta = [day ? `Day ${day}` : '', again ? 'Comes back from an earlier day' : '', companies.length ? `Asked at ${companies.join(', ')}` : ''].filter(Boolean).join(' · ');
   return [
     `<li class="pm-item${onSite ? ' is-on-site' : ''}" data-slug="${esc(p.slug)}" data-topic="${esc(p.site_topic)}" data-difficulty="${esc(p.difficulty)}" data-kind="${esc(p.kind)}" data-status="${esc(p.status)}">`,

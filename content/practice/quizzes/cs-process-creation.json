@@ -1,0 +1,124 @@
+{
+  "title": "Processes and fork",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/08-cs-fundamentals/08-operating-systems-1/README.md",
+  "description": "A process forks once successfully. Both paths print a fresh line once. How many lines? Every process executes three successful unconditional forks. How many processes exist before any exit?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A process forks once successfully. Both paths print a fresh line once. How many lines?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both processes continue after the call."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Every process executes three successful unconditional forks. How many processes exist before any exit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The population doubles in each round."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Starting from one process, how many new children do three such rounds create in total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Subtract the original process from the final eight."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which return value identifies a successful fork in the child?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The child PID"
+        },
+        {
+          "id": "b",
+          "text": "Minus one"
+        },
+        {
+          "id": "c",
+          "text": "Zero"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The parent gets the child PID. Failure is reported in the caller."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens to the running program after a successful exec?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A second child is created"
+        },
+        {
+          "id": "b",
+          "text": "It returns to the old next instruction"
+        },
+        {
+          "id": "c",
+          "text": "Its process image is replaced"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The new program continues in the existing process."
+    }
+  ]
+}

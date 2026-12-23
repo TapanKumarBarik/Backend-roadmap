@@ -1,0 +1,111 @@
+{
+  "title": "Actors and their Movies",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "intermediate",
+  "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+  "language": "sql",
+  "dataset": "cinema",
+  "description": "List every credited actor and film pair once.",
+  "statement": "List every credited actor and film pair once. Several characters in the same film count as one credit. Return actor_id, actor, film_id and film. Order by actor_id then film_id.",
+  "starter": "SELECT * FROM films;\n",
+  "variants": [
+    [
+      "INSERT INTO roles VALUES (4,1,'Amy'),(4,1,'Kay')"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "actor_id",
+        "actor",
+        "film_id",
+        "film"
+      ],
+      "rows": [
+        [
+          1,
+          "Nia Ray",
+          1,
+          "North Pier"
+        ],
+        [
+          1,
+          "Nia Ray",
+          2,
+          "Pulse"
+        ],
+        [
+          2,
+          "Sam Paul",
+          1,
+          "North Pier"
+        ],
+        [
+          2,
+          "Sam Paul",
+          2,
+          "Pulse"
+        ],
+        [
+          3,
+          "Asha Roy",
+          3,
+          "Blue Moon"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "actor_id",
+        "actor",
+        "film_id",
+        "film"
+      ],
+      "rows": [
+        [
+          1,
+          "Nia Ray",
+          1,
+          "North Pier"
+        ],
+        [
+          1,
+          "Nia Ray",
+          2,
+          "Pulse"
+        ],
+        [
+          2,
+          "Sam Paul",
+          1,
+          "North Pier"
+        ],
+        [
+          2,
+          "Sam Paul",
+          2,
+          "Pulse"
+        ],
+        [
+          3,
+          "Asha Roy",
+          3,
+          "Blue Moon"
+        ],
+        [
+          4,
+          "Mo Fox",
+          1,
+          "North Pier"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "A role is finer than a credit.",
+    "Check the output column names and the order of ties."
+  ],
+  "solution": "SELECT DISTINCT a.id AS actor_id, a.name AS actor, f.id AS film_id, f.title AS film FROM roles r JOIN actors a ON a.id=r.actor_id JOIN films f ON f.id=r.film_id ORDER BY a.id, f.id;\n",
+  "explanation": "A role is finer than a credit. Project both IDs with their names and remove repeated pairs after joining."
+}

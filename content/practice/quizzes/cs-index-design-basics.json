@@ -1,0 +1,101 @@
+{
+  "title": "Index design and B-trees",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/08-cs-fundamentals/07-dbms-indexing/README.md",
+  "description": "Which ordinary composite index best fits equality on customer and a range on date? A B-tree node holds at most five keys. How many children can an internal node have at most?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which ordinary composite index best fits equality on customer and a range on date?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Customer then date"
+        },
+        {
+          "id": "b",
+          "text": "Status alone"
+        },
+        {
+          "id": "c",
+          "text": "Date alone"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Within one customer the dates are contiguous in index order."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A B-tree node holds at most five keys. How many children can an internal node have at most?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Five separators divide the key space into six intervals."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a conventional B-tree, what happens when a full root is split?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every leaf is deleted"
+        },
+        {
+          "id": "b",
+          "text": "A new root raises the height"
+        },
+        {
+          "id": "c",
+          "text": "The tree becomes a list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A separator and two children form a new level."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why are B+ tree leaves commonly linked?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To scan a range after locating its start"
+        },
+        {
+          "id": "b",
+          "text": "To avoid every write"
+        },
+        {
+          "id": "c",
+          "text": "To enforce foreign keys"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The next leaf continues the sorted key order."
+    }
+  ]
+}

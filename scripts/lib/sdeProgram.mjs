@@ -160,6 +160,15 @@ export function pdfPathOf(key, publicRoot = PUBLIC_ROOT) {
   return { file, href: `/${file}`, abs: path.join(publicRoot, ...file.split('/')) };
 }
 
+// A lecture can point to an explicitly named workbook owned by another lecture
+// in the same track. Only the owner is built and listed in the PDF manifest.
+export function sharedGuideOf(markdown, track) {
+  const link = /^> \*\*Shared workbook\*\* \[[^\]\n]+\]\((\/notes\/sde-program\/[^)\s]+\.pdf)\)/m.exec(markdown);
+  if (!link) return null;
+  const match = /^\/notes\/sde-program\/([a-z0-9-]+)\/([a-z0-9-]+)\.pdf$/.exec(link[1]);
+  return match && match[1] === track ? match[1] + '/' + match[2] : null;
+}
+
 // The download note at the top of a lecture that has a PDF, written by the PDF builder. Older builds wrote "Download these notes".
 const PDF_NOTE = /^> \[!TIP\]\n> \*\*PDF:\*\* \[Download [^\]\n]+\]\(\/[^)\s]+\.pdf\)[^\n]*\n(?:\n)?/m;
 

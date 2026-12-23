@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="100" viewBox="0 0 428 100" role="img">
+<title>One enrollment refers to one student and one course.</title>
+<rect x=".5" y=".5" width="427" height="99" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<path d="M96 45 L124 45" stroke="#61718b" stroke-width="1.8"/>
+<path d="M304 45 L332 45" stroke="#61718b" stroke-width="1.8"/>
+<path d="M54 45 L374 45" stroke="#61718b" stroke-width="1.8"/>
+<rect x="8" y="30" width="110" height="30" rx="5" fill="#e2ebfa"/>
+<text x="63" y="50" font-size="14" fill="#233654">Student</text>
+<text x="63" y="84" font-size="13" fill="#233654">student ID</text>
+<rect x="159" y="30" width="110" height="30" rx="5" fill="#096959"/>
+<text x="214" y="50" font-size="14" fill="white">Enrollment</text>
+<text x="214" y="84" font-size="13" fill="#233654">term + grade</text>
+<rect x="310" y="30" width="110" height="30" rx="5" fill="#e2ebfa"/>
+<text x="365" y="50" font-size="14" fill="#233654">Course</text>
+<text x="365" y="84" font-size="13" fill="#233654">course ID</text>
+<text x="101" y="22" font-size="12" fill="#233654">1</text>
+<text x="165" y="22" font-size="12" fill="#233654">many</text>
+<text x="263" y="22" font-size="12" fill="#233654">many</text>
+<text x="327" y="22" font-size="12" fill="#233654">1</text>
+</g></svg>

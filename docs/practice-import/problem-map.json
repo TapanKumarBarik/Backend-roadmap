@@ -1,5 +1,5 @@
 {
-  "about": "Backlog of practice problems to add to the Practice Center, grouped by site topic (CODE_TOPICS in webapp/src/config/code.js). Descriptions are our own one-line summaries. status: todo = not on the site yet, exists = a problem with the same name is already on the site (existing_slug). kind: code = a coding/SQL problem for content/practice/code, quiz = an objective question that belongs in a quiz, design = a system design exercise. needs_more_info = only the title is known; write the full statement before publishing.",
+  "about": "Backlog of practice problems to add to the Practice Center, grouped by site topic (CODE_TOPICS in webapp/src/config/code.js). Descriptions are our own one-line summaries. status: todo = not on the site yet, exists = a matching exercise or quiz set is available on the site (existing_slug). kind: code = a coding/SQL problem for content/practice/code, quiz = an objective question that belongs in a quiz, design = a system design exercise. needs_more_info = only the title is known; write the full statement before publishing.",
   "count": 760,
   "by_site_topic": {
     "data-processing": 136,
@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 398,
-    "todo": 362
+    "exists": 446,
+    "todo": 314
   },
   "problems": [
     {
@@ -3908,10 +3908,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question from the 08/09 set; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Can a course exist without an enrollment in a separate Course table?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "aetdbms-10",
@@ -3921,10 +3921,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS assessment question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Which pair of rows disproves X → Y?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "aetdbms-11",
@@ -3934,10 +3934,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS assessment question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Given A → B and B → C, what is the closure of A in ABC?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "db38",
@@ -3947,10 +3947,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on normalization; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Deleting the last registration also erases the course title. Which anomaly occurred?",
+      "needs_more_info": false,
+      "existing_slug": "cs-normal-forms-review",
+      "status": "exists"
     },
     {
       "slug": "dbms-01-ii",
@@ -3960,10 +3960,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on normalization; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "What is a lossless decomposition?",
+      "needs_more_info": false,
+      "existing_slug": "cs-normal-forms-review",
+      "status": "exists"
     },
     {
       "slug": "dbms-05-ii",
@@ -3973,10 +3973,10 @@
       "kind": "quiz",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Objective question on normalization; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Which condition does BCNF impose for each nontrivial functional dependency?",
+      "needs_more_info": false,
+      "existing_slug": "cs-normal-forms-review",
+      "status": "exists"
     },
     {
       "slug": "dbms-1",
@@ -3986,10 +3986,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question (keys, transactions, normalization or SQL); exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Which entity represents a student signing up for a course in a specific term?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "dbms-10",
@@ -3999,10 +3999,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "A customer has zero or more orders. Each order belongs to one customer. Which side carries the reference?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "dbms-11",
@@ -4012,10 +4012,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "How can you represent a many-to-many link?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "dbms-12",
@@ -4025,10 +4025,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "A determines B and B determines C. What follows?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "dbms-14",
@@ -4038,10 +4038,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "What is the risk of storing multiple contact numbers in one comma-separated field?",
+      "needs_more_info": false,
+      "existing_slug": "cs-normal-forms-review",
+      "status": "exists"
     },
     {
       "slug": "dbms-15",
@@ -4051,10 +4051,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "A non-prime column depends on part of a candidate key. Which rule fails?",
+      "needs_more_info": false,
+      "existing_slug": "cs-normal-forms-review",
+      "status": "exists"
     },
     {
       "slug": "dbms-16",
@@ -4064,10 +4064,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Order ID determines customer ID, which determines address. What is the address dependency on order ID through customer ID?",
+      "needs_more_info": false,
+      "existing_slug": "cs-normal-forms-review",
+      "status": "exists"
     },
     {
       "slug": "dbms-2",
@@ -4077,10 +4077,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Which property must a candidate key have in addition to uniqueness?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "dbms-3",
@@ -4090,10 +4090,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "What does course_id → title mean?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "dbms-4",
@@ -4103,10 +4103,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Two customers share a display name. What fails?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "dbms-5",
@@ -4116,10 +4116,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Where should a grade for one course attempt live?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "dbms-6",
@@ -4129,10 +4129,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Can five distinct emails in a sample prove a permanent key?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "dbms-7",
@@ -4142,10 +4142,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "A student can repeat a course in another term. Which key allows one attempt per term?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "dbms-8",
@@ -4155,10 +4155,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "What remains possible after adding a surrogate enrollment ID?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "dbms-9",
@@ -4168,10 +4168,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective DBMS question; exact question not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "What enforces a non-null customer reference to an existing customer?",
+      "needs_more_info": false,
+      "existing_slug": "cs-er-keys-dependencies",
+      "status": "exists"
     },
     {
       "slug": "denormalization-2",
@@ -4181,10 +4181,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on when and why to denormalize a schema, and the trade-offs.",
+      "description": "What should accompany a deliberately cached order total?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cs-normal-forms-review",
+      "status": "exists"
     },
     {
       "slug": "fork-output",
@@ -4194,10 +4194,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question: predict the output of a program that calls fork().",
+      "description": "A process forks once successfully. Both paths print a fresh line once. How many lines?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cs-process-creation",
+      "status": "exists"
     },
     {
       "slug": "how-many-child-processes-fork-function",
@@ -4207,10 +4207,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question: count the child processes created by repeated fork() calls (2^n - 1).",
+      "description": "Starting from one process, how many new children do three such rounds create in total?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cs-process-creation",
+      "status": "exists"
     },
     {
       "slug": "how-many-processes-fork-function",
@@ -4220,10 +4220,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question: count the total processes created by repeated fork() calls (2^n).",
+      "description": "Every process executes three successful unconditional forks. How many processes exist before any exit?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cs-process-creation",
+      "status": "exists"
     },
     {
       "slug": "in-which-normalization-form",
@@ -4233,10 +4233,10 @@
       "kind": "quiz",
       "difficulty": "Very Easy",
       "companies": [],
-      "description": "Objective question: identify which normal form (1NF, 2NF, 3NF, BCNF) a given relation is in.",
+      "description": "In R(A,B,C) with only A → B and B → C as a basis, what is the highest form among 1NF, 2NF and 3NF for atomic fields?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cs-normal-forms-review",
+      "status": "exists"
     },
     {
       "slug": "indexing-in-dbms-1",
@@ -4246,10 +4246,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on database indexes (B-trees, clustered vs non-clustered, when an index helps).",
+      "description": "Which ordinary composite index best fits equality on customer and a range on date?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cs-index-design-basics",
+      "status": "exists"
     },
     {
       "slug": "normalization-2",
@@ -4259,10 +4259,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on normal forms and functional dependencies.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "What can 3NF allow that BCNF forbids?",
+      "needs_more_info": false,
+      "existing_slug": "cs-normal-forms-review",
+      "status": "exists"
     },
     {
       "slug": "scaler-topics-b-tree-1",
@@ -4272,10 +4272,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on B-tree properties (order, keys per node, height).",
+      "description": "A B-tree node holds at most five keys. How many children can an internal node have at most?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cs-index-design-basics",
+      "status": "exists"
     },
     {
       "slug": "scaler-topics-b-tree-2",
@@ -4285,10 +4285,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on B-tree insertion or splitting.",
+      "description": "In a conventional B-tree, what happens when a full root is split?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cs-index-design-basics",
+      "status": "exists"
     },
     {
       "slug": "scaler-topics-b-tree-3",
@@ -4298,10 +4298,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on B-tree search or deletion.",
+      "description": "Why are B+ tree leaves commonly linked?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cs-index-design-basics",
+      "status": "exists"
     },
     {
       "slug": "bloom-filter",
@@ -8185,10 +8185,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query joining actors and movies to list each actor with the movies they acted in.",
+      "description": "List every credited actor and film pair once.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "actors-and-their-movies",
+      "status": "exists"
     },
     {
       "slug": "average-salary",
@@ -8237,10 +8237,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "SQL-style question on employee salaries; exact statement not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Find the second highest distinct salary, and return NULL, not nothing, when there is none.",
+      "needs_more_info": false,
+      "existing_slug": "second-highest-salary",
+      "status": "exists"
     },
     {
       "slug": "extract-year",
@@ -8289,10 +8289,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query to list records (employees, customers or cities) located in India.",
+      "description": "Return id and name for customers whose country code is IN.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "here-in-india",
+      "status": "exists"
     },
     {
       "slug": "highly-paid",
@@ -8302,10 +8302,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query to list employees earning above a given salary.",
+      "description": "Return name and salary for employees earning more than 150000.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "highly-paid",
+      "status": "exists"
     },
     {
       "slug": "horror-genre",
@@ -8367,10 +8367,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query to find the character an actor played in a given movie.",
+      "description": "Return the character column for every role Nia Ray played in Pulse, in alphabetical order.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "movie-character",
+      "status": "exists"
     },
     {
       "slug": "movies-not-boring",
@@ -8406,10 +8406,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query to find reviewers who have given no rating (NULL ratings).",
+      "description": "List each reviewer who left at least one review and never supplied a numeric rating.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "neutral-reviewers",
+      "status": "exists"
     },
     {
       "slug": "new-salary",
@@ -8432,10 +8432,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query to find employees who share a department or manager with others.",
+      "description": "Return id and name for each employee who shares a non-null department with at least one other employee.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "not-alone",
+      "status": "exists"
     },
     {
       "slug": "not-working-employee",
@@ -8484,10 +8484,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query to list movies shorter than a given duration.",
+      "description": "Return title and minutes for films shorter than 40 minutes.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "short-films",
+      "status": "exists"
     },
     {
       "slug": "six-months",
@@ -8510,10 +8510,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "SQL query question; exact statement not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Compare each department's average salary with the average of the whole company, using a subquery in HAVING.",
+      "needs_more_info": false,
+      "existing_slug": "departments-above-company-average",
+      "status": "exists"
     },
     {
       "slug": "sql-u3",
@@ -8523,10 +8523,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "SQL query question; exact statement not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Count each customer's orders, keeping the customers who have none with a count of 0.",
+      "needs_more_info": false,
+      "existing_slug": "orders-per-customer",
+      "status": "exists"
     },
     {
       "slug": "sql-question-1",
@@ -8536,10 +8536,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "SQL query question; exact statement not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Pick out the orders placed between two dates, both ends included.",
+      "needs_more_info": false,
+      "existing_slug": "orders-in-a-month",
+      "status": "exists"
     },
     {
       "slug": "sql-question-2",
@@ -8549,10 +8549,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "SQL query question; exact statement not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Find the customers whose email address is missing, which in SQL means NULL.",
+      "needs_more_info": false,
+      "existing_slug": "customers-without-email",
+      "status": "exists"
     },
     {
       "slug": "sql-question-3",
@@ -8562,10 +8562,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "SQL query question; exact statement not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "List the products that cost less than 20, cheapest first.",
+      "needs_more_info": false,
+      "existing_slug": "cheap-products",
+      "status": "exists"
     },
     {
       "slug": "the-classics",
@@ -8575,10 +8575,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query to list movies released before a given year.",
+      "description": "List title and year for films released before 1990.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "the-classics",
+      "status": "exists"
     },
     {
       "slug": "the-short-straw",
@@ -8588,10 +8588,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Logic or SQL question; exact statement not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Find the best paid employee of every department, keeping everyone who ties for the top.",
+      "needs_more_info": false,
+      "existing_slug": "top-earner-per-department",
+      "status": "exists"
     },
     {
       "slug": "three-months",
@@ -8627,10 +8627,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "SQL/ML coding question; exact statement not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Pick the training run with the highest validation accuracy in every experiment, ignoring runs that failed.",
+      "needs_more_info": false,
+      "existing_slug": "best-run-per-experiment",
+      "status": "exists"
     },
     {
       "slug": "upgrad-content-ml-coding-08",
@@ -8640,10 +8640,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "SQL/ML coding question; exact statement not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Find out which kinds of model fail most often in training.",
+      "needs_more_info": false,
+      "existing_slug": "failed-run-share",
+      "status": "exists"
     },
     {
       "slug": "weighted-avg-rating",

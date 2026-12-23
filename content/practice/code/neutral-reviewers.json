@@ -1,0 +1,45 @@
+{
+  "title": "Neutral Reviewers",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "intermediate",
+  "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+  "language": "sql",
+  "dataset": "cinema",
+  "description": "List each reviewer who left at least one review and never supplied a numeric rating.",
+  "statement": "List each reviewer who left at least one review and never supplied a numeric rating. Zero is a rating. Return reviewer, sorted alphabetically.",
+  "starter": "SELECT * FROM films;\n",
+  "variants": [
+    [
+      "INSERT INTO reviews VALUES (7,'Ravi',4,3),(8,'Kim',2,NULL)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "reviewer"
+      ],
+      "rows": [
+        [
+          "Ravi"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "reviewer"
+      ],
+      "rows": [
+        [
+          "Kim"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Group before filtering.",
+    "Check the output column names and the order of ties."
+  ],
+  "solution": "SELECT reviewer FROM reviews GROUP BY reviewer HAVING COUNT(rating)=0 ORDER BY reviewer;\n",
+  "explanation": "Group before filtering. COUNT on the rating column ignores NULL. Filtering missing ratings first would also include reviewers who scored another film."
+}

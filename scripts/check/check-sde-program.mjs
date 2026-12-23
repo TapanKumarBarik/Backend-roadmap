@@ -1,7 +1,7 @@
 // Checks the written lectures of the SDE Program (content/sde-program):
 //   - every code example is a carousel with a slide for each language of site.config.json (sdeProgram.languages), in that order, each with its output;
 //   - a study guide (STUDY-GUIDE.md beside a lecture) shows pseudocode only, never code in a language;
-//   - a lecture links a PDF only when it has a study guide, and the PDF it links is there;
+//   - an owned or shared study guide must have a matching local PDF and source;
 //   - an interactive piece (`<!-- play: name -->`) names a piece that exists, and a lecture shows each piece once;
 //   - a hero strip (`<!-- hero: topic -->`) names a topic that exists (webapp/src/lib/markdown/lectureMotifs.js), and a lecture has one at most.
 // It also says which guides' PDFs are missing or older than their guide, without failing: npm run sde:pdfs makes them.
@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import { config } from '../lib/config.mjs';
 import { isPlay } from '../../webapp/src/lib/play/registry.js';
 import { HERO_TOPICS } from '../../webapp/src/lib/markdown/lectureMotifs.js';
-import { LANGUAGES, codeExamples, languageProblems, guidePath, guideProblems, guideFacts, loadPdfManifest, pdfPathOf, pdfStatus, writtenLectures } from '../lib/sdeProgram.mjs';
+import { sharedGuideOf, LANGUAGES, codeExamples, languageProblems, guidePath, guideProblems, guideFacts, loadPdfManifest, pdfPathOf, pdfStatus, writtenLectures } from '../lib/sdeProgram.mjs';
 
 const GUIDE = config.sdeProgram.pdf.guideFile;
 /** The `<!-- kind: name -->` lines of a lecture that the page would draw (not the ones inside a code sample): the name a typo would silently leave undrawn. */
@@ -30,6 +30,7 @@ const problems = [];
 const late = [];
 const manifest = loadPdfManifest();
 const lectures = writtenLectures();
+const owners = new Map(lectures.map(l => [l.key, l]));
 let examples = 0;
 let pieces = 0;
 let guides = 0;
@@ -55,7 +56,15 @@ for (const lecture of lectures) {
   const guideFile = guidePath(lecture.file);
   const hasGuide = fs.existsSync(guideFile);
   const linked = /\]\((\/notes\/[^)\s]+\.pdf)\)/.exec(markdown);
-  if (linked && !hasGuide) problems.push(`${where} links a PDF, but the lecture has no ${GUIDE}: npm run sde:pdfs removes the link`);
+  const shared = sharedGuideOf(markdown, lecture.track);
+  if (shared) {
+    const owner = owners.get(shared);
+    const target = pdfPathOf(shared);
+    if (shared === lecture.key || hasGuide || !owner || !fs.existsSync(guidePath(owner.file)) ||
+        manifest.lectures[shared]?.file !== target.file || linked?.[1] !== target.href || !fs.existsSync(target.abs)) {
+      problems.push(where + ' has an invalid shared workbook: ' + shared);
+    }
+  } else if (linked && !hasGuide) problems.push(`${where} links a PDF, but the lecture has no ${GUIDE}: npm run sde:pdfs removes the link`);
   else if (linked && linked[1] !== pdfPathOf(lecture.key).href) problems.push(`${where} links the PDF ${linked[1]}, but its PDF is ${pdfPathOf(lecture.key).href}`);
   else if (linked && !fs.existsSync(pdfPathOf(lecture.key).abs)) problems.push(`${where} links its PDF, which is not there: npm run sde:pdfs`);
   if (!hasGuide) continue;

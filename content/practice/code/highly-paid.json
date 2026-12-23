@@ -1,0 +1,85 @@
+{
+  "title": "Highly Paid",
+  "topic": "sql-querying",
+  "difficulty": "beginner",
+  "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+  "language": "sql",
+  "dataset": "company",
+  "description": "Return name and salary for employees earning more than 150000.",
+  "statement": "Return name and salary for employees earning more than 150000. Highest salary first. Break ties by name then id.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "INSERT INTO employees VALUES (20,'Kit',NULL,NULL,150000,'2025-02-12'),(21,'Ari',NULL,NULL,190000,'2025-02-12')"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "name",
+        "salary"
+      ],
+      "rows": [
+        [
+          "Maya Chen",
+          250000
+        ],
+        [
+          "Omar Haddad",
+          190000
+        ],
+        [
+          "Priya Nair",
+          185000
+        ],
+        [
+          "Lucas Meyer",
+          170000
+        ],
+        [
+          "Zara Ali",
+          155000
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "name",
+        "salary"
+      ],
+      "rows": [
+        [
+          "Maya Chen",
+          250000
+        ],
+        [
+          "Ari",
+          190000
+        ],
+        [
+          "Omar Haddad",
+          190000
+        ],
+        [
+          "Priya Nair",
+          185000
+        ],
+        [
+          "Lucas Meyer",
+          170000
+        ],
+        [
+          "Zara Ali",
+          155000
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "A strict filter excludes the boundary.",
+    "Check the output column names and the order of ties."
+  ],
+  "solution": "SELECT name,salary FROM employees WHERE salary > 150000 ORDER BY salary DESC,name,id;\n",
+  "explanation": "A strict filter excludes the boundary. Only the first ordering key is descending."
+}

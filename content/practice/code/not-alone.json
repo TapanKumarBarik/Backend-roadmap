@@ -1,0 +1,174 @@
+{
+  "title": "Not Alone",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "intermediate",
+  "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+  "language": "sql",
+  "dataset": "company",
+  "description": "Return id and name for each employee who shares a non-null department with at least one other employee.",
+  "statement": "Return id and name for each employee who shares a non-null department with at least one other employee. Order by id.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "INSERT INTO departments VALUES (21,'Lab')",
+      "INSERT INTO employees VALUES (21,'Dana',21,NULL,100000,'2025-01-01'),(22,'Ari',NULL,NULL,100000,'2025-01-01'),(23,'Zoe',1,NULL,100000,'2025-01-02')"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          2,
+          "Omar Haddad"
+        ],
+        [
+          3,
+          "Priya Nair"
+        ],
+        [
+          4,
+          "Lucas Meyer"
+        ],
+        [
+          5,
+          "Sofia Rossi"
+        ],
+        [
+          6,
+          "Ethan Brooks"
+        ],
+        [
+          7,
+          "Aiko Tanaka"
+        ],
+        [
+          8,
+          "Noah Kim"
+        ],
+        [
+          9,
+          "Zara Ali"
+        ],
+        [
+          10,
+          "Hugo Martin"
+        ],
+        [
+          11,
+          "Isla Novak"
+        ],
+        [
+          12,
+          "Mateo Silva"
+        ],
+        [
+          13,
+          "Chloe Dubois"
+        ],
+        [
+          14,
+          "Ravi Patel"
+        ],
+        [
+          15,
+          "Elena Popov"
+        ],
+        [
+          16,
+          "Tom Becker"
+        ],
+        [
+          17,
+          "Nina Costa"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          2,
+          "Omar Haddad"
+        ],
+        [
+          3,
+          "Priya Nair"
+        ],
+        [
+          4,
+          "Lucas Meyer"
+        ],
+        [
+          5,
+          "Sofia Rossi"
+        ],
+        [
+          6,
+          "Ethan Brooks"
+        ],
+        [
+          7,
+          "Aiko Tanaka"
+        ],
+        [
+          8,
+          "Noah Kim"
+        ],
+        [
+          9,
+          "Zara Ali"
+        ],
+        [
+          10,
+          "Hugo Martin"
+        ],
+        [
+          11,
+          "Isla Novak"
+        ],
+        [
+          12,
+          "Mateo Silva"
+        ],
+        [
+          13,
+          "Chloe Dubois"
+        ],
+        [
+          14,
+          "Ravi Patel"
+        ],
+        [
+          15,
+          "Elena Popov"
+        ],
+        [
+          16,
+          "Tom Becker"
+        ],
+        [
+          17,
+          "Nina Costa"
+        ],
+        [
+          23,
+          "Zoe"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "A peer must have a different id.",
+    "Check the output column names and the order of ties."
+  ],
+  "solution": "SELECT e.id,e.name FROM employees e WHERE EXISTS (SELECT 1 FROM employees p WHERE p.dept_id=e.dept_id AND p.id<>e.id) ORDER BY e.id;\n",
+  "explanation": "A peer must have a different id. EXISTS keeps the original employee once even when several peers qualify. Equality does not match two NULLs."
+}

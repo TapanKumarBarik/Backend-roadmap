@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="139" viewBox="0 0 428 139" role="img">
+<title>Milliseconds spent on DNS, connection setup and the request, in that order.</title>
+<rect x=".5" y=".5" width="427" height="138" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<text x="41" y="34" font-size="13" fill="#233654">Cold</text>
+<rect x="85" y="14" width="38" height="30" rx="5" fill="#f6e5ca"/>
+<text x="104" y="34" font-size="14" fill="#233654">20</text>
+<rect x="125" y="14" width="158" height="30" rx="5" fill="#e2ebfa"/>
+<text x="204" y="34" font-size="14" fill="#233654">80</text>
+<rect x="285" y="14" width="108" height="30" rx="5" fill="#096959"/>
+<text x="339" y="34" font-size="14" fill="white">55</text>
+<text x="41" y="74" font-size="13" fill="#233654">Cached</text>
+<rect x="85" y="54" width="158" height="30" rx="5" fill="#e2ebfa"/>
+<text x="164" y="74" font-size="14" fill="#233654">80</text>
+<rect x="245" y="54" width="108" height="30" rx="5" fill="#096959"/>
+<text x="299" y="74" font-size="14" fill="white">55</text>
+<text x="41" y="114" font-size="13" fill="#233654">Reused</text>
+<rect x="85" y="94" width="108" height="30" rx="5" fill="#096959"/>
+<text x="139" y="114" font-size="14" fill="white">55</text>
+</g></svg>

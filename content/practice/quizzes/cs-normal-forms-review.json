@@ -1,0 +1,216 @@
+{
+  "title": "Normal forms and anomalies",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/08-cs-fundamentals/02-dbms-2-normalization/README.md",
+  "description": "What is the risk of storing multiple contact numbers in one comma-separated field? A non-prime column depends on part of a candidate key. Which rule fails?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the risk of storing multiple contact numbers in one comma-separated field?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Individual contacts are hard to constrain"
+        },
+        {
+          "id": "b",
+          "text": "It automatically creates a key"
+        },
+        {
+          "id": "c",
+          "text": "It prevents duplicates"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Separate rows let each contact participate in constraints and joins."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A non-prime column depends on part of a candidate key. Which rule fails?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No rule"
+        },
+        {
+          "id": "b",
+          "text": "Only BCNF"
+        },
+        {
+          "id": "c",
+          "text": "2NF"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Second normal form disallows partial dependencies of non-prime attributes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Order ID determines customer ID, which determines address. What is the address dependency on order ID through customer ID?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Transitive"
+        },
+        {
+          "id": "b",
+          "text": "Multivalued by definition"
+        },
+        {
+          "id": "c",
+          "text": "Independent"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The address follows through an intermediate determinant."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a lossless decomposition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All joins become faster"
+        },
+        {
+          "id": "b",
+          "text": "All new tables have fewer rows"
+        },
+        {
+          "id": "c",
+          "text": "Joining restores exactly the original relation"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Losslessness rules out missing facts and invented combinations."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which condition does BCNF impose for each nontrivial functional dependency?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each table needs one column"
+        },
+        {
+          "id": "b",
+          "text": "The right side must be a key"
+        },
+        {
+          "id": "c",
+          "text": "The determinant is a superkey"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every determinant must determine the whole relation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Deleting the last registration also erases the course title. Which anomaly occurred?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting"
+        },
+        {
+          "id": "b",
+          "text": "Deletion"
+        },
+        {
+          "id": "c",
+          "text": "Insertion"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An unrelated fact vanished with the relationship."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In R(A,B,C) with only A → B and B → C as a basis, what is the highest form among 1NF, 2NF and 3NF for atomic fields?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1NF only"
+        },
+        {
+          "id": "b",
+          "text": "2NF"
+        },
+        {
+          "id": "c",
+          "text": "3NF"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A is the sole candidate key. B is not a superkey and C is non-prime."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What can 3NF allow that BCNF forbids?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Non-atomic lists"
+        },
+        {
+          "id": "b",
+          "text": "A non-key determinant with a prime dependent attribute"
+        },
+        {
+          "id": "c",
+          "text": "Two rows sharing a primary key"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The prime-attribute exception belongs to 3NF."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What should accompany a deliberately cached order total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An update and reconciliation rule"
+        },
+        {
+          "id": "b",
+          "text": "Only a new column name"
+        },
+        {
+          "id": "c",
+          "text": "No source rows"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A duplicated fact needs a way to detect and repair drift."
+    }
+  ]
+}

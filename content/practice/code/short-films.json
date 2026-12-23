@@ -1,0 +1,61 @@
+{
+  "title": "Short Films",
+  "topic": "sql-querying",
+  "difficulty": "beginner",
+  "module": "sde-program/08-cs-fundamentals/04-dbms-4-sql-queries/README.md",
+  "language": "sql",
+  "dataset": "cinema",
+  "description": "Return title and minutes for films shorter than 40 minutes.",
+  "statement": "Return title and minutes for films shorter than 40 minutes. Order by duration, then title, then id.",
+  "starter": "SELECT * FROM films;\n",
+  "variants": [
+    [
+      "INSERT INTO films VALUES (6,'Earth',39,2015),(7,'Road',40,2020)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "title",
+        "minutes"
+      ],
+      "rows": [
+        [
+          "Skyline",
+          15
+        ],
+        [
+          "Pulse",
+          39
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "title",
+        "minutes"
+      ],
+      "rows": [
+        [
+          "Skyline",
+          15
+        ],
+        [
+          "Earth",
+          39
+        ],
+        [
+          "Pulse",
+          39
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Use a strict comparison.",
+    "Check the output column names and the order of ties."
+  ],
+  "solution": "SELECT title, minutes FROM films WHERE minutes < 40 ORDER BY minutes, title, id;\n",
+  "explanation": "Use a strict comparison. A second ordering key makes equal runtimes deterministic."
+}

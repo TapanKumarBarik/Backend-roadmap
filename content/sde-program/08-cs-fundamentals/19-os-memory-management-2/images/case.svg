@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="108" viewBox="0 0 428 108" role="img">
+<title>Green marks a hit. With three frames, batching turns four misses into hits.</title>
+<rect x=".5" y=".5" width="427" height="107" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<text x="51" y="38" font-size="14" fill="#233654">Cyclic</text>
+<rect x="100.5" y="18" width="35" height="30" rx="5" fill="#f6e5ca"/>
+<text x="118" y="38" font-size="14" fill="#233654">A</text>
+<rect x="139.5" y="18" width="35" height="30" rx="5" fill="#f6e5ca"/>
+<text x="157" y="38" font-size="14" fill="#233654">B</text>
+<rect x="178.5" y="18" width="35" height="30" rx="5" fill="#f6e5ca"/>
+<text x="196" y="38" font-size="14" fill="#233654">C</text>
+<rect x="217.5" y="18" width="35" height="30" rx="5" fill="#f6e5ca"/>
+<text x="235" y="38" font-size="14" fill="#233654">D</text>
+<rect x="256.5" y="18" width="35" height="30" rx="5" fill="#f6e5ca"/>
+<text x="274" y="38" font-size="14" fill="#233654">A</text>
+<rect x="295.5" y="18" width="35" height="30" rx="5" fill="#f6e5ca"/>
+<text x="313" y="38" font-size="14" fill="#233654">B</text>
+<rect x="334.5" y="18" width="35" height="30" rx="5" fill="#f6e5ca"/>
+<text x="352" y="38" font-size="14" fill="#233654">C</text>
+<rect x="373.5" y="18" width="35" height="30" rx="5" fill="#f6e5ca"/>
+<text x="391" y="38" font-size="14" fill="#233654">D</text>
+<text x="51" y="81" font-size="14" fill="#233654">Batched</text>
+<rect x="100.5" y="61" width="35" height="30" rx="5" fill="#f6e5ca"/>
+<text x="118" y="81" font-size="14" fill="#233654">A</text>
+<rect x="139.5" y="61" width="35" height="30" rx="5" fill="#096959"/>
+<text x="157" y="81" font-size="14" fill="white">A</text>
+<rect x="178.5" y="61" width="35" height="30" rx="5" fill="#f6e5ca"/>
+<text x="196" y="81" font-size="14" fill="#233654">B</text>
+<rect x="217.5" y="61" width="35" height="30" rx="5" fill="#096959"/>
+<text x="235" y="81" font-size="14" fill="white">B</text>
+<rect x="256.5" y="61" width="35" height="30" rx="5" fill="#f6e5ca"/>
+<text x="274" y="81" font-size="14" fill="#233654">C</text>
+<rect x="295.5" y="61" width="35" height="30" rx="5" fill="#096959"/>
+<text x="313" y="81" font-size="14" fill="white">C</text>
+<rect x="334.5" y="61" width="35" height="30" rx="5" fill="#f6e5ca"/>
+<text x="352" y="81" font-size="14" fill="#233654">D</text>
+<rect x="373.5" y="61" width="35" height="30" rx="5" fill="#096959"/>
+<text x="391" y="81" font-size="14" fill="white">D</text>
+</g></svg>

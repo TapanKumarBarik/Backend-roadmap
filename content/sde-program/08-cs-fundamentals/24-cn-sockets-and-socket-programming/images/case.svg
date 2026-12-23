@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="105" viewBox="0 0 428 105" role="img">
+<title>Three reads deliver two lines. Each return symbol represents one newline.</title>
+<rect x=".5" y=".5" width="427" height="104" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<text x="55" y="35" font-size="14" fill="#233654">Chunks</text>
+<rect x="108.5" y="15" width="91" height="30" rx="5" fill="#e2ebfa"/>
+<text x="154.0" y="35" font-size="14" fill="#233654">PI</text>
+<rect x="204.5" y="15" width="91" height="30" rx="5" fill="#e2ebfa"/>
+<text x="250.0" y="35" font-size="14" fill="#233654">NG ↵ E</text>
+<rect x="300.5" y="15" width="91" height="30" rx="5" fill="#e2ebfa"/>
+<text x="346.0" y="35" font-size="14" fill="#233654">CHO ↵</text>
+<text x="55" y="81" font-size="14" fill="#233654">Lines</text>
+<rect x="108.5" y="61" width="139" height="30" rx="5" fill="#096959"/>
+<text x="178.0" y="81" font-size="14" fill="white">PING</text>
+<rect x="252.5" y="61" width="139" height="30" rx="5" fill="#096959"/>
+<text x="322.0" y="81" font-size="14" fill="white">ECHO</text>
+</g></svg>
