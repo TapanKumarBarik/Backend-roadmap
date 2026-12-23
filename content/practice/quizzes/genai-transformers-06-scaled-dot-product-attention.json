@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Transformers 06: Scaled dot-product attention",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/02-transformer-architecture/06-scaled-dot-product-attention/README.md",
+  "description": "Why attention divides by the square root of the head width: the variance of a dot product, softmax saturation measured at d_k up to 1024, the wrong divisors, the score-matrix cost and the float16 limit on the exponent.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "If the entries of a query and a key are independent with mean 0 and variance 1, what is the variance of their dot product over d_k entries?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, because each product of two unit-variance numbers has variance 1 and the sum averages out"
+        },
+        {
+          "id": "b",
+          "text": "The square root of d_k, so the standard deviation is the fourth root of d_k"
+        },
+        {
+          "id": "c",
+          "text": "d_k, so the standard deviation is the square root of d_k"
+        },
+        {
+          "id": "d",
+          "text": "d_k squared, because both vectors contribute d_k terms"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each term q_i k_i has variance 1 and the d_k terms are independent, so the variances add to d_k (Section 2). Lab step 1 counted it exactly for d = 1 to 4 and got 1, 2, 3, 4."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Section 4 program, what was the measured standard deviation of q . k at d_k = 1024 (1000 random pairs)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "31.28, close to the square root of 1024 = 32"
+        },
+        {
+          "id": "b",
+          "text": "1.00, because the entries have unit variance"
+        },
+        {
+          "id": "c",
+          "text": "1024, because the variance is d_k and the program prints the variance"
+        },
+        {
+          "id": "d",
+          "text": "3.12, one tenth of the square root"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Table 1 prints 31.28 against 32.00. The 1.00 appears only in the last column, after dividing by the square root of d_k."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the Transformer paper say about additive attention and dot-product attention without the scale?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Unscaled dot-product attention beats additive attention for every d_k, and scaling is only a speed trick"
+        },
+        {
+          "id": "b",
+          "text": "Additive attention outperforms unscaled dot-product attention for larger d_k, and the authors suspect large dot products push the softmax into regions with extremely small gradients"
+        },
+        {
+          "id": "c",
+          "text": "The two are identical in quality, and scaling matters only for float16 hardware"
+        },
+        {
+          "id": "d",
+          "text": "Additive attention is slower to train, so the scale was added to make dot products match its quality exactly at every d_k"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Section 3.2.1 says the two perform similarly for small d_k, that additive attention is better without scaling for larger d_k, and that the authors 'suspect' the small-gradient explanation. It is stated as a suspicion, not a proof."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Table 2 of the Section 4 program, d_k = 1024, 8 keys, 300 queries, no scale. What share of queries put more than 0.99 of the weight on one key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0%"
+        },
+        {
+          "id": "b",
+          "text": "14%"
+        },
+        {
+          "id": "c",
+          "text": "37%"
+        },
+        {
+          "id": "d",
+          "text": "81%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "81% at d_k = 1024. The other values belong to other rows: 14% is d_k = 16 and 37% is d_k = 64, and 0% is the scaled column at every width."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The same table with the scale applied: what share of queries had a top weight above 0.99, and what was the mean top weight at d_k = 1024?",
+      "options": [
+        {
+          "id": "a",
+          "text": "81% of the queries, with a mean top weight of 0.969"
+        },
+        {
+          "id": "b",
+          "text": "0% of the queries, with a mean top weight of 0.362"
+        },
+        {
+          "id": "c",
+          "text": "0% of the queries, with a mean top weight of 0.969"
+        },
+        {
+          "id": "d",
+          "text": "14% of the queries, with a mean top weight of 0.380"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Scaled: 0% and 0.362. The unscaled column had 0.969 and 81%; 0.380 and the 14% belong to other rows of the table."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A model has d_model = 4096 and 32 heads. What should the scores be divided by, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The square root of 128, about 11.31, because each dot product is taken over one head's 128 entries"
+        },
+        {
+          "id": "b",
+          "text": "The square root of 4096 = 64, because the model width sets the number of terms"
+        },
+        {
+          "id": "c",
+          "text": "128, because dividing by d_k gives unit variance"
+        },
+        {
+          "id": "d",
+          "text": "32, the number of heads, because each head receives one share of the score"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The dot product runs over d_k = 4096 / 32 = 128 entries, so its variance is 128. The wrong divisor 64 left a spread of 0.177 in table 4, and dividing by 128 left 0.088."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Table 4 of the program divided the scores of d_k = 128 by d_k itself. What was the spread of the scores and what does the softmax do with it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.0, so the weights are healthy and the choice does not matter"
+        },
+        {
+          "id": "b",
+          "text": "About 11.3, so the softmax saturates even more than before"
+        },
+        {
+          "id": "c",
+          "text": "About 0.088, so the weights are close to uniform and attention becomes an average"
+        },
+        {
+          "id": "d",
+          "text": "About 0.088, so the weights are one-hot and the gradient is zero"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Variance 1/d_k means a standard deviation of 1/sqrt(128) = 0.088. Scores that close to each other give nearly equal weights. The 'divisor too big' error is the opposite failure of saturation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the derivative of a softmax weight p_i with respect to a score s_j?",
+      "options": [
+        {
+          "id": "a",
+          "text": "p_i times p_j, whatever i and j are"
+        },
+        {
+          "id": "b",
+          "text": "1 minus p_i, for every j"
+        },
+        {
+          "id": "c",
+          "text": "The exponential of s_j divided by the sum of the exponentials, with no dependence on p_i"
+        },
+        {
+          "id": "d",
+          "text": "p_i times (1 if i = j else 0, minus p_j)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The formula is p_i (delta_ij - p_j). When one weight is about 1 and the rest about 0, every entry of it is about 0 (the runner-up's slope p(1 - p) is about p)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the Section 3 example (d_k = 1024, five keys), what was the slope of the runner-up's weight without and with the scale?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 5.9e-10 without and 0.18 with the scale"
+        },
+        {
+          "id": "b",
+          "text": "About 0.18 without and 5.9e-10 with the scale"
+        },
+        {
+          "id": "c",
+          "text": "About 1.0 without and 0.0 with the scale"
+        },
+        {
+          "id": "d",
+          "text": "About 5.9e-10 both ways, since scaling does not change slopes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The unscaled top score was 27.0 against 5.7 for the next one, so the weights were 1.0 and about 0 and the slope tiny. After dividing by 32 the weights were 0.464, 0.055, 0.195, 0.239, 0.048 and the slope 0.18."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The lesson says the harm to the gradient is 'concentrated in the rows that saturate'. Why is that the careful wording?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because every row saturates in the same way, so the average equals every row"
+        },
+        {
+          "id": "b",
+          "text": "Averaged over rows the slope shrinks only moderately, while individual saturated rows can have almost none"
+        },
+        {
+          "id": "c",
+          "text": "Because the gradient is always exactly zero without the scale, so the average is meaningless"
+        },
+        {
+          "id": "d",
+          "text": "Because the scale only helps rows that are already uniform"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the lab runs 81% of the d_k = 1024 rows were above 0.99 but 19% were not. The single row picked for Section 3 shows the extreme; the measured table shows how often it happens. The old lesson's claim of a nine-order collapse everywhere was removed."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Lab step 2 prints the distance from each attention output to the nearest single value row. What does a distance near 0 mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The attention output is the average of all the value rows"
+        },
+        {
+          "id": "b",
+          "text": "The keys and queries are identical"
+        },
+        {
+          "id": "c",
+          "text": "The attention output is almost a copy of one value row, because one weight is about 1"
+        },
+        {
+          "id": "d",
+          "text": "The softmax has overflowed to NaN"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Unscaled query 1 had weights 0.999 on one key and a distance of 0.008. With scaling the smallest distance was 3.811, since the output is a blend."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Lab step 1 lists every pair of vectors of length 3 with entries -1 and +1. What variance does q . k have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly 1"
+        },
+        {
+          "id": "b",
+          "text": "Exactly 9"
+        },
+        {
+          "id": "c",
+          "text": "Between 0 and 1, depending on the pair"
+        },
+        {
+          "id": "d",
+          "text": "Exactly 3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The 64 pairs give variance 3.0, as the program prints. It is the derivation of Section 2 without sampling noise."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the 'change one thing' task the scale in step 2 was changed to 64 (d_k instead of its square root). What happened to the weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They became even more one-hot than the unscaled run"
+        },
+        {
+          "id": "b",
+          "text": "They stayed exactly the same as the sqrt(d_k) run"
+        },
+        {
+          "id": "c",
+          "text": "They moved to about 0.25 each, a plain average of the four value rows"
+        },
+        {
+          "id": "d",
+          "text": "The program failed, since the weights no longer summed to 1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The scores' spread dropped to about 0.125 and the weights printed were 0.253, 0.241, 0.255, 0.251 and so on. Every row of weights still sums to 1."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the largest score whose exponential still fits in a float16 number, as computed in lab step 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 5.5, since ln(65504) = 5.5"
+        },
+        {
+          "id": "b",
+          "text": "About 65.5, the largest float16 value"
+        },
+        {
+          "id": "c",
+          "text": "About 100, since float16 has 16 bits and a range up to 2 to the 100"
+        },
+        {
+          "id": "d",
+          "text": "About 11.09, since ln(65504) = 11.0899"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The largest finite float16 is 65,504, so exp(s) fits only for s up to ln(65504) = 11.0899. exp(11.08) fit, exp(11.1) overflowed."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The scale already keeps the spread of the scores near 1. Why does a softmax implementation still subtract the row maximum?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because it changes the weights slightly in the direction that reduces saturation"
+        },
+        {
+          "id": "b",
+          "text": "It is exact and keeps every exponent at or below 0, which protects against overflow whatever scores arise later"
+        },
+        {
+          "id": "c",
+          "text": "Because the scale is not applied until after the softmax in a fast kernel"
+        },
+        {
+          "id": "d",
+          "text": "Because it makes the weights sum to 1, which the scale does not"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Subtracting a common number cancels in the ratio, so the weights are identical. It is a separate safety step: at initialisation the spread is 1, but trained scores can be larger."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How large is the full score matrix of one head at 8,192 tokens in float16 (2 bytes per number)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16 MiB, since only the lower triangle is stored"
+        },
+        {
+          "id": "b",
+          "text": "128 MiB, from 67,108,864 scores"
+        },
+        {
+          "id": "c",
+          "text": "1 GiB, since each score needs 16 bytes"
+        },
+        {
+          "id": "d",
+          "text": "2 MiB, as at 1,024 tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "8192 squared = 67,108,864 scores times 2 bytes = 128 MiB; 32 heads of one layer and one sequence reach 4 GiB. 2 MiB is the 1,024-token figure."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A custom attention kernel was written without the scale at d_k = 128. Which test from this lesson would detect that, even though training still runs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Measure the fraction of rows with a top weight above 0.99 on random input and compare it with the scaled version"
+        },
+        {
+          "id": "b",
+          "text": "Check that the loss goes down during the first hundred steps"
+        },
+        {
+          "id": "c",
+          "text": "Check that every row of weights sums to 1"
+        },
+        {
+          "id": "d",
+          "text": "Count the parameters of the layer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A rising loss curve and rows that sum to 1 both hold for unscaled attention. The saturation share is a direct measurement. This is a constructed scenario, and no real run is claimed."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Which statement about the 1 / sqrt(d_k) argument is accurate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It guarantees the attention weights stay below 0.99 throughout training"
+        },
+        {
+          "id": "b",
+          "text": "It describes the start of training with independent entries; trained queries and keys are correlated and sharp attention can later be useful"
+        },
+        {
+          "id": "c",
+          "text": "It applies only to the first layer, since later layers receive normalised inputs"
+        },
+        {
+          "id": "d",
+          "text": "It proves that dot-product attention is better than additive attention"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The derivation assumes independent unit-variance entries, which fits initialisation and not a trained model. The paper presents the scale as a remedy for a suspected problem, not as a guarantee."
+    }
+  ]
+}
