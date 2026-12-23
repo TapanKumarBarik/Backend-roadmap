@@ -310,7 +310,7 @@ for label, w in WRITE.items():
 
 ```text
 no caching: 16,250 units per request
-requests   no cache  5-min write 1-hour write
+requests   no cache  5-min write  1-hour write
        1     16,250       19,750        30,250
        2     32,500       23,400        33,900
        3     48,750       27,050        37,550
@@ -454,8 +454,8 @@ for layout in ("audit line first", "timestamp in the middle", "per-request data 
 protocol document: 6000 tokens
 layout                     shared prefix  prompt tokens  cacheable
 audit line first                       5          6,035      0.1%
-timestamp in the middle                3,042          6,028     50.5%
-per-request data last                  6,001          6,031     99.5%
+timestamp in the middle            3,042          6,028     50.5%
+per-request data last              6,001          6,031     99.5%
 ```
 
 With the audit line first, only 5 tokens match: 0.1% of the prompt, so the document is never reused. A timestamp in the middle keeps everything before it (50.5%) and loses everything after it, even though the second half is identical. With the data last, 99.5% matches. The number is an upper bound on what can match: Anthropic's page says a cache entry is "a hash of the prefix ending at" a block you mark, so what is served from the cache is the prefix up to a marked block, not every shared token, and a prompt shorter than the model's minimum is not cached at all.
