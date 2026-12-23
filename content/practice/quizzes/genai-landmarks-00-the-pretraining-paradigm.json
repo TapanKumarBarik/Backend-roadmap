@@ -1,0 +1,460 @@
+{
+  "title": "GenAI Landmarks 00: The pretraining paradigm",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/00-the-pretraining-paradigm/README.md",
+  "description": "Where self-supervised labels come from, causal versus masked pairs, counting free examples, why a very low loss can be a label-shift bug, and what the second phase still has to supply.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In self-supervised pretraining on raw text, where does the label for each training example come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A small team of annotators who label a sample of the corpus"
+        },
+        {
+          "id": "b",
+          "text": "A larger pretrained model that labels the corpus first"
+        },
+        {
+          "id": "c",
+          "text": "The document's title or its source website"
+        },
+        {
+          "id": "d",
+          "text": "The text itself: the next word or the hidden word is the answer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The label is cut out of the input: the next token (causal) or the hidden token (masked). No person writes it, which is why the corpus can be as large as the available text."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many causal (prefix, next word) pairs does the six-word sentence 'the cat sat on the mat' give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "15"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Six words give five pairs, the first being 'the' -> cat and the last 'the cat sat on the' -> mat. The last word has no next word, so n tokens give n - 1 pairs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A corpus has 1,000 documents of 200 tokens each. How many causal pairs does it give, compared with one label per document?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,000"
+        },
+        {
+          "id": "b",
+          "text": "199,000"
+        },
+        {
+          "id": "c",
+          "text": "30,000"
+        },
+        {
+          "id": "d",
+          "text": "200,000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "1,000 x (200 - 1) = 199,000 causal pairs, against 1,000 document labels. 30,000 is the masked-target count at a 15% rate, which is a different objective."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At BERT's 15% rate, about how many masked targets does one pass over 1,000 documents of 200 tokens give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15,000"
+        },
+        {
+          "id": "b",
+          "text": "199,000"
+        },
+        {
+          "id": "c",
+          "text": "30,000"
+        },
+        {
+          "id": "d",
+          "text": "3,000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "1,000 x 200 x 0.15 = 30,000 positions chosen as targets per pass. Choosing 15% of 200,000 positions is the calculation the lesson's program prints."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the main difference between the masked and the causal objective?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A small team of annotators who label a sample of the corpus"
+        },
+        {
+          "id": "b",
+          "text": "A larger pretrained model that labels the corpus for it"
+        },
+        {
+          "id": "c",
+          "text": "The title or source website attached to each document"
+        },
+        {
+          "id": "d",
+          "text": "The text itself: the next or hidden word is the answer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both are self-supervised and need no labels. They cut the same text into question and answer differently, which dictates bidirectional attention for masked and the causal mask for GPT-style models."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A team has 50,000 unlabelled tickets and 400 labelled 'urgent' or 'not urgent'. Someone proposes dropping the 400 labels because pretraining needs none. What is wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'Urgent' is a human decision the text lacks, so the 400 labels matter"
+        },
+        {
+          "id": "b",
+          "text": "Nothing, 50,000 tickets are enough to learn 'urgent' alone"
+        },
+        {
+          "id": "c",
+          "text": "50,000 tickets are too few for any kind of pretraining"
+        },
+        {
+          "id": "d",
+          "text": "Labels are only needed to compute the loss, not to learn"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The free pairs teach language and the team's vocabulary, but 'urgent' is a judgement written nowhere in the raw text. The 400 labels supply the one thing the pairs cannot."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lesson's counting model, what were the train and held-out losses with correctly shifted labels?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.025 and 0.030"
+        },
+        {
+          "id": "b",
+          "text": "2.303 and 2.303"
+        },
+        {
+          "id": "c",
+          "text": "0.792 and 1.696"
+        },
+        {
+          "id": "d",
+          "text": "0.000 and 0.000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The honest model scored 0.792 on its training text and 1.696 on an unseen sentence, below the blind-guess cost ln(10) = 2.303. The 0.025 and 0.030 pair belongs to the unshifted, leaky model."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why did the unshifted model in the lesson get a held-out loss as low as its training loss (0.025 and 0.030)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It memorised the training text word for word exactly"
+        },
+        {
+          "id": "b",
+          "text": "Its label was the token itself, so 'predict yourself' always works"
+        },
+        {
+          "id": "c",
+          "text": "The held-out sentence happened to be an easy one to guess"
+        },
+        {
+          "id": "d",
+          "text": "Smoothing removed all of the held-out error in the model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With labels equal to inputs, the answer is always visible, so the loss is low on new text too. That is the sign of a leak, not of generalisation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You halve the smoothing (ALPHA 0.01 to 0.0001) in the lab. What happens to the two models' held-out losses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both of the held-out losses improve about equally"
+        },
+        {
+          "id": "b",
+          "text": "Both of the held-out losses get worse about equally"
+        },
+        {
+          "id": "c",
+          "text": "The leaky model's gets worse and the honest one's improves"
+        },
+        {
+          "id": "d",
+          "text": "The honest model's gets worse (1.696 to 2.245), the leaky one stays near zero"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Less smoothing leaves less probability for the unseen pair 'dog on', so the honest model's held-out loss rises to 2.245. The leaky model never meets an unseen pair, so it falls to 0.000."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A new causal training script shows loss 10.8 at step 0 and 0.02 after 15 steps on varied web text. What do you check first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether labels are shifted one position and the causal mask is on"
+        },
+        {
+          "id": "b",
+          "text": "The learning rate schedule"
+        },
+        {
+          "id": "c",
+          "text": "The size of the validation set"
+        },
+        {
+          "id": "d",
+          "text": "Whether the tokenizer is lower-casing the text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Real English does not become that predictable in 15 steps. The likely cause is that the model can read the token it is asked to predict: a missing shift or missing mask."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For GPT-2's 50,257-token vocabulary, what is the cross-entropy of a blind uniform guess?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.0"
+        },
+        {
+          "id": "b",
+          "text": "About 5.09"
+        },
+        {
+          "id": "c",
+          "text": "About 10.8"
+        },
+        {
+          "id": "d",
+          "text": "About 50,257"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "ln(50,257) = 10.825. A freshly initialised model starts near this (10.99 on the pangram in the lab), and a trained model's loss on real text is well below it."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the lab, which sentence gave GPT-2 the highest loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'The quick brown fox jumps over the lazy dog.' at 5.09"
+        },
+        {
+          "id": "b",
+          "text": "'Purple calculus sandwiches orbit silently beneath neon glaciers.' at 9.87"
+        },
+        {
+          "id": "c",
+          "text": "'To be or not to be, that is the question.' at 2.57"
+        },
+        {
+          "id": "d",
+          "text": "All three sentences gave about the same loss to the model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The nonsense sentence costs 9.87, almost the blind-guess 10.825. The famous quotation costs only 2.57 and the pangram 5.09."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When you call GPT2LMHeadModel with labels equal to the input ids, why does the library loss match the manual 'logits[:-1] against ids[1:]' loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model ignores the labels argument when it is given"
+        },
+        {
+          "id": "b",
+          "text": "GPT-2 predicts the current token and not the next one"
+        },
+        {
+          "id": "c",
+          "text": "Both of the losses happen to be exactly zero here"
+        },
+        {
+          "id": "d",
+          "text": "The library shifts the labels by one position internally"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both gave 5.0905 on the pangram. The class scores the logits at position t against token t+1 itself, so you pass the raw ids once and must not shift them again."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "According to the BERT paper, how was masking applied to the 15% of tokens chosen for prediction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All of the chosen tokens were replaced with [MASK]"
+        },
+        {
+          "id": "b",
+          "text": "Half became [MASK] and half became random tokens"
+        },
+        {
+          "id": "c",
+          "text": "80% became [MASK], 10% random, 10% unchanged, all predicted"
+        },
+        {
+          "id": "d",
+          "text": "Only the tokens replaced with [MASK] were predicted"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "That is the 80/10/10 rule of Section 3.1. The random and unchanged cases are still prediction targets, so the model cannot tell which positions to trust."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "BERT-base was pretrained on 16 TPU chips for 4 days. The paper says most fine-tuning results can be replicated in at most one hour on a single Cloud TPU. What does this show about the two phases?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pretraining is costly and done once, each task adds a small step"
+        },
+        {
+          "id": "b",
+          "text": "Fine-tuning needs more compute than pretraining does"
+        },
+        {
+          "id": "c",
+          "text": "The two phases cost about the same amount of compute"
+        },
+        {
+          "id": "d",
+          "text": "Pretraining can simply be skipped for small tasks"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "16 x 96 = 1,536 chip-hours against at most about 4 chip-hours (one Cloud TPU is 4 chips), roughly 380 times less. The expensive step is shared across tasks."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "BERT trained 1,000,000 steps with 256 sequences of 512 tokens. About how many token positions is that, and about how many are masked targets at 15%?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.3 billion positions and about 0.5 billion targets"
+        },
+        {
+          "id": "b",
+          "text": "131 billion positions and about 19.7 billion targets"
+        },
+        {
+          "id": "c",
+          "text": "256 million positions and about 38 million targets"
+        },
+        {
+          "id": "d",
+          "text": "131 million positions and about 19.7 million targets"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "256 x 512 = 131,072 positions per step, times 1,000,000 steps is about 131 billion, and 15% of that is about 19.7 billion. The paper's 3.3-billion-word corpus is read about 40 times."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: self-supervised pretraining removes the need for labelled data for every downstream task.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. It removes the need for labels on the pretraining objective. A target the raw text does not contain, such as 'urgent', still needs labelled examples for fine-tuning, or a prompt."
+    }
+  ]
+}
