@@ -458,77 +458,84 @@
     },
     {
       "id": "q18",
-      "type": "multiple",
-      "text": "Which statements about the auxiliary loss and capacity are true? Select two.",
+      "type": "single",
+      "text": "Per the public config.json files read in the lesson, what is router_aux_loss_coef for Mixtral 8x7B, Mixtral 8x22B and OLMoE-1B-7B?",
       "options": [
         {
           "id": "a",
-          "text": "The capacity factor is trained by gradient descent along with the router weights"
+          "text": "0.001, 0.02 and 0.01"
         },
         {
           "id": "b",
-          "text": "The auxiliary loss decides which tokens are dropped when an expert is full"
+          "text": "0.02, 0.02 and 0.001"
         },
         {
           "id": "c",
-          "text": "A larger capacity factor drops fewer tokens but wastes more slots"
+          "text": "0.01, 0.01 and 0.01, the Switch value for all three"
         },
         {
           "id": "d",
-          "text": "The auxiliary loss acts during training, while capacity acts on each batch"
+          "text": "0.02, 0.001 and 0.01"
         }
       ],
       "answer": [
-        "c",
         "d"
       ],
-      "explanation": "The auxiliary loss shapes the router during training. Capacity is a hard per-batch cut set by formula, not trained, and it decides overflow. A larger factor means more slack and more padding."
+      "explanation": "The three configs list 0.02, 0.001 and 0.01 in that order. They are library settings, not records of how each model was trained, and none of the three configs has a capacity-factor field."
     },
     {
       "id": "q19",
       "type": "single",
-      "text": "A training run shows one expert taking most tokens and alpha is set to 0. What is the most direct change?",
+      "text": "In the lesson's GShard-style top-2 simulation at capacity factor 1.0 (16 slots per expert), what did switching random routing of the second expert on do?",
       "options": [
         {
           "id": "a",
-          "text": "Delete the busy expert, since it has already learned everything it can learn"
+          "text": "Every token got both experts, because the coin flip frees slots for them"
         },
         {
           "id": "b",
-          "text": "Remove the capacity limit, so the busy expert can take every single token"
+          "text": "Nothing changed, since random routing only acts when capacity factor is above 1.0"
         },
         {
           "id": "c",
-          "text": "Set alpha to 1000 so that balance is guaranteed from the very first step on"
+          "text": "Slots used rose from 83.9 to 98.9, and tokens getting no expert fell to 0"
         },
         {
           "id": "d",
-          "text": "Add the auxiliary loss with a small alpha such as 10^-2 and watch quality"
+          "text": "Slots used fell from 98.9 to 83.9, and tokens getting no expert rose from 1.6 to 2.8"
         }
       ],
       "answer": [
         "d"
       ],
-      "explanation": "The auxiliary loss is the training-time remedy. A very large alpha overpowers the task loss, as the toy showed, and removing capacity only changes what happens at overflow, not why the router is skewed."
+      "explanation": "Random routing skips many second choices (22.7 tokens got both experts instead of 36.5), which saves slots, but a token whose first choice is full and whose second is skipped gets nothing, so the no-expert count rose from 1.6 to 2.8."
     },
     {
       "id": "q20",
-      "type": "truefalse",
-      "text": "'An auxiliary loss of exactly 1.0 shows each token went to the expert best suited to it.' Is this true?",
+      "type": "single",
+      "text": "For a request of [10, 10, 10, 34] tokens over 4 experts (64 tokens), the lesson's search found the smallest capacity factor that drops under 5%. What was the result?",
       "options": [
         {
-          "id": "true",
-          "text": "True"
+          "id": "a",
+          "text": "Factor 1.00, with 0% of the slots left empty"
         },
         {
-          "id": "false",
-          "text": "False"
+          "id": "b",
+          "text": "Factor 1.25, with 20% of the slots left empty"
+        },
+        {
+          "id": "c",
+          "text": "Factor 1.90, with 51% of the slots left empty"
+        },
+        {
+          "id": "d",
+          "text": "Factor 1.40, with 34% of the slots left empty"
         }
       ],
       "answer": [
-        "false"
+        "c"
       ],
-      "explanation": "False. A value of 1.0 only says that load and probability are evenly spread. It says nothing about whether tokens went to the experts best suited to them; in the toy, strong balancing coincided with fewer tokens at their own expert."
+      "explanation": "A single hot expert needs factor 1.90 (capacity 31) to drop under 5% and then half the slots are padding. 1.40 and 34% are the figures for the Section 3 request [3, 17, 18, 26]."
     }
   ]
 }

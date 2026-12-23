@@ -185,6 +185,37 @@ The untrained router sends 9, 21, 24 and 10 tokens to the four experts and score
 
 ---
 
+## 5. Practical CLI Workflows: What a Config Says About Balancing
+
+When you adopt a model you also adopt its routing behaviour, and the first place to look is its `config.json`. The command below reads, for three public MoE models, every field whose name contains `aux` or `router`, and every field whose name contains `capac`. It was run on 2026-12-23 against the Hub copies of `mistralai/Mixtral-8x7B-v0.1`, `mistralai/Mixtral-8x22B-v0.1` and `allenai/OLMoE-1B-7B-0924`; nothing was downloaded except the three small JSON files.
+
+```bash
+for m in mistralai/Mixtral-8x7B-v0.1 mistralai/Mixtral-8x22B-v0.1 allenai/OLMoE-1B-7B-0924; do
+  curl -sL https://huggingface.co/$m/raw/main/config.json | python -c "import json,sys; c=json.load(sys.stdin); print('$m'); print('   balance fields :', {k: v for k, v in c.items() if 'aux' in k or 'router' in k}); print('   capacity fields:', [k for k in c if 'capac' in k] or 'none')"
+done
+```
+
+```text
+mistralai/Mixtral-8x7B-v0.1
+   balance fields : {'output_router_logits': False, 'router_aux_loss_coef': 0.02}
+   capacity fields: none
+mistralai/Mixtral-8x22B-v0.1
+   balance fields : {'output_router_logits': False, 'router_aux_loss_coef': 0.001}
+   capacity fields: none
+allenai/OLMoE-1B-7B-0924
+   balance fields : {'output_router_logits': False, 'router_aux_loss_coef': 0.01}
+   capacity fields: none
+```
+
+Four things to read off it.
+
+- **The coefficient differs by model:** 0.02 for Mixtral 8x7B, 0.001 for Mixtral 8x22B and 0.01 for OLMoE-1B-7B. The Switch paper's $\alpha = 10^{-2}$ is a starting point from one setup, not a constant of nature, and the right value depends on the scale of the main loss, as the toy in the lab showed.
+- **These are configuration fields, not a training log.** The model files do not record how a run was trained. `router_aux_loss_coef` tells you the value the library will use if you *train or fine-tune* with its auxiliary loss switched on; it does not tell you what the publisher used. The Mixtral paper does not say (Section 2.1 describes only the gate and the expert-parallelism problem).
+- **`output_router_logits` is false in all three.** By its name the flag controls whether the router's logits are returned from a forward pass, which the auxiliary loss needs. I did not read the library's modelling code for this lesson, so check it before you rely on that reading when fine-tuning. The practical point stands either way: an auxiliary loss you believe is on may not be.
+- **There is no capacity field.** None of the three configs has a name containing `capac`. Capacity factors belong to the training systems of GShard and Switch (TPU programs with fixed shapes); the Mixtral paper describes kernels that handle a variable number of tokens per expert (it cites MegaBlocks for exactly this, Section 2.1), so a dropless design is possible. Whether *your* serving stack drops tokens or pads is something to check, not something the config tells you. If you read a Switch-style "capacity factor" in a paper, do not expect to find it in a Hub config.
+
+---
+
 ## Going deeper: why $f$ is a constant, and what the loss does not promise
 
 **Why a constant $f$.** An argmax is piecewise constant, so its gradient is zero almost everywhere and undefined at the jumps. $f_i$ therefore enters as a number measured on the current batch. All the learning signal runs through $P_i$: the loss tells the router to shrink the probability of experts that are currently busy. The next batch then has a different $f$.
@@ -326,7 +357,114 @@ The balancing term is costly only where the data are uneven. Real text is uneven
 
 ### Step 2: Choose a capacity factor
 
-Reuse the capacity program from Section 3 with your own request, for example `counts = [10, 10, 10, 34]`. For each capacity factor in (1.0, 1.25, 1.5, 2.0), write down the number of dropped tokens and empty slots, then pick the smallest factor that drops under 5% of the tokens.
+Reuse the Section 3 formula and search a grid of factors for the smallest one that drops under 5% of the tokens, for three different requests of 64 tokens over 4 experts.
+
+```python
+import math
+
+REQUESTS = {
+    "even": [16, 16, 16, 16],
+    "the Section 3 request": [3, 17, 18, 26],
+    "one hot expert": [10, 10, 10, 34],
+}
+T = 64
+print(f"{'request':<24} {'smallest factor with under 5% dropped':>38} {'dropped':>9} {'empty slots':>12} {'share of slots empty':>21}")
+for name, counts in REQUESTS.items():
+    for step in range(20, 61):
+        factor = step * 0.05
+        cap = math.ceil(factor * T / len(counts))
+        dropped = sum(max(0, c - cap) for c in counts)
+        if dropped / T < 0.05:
+            empty = sum(max(0, cap - c) for c in counts)
+            print(f"{name:<24} {factor:>38.2f} {dropped:>9} {empty:>12} {empty / (cap * len(counts)):>20.0%}")
+            break
+```
+
+**Output:**
+
+```text
+request                   smallest factor with under 5% dropped   dropped  empty slots  share of slots empty
+even                                                       1.00         0            0                   0%
+the Section 3 request                                      1.40         3           31                  34%
+one hot expert                                             1.90         3           63                  51%
+```
+
+A perfectly even request needs only factor 1.00 and wastes nothing. The Section 3 request (3, 17, 18, 26) needs 1.40 to get under 5% dropped, and by then 34% of the slots are empty. A single hot expert (34 of 64 tokens) needs 1.90 and leaves 51% of the slots empty. The price of tolerating imbalance is paid in padding, which is why the balancing loss is worth having: it lets the factor stay near 1.
+
+### Step 3: Top-2 dispatch with GShard's random routing
+
+GShard's Algorithm 1 gives each token its best two experts, lets all first choices claim slots first, and then dispatches to the second expert only with a probability tied to its gate weight. The program follows Algorithm 1 for one group of 64 tokens and 8 experts, with a deliberately skewed random router, and averages 300 groups. "Random 2nd" is the random routing rule on or off.
+
+```python
+import math
+import random
+
+E, S = 8, 64                                  # experts, tokens in one group
+
+
+def softmax(row):
+    top = max(row)
+    ex = [math.exp(v - top) for v in row]
+    z = sum(ex)
+    return [v / z for v in ex]
+
+
+def dispatch(logits, capacity, random_second, rng):
+    """Group dispatch after GShard's Algorithm 1: first choices claim slots first, then second choices
+    (only with probability 2*g2 when random routing is on). Returns how many experts each token got."""
+    count = [0] * E
+    got = [0] * len(logits)
+    tops = []
+    for row in logits:
+        p = softmax(row)
+        order = sorted(range(E), key=lambda e: -p[e])[:2]
+        g1, g2 = p[order[0]], p[order[1]]
+        tops.append((order[0], order[1], g2 / (g1 + g2)))
+    for s, (e1, _, _) in enumerate(tops):                 # pass 1: first choices
+        if count[e1] < capacity:
+            got[s] += 1
+        count[e1] += 1
+    for s, (_, e2, w2) in enumerate(tops):                # pass 2: second choices
+        if count[e2] < capacity and (not random_second or 2 * w2 > rng.random()):
+            got[s] += 1
+        count[e2] += 1                                    # as in Algorithm 1: the counter advances either way
+    return got
+
+
+rng = random.Random(0)
+trials = 300
+print(f"{S} tokens, {E} experts, top-2, a skewed router; averages over {trials} groups")
+print(f"{'capacity factor':>15} {'capacity':>9} {'random 2nd':>11} {'both experts':>13} {'one expert':>11} {'no expert':>10} {'slots used':>11}")
+for factor in (1.0, 1.25, 2.0):
+    capacity = math.ceil(factor * 2 * S / E)
+    for random_second in (False, True):
+        sums = [0, 0, 0]
+        used = 0
+        for _ in range(trials):
+            bias = [rng.gauss(0, 0.7) for _ in range(E)]          # a router that favours some experts
+            logits = [[rng.gauss(0, 1.5) + bias[e] for e in range(E)] for _ in range(S)]
+            got = dispatch(logits, capacity, random_second, rng)
+            for g in got:
+                sums[g] += 1
+            used += sum(got)
+        both, one, none = (v / trials for v in (sums[2], sums[1], sums[0]))
+        print(f"{factor:>15} {capacity:>9} {'yes' if random_second else 'no':>11} {both:>13.1f} {one:>11.1f} {none:>10.1f} {used / trials:>11.1f}")
+```
+
+**Output:**
+
+```text
+64 tokens, 8 experts, top-2, a skewed router; averages over 300 groups
+capacity factor  capacity  random 2nd  both experts  one expert  no expert  slots used
+            1.0        16          no          36.5        25.9        1.6        98.9
+            1.0        16         yes          22.7        38.5        2.8        83.9
+           1.25        20          no          47.5        16.2        0.3       111.1
+           1.25        20         yes          28.2        34.6        1.2        91.0
+            2.0        32          no          61.5         2.5        0.0       125.5
+            2.0        32         yes          37.9        26.0        0.0       101.9
+```
+
+Read the rows in pairs. At capacity factor 1.0 (16 slots per expert), without random routing, 36.5 of 64 tokens get both experts, 25.9 get one and 1.6 get none, using 98.9 of the 128 slots. With random routing, only 22.7 tokens get both experts and 38.5 get one, because many second choices are skipped, and the slots used drop to 83.9. That frees room, but at this factor the number of tokens that get *no* expert rose from 1.6 to 2.8: a token whose first choice is full and whose second choice is skipped by the coin flip has nothing left. At factor 2.0 nothing is ever fully dropped in either setting, and without the random rule nearly every token gets both experts (61.5). Random routing is therefore a capacity-saving tool for tight settings, with a cost in second-expert coverage, and the numbers depend on how skewed the router is: this one has expert biases of standard deviation 0.7 and logit noise of 1.5, both chosen for the example.
 
 ### Stretch
 
@@ -338,24 +476,24 @@ The auxiliary loss is an even-load pressure, not an even-load guarantee: on its 
 
 ---
 
-## Operational Validation Checkpoints
+## 6. Operational Validation Checkpoints
 
 <details>
-<summary><b>Checkpoint 1: Why is the fraction of tokens $f_i$ treated as a constant in the gradient?</b></summary>
+<summary><b>Scenario 1: You fine-tune an MoE model and the usual loss falls, but one expert receives 70% of the tokens. What do you check first?</b></summary>
 
-**Analysis:** $f_i$ is computed with an argmax, which is piecewise constant and has no useful gradient. The router learns only through $P_i$, the mean probability, which is smooth. The loss still reflects $f$ because it multiplies $P$: heavily used experts get their probability pushed down.
+**Analysis:** First confirm the balancing term is actually in the loss: read the config for the coefficient and make sure the forward pass returns router information (`output_router_logits` in the Transformers config is false in all three public models read above), and log $f_i$ and $P_i$ per layer. If it is on and the load is still skewed, the data may simply be uneven, as in Lab Step 1, where the task-only router put 70% of tokens on one expert because 70% of the data was of one kind. **Check to run:** log the auxiliary-loss value per layer; a value near 1.0 means balance, and for 4 experts a value near 4.0 means collapse onto one expert. Then compare the busiest expert's share with the share of the dominant kind in your data before changing the coefficient.
 </details>
 
 <details>
-<summary><b>Checkpoint 2: What happens to a token that is sent to a full expert in a Switch layer?</b></summary>
+<summary><b>Scenario 2: A paper reports "capacity factor 1.25" and you cannot find that setting in the model's `config.json`. Is the config incomplete?</b></summary>
 
-**Analysis:** It is dropped from that layer: the expert does not process it, and the token's representation reaches the next layer unchanged through the residual connection (Fedus et al., Section 2.2). Nothing is lost from the sequence, but that token missed one layer's feed-forward computation.
+**Analysis:** No. The capacity factor is a property of the training and serving *system* (fixed-shape TPU programs in Switch and GShard), not of the weights. The three configs read above have no capacity field at all, and the Mixtral paper says its inference kernels handle experts that "get a variable number of tokens". **Check to run:** search the config for `capac` (the CLI section does), then ask whether your serving stack drops tokens or pads, because that decides whether the quality numbers in the paper apply to your deployment.
 </details>
 
 <details>
-<summary><b>Checkpoint 3: A larger capacity factor drops fewer tokens. Why not always use a very large one?</b></summary>
+<summary><b>Scenario 3: You measure 8% dropped tokens in a Switch-style layer and someone proposes capacity factor 2.0 to "fix it". What does that cost, and what else could you do?</b></summary>
 
-**Analysis:** Each expert's slots are allocated whether or not they are filled, so a large factor means padded, wasted computation and memory. In the example, factor 2.0 dropped nothing but left 64 of 128 slots empty.
+**Analysis:** Factor 2.0 would drop nothing but would double the slots, so half of the expert computation is padding when the load is even (Section 3 showed 64 of 128 slots empty). The alternative is to reduce the imbalance that causes the drops. **Check to run:** with your measured per-expert request counts, run the Step 2 search to see which factor gets under your tolerance and how many slots are empty at it, and compare with a re-run after raising the balancing coefficient. Keep in mind the Switch paper reports dropped tokens "typically < 1%" with a high enough auxiliary coefficient; 8% says the balancing is not working.
 </details>
 
 ---
@@ -368,6 +506,7 @@ The auxiliary loss is an even-load pressure, not an even-load guarantee: on its 
 - **What did training on the auxiliary loss alone do?** A random router that sent 9, 21, 24 and 10 tokens (loss 1.1361) sent exactly 16 to each expert after 200 steps (loss 1.0000), but only because there was no task to compete with.
 - **What is expert capacity?** The number of tokens one expert accepts per batch, equal to the tokens per batch divided by the number of experts times the capacity factor; overflow tokens skip the layer via the residual connection.
 - **What does the capacity factor trade?** Dropped tokens against wasted slots: on 3, 17, 18, 26 requested tokens, factor 1.0 dropped 13 of 64 (20.3%) and factor 2.0 dropped none but left 64 of 128 slots empty.
+- **Where do you find a model's balancing setting?** In `config.json`: `router_aux_loss_coef` is 0.02 for Mixtral 8x7B, 0.001 for 8x22B and 0.01 for OLMoE-1B-7B, none of the three has a capacity field, and none of the three tells you what the publisher used for training.
 - **Why must alpha stay small?** In the toy, any positive weight cut the share of tokens reaching their own expert (to 39% to 91%), so balance competes with specialisation, and Switch chose $10^{-2}$ after sweeping $10^{-1}$ to $10^{-5}$.
 
 ## Glossary: terms in one line
@@ -378,6 +517,7 @@ The auxiliary loss is an even-load pressure, not an even-load guarantee: on its 
 - **expert capacity**: the fixed number of token slots an expert has per batch.
 - **capacity factor**: the multiplier on the even share (tokens per batch divided by experts) that sets the capacity.
 - **dropped token**: a token that arrives at a full expert and skips that layer through the residual connection.
+- **random routing (GShard)**: dispatching a token to its second expert only with a probability tied to that expert's gate weight, to save capacity.
 - **expert collapse**: a router that sends most tokens to a few experts, starving the rest.
 
 ---
