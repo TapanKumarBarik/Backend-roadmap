@@ -1,524 +1,386 @@
-# Module 09: Why Positional Information Is Needed
+# Why Positional Information Is Needed
 
-> **Prerequisites:** [Module 03: What Attention Actually Computes](../03-what-attention-actually-computes/README.md), [Module 08: Multi-Head Attention](../08-multi-head-attention/README.md)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, Core Model Developers, Deep Learning Architects
+> **Difficulty**: Advanced | **Estimated Time**: 40m | **Hands-On**: Mandatory
+
+**The question this lesson answers.** If every token can attend to every other token, why does the Transformer still need a separate signal for word order? After this lesson you can prove with numbers that bare attention cannot tell "dog bites man" from "man bites dog", say how a causal mask quietly changes that, and name the three places where position can be put in.
 
 > [!TIP]
-> **The Golden Rule of Positional Information**  
-> In bare self-attention, **"dog bites man" and "man bites dog" produce 100% numerically identical contextual representations for each word**. Because attention is permutation equivariant, it cannot distinguish subject from object without external coordinates. Positional information must be injected—either additively (learned/sinusoidal) or multiplicatively (RoPE)—to break permutation symmetry and enable syntactic and causal reasoning.
+> **The Golden Rule of Positional Information:**
+> **Attention reads a set, not a sequence.** Without a mask and without positions, shuffling the input rows only shuffles the output rows: each word gets exactly the same output vector wherever it stands. Order has to be put in by something other than the content of the tokens: added to the embeddings, added to the scores, or applied to the queries and keys.
 
 ---
 
-## 1. Visual Mental Models: The Semantic Inversion Crisis
-
-Natural language is strictly order-dependent. Swapping two words in a sentence fundamentally changes semantic meaning and agentic execution:
-
-$$\text{Sentence 1: } \text{"Dog bites man"} \implies \text{Ordinary incident}$$
-$$\text{Sentence 2: } \text{"Man bites dog"} \implies \text{Sensational headline}$$
-
-When bare self-attention processes Sentence 1 and Sentence 2, it evaluates the exact same multiset of token vectors $\{\mathbf{x}_{\text{dog}}, \mathbf{x}_{\text{bites}}, \mathbf{x}_{\text{man}}\}$. 
-
-Because dot-product attention computes matching scores strictly based on content, the resulting contextual embedding for `"man"` in Sentence 1 is **mathematically identical** to the contextual embedding for `"man"` in Sentence 2:
-
-**Step 1: Bare Attention (No Position) — Zero Order Awareness**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant In as Input Orderings
-    participant Attn as Bare Attention
-    participant Out as Vector for "man"
-
-    In->>Attn: ["dog", "bites", "man"]
-    Attn-->>Out: h_man_1
-    In->>Attn: ["man", "bites", "dog"]
-    Attn-->>Out: h_man_2 (100% identical to h_man_1!)
-```
-
-**Step 2: With Positional Encoding — Symmetry Broken**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant P1 as Input + Pos Enc
-    participant PAttn as Context Attention
-    participant POut as Vector for "man"
-
-    P1->>PAttn: "man" at Pos 2 vs "man" at Pos 0
-    PAttn-->>POut: Distinct h_object vs h_subject (Cosine Sim: 0.42)
-```
-
----
-
-## 2. Taxonomy of Positional Information Paradigms
+## 1. Visual Mental Models: The Same Set in Two Orders
 
 ```mermaid
 flowchart TD
-    Abs["1. Absolute (GPT-2, BERT, Vaswani 2017)<br/>Learned table E_pos or fixed Sinusoidal waves"] --> Rel["2. Relative Biases (T5, ALiBi)<br/>Learned bucket or linear penalty m*|i-j| on QK^T"]
-    Rel --> Rotary["3. Rotary — RoPE (Llama-3, Qwen-2.5, DeepSeek)<br/>Complex rotation in QK plane by angle m*theta"]
+    A["dog, bites, man"] --> Same["The same three embedding vectors, in a different row order"]
+    B["man, bites, dog"] --> Same
+    Same --> Att["Attention with no position signal"]
+    Att --> Out["The same three output vectors, in a different row order"]
 ```
 
-### Comparative Architecture Matrix
-
-| Positional Paradigm | Implementation Mechanism | Extrapolation to Unseen Context Lengths | Parameter Overhead | Additive vs Multiplicative | Frontier Model Adoption |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Learned Absolute** | $X_{\text{pos}} = X + E_{\text{pos}}[0 \dots N]$ | **Zero** (Fails if $N > L_{\text{max}}$) | $L_{\text{max}} \times d_{\text{model}}$ parameters | Additive | Legacy (GPT-2, BERT, OPT) |
-| **Sinusoidal Absolute** | $X_{\text{pos}} = X + \text{PE}(\text{pos}, 2i)$ | Weak (Degrades past pre-training) | **Zero parameters** (Fixed formula) | Additive | Original Transformer (2017) |
-| **T5 Relative Bias** | $S_{i, j}' = S_{i, j} + b_{i - j}$ | Moderate (Bucketed logarithmic bins) | Small scalar bucket table | Additive to attention scores | T5, ByT5 |
-| **ALiBi** | $S_{i, j}' = S_{i, j} - m \cdot (i - j)$ | **High** (Extrapolates $2\times$ length) | **Zero parameters** | Additive to attention scores | MPT-7B, Bloom |
-| **RoPE (Rotary)** | $Q_m = R_{\Theta, m}^d Q, K_n = R_{\Theta, n}^d K$ | **Superior** (With YaRN / NTK scaling) | **Zero parameters** | Multiplicative Rotation | **Frontier Standard** (Llama-3, Mistral, Qwen) |
-
----
-
-## 3. Mathematical Proof: The Semantic Collapse Without Positional Signals
-
-Let a sentence be represented by a sequence of embedding vectors:
-
-$$X_1 = [\mathbf{x}_{\text{dog}}, \mathbf{x}_{\text{bites}}, \mathbf{x}_{\text{man}}]^T \in \mathbb{R}^{3 \times d}$$
-$$X_2 = [\mathbf{x}_{\text{man}}, \mathbf{x}_{\text{bites}}, \mathbf{x}_{\text{dog}}]^T \in \mathbb{R}^{3 \times d}$$
-
-Note that $X_2 = P X_1$, where $P$ is the transposition permutation matrix:
-
-$$P = \begin{bmatrix} 0 & 0 & 1 \\ 0 & 1 & 0 \\ 1 & 0 & 0 \end{bmatrix}$$
-
-From Module 03, self-attention without positional encoding is strictly permutation equivariant:
-
-$$\text{Attention}(X_2) = \text{Attention}(P X_1) = P \text{Attention}(X_1)$$
-
-Now examine the output vector corresponding to `"man"`:
-- In $X_1$, `"man"` sits at row index 2. Its output vector is:
-  $$Y_{1, 2} = [\text{Attention}(X_1)]_{2, :}$$
-- In $X_2$, `"man"` sits at row index 0. Its output vector is:
-  $$Y_{2, 0} = [\text{Attention}(X_2)]_{0, :} = [P \text{Attention}(X_1)]_{0, :} = [\text{Attention}(X_1)]_{2, :} = Y_{1, 2}$$
-
-**Mathematical Invariant:** $Y_{2, 0} \equiv Y_{1, 2}$.  
-The contextualized representation of the word `"man"` is **100% numerically identical** whether it performed the action as the subject or suffered the action as the object.
-
----
-
-## 4. Production War Stories: Incident Post-Mortem
-
-### The Prompt Inversion Financial Risk Analysis Catastrophe
-
-- **Severity:** P0 (Critical Financial Transaction Execution Failure)
-- **Time to Detect:** 2 days
-- **Impact:** An insurance automated workflow engine erroneously cancelled 420 active enterprise policies, refunding \$1,800,000 in unearned premiums without underwriter authorization.
-
-#### What Happened
-A multi-tier insurtech platform deployed an NLP classification model to analyze inbound customer service tickets. The model classified whether customer emails requested a **Policy Cancellation** or a **Policy Endorsement / Modification**.
-
-The platform team trained a lightweight Transformer-based intent classifier. During model architecture definition, an engineer accidentally passed `pos_encoder=None` to the encoder stack, believing that the subword tokenizer and multi-head attention would capture sentence structure implicitly.
-
-When a corporate client submitted a ticket reading:
-```text
-"Please cancel the policy refund request and maintain our existing active premium coverage."
-```
-the model evaluated the input tokens: `["cancel", "policy", "refund", "maintain", "premium"]`. 
-
-Because positional encodings were absent, the model was completely permutation equivariant. It computed the exact same semantic vector as if the email had said:
-```text
-"Please refund the policy premium and cancel our existing active coverage."
-```
-
-The system classified the ticket as an urgent `CANCELLATION_AND_REFUND` request with 99.8% confidence, automatically terminating the enterprise liability coverage and executing wire refunds.
-
-#### The Failure Sequence Diagram
+Order must come from somewhere. The three places it is added in practice:
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant Desk as Support Desk
-    participant AI as Broken Classifier
-    participant Core as Policy Engine
-
-    Desk->>AI: "Cancel refund request, maintain coverage."
-    Note over AI: Order discarded — unordered set<br/>Matches "Cancel policy and refund"
-    AI-->>Core: INTENT_CANCEL_POLICY (0.998)
-    Core-->>Desk: Cancels #99281 & wires $1.8M refund
+flowchart TD
+    E["1. To the embeddings: a learned table or a fixed formula"] --> S["2. To the scores: a bias that depends on the distance between i and j"]
+    S --> R["3. To the queries and keys: a rotation that depends on the position"]
 ```
 
-#### The Fix & Architectural Hardening
-1. **Restore Positional Encodings:** Injected Sinusoidal Positional Embeddings at Layer 0 of the classification backbone.
-2. **Grammatical Order Inversion CI Suite:** Added integration tests with syntactic pairs:
-   - `"Dog bites man"` vs `"Man bites dog"`
-   - `"Cancel the refund"` vs `"Refund the cancellation"`
-   - Asserting that the Euclidean distance between their pooled embeddings is $\|\mathbf{h}_1 - \mathbf{h}_2\|_2 \ge 1.5$.
-3. **Intent Inversion Safety Gate:** High-value policy cancellations now require secondary regex verification for negation keywords before triggering automated API disbursements.
+Lesson 10 builds the first with sinusoids, Lesson 11 the third with rotations.
 
 ---
 
-## 5. Multi-Language Production Implementations
+## 2. Proof: Attention Is Permutation Equivariant
 
-### Go: Production Positional Symmetry Auditor & Semantic Inversion Harness
+Let $X$ be the matrix whose rows are the token vectors and $P$ a permutation matrix, so $PX$ is $X$ with its rows reordered. Attention builds $Q = XW_Q$, $K = XW_K$ and $V = XW_V$ row by row, so $PX$ gives $PQ$, $PK$ and $PV$. Then:
 
-```go
-// Package position proves that without positional signals, inverted sentences
-// yield identical word representations, and demonstrates symmetry breaking.
-package main
+$$\text{softmax}\left(\frac{(PQ)(PK)^T}{\sqrt{d_k}}\right)PV = P\,\text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)P^T P\,V = P\,\text{Attention}(X)$$
 
-import (
-	"fmt"
-	"math"
-	"math/rand"
-)
+because $P^T P = I$ and the softmax is taken along each row, so reordering rows and columns together just relabels them. Row $i$ of the output depends on the *set* of key and value rows, not on where they sit.
 
-type Tensor2D [][]float64
-
-// MatMul multiplies two 2D float matrices.
-func MatMul(A, B Tensor2D) Tensor2D {
-	rA, cA := len(A), len(A[0])
-	cB := len(B[0])
-	C := make(Tensor2D, rA)
-	for i := 0; i < rA; i++ {
-		C[i] = make([]float64, cB)
-		for j := 0; j < cB; j++ {
-			sum := 0.0
-			for k := 0; k < cA; k++ {
-				sum += A[i][k] * B[k][j]
-			}
-			C[i][j] = sum
-		}
-	}
-	return C
-}
-
-// Transpose returns the transpose of a 2D matrix.
-func Transpose(A Tensor2D) Tensor2D {
-	r, c := len(A), len(A[0])
-	T := make(Tensor2D, c)
-	for i := 0; i < c; i++ {
-		T[i] = make([]float64, r)
-		for j := 0; j < r; j++ {
-			T[i][j] = A[j][i]
-		}
-	}
-	return T
-}
-
-// SoftmaxRowWise computes stable Softmax per row.
-func SoftmaxRowWise(m Tensor2D) Tensor2D {
-	rows := len(m)
-	cols := len(m[0])
-	out := make(Tensor2D, rows)
-	for i := 0; i < rows; i++ {
-		out[i] = make([]float64, cols)
-		maxVal := m[i][0]
-		for j := 1; j < cols; j++ {
-			if m[i][j] > maxVal {
-				maxVal = m[i][j]
-			}
-		}
-		sumExp := 0.0
-		for j := 0; j < cols; j++ {
-			e := math.Exp(m[i][j] - maxVal)
-			out[i][j] = e
-			sumExp += e
-		}
-		for j := 0; j < cols; j++ {
-			out[i][j] /= sumExp
-		}
-	}
-	return out
-}
-
-// BareSelfAttention computes attention without positional encodings.
-func BareSelfAttention(X, Wq, Wk, Wv Tensor2D) Tensor2D {
-	Q := MatMul(X, Wq)
-	K := MatMul(X, Wk)
-	V := MatMul(X, Wv)
-	scale := math.Sqrt(float64(len(Q[0])))
-	scores := MatMul(Q, Transpose(K))
-	for i := range scores {
-		for j := range scores[i] {
-			scores[i][j] /= scale
-		}
-	}
-	weights := SoftmaxRowWise(scores)
-	return MatMul(weights, V)
-}
-
-func main() {
-	rand.Seed(42)
-	d := 4
-
-	// Vocabulary embeddings
-	randVec := func() []float64 {
-		v := make([]float64, d)
-		for i := range v {
-			v[i] = rand.Float64() - 0.5
-		}
-		return v
-	}
-
-	dog := randVec()
-	bites := randVec()
-	man := randVec()
-
-	Wq := Tensor2D{randVec(), randVec(), randVec(), randVec()}
-	Wk := Tensor2D{randVec(), randVec(), randVec(), randVec()}
-	Wv := Tensor2D{randVec(), randVec(), randVec(), randVec()}
-
-	// Sentence 1: "Dog bites man" (man is index 2)
-	X1 := Tensor2D{dog, bites, man}
-	out1 := BareSelfAttention(X1, Wq, Wk, Wv)
-
-	// Sentence 2: "Man bites dog" (man is index 0)
-	X2 := Tensor2D{man, bites, dog}
-	out2 := BareSelfAttention(X2, Wq, Wk, Wv)
-
-	// Check if representation of "man" is identical in both sentences
-	isManIdentical := true
-	for i := 0; i < d; i++ {
-		if math.Abs(out1[2][i]-out2[0][i]) > 1e-7 {
-			isManIdentical = false
-		}
-	}
-
-	fmt.Println("=== GO POSITIONAL INVARIANCE PROOF ===")
-	fmt.Printf("Sentence 1: [dog, bites, man] -> 'man' is at index 2\n")
-	fmt.Printf("Sentence 2: [man, bites, dog] -> 'man' is at index 0\n")
-	fmt.Printf("Are 'man' vectors 100%% identical without position? %v\n", isManIdentical)
-
-	// Now add toy positional encodings
-	pos := Tensor2D{
-		{0.1, 0.1, 0.1, 0.1},
-		{0.2, 0.2, 0.2, 0.2},
-		{0.3, 0.3, 0.3, 0.3},
-	}
-	X1Pos := Tensor2D{
-		{dog[0] + pos[0][0], dog[1] + pos[0][1], dog[2] + pos[0][2], dog[3] + pos[0][3]},
-		{bites[0] + pos[1][0], bites[1] + pos[1][1], bites[2] + pos[1][2], bites[3] + pos[1][3]},
-		{man[0] + pos[2][0], man[1] + pos[2][1], man[2] + pos[2][2], man[3] + pos[2][3]},
-	}
-	X2Pos := Tensor2D{
-		{man[0] + pos[0][0], man[1] + pos[0][1], man[2] + pos[0][2], man[3] + pos[0][3]},
-		{bites[0] + pos[1][0], bites[1] + pos[1][1], bites[2] + pos[1][2], bites[3] + pos[1][3]},
-		{dog[0] + pos[2][0], dog[1] + pos[2][1], dog[2] + pos[2][2], dog[3] + pos[2][3]},
-	}
-
-	out1Pos := BareSelfAttention(X1Pos, Wq, Wk, Wv)
-	out2Pos := BareSelfAttention(X2Pos, Wq, Wk, Wv)
-
-	isManStillIdentical := true
-	for i := 0; i < d; i++ {
-		if math.Abs(out1Pos[2][i]-out2Pos[0][i]) > 1e-7 {
-			isManStillIdentical = false
-		}
-	}
-	fmt.Printf("Are 'man' vectors identical AFTER positional encoding? %v (Symmetry Broken!)\n", isManStillIdentical)
-}
-```
+So the output of the word "man" is the same vector in both sentences. Two limits matter for what follows. First, this holds only without a mask: a causal mask makes each row read a different subset of the rows, which is not symmetric under reordering (Section 4, part 3). Second, it is about the layer in isolation; stacking many such layers does not help, since each one is equivariant.
 
 ---
 
-### Node.js / TypeScript: Semantic Inversion Cosine Distance Benchmark
+## 3. Worked Example: "Dog Bites Man" and "Man Bites Dog"
 
-```typescript
-// positionalSensitivity.ts
-// Verifies semantic collapse on inverted syntax and benchmarks cosine divergence.
+> [!NOTE]
+> **A constructed example, not a real incident.** The older version of this lesson told of an insurance platform that cancelled hundreds of policies and refunded a stated sum of money because a classifier had no positional encoding; the story could not be checked and has been removed. The numbers below come from the program in Section 4: three random 4-dimensional word vectors and random weights, with no trained model.
 
-export class PositionalSensitivityAuditor {
-  /**
-   * Computes cosine distance: 1.0 - CosineSimilarity(a, b).
-   */
-  public static cosineDistance(a: number[], b: number[]): number {
-    let dot = 0;
-    let normA = 0;
-    let normB = 0;
+Run the layer on both sentences without positions and look at the word "man":
 
-    for (let i = 0; i < a.length; i++) {
-      dot += a[i] * b[i];
-      normA += a[i] * a[i];
-      normB += b[i] * b[i];
-    }
+| | Output vector for "man" |
+| :--- | :--- |
+| in "dog bites man" (last) | $[-0.1063,\ 0.3936,\ 1.2843,\ -1.7829]$ |
+| in "man bites dog" (first) | $[-0.1063,\ 0.3936,\ 1.2843,\ -1.7829]$ |
 
-    const similarity = dot / (Math.sqrt(normA) * Math.sqrt(normB));
-    return 1.0 - similarity;
-  }
-}
+They are identical, and so is the mean of the three output rows (the kind of sentence vector a classifier would pool). Now add a position vector to each word before the layer:
 
-// Execution and Verification
-// Simulated contextual embeddings for "man"
-const manInDogBitesMan_Unpositioned = [0.421, -0.891, 0.125, 0.774];
-const manInManBitesDog_Unpositioned = [0.421, -0.891, 0.125, 0.774]; // Exact duplicate
+| | Output vector for "man" |
+| :--- | :--- |
+| in "dog bites man" (last) | $[-1.2472,\ -0.2437,\ 1.2698,\ -1.5864]$ |
+| in "man bites dog" (first) | $[-0.3867,\ 0.0109,\ -0.0680,\ 0.0946]$ |
 
-const manInDogBitesMan_Positioned = [0.612, -0.704, 0.315, 0.512]; // Object role
-const manInManBitesDog_Positioned = [-0.115, 0.842, -0.412, 0.318]; // Subject role
-
-const distUnpositioned = PositionalSensitivityAuditor.cosineDistance(
-  manInDogBitesMan_Unpositioned,
-  manInManBitesDog_Unpositioned
-);
-
-const distPositioned = PositionalSensitivityAuditor.cosineDistance(
-  manInDogBitesMan_Positioned,
-  manInManBitesDog_Positioned
-);
-
-console.log("=== TYPESCRIPT POSITIONAL DISTANCE AUDIT ===");
-console.log(`Cosine Distance WITHOUT Positional Encodings: ${distUnpositioned.toFixed(6)} (Exact Collapse!)`);
-console.log(`Cosine Distance WITH Positional Encodings:    ${distPositioned.toFixed(6)} (Clear Semantic Separation)`);
-```
+The vectors differ, with a cosine similarity of 0.251. Note what the example does and does not show: it shows that without positions the layer *cannot* tell the two sentences apart. It does not say a trained model would use positions well, and it claims nothing about any real classifier.
 
 ---
 
-### Python: PyTorch Semantic Inversion Suite ("Dog bites man" vs. "Man bites dog")
+## 4. Runnable Python Example: Three Ways to Tell the Orderings Apart
+
+The program uses only the standard library, so the Run button on it runs it in your browser. It runs the same attention layer under four conditions and counts how many of the 6 orderings of the three words give a different mean-pooled vector. The output shown was pasted from a run.
+
+### Python (`why_positions.py`)
 
 ```python
-"""
-positional_necessity_proof.py
-Proves that bare Self-Attention produces 100% numerically identical output for
-"man" in "dog bites man" vs "man bites dog", and verifies symmetry breaking.
-"""
+import math
+import random
+from itertools import permutations
 
-import numpy as np
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
+random.seed(3)
+D = 4
+WORDS = {w: [random.gauss(0, 1) for _ in range(D)] for w in ("dog", "bites", "man")}
+POS = [[random.gauss(0, 1) for _ in range(D)] for _ in range(3)]          # a table of position vectors
+W_Q, W_K, W_V = ([[random.gauss(0, 1) / 2 for _ in range(D)] for _ in range(D)] for _ in range(3))
 
-class PureSelfAttention(nn.Module):
-    def __init__(self, d: int):
-        super().__init__()
-        self.d = d
-        self.W_q = nn.Linear(d, d, bias=False)
-        self.W_k = nn.Linear(d, d, bias=False)
-        self.W_v = nn.Linear(d, d, bias=False)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        Q = self.W_q(x)
-        K = self.W_k(x)
-        V = self.W_v(x)
-        scores = torch.matmul(Q, K.transpose(-2, -1)) / (self.d ** 0.5)
-        weights = F.softmax(scores, dim=-1)
-        return torch.matmul(weights, V)
+def matmul(a, b):
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
 
-def verify_semantic_inversion():
-    torch.manual_seed(2)
-    d = 8
-    attn = PureSelfAttention(d)
 
-    # Word Vectors
-    dog = torch.randn(1, 1, d)
-    bites = torch.randn(1, 1, d)
-    man = torch.randn(1, 1, d)
+def attention(sentence, positions=False, causal=False, distance_bias=0.0):
+    """Self-attention over a list of words; returns one output row per word."""
+    x = [WORDS[w][:] for w in sentence]
+    if positions:
+        x = [[a + b for a, b in zip(row, POS[i])] for i, row in enumerate(x)]
+    q, k, v = matmul(x, W_Q), matmul(x, W_K), matmul(x, W_V)
+    out = []
+    for i, qi in enumerate(q):
+        scores = []
+        for j, kj in enumerate(k):
+            s = sum(a * b for a, b in zip(qi, kj)) / math.sqrt(D) - distance_bias * abs(i - j)
+            scores.append(-math.inf if causal and j > i else s)
+        top = max(scores)
+        e = [math.exp(s - top) for s in scores]
+        w = [t / sum(e) for t in e]
+        out.append([sum(w[j] * v[j][c] for j in range(len(v))) for c in range(D)])
+    return out
 
-    # Sentence 1: "Dog bites man" -> [dog, bites, man]
-    sent1 = torch.cat([dog, bites, man], dim=1) # Shape: (1, 3, d)
-    # Sentence 2: "Man bites dog" -> [man, bites, dog]
-    sent2 = torch.cat([man, bites, dog], dim=1) # Shape: (1, 3, d)
 
-    # 1. Forward pass WITHOUT Positional Encoding
-    out1 = attn(sent1)
-    out2 = attn(sent2)
+def mean_pool(rows):
+    return [sum(r[c] for r in rows) / len(rows) for c in range(D)]
 
-    man_sent1 = out1[0, 2] # Index 2
-    man_sent2 = out2[0, 0] # Index 0
 
-    print("=== 1. Bare Self-Attention (No Positional Encoding) ===")
-    is_identical = torch.allclose(man_sent1, man_sent2, atol=1e-7)
-    print(f"Is 'man' identically represented in both sentences? {is_identical}")
-    assert is_identical, "Without positional encodings, representations must be identical!"
+def gap(a, b):
+    return max(abs(x - y) for x, y in zip(a, b))
 
-    # 2. Forward pass WITH Positional Encoding
-    pos_embeddings = nn.Parameter(torch.randn(1, 3, d) * 0.5)
-    sent1_pos = sent1 + pos_embeddings
-    sent2_pos = sent2 + pos_embeddings
 
-    out1_pos = attn(sent1_pos)
-    out2_pos = attn(sent2_pos)
+s1, s2 = ["dog", "bites", "man"], ["man", "bites", "dog"]
+print("1. no positions, no mask: the word 'man' in 'dog bites man' and in 'man bites dog'")
+y1, y2 = attention(s1), attention(s2)
+print("   output for man (as the object): ", [round(v, 4) for v in y1[2]])
+print("   output for man (as the subject):", [round(v, 4) for v in y2[0]])
+print(f"   largest difference: {gap(y1[2], y2[0]):.1e}      pooled sentence vectors differ by {gap(mean_pool(y1), mean_pool(y2)):.1e}")
 
-    man_pos_sent1 = out1_pos[0, 2]
-    man_pos_sent2 = out2_pos[0, 0]
+print("\n2. the same, with a position vector added to each word")
+y1, y2 = attention(s1, positions=True), attention(s2, positions=True)
+print("   output for man (as the object): ", [round(v, 4) for v in y1[2]])
+print("   output for man (as the subject):", [round(v, 4) for v in y2[0]])
+cos = sum(a * b for a, b in zip(y1[2], y2[0])) / (math.hypot(*y1[2]) * math.hypot(*y2[0]))
+print(f"   largest difference: {gap(y1[2], y2[0]):.3f}      cosine similarity of the two vectors: {cos:.3f}")
 
-    cosine_sim = F.cosine_similarity(man_pos_sent1.unsqueeze(0), man_pos_sent2.unsqueeze(0)).item()
-    print("\n=== 2. With Additive Positional Encoding ===")
-    print(f"Cosine Similarity between 'man' (Subject vs Object): {cosine_sim:.4f}")
-    assert cosine_sim < 0.95, "Positional encodings must separate grammatical roles!"
-    print("Verification complete: Positional embeddings break permutation symmetry.")
-
-if __name__ == "__main__":
-    verify_semantic_inversion()
+print("\n3. how many of the 6 orderings of dog, bites, man give a different pooled vector?")
+orders = list(permutations(["dog", "bites", "man"]))
+for label, kwargs in (("bare attention", {}),
+                      ("causal mask only", {"causal": True}),
+                      ("distance penalty |i - j|", {"distance_bias": 0.5}),
+                      ("added position vectors", {"positions": True})):
+    pooled = {tuple(round(v, 6) for v in mean_pool(attention(list(o), **kwargs))) for o in orders}
+    print(f"   {label:<26} {len(pooled)} distinct")
 ```
 
----
+**Output:**
 
-## 6. Practical Hands-On Verification Workflows
-
-### Verification 1: Inspecting Semantic Inversion Identity in CLI
-
-Run this script to observe the exact numerical match of `"man"` across inverted sentence structures:
-
-```bash
-python -c "
-import torch, torch.nn.functional as F
-d = 4
-torch.manual_seed(42)
-W = torch.randn(d, d)
-dog, bites, man = torch.randn(1, d), torch.randn(1, d), torch.randn(1, d)
-attn = lambda x: F.softmax(x @ W @ (x @ W).T / 2.0, -1) @ (x @ W)
-s1 = torch.cat([dog, bites, man], dim=0) # man is row 2
-s2 = torch.cat([man, bites, dog], dim=0) # man is row 0
-print('Identical man representations:', torch.allclose(attn(s1)[2], attn(s2)[0]))
-"
-```
-
-*Expected Terminal Output:*
 ```text
-Identical man representations: True
+1. no positions, no mask: the word 'man' in 'dog bites man' and in 'man bites dog'
+   output for man (as the object):  [-0.1063, 0.3936, 1.2843, -1.7829]
+   output for man (as the subject): [-0.1063, 0.3936, 1.2843, -1.7829]
+   largest difference: 0.0e+00      pooled sentence vectors differ by 0.0e+00
+
+2. the same, with a position vector added to each word
+   output for man (as the object):  [-1.2472, -0.2437, 1.2698, -1.5864]
+   output for man (as the subject): [-0.3867, 0.0109, -0.068, 0.0946]
+   largest difference: 1.681      cosine similarity of the two vectors: 0.251
+
+3. how many of the 6 orderings of dog, bites, man give a different pooled vector?
+   bare attention             1 distinct
+   causal mask only           6 distinct
+   distance penalty |i - j|   3 distinct
+   added position vectors     6 distinct
 ```
 
----
+Reading it:
 
-## 7. Operational Validation Checkpoints
-
-### Scenario 1: Bag-of-Words vs. Positional Attention
-<details>
-<summary><strong>Question:</strong> How does bare self-attention differ from a classic Bag-of-Words (BoW) or averaged Word2Vec representation if both are permutation invariant/equivariant?</summary>
-
-**Answer:**
-- **Bag-of-Words / Averaged Word2Vec:** Computes a static global average: $\mathbf{h} = \frac{1}{N} \sum_{i=1}^N \mathbf{x}_i$. Tokens do not interact dynamically with each other based on context.
-- **Bare Self-Attention:** While order-blind, tokens **interact dynamically via dot products**. 
-
-The representation of `"bites"` in `"dog bites man"` is a dynamic blend of `"dog"` and `"man"`, modulated by their semantic features. 
-
-However, it cannot distinguish whether `"dog"` is the subject or the object. Positional encodings provide the coordinates necessary to convert these dynamic feature interactions into syntactically grounded grammatical structures.
-</details>
-
-### Scenario 2: Positional Signal-to-Noise Ratio (SNR)
-<details>
-<summary><strong>Question:</strong> In additive positional encodings ($X_{\text{final}} = X_{\text{token}} + \text{PE}$), what happens if the magnitude of the positional embedding is scaled too small ($\|\text{PE}\| \ll \|X\|$) or too large ($\|\text{PE}\| \gg \|X\|$)?</summary>
-
-**Answer:**
-1. **Under-scaled ($\|\text{PE}\| \ll \|X\|$):** The positional signal is drowned out by the semantic token vector. Attention dot products are dominated by content; the model exhibits weak order sensitivity, struggling with syntax and long-range tracking.
-2. **Over-scaled ($\|\text{PE}\| \gg \|X\|$):** The positional signal overwhelms the semantic vector. The model treats tokens primarily by their absolute array index ($0, 1, 2$) rather than their vocabulary identity, destroying lexical understanding.
-
-Architectures balance this trade-off by normalizing embedding tables (e.g. scaling input embeddings by $\sqrt{d_{\text{model}}}$ in the original Transformer) or adopting **Rotary Position Embeddings (RoPE)**, which apply position as a multiplicative angle rotation rather than an additive vector.
-</details>
-
-### Scenario 3: Extrapolation Limits of Learned Positional Embeddings
-<details>
-<summary><strong>Question:</strong> Why can't a model pre-trained with Learned Absolute Positional Embeddings (like GPT-2 with $L_{\text{max}} = 1024$) process sequences of 1,025 tokens without architectural modification?</summary>
-
-**Answer:**
-Learned absolute positional embeddings use a lookup table:
-$$E_{\text{pos}} \in \mathbb{R}^{L_{\text{max}} \times d_{\text{model}}}$$
-
-Token at index $i$ adds row $E_{\text{pos}}[i]$. 
-
-At position 1,024 (the 1,025th token), the model attempts to index row 1,024 of a 1,024-row table, throwing an `IndexError: index out of range`. 
-
-Because no embedding vector was allocated or trained for position 1,024, the model fundamentally cannot ingest longer contexts without interpolation, retraining, or switching to RoPE.
-</details>
+- **Part 1.** The difference is exactly 0: the two "man" vectors and the two pooled vectors are the same numbers.
+- **Part 2.** With a position vector added, the same word gets different outputs in the two sentences.
+- **Part 3, bare attention.** All 6 orderings give one pooled vector: 1 distinct.
+- **Part 3, causal mask only.** 6 distinct. A causal mask is not symmetric: the first word can see only itself and the last can see everything, so the layer is no longer blind to order. That is a hint of order, not a designed position signal; the Going deeper section covers a study of decoders with no explicit encoding at all (NoPE).
+- **Part 3, a distance penalty $|i - j|$.** 3 distinct: it cannot tell a sentence from its reverse, because distances are symmetric. Lab step 3 shows the signed version.
+- **Part 3, added position vectors.** 6 distinct.
 
 ---
 
-## 8. Summary & Next Steps
+## Going deeper: three places to put position, and what is known about each
 
-Positional encodings bridge the gap between order-blind set operators and grammatical sequence models. Remember:
-- Bare self-attention is permutation equivariant; `"dog bites man"` and `"man bites dog"` produce identical word vectors.
-- Word order is not inherent to attention; it must be injected explicitly into the representation pipeline.
-- Additive encodings (learned and sinusoidal) modify the input vector before Layer 0.
-- Modern foundation models favor Rotary Position Embeddings (RoPE) for superior context length extrapolation.
+**Added to the embeddings.** The original Transformer adds a fixed sinusoidal vector to each input embedding and reports that learned position embeddings gave "nearly identical results" (its Table 3, row E: 25.7 BLEU against 25.8 for the base model on the development set). BERT sums token, segment and position embeddings, and its paper describes pre-training with sequences of 512 tokens, the longest it trained on, so a learned table for it needs rows only up to that length. A learned table of 512 positions and 512 dimensions holds 262,144 numbers, and a token beyond its last row has no vector (lab step 2).
 
-Continue to [Module 10: Sinusoidal Positional Encoding](../10-sinusoidal-positional-encoding/README.md) to explore the mathematical beauty of Vaswani et al.'s fixed harmonic wave functions.
+**Added to the scores.** T5 uses a simplified relative position scheme: each "embedding" is a scalar, learned per attention head, that is added to the logit according to the offset between the key and the query, shared across layers. There are 32 of them, with offset ranges growing logarithmically up to 128, beyond which all offsets share one. ALiBi ([Press et al., 2021](https://arxiv.org/abs/2108.12409)) adds no vectors at all, and instead biases the scores with a penalty proportional to the distance. The paper reports that a 1.3 billion parameter model trained on length 1024 extrapolated to length 2048 with the same perplexity as a sinusoidal model trained on 2048, while training 11% faster and using 11% less memory.
+
+**Applied to the queries and keys.** Rotary embeddings rotate the query and key vectors by an angle that grows with the position, so that their dot product depends on the offset. Lesson 11 builds it. The Llama 3 paper states that it uses RoPE, and that it raised the base frequency to 500,000 to support longer contexts.
+
+**Whether explicit positions are needed at all in a decoder.** Kazemnejad et al. ([The Impact of Positional Encoding on Length Generalization in Transformers](https://arxiv.org/abs/2305.19466)) compared five position schemes, including absolute embeddings, T5's relative scheme, ALiBi and rotary, with no positional encoding (NoPE) in decoder-only Transformers on reasoning and mathematical tasks. They report that NoPE outperformed the explicit encodings on length generalization in their setting, and conclude that explicit position embeddings are not essential for decoder-only Transformers there. This matches the causal-mask row above, but it is one study on particular tasks and sizes, and models released today still use explicit schemes.
+
+**One honest limit.** Extrapolation, meaning working at lengths longer than seen in training, depends on the scheme and on training, not on the scheme's name. The numbers above are what each paper reported for its own setup; none is a general ranking.
+
+---
+
+## Hands-on lab: Prove the Symmetry, Count the Orderings
+
+**Goal.** By the end you will have checked the equivariance proof on all 120 orderings of five tokens, counted how many orderings each scheme can separate for four words, and seen the fixed-size position table run out.
+
+**Setup.** All programs are standard-library Python (Run button). Outputs were pasted from runs.
+
+### Step 1: Check the equivariance on every ordering
+
+```python
+import math
+import random
+from itertools import permutations
+
+random.seed(5)
+D, N = 6, 5
+X = [[random.gauss(0, 1) for _ in range(D)] for _ in range(N)]
+W_Q, W_K, W_V = ([[random.gauss(0, 1) / 2 for _ in range(D)] for _ in range(D)] for _ in range(3))
+
+
+def matmul(a, b):
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
+
+
+def attention(x):
+    q, k, v = matmul(x, W_Q), matmul(x, W_K), matmul(x, W_V)
+    out = []
+    for qi in q:
+        s = [sum(a * b for a, b in zip(qi, kj)) / math.sqrt(D) for kj in k]
+        top = max(s)
+        e = [math.exp(t - top) for t in s]
+        w = [t / sum(e) for t in e]
+        out.append([sum(w[j] * v[j][c] for j in range(N)) for c in range(D)])
+    return out
+
+
+base = attention(X)
+worst = 0.0
+for perm in permutations(range(N)):                       # all 120 orderings of the 5 rows
+    shuffled = attention([X[p] for p in perm])
+    for new_row, old_row in enumerate(perm):              # row new_row of the result should equal row old_row of the base
+        worst = max(worst, max(abs(a - b) for a, b in zip(shuffled[new_row], base[old_row])))
+print(f"{len(list(permutations(range(N))))} orderings of {N} tokens; largest gap between 'shuffle then attend' and 'attend then shuffle': {worst:.1e}")
+```
+
+**Output:**
+
+```text
+120 orderings of 5 tokens; largest gap between 'shuffle then attend' and 'attend then shuffle': 0.0e+00
+```
+
+For each of the 120 orderings of 5 random token vectors the output of "shuffle, then attend" equals "attend, then shuffle" with a largest gap of 0.0, which is the identity of Section 2 checked on 120 cases.
+
+### Step 2: Count the orderings of four words, and meet the end of a table
+
+```python
+import math
+import random
+from itertools import permutations
+
+random.seed(3)
+D = 4
+WORDS = {w: [random.gauss(0, 1) for _ in range(D)] for w in ("dog", "bites", "man", "today")}
+POS = [[random.gauss(0, 1) for _ in range(D)] for _ in range(3)]          # a position table with only 3 rows
+W_Q, W_K, W_V = ([[random.gauss(0, 1) / 2 for _ in range(D)] for _ in range(D)] for _ in range(3))
+
+
+def matmul(a, b):
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
+
+
+def attention(sentence, positions=False, causal=False, distance_bias=0.0):
+    x = [WORDS[w][:] for w in sentence]
+    if positions:
+        x = [[a + b for a, b in zip(row, POS[i])] for i, row in enumerate(x)]    # fails for a 4th token
+    q, k, v = matmul(x, W_Q), matmul(x, W_K), matmul(x, W_V)
+    out = []
+    for i, qi in enumerate(q):
+        scores = []
+        for j, kj in enumerate(k):
+            s = sum(a * b for a, b in zip(qi, kj)) / math.sqrt(D) - distance_bias * abs(i - j)
+            scores.append(-math.inf if causal and j > i else s)
+        top = max(scores)
+        e = [math.exp(s - top) for s in scores]
+        w = [t / sum(e) for t in e]
+        out.append([sum(w[j] * v[j][c] for j in range(len(v))) for c in range(D)])
+    return out
+
+
+def pooled(rows):
+    return tuple(round(sum(r[c] for r in rows) / len(rows), 6) for c in range(D))
+
+
+orders = list(permutations(["dog", "bites", "man", "today"]))           # 24 orderings of 4 words
+for label, kwargs in (("bare attention", {}), ("causal mask only", {"causal": True}), ("distance penalty |i - j|", {"distance_bias": 0.5})):
+    print(f"{label:<26} {len({pooled(attention(list(o), **kwargs)) for o in orders})} distinct of {len(orders)}")
+try:
+    attention(["dog", "bites", "man", "today"], positions=True)
+except IndexError as err:
+    print("position table with 3 rows, 4 tokens:", type(err).__name__, "-", err)
+print("a table of 512 positions x 512 numbers holds", 512 * 512, "parameters")
+```
+
+**Output:**
+
+```text
+bare attention             1 distinct of 24
+causal mask only           24 distinct of 24
+distance penalty |i - j|   12 distinct of 24
+position table with 3 rows, 4 tokens: IndexError - list index out of range
+a table of 512 positions x 512 numbers holds 262144 parameters
+```
+
+Bare attention separates 1 of the 24 orderings of four words. The causal mask separates all 24, and the symmetric distance penalty 12: with $|i - j|$ a sentence and its reverse always give the same pooled vector, so $24 / 2 = 12$. A position table with 3 rows has nothing to give a fourth token.
+
+### Change one thing and predict
+
+Replace the distance penalty `abs(i - j)` in the program of Section 4 by the signed value `(i - j)`. **Before you run it**, predict how many of the 6 orderings of three words are now separated.
+
+<details>
+<summary>Answer</summary>
+
+```text
+3. how many of the 6 orderings of dog, bites, man give a different pooled vector?
+   bare attention             1 distinct
+   causal mask only           6 distinct
+   signed penalty (i - j)     6 distinct
+   added position vectors     6 distinct
+```
+
+All 6 (the row label was renamed to "signed penalty" for this run). A signed penalty gives the pair $(i, j)$ and the pair $(j, i)$ different biases, so a sentence and its reverse are no longer the same to the layer. A symmetric distance cannot tell left from right; a signed one can.
+</details>
+
+### Stretch
+
+For five words, how many orderings do you expect the four schemes of Section 4 to separate? Predict from the pattern (1, all, half, all) and then adapt the program to count 120 orderings. No solution is given.
+
+### What you should have noticed
+
+Without positions the layer gave one answer to all 6 orderings (and to all 24), and the proof of Section 2 says it must. Position information can come from three places and from the mask, and they are not equal: a symmetric distance loses direction, a finite table loses the tokens beyond its end, and a causal mask carries order only as a side effect.
+
+---
+
+## 5. Operational Validation Checkpoints
+
+<details>
+<summary><b>Checkpoint 1: An RNN processes tokens in order. Why does a Transformer need an extra signal?</b></summary>
+
+**Analysis:** A recurrent network reads the tokens one after another, so order is part of its computation. Attention compares every pair of tokens at once and its output for a row depends on the set of other rows, so a layer with no mask and no positions gives each word the same vector in every ordering (part 1, and 120 orderings in lab step 1). The paper therefore adds a position signal, because the model contains "no recurrence and no convolution".
+</details>
+
+<details>
+<summary><b>Checkpoint 2: A decoder with a causal mask and no positional encoding still separated all 6 orderings. Does that make positions unnecessary?</b></summary>
+
+**Analysis:** It shows that a causal mask carries some order information, because rows differ in how much they can see. Whether that is enough is an empirical question: one study (Kazemnejad et al.) found no positional encoding competitive for length generalization on its tasks, while most released models still use explicit positions. A mean-pooled count over a toy layer is not evidence either way.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: Why might a symmetric distance penalty be a problem in a bidirectional model?</b></summary>
+
+**Analysis:** It depends only on $|i - j|$, so it cannot distinguish a token to the left from one to the right at the same distance. For three words that made a sentence and its reverse look identical (3 distinct of 6, then 12 of 24). A signed bias, or a decoder with a causal mask, removes the problem.
+</details>
+
+---
+
+## Key takeaways
+
+- **Why does attention need position information?** Without a mask and positions it is permutation equivariant: the output for "man" was the same vector in "dog bites man" and "man bites dog", and the pooled vectors differed by exactly 0.
+- **How general is that?** It held on all 120 orderings of 5 random tokens, with a largest gap of 0.0.
+- **Does adding position vectors fix it?** For the same two sentences the vectors for "man" differed, with a cosine similarity of 0.251, and all 6 orderings were separated.
+- **Does a causal mask carry order?** Partly: 6 of 6 and 24 of 24 orderings were separated with a causal mask alone, because the rows see different subsets. Whether that suffices is an empirical question.
+- **What does a symmetric distance penalty lose?** Direction: 3 of 6 and 12 of 24 orderings, since a sentence and its reverse have the same distances; a signed penalty separated all 6.
+- **What is the limit of a learned table?** Its size: 512 positions of 512 dimensions is 262,144 numbers, and a fourth token with a 3-row table raised an IndexError.
+- **Where else can position go?** Into the scores (T5's offset embeddings, ALiBi's distance penalty) or onto the queries and keys (RoPE, used by Llama 3), the topic of Lesson 11.
+
+## Glossary: terms in one line
+
+- **permutation equivariance**: reordering the input rows reorders the output rows in the same way and changes nothing else.
+- **positional encoding**: a signal that tells the model where each token is.
+- **absolute position**: the index of a token in the sequence, from a learned table or a formula.
+- **relative position**: the offset between a query and a key, used by T5's biases and ALiBi's penalty.
+- **ALiBi**: a penalty proportional to the distance, added to the attention scores, with no position vectors.
+- **NoPE**: a Transformer with no explicit positional encoding.
+
+---
+
+## Further Reading & Sources
+
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Section 3.5 (why position is injected) and Table 3 row E (learned versus sinusoidal).
+- [BERT (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - the input representation sums token, segment and position embeddings.
+- [Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer (T5)](https://arxiv.org/abs/1910.10683) - the relative position embeddings used there.
+- [Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation (Press et al., 2021)](https://arxiv.org/abs/2108.12409) - ALiBi.
+- [The Impact of Positional Encoding on Length Generalization in Transformers (Kazemnejad et al., 2023)](https://arxiv.org/abs/2305.19466) - a comparison including no positional encoding.
+- [The Llama 3 Herd of Models (Meta, 2024)](https://arxiv.org/abs/2407.21783) - RoPE with a base frequency of 500,000.
+
+---
+
+## Next
+
+Continue to **[10-sinusoidal-positional-encoding](../10-sinusoidal-positional-encoding/README.md)** to see how the original Transformer builds its position vectors from sines and cosines.
