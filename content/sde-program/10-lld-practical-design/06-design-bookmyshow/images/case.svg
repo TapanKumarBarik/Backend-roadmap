@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="163" viewBox="0 0 428 163" role="img">
+<title>Bo requests A2 and A3 together. The conflict on A2 leaves A3 free.</title>
+<rect x=".5" y=".5" width="427" height="162" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<text x="175" y="25" font-size="14" fill="#233654">A1</text>
+<text x="270" y="25" font-size="14" fill="#233654">A2</text>
+<text x="365" y="25" font-size="14" fill="#233654">A3</text>
+<text x="66" y="58" font-size="14" fill="#233654">Start</text>
+<rect x="132" y="38" width="86" height="30" rx="5" fill="#ecebef"/>
+<text x="175" y="58" font-size="14" fill="#233654">Free</text>
+<rect x="227" y="38" width="86" height="30" rx="5" fill="#ecebef"/>
+<text x="270" y="58" font-size="14" fill="#233654">Free</text>
+<rect x="322" y="38" width="86" height="30" rx="5" fill="#ecebef"/>
+<text x="365" y="58" font-size="14" fill="#233654">Free</text>
+<text x="66" y="97" font-size="14" fill="#233654">Ana</text>
+<rect x="132" y="77" width="86" height="30" rx="5" fill="#096959"/>
+<text x="175" y="97" font-size="14" fill="white">Ana</text>
+<rect x="227" y="77" width="86" height="30" rx="5" fill="#096959"/>
+<text x="270" y="97" font-size="14" fill="white">Ana</text>
+<rect x="322" y="77" width="86" height="30" rx="5" fill="#ecebef"/>
+<text x="365" y="97" font-size="14" fill="#233654">Free</text>
+<text x="66" y="136" font-size="14" fill="#233654">Bo tries</text>
+<rect x="132" y="116" width="86" height="30" rx="5" fill="#096959"/>
+<text x="175" y="136" font-size="14" fill="white">Ana</text>
+<rect x="227" y="116" width="86" height="30" rx="5" fill="#096959"/>
+<text x="270" y="136" font-size="14" fill="white">Ana</text>
+<rect x="322" y="116" width="86" height="30" rx="5" fill="#ecebef"/>
+<text x="365" y="136" font-size="14" fill="#233654">Free</text>
+</g></svg>

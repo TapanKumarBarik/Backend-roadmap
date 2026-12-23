@@ -522,6 +522,18 @@
       "source": "f482f1ca2fc69b22",
       "pages": 10,
       "bytes": 609857
+    },
+    "10-lld-practical-design/01-how-to-approach-design-problems-design-a-pen": {
+      "file": "notes/sde-program/10-lld-practical-design/01-how-to-approach-design-problems-design-a-pen.pdf",
+      "source": "1da407208b95955c",
+      "pages": 10,
+      "bytes": 587047
+    },
+    "10-lld-practical-design/06-design-bookmyshow": {
+      "file": "notes/sde-program/10-lld-practical-design/06-design-bookmyshow.pdf",
+      "source": "ec8b6ee1a0cf3e23",
+      "pages": 9,
+      "bytes": 576828
     }
   }
 }

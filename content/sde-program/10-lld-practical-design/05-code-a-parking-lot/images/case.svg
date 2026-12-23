@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="134" viewBox="0 0 428 134" role="img">
+<title>T1 remains closed when another driver occupies C1.</title>
+<rect x=".5" y=".5" width="427" height="133" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<rect x="15" y="15" width="118" height="30" rx="5" fill="#e2ebfa"/>
+<text x="74" y="35" font-size="14" fill="#233654">Open · T1</text>
+<path d="M133 30 L152 30" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 30 L146 34" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 30 L146 26" stroke="#61718b" stroke-width="1.8"/>
+<rect x="155" y="15" width="118" height="30" rx="5" fill="#f6e5ca"/>
+<text x="214" y="35" font-size="14" fill="#233654">Paid · T1</text>
+<path d="M273 30 L292 30" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 30 L286 34" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 30 L286 26" stroke="#61718b" stroke-width="1.8"/>
+<rect x="295" y="15" width="118" height="30" rx="5" fill="#096959"/>
+<text x="354" y="35" font-size="14" fill="white">Closed · T1</text>
+<text x="214" y="71" font-size="14" fill="#233654">The bay can now be assigned again.</text>
+<rect x="15" y="86" width="118" height="30" rx="5" fill="#e2ebfa"/>
+<text x="74" y="106" font-size="14" fill="#233654">C1 → T2</text>
+<path d="M133 101 L152 101" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 101 L146 105" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 101 L146 97" stroke="#61718b" stroke-width="1.8"/>
+<rect x="155" y="86" width="118" height="30" rx="5" fill="#f6e5ca"/>
+<text x="214" y="106" font-size="14" fill="#233654">Retry EXIT T1</text>
+<path d="M273 101 L292 101" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 101 L286 105" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 101 L286 97" stroke="#61718b" stroke-width="1.8"/>
+<rect x="295" y="86" width="118" height="30" rx="5" fill="#096959"/>
+<text x="354" y="106" font-size="14" fill="white">C1 still T2</text>
+</g></svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="161" viewBox="0 0 428 161" role="img">
+<title>Each payment moves two balances toward zero by the same amount.</title>
+<rect x=".5" y=".5" width="427" height="160" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<text x="175" y="25" font-size="14" fill="#233654">Ana</text>
+<text x="270" y="25" font-size="14" fill="#233654">Bo</text>
+<text x="365" y="25" font-size="14" fill="#233654">Cy</text>
+<text x="64" y="58" font-size="14" fill="#233654">Dinner</text>
+<rect x="132" y="38" width="86" height="30" rx="5" fill="#096959"/>
+<text x="175" y="58" font-size="14" fill="white">+66</text>
+<rect x="227" y="38" width="86" height="30" rx="5" fill="#f6e5ca"/>
+<text x="270" y="58" font-size="14" fill="#233654">-33</text>
+<rect x="322" y="38" width="86" height="30" rx="5" fill="#f6e5ca"/>
+<text x="365" y="58" font-size="14" fill="#233654">-33</text>
+<text x="64" y="97" font-size="14" fill="#233654">Bo pays</text>
+<rect x="132" y="77" width="86" height="30" rx="5" fill="#096959"/>
+<text x="175" y="97" font-size="14" fill="white">+33</text>
+<rect x="227" y="77" width="86" height="30" rx="5" fill="#ecebef"/>
+<text x="270" y="97" font-size="14" fill="#233654">0</text>
+<rect x="322" y="77" width="86" height="30" rx="5" fill="#f6e5ca"/>
+<text x="365" y="97" font-size="14" fill="#233654">-33</text>
+<text x="64" y="136" font-size="14" fill="#233654">Cy pays</text>
+<rect x="132" y="116" width="86" height="30" rx="5" fill="#ecebef"/>
+<text x="175" y="136" font-size="14" fill="#233654">0</text>
+<rect x="227" y="116" width="86" height="30" rx="5" fill="#ecebef"/>
+<text x="270" y="136" font-size="14" fill="#233654">0</text>
+<rect x="322" y="116" width="86" height="30" rx="5" fill="#ecebef"/>
+<text x="365" y="136" font-size="14" fill="#233654">0</text>
+</g></svg>

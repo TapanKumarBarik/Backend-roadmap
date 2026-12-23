@@ -2,7 +2,7 @@
 
 A day-by-day software engineering program: problem solving and DSA from basics to advanced, CS fundamentals, low-level and high-level design, and data engineering, with practice problems for every lecture.
 
-> **Build status:** 119 of 182 lectures are written across 14 tracks. The first nine tracks are complete. [Object-oriented design](09-lld-object-oriented-design/README.md) covers classes, SOLID principles and creational patterns.
+> **Build status:** 128 of 182 lectures are written across 14 tracks. The first ten tracks are complete. [Practical low-level design](10-lld-practical-design/README.md) includes four coding projects with downloadable Python and JavaScript programs.
 
 ## Tracks (14 tracks, 182 lectures)
 

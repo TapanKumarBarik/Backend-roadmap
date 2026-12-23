@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="120" viewBox="0 0 428 120" role="img">
+<title>Reserving the compact bay for the car leaves room for the van.</title>
+<rect x=".5" y=".5" width="427" height="119" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<rect x="15" y="21" width="118" height="30" rx="5" fill="#ecebef"/>
+<text x="74" y="41" font-size="14" fill="#233654">Nearest</text>
+<path d="M133 36 L152 36" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 36 L146 40" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 36 L146 32" stroke="#61718b" stroke-width="1.8"/>
+<rect x="155" y="21" width="118" height="30" rx="5" fill="#e2ebfa"/>
+<text x="214" y="41" font-size="14" fill="#233654">Car → L1</text>
+<path d="M273 36 L292 36" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 36 L286 40" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 36 L286 32" stroke="#61718b" stroke-width="1.8"/>
+<rect x="295" y="21" width="118" height="30" rx="5" fill="#f6e5ca"/>
+<text x="354" y="41" font-size="14" fill="#233654">Van blocked</text>
+<rect x="15" y="69" width="118" height="30" rx="5" fill="#ecebef"/>
+<text x="74" y="89" font-size="14" fill="#233654">Smallest fit</text>
+<path d="M133 84 L152 84" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 84 L146 88" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 84 L146 80" stroke="#61718b" stroke-width="1.8"/>
+<rect x="155" y="69" width="118" height="30" rx="5" fill="#e2ebfa"/>
+<text x="214" y="89" font-size="14" fill="#233654">Car → C1</text>
+<path d="M273 84 L292 84" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 84 L286 88" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 84 L286 80" stroke="#61718b" stroke-width="1.8"/>
+<rect x="295" y="69" width="118" height="30" rx="5" fill="#096959"/>
+<text x="354" y="89" font-size="14" fill="white">Van → L1</text>
+</g></svg>

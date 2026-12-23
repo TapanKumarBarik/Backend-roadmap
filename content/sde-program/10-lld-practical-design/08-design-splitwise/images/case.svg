@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="152" viewBox="0 0 428 152" role="img">
+<title>A clears E. B and C together clear D in two more transfers.</title>
+<rect x=".5" y=".5" width="427" height="151" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<rect x="11" y="16" width="82" height="30" rx="5" fill="#e2ebfa"/>
+<text x="52" y="36" font-size="14" fill="#233654">A −4</text>
+<rect x="11" y="60" width="82" height="30" rx="5" fill="#e2ebfa"/>
+<text x="52" y="80" font-size="14" fill="#233654">B −3</text>
+<rect x="11" y="104" width="82" height="30" rx="5" fill="#e2ebfa"/>
+<text x="52" y="124" font-size="14" fill="#233654">C −2</text>
+<rect x="335" y="16" width="82" height="30" rx="5" fill="#096959"/>
+<text x="376" y="36" font-size="14" fill="white">E +4</text>
+<rect x="335" y="60" width="82" height="30" rx="5" fill="#096959"/>
+<text x="376" y="80" font-size="14" fill="white">D +5</text>
+<path d="M95 31 L331 31" stroke="#61718b" stroke-width="1.8"/>
+<path d="M331 31 L325 35" stroke="#61718b" stroke-width="1.8"/>
+<path d="M331 31 L325 27" stroke="#61718b" stroke-width="1.8"/>
+<rect x="171.5" y="16" width="85" height="30" rx="5" fill="#ecebef"/>
+<text x="214" y="36" font-size="14" fill="#233654">4 cents</text>
+<path d="M95 75 L331 75" stroke="#61718b" stroke-width="1.8"/>
+<path d="M331 75 L325 79" stroke="#61718b" stroke-width="1.8"/>
+<path d="M331 75 L325 71" stroke="#61718b" stroke-width="1.8"/>
+<rect x="171.5" y="60" width="85" height="30" rx="5" fill="#ecebef"/>
+<text x="214" y="80" font-size="14" fill="#233654">3 cents</text>
+<path d="M95 119 L331 84" stroke="#61718b" stroke-width="1.8"/>
+<path d="M331 84 L326 88" stroke="#61718b" stroke-width="1.8"/>
+<path d="M331 84 L325 81" stroke="#61718b" stroke-width="1.8"/>
+<rect x="171.5" y="86" width="85" height="30" rx="5" fill="#ecebef"/>
+<text x="214" y="106" font-size="14" fill="#233654">2 cents</text>
+</g></svg>

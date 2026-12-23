@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="131" viewBox="0 0 428 131" role="img">
+<title>A2 has a new owner at the deadline. H1 can no longer confirm.</title>
+<rect x=".5" y=".5" width="427" height="130" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<text x="61" y="28" font-size="14" fill="#233654">0 min</text>
+<rect x="12.5" y="45" width="97" height="30" rx="5" fill="#e2ebfa"/>
+<text x="61" y="65" font-size="14" fill="#233654">Ana · H1</text>
+<text x="163" y="28" font-size="14" fill="#233654">1 min</text>
+<rect x="114.5" y="45" width="97" height="30" rx="5" fill="#e2ebfa"/>
+<text x="163" y="65" font-size="14" fill="#233654">Ana · H1</text>
+<text x="265" y="28" font-size="14" fill="#233654">2 min</text>
+<rect x="216.5" y="45" width="97" height="30" rx="5" fill="#096959"/>
+<text x="265" y="65" font-size="14" fill="white">Bo · H2</text>
+<text x="367" y="28" font-size="14" fill="#233654">3 min</text>
+<rect x="318.5" y="45" width="97" height="30" rx="5" fill="#096959"/>
+<text x="367" y="65" font-size="14" fill="white">Bo · H2</text>
+<path d="M214 39 L214 87" stroke="#61718b" stroke-width="1.8"/>
+<text x="214" y="110" font-size="14" fill="#233654">H1 expires exactly at minute 2</text>
+</g></svg>

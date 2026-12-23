@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="129" viewBox="0 0 428 129" role="img">
+<title>A rejected stroke leaves the previous ink level intact.</title>
+<rect x=".5" y=".5" width="427" height="128" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<rect x="15" y="13" width="118" height="30" rx="5" fill="#ecebef"/>
+<text x="74" y="33" font-size="14" fill="#233654">Capped · 3</text>
+<path d="M133 28 L152 28" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 28 L146 32" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 28 L146 24" stroke="#61718b" stroke-width="1.8"/>
+<rect x="155" y="13" width="118" height="30" rx="5" fill="#e2ebfa"/>
+<text x="214" y="33" font-size="14" fill="#233654">Uncap</text>
+<path d="M273 28 L292 28" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 28 L286 32" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 28 L286 24" stroke="#61718b" stroke-width="1.8"/>
+<rect x="295" y="13" width="118" height="30" rx="5" fill="#096959"/>
+<text x="354" y="33" font-size="14" fill="white">Ready · 3</text>
+<rect x="15" y="57" width="118" height="30" rx="5" fill="#e2ebfa"/>
+<text x="74" y="77" font-size="14" fill="#233654">Write 2</text>
+<path d="M133 72 L152 72" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 72 L146 76" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 72 L146 68" stroke="#61718b" stroke-width="1.8"/>
+<rect x="155" y="57" width="118" height="30" rx="5" fill="#f6e5ca"/>
+<text x="214" y="77" font-size="14" fill="#233654">Write 2 fails</text>
+<path d="M273 72 L292 72" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 72 L286 76" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 72 L286 68" stroke="#61718b" stroke-width="1.8"/>
+<rect x="295" y="57" width="118" height="30" rx="5" fill="#e2ebfa"/>
+<text x="354" y="77" font-size="14" fill="#233654">Write 1</text>
+<text x="74" y="110" font-size="14" fill="#233654">1 left</text>
+<text x="214" y="110" font-size="14" fill="#233654">Still 1 left</text>
+<text x="354" y="110" font-size="14" fill="#233654">Empty</text>
+</g></svg>
