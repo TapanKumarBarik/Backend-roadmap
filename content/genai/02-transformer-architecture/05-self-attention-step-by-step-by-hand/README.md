@@ -23,6 +23,18 @@ flowchart TD
 
 The shapes: $X$ is $n \times d_{model}$; $Q$ and $K$ are $n \times d_k$ and $V$ is $n \times d_v$; $S$ and $P$ are $n \times n$; $Y$ is $n \times d_v$. The paper's formula, in one line, is $\operatorname{softmax}(QK^T / \sqrt{d_k})\,V$.
 
+**Rows and columns of the score table.** The one choice in these four steps that is easy to get wrong is the direction of the softmax. In the $n \times n$ table $S$, row $i$ holds the scores of *query* $i$ against every key, so the weights that decide token $i$'s output must be a distribution along that row. A column holds the scores of every query against *key* $j$, and normalising along it asks a different question ("how is key $j$'s attention shared out between the queries?") that the output of a token does not use. The second diagram marks the axes:
+
+```mermaid
+flowchart TD
+    S["Score table S: row i = query i, column j = key j"] --> R["Softmax along each row: weights of query i over all keys, sums to 1"]
+    S --> C["Softmax down each column: wrong axis, columns sum to 1 and rows do not"]
+    R --> Y["Y = P V uses the rows of P"]
+    C --> B["Same shapes, finite numbers, wrong outputs"]
+```
+
+Everything that follows can be done with a pencil, which is the point of the lesson: no step uses more than a dot product, an exponential or a sum.
+
 ---
 
 ## 2. Worked Example: Three Tokens, $d_k = 2$
@@ -181,6 +193,177 @@ softmax over the wrong axis (columns sum to 1):
 
 **Check 2: the wrong axis.** If the softmax is taken down the columns of $S'$ instead of along the rows, the columns sum to 1 but the rows no longer do: the row sums become 0.8359, 0.2377 and 1.9264. The weights for token 0 are then $[0.1636, 0.4856, 0.1867]$ instead of $[0.1636, 0.1636, 0.6728]$, and its output becomes $[0.7005, 2.6663]$ instead of $[1.6728, 2.8364]$. Nothing crashes: the shapes are the same and the numbers are finite, which is what makes this a bug that has to be caught by checking that rows sum to 1.
 
+**A second program: two heads, an operation count, overflow and a fully masked row.** The first program computed one head. The second joins two heads and projects them back to the model width (so that all of the pieces of Section 1 fit together in one picture), counts the multiply-adds of that layer by instrumenting the matrix product, compares the count with a formula, and runs two failure cases that real code meets: a naive softmax on large scores, and a row in which every position is masked. It uses only the standard library (Run button).
+
+```python
+import math
+
+ops = {"mult-adds": 0}
+
+
+def matmul(a, b):
+    ops["mult-adds"] += len(a) * len(b[0]) * len(b)          # rows of a, columns of b, shared length
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
+
+
+def transpose(a):
+    return [list(r) for r in zip(*a)]
+
+
+def softmax_rows(m, stable=True):
+    out = []
+    for row in m:
+        top = max(row) if stable else 0.0
+        e = [math.exp(v - top) for v in row]
+        s = sum(e)
+        out.append([v / s for v in e])
+    return out
+
+
+def head(X, Wq, Wk, Wv):
+    Q, K, V = matmul(X, Wq), matmul(X, Wk), matmul(X, Wv)
+    d = len(Q[0])
+    S = [[v / math.sqrt(d) for v in row] for row in matmul(Q, transpose(K))]
+    return matmul(softmax_rows(S), V)
+
+
+# 1. Two heads of width 2 on a 3-token input of width 4, joined and projected back to width 4
+X = [[1, 0, 1, 0], [0, 2, 0, 1], [1, 1, 1, 1]]
+heads = [
+    ([[1, 0], [0, 1], [1, 0], [0, 1]], [[0, 1], [1, 0], [0, 1], [1, 0]], [[1, 0], [0, 1], [0, 1], [1, 0]]),
+    ([[1, 1], [0, 1], [1, 0], [0, 0]], [[1, 0], [0, 0], [1, 1], [0, 1]], [[0, 1], [1, 0], [1, 1], [0, 0]]),
+]
+Wo = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+ops["mult-adds"] = 0
+outs = [head(X, *h) for h in heads]
+print("shape of each head's output:", len(outs[0]), "x", len(outs[0][0]))
+joined = [a + b for a, b in zip(*outs)]
+print("joined heads:", len(joined), "x", len(joined[0]))
+Y = matmul(joined, Wo)
+print("after W_O:   ", len(Y), "x", len(Y[0]), "(the width of X, so it can be added to X)")
+for row in Y:
+    print("  ", [round(v, 4) for v in row])
+print("multiply-adds counted:", ops["mult-adds"])
+
+# 2. The same count from a formula: projections 3 n d_model d_k, scores n^2 d_k, blend n^2 d_v, per head
+n, dm, dk, dv, h = 3, 4, 2, 2, 2
+per_head = 3 * n * dm * dk + n * n * dk + n * n * dv
+print("formula per head:", per_head, " two heads:", h * per_head, " plus W_O:", n * h * dv * dm, " total:", h * per_head + n * h * dv * dm)
+
+# 3. Overflow: raw scores of 1000 and the two ways to compute the softmax
+row = [[1000.0, 999.0, 0.0]]
+try:
+    softmax_rows(row, stable=False)
+except OverflowError as err:
+    print("\nnaive softmax of [1000, 999, 0]: OverflowError:", err)
+print("stable softmax of [1000, 999, 0]:", [round(v, 4) for v in softmax_rows(row)[0]])
+
+# 4. A row where every position is masked
+masked = [[-math.inf, -math.inf, -math.inf]]
+print("softmax of a fully masked row:", softmax_rows(masked)[0])
+```
+
+**Output:**
+
+```text
+shape of each head's output: 3 x 2
+joined heads: 3 x 4
+after W_O:    3 x 4 (the width of X, so it can be added to X)
+   [1.1933, 1.9886, 1.6761, 1.9617]
+   [1.4964, 1.5036, 1.8364, 1.6728]
+   [1.7679, 1.9546, 1.8067, 1.9771]
+multiply-adds counted: 264
+formula per head: 108  two heads: 216  plus W_O: 48  total: 264
+
+naive softmax of [1000, 999, 0]: OverflowError: math range error
+stable softmax of [1000, 999, 0]: [0.7311, 0.2689, 0.0]
+softmax of a fully masked row: [nan, nan, nan]
+```
+
+Four things to read off. The shapes: each head returns $3 \times 2$, joining the two gives $3 \times 4$, and $W_O$ (here the identity, so the numbers are easy to read) gives $3 \times 4$ again, the width of $X$, so the result can be added to $X$ (Lesson 13). The count: the layer did 264 multiply-adds, and the formula matches. Per head it is $3 n d_{model} d_k$ for the three projections, $n^2 d_k$ for the scores and $n^2 d_v$ for the blend, here $72 + 18 + 18 = 108$; two heads give 216, plus $n \cdot h d_v \cdot d_{model} = 48$ for $W_O$, total 264. The overflow: `exp(1000)` does not fit a 64-bit float, so the naive softmax of $[1000, 999, 0]$ raises `OverflowError`; subtracting the row maximum gives $[0.7311, 0.2689, 0.0]$ with no change to the answer. And a row of all $-\infty$ gives `nan`: the maximum is $-\infty$, $-\infty - (-\infty)$ is not a number, and the whole row of weights is `nan` instead of an error.
+
+---
+
+## 5. Practical CLI Workflows
+
+Two kinds of check are worth having in a notebook of one-liners: an independent implementation to compare against, and the shapes a real model's layer will have. First, the same example in NumPy. It needs the `numpy` package, so it is a plain code block, not for the Run button:
+
+```python
+import math
+
+import numpy as np
+
+X = np.array([[1.0, 0.0, 1.0], [0.0, 2.0, 0.0], [1.0, 1.0, 1.0]])
+Wq = np.array([[1, 0], [0, 1], [1, 1]], dtype=float)
+Wk = np.array([[0, 1], [1, 0], [1, 1]], dtype=float)
+Wv = np.array([[1, 1], [0, 2], [1, 0]], dtype=float)
+
+Q, K, V = X @ Wq, X @ Wk, X @ Wv
+S = Q @ K.T / math.sqrt(Q.shape[1])
+P = np.exp(S - S.max(axis=1, keepdims=True))
+P /= P.sum(axis=1, keepdims=True)
+Y = P @ V
+print("numpy", np.__version__)
+print("P rows sum to 1:", np.allclose(P.sum(axis=1), 1.0))
+print(np.round(Y, 4))
+
+# the wrong axis
+Pw = np.exp(S - S.max(axis=0, keepdims=True))
+Pw /= Pw.sum(axis=0, keepdims=True)
+print("wrong axis, row sums:", np.round(Pw.sum(axis=1), 4))
+```
+
+```text
+numpy 2.4.6
+P rows sum to 1: True
+[[1.6728 2.8364]
+ [1.9426 2.0574]
+ [1.9092 2.672 ]]
+wrong axis, row sums: [0.8359 0.2377 1.9264]
+```
+
+The NumPy result agrees with the program's $Y$ (rows $[1.6728, 2.8364]$, $[1.9426, 2.0574]$, $[1.9092, 2.672]$), and the wrong axis gives the row sums 0.8359, 0.2377 and 1.9264 again. Reproducing a result in a second implementation, written differently, is the cheapest test there is that the first is right.
+
+Second, a small script that reads a public `config.json` and prints the shapes of every step for a chosen number of tokens, so that a shape in your own code can be compared with what the model expects (network access needed, so also a plain block):
+
+```python
+import json
+import sys
+import urllib.request
+
+# usage: python attn_shapes.py REPO N   (shapes of one attention layer for N tokens, from a public config.json)
+repo, n = sys.argv[1], int(sys.argv[2])
+c = json.load(urllib.request.urlopen(f"https://huggingface.co/{repo}/resolve/main/config.json"))
+d = c.get("hidden_size") or c["n_embd"]
+heads = c.get("num_attention_heads") or c["n_head"]
+kv = c.get("num_key_value_heads", heads)
+w = d // heads
+print(f"{repo}, {n} tokens: d_model {d}, {heads} query heads of width {w}, {kv} key/value heads")
+print(f"  Q per head {n} x {w}   K, V per key/value head {n} x {w}")
+print(f"  scores per head {n} x {n}, weights P the same, head output {n} x {w}")
+print(f"  joined heads {n} x {heads * w}, then W_O {heads * w} x {d} gives {n} x {d}")
+```
+
+```bash
+python attn_shapes.py openai-community/gpt2 1024
+python attn_shapes.py NousResearch/Meta-Llama-3-8B 8192
+```
+
+```text
+openai-community/gpt2, 1024 tokens: d_model 768, 12 query heads of width 64, 12 key/value heads
+  Q per head 1024 x 64   K, V per key/value head 1024 x 64
+  scores per head 1024 x 1024, weights P the same, head output 1024 x 64
+  joined heads 1024 x 768, then W_O 768 x 768 gives 1024 x 768
+NousResearch/Meta-Llama-3-8B, 8192 tokens: d_model 4096, 32 query heads of width 128, 8 key/value heads
+  Q per head 8192 x 128   K, V per key/value head 8192 x 128
+  scores per head 8192 x 8192, weights P the same, head output 8192 x 128
+  joined heads 8192 x 4096, then W_O 4096 x 4096 gives 8192 x 4096
+```
+
+For GPT-2 small one head at the full context builds a $1024 \times 1024$ table and 12 of them per layer; for Llama 3 8B it is $8192 \times 8192$ and 32 of them. In the second model four query heads share each of the 8 key/value heads, so the "K, V per key/value head" line has 8 of them against 32 query heads.
+
+---
+
 ---
 
 ## Going deeper: shapes, heads and what is not in this lesson
@@ -197,14 +380,58 @@ softmax over the wrong axis (columns sum to 1):
 
 ## Hands-on lab: do it with a pencil, then check
 
-**Goal.** By the end you will have computed one row of every table by hand and matched it to the program, reordered the tokens, and seen which matrices decide the attention weights.
+**Goal.** By the end you will have computed one row of every table by hand and matched it to the program, reordered the tokens, seen which matrices decide the attention weights, and run the two failure cases of a softmax.
 
-**Setup.** Python 3, standard library only (Run button). The program of Section 3 is the starting point.
+**Setup.** Python 3, standard library only for steps 1 to 3 (Run button); step 4 can use NumPy. Programs: the two of Section 3 and `np_check.py` of Section 5.
 
-1. **By hand, token 1.** Compute $q_1$, then $S_{1,0}$, $S_{1,1}$, $S_{1,2}$ (answer: 4, 0, 4), then the scaled scores, the softmax weights and $y_1$. Compare with row 1 of the printed tables (weights 0.4856, 0.0287, 0.4856; output $[1.9426, 2.0574]$).
-2. **Reorder.** Change `order = [2, 0, 1]` to `[1, 2, 0]` and run it. The check should still print `True`.
-3. **Change one token.** Replace the second row of `X` with `[0.0, 0.0, 0.0]` and run it. Look at the second row of $S$ and of $P$: what do they become?
-4. **Break it on purpose.** Remove the `/ math.sqrt(d_k)` and look at how $P$ changes. Which rows move most?
+### Step 1: By hand, token 1
+
+Compute $q_1$, then $S_{1,0}$, $S_{1,1}$, $S_{1,2}$ (answer: 4, 0, 4), then the scaled scores, the softmax weights and $y_1$. Compare with row 1 of the printed tables (weights 0.4856, 0.0287, 0.4856; output $[1.9426, 2.0574]$). A quick check of the arithmetic:
+
+```python
+import math
+s = [4 / math.sqrt(2), 0.0, 4 / math.sqrt(2)]
+e = [math.exp(v - max(s)) for v in s]
+w = [v / sum(e) for v in e]
+V = [[2, 1], [0, 4], [2, 3]]
+print([round(v, 4) for v in w])
+print([round(sum(w[j] * V[j][c] for j in range(3)), 4) for c in range(2)])
+```
+
+```text
+[0.4856, 0.0287, 0.4856]
+[1.9426, 2.0574]
+```
+
+### Step 2: Reorder and remove a token
+
+Change `order = [2, 0, 1]` to `[1, 2, 0]` and run the first program. The check should still print `True`. Then change the second row of `X` to `[0.0, 0.0, 0.0]` and run it: its row of $S$ becomes all zeros, and its row of $P$ becomes uniform, 0.3333 each (every score equal gives equal weights), so token 1's output is the plain average of the three value rows.
+
+### Step 3: Take away the scaling
+
+Remove the `/ math.sqrt(d_k)` and look at how $P$ changes. Which rows move most?
+
+```python
+import math
+S = [[4, 4, 6], [4, 0, 4], [6, 4, 8]]
+def soft(r):
+    e = [math.exp(v - max(r)) for v in r]
+    return [round(v / sum(e), 4) for v in e]
+for row in S:
+    print(soft(row), soft([v / math.sqrt(2) for v in row]))
+```
+
+```text
+[0.1065, 0.1065, 0.787] [0.1636, 0.1636, 0.6728]
+[0.4955, 0.0091, 0.4955] [0.4856, 0.0287, 0.4856]
+[0.1173, 0.0159, 0.8668] [0.1867, 0.0454, 0.7679]
+```
+
+Without scaling every row is sharper (the first number of each pair has the larger top weight): by 0.114 in row 0, 0.099 in row 2 and only 0.01 in row 1, whose scores are closest to ties. The scaling matters more the larger the scores are (Lesson 06).
+
+### Step 4: Two ways to get it wrong
+
+Run `np_check.py` and confirm that the wrong axis gives row sums that are not 1. Then, in the second program, change the fully masked row to `[[-math.inf, -math.inf, 0.0]]` and see that one visible position is enough to restore a valid row ($[0, 0, 1]$). Finally, replace the large scores by `[[5.0, 4.0, 0.0]]` and note that the naive softmax no longer overflows: it is the size of the scores that triggers it.
 
 ### Change one thing and predict
 
@@ -222,7 +449,31 @@ Make tokens 0 and 2 identical (set row 2 of `X` to `[1.0, 0.0, 1.0]`). What do r
 
 ### What you should have noticed
 
-Every number in an attention head is a dot product, an exponential, or a weighted sum, and the result for each token is a blend whose weights add up to 1. The weights are decided by queries and keys alone, the content that gets blended by the values. A wrong axis in the softmax produces plausible-looking numbers, so the row sums are worth checking.
+Every number in an attention head is a dot product, an exponential, or a weighted sum, and the result for each token is a blend whose weights add up to 1. The weights are decided by queries and keys alone, the content that gets blended by the values. A wrong axis in the softmax produces plausible-looking numbers, so the row sums are worth checking, and two ways of computing the softmax (subtracting the maximum, masking all but one position) matter at the edges: an overflow, and a row that is `nan`.
+
+---
+
+## 6. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run for each. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: "Training loss became NaN after we started feeding longer sequences."</b></summary>
+
+**What to check.** Two things in the softmax. Whether the scores can reach a size at which `exp` overflows (in the second program a score of 1,000 overflowed a 64-bit float; 16-bit formats overflow much sooner, near 11 for `exp`, since their largest value is 65,504, a limit of the format, not of this lesson's program), and whether any row has every position masked, which gives `nan` for the whole row in the second program. **The check:** subtract the row maximum before exponentiating (it changes no result), and assert that every row has at least one visible position before the softmax, for example that `mask.any(dim=-1).all()` holds, since a padding token that is allowed to see nothing is the usual way to get an all-masked row.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: "The output has the right shape and finite values, but the model is much worse than the reference implementation."</b></summary>
+
+**What to check.** The row sums of the weights. The wrong axis (normalising down the columns) gives the same shapes and finite numbers, and in the example the row sums were 0.8359, 0.2377 and 1.9264 and token 0's output moved from $[1.6728, 2.8364]$ to $[0.7005, 2.6663]$. **The check:** assert `abs(P.sum(axis=-1) - 1).max() < 1e-6` in a test, and run the reference example of this lesson through your implementation: three tokens, the printed $Y$. Matching a small hand-checked case is a stronger test than a loss curve.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: "The attention output cannot be added back to the input: shape mismatch in the residual."</b></summary>
+
+**What to check.** Which width the head output has. One head returns $n \times d_v$ (here $3 \times 2$), the joined heads $n \times h d_v$, and only after $W_O$ does it have the width $d_{model}$ of $X$ (here $3 \times 4$). In the original model $h d_v = d_{model}$ because $d_v = d_{model}/h = 64$ with 8 heads, which hides the need for the projection. **The check:** print the shape after each of the three steps (head, join, $W_O$) with `attn_shapes.py` of Section 5 as the reference: for GPT-2 small at 1,024 tokens, heads join to $1024 \times 768$ and $W_O$ is $768 \times 768$; for Llama 3 8B, $8192 \times 4096$ and $4096 \times 4096$.
+</details>
 
 ---
 

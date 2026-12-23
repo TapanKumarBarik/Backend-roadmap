@@ -482,6 +482,60 @@
         "false"
       ],
       "explanation": "False. The input and matrices are small whole numbers made up so the arithmetic can be followed by hand, and the lesson says so."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the two-head example (3 tokens, d_model = 4, d_k = d_v = 2) the layer did 264 multiply-adds. Per head, the formula 3 n d_model d_k + n^2 d_k + n^2 d_v gives what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "108"
+        },
+        {
+          "id": "b",
+          "text": "54"
+        },
+        {
+          "id": "c",
+          "text": "216"
+        },
+        {
+          "id": "d",
+          "text": "264"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "72 for the projections + 18 for the scores + 18 for the blend = 108 per head. Two heads give 216, and the output matrix adds 3 * 4 * 4 = 48, for 264 in total."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "What does a softmax computed row by row give for a row whose entries are all minus infinity (every position masked)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A row of zeros"
+        },
+        {
+          "id": "b",
+          "text": "A uniform row, 1/n each"
+        },
+        {
+          "id": "c",
+          "text": "A row of nan, because minus infinity minus minus infinity is not a number"
+        },
+        {
+          "id": "d",
+          "text": "An OverflowError in every language"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The row maximum is -inf, and -inf - (-inf) is nan, so every exponential and every weight is nan; the program printed [nan, nan, nan]. The fix is to make sure each row has at least one visible position."
     }
   ]
 }
