@@ -482,6 +482,60 @@
         "a"
       ],
       "explanation": "137,022,720 - 12,582,912 = 124,439,808. The mask buffers are stored in the file but are not trained parameters, and the file has no separate output matrix because the head is tied."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "A batch has the input ids [3, 1, 3]. Which rows of the embedding table get a gradient from the lookup alone, and which once the output head is tied?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rows 1 and 3 from the lookup; all rows once tied"
+        },
+        {
+          "id": "b",
+          "text": "All rows in both cases"
+        },
+        {
+          "id": "c",
+          "text": "Only row 3 in both cases"
+        },
+        {
+          "id": "d",
+          "text": "Rows 1 and 3 in both cases"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lookup's gradient is a one-hot product, so only the rows of the ids used are updated, with row 3 receiving the sum of its two positions. A tied head scores every row, and the softmax loss sends a gradient to each of them."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "In the Llama 3 8B input table (128,256 rows, 4,096 numbers of 2 bytes each), where would the row of id 128,256 start, and what does that mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At byte 4,096"
+        },
+        {
+          "id": "b",
+          "text": "At byte 1,050,673,152, the first byte past the end of the table, so the id is invalid"
+        },
+        {
+          "id": "c",
+          "text": "At byte 0, so it wraps around"
+        },
+        {
+          "id": "d",
+          "text": "At byte 1,050,664,960, the last valid row"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The table is 1,050,673,152 bytes and each row 8,192 bytes, so row 128,255 starts at 1,050,664,960 and row 128,256 would start exactly where the table ends. Ids must be smaller than the vocabulary size."
     }
   ]
 }
