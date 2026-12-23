@@ -1,559 +1,233 @@
-# Module 01: The Math You Actually Need: Vectors, Matrices, Dot Products
+# The Math You Actually Need: Vectors, Matrices, Dot Products
 
-> **Prerequisites:** [Module 00: The Problem Transformers Solve](../00-the-problem-transformers-solve/README.md)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, Systems Programmers, Infrastructure Developers
+> **Difficulty**: Beginner | **Estimated Time**: 30m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Transformer Mathematics**  
-> 99% of Transformer computation is comprised of exactly three linear algebra operations: the **Dot Product** (directional projection), **Cosine Similarity** (magnitude-invariant angular alignment), and **Matrix Multiplication (GEMM)** (batched concurrent dot products). You do not need multivariable calculus or advanced tensor calculus to architect and deploy LLMs; you must master how GPU Tensor Cores accelerate fused multiply-accumulate (FMA) primitives.
+> **The Golden Rule of Transformer Mathematics:**
+> **Almost everything in attention is a dot product, and a matrix product is a table of dot products.** A dot product scores how well two vectors line up, a matrix product does many of those at once, and the shapes of the matrices tell you whether the product is allowed. If you can multiply a $3 \times 2$ matrix by a $2 \times 3$ matrix by hand, you have the arithmetic of a Transformer layer; the rest is bookkeeping and scale.
 
 ---
 
-## 1. Visual Mental Models: The Linear Algebra Triad
+**The question this lesson answers.** Which few pieces of linear algebra do the next lessons use, and can you compute them by hand? After it you can compute a dot product and a cosine, multiply two matrices and predict the shape of the result, count the multiply-adds, and explain why the dot product of two long random vectors needs a scaling factor.
 
-Every attention head, feed-forward layer, and unembedding projection in a transformer is built upon three foundational primitives:
+## 1. Visual Mental Models: Vector, Dot Product, Matrix Product
+
+A **vector** is a list of numbers; in this track each token position is one vector of $d$ numbers. The **dot product** of two vectors of the same length multiplies them slot by slot and adds:
+
+$$\mathbf{a} \cdot \mathbf{b} = \sum_{i=1}^{d} a_i b_i = \|\mathbf{a}\| \, \|\mathbf{b}\| \cos\theta$$
+
+The second form says it is large and positive when the vectors point the same way, zero when they are perpendicular, and negative when they point apart, with the lengths $\|\mathbf{a}\|$ and $\|\mathbf{b}\|$ scaling the result. The **cosine similarity** divides the lengths out, so it measures the angle alone.
+
+A **matrix product** $C = AB$, with $A$ of shape $m \times k$ and $B$ of shape $k \times n$, is a table of dot products: entry $C_{ij}$ is row $i$ of $A$ dotted with column $j$ of $B$.
 
 ```mermaid
 flowchart TD
-    D["1. Dot Product: Σ (a_i * b_i) -> Attention Scores (Q · K^T)"] --> C["2. Cosine Similarity: (a·b)/(||a|| ||b||) -> Vector Search Reranking"]
-    C --> M["3. GEMM (A @ B): C[i,j] = Row_i(A) · Col_j(B) -> Linear Projections"]
+    A["A: m rows of length k"] --> P["C = A times B"]
+    B["B: n columns of length k"] --> P
+    P --> C["C: m x n dot products, one per row-column pair"]
 ```
+
+The shared length $k$ must match, and it disappears from the result: $(m \times k)(k \times n) = (m \times n)$. Every attention score in the next lessons is built this way: $n$ queries against $n$ keys, each of length $d_k$, gives an $n \times n$ table of scores, $Q K^T$.
 
 ---
 
-### Geometric Projection & Angular Alignment
+## 2. Worked Example: The Dot Product and the Matrix Product by Hand
 
-The dot product of two vectors $\mathbf{a}, \mathbf{b} \in \mathbb{R}^d$ is algebraically defined as:
+> [!NOTE]
+> **A constructed example.** The vectors and matrices are chosen so the arithmetic is easy to follow. Every number in the tables is printed by the program in Section 3.
 
-$$\mathbf{a} \cdot \mathbf{b} = \sum_{i=1}^d a_i b_i$$
+**Dot product and angle.** Take the query $q = [0.8, 0.6]$, a vector of length 1, and four keys:
 
-Geometrically, it equals the product of their Euclidean lengths ($\ell_2$-norms) and the cosine of the angle $\theta$ between them:
+| Key | Dot with $q$ | Cosine |
+| :--- | ---: | ---: |
+| $[0.8, 0.6]$, the same direction | 1.00 | 1.00 |
+| $[-0.6, 0.8]$, perpendicular | 0.00 | 0.00 |
+| $[-0.8, -0.6]$, opposite | -1.00 | -1.00 |
+| $[1.6, 1.2]$, same direction, twice as long | 2.00 | 1.00 |
 
-$$\mathbf{a} \cdot \mathbf{b} = \|\mathbf{a}\| \|\mathbf{b}\| \cos(\theta)$$
+The first three rows are one calculation each: $0.8 \cdot 0.8 + 0.6 \cdot 0.6 = 1.00$; $0.8 \cdot (-0.6) + 0.6 \cdot 0.8 = 0$; and so on. The last row is the important one. Doubling the key doubles the dot product, but leaves the cosine at 1.00. Attention scores are scaled dot products (Section 3.2.1 of the Transformer paper: "we compute the dot products of the query with all keys, divide each by $\sqrt{d_k}$"), not cosines, so the length of a key changes the score as well as its direction.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Vec as Query q & Key k
-    participant Calc as Dot Product
-    participant Soft as Softmax Weight
+**Matrix product.** Let $A$ be $3 \times 2$ and $B$ be $2 \times 3$:
 
-    Vec->>Calc: q=[0.8, 0.6], k=[0.8, 0.6] (Parallel, 0 deg)
-    Calc->>Soft: q · k = 1.00 (Maximal Attention)
-    Vec->>Calc: q=[0.8, 0.6], k=[-0.6, 0.8] (Orthogonal, 90 deg)
-    Calc->>Soft: q · k = 0.00 (Zero Attention)
-    Vec->>Calc: q=[0.8, 0.6], k=[-0.8, -0.6] (Opposing, 180 deg)
-    Calc->>Soft: q · k = -1.00 (Suppressed Attention)
-```
+$$A = \begin{bmatrix} 1 & 2 \\ 3 & 4 \\ 5 & 6 \end{bmatrix}, \quad B = \begin{bmatrix} 7 & 8 & 9 \\ 10 & 11 & 12 \end{bmatrix}$$
 
----
+The shared length is 2, so $C = AB$ is $3 \times 3$. Entry $C_{2,1}$ (counting from 0) is row 2 of $A$ dotted with column 1 of $B$: $[5, 6] \cdot [8, 11] = 5 \cdot 8 + 6 \cdot 11 = 106$. The whole table:
 
-## 2. Systematic Linear Algebra Operations Matrix
+$$C = \begin{bmatrix} 27 & 30 & 33 \\ 61 & 68 & 75 \\ 95 & 106 & 117 \end{bmatrix}$$
 
-| Operation | Mathematical Formulation | Time Complexity | Memory Access Pattern | Primary Role in Transformers | Hardware Acceleration Primitive |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Dot Product** | $\sum_{i=1}^d a_i b_i$ | $\mathcal{O}(d)$ | Sequential vector streaming | Vector-vector pairwise affinity | SIMD FMA (Fused Multiply-Add) |
-| **Cosine Similarity** | $\frac{\mathbf{a} \cdot \mathbf{b}}{\|\mathbf{a}\|_2 \|\mathbf{b}\|_2}$ | $\mathcal{O}(d)$ | Vector streaming + $\ell_2$ reduction | Semantic embedding distance & RAG | Normalized vector dot product |
-| **Matrix-Vector (GEMV)** | $\mathbf{y} = A \mathbf{x}$ | $\mathcal{O}(m \cdot n)$ | Memory-bandwidth bound (Decode phase) | Autoregressive single-token generation | GPU warp-level reduction |
-| **Matrix-Matrix (GEMM)** | $C = A B$ | $\mathcal{O}(m \cdot n \cdot k)$ | Compute-bound (Prefill phase) | Attention ($Q K^T, \text{Attn} V$) & MLP blocks | NVIDIA Tensor Cores / AMD Matrix Cores |
+It took $3 \times 3 \times 2 = 18$ multiply-adds: rows of $A$ times columns of $B$ times the shared length. That count, $m \cdot n \cdot k$, is how the cost of every layer in this track is worked out.
 
 ---
 
-## 3. Matrix Multiplication: Concurrent Batched Dot Products
+## 3. Runnable Python Example: Dot, Cosine, Matrix Product, Variance
 
-A matrix multiplication $C = A B$, where $A \in \mathbb{R}^{m \times k}$ and $B \in \mathbb{R}^{k \times n}$, is not an esoteric black box. Every individual element $C_{i, j}$ is simply the **scalar dot product** of row $i$ from matrix $A$ and column $j$ from matrix $B$:
-
-$$C_{i, j} = \sum_{x=1}^k A_{i, x} B_{x, j}$$
-
-```mermaid
-flowchart TD
-    A["Matrix A (Tokens): Row 0, Row 1, Row 2"] --> C["Matrix C (Output):<br/>C[0,0] = Row 0 · Col 0 | C[0,1] = Row 0 · Col 1<br/>C[1,0] = Row 1 · Col 0 | C[1,1] = Row 1 · Col 1"]
-    B["Matrix B (Weights): Col 0, Col 1, Col 2"] --> C
-```
-
----
-
-## 4. Production War Stories: Incident Post-Mortem
-
-### The 300x CPU Latency Degradation from Un-vectorized Attention Loops
-
-- **Severity:** P1 (Production Reranker Microservice Outage)
-- **Time to Detect:** 2 hours
-- **Impact:** E-commerce search latency spiked from 18ms to 5,400ms; checkout conversion fell 28% during peak flash sale.
-
-#### What Happened
-A backend engineering team developed a custom CPU-based vector search reranker in Go. The service received 50 candidate product embeddings ($d=768$) and computed pairwise cosine similarities against user query vectors to rerank search results.
-
-A developer wrote the dot-product and matrix multiplication using naive, un-vectorized triple-nested `for` loops:
-
-```go
-// FATAL NAIVE CPU IMPLEMENTATION:
-for i := 0; i < n; i++ {
-    for j := 0; j < m; j++ {
-        sum := 0.0
-        for k := 0; k < d; k++ {
-            sum += A[i][k] * B[k][j] // Non-contiguous memory access + No SIMD!
-        }
-        C[i][j] = sum
-    }
-}
-```
-
-Two critical architectural flaws occurred:
-1. **CPU Cache Thrashing:** In memory, matrix $B$ was accessed column-wise across rows, jumping by $m \times 8$ bytes on every inner iteration. This missed CPU L1/L2 caches, causing constant RAM read stalls.
-2. **Zero Vectorization:** The Go compiler could not auto-vectorize the scattered pointer lookups into AVX-512 SIMD instructions. The CPU processed one floating-point multiplication per clock cycle instead of 16 in parallel.
-
-When traffic spiked to 2,000 queries/second, CPU utilization pegged at 100%, and search endpoints experienced cascading HTTP 504 timeouts.
-
-#### The Failure Sequence Diagram
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant GW as API Gateway
-    participant Rerank as CPU Reranker
-    participant RAM as DRAM & L1 Cache
-
-    GW->>Rerank: POST /rerank (50 items x 768 dims)
-    Rerank->>RAM: Naive triple loop (non-contiguous column reads)
-    Note over RAM: L1 Cache Miss Rate: 84% — CPU stalls on DRAM
-    Rerank-->>GW: 5,400ms compute (300x slower) -> 504 Timeout
-```
-
-#### The Fix & Architectural Hardening
-1. **Memory Layout Transposition:** Pre-transposed matrix $B$ ($B^T$) so that both matrices are traversed in row-major contiguous memory order (`A[i][k]` and `B_T[j][k]`).
-2. **SIMD Vectorization:** Adopted high-performance BLAS libraries (OpenBLAS / Intel MKL via cgo or pure Go SIMD assembly), allowing AVX-512 instructions to process 16 floats per cycle.
-3. **Automated Micro-benchmarking:** Introduced Go benchmark regression tests in CI (`go test -bench=.`) that assert a minimum throughput of $\ge 20\text{ GFLOPs/sec}$ on matrix multiplication routines.
-
----
-
-## 5. Multi-Language Production Implementations
-
-### Go: High-Performance SIMD-Friendly Linear Algebra Engine
-
-```go
-// Package linalg implements high-throughput vector dot products,
-// cosine similarity, and row-major contiguous matrix multiplication.
-package main
-
-import (
-	"errors"
-	"fmt"
-	"math"
-	"time"
-)
-
-// DotProduct calculates the scalar dot product of two float64 vectors.
-// Loop unrolling is applied to encourage compiler auto-vectorization.
-func DotProduct(a, b []float64) (float64, error) {
-	if len(a) != len(b) {
-		return 0, errors.New("dimension mismatch")
-	}
-
-	n := len(a)
-	sum := 0.0
-	i := 0
-
-	// Unroll loop 4x to maximize CPU pipelining and FMA registers
-	for ; i <= n-4; i += 4 {
-		sum += a[i]*b[i] + a[i+1]*b[i+1] + a[i+2]*b[i+2] + a[i+3]*b[i+3]
-	}
-
-	// Remainder loop
-	for ; i < n; i++ {
-		sum += a[i] * b[i]
-	}
-
-	return sum, nil
-}
-
-// CosineSimilarity computes normalized angular alignment between vectors.
-func CosineSimilarity(a, b []float64) (float64, error) {
-	dot, err := DotProduct(a, b)
-	if err != nil {
-		return 0, err
-	}
-
-	normA := 0.0
-	normB := 0.0
-	for i := range a {
-		normA += a[i] * a[i]
-		normB += b[i] * b[i]
-	}
-
-	if normA == 0 || normB == 0 {
-		return 0, errors.New("cannot compute cosine similarity with zero-norm vector")
-	}
-
-	return dot / (math.Sqrt(normA) * math.Sqrt(normB)), nil
-}
-
-// MatrixMultiply computes C = A @ B using cache-friendly transposed multiplication.
-func MatrixMultiply(A [][]float64, B [][]float64) ([][]float64, error) {
-	rowsA := len(A)
-	colsA := len(A[0])
-	rowsB := len(B)
-	colsB := len(B[0])
-
-	if colsA != rowsB {
-		return nil, errors.New("incompatible matrix shapes for multiplication")
-	}
-
-	// 1. Transpose B to ensure sequential row-major memory reads: B_T[col][row]
-	BT := make([][]float64, colsB)
-	for j := 0; j < colsB; j++ {
-		BT[j] = make([]float64, rowsB)
-		for i := 0; i < rowsB; i++ {
-			BT[j][i] = B[i][j]
-		}
-	}
-
-	// 2. Compute C[i][j] via contiguous dot products
-	C := make([][]float64, rowsA)
-	for i := 0; i < rowsA; i++ {
-		C[i] = make([]float64, colsB)
-		for j := 0; j < colsB; j++ {
-			sum := 0.0
-			for k := 0; k < colsA; k++ {
-				sum += A[i][k] * BT[j][k]
-			}
-			C[i][j] = sum
-		}
-	}
-
-	return C, nil
-}
-
-func main() {
-	king := []float64{0.9, 0.1, 0.8}
-	queen := []float64{0.85, 0.15, 0.75}
-	truck := []float64{0.1, 0.9, 0.05}
-
-	simKingQueen, _ := CosineSimilarity(king, queen)
-	simKingTruck, _ := CosineSimilarity(king, truck)
-
-	fmt.Printf("Cosine Similarity (King vs Queen): %.4f (Semantically Aligned)\n", simKingQueen)
-	fmt.Printf("Cosine Similarity (King vs Truck): %.4f (Orthogonal/Dissimilar)\n\n", simKingTruck)
-
-	// Matrix Multiplication Benchmark
-	dim := 64
-	matA := make([][]float64, dim)
-	matB := make([][]float64, dim)
-	for i := 0; i < dim; i++ {
-		matA[i] = make([]float64, dim)
-		matB[i] = make([]float64, dim)
-		for j := 0; j < dim; j++ {
-			matA[i][j] = 1.0
-			matB[i][j] = 2.0
-		}
-	}
-
-	start := time.Now()
-	res, _ := MatrixMultiply(matA, matB)
-	elapsed := time.Since(start)
-
-	fmt.Printf("Matrix Multiply (%dx%d @ %dx%d) Completed in %v\n", dim, dim, dim, dim, elapsed)
-	fmt.Printf("Sample Result Cell C[0][0]: %.2f\n", res[0][0])
-}
-```
-
----
-
-### Node.js / TypeScript: Float32Array Vectorized Tensor Primitives
-
-```typescript
-// tensorMath.ts
-// Memory-aligned Float32Array tensor math for browser and edge runtime embeddings.
-
-export class TensorMath {
-  /**
-   * High-speed vector dot product using contiguous Float32Array memory buffers.
-   */
-  public static dot(a: Float32Array, b: Float32Array): number {
-    if (a.length !== b.length) {
-      throw new Error(`Dimension mismatch: ${a.length} vs ${b.length}`);
-    }
-
-    let sum = 0;
-    const len = a.length;
-    for (let i = 0; i < len; i++) {
-      sum += a[i] * b[i];
-    }
-    return sum;
-  }
-
-  /**
-   * Computes Cosine Similarity with zero-magnitude protection.
-   */
-  public static cosineSimilarity(a: Float32Array, b: Float32Array): number {
-    const dotProduct = this.dot(a, b);
-
-    let normA = 0;
-    let normB = 0;
-    for (let i = 0; i < a.length; i++) {
-      normA += a[i] * a[i];
-      normB += b[i] * b[i];
-    }
-
-    if (normA === 0 || normB === 0) {
-      throw new Error("Zero-magnitude vector has undefined cosine similarity.");
-    }
-
-    return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
-  }
-
-  /**
-   * Multiplies Matrix A (M x K) by Matrix B (K x N), outputting Matrix C (M x N).
-   * All matrices are represented as flat contiguous Float32Arrays.
-   */
-  public static matmul(
-    A: Float32Array,
-    B: Float32Array,
-    M: number,
-    K: number,
-    N: number
-  ): Float32Array {
-    const C = new Float32Array(M * N);
-
-    for (let i = 0; i < M; i++) {
-      const aOffset = i * K;
-      for (let j = 0; j < N; j++) {
-        let sum = 0;
-        for (let x = 0; x < K; x++) {
-          sum += A[aOffset + x] * B[x * N + j];
-        }
-        C[i * N + j] = sum;
-      }
-    }
-
-    return C;
-  }
-}
-
-// Execution and Verification
-const vecKing = new Float32Array([0.9, 0.1, 0.8]);
-const vecQueen = new Float32Array([0.85, 0.15, 0.75]);
-const vecScaledKing = new Float32Array([4.5, 0.5, 4.0]); // 5x scale
-
-const sim = TensorMath.cosineSimilarity(vecKing, vecQueen);
-const selfSim = TensorMath.cosineSimilarity(vecKing, vecScaledKing);
-
-console.log("=== TYPESCRIPT EMBEDDING MATH VERIFICATION ===");
-console.log(`Cosine Sim (King, Queen):      ${sim.toFixed(4)}`);
-console.log(`Cosine Sim (King, KingScaled): ${selfSim.toFixed(4)} (Invariant to 5x magnitude scaling!)`);
-```
-
----
-
-### Python: NumPy & PyTorch Linear Algebra Equivalence & Speedup Benchmark
+The program uses only the standard library, so the Run button runs it in your browser. The output was produced by running it. Part 3 uses random numbers with a fixed seed.
 
 ```python
-"""
-linalg_benchmarks.py
-Demonstrates mathematical equivalence between naive loops and vectorized BLAS GEMM.
-Quantifies wall-clock execution speedup across dimension scales.
-"""
+import math
+import random
 
-import time
-import numpy as np
-import torch
 
-def verify_dot_product_equivalence():
-    print("=== 1. Dot Product: Loop vs. Vectorized ===")
-    a = np.array([1.0, 2.0, 3.0, 4.0])
-    b = np.array([5.0, 6.0, 7.0, 8.0])
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
 
-    # Manual loop
-    loop_result = sum(x * y for x, y in zip(a, b))
-    # NumPy vectorized dot
-    np_result = np.dot(a, b)
-    # Python @ operator
-    at_result = a @ b
 
-    print(f"Manual Loop Result: {loop_result}")
-    print(f"NumPy Dot Result:   {np_result}")
-    print(f"@ Operator Result:  {at_result}")
-    assert loop_result == np_result == at_result, "Dot product implementations do not match!"
-    print("All dot product primitives agree exactly.\n")
+def norm(a):
+    return math.sqrt(dot(a, a))
 
-def benchmark_matrix_multiplication():
-    print("=== 2. Matrix Multiplication: Naive Loop vs. BLAS GEMM ===")
-    
-    def naive_triple_loop(A: np.ndarray, B: np.ndarray) -> np.ndarray:
-        m, k = A.shape
-        _, n = B.shape
-        C = np.zeros((m, n))
-        for i in range(m):
-            for j in range(n):
-                s = 0.0
-                for x in range(k):
-                    s += A[i, x] * B[x, j]
-                C[i, j] = s
-        return C
 
-    # Test on small 50x50 matrix
-    dim = 50
-    A = np.random.randn(dim, dim)
-    B = np.random.randn(dim, dim)
+def cosine(a, b):
+    return dot(a, b) / (norm(a) * norm(b))
 
-    # Timing naive loop
-    t0 = time.perf_counter()
-    res_loop = naive_triple_loop(A, B)
-    t_loop = (time.perf_counter() - t0) * 1000
 
-    # Timing vectorized NumPy BLAS
-    t0 = time.perf_counter()
-    res_blas = A @ B
-    t_blas = (time.perf_counter() - t0) * 1000
+# 1. The dot product and the angle: one query against four keys
+q = [0.8, 0.6]
+keys = {"same direction": [0.8, 0.6],
+        "perpendicular": [-0.6, 0.8],
+        "opposite": [-0.8, -0.6],
+        "same direction, twice as long": [1.6, 1.2]}
+print(f"{'key':<30}{'dot':>8}{'cosine':>9}")
+for name, k in keys.items():
+    print(f"{name:<30}{dot(q, k):8.2f}{cosine(q, k):9.2f}")
 
-    print(f"Matrix Dimension:     {dim} x {dim}")
-    print(f"Naive Loop Latency:   {t_loop:.2f} ms")
-    print(f"BLAS (@) Latency:     {t_blas:.4f} ms")
-    print(f"Hardware Speedup:     {t_loop / t_blas:.1f}x faster!")
-    assert np.allclose(res_loop, res_blas), "Naive loop and BLAS emitted different values!"
-    print("Numerical output is identical within floating-point tolerance.\n")
+# 2. A matrix product is a table of dot products: C[i][j] = row i of A . column j of B
+A = [[1, 2], [3, 4], [5, 6]]          # 3 x 2
+B = [[7, 8, 9], [10, 11, 12]]         # 2 x 3
 
-def verify_pytorch_gpu_gemm():
-    if not torch.cuda.is_available():
-        print("CUDA device not available; skipping GPU Tensor Core benchmark.")
-        return
 
-    print("=== 3. PyTorch GPU Tensor Core Benchmark ===")
-    dim = 4096  # Standard transformer hidden dimension
-    A = torch.randn(dim, dim, device="cuda", dtype=torch.float16)
-    B = torch.randn(dim, dim, device="cuda", dtype=torch.float16)
+def matmul(a, b):
+    cols = list(zip(*b))
+    return [[dot(row, col) for col in cols] for row in a]
 
-    # Warmup
-    _ = torch.matmul(A, B)
-    torch.cuda.synchronize()
 
-    t0 = time.perf_counter()
-    iters = 100
-    for _ in range(iters):
-        _ = torch.matmul(A, B)
-    torch.cuda.synchronize()
-    elapsed_ms = ((time.perf_counter() - t0) / iters) * 1000
+C = matmul(A, B)                      # 3 x 3
+print("\nA (3x2) times B (2x3) =", C)
+print("C[2][1] = row 2 of A . column 1 of B =", A[2], ".", [row[1] for row in B], "=", dot(A[2], [row[1] for row in B]))
+print("multiply-adds:", 3 * 3 * 2, "= rows of A x columns of B x shared length")
 
-    # 2 * dim^3 FLOPs
-    tflops = (2 * (dim ** 3)) / (elapsed_ms / 1000) / 1e12
-    print(f"Dimensions:      {dim} x {dim} (FP16)")
-    print(f"Latency per GEMM:{elapsed_ms:.2f} ms")
-    print(f"Sustained Perf:  {tflops:.2f} TFLOPs")
+# 3. How big does a dot product get? Random vectors with mean 0 and variance 1 in each slot.
+rng = random.Random(0)
+print(f"\n{'d':>6}{'variance of q.k':>18}{'variance of q.k/sqrt(d)':>26}")
+for d in (4, 16, 64, 256, 1024):
+    samples = []
+    for _ in range(400):
+        a = [rng.gauss(0, 1) for _ in range(d)]
+        b = [rng.gauss(0, 1) for _ in range(d)]
+        samples.append(dot(a, b))
+    mean = sum(samples) / len(samples)
+    var = sum((s - mean) ** 2 for s in samples) / len(samples)
+    print(f"{d:>6}{var:18.2f}{var / d:26.2f}")
 
-if __name__ == "__main__":
-    verify_dot_product_equivalence()
-    benchmark_matrix_multiplication()
-    verify_pytorch_gpu_gemm()
+# 4. Adding the same numbers in a different order can change the last digits
+print("\n(0.1 + 0.2) + 0.3 =", (0.1 + 0.2) + 0.3)
+print("0.1 + (0.2 + 0.3) =", 0.1 + (0.2 + 0.3))
 ```
 
----
+**Output:**
 
-## 6. Practical Hands-On Verification Workflows
-
-### Verification 1: Inspecting Vector Alignment via CLI
-
-Verify how angle and magnitude influence the scalar dot product:
-
-```bash
-python -c "
-import numpy as np
-# Identical directions, different scales
-v1 = np.array([1.0, 0.0])
-v2 = np.array([5.0, 0.0])
-# Perpendicular
-v3 = np.array([0.0, 1.0])
-
-print('Dot(v1, v2) [Parallel]:    ', np.dot(v1, v2))
-print('Dot(v1, v3) [Orthogonal]:  ', np.dot(v1, v3))
-print('CosineSim(v1, v2):         ', np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2)))
-"
-```
-
-*Expected Terminal Output:*
 ```text
-Dot(v1, v2) [Parallel]:     5.0
-Dot(v1, v3) [Orthogonal]:   0.0
-CosineSim(v1, v2):          1.0
+key                                dot   cosine
+same direction                    1.00     1.00
+perpendicular                     0.00     0.00
+opposite                         -1.00    -1.00
+same direction, twice as long     2.00     1.00
+
+A (3x2) times B (2x3) = [[27, 30, 33], [61, 68, 75], [95, 106, 117]]
+C[2][1] = row 2 of A . column 1 of B = [5, 6] . [8, 11] = 106
+multiply-adds: 18 = rows of A x columns of B x shared length
+
+     d   variance of q.k   variance of q.k/sqrt(d)
+     4              3.23                      0.81
+    16             15.90                      0.99
+    64             65.04                      1.02
+   256            289.98                      1.13
+  1024           1013.77                      0.99
+
+(0.1 + 0.2) + 0.3 = 0.6000000000000001
+0.1 + (0.2 + 0.3) = 0.6
 ```
 
-### Verification 2: Verifying Matrix Multiplication as Batched Dot Products
-
-```bash
-python -c "
-import numpy as np
-A = np.array([[1, 2], [3, 4]])
-B = np.array([[5, 6], [7, 8]])
-
-# Element (0, 0) is Row 0 of A dot Col 0 of B: (1*5 + 2*7 = 19)
-print('Manual Dot (Row0 · Col0):', np.dot(A[0, :], B[:, 0]))
-print('Full GEMM (A @ B):\n', A @ B)
-"
-```
-
-*Expected Terminal Output:*
-```text
-Manual Dot (Row0 · Col0): 19
-Full GEMM (A @ B):
- [[19 22]
- [43 50]]
-```
+**Part 3 in words.** Fill two vectors of length $d$ with independent random numbers of mean 0 and variance 1 and take their dot product. The sum has $d$ terms, so its variance is $d$: the printed variances are 3.23, 15.90, 65.04, 289.98 and 1013.77 for $d$ = 4, 16, 64, 256 and 1,024, each close to $d$ (400 samples per row, so a few per cent of noise). Dividing the dot product by $\sqrt{d}$ brings the variance back to about 1, whatever $d$ is: the last column. This is exactly the paper's footnote 4, and it is the reason for the $\sqrt{d_k}$ in scaled dot-product attention. The paper's explanation of why it matters is that large dot products would push "the softmax function into regions where it has extremely small gradients" (Lesson 06 works through that).
 
 ---
 
-## 7. Operational Validation Checkpoints
+## Going deeper: shapes and costs in a real layer
 
-### Scenario 1: Dot Product vs. Cosine Similarity in Attention
-<details>
-<summary><strong>Question:</strong> Why do Transformer attention heads compute raw dot products ($Q K^T$) rather than normalized Cosine Similarity ($\frac{Q K^T}{\|Q\| \|K\|}$) to evaluate token relevance?</summary>
+**A projection is a matrix product.** In Llama 3 8B (the numbers come from the `config.json` of the public mirror `NousResearch/Meta-Llama-3-8B`) each position is a vector of $d_{model} = 4{,}096$ numbers and the query projection $W_Q$ is a $4{,}096 \times 4{,}096$ matrix. For $n$ positions:
 
-**Answer:**
-Cosine similarity normalizes vectors onto the unit hypersphere, strictly measuring **angular direction while completely discarding vector magnitude**.
+| Step | Shapes | Multiply-adds |
+| :--- | :--- | ---: |
+| Queries $X W_Q$ | $(n \times 4096)(4096 \times 4096)$ | $n \times 16{,}777{,}216$ |
+| One position's query | $(1 \times 4096)(4096 \times 4096)$ | $16{,}777{,}216$ |
 
-In Transformers, the magnitude of a representation vector encodes important contextual information:
-1. **Confidence & Significance:** Tokens that carry high semantic significance or strong grammatical constraints typically develop larger embedding norms during training.
-2. **Dynamic Softmax Sharpness:** The magnitude directly affects the dynamic range of inputs entering the Softmax layer. If all scores were constrained between $[-1.0, +1.0]$, the softmax distribution would remain relatively flat, preventing the attention head from focusing sharply on a single critical token.
+Each of the 4,096 output numbers is one dot product of length 4,096, so $4{,}096 \times 4{,}096 = 16{,}777{,}216$ multiply-adds per position for that one matrix. A prompt of 1,000 tokens needs 16,777,216,000 for $W_Q$ alone.
 
-Using dot products preserves representation magnitude, while dividing by $\sqrt{d_k}$ (Scaled Dot-Product Attention) prevents numerical variance explosion.
-</details>
+**Why shapes are the first thing to check.** One easy slip in attention code is a key matrix that is not transposed: $Q$ is $n \times d_k$, and $K$ must be turned into $d_k \times n$ for $Q K^T$ to give $n \times n$. If the program fails with "shapes cannot be multiplied", write the shapes as $(m \times k)(k \times n)$ and see which inner pair does not match.
 
-### Scenario 2: Memory Layout and Cache Thrashing in C/C++ Inference Kernels
-<details>
-<summary><strong>Question:</strong> When computing $C = A B$ on CPU, why is reading $B$ column-by-column significantly slower than transposing $B$ to $B^T$ and reading row-by-row, even though transposing requires an extra memory copy?</summary>
+**Order of addition.** Real numbers add in any order; computer numbers do not. The last two lines of the program print 0.6000000000000001 for $(0.1 + 0.2) + 0.3$ and 0.6 for $0.1 + (0.2 + 0.3)$. A matrix product sums $k$ products per entry, and a library may add them in a different order depending on how it splits the work. Results can then differ in the last digits between two correct runs. This lesson shows that the effect exists; whether it explains a given difference in a particular serving system is something to measure there.
 
-**Answer:**
-Modern computer hardware retrieves memory in **cache lines** (typically 64 consecutive bytes). 
-
-When accessing a 2D array in C/Go row-by-row (`A[i][k]`), reading element 0 automatically loads elements 1 through 7 into the CPU L1 cache, resulting in 7 cache hits. 
-
-When accessing column-by-column (`B[k][j]`), each subsequent step jumps by the entire row stride ($N \times 8\text{ bytes}$). Every single read misses the L1/L2 cache and must stall while fetching from slow DRAM. 
-
-Transposing $B$ upfront incurs a small one-time $\mathcal{O}(K \cdot N)$ cost, but converts all subsequent inner-loop memory reads into sequential, contiguous cache-line hits, speeding up execution by up to **$10\times$ to $50\times$**.
-</details>
-
-### Scenario 3: Floating-Point Non-Associativity in Batched GEMM
-<details>
-<summary><strong>Question:</strong> When running parallel matrix multiplication across different batch sizes on GPU Tensor Cores, an engineer notices that the exact float values of $C[0][0]$ differ slightly between batch size 1 and batch size 32 (e.g., <code>14.20000076</code> vs <code>14.19999981</code>). Is this a silent GPU bug?</summary>
-
-**Answer:**
-No; this is a natural consequence of **IEEE-754 floating-point non-associativity**:
-$$(a + b) + c \ne a + (b + c)$$
-
-In mathematical real numbers, addition is associative. In finite-precision floating-point arithmetic, rounding occurs at every step. 
-
-When changing batch size or tile sizes on a GPU, Tensor Core warps partition and accumulate the inner dot-product sum ($\sum A_{i, k} B_{k, j}$) in a different parallel reduction order. 
-
-Because the summation tree differs, tiny round-off errors at the 7th decimal place fluctuate. This is why LLM inference with temperature $T=0$ can exhibit minor non-determinism across varying batch sizes.
-</details>
+**Dot product or cosine?** Cosine similarity is the usual choice for comparing embeddings in search, because it ignores length. Attention uses the dot product (scaled), which keeps the length. The paper does not give a reason for preferring one to the other beyond saying dot-product attention "is much faster and more space-efficient in practice, since it can be implemented using highly optimized matrix multiplication code".
 
 ---
 
-## 8. Summary & Next Steps
+## Hands-on lab: compute it by hand, then check
 
-Linear algebra operations form the computational engine of all modern AI systems. Remember:
-- Dot products quantify directional alignment while preserving semantic vector magnitudes.
-- Cosine similarity normalizes vector lengths to isolate pure angular orientation.
-- Matrix multiplication is a collection of concurrent dot products executed across rows and columns.
-- Contiguous memory layout and hardware-accelerated BLAS GEMMs are essential for real-time throughput.
+**Goal.** By the end you will have computed a dot product, a cosine and a matrix product by hand, then matched them to the program, and seen the $\sqrt{d}$ rule in your own run.
 
-Continue to [Module 02: Embeddings as Lookup Tables](../02-embeddings-as-lookup-tables/README.md) to explore how discrete token IDs are transformed into continuous semantic vector representations.
+**Setup.** Python 3, standard library only (Run button). The program of Section 3 is the starting point.
+
+1. **By hand first.** Compute $C_{0,2}$ of the product in Section 2 (row 0 of $A$, column 2 of $B$). Then run the program and check your answer against the table (it should be 33).
+2. **Dot and cosine.** Add the key $[3, 4]$ to the keys dictionary. Before running, predict its dot product and cosine with $q = [0.8, 0.6]$. Then run it.
+3. **Shapes.** Add a third row to `B`, for example `[1, 1, 1]`, and run it. Nothing fails and the table is unchanged, because `zip` stops at the shorter list and silently ignores the extra row. Now add `assert len(a) == len(b)` as the first line of `dot` and run again; the assertion names the pair of lengths that did not match.
+4. **The variance.** Change the seed in `random.Random(0)` and run Part 3 again. The variances change a little and stay near $d$.
+
+### Change one thing and predict
+
+Change the number of samples in Part 3 from 400 to 40. **Before you run it**, predict whether the variances will still be close to $d$ and whether the last column will still be close to 1.
+
+<details>
+<summary>Answer</summary>
+
+The averages are still about $d$ and 1, but the spread of the estimate is about 3 times larger, because the noise of a variance estimate shrinks with the square root of the number of samples (10 times fewer samples is about 3.2 times more noise). With 40 samples a last-column value anywhere from about 0.7 to 1.3 would not be surprising. The $\sqrt{d}$ rule is a property of the distribution, and the run only estimates it.
+</details>
+
+### Stretch
+
+Show by hand that $\|\mathbf{a}\|^2 = \mathbf{a} \cdot \mathbf{a}$, and use it to prove that the cosine of a vector with itself is 1. Then show that the cosine of a vector with the same vector doubled is also 1. No solution is given.
+
+### What you should have noticed
+
+The dot product is the only new operation; the matrix product repeats it. A dot product that does not check its lengths can hide a shape bug (step 3). Doubling a vector changes the dot product but not the cosine. The variance of a dot product grows with the length of the vectors, which is a fact about the numbers and not about any model.
+
+---
+
+## Key takeaways
+
+- **What is a dot product?** The sum of slot-by-slot products, equal to the two lengths times the cosine of the angle between them: 1.00 for the same direction, 0.00 for perpendicular, -1.00 for opposite (for unit length).
+- **How does cosine differ from the dot product?** Cosine divides out the lengths: a key twice as long gives a dot product of 2.00 with the query and still a cosine of 1.00.
+- **What is a matrix product?** A table of dot products: entry $(i, j)$ is row $i$ of the left matrix with column $j$ of the right one, and $(m \times k)(k \times n)$ gives $m \times n$ for $m \cdot n \cdot k$ multiply-adds.
+- **What are the shapes of the attention scores?** Queries $n \times d_k$ times keys transposed $d_k \times n$ give an $n \times n$ table, one score per pair of positions.
+- **Why divide scores by the square root of $d_k$?** For random vectors with unit variance, the dot product has variance $d$ (1013.77 at $d$ = 1,024 in the lab run), so dividing by $\sqrt{d}$ brings it back to about 1.
+- **Is adding numbers order-independent on a computer?** No: $(0.1 + 0.2) + 0.3$ prints 0.6000000000000001 and $0.1 + (0.2 + 0.3)$ prints 0.6.
+
+## Glossary: terms in one line
+
+- **vector**: an ordered list of numbers, here the representation of one token position.
+- **dot product**: the sum of the slot-by-slot products of two equal-length vectors.
+- **cosine similarity**: the dot product divided by both lengths, the cosine of the angle between the vectors.
+- **norm**: the length of a vector, the square root of its dot product with itself.
+- **matrix product**: the table of dot products between the rows of one matrix and the columns of another.
+- **transpose**: a matrix with its rows and columns swapped, written with a superscript T.
+
+---
+
+## Further Reading & Sources
+
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Section 3.2.1: scaled dot-product attention and footnote 4 on the variance of the dot product.
+- [NousResearch/Meta-Llama-3-8B](https://huggingface.co/NousResearch/Meta-Llama-3-8B) - the public mirror whose `config.json` gives the 4,096 width used in the cost table.
+
+---
+
+## Next
+
+Continue to **[02-embeddings-as-lookup-tables](../02-embeddings-as-lookup-tables/README.md)** to see where the vectors that these operations work on come from.
