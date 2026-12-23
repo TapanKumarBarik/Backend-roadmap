@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Foundations 09: What LLMs are good at, and how to check them",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/00-genai-foundations/09-what-llms-are-genuinely-good-at/README.md",
+  "description": "Where a model fits and where code must do the work: checks that recompute, what a structured-output guarantee covers, cited arithmetic, SQL and summarization figures, rounding rules, and what the lab's injected errors show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which job is best matched to a model, according to the lesson's golden rule?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reading messy text into fields that code then checks"
+        },
+        {
+          "id": "b",
+          "text": "Adding the lines of an invoice and applying tax"
+        },
+        {
+          "id": "c",
+          "text": "Looking up an exact inventory count from memory"
+        },
+        {
+          "id": "d",
+          "text": "Deciding a refund with no check on the answer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The rule: the model reads and writes language, deterministic code checks and computes. Extraction fits because a schema, a recomputed total and a source text can check it. The other three need exact answers that nothing checks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "OpenAI's Structured Outputs guide says it constrains output to your JSON Schema. What does that NOT guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the reply is valid JSON"
+        },
+        {
+          "id": "b",
+          "text": "That required fields are present"
+        },
+        {
+          "id": "c",
+          "text": "That the values inside the fields are correct"
+        },
+        {
+          "id": "d",
+          "text": "That enum values come from the allowed list"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide says the application must still validate business rules the schema does not express. A well-formed wrong value passes the schema, which is why the lesson adds a recomputation and a grounding check."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "GPT-3 175B in the few-shot setting (Brown et al., 2020) scored 100% on 2-digit addition. What did it score on 5-digit addition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 80%"
+        },
+        {
+          "id": "b",
+          "text": "About 50%"
+        },
+        {
+          "id": "c",
+          "text": "About 99%"
+        },
+        {
+          "id": "d",
+          "text": "About 9 to 10%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper reports 80.2% on 3-digit addition, 25-26% on 4-digit and 9-10% on 5-digit operations, over 2,000 instances per task. It is a 2020 model without tools: the structural point is that digits are predicted, not computed."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the BIRD abstract report for the best text-to-SQL model it tested, against humans?",
+      "options": [
+        {
+          "id": "a",
+          "text": "92.96% for the model against 40.08% for humans"
+        },
+        {
+          "id": "b",
+          "text": "40.08% execution accuracy against 92.96% for humans"
+        },
+        {
+          "id": "c",
+          "text": "Equal accuracy of 92.96%"
+        },
+        {
+          "id": "d",
+          "text": "40.08% for both"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ChatGPT of 2023 reached 40.08% execution accuracy on the large-database benchmark, against the human result of 92.96%. It is an old model and the leaderboard has moved; the lesson uses it to show why a statement that runs still needs testing."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The Vectara leaderboard (updated 30 November 2026) measures what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How often a model adds unsupported content when summarizing"
+        },
+        {
+          "id": "b",
+          "text": "How quickly a model finishes summarizing a document"
+        },
+        {
+          "id": "c",
+          "text": "How many tokens an average summary needs to use"
+        },
+        {
+          "id": "d",
+          "text": "Whether a model refuses to summarize some documents"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Rates for the listed models ran from 1.8% to 24.2%. The figures move, so the lesson cites the date and says to read the current page. The point: even summarization, a good fit, is not free of unsupported statements."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the invoice example, tax once on the subtotal gave a total of 266.78. What did tax on each line give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "266.78"
+        },
+        {
+          "id": "b",
+          "text": "266.80"
+        },
+        {
+          "id": "c",
+          "text": "266.77"
+        },
+        {
+          "id": "d",
+          "text": "267.00"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Rounding each line's tax to cents and adding gave 20.32 of tax against 20.33 when rounding once, so the totals differ by a cent. The two rules disagreed on 33.0% of 100,000 random small invoices."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does the lesson say a rounding rule must be chosen in code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Floats are always exact when they are used for money"
+        },
+        {
+          "id": "b",
+          "text": "Both rules are legitimate yet differ by a cent, so one must be fixed"
+        },
+        {
+          "id": "c",
+          "text": "The model always applies the same rule that your ledger uses"
+        },
+        {
+          "id": "d",
+          "text": "Rounding has no effect on a total once tax is added"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Floats are not exact either (the float total was 266.782125 before rounding). A model asked to 'calculate the total' chooses silently and may choose differently next time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Section 5, case B: a digit swapped in a price. Which layer rejects it, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Structure: the price is not a number at all"
+        },
+        {
+          "id": "b",
+          "text": "None of them: all three layers accept the extraction"
+        },
+        {
+          "id": "c",
+          "text": "Grounding only: the price string appears nowhere in the text"
+        },
+        {
+          "id": "d",
+          "text": "Arithmetic: recomputed total 269.51, stated total 266.78"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The price is still a valid decimal, so the structure layer passes it. The recomputation catches it because the document's own total is an independent number. (The weak grounding layer would likely also flag the string, but arithmetic rejects it first.)"
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Section 5, case E (two descriptions swapped) was accepted. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The structure layer is disabled in this pipeline"
+        },
+        {
+          "id": "b",
+          "text": "The total was recomputed wrongly by the arithmetic layer"
+        },
+        {
+          "id": "c",
+          "text": "The numbers still add up and every word is in the source"
+        },
+        {
+          "id": "d",
+          "text": "Decimal rounds the descriptions of the lines as well"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each layer checks an invariant the swap leaves intact. A line-level comparison (each description with its own quantity and price) would catch it, at the price of knowing the layout."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Lab Step 1: which injected errors did the arithmetic layer catch that structure did not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Quantity field missing and quantity written as text"
+        },
+        {
+          "id": "b",
+          "text": "Digit swapped in a price, invented line, other rounding rule"
+        },
+        {
+          "id": "c",
+          "text": "Two descriptions swapped and the customer given as vendor"
+        },
+        {
+          "id": "d",
+          "text": "None of them: structure alone caught every injected error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The first group are well-formed JSON with wrong numbers, so only recomputation sees them. Missing and mistyped fields are structure errors. The third group slipped through every layer."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Lab Step 1: how many of the 2,000 injected 'two descriptions swapped' errors slipped through all three layers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All of them (100.0%)"
+        },
+        {
+          "id": "b",
+          "text": "About half"
+        },
+        {
+          "id": "c",
+          "text": "About 10%"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Swapping two descriptions keeps the types valid, leaves the arithmetic unchanged and uses words that are in the source. The same was true of giving the customer as the vendor. Measuring a checker shows what it cannot see."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Lab change: with the arithmetic layer returning True, what caught the digit swaps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Structure, at 100%, because the prices are not valid decimals"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: every swapped price passed the remaining layers"
+        },
+        {
+          "id": "c",
+          "text": "The arithmetic layer, which was only partly switched off"
+        },
+        {
+          "id": "d",
+          "text": "Grounding, at 99.9%: a swapped price is rarely a string in the text"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One in a thousand swaps produced a string that happens to occur elsewhere in the text, so it passed. The weak layer carried real weight once the strong one was removed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "You test an extractor on 100 documents and see 0 errors. What does the lab's exact 95% bound say about the true error rate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is exactly 0%, because no error was observed"
+        },
+        {
+          "id": "b",
+          "text": "It could still be as high as 2.95%"
+        },
+        {
+          "id": "c",
+          "text": "It is below 0.1%, because 100 documents is plenty"
+        },
+        {
+          "id": "d",
+          "text": "It is about 10%, because the sample is so small"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The largest rate that still makes 'no errors in 100' at least 5% likely is 1 - 0.05^(1/100) = 2.95%. The rule of three gives 3/100 = 3.00%."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "About how many clean documents does it take to be 95% sure the error rate is below 1%?",
+      "options": [
+        {
+          "id": "a",
+          "text": "299"
+        },
+        {
+          "id": "b",
+          "text": "30"
+        },
+        {
+          "id": "c",
+          "text": "100"
+        },
+        {
+          "id": "d",
+          "text": "1,000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lab's search found 299: the bound 1 - 0.05^(1/n) first falls below 1% at n = 299. With 100 clean documents the bound is still 2.95%."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With 5 errors in 100 documents the observed rate is 5.0%. What is the lab's 95% upper bound?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5.0%"
+        },
+        {
+          "id": "b",
+          "text": "6.2%"
+        },
+        {
+          "id": "c",
+          "text": "10.2%"
+        },
+        {
+          "id": "d",
+          "text": "16.4%"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Five of 100 is a sample: the true rate could be as high as 10.2% and still produce it 5% of the time or more. 6.2% is the bound for 2 errors and 16.4% for 10."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Lab Step 3: quantities 5 and 3 are swapped between two lines with the same price. What does the total check do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rejects it, because the two totals differ by a cent"
+        },
+        {
+          "id": "b",
+          "text": "It rejects it only when the tax rate is set to zero"
+        },
+        {
+          "id": "c",
+          "text": "It flags it as a rounding difference and asks a person"
+        },
+        {
+          "id": "d",
+          "text": "It cannot see it: the total is 96.34 both times"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Quantity times price is the same sum in either order when the prices are equal. With different prices (10.00 and 12.00) the totals differed (102.84 and 107.17) and the check caught it."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "An assumed 2,000 requests per second at 300 tokens each is how many tokens per day?",
+      "options": [
+        {
+          "id": "a",
+          "text": "51,840,000,000"
+        },
+        {
+          "id": "b",
+          "text": "5,184,000,000"
+        },
+        {
+          "id": "c",
+          "text": "600,000"
+        },
+        {
+          "id": "d",
+          "text": "518,400,000,000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "2,000 x 300 = 600,000 tokens per second, and 600,000 x 86,400 = 51,840,000,000. At an assumed $1 per million tokens that is $51,840 per day: the figures are assumptions, the method is the point."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Why does the lesson advise against giving a support bot raw SQL write access (OWASP LLM01 and LLM05)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SQL is too slow for a model to generate within a request"
+        },
+        {
+          "id": "b",
+          "text": "Models cannot write SQL statements that are valid at all"
+        },
+        {
+          "id": "c",
+          "text": "Model output is shaped by user text and must be treated as untrusted"
+        },
+        {
+          "id": "d",
+          "text": "Write access costs more tokens than read access does"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "OWASP advises treating the model 'as any other user' (zero trust) and using parameterized queries for any database operation involving model output. On prompt injection it says it is unclear whether fool-proof prevention exists."
+    }
+  ]
+}

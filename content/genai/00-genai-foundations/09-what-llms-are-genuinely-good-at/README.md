@@ -275,6 +275,302 @@ OpenAI's Structured Outputs guide distinguishes JSON mode from Structured Output
 
 ---
 
+## Going deeper: what a check can see, what "no errors found" supports, and the errors that cancel
+
+Section 5 runs three layers and says some errors pass; Section 2 says "check the output" without saying how much a check covers. Three things are worked out here, each with its limit. The lab reproduces every number.
+
+**What the arithmetic layer actually sees.** It recomputes one number from the lines and compares it with one number the document states. A digit swap in a price changes the recomputed number by quantity times the price difference, plus tax. For `17.15` read as `17.51` on a line of 7: $7 \times (17.51 - 17.15) = 7 \times 0.36 = 2.52$, tax at 8.25% is about $0.2079$, so the total moves by $2.7279$, and the two cent-rounded totals differ by $269.51 - 266.78 = 2.73$. The check does not know *which* line was wrong, only that the lines and the total disagree; finding the line is a second step (compare each line with the source). *The harder case:* errors that keep the sum. Swap the quantities of two lines that have the **same** price and the total is unchanged (96.34 before and after in the lab), while the same swap on lines with different prices is caught (102.84 against 107.17). *The limit:* the check protects the one invariant it recomputes. A line-by-line comparison with the source protects more, but needs a known layout.
+
+**What "no errors found in n documents" supports.** Zero errors in 100 test documents does not mean the error rate is 0. The largest rate that still makes "0 errors in 100" at least 5% likely is $1 - 0.05^{1/100} = 2.95\%$, which the "rule of three" approximates as $3/n = 3.00\%$. For 10 documents the bound is 25.89%, for 300 it is 0.99%. With 5 errors in 100 the observed rate is 5.0% and the 95% upper bound is 10.2%. So "it got all 20 of my examples right" supports almost nothing, and showing that a rate is below 1% takes 299 clean documents. *The limit:* these bounds assume the test documents are independent draws from the documents you will meet. A sample picked by hand, or an old batch, can look clean when production is not.
+
+**Where the lab's numbers come from, and what they do not say.** The errors in the lab are injected by the program, in a fixed list of seven kinds. That measures the **checker**, which is what a backend engineer controls. It says nothing about how often a real model makes any of these errors, or about errors nobody listed; those you can only find by reading real outputs.
+
+---
+
+## Hands-on lab: measure what the checks catch, then how many documents you need
+
+**Goal.** By the end you will have measured, on 2,000 made-up invoices and seven kinds of injected error, which layer catches each kind and which kinds slip through; seen what happens when the arithmetic layer is not available; computed what a clean test run supports; and traced an error by hand and one that cancels out.
+
+**Setup.** All steps are standard-library Python (Run button). Step 1 takes about a second.
+
+### Step 1: Three layers, seven kinds of error
+
+The program makes 2,000 invoices (a text, and the correct extraction of it), corrupts each extraction in one way at a time, and counts what each layer rejects, cumulatively: structure first, then arithmetic, then grounding.
+
+```python
+import json
+import random
+from collections import OrderedDict
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
+CENT = Decimal("0.01")
+RATE = Decimal("0.0825")
+PARTS = ["Cable", "Adapter", "Dock", "Router", "Switch", "Mount", "Filter", "Panel"]
+COMPANIES = ["Northwind Supply", "Harbor Freight Co", "Delta Parts", "Orion Works", "Maple Trading"]
+
+
+def money(x):
+    return x.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def make_invoice(rng):
+    """A made-up document and the correct extraction of it."""
+    vendor, customer = rng.sample(COMPANIES, 2)
+    items = [(d, rng.randint(1, 9), Decimal(rng.randint(100, 5000)) / 100) for d in rng.sample(PARTS, rng.randint(2, 4))]
+    subtotal = sum(q * p for _, q, p in items)
+    total = subtotal + money(subtotal * RATE)
+    text = (f"Invoice from {vendor} to {customer}. " + "; ".join(f"{d} x{q} @ {p}" for d, q, p in items)
+            + f". Sales tax 8.25% on the subtotal. Total due: {total}")
+    return text, {"vendor": vendor, "items": [{"description": d, "quantity": q, "unit_price": str(p)} for d, q, p in items],
+                  "stated_total": str(total)}, customer
+
+
+def layer1(ex):
+    try:
+        for it in ex["items"]:
+            if not isinstance(it["quantity"], int) or it["quantity"] <= 0 or Decimal(str(it["unit_price"])) <= 0:
+                return False
+            str(it["description"])
+        str(ex["vendor"]); Decimal(str(ex["stated_total"]))
+        return True
+    except (KeyError, TypeError, ValueError, InvalidOperation):
+        return False
+
+
+def layer2(ex):
+    subtotal = sum(it["quantity"] * Decimal(str(it["unit_price"])) for it in ex["items"])
+    return subtotal + money(subtotal * RATE) == Decimal(str(ex["stated_total"]))
+
+
+def layer3(ex, text):
+    values = [ex["vendor"], str(ex["stated_total"])] + [str(it[k]) for it in ex["items"] for k in ("description", "quantity", "unit_price")]
+    return all(v in text for v in values)
+
+
+def swap_digits(s):
+    chars = list(s)
+    spots = [i for i in range(len(chars) - 1) if chars[i].isdigit() and chars[i + 1].isdigit() and chars[i] != chars[i + 1]]
+    if not spots:
+        return None
+    i = spots[0]
+    chars[i], chars[i + 1] = chars[i + 1], chars[i]
+    return "".join(chars)
+
+
+def corrupt(kind, ex, customer, rng):
+    """Return a corrupted copy, or None when this invoice cannot be corrupted that way (or the result is not an error)."""
+    ex = json.loads(json.dumps(ex))
+    if kind == "digit swapped in a price":
+        new = swap_digits(ex["items"][0]["unit_price"])
+        if new is None:
+            return None
+        ex["items"][0]["unit_price"] = new
+    elif kind == "quantity field missing":
+        del ex["items"][-1]["quantity"]
+    elif kind == "quantity written as text":
+        ex["items"][0]["quantity"] = str(ex["items"][0]["quantity"])
+    elif kind == "invented extra line":
+        ex["items"].append({"description": "Spare", "quantity": 1, "unit_price": "9.99"})
+    elif kind == "total recomputed with another rounding rule":
+        lines = [(it["quantity"], Decimal(it["unit_price"])) for it in ex["items"]]
+        other = sum(q * p for q, p in lines) + sum(money(q * p * RATE) for q, p in lines)
+        if str(other) == ex["stated_total"]:
+            return None
+        ex["stated_total"] = str(other)
+    elif kind == "two descriptions swapped":
+        a, b = ex["items"][0], ex["items"][1]
+        a["description"], b["description"] = b["description"], a["description"]
+    elif kind == "customer given as the vendor":
+        ex["vendor"] = customer
+    return ex
+
+
+KINDS = ["digit swapped in a price", "quantity field missing", "quantity written as text", "invented extra line",
+         "total recomputed with another rounding rule", "two descriptions swapped", "customer given as the vendor"]
+
+rng = random.Random(2026)
+docs = [make_invoice(rng) for _ in range(2000)]
+assert all(layer1(ex) and layer2(ex) and layer3(ex, text) for text, ex, _ in docs), "a correct extraction must pass"
+print(f"{len(docs)} made-up invoices; every correct extraction passes all three layers\n")
+print(f"{'injected error':<45} {'n':>5} {'structure':>10} {'+ arithmetic':>13} {'+ grounding':>12} {'slips through':>14}")
+for kind in KINDS:
+    n = c1 = c2 = c3 = 0
+    for text, ex, customer in docs:
+        bad = corrupt(kind, ex, customer, rng)
+        if bad is None:
+            continue
+        n += 1
+        caught1 = not layer1(bad)
+        caught2 = caught1 or not layer2(bad)
+        caught3 = caught2 or not layer3(bad, text)
+        c1 += caught1; c2 += caught2; c3 += caught3
+    print(f"{kind:<45} {n:>5} {c1 / n:>10.1%} {c2 / n:>13.1%} {c3 / n:>12.1%} {1 - c3 / n:>14.1%}")
+```
+
+**Output:**
+
+```text
+2000 made-up invoices; every correct extraction passes all three layers
+
+injected error                                    n  structure  + arithmetic  + grounding  slips through
+digit swapped in a price                       1901       0.0%        100.0%       100.0%           0.0%
+quantity field missing                         2000     100.0%        100.0%       100.0%           0.0%
+quantity written as text                       2000     100.0%        100.0%       100.0%           0.0%
+invented extra line                            2000       0.0%        100.0%       100.0%           0.0%
+total recomputed with another rounding rule     691       0.0%        100.0%       100.0%           0.0%
+two descriptions swapped                       2000       0.0%          0.0%         0.0%         100.0%
+customer given as the vendor                   2000       0.0%          0.0%         0.0%         100.0%
+```
+
+Read it row by row. Missing or mistyped fields are caught by the structure layer alone. Changed digits, an invented line and a different rounding rule are caught by the arithmetic layer, because the document's own total is the independent number. The grounding layer added nothing on top of it in this table: every error it could see, arithmetic had already caught. The last two rows are the point: **two descriptions swapped** and **the customer given as the vendor** pass all three layers, 100.0% slip through, because every word is in the source and the numbers still add up. Only a check that knows what a vendor is (a lookup of "Bill to" and "from") or a line-level comparison would see them.
+
+### Change one thing and predict
+
+In the program, replace the body of `layer2` with `return True` (as if the document had no printed total to compare against). **Before you run it**, predict which error kinds are now caught by grounding alone, and whether any change from "caught" to "slips through".
+
+<details>
+<summary>Answer</summary>
+
+```text
+2000 made-up invoices; every correct extraction passes all three layers
+
+injected error                                    n  structure  + arithmetic  + grounding  slips through
+digit swapped in a price                       1901       0.0%          0.0%        99.9%           0.1%
+quantity field missing                         2000     100.0%        100.0%       100.0%           0.0%
+quantity written as text                       2000     100.0%        100.0%       100.0%           0.0%
+invented extra line                            2000       0.0%          0.0%       100.0%           0.0%
+total recomputed with another rounding rule     691       0.0%          0.0%       100.0%           0.0%
+two descriptions swapped                       2000       0.0%          0.0%         0.0%         100.0%
+customer given as the vendor                   2000       0.0%          0.0%         0.0%         100.0%
+```
+
+The structure rows are unchanged. Digit swaps are now caught only by grounding, at 99.9%: a swapped price is almost always a string that the document does not contain, but one time in a thousand the swap produced a string that appears elsewhere in the text. The invented line and the other rounding rule are caught by grounding at 100.0% because `Spare` and the changed total are not in the document. The two bottom rows are unchanged. So the layers overlap, and the weak one (grounding) was carrying real weight once the strong one was removed. Test your checks with the others switched off.
+</details>
+
+### Step 2: What does "no errors found" support?
+
+```python
+from math import comb
+
+
+def cdf(k, n, p):
+    """P(X <= k) for X ~ Binomial(n, p)."""
+    return sum(comb(n, i) * p ** i * (1 - p) ** (n - i) for i in range(k + 1))
+
+
+def upper_bound(k, n, confidence=0.95):
+    """Largest error rate that still makes 'k or fewer errors in n documents' at least 5% likely (one-sided, exact)."""
+    lo, hi = 0.0, 1.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if cdf(k, n, mid) > 1 - confidence:
+            lo = mid
+        else:
+            hi = mid
+    return lo
+
+
+print("zero errors seen in n test documents: the true error rate could still be as high as")
+print(f"{'n':>6} {'exact 95% bound':>16} {'rule of three (3/n)':>20}")
+for n in (10, 30, 100, 300, 1000):
+    print(f"{n:>6} {upper_bound(0, n):>16.2%} {3 / n:>20.2%}")
+
+print("\nk errors seen in 100 documents: the 95% upper bound on the true rate")
+for k in (0, 1, 2, 5, 10):
+    print(f"  {k:>2} errors: observed {k / 100:>5.1%}, bound {upper_bound(k, 100):.1%}")
+
+print("\ndocuments needed to be 95% sure the rate is below 1% when you see 0 errors:",
+      next(n for n in range(1, 2000) if upper_bound(0, n) < 0.01))
+```
+
+**Output:**
+
+```text
+zero errors seen in n test documents: the true error rate could still be as high as
+     n  exact 95% bound  rule of three (3/n)
+    10           25.89%               30.00%
+    30            9.50%               10.00%
+   100            2.95%                3.00%
+   300            0.99%                1.00%
+  1000            0.30%                0.30%
+
+k errors seen in 100 documents: the 95% upper bound on the true rate
+   0 errors: observed  0.0%, bound 3.0%
+   1 errors: observed  1.0%, bound 4.7%
+   2 errors: observed  2.0%, bound 6.2%
+   5 errors: observed  5.0%, bound 10.2%
+  10 errors: observed 10.0%, bound 16.4%
+
+documents needed to be 95% sure the rate is below 1% when you see 0 errors: 299
+```
+
+The exact column and the rule of three agree closely once $n$ is 100 or more (2.95% against 3.00%) and differ at $n = 10$ (25.89% against 30.00%). With 0 errors in 100 documents, a true rate near 3% is still plausible; to rule out 1% you need 299 clean documents. And 5 errors in 100 is a measured 5.0%, but the true rate could be as high as 10.2%.
+
+### Step 3: One error by hand, one that cancels
+
+```python
+from decimal import Decimal, ROUND_HALF_UP
+
+CENT = Decimal("0.01")
+RATE = Decimal("0.0825")
+
+
+def money(x):
+    return x.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def total(lines):
+    subtotal = sum(q * p for q, p in lines)
+    return subtotal + money(subtotal * RATE)
+
+
+D = Decimal
+good = [(8, D("14.34")), (7, D("17.15")), (4, D("2.92"))]
+print("faithful copy                 total", total(good))
+
+swapped_digits = [(8, D("14.34")), (7, D("17.51")), (4, D("2.92"))]
+print("17.15 read as 17.51           total", total(swapped_digits), " difference", total(swapped_digits) - total(good))
+by_hand = 7 * (D("17.51") - D("17.15"))
+print(f"  by hand: 7 x 0.36 = {by_hand}; tax on it {money(by_hand * RATE)}; so the total moves by about {by_hand + by_hand * RATE:.4f}")
+
+same_price = [(5, D("10.00")), (3, D("10.00")), (2, D("4.50"))]
+swapped_qty = [(3, D("10.00")), (5, D("10.00")), (2, D("4.50"))]
+print("\nquantities 5 and 3 swapped between two lines with the SAME price:")
+print("  total before", total(same_price), " after", total(swapped_qty), " -> the check cannot see it")
+
+other_price = [(5, D("10.00")), (3, D("12.00")), (2, D("4.50"))]
+swapped_other = [(3, D("10.00")), (5, D("12.00")), (2, D("4.50"))]
+print("same swap with DIFFERENT prices (10.00 and 12.00):")
+print("  total before", total(other_price), " after", total(swapped_other), " -> caught")
+```
+
+**Output:**
+
+```text
+faithful copy                 total 266.78
+17.15 read as 17.51           total 269.51  difference 2.73
+  by hand: 7 x 0.36 = 2.52; tax on it 0.21; so the total moves by about 2.7279
+
+quantities 5 and 3 swapped between two lines with the SAME price:
+  total before 96.34  after 96.34  -> the check cannot see it
+same swap with DIFFERENT prices (10.00 and 12.00):
+  total before 102.84  after 107.17  -> caught
+```
+
+The by-hand line matches the program: the price error moved the total by 2.73 (2.7279 before rounding to cents). The two swapped-quantity cases are the same swap on different data: with equal prices the total is 96.34 both times and the check is blind; with prices 10.00 and 12.00 the totals differ (102.84 and 107.17) and it is caught.
+
+### Stretch
+
+(1) Add a fourth layer that compares each extracted line with its own text in the source (`Cable x8 @ 14.34`), and measure what it does to the two rows that slip through. (2) Add an eighth kind of error that you expect to slip through every layer, check that it does, and say what check would catch it. No solution is given.
+
+### What you should have noticed
+
+A check is reliable where it recomputes a number that does not come from the model. Where it only asks whether text appears, it is weaker than it looks, and some errors keep every invariant you check. "All my examples worked" is a statement about the examples, and 20 or 100 examples bound the error rate far less tightly than people expect. Each of these is arithmetic you can run, so run it on your own documents.
+
+---
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 ### Scenario 1: SQL write access for a support bot
@@ -300,6 +596,26 @@ This is engineering judgment, not a measured result. Static interface strings ("
 **Answer:**
 One reasonable design (not the only one): (1) give the model only the table definitions it needs; (2) ask for a single `SELECT`; (3) parse the statement in your code and reject anything that is not a read, add a row limit, and reject statements that touch tables outside an allow-list; (4) run it on a read-only replica or user with a timeout; (5) log the question, the statement and the outcome, and test the whole pipeline on a set of questions with known answers. The BIRD result in Section 2 is why step 5 is not optional: a statement that executes can still answer the wrong question.
 </details>
+
+---
+
+## Key takeaways
+
+- **Where is a model reliable?** Where its output can be checked by something that cannot be wrong in the same way: a schema, a recomputed total, a source text, a test; the lab's arithmetic layer caught all 1,901 digit swaps, all 2,000 invented lines and all 691 rounding differences.
+- **Why does a model not do money arithmetic?** It writes digits as predicted text: GPT-3 175B scored 100% on 2-digit addition, 80.2% on 3-digit, 25-26% on 4-digit and 9-10% on 5-digit (2020, few-shot, no tools), while code computes exactly.
+- **Does a rounding rule still need choosing in code?** Yes: tax once on the subtotal gave 266.78 and tax per line gave 266.77 on the same invoice, and the two rules disagreed on 33.0% of 100,000 random small invoices.
+- **What does a structured-output guarantee cover?** Structure, not truth: OpenAI says Structured Outputs constrains output to your JSON Schema and that you must still validate business rules; a well-formed wrong value passes.
+- **Which errors slip through all three layers?** Ones that keep every invariant you check: swapped descriptions and a customer named as the vendor slipped through 100.0% of the time, and swapping quantities between two equal-price lines leaves the total at 96.34.
+- **What does zero errors in 100 test documents support?** Only that the true error rate is probably below about 3% (exact bound 2.95%); showing it is below 1% takes 299 clean documents.
+
+## Glossary: terms in one line
+
+- **extraction**: turning messy text into fields of a schema.
+- **grounding check**: testing that each extracted value occurs in the source text.
+- **recomputation**: calculating a figure again from its parts in code and comparing it with the stated one.
+- **rounding rule**: the stated choice of where and how to round (for example, tax once on the subtotal, half up).
+- **rule of three**: if no errors are seen in n independent trials, the 95% upper bound on the error rate is about 3 over n.
+- **structured output**: a mode that constrains a model's reply to a given JSON Schema.
 
 ---
 
