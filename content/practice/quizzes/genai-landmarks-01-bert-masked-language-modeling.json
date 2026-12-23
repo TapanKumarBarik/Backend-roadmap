@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Landmarks 01: BERT and masked language modeling",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/01-bert-masked-language-modeling/README.md",
+  "description": "The 15% selection and the 80/10/10 rule, why the corruption sits in the input, the leak test that separates BERT from GPT-2, the output head, and what the paper's ablations do and do not show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does BERT corrupt the input instead of hiding the answer with an attention mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Attention masks are too slow to run on the TPUs it was trained on"
+        },
+        {
+          "id": "b",
+          "text": "Masks cannot be applied to tokens split into WordPiece subwords"
+        },
+        {
+          "id": "c",
+          "text": "Its encoder attends both ways, so a visible answer would be read"
+        },
+        {
+          "id": "d",
+          "text": "The paper found that attention masks lower accuracy on GLUE tasks"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With full bidirectional attention a position could attend to the very word it must predict. Replacing the word in the input removes the answer, so no mask is needed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In BERT's recipe, what fraction of word pieces is chosen for prediction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5%"
+        },
+        {
+          "id": "b",
+          "text": "30%"
+        },
+        {
+          "id": "c",
+          "text": "50%"
+        },
+        {
+          "id": "d",
+          "text": "15%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "15% of WordPiece tokens in each sequence are chosen at random. The lesson's program uses a rate of 30% only so a short sentence shows something."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Of the chosen positions, how are the inputs changed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "80% become [MASK], 10% a random token, 10% stay unchanged"
+        },
+        {
+          "id": "b",
+          "text": "Every chosen token becomes [MASK] in the input"
+        },
+        {
+          "id": "c",
+          "text": "Half become [MASK] and the other half become a random token"
+        },
+        {
+          "id": "d",
+          "text": "80% become a random token and the remaining 20% stay unchanged"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is the 80/10/10 rule from Section 3.1 of the paper. All three groups are still scored against the original word."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A chosen position was left unchanged by the 80/10/10 rule. What does the model do with it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing happens, because it is not scored at all"
+        },
+        {
+          "id": "b",
+          "text": "It is scored: the model must output the visible original word"
+        },
+        {
+          "id": "c",
+          "text": "It is replaced by [MASK] after the first layer of the encoder"
+        },
+        {
+          "id": "d",
+          "text": "It is excluded from attention so that no other token sees it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "All chosen positions contribute to the loss, whatever their input. The model cannot tell which visible words are scored, so it must keep a sound representation of every word."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which positions contribute to BERT's masked-LM loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every one of the positions in the sequence"
+        },
+        {
+          "id": "b",
+          "text": "Only the chosen 15%, the others carry the label -100"
+        },
+        {
+          "id": "c",
+          "text": "Only the positions that actually show a literal [MASK]"
+        },
+        {
+          "id": "d",
+          "text": "Only the special tokens [CLS] and [SEP] at the two ends"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Unchosen positions carry the ignore index -100 and are skipped by the loss. Positions showing a random or unchanged word are chosen, so they are scored too."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the lab's 100,000-word run, what share of the text showed a literal [MASK]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12.0%"
+        },
+        {
+          "id": "b",
+          "text": "15.0%"
+        },
+        {
+          "id": "c",
+          "text": "8.0%"
+        },
+        {
+          "id": "d",
+          "text": "1.5%"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "About 15.0% of positions were chosen, and about 80% of those became [MASK]: 12.0% of the text. The paper's 1.5% is the share of tokens given a random replacement (10% of 15%)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the paper say about the 10% random replacement?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the main source of BERT's accuracy gains on GLUE"
+        },
+        {
+          "id": "b",
+          "text": "It harms language understanding and the authors recommend avoiding it"
+        },
+        {
+          "id": "c",
+          "text": "It swaps tokens with words taken from the next sentence in the pair"
+        },
+        {
+          "id": "d",
+          "text": "It touches only 1.5% of tokens and does not seem to harm understanding"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Appendix A.1 gives 1.5% (10% of 15%) and reports that this does not seem to harm the model's language understanding capability."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lab, editing only the words after the blank in 'He walked into the [MASK]...' moved BERT's top fill from room to bank. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "BERT memorised that exact sentence during its pretraining run"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer changed the words to the left of the blank"
+        },
+        {
+          "id": "c",
+          "text": "BERT reads words to the right of the blank as well as the left"
+        },
+        {
+          "id": "d",
+          "text": "Dropout was left active at inference, adding random noise"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The words before the blank were identical in both sentences, so the change can only come from the right-hand words: the representation at the blank is bidirectional."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the lab's leak test, how much did GPT-2's logits change at positions whose left context was identical in both sentences?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.6 to 1.2"
+        },
+        {
+          "id": "b",
+          "text": "Exactly 0.0"
+        },
+        {
+          "id": "c",
+          "text": "About 28 to 52"
+        },
+        {
+          "id": "d",
+          "text": "About 0.01"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Causal attention means an earlier position cannot see later words, so its logits do not change at all. The 0.6 to 1.2 range is BERT's change at the same kind of position, and 28 to 52 is GPT-2's change where the words themselves differ."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is BERT a poor choice for caching earlier states while generating text word by word?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Earlier states depend on later words, so they change at each new word"
+        },
+        {
+          "id": "b",
+          "text": "The vocabulary of 30,522 entries is too small for generation"
+        },
+        {
+          "id": "c",
+          "text": "It cannot take [MASK] tokens as part of its input sequence"
+        },
+        {
+          "id": "d",
+          "text": "It has no position embeddings to say which word comes first"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lab measured final hidden states at the shared positions changing by 0.63 to 1.2 when the later words changed, so earlier states cannot be reused."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A team appends three [MASK] tokens to 'best coffee grinder for' and fills them greedily from left to right. What did the lab produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "best coffee grinder for green coffee beans"
+        },
+        {
+          "id": "b",
+          "text": "best coffee grinder for sale online now"
+        },
+        {
+          "id": "c",
+          "text": "best coffee grinder for kids ! !"
+        },
+        {
+          "id": "d",
+          "text": "An error: [MASK] cannot be repeated"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The measured result was 'best coffee grinder for kids ! !' in three forward passes. The right-hand side was all [MASK], which pretraining almost never shows."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a single [MASK] stand for in bert-base-uncased?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A whole word of any length, however many pieces it has"
+        },
+        {
+          "id": "b",
+          "text": "One character, so every word needs one blank per letter"
+        },
+        {
+          "id": "c",
+          "text": "One sentence, so a blank can stand for a whole clause"
+        },
+        {
+          "id": "d",
+          "text": "One WordPiece, so 'unaffordable' (four pieces) needs four blanks"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "BERT's vocabulary is WordPiece. 'unaffordable' tokenises to una, ##ff, ##ord, ##able, which would need four blanks. Whole-word masking is a later variant."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How is the output layer of BertForMaskedLM tied to the rest of the model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The input embedding matrix, plus a dense layer, LayerNorm and a bias"
+        },
+        {
+          "id": "b",
+          "text": "A separate 30,522 x 768 matrix trained from scratch for the head"
+        },
+        {
+          "id": "c",
+          "text": "It has no parameters of its own, only a softmax over the encoder"
+        },
+        {
+          "id": "d",
+          "text": "The pooler weights, which are reused as a classifier head"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lab checked that the decoder weight is the same tensor as the word embedding. The head adds 622,650 parameters on top: dense 589,824 + 768, LayerNorm 1,536 and a 30,522 bias."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did Table 8 of the BERT paper show for fine-tuning on MNLI when 100% of chosen tokens were replaced by [MASK]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Clearly worse: 80.0 against 84.2 for the 80/10/10 rule"
+        },
+        {
+          "id": "b",
+          "text": "About the same: 84.3 against 84.2 for the 80/10/10 rule"
+        },
+        {
+          "id": "c",
+          "text": "Clearly better: 90.0 against 84.2 for the 80/10/10 rule"
+        },
+        {
+          "id": "d",
+          "text": "The runs diverged and no accuracy could be reported for MNLI"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper calls fine-tuning 'surprisingly robust to different masking strategies'. The gap showed up in the feature-based NER setting (94.0 against 94.9)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "An engineer says 'if we drop the 10% random and 10% unchanged branches, downstream fine-tuning will degrade.' What is the best reply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Correct, because the paper proves it with a full ablation"
+        },
+        {
+          "id": "b",
+          "text": "Wrong, because those two branches have no purpose in training"
+        },
+        {
+          "id": "c",
+          "text": "Only true for models above one billion parameters in size"
+        },
+        {
+          "id": "d",
+          "text": "The paper's Table 8 shows little change when fine-tuning on MNLI"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The branches reduce the mismatch with real inputs, which never contain [MASK], but the paper's evidence for fine-tuning is a 0.1 difference on MNLI. The claim must be hedged."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Table 5, which model was best on SQuAD v1.1 F1 among 'No NSP' and 'LTR & No NSP'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The left-to-right model, with an F1 of 87.9"
+        },
+        {
+          "id": "b",
+          "text": "A tie between the two, with both at 77.8 for SQuAD F1"
+        },
+        {
+          "id": "c",
+          "text": "The masked model at 87.9, against 77.8 for left-to-right"
+        },
+        {
+          "id": "d",
+          "text": "Neither model was evaluated on SQuAD in that ablation"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The bidirectional masked model scored 87.9 and the left-to-right model 77.8. SST-2 was nearly equal (92.6 and 92.1), so context matters most where the task needs the word in context."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "For a 512-token sequence, about how many positions does BERT score per pass at a 15% rate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 511"
+        },
+        {
+          "id": "b",
+          "text": "About 15"
+        },
+        {
+          "id": "c",
+          "text": "About 256"
+        },
+        {
+          "id": "d",
+          "text": "About 77"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "0.15 x 512 = 76.8. A causal model scores about 511, which is why the masked model converges slightly slower in steps."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: BERT's masked-language-model objective is supervised because the model is told the right answer for each [MASK].",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The answer comes from the unlabelled text itself, so the objective is self-supervised. No person labels anything; the original word is the label."
+    }
+  ]
+}
