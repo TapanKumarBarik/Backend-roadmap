@@ -1,7 +1,7 @@
 # Module 00: Producer Internals — Acks, Idempotence and Partitioning
 
 <!-- hero: hld -->
-**Track 17: Kafka & Streaming · Lesson 1 of 8** · Prerequisites: [Event-Driven Architecture & Kafka](../../10-messaging-and-event-driven/01-event-driven-and-kafka/README.md)
+**Track 17: Kafka & Streaming · Lesson 1 of 8** · Prerequisites: [Message Brokers: Kafka](../../06-background-processing-and-realtime/10-message-brokers-kafka/README.md)
 
 > [!sixty]
 > 1. **`produce()` only enqueues into memory—never assume it reached the broker.** Without calling `flush()` on shutdown, buffered batches in `RecordAccumulator` vanish on process exit.

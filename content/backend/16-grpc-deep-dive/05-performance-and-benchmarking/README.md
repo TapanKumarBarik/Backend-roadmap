@@ -1,7 +1,7 @@
 # Module 05: Performance and Benchmarking
 
 <!-- hero: hld -->
-**Track 16: gRPC Deep Dive · Lesson 6 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [02-production-serving-health-lb-and-keepalive](../02-production-serving-health-lb-and-keepalive/README.md), [Latency, Throughput & Saturation](../../01-request-response-fundamentals/04-latency-throughput-and-saturation/README.md)
+**Track 16: gRPC Deep Dive · Lesson 6 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [02-production-serving-health-lb-and-keepalive](../02-production-serving-health-lb-and-keepalive/README.md), [Monitoring & Metrics](../../08-observability-and-operational-readiness/06-monitoring-and-metrics/README.md)
 
 > [!sixty]
 > 1. **"gRPC is 10× faster than REST" is usually a benchmark artifact.** Comparing persistent HTTP/2 gRPC channels against unpooled `requests.get()` REST calls measures TCP/TLS handshakes, not protocol speed.
