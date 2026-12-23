@@ -246,6 +246,235 @@ The n-best list is deterministic. The sampled segmentations are random, so only 
 
 ---
 
+## Going deeper: the pruning loss, worked by hand
+
+Checkpoint 3 says Unigram training drops the pieces whose removal hurts the corpus likelihood least. Here is that loop on a table small enough to do on paper; the lab runs the same arithmetic.
+
+A word $W$ costs $\min_{\mathbf{x}} \sum_i -\log P(x_i)$ over its segmentations: the Viterbi cost. The corpus cost is the sum of word costs weighted by how often each word occurs. To decide whether a piece is worth keeping:
+
+1. compute the corpus cost with the full table;
+2. remove the piece, re-run Viterbi for every word, and compute the cost again;
+3. the difference is the **loss** of removing that piece: how much more the corpus costs when it must be spelled with the pieces that remain.
+
+A piece that the best segmentation never uses has loss 0 and is free to drop. A piece that many frequent words rely on has a large loss. A piece whose absence makes a word impossible to spell has infinite loss, which is why the real algorithm never removes single characters: every word must stay tokenizable. SentencePiece repeats this (with expected counts from the EM step instead of only the best path) and removes a fraction of the cheapest pieces per round until the vocabulary reaches the target size.
+
+---
+
+## Hands-on lab: count segmentations, price a pruning, sample, and train a toy model
+
+**Goal.** By the end you will have counted how fast the number of segmentations explodes while the Viterbi work stays linear, computed the pruning loss of each piece in the lesson's toy table, watched the sampling exponent $\alpha$ move probability between segmentations, and trained a real 30-piece unigram model with SentencePiece.
+
+**Setup.** Steps 1 to 3 are standard-library Python (Run button). Step 4 needs `pip install sentencepiece` (version 0.2.3 produced the output).
+
+### Step 1: How many ways to cut a string?
+
+The vocabulary contains every string over `a` and `b` up to 4 characters long (30 pieces). The program counts the segmentations of strings of increasing length, and checks the dynamic-programming count against brute force on a short one.
+
+```python
+from functools import lru_cache
+from itertools import product
+
+ALPHABET = "ab"
+MAX_LEN = 4
+VOCAB = {"".join(p) for n in range(1, MAX_LEN + 1) for p in product(ALPHABET, repeat=n)}   # all strings up to 4 long
+
+
+def count_segmentations(text):
+    @lru_cache(None)
+    def ways(i):
+        if i == len(text):
+            return 1
+        return sum(ways(j) for j in range(i + 1, min(len(text), i + MAX_LEN) + 1) if text[i:j] in VOCAB)
+    return ways(0)
+
+
+def brute_force(text):
+    if not text:
+        return 1
+    return sum(brute_force(text[j:]) for j in range(1, min(MAX_LEN, len(text)) + 1) if text[:j] in VOCAB)
+
+
+assert brute_force("ab" * 6) == count_segmentations("ab" * 6)
+print(f"vocabulary: {len(VOCAB)} pieces (every string over 'ab' up to {MAX_LEN} characters)")
+print(f"{'length N':>8} {'segmentations':>20} {'Viterbi lookups (N x L)':>24}")
+for n in (10, 20, 30, 40, 50):
+    print(f"{n:>8} {count_segmentations('ab' * (n // 2)):>20,} {n * MAX_LEN:>24,}")
+```
+
+**Output:**
+
+```text
+vocabulary: 30 pieces (every string over 'ab' up to 4 characters)
+length N        segmentations  Viterbi lookups (N x L)
+      10                  401                       40
+      20              283,953                       80
+      30          201,061,985                      120
+      40      142,368,356,257                      160
+      50  100,808,458,960,497                      200
+```
+
+At length 50 there are about $10^{14}$ ways to cut the string, and Viterbi looks at no more than $50 \times 4 = 200$ candidate pieces. This is Checkpoint 2 with real numbers: each extra character multiplies the count by about 1.93 (from 40 to 50 characters it grows 708 times), while the work Viterbi does grows by a constant 4 lookups per character.
+
+### Step 2: Price a pruning
+
+The lesson's six-piece table, a small corpus (`undoing` 3 times, `undo` 6, `doing` 5, `ing` 10), and the loss of removing each piece.
+
+```python
+import math
+
+PROBS = {"un": 0.10, "do": 0.15, "undo": 0.05, "ing": 0.20, "doing": 0.08, "undoing": 0.02}   # the lesson's table
+CORPUS = {"undoing": 3, "undo": 6, "doing": 5, "ing": 10}                                      # word: how often
+
+
+def best_cost(word, probs):
+    """Cheapest total -log P over all segmentations (a short word, so a simple recursion is fine)."""
+    if not word:
+        return 0.0
+    options = [best_cost(word[j:], probs) - math.log(probs[word[:j]])
+               for j in range(1, len(word) + 1) if word[:j] in probs]
+    return min(options) if options else math.inf
+
+
+total = sum(f * best_cost(w, PROBS) for w, f in CORPUS.items())
+print(f"corpus cost with the full table: {total:.3f}")
+print(f"{'remove':>8} {'new cost':>9} {'loss':>7}")
+rows = []
+for piece in PROBS:
+    smaller = {p: v for p, v in PROBS.items() if p != piece}
+    cost = sum(f * best_cost(w, smaller) for w, f in CORPUS.items())
+    rows.append((cost - total, piece, cost))
+for loss, piece, cost in sorted(rows):
+    shown = "inf" if math.isinf(cost) else f"{cost:.3f}"
+    print(f"{piece:>8} {shown:>9} {('inf' if math.isinf(loss) else format(loss, '.3f')):>7}")
+```
+
+**Output:**
+
+```text
+corpus cost with the full table: 58.433
+  remove  new cost    loss
+      do    58.433   0.000
+      un    58.433   0.000
+ undoing    60.513   2.079
+   doing    63.338   4.904
+    undo    65.657   7.224
+     ing       inf     inf
+```
+
+`do` and `un` have loss 0: the cheapest segmentation of every word in this corpus never uses them, so pruning them changes nothing. Removing `undoing` costs 2.079, which is 3 occurrences times the extra cost of spelling it `undo` + `ing` ($0.693$ each). Removing `undo` costs more (7.224): the 6 occurrences of the word `undo` must then be spelled `un` + `do`, at 4.200 instead of 2.996 each. Removing `ing` makes the word `ing` unspellable, so the loss is infinite: this is the toy version of "never remove the characters". A pruning round would drop `do` and `un` first.
+
+### Change one thing and predict
+
+Change the corpus: set `"doing": 5` to `"doing": 0` and predict which pieces become free to drop, and what the loss of `doing` is.
+
+<details>
+<summary>Answer</summary>
+
+With no occurrences of `doing`, the piece `doing` is used by no word, so its loss is 0, as are `do` and `un`; the other pieces keep their losses (`undoing` still 2.079, `undo` and `ing` unchanged). The loss of a piece depends on the corpus: the same table prunes differently on different text, which is why tokenizers trained on different languages keep different pieces.
+</details>
+
+### Step 3: Sampling and the exponent $\alpha$
+
+Draw 10,000 segmentations of `undoing` with probability proportional to $P(\mathbf{x})^\alpha$, for four values of $\alpha$.
+
+```python
+import math
+import random
+from collections import Counter
+
+PROBS = {"un": 0.10, "do": 0.15, "undo": 0.05, "ing": 0.20, "doing": 0.08, "undoing": 0.02}
+
+
+def segmentations(word):
+    if not word:
+        return [(1.0, [])]
+    out = []
+    for j in range(1, len(word) + 1):
+        head = word[:j]
+        if head in PROBS:
+            out += [(PROBS[head] * p, [head] + rest) for p, rest in segmentations(word[j:])]
+    return out
+
+
+segs = segmentations("undoing")
+rng = random.Random(7)
+N = 10000
+print(f"{'alpha':>5}  " + "  ".join(f"{'+'.join(s):>16}" for _, s in segs))
+for alpha in (0.0, 0.5, 1.0, 2.0):
+    weights = [p ** alpha for p, _ in segs]
+    drawn = Counter(rng.choices(range(len(segs)), weights=weights, k=N))
+    print(f"{alpha:>5}  " + "  ".join(f"{drawn[i] / N:>16.1%}" for i in range(len(segs))))
+print()
+print("exact shares at alpha = 0.5:", [f"{w / sum(p ** 0.5 for p, _ in segs):.1%}" for w in (p ** 0.5 for p, _ in segs)])
+```
+
+**Output:**
+
+```text
+alpha         un+do+ing          un+doing          undo+ing           undoing
+  0.0             25.1%             25.2%             24.7%             25.0%
+  0.5             14.2%             23.9%             25.7%             36.1%
+  1.0              7.5%             19.2%             24.0%             49.3%
+  2.0              1.4%             11.3%             16.7%             70.6%
+
+exact shares at alpha = 0.5: ['14.2%', '23.2%', '25.9%', '36.7%']
+```
+
+At $\alpha = 0$ the four segmentations are equally likely (about 25% each). At $\alpha = 1$ the whole word wins about half the time (49.3%; the exact share is $0.02 / 0.041 = 48.8\%$), and at $\alpha = 2$ it wins about 70% (70.6% here). The row for $\alpha = 0.5$ matches the lesson's exact percentages (36.7, 25.9, 23.2, 14.2) within sampling noise of about one percentage point. Small $\alpha$ is more regularisation, large $\alpha$ is closer to the deterministic best path.
+
+### Step 4: Train a real unigram model
+
+On your machine: train a 30-piece model on the lesson's toy corpus, print what survived, and sample the same word at three values of $\alpha$.
+
+```python
+import os
+import tempfile
+from collections import Counter
+
+import sentencepiece as spm
+
+os.chdir(tempfile.mkdtemp())
+words = ("unconditionally unconditional conditional condition conditions international national "
+         "nation nations relationships relationship relation relations internationally nationally")
+with open("toy_corpus.txt", "w") as f:
+    f.write((words + "\n") * 41)
+spm.SentencePieceTrainer.train(input="toy_corpus.txt", model_prefix="m", vocab_size=30, model_type="unigram", minloglevel=2)
+sp = spm.SentencePieceProcessor(model_file="m.model")
+
+pieces = [sp.id_to_piece(i) for i in range(sp.get_piece_size())]
+print("vocabulary (30):", pieces)
+text = "unconditionally"
+print("best (Viterbi):", sp.encode(text, out_type=str))
+
+spm.set_random_generator_seed(1)
+for alpha in (0.05, 0.2, 1.0):
+    seen = Counter(tuple(sp.encode(text, out_type=str, enable_sampling=True, alpha=alpha, nbest_size=-1)) for _ in range(1000))
+    top, n = seen.most_common(1)[0]
+    print(f"alpha {alpha:<4}: {len(seen):>3} different segmentations in 1000 samples; the most common ({n / 10:.1f}%) is {list(top)}")
+```
+
+**Output:**
+
+```text
+vocabulary (30): ['<unk>', '<s>', '</s>', 's', '▁condition', 'ly', '▁nation', '▁relationship', '▁unconditional', '▁international', '▁relation', '▁national', '▁nationally', '▁relations', 'u', 'p', 'h', 'y', 'd', 'c', 'r', 'e', 'l', '▁', 't', 'a', 'o', 'i', 'al', 'n']
+best (Viterbi): ['▁unconditional', 'ly']
+alpha 0.05:   6 different segmentations in 1000 samples; the most common (43.4%) is ['▁unconditional', 'ly']
+alpha 0.2 :   3 different segmentations in 1000 samples; the most common (71.4%) is ['▁unconditional', 'ly']
+alpha 1.0 :   2 different segmentations in 1000 samples; the most common (98.7%) is ['▁unconditional', 'ly']
+```
+
+Most of the 30 pieces are whole words (`▁condition`, `▁relationship`) because the corpus is tiny; the rest are single characters, which are never pruned, and a few real subwords (`ly`, `al`, `s`). The Viterbi segmentation of `unconditionally` is `▁unconditional` + `ly`. With $\alpha = 0.05$ the sampler produces several different segmentations and the best one only about 45% of the time; at $\alpha = 1.0$ it returns the best one nearly always. Sampling is random: your counts will differ slightly from these, but the order (more variety at small $\alpha$) will not.
+
+### Stretch
+
+Extend Step 2 into a full pruning loop: remove the lowest-loss piece (never a piece whose loss is infinite), recompute, and repeat until three pieces remain. Report the order in which pieces left and the corpus cost after each removal. No solution is given.
+
+### What you should have noticed
+
+Unigram tokenization turns "which pieces to keep" into arithmetic you can do on a table: price each piece by what the corpus would cost without it. Because every piece has a probability, the tokenizer knows more than one way to cut a word, which is what makes sampling possible. And because Viterbi is dynamic programming, knowing all the ways costs almost nothing.
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 Confirm your understanding of the Unigram Language Model algorithm.
@@ -274,6 +503,25 @@ Confirm your understanding of the Unigram Language Model algorithm.
 2. For each candidate token $x_i$, compute how much the likelihood would drop ($\Delta \mathcal{L}_i$) if $x_i$ were completely removed from $V$ (forcing the corpus to use smaller subword pieces).
 3. Sort tokens by $\Delta \mathcal{L}_i$. The tokens whose removal causes the **smallest degradation in corpus likelihood** are discarded: each round drops a fraction (the Hugging Face course says "usually 10 or 20" percent), and the base characters are never removed so every word stays tokenizable.
 </details>
+
+---
+
+## Key takeaways
+
+- **Which direction does Unigram training go?** Down: it starts from a large pool of substrings and drops the pieces whose removal costs the corpus likelihood least, while BPE builds up by merging.
+- **How many ways can a string be cut, and what does Viterbi do about it?** For a 50-character string and pieces up to 4 characters there were about 100 trillion segmentations in the lab, yet Viterbi needs at most 200 lookups (N times L).
+- **What is the pruning loss of a piece?** The extra corpus cost when it is removed: in the lab `do` and `un` cost 0.000, `undoing` 2.079, `undo` 7.224, and removing `ing` was infinite because the word `ing` became unspellable.
+- **Why are single characters never pruned?** Removing one can make a word impossible to tokenize, an infinite loss, so every character stays.
+- **What does the exponent alpha do in subword regularization?** At alpha 0 the four segmentations of `undoing` were about 25% each, at 1 the whole word took 49.3%, and at 2 it took 70.6%.
+- **Why can BPE not sample segmentations out of the box?** It has one deterministic merge order and no probabilities, so a trick such as BPE-dropout (randomly skipping merges) is needed.
+
+## Glossary: terms in one line
+
+- **Unigram language model**: a tokenizer that gives every piece a probability and scores a segmentation as the product of its pieces' probabilities.
+- **Viterbi algorithm**: dynamic programming that finds the cheapest segmentation in time proportional to N times the longest piece.
+- **pruning loss**: how much more the corpus costs when a piece is removed and its words are re-spelled with the remaining pieces.
+- **subword regularization**: sampling a segmentation in training, with probability proportional to its probability to the power alpha, so the model sees varied cuts.
+- **EM (expectation-maximization)**: the loop that alternates between segmenting the corpus with current probabilities and re-estimating the probabilities from the counts.
 
 ---
 

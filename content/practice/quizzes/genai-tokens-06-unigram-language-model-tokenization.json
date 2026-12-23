@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Tokens 06: Unigram language model tokenization",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/01-tokens-and-language-modeling/06-unigram-language-model-tokenization/README.md",
+  "description": "Pruning versus merging, Viterbi, the pruning loss, subword regularization and the exponent alpha, and what the lab's tables show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which direction does Unigram LM training go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bottom-up: it merges the most frequent pairs"
+        },
+        {
+          "id": "b",
+          "text": "Left to right through the corpus once"
+        },
+        {
+          "id": "c",
+          "text": "It does not train; it uses a dictionary"
+        },
+        {
+          "id": "d",
+          "text": "Top-down: it prunes a large seed vocabulary"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It starts with many candidate substrings plus all characters and repeatedly removes the pieces whose loss is smallest. BPE is the one that grows upward by merging."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the toy table, why is the whole word 'undoing' the cheapest segmentation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the segmentation with the fewest letters in total"
+        },
+        {
+          "id": "b",
+          "text": "Whole words are always chosen first, before any search"
+        },
+        {
+          "id": "c",
+          "text": "Its probability 0.02 beats any product of smaller pieces, e.g. 0.05 x 0.20"
+        },
+        {
+          "id": "d",
+          "text": "Its pieces come first in alphabetical order of the table"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Cost is the sum of -log P. 3.912 for the whole word against 4.605 for undo + ing, 4.828 for un + doing and 5.809 for un + do + ing. Fewer pieces is a coincidence here, not the rule."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Is the Viterbi segmentation always the one with the fewest pieces?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No: it is the most probable one under the model"
+        },
+        {
+          "id": "b",
+          "text": "Yes: it is by definition the one with fewest pieces"
+        },
+        {
+          "id": "c",
+          "text": "Yes, but only for words under ten letters long"
+        },
+        {
+          "id": "d",
+          "text": "No: it is drawn at random from the possible cuts"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It minimises total -log probability. A segmentation with more pieces wins if its pieces are individually much more probable. In the toy table the fewest-piece answer happens to win."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A 50-character word with pieces up to 16 characters: about how many vocabulary lookups does Viterbi need at most?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2^49"
+        },
+        {
+          "id": "b",
+          "text": "50 x 16 = 800"
+        },
+        {
+          "id": "c",
+          "text": "50 + 16"
+        },
+        {
+          "id": "d",
+          "text": "16^50"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Viterbi is O(N x L): at each of 50 positions it tries at most 16 piece lengths. Cutting every position independently gives 2^49, about 5.6 x 10^14 segmentations."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Lab Step 1: a 50-character string and pieces up to 4 characters had about 100 trillion segmentations. How does the number of segmentations grow with each extra character?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By a constant amount"
+        },
+        {
+          "id": "b",
+          "text": "Linearly with the length"
+        },
+        {
+          "id": "c",
+          "text": "It stays the same"
+        },
+        {
+          "id": "d",
+          "text": "Roughly 1.9 times larger each character (exponential)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "From length 40 to 50 the count rose 708 times, about 1.93 per character. That exponential growth is why Unigram needs dynamic programming rather than listing segmentations."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the Viterbi work look like in the same lab table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 100 trillion lookups"
+        },
+        {
+          "id": "b",
+          "text": "Doubling per character"
+        },
+        {
+          "id": "c",
+          "text": "N x 4 lookups: 200 at length 50"
+        },
+        {
+          "id": "d",
+          "text": "Unknown"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The column in the table is N x L with L = 4. Viterbi keeps only the cheapest way to reach each position, so it never enumerates the segmentations."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Lab Step 2, removing the piece 'do' changed the corpus cost by 0.000. What does that mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'do' is the most valuable piece in the whole table"
+        },
+        {
+          "id": "b",
+          "text": "No word uses it in its best segmentation"
+        },
+        {
+          "id": "c",
+          "text": "The loss calculation failed for short pieces"
+        },
+        {
+          "id": "d",
+          "text": "'do' appears inside every word of the corpus"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each word's cheapest spelling uses other pieces (undoing, undo, doing, ing). A piece nobody uses has zero loss and goes first in a pruning round."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the same lab, removing 'undoing' cost 2.079. How is that computed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 occurrences x (4.605 - 3.912), the extra cost of undo + ing"
+        },
+        {
+          "id": "b",
+          "text": "3 occurrences x 3.912, the full cost of the word each time"
+        },
+        {
+          "id": "c",
+          "text": "The probability 0.02 multiplied by the 100 corpus words"
+        },
+        {
+          "id": "d",
+          "text": "The difference between the probabilities 0.20 and 0.10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The word falls back to its next-best spelling, which costs 0.693 more, three times (once per occurrence): 3 x 0.693 = 2.079."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Removing 'undo' cost 7.224 in the lab. Why so much more than 'undoing'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because undo is a longer string than the word undoing is"
+        },
+        {
+          "id": "b",
+          "text": "Because undo has a probability of 0.05, which is large"
+        },
+        {
+          "id": "c",
+          "text": "Because removing it also removes the piece ing from the table"
+        },
+        {
+          "id": "d",
+          "text": "Its 6 occurrences must become un + do (4.200, not 2.996, each)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "6 x (4.200 - 2.996) = 7.224. The loss depends on how often a piece is used and how much worse the alternative is."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Lab Step 2, removing 'ing' gave an infinite loss. What does the real algorithm do about pieces like that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never remove single characters, so every word stays spellable"
+        },
+        {
+          "id": "b",
+          "text": "Remove them first, because they carry the least meaning"
+        },
+        {
+          "id": "c",
+          "text": "Replace them with an unknown token at encoding time"
+        },
+        {
+          "id": "d",
+          "text": "Ignore the infinite loss and prune the piece anyway"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In the toy table there are no single characters, so the word 'ing' has no spelling without the piece. Real Unigram training keeps all characters in the vocabulary, which avoids this."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Lab Step 2 change: set the frequency of 'doing' to 0. What happens to the loss of the piece 'doing'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It becomes infinite"
+        },
+        {
+          "id": "b",
+          "text": "It becomes 0, because no word uses it"
+        },
+        {
+          "id": "c",
+          "text": "It stays 4.904"
+        },
+        {
+          "id": "d",
+          "text": "It becomes negative"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With no occurrences of the word, nothing relies on the piece. A piece's loss depends on the corpus: 4.904 was 5 occurrences x 0.980."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is subword regularization?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Removing the rarest words from the training corpus"
+        },
+        {
+          "id": "b",
+          "text": "Always using the single best Viterbi path in training"
+        },
+        {
+          "id": "c",
+          "text": "Sampling among plausible cuts of the same text in training"
+        },
+        {
+          "id": "d",
+          "text": "Making the vocabulary a little smaller at each epoch"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model sees varied token sequences for one input, so it does not depend on one fixed cut. At inference the single best path is used."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Lab Step 3 with alpha = 0, about what share does each of the four segmentations of 'undoing' get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 50% for the whole word"
+        },
+        {
+          "id": "b",
+          "text": "Only the Viterbi path is drawn"
+        },
+        {
+          "id": "c",
+          "text": "The shares follow the model's probabilities"
+        },
+        {
+          "id": "d",
+          "text": "About 25% each"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "P^0 = 1 for every segmentation, so the distribution is uniform. Larger alpha gives more weight to probable segmentations; at alpha = 1 the whole word got 49.3%."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "As alpha grows from 0.5 to 2, what happens to the chance of the whole-word segmentation of 'undoing'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rises, from about 36% to about 70% in the lab"
+        },
+        {
+          "id": "b",
+          "text": "It falls, because probabilities are raised to a larger power"
+        },
+        {
+          "id": "c",
+          "text": "It stays at 25% whatever the value of alpha"
+        },
+        {
+          "id": "d",
+          "text": "It drops to zero, because alpha removes whole words"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Raising probabilities to a bigger power sharpens the distribution toward the most probable path. At alpha 2 the whole word took 70.6% of 10,000 draws."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does BPE need an added trick (BPE-dropout) for subword regularization?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cannot be trained on more than one language at a time"
+        },
+        {
+          "id": "b",
+          "text": "It has no vocabulary file that a sampler could read"
+        },
+        {
+          "id": "c",
+          "text": "It has one fixed merge order and no probabilities to sample"
+        },
+        {
+          "id": "d",
+          "text": "It only works on bytes and never on characters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "BPE-dropout randomly skips merges at training time, which produces varied segmentations. Unigram has a distribution to sample from built in."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the worked example 'potassium' becomes 1 piece in BERT's WordPiece but 'potasium' becomes 3. What does it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "WordPiece is lossless, so the typo is recovered at decoding"
+        },
+        {
+          "id": "b",
+          "text": "Deterministic tokenizers give one typo a very different token sequence"
+        },
+        {
+          "id": "c",
+          "text": "BERT cannot read a typo and returns the unknown token"
+        },
+        {
+          "id": "d",
+          "text": "The word potassium is simply rare in English text"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One missing letter changes the pieces in every tokenizer. The model must learn from other text that the sequences mean the same, which is what sampling segmentations is meant to help with. The lesson does not claim a measured gain for misspellings."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Lab Step 4: with alpha = 0.05 versus 1.0, which statement matches the sampled output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At 0.05 several segmentations appear; at 1.0 the best nearly always"
+        },
+        {
+          "id": "b",
+          "text": "At 1.0 many segmentations appear; at 0.05 only the best one"
+        },
+        {
+          "id": "c",
+          "text": "Alpha has no effect on which segmentations are drawn"
+        },
+        {
+          "id": "d",
+          "text": "Both values give identical samples after the same seed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Small alpha flattens the distribution, large alpha concentrates it on the best path: in the run 6 different segmentations at 0.05 against 2 at 1.0, with the best one 98.9% of the time. Sampling is random, so your counts differ."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What does the Unigram EM loop alternate between?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Merging the most frequent pairs, then counting the bytes"
+        },
+        {
+          "id": "b",
+          "text": "Segmenting with current probabilities, then re-estimating from counts"
+        },
+        {
+          "id": "c",
+          "text": "Training a neural network, then pruning its weights"
+        },
+        {
+          "id": "d",
+          "text": "Sorting the words by length, then removing duplicates"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Expectation: how often each piece is used under the current model. Maximisation: set each probability from those counts. Pruning uses the resulting model to price each piece."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In Lab Step 4, why are most of the 30 pieces whole words or single characters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Unigram can only ever learn whole words, never subwords"
+        },
+        {
+          "id": "b",
+          "text": "SentencePiece forbids subword pieces in small vocabularies"
+        },
+        {
+          "id": "c",
+          "text": "The corpus is tiny, so whole words are frequent and characters are kept"
+        },
+        {
+          "id": "d",
+          "text": "The 30 pieces were chosen at random from the corpus"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With 15 words repeated 41 times, whole words are the best use of the vocabulary; only ly, al and s are real subwords. A larger corpus and vocabulary give more general pieces."
+    }
+  ]
+}
