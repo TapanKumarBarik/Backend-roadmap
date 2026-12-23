@@ -34,8 +34,8 @@ flowchart TD
 ```mermaid
 flowchart TD
     Corpus["Unlabelled corpus"] --> Obj{"Which objective?"}
-    Obj -->|"hide a word, predict it"| MLM["Masked LM (BERT)<br/>sees both sides"]
-    Obj -->|"predict the next word"| CLM["Causal LM (GPT)<br/>sees the left side only"]
+    Obj -- hide a word, predict it --> MLM["Masked LM (BERT)<br/>sees both sides"]
+    Obj -- predict the next word --> CLM["Causal LM (GPT)<br/>sees the left side only"]
     MLM --> P1["Phase 1: pretrain once"]
     CLM --> P1
     P1 --> P2["Phase 2: fine-tune on a few labels<br/>or prompt with no weight updates"]
