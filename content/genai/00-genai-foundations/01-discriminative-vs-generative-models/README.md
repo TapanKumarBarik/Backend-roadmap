@@ -68,11 +68,11 @@ The cost row has no numbers on purpose. Prices and speeds change quarterly and d
 
 The names do not follow the mathematics of the *task* (both classify); they follow what the model *learns*:
 
-- **Naive Bayes is generative.** It learns $P(\text{label})$ and $P(\text{word} \mid \text{label})$, then uses Bayes' rule to get $P(\text{label} \mid \text{words})$. Because it stores how each class produces words, it can also write a bag of words for a class .
+- **Naive Bayes is generative.** It learns $P(\text{label})$ and $P(\text{word} \mid \text{label})$, then uses Bayes' rule to get $P(\text{label} \mid \text{words})$. Because it stores how each class produces words, it can also write a bag of words for a class (the lab does).
 - **Logistic (softmax) regression is discriminative.** It learns weights that map words directly to $P(\text{label} \mid \text{words})$ and has no model of how words are produced.
 - **A large language model is generative** ($P(x_t \mid x_{<t})$ for text), and people use it as a classifier by prompting it to write the label.
 
-Ng and Jordan compared exactly the pair above and found two regimes: discriminative learning has the lower asymptotic error, but "a generative classifier may also approach its (higher) asymptotic error much faster". So with very little labelled data the simpler generative model can win, and with plenty the discriminative one tends to.
+Ng and Jordan compared exactly the pair above and found two regimes: discriminative learning has the lower asymptotic error, but "a generative classifier may also approach its (higher) asymptotic error much faster". So with very little labelled data the simpler generative model can win, and with plenty the discriminative one tends to. The lab reproduces the first half of that on data built for the purpose, and says what it does not show.
 ---
 
 ## 4. Worked Example: A Ticket Router, Priced With Symbols
@@ -252,7 +252,7 @@ softmax regression (discriminative)  train 1.00  test 1.00
    LR: BILLING=0.65  TECH=0.09  ACCOUNT=0.26
 ```
 
-Both reach 1.00 on this small test set, which says the task is easy, not that the models are equal: 12 tickets cannot separate them . Look at the probabilities instead. On the ticket "charged twice, please refund" naive Bayes gives 0.93 to BILLING and softmax regression gives 1.00; for a ticket with no queue-specific words, "how do I bake a chocolate cake", **both still return a label** (BILLING at 0.52 and 0.65), because both can only choose among the labels they were trained on. A classifier has no "none of the above" unless you give it one.
+Both reach 1.00 on this small test set, which says the task is easy, not that the models are equal: 12 tickets cannot separate them (the lab uses 300 and several sizes). Look at the probabilities instead. On the ticket "charged twice, please refund" naive Bayes gives 0.93 to BILLING and softmax regression gives 1.00; for a ticket with no queue-specific words, "how do I bake a chocolate cake", **both still return a label** (BILLING at 0.52 and 0.65), because both can only choose among the labels they were trained on. A classifier has no "none of the above" unless you give it one.
 
 ---
 
@@ -324,6 +324,248 @@ for reply in REPLIES:
 
 The validator returns a list of problems rather than raising, so the caller can log them, retry once, or fall back to the small classifier. A strict schema narrows the failures; it does not remove the need for this code.
 
+## Going deeper: Bayes' rule on one ticket, and where the independence assumption leaks
+
+A generative classifier turns what it learned about words into a label with **Bayes' rule**: $P(y \mid \text{words}) \propto P(y) \prod_i P(w_i \mid y)$. The "naive" part is the product: it treats the words as independent once the class is known. Here it is on a two-class toy, with a ticket of two words, worked by hand and then by code:
+
+```python
+import math
+
+# Made-up word probabilities for two classes (the rest of each class's probability is spread over other words).
+P_WORD = {
+    "BILLING": {"charge": 0.20, "error": 0.02, "card": 0.10},
+    "TECH": {"charge": 0.02, "error": 0.20, "card": 0.03},
+}
+PRIOR = {"BILLING": 0.5, "TECH": 0.5}
+
+
+def posterior(words):
+    """Bayes' rule: P(class | words) is proportional to P(class) x the product of P(word | class)."""
+    score = {y: math.log(PRIOR[y]) + sum(math.log(P_WORD[y][w]) for w in words) for y in PRIOR}
+    top = max(score.values())
+    exps = {y: math.exp(s - top) for y, s in score.items()}
+    z = sum(exps.values())
+    return {y: e / z for y, e in exps.items()}
+
+
+ticket = ["charge", "card"]
+b = PRIOR["BILLING"] * P_WORD["BILLING"]["charge"] * P_WORD["BILLING"]["card"]
+t = PRIOR["TECH"] * P_WORD["TECH"]["charge"] * P_WORD["TECH"]["card"]
+print("ticket:", ticket)
+print("  BILLING score:", PRIOR["BILLING"], "x", P_WORD["BILLING"]["charge"], "x", P_WORD["BILLING"]["card"], "=", round(b, 6))
+print("  TECH score   :", PRIOR["TECH"], "x", P_WORD["TECH"]["charge"], "x", P_WORD["TECH"]["card"], "=", round(t, 6))
+print("  P(BILLING | ticket) =", round(b / (b + t), 4), " (by hand)  ", round(posterior(ticket)["BILLING"], 4), " (from code)")
+```
+
+**Output:**
+
+```text
+ticket: ['charge', 'card']
+  BILLING score: 0.5 x 0.2 x 0.1 = 0.01
+  TECH score   : 0.5 x 0.02 x 0.03 = 0.0003
+  P(BILLING | ticket) = 0.9709  (by hand)   0.9709  (from code)
+```
+
+Read it as three steps. Multiply the prior by each word's probability for each class (0.5 x 0.2 x 0.1 = 0.01 for BILLING, 0.5 x 0.02 x 0.03 = 0.0003 for TECH), then divide each score by their sum: $0.01 / 0.0103 = 0.9709$. The code does the same in log space, for the reason Lesson 00 gave (products of many small numbers underflow).
+
+**A harder case.** The product treats every copy of a word as fresh evidence. If "charge" is ten times likelier in a billing ticket than in a technical one, five copies of it multiply that ratio five times over. The first step of the lab prints it: five copies give odds of 100,000 to 1, from a single idea said five times. A ticket that mixes signals shows the same thing from the other side, and the lab's prediction question uses it.
+
+**An honest limit.** The two-regime result of Ng and Jordan is about classifiers fit to data: it says nothing about the large language models of the next lessons, which are generative but trained very differently, and a generative density can also fail to flag strange input: [Nalisnick et al. (2019)](https://arxiv.org/abs/1810.09136) found that deep generative models trained on CIFAR-10 images assigned *higher* likelihood to house-number images (SVHN) than to CIFAR-10 images themselves. Discriminative classifiers have their own version: [Hendrycks and Gimpel (2017)](https://arxiv.org/abs/1610.02136) report that random Gaussian noise fed to an MNIST classifier got a predicted class probability of 91%. Neither family reliably says "this input is not like anything I was trained on".
+
+---
+
+## Hands-on lab: learning curves, repeated words, and writing tickets
+
+**Goal.** By the end you will have trained a generative and a discriminative classifier on made-up tickets of growing size and read the learning curve, watched the independence assumption inflate a probability, and used a generative model to write tickets instead of labelling them.
+
+**Setup.** Everything is standard-library Python with a Run button. The tickets in Step 1 are generated, not real: each of ten words comes from the queue's own 12 words with probability 0.3, and from 20 shared words (`my`, `the`, `please`...) otherwise. That is exactly the story naive Bayes tells, so read the result with that in mind.
+
+### Step 1: Accuracy as the training set grows
+
+```python
+import math
+import random
+
+CLASS_WORDS = {
+    "BILLING": ["invoice", "refund", "charged", "card", "payment", "receipt", "price", "fee", "tax", "coupon", "bill", "plan"],
+    "TECH": ["error", "crash", "timeout", "bug", "slow", "server", "update", "install", "freeze", "api", "sync", "export"],
+    "ACCOUNT": ["password", "email", "profile", "locked", "user", "team", "delete", "name", "sign", "access", "owner", "login"],
+}
+SHARED = ["my", "the", "please", "help", "with", "and", "i", "have", "not", "is", "for", "to", "this", "can", "you", "it", "we", "now", "on", "a"]
+LABELS = list(CLASS_WORDS)
+VOCAB = sorted({w for ws in CLASS_WORDS.values() for w in ws} | set(SHARED))
+
+
+def make_doc(rng, label, length=10, p_class=0.3):
+    """A made-up ticket: each word comes from the label's own words (30%) or from the shared words (70%)."""
+    return [rng.choice(CLASS_WORDS[label]) if rng.random() < p_class else rng.choice(SHARED) for _ in range(length)]
+
+
+def make_set(rng, n_per_class):
+    return [(label, make_doc(rng, label)) for label in LABELS for _ in range(n_per_class)]
+
+
+def softmax(scores):
+    top = max(scores.values())
+    exps = {k: math.exp(v - top) for k, v in scores.items()}
+    z = sum(exps.values())
+    return {k: e / z for k, e in exps.items()}
+
+
+def train_nb(data):
+    prior = {y: math.log(sum(1 for l, _ in data if l == y) / len(data)) for y in LABELS}
+    counts = {y: {w: 1 for w in VOCAB} for y in LABELS}             # add-one smoothing
+    for y, doc in data:
+        for w in doc:
+            counts[y][w] += 1
+    logp = {y: {w: math.log(c / sum(counts[y].values())) for w, c in counts[y].items()} for y in LABELS}
+    return lambda doc: softmax({y: prior[y] + sum(logp[y][w] for w in doc) for y in LABELS})
+
+
+def train_lr(data, epochs=30, lr=0.3):
+    w = {y: {v: 0.0 for v in VOCAB} for y in LABELS}
+    b = {y: 0.0 for y in LABELS}
+
+    def proba(doc):
+        feats = set(doc)
+        return softmax({y: b[y] + sum(w[y][f] for f in feats) for y in LABELS})
+
+    for _ in range(epochs):
+        for label, doc in data:
+            p = proba(doc)
+            for y in LABELS:
+                err = p[y] - (1.0 if y == label else 0.0)
+                b[y] -= lr * err
+                for f in set(doc):
+                    w[y][f] -= lr * err
+    return proba
+
+
+def accuracy(proba, data):
+    return sum(max(proba(doc), key=proba(doc).get) == y for y, doc in data) / len(data)
+
+
+test = make_set(random.Random(999), 100)                            # 300 test tickets, the same for every row
+SEEDS = range(4)
+print("training tickets per class | naive Bayes | softmax regression   (mean test accuracy over 4 random training sets)")
+for n in (2, 8, 32, 96):
+    nb_acc, lr_acc = [], []
+    for seed in SEEDS:
+        train = make_set(random.Random(seed), n)
+        nb_acc.append(accuracy(train_nb(train), test))
+        lr_acc.append(accuracy(train_lr(train), test))
+    print(f"{n:26d} | {sum(nb_acc) / len(SEEDS):11.3f} | {sum(lr_acc) / len(SEEDS):.3f}")
+```
+
+**Output:**
+
+```text
+training tickets per class | naive Bayes | softmax regression   (mean test accuracy over 4 random training sets)
+                         2 |       0.520 | 0.552
+                         8 |       0.830 | 0.756
+                        32 |       0.976 | 0.916
+                        96 |       0.991 | 0.958
+```
+
+At 8, 32 and 96 tickets per class naive Bayes is ahead by 0.074, 0.060 and 0.033: it needs fewer examples because it only has to estimate word frequencies, while the regression has to find weights by gradient descent, and the gap narrows as data grows. This is the "approaches its error faster" half of Ng and Jordan. At 2 per class the order is reversed (0.520 against 0.552), but both are near chance for three classes with so few tickets and the difference comes from four random training sets, so do not read it as a pattern. What the table does **not** show is the other half, the discriminative model overtaking: these tickets satisfy naive Bayes's assumptions by construction, so there is nothing for the regression to win back. The stretch below is how to try.
+
+### Step 2: One word, said again and again
+
+```python
+import math
+
+P_WORD = {
+    "BILLING": {"charge": 0.20, "error": 0.02},
+    "TECH": {"charge": 0.02, "error": 0.20},
+}
+PRIOR = {"BILLING": 0.5, "TECH": 0.5}
+
+
+def p_billing(words):
+    score = {y: math.log(PRIOR[y]) + sum(math.log(P_WORD[y][w]) for w in words) for y in PRIOR}
+    return 1 / (1 + math.exp(score["TECH"] - score["BILLING"]))
+
+
+print("the word 'charge' repeated k times: each copy is treated as new, independent evidence")
+for k in (1, 2, 3, 5, 8):
+    ratio = (P_WORD["BILLING"]["charge"] / P_WORD["TECH"]["charge"]) ** k
+    print(f"  k={k}: P(BILLING) = {p_billing(['charge'] * k):.8f}   evidence ratio 10^{k} = {ratio:,.0f}")
+```
+
+**Output:**
+
+```text
+the word 'charge' repeated k times: each copy is treated as new, independent evidence
+  k=1: P(BILLING) = 0.90909091   evidence ratio 10^1 = 10
+  k=2: P(BILLING) = 0.99009901   evidence ratio 10^2 = 100
+  k=3: P(BILLING) = 0.99900100   evidence ratio 10^3 = 1,000
+  k=5: P(BILLING) = 0.99999000   evidence ratio 10^5 = 100,000
+  k=8: P(BILLING) = 0.99999999   evidence ratio 10^8 = 100,000,000
+```
+
+One mention of "charge" gives P(BILLING) = 0.909; five mentions give 0.99999, an evidence ratio of $10^5$ from one idea. A real customer who writes "charge" five times is not 100,000 times more sure of anything. This is why naive Bayes probabilities are good for ranking labels and poor as confidence numbers. The regression in Step 1 looks only at whether a word is present (`set(doc)`), so a repeat does not move it.
+
+### Step 3: Use the generative model to write
+
+```python
+import random
+
+# The same made-up word probabilities, now used the other way round: to WRITE tickets.
+P_WORD = {
+    "BILLING": {"charge": 0.20, "card": 0.10, "refund": 0.15, "invoice": 0.15, "the": 0.20, "my": 0.20},
+    "TECH": {"error": 0.20, "crash": 0.15, "timeout": 0.15, "update": 0.10, "the": 0.20, "my": 0.20},
+}
+rng = random.Random(4)
+for label, dist in P_WORD.items():
+    print(label)
+    for _ in range(3):
+        words = rng.choices(list(dist), weights=list(dist.values()), k=6)
+        print("   ", " ".join(words))
+```
+
+**Output:**
+
+```text
+BILLING
+    card charge refund charge charge refund
+    my my the card invoice card
+    charge charge card my my my
+TECH
+    my error crash the the my
+    my error the the update error
+    timeout error my my update crash
+```
+
+A generative model can produce data, which is what "generative" means; this one produces word salad because it only knows word frequencies per class (`my my my` is likely). A softmax regression cannot do this at all: it has weights from words to labels and no model of how words appear. The language models of the next lessons are generative in the same sense, with $P(x_t \mid x_{<t})$ in place of independent words.
+
+### Change one thing and predict
+
+In Step 2, replace `['charge'] * k` by `['charge', 'error'] * k`, so each repetition carries one billing word and one technical word. **Before you run it**, write down P(BILLING) for k = 1, 2 and 5. Then predict what changes for `['charge', 'charge', 'error'] * k`.
+
+<details>
+<summary>Answer</summary>
+
+```text
+'charge error' repeated 1 time(s): P(BILLING) = 0.5000
+'charge error' repeated 2 time(s): P(BILLING) = 0.5000
+'charge error' repeated 5 time(s): P(BILLING) = 0.5000
+'charge charge error' repeated 1 time(s): P(BILLING) = 0.9091
+'charge charge error' repeated 2 time(s): P(BILLING) = 0.9901
+'charge charge error' repeated 5 time(s): P(BILLING) = 1.0000
+```
+
+"charge" favours BILLING ten to one and "error" favours TECH ten to one, so the two cancel exactly: 0.5000 for every k, however many times the pair is repeated. With two "charge" and one "error" the net ratio is 10 to 1 per repetition, so k = 1 gives 0.9091 (the same as one "charge" alone), and by k = 5 the probability has reached 1.0000 to four places. The model's confidence follows the *count* of leaning words, not the real strength of the evidence.
+</details>
+
+### Stretch
+
+Make the Step 1 data violate naive Bayes's assumption: with probability 0.5, repeat one of a ticket's class words three more times, and let each queue's words appear in the other queues with a small probability (try 0.1). Does the order of the two models at 96 tickets per class change? Try more training sizes and more random seeds before you believe a difference. (No solution is given.)
+
+### What you should have noticed
+
+A generative classifier and a discriminative one can have the same accuracy and still behave differently: one can write data, one cannot; one gets its probabilities from an assumption about how words are produced, and that assumption can inflate them. The choice between the two kinds of model is a measurement on your data, not a slogan, and neither kind can say "I have never seen anything like this" by itself.
+
+---
 
 ## 7. Operational Validation Checkpoints
 
@@ -357,6 +599,26 @@ Once the volume is large and the labels are stable, log the model's inputs and o
 
 ---
 
+## Key takeaways
+
+- **Which family is naive Bayes in?** Generative: it learns $P(\text{label})$ and $P(\text{word} \mid \text{label})$ and uses Bayes' rule, while softmax regression is discriminative and learns $P(\text{label} \mid \text{words})$ directly.
+- **What did the learning curve show?** On tickets built to fit its assumptions, naive Bayes led at 8, 32 and 96 tickets per class (0.830, 0.976, 0.991 against 0.756, 0.916, 0.958), and the gap narrowed as data grew.
+- **Why is the learning curve not proof that generative models win?** The data satisfied naive Bayes's assumptions by construction, and Ng and Jordan's other half, the discriminative model overtaking, needs data that break them.
+- **Why are naive Bayes probabilities poor confidence numbers?** The product counts every repeated word as new evidence: five copies of "charge" gave 0.99999 and odds of 100,000 to 1.
+- **What did "charge error" repeated k times give?** Exactly 0.5000 for every k, because the two words' evidence ratios of 10 to 1 and 1 to 10 cancel.
+- **Does a strict JSON schema remove the need to validate a reply?** No: the guide itself says to handle refusals, incomplete responses and business rules, and the validator in Section 6 caught a bad value, a missing field, an extra field and non-JSON text.
+
+## Glossary: terms in one line
+
+- **discriminative model**: a model of $P(\text{label} \mid \text{input})$ that learns what separates the classes.
+- **generative model**: a model of how the data is produced, $P(x)$ or $P(x, y)$, which can also write new samples.
+- **Bayes' rule**: the identity that turns $P(\text{words} \mid \text{label})$ and $P(\text{label})$ into $P(\text{label} \mid \text{words})$.
+- **naive Bayes**: a generative classifier that assumes the words are independent given the class.
+- **softmax regression**: a discriminative classifier that learns a weight per word and class and outputs probabilities with softmax.
+- **asymptotic error**: the error a classifier approaches as the training set grows without limit.
+- **out-of-distribution input**: an input unlike anything in the training data; a classifier still returns a label for it.
+
+---
 
 ## Further Reading & Sources
 

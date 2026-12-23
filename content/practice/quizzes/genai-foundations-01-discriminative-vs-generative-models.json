@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Foundations 01: Discriminative vs generative models",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/00-genai-foundations/01-discriminative-vs-generative-models/README.md",
+  "description": "Which classifier is generative, learning curves, what naive Bayes confidence means, Bayes' rule by hand, writing with a generative model, and validating a model's reply.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which of the two classifiers in the lesson's Section 5 is generative, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Softmax regression: it learns weights that give a probability for every label and every word"
+        },
+        {
+          "id": "b",
+          "text": "Naive Bayes is discriminative, because it reads a text and returns a label at the end"
+        },
+        {
+          "id": "c",
+          "text": "Neither: both are discriminative, since they are trained on labelled tickets and output labels"
+        },
+        {
+          "id": "d",
+          "text": "Naive Bayes: it learns P(label) and P(word | label), then applies Bayes' rule"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "What decides the name is what the model learns, not what it outputs. Naive Bayes stores how each class produces words, so it can also write a bag of words (Step 3). Softmax regression learns P(label | words) directly and cannot write anything. Both output labels, and both use labelled data."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a discriminative model learn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The joint probability P(x, y), from which it can also sample new inputs of each class"
+        },
+        {
+          "id": "b",
+          "text": "The probability of the input text itself, P(x), so that it can write more of it when asked"
+        },
+        {
+          "id": "c",
+          "text": "A table of every training example, which it looks up when a new input arrives later on"
+        },
+        {
+          "id": "d",
+          "text": "P(y | x), the label given the input, learned without modelling how inputs arise"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Ng and Jordan define discriminative classifiers as modelling the posterior p(y | x) directly. The joint P(x, y) and P(x) belong to generative models, and memorising a table of examples is a different technique altogether."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the 'two regimes' that Ng and Jordan found when comparing naive Bayes with logistic regression?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Generative always wins on small data and discriminative always wins on large data, on any problem"
+        },
+        {
+          "id": "b",
+          "text": "The generative model nears its higher error sooner; the discriminative ends lower"
+        },
+        {
+          "id": "c",
+          "text": "Discriminative has the lower asymptotic error, and for that reason it is also the faster learner"
+        },
+        {
+          "id": "d",
+          "text": "Both reach the same error on every data set, and only the training time differs between them"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The abstract says discriminative learning has lower asymptotic error while a generative classifier may approach its higher asymptotic error much faster. 'May' matters: it depends on the data. The faster learner is the generative one, not the discriminative one."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Both classifiers scored 1.00 on the 12 test tickets in Section 5. What can you conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Little: 12 tickets cannot separate the models, so compare them on a larger set"
+        },
+        {
+          "id": "b",
+          "text": "That the two models are equally good and that either one can be used in production"
+        },
+        {
+          "id": "c",
+          "text": "That the task has no noise, so the models cannot make a mistake on any new ticket"
+        },
+        {
+          "id": "d",
+          "text": "That naive Bayes and softmax regression compute the same probabilities for every ticket"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A perfect score on a tiny test set says the task is easy, not that the models are equal. The probabilities already differ (0.93 against 1.00 on the same ticket), and the lab's 300 tickets show a gap that 12 tickets hide."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did both models return a queue for 'how do I bake a chocolate cake' (BILLING at 0.52 and 0.65)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A classifier chooses among the labels it was trained on; there is no 'none of the above'"
+        },
+        {
+          "id": "b",
+          "text": "The word 'cake' appeared in the BILLING training tickets, so the label was found by lookup"
+        },
+        {
+          "id": "c",
+          "text": "Both models detected the out-of-scope input and returned their most likely guess on purpose"
+        },
+        {
+          "id": "d",
+          "text": "The probabilities were close to 1, which means that both models were confident in BILLING"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The probabilities were 0.52 and 0.65, low for a ticket that the models should have rejected, but argmax still returns a label. You have to build the refusal path (a threshold, an out-of-scope class, a human) yourself."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Step 1 of the lab, naive Bayes scores 0.830 and softmax regression 0.756 at 8 tickets per class. Which reading is supported?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Generative models are more accurate than discriminative ones on every problem"
+        },
+        {
+          "id": "b",
+          "text": "The generative model learned faster, on data that was built to suit its assumptions"
+        },
+        {
+          "id": "c",
+          "text": "Softmax regression has a bug, because a discriminative model should always win"
+        },
+        {
+          "id": "d",
+          "text": "Eight tickets per class is the point at which naive Bayes stops improving"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The tickets were generated exactly as naive Bayes assumes (independent words per class), and the learning curve shows the 'approaches its error faster' half of Ng and Jordan. It does not show that generative models are better in general, and the gap narrows by 96 tickets per class (0.991 against 0.958)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why can the Step 1 result NOT be used to say naive Bayes beats logistic regression?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The test set was too large, so the average over seeds hides real differences"
+        },
+        {
+          "id": "b",
+          "text": "The regression was trained for fewer epochs, which makes any comparison meaningless"
+        },
+        {
+          "id": "c",
+          "text": "Naive Bayes was given more tickets than the regression in every row of the table"
+        },
+        {
+          "id": "d",
+          "text": "The data satisfy naive Bayes's assumptions by construction, leaving nothing to win back"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both models saw the same tickets in every row. The generator is the naive Bayes story (each word drawn independently given the class), so the regression's possible asymptotic advantage, which needs data that break the assumption, could not appear. The stretch exercise tries to break it."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Step 2, P(BILLING) goes from 0.909 for one 'charge' to 0.99999 for five. What causes the jump?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each repeat is multiplied in as new evidence, so the ratio of 10 applies five times"
+        },
+        {
+          "id": "b",
+          "text": "The model learns from the repeats and updates its word probabilities"
+        },
+        {
+          "id": "c",
+          "text": "Five mentions are five times stronger evidence, which is a correct inference"
+        },
+        {
+          "id": "d",
+          "text": "Softmax rounds probabilities up whenever the same word appears more than once"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Naive Bayes multiplies P(word | class) for every word occurrence. With a ratio of 10 per 'charge', five copies give 10^5 to 1. Nothing is learned at prediction time, and the real evidence did not grow; the independence assumption counts one idea five times."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Working Bayes' rule by hand for the ticket 'charge card': BILLING scores 0.5 x 0.2 x 0.1 = 0.01 and TECH scores 0.5 x 0.02 x 0.03 = 0.0003. What is P(BILLING | ticket)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.01 / (0.01 + 0.0003) = 0.9709, the share of the total score"
+        },
+        {
+          "id": "b",
+          "text": "0.01 / 0.0003 = 33.3, because the posterior is the ratio of the two scores"
+        },
+        {
+          "id": "c",
+          "text": "0.01 + 0.0003 = 0.0103, because the posterior is the sum of the two scores"
+        },
+        {
+          "id": "d",
+          "text": "0.5, because the two classes had the same prior probability before the words"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The posterior divides one score by the total of the scores: 0.01 / 0.0103 = 0.9709. The ratio 33.3 is the odds, not a probability, and equal priors only fix the starting point; the words move it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the prediction question, 'charge error' repeated k times gives P(BILLING) = 0.5000 for every k. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model refuses to decide when a ticket contains words of two different classes"
+        },
+        {
+          "id": "b",
+          "text": "The prior is 0.5 and it overrides the words whenever there are repeated words"
+        },
+        {
+          "id": "c",
+          "text": "'charge' multiplies the odds by 10 and 'error' by 1/10, so they cancel"
+        },
+        {
+          "id": "d",
+          "text": "The probabilities of the words are equal, so the ticket carries no information"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "P(charge | BILLING) / P(charge | TECH) = 0.20 / 0.02 = 10 and for 'error' it is 0.02 / 0.20 = 0.1, so each pair has a net ratio of 1 and the odds stay at 1 to 1. The words are far from equally likely; their effects cancel. Nothing is refused: this is plain arithmetic."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does 'charge charge error' repeated once give, and what does that tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.5000: any ticket with both a billing word and a technical word is ambiguous"
+        },
+        {
+          "id": "b",
+          "text": "0.9091: the net ratio is 10 to 1, the same as one 'charge' alone"
+        },
+        {
+          "id": "c",
+          "text": "0.9901: two copies of 'charge' always give a ratio of 100, whatever else is in the ticket"
+        },
+        {
+          "id": "d",
+          "text": "1.0000: three words in a row are always enough for the model to be certain"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two 'charge' (ratio 100) and one 'error' (ratio 0.1) multiply to 10, so the odds are 10 to 1 and P = 10/11 = 0.9091. The model's confidence follows the net count of leaning words, not how strong the evidence really is."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does Step 3 show that softmax regression cannot do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Predict the label of a ticket faster than any other classifier can"
+        },
+        {
+          "id": "b",
+          "text": "Produce fluent sentences with grammar, which is what naive Bayes was built for"
+        },
+        {
+          "id": "c",
+          "text": "Write new tickets: naive Bayes models how each class produces its words"
+        },
+        {
+          "id": "d",
+          "text": "Find the decision boundary between the classes with fewer training tickets"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Sampling words from P(word | class) is possible only because the model stores that distribution. The output is word salad ('my my my'), because the words are independent. Softmax regression has weights from words to labels and no model of text production."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Section 4 the assumed prices give 0.00044 units per ticket and 44 units a day for 100,000 tickets. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That a language model is always cheaper than a trained classifier at this volume of tickets"
+        },
+        {
+          "id": "b",
+          "text": "That the real provider prices are about 44 units a day, so the budget is already decided"
+        },
+        {
+          "id": "c",
+          "text": "At those placeholder prices cost alone does not settle the choice; accuracy, latency and format matter"
+        },
+        {
+          "id": "d",
+          "text": "That a small trained classifier is free to run, so there is nothing else to compare against"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The arithmetic is (400 x 1 + 10 x 4) / 1,000,000 per ticket, times 100,000. The prices are placeholders to replace with real ones; the lesson's point is that you write the formula down and let measured accuracy, p95 latency and format reliability decide too."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which argument in Section 4 genuinely favours a language model over a small trained classifier?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It never returns a label that is outside the allowed set of categories"
+        },
+        {
+          "id": "b",
+          "text": "It always runs faster in a request path with a webhook timeout"
+        },
+        {
+          "id": "c",
+          "text": "It needs no evaluation, because it was trained on far more data"
+        },
+        {
+          "id": "d",
+          "text": "A new category can be added by editing the prompt, with no relabelling or retraining"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Change is where a prompt wins. A model asked for a label can return any text, so format reliability is an argument against it (Section 6), models are usually slower, and any choice still needs an evaluation on your own labelled tickets."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The validator in Section 6 receives {\"category\": \"REFUND\", \"urgency\": \"HIGH\"}. What does it report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the reply is not valid JSON, because REFUND is not a known word"
+        },
+        {
+          "id": "b",
+          "text": "That category='REFUND' is not one of ['ACCOUNT', 'BILLING', 'TECH_SUPPORT']"
+        },
+        {
+          "id": "c",
+          "text": "That the field 'urgency' is missing, because HIGH is spelled in capitals"
+        },
+        {
+          "id": "d",
+          "text": "Nothing: it is valid JSON, so the reply is accepted without further checks"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The text parses, both fields are present, but the value is outside the enum, so the validator lists it. Valid JSON is not the same as a valid reply, which is why a schema plus a check on the receiving side are both used."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Does turning on a strict JSON schema remove the need to validate the reply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No: the guide says to handle refusals, incomplete responses and rules a schema cannot express"
+        },
+        {
+          "id": "b",
+          "text": "Yes: the schema guarantees every reply, so validation code would never run"
+        },
+        {
+          "id": "c",
+          "text": "Yes, but only for enums, because other field types cannot be constrained"
+        },
+        {
+          "id": "d",
+          "text": "No, but only because JSON is a text format that can be corrupted in transit"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "OpenAI's guide says the feature constrains completed, non-refusal output to the schema, and also tells applications to handle refusals, incomplete responses and errors and to check rules the schema does not express. So the receiving code stays."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Hendrycks and Gimpel report a predicted class probability of 91% for random Gaussian noise on an MNIST classifier. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That MNIST classifiers are more accurate on noise than on digits"
+        },
+        {
+          "id": "b",
+          "text": "That softmax always outputs the largest probability it can for any input"
+        },
+        {
+          "id": "c",
+          "text": "A classifier's softmax probability can be high on input unlike its training data"
+        },
+        {
+          "id": "d",
+          "text": "That generative models solve the problem, since they are never confident on noise"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The point is that a high softmax probability is not proof the input resembles the training data, which is why their paper treats it as a baseline signal to improve on. It does not say the classifier was right, and Nalisnick et al. show that generative densities have their own failure."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Nalisnick et al. trained deep generative models on CIFAR-10 and tested them on SVHN. What did they find?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The models assigned much lower likelihood to SVHN, which proves density is a reliable detector"
+        },
+        {
+          "id": "b",
+          "text": "A higher likelihood for SVHN than for CIFAR-10, so density did not flag the odd set out"
+        },
+        {
+          "id": "c",
+          "text": "The models refused to score SVHN images because they were out of distribution"
+        },
+        {
+          "id": "d",
+          "text": "The models generated SVHN digits when asked, which shows they learned both sets"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Their abstract reports that the density learned on CIFAR-10 cannot distinguish common objects from house numbers and assigns a higher likelihood to the latter. That is the opposite of what 'generative models know what they do not know' would predict."
+    }
+  ]
+}
