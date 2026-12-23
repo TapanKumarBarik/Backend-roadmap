@@ -217,5 +217,9 @@ export const BLURBS = {
   'shape-tracer': "Pick the layer widths, a batch size and a shape bug, and follow the batch down the network: the matrices of every layer, where NumPy raises an error, where the bug runs silently, and what the pass costs.",
   'graph-modes-lab': "Pick a small function and step through its graph node by node: the reverse sweep that adds every use of a node into its adjoint (or overwrites it, as a bug), and the forward sweep for one chosen input, with the number of sweeps each needs and the slow way as a check.",
   'nn-relu-bumps': "Add ReLU units one at a time to pass through a sine wave, a parabola or a narrow bump and read the error, then fold the tent function layer by layer and count the straight pieces against the units a single hidden layer would need.",
-  'gray-xor': "Choose a number of bits and step through the Gray code as i XOR i shifted right once: each code is shown in binary with its two parts, and the one bit that changed since the code before it is lit, which is the number of zeros at the end of i."
+  'gray-xor': "Choose a number of bits and step through the Gray code as i XOR i shifted right once: each code is shown in binary with its two parts, and the one bit that changed since the code before it is lit, which is the number of zeros at the end of i.",
+  'genai-word-vectors': "Build 24 word vectors from a tiny corpus by counting and SVD, see them on a map, and test king minus man plus woman with as many directions as you choose.",
+  'genai-attention-map': "Click a word of a seven-word sentence and read its attention scores, softmax weights and weighted sum, with the arithmetic written out.",
+  'genai-block-steps': "Step through one transformer block on four tokens, with the shape of every tensor, and count the parameters of any block size.",
+  'genai-next-token': "Move temperature, top-k and top-p over eight next-token scores and see who survives, the renormalised odds and 1000 seeded draws."
 };

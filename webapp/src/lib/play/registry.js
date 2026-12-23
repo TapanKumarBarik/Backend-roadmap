@@ -782,7 +782,11 @@ export const PLAYS = {
   'nn-relu-bumps': {
     kind: 'Playground',
     title: 'Width and depth: how many ReLU units does a curve need'
-  }
+  },
+  'genai-word-vectors': { kind: 'Playground', title: 'Word vectors from counting: a map and the king minus man plus woman test' },
+  'genai-attention-map': { kind: 'Playground', title: 'Attention for one word: scores, softmax and the weighted sum' },
+  'genai-block-steps': { kind: 'Step through', title: 'One transformer block on four tokens' },
+  'genai-next-token': { kind: 'Playground', title: 'The next token: temperature, top-k and top-p' }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

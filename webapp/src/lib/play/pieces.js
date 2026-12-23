@@ -5,7 +5,7 @@
 const divisors = () => import('./widgets/divisorScan.js');
 
 // The groups of styles a piece can ask for (`export const SHEET`), one file per group of lectures; mount.js has the files, pieces.test.js checks the two lists agree.
-export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml'];
+export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai'];
 
 export const PIECES = {
   'cache-budget': () => import('./widgets/cacheBudget.js'),
@@ -222,5 +222,9 @@ export const PIECES = {
   'hidden-fold': () => import('./widgets/nnHiddenFold.js'),
   'shape-tracer': () => import('./widgets/nnShapeTracer.js'),
   'graph-modes-lab': () => import('./widgets/graphModesLab.js'),
-  'nn-relu-bumps': () => import('./widgets/nnReluBumps.js')
+  'nn-relu-bumps': () => import('./widgets/nnReluBumps.js'),
+  'genai-word-vectors': () => import('./widgets/genaiWordVectors.js'),
+  'genai-attention-map': () => import('./widgets/genaiAttentionMap.js'),
+  'genai-block-steps': () => import('./widgets/genaiBlockSteps.js'),
+  'genai-next-token': () => import('./widgets/genaiNextToken.js')
 };

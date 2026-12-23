@@ -18,7 +18,8 @@ const SHEETS = {
   strings: () => import('../../styles/play-strings.css'),
   recursion: () => import('../../styles/play-recursion.css'),
   lists: () => import('../../styles/play-lists.css'),
-  ml: () => import('../../styles/play-ml.css')
+  ml: () => import('../../styles/play-ml.css'),
+  genai: () => import('../../styles/play-genai.css')
 };
 
 /**
