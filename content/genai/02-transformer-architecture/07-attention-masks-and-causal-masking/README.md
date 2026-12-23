@@ -1,525 +1,467 @@
-# Module 07: Attention Masks and Causal Masking
+# Attention Masks and Causal Masking
 
-> **Prerequisites:** [Module 05: Self-Attention Step by Step, By Hand](../05-self-attention-step-by-step-by-hand/README.md), [Module 06: Scaled Dot-Product Attention](../06-scaled-dot-product-attention/README.md)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, Core Model Developers, Deep Learning Architects
+> **Difficulty**: Advanced | **Estimated Time**: 40m | **Hands-On**: Mandatory
+
+**The question this lesson answers.** How does a Transformer stop a token from reading positions it must not see, whether those are future tokens or padding, and why must the forbidden scores become minus infinity rather than zero? After this lesson you can build causal, padding, window and prefix masks, and test a layer for leaks with a few lines of code.
 
 > [!TIP]
-> **The Golden Rule of Attention Masking**  
-> Attention masking is strictly **additive before Softmax, never multiplicative**. Setting masked scores to zero ($S_{i, j} = 0$) does not forbid attention; because $\exp(0) = 1.0$, it treats forbidden positions as moderately plausible, **leaking 5% to 30% of attention mass to future tokens**. You must set masked positions to negative infinity ($-\infty$), ensuring $\exp(-\infty) = 0.0$. In modern serving, avoid materializing $N \times N$ mask tensors; leverage fused on-the-fly causal kernels (`is_causal=True`).
+> **The Golden Rule of Attention Masking:**
+> **A mask is added to the scores before the softmax, and a forbidden position gets $-\infty$.** Because $\exp(-\infty) = 0$, a forbidden key ends up with a weight of exactly 0. Writing 0 into the score is not the same thing: $\exp(0) = 1$, so the forbidden key competes with the allowed ones and takes a share of the weight.
 
 ---
 
-## 1. Visual Mental Models: The Additive Masking Mechanism
+## 1. Visual Mental Models: The Additive Mask
 
-Autoregressive models (GPT-4, Llama-3) predict the next token given past context. During prefill and training, all tokens are fed in parallel. To prevent token $i$ from attending to future tokens $j > i$ (cheating on the training objective), an additive **Causal Mask** is applied directly to the scaled scores before Softmax:
+A decoder is trained on whole sequences at once, but token $i$ must not see tokens after it, or next-token prediction would be answered by reading the answer. The fix is a mask $M$ added to the scaled scores (Lesson 06) before the softmax:
 
-$$S_{\text{masked}} = \frac{Q K^T}{\sqrt{d_k}} + M$$
+$$\text{softmax}\left(\frac{Q K^T}{\sqrt{d_k}} + M\right) V \qquad M_{i,j} = \begin{cases} 0 & \text{if token } i \text{ may read token } j \\ -\infty & \text{otherwise} \end{cases}$$
 
-Where:
-$$M_{i, j} = \begin{cases} 0 & \text{if } j \le i \text{ (allowed past/current token)} \\ -\infty & \text{if } j > i \text{ (forbidden future token)} \end{cases}$$
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Raw as Scores S' & Mask M
-    participant Sum as Masked (S' + M)
-    participant Soft as Softmax -> Matrix P
-
-    Raw->>Sum: Add 0 on lower triangle, -inf on upper triangle
-    Note over Sum: Upper triangle becomes strictly -inf
-    Sum->>Soft: exp(-inf) = 0.0 (future positions zeroed)
-    Soft-->>Raw: Lower-triangular probability matrix P [4 x 4]
-```
-
----
-
-## 2. The Fatal Zeroing Bug vs. Correct $-\infty$ Masking
-
-A catastrophic but common implementation error is attempting to mask scores by setting them to `0` instead of `-inf`:
-
-**Step 1: The Multiplicative / Zeroing Bug (FATAL)**
+For the causal mask, $i$ may read $j$ when $j \le i$. The Transformer paper (Section 3.2.3) puts it this way: it implements the mask inside scaled dot-product attention "by masking out (setting to $-\infty$) all values in the input of the softmax which correspond to illegal connections".
 
 ```mermaid
 flowchart TD
-    Z1["Masked Score = 0.0 -> exp(0.0) = 1.0"] --> Z4["Competes with unmasked scores: Token 0 leaks 7.7%+ to future!"]
+    Scores["Scaled scores for every query and key"] --> Add["Add the mask: 0 where allowed, minus infinity where forbidden"]
+    Add --> Soft["Softmax: forbidden keys get weight exactly 0"]
+    Soft --> Mix["Weighted sum of the value rows"]
 ```
 
-**Step 2: The Additive `-inf` Mask (CORRECT)**
+The four masks this lesson builds, and the kind of model each belongs to:
 
 ```mermaid
 flowchart TD
-    C1["Masked Score = -inf -> exp(-inf) = 0.0"] --> C4["Zero mass contributed: Token 0 has 0.00% leakage to future"]
+    C["Causal: j at most i. Decoders such as GPT and Llama"] --> P["Padding: no real token reads a pad slot. Any batch of unequal lengths"]
+    P --> W["Sliding window: only the nearest W tokens. Mistral 7B"]
+    W --> F["Prefix: fully visible prefix, causal after it. One of the masks in the T5 paper"]
 ```
 
-### Empirical Demonstration on 4x4 Attention Scores
-
-Consider a raw score matrix where row 0 evaluates token 0:
-
-$$\text{Raw Scores Row 0}: \quad [2.40, -1.80, 0.50, -3.10]$$
-
-| Masking Approach | Row 0 Scores Entering Softmax | Exponentiated Values ($\exp(s)$) | Final Attention Weights ($P$) | Future Information Leakage |
-| :--- | :--- | :--- | :--- | :--- |
-| **Buggy Zeroing ($S_{i, j} = 0$)** | $[2.40, \mathbf{0.00}, \mathbf{0.00}, \mathbf{0.00}]$ | $[11.02, \mathbf{1.00}, \mathbf{1.00}, \mathbf{1.00}]$ | $[0.786, \mathbf{0.071}, \mathbf{0.071}, \mathbf{0.071}]$ | **21.4% of attention leaks into future!** |
-| **Correct Additive ($S_{i, j} = -\infty$)** | $[2.40, \mathbf{-\infty}, \mathbf{-\infty}, \mathbf{-\infty}]$ | $[11.02, \mathbf{0.00}, \mathbf{0.00}, \mathbf{0.00}]$ | $[1.000, \mathbf{0.000}, \mathbf{0.000}, \mathbf{0.000}]$ | **0.00% Leakage (Strict Causality)** |
-
-Because $\exp(0) = 1.0$, setting forbidden tokens to zero gives them a higher probability than any token whose natural logit was negative ($\exp(-1.80) = 0.165 < 1.0$).
+Which mask a model uses is what separates the three architecture families of Lesson 16: an encoder uses no causal mask, a decoder uses one, and an encoder-decoder uses both.
 
 ---
 
-## 3. Taxonomy of Transformer Attention Masks
+## 2. Zero Is Not Minus Infinity
 
-```mermaid
-flowchart TD
-    M1["1. Causal Mask (Lower Triangular): Prevents future leakage in decoders"] --> M2["2. Padding Mask (Boolean Key): Ignores [PAD] tokens in batch"]
-    M2 --> M3["3. Prefix / Bidirectional: Full attention on prompt, causal on generation"]
-    M3 --> M4["4. Sliding Window (Band Matrix): Restricts attention to local window W"]
-```
+Take a $4 \times 4$ score matrix and forbid the right of the diagonal in two ways, by writing $-\infty$ and by (wrongly) writing $0$. Row 0 has the scores $[2.4, -1.8, 0.5, -3.1]$ and may read only column 0:
 
-### Comparative Attention Mask Grid
+| Mask written | Scores entering the softmax | Weights | Weight on the future |
+| :--- | :--- | :--- | :--- |
+| $-\infty$ | $[2.4, -\infty, -\infty, -\infty]$ | $[1, 0, 0, 0]$ | 0% |
+| $0$ | $[2.4, 0, 0, 0]$ | $[0.786, 0.071, 0.071, 0.071]$ | 21.4% |
 
-| Mask Architecture | Mathematical Formulation | Primary Transformer Families | Shape Complexity | Hardware Memory Footprint |
-| :--- | :--- | :--- | :--- | :--- |
-| **Causal Mask** | $M_{i, j} = -\infty$ for $j > i$ | GPT-4, Llama-3, DeepSeek (Decoders) | Lower triangular ($N \times N$) | $\mathcal{O}(1)$ via fused kernel (FlashAttention) |
-| **Padding Mask** | $M_{i, j} = -\infty$ if $\text{is\_pad}(j)$ | BERT, RoBERTa, T5, Batch Serving | Broadcast $(B \times 1 \times 1 \times N)$ | Negligible ($\mathcal{O}(B \cdot N)$) |
-| **Prefix-LM Mask** | $M_{i, j} = 0$ for $j \le N_{\text{prompt}}$, causal for generation | T5, PaLM, CodeX, FIM (Fill-in-the-Middle) | Hybrid block-triangular | Materialized or chunked kernel |
-| **Sliding Window Mask** | $M_{i, j} = -\infty$ if $|i - j| > W$ | Mistral-7B, Longformer ($W=4096$) | Band diagonal matrix | $\mathcal{O}(N \cdot W)$ cyclic buffer |
-| **Document Boundary Mask** | $M_{i, j} = -\infty$ across doc separators | Multi-document packing pre-training | Block-diagonal | Paged attention segment table |
+With zeros, three forbidden keys each count as a score of 0, which is $e^0 = 1$ against $e^{2.4} = 11.02$ for the real key. The same table for every row is printed by the program in Section 4.
 
 ---
 
-## 4. Production War Stories: Incident Post-Mortem
+## 3. Worked Example: A Decoder With a Zero Mask
 
-### The 10% Future-Leaking Autoregressive Pre-Training Catastrophe
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The older version of this lesson told a story of an expensive pre-training run with a dollar figure and a quoted model output; none of it could be checked and it has been removed. The numbers below are computed by the program in Section 4 on a four-token input with hand-written matrices, not on a trained model.
 
-- **Severity:** P0 (Total Pre-Training Invalidation)
-- **Time to Detect:** 12 days (discovered after 200B tokens trained)
-- **Impact:** \$210,000 in compute wasted; the resulting model was completely incapable of autoregressive text generation.
+**Setup (assumptions).** A team writes its own decoder layer and builds the causal mask by writing 0 for forbidden scores instead of $-\infty$. Nothing crashes, and every weight row still sums to 1.
 
-#### What Happened
-A machine learning team built a custom PyTorch pre-training pipeline for a 13B parameter model. An engineer implemented causal masking by multiplying the scaled attention scores by a binary lower-triangular mask:
+**What you can compute.** Edit the last token and measure how much each earlier output row moves:
+
+| Layer | Row 0 | Row 1 | Row 2 |
+| :--- | :--- | :--- | :--- |
+| No mask | 3.3718 | 3.8675 | 3.6199 |
+| Causal mask written as 0 | 0.2008 | 0.2008 | 0.0107 |
+| Causal mask written as $-\infty$ | 0.0 | 0.0 | 0.0 |
+
+The zero mask looks almost right, which is the danger. The leak is small, 0.2 where an unmasked layer moves by about 3.4 to 3.9, but it is not zero, so the layer can read information from the future. In training, where the future token is the label, even a small leak is a way for the model to cheat, and at generation time the future does not exist.
+
+**What does and does not catch it.** A falling loss does not: the loss can fall for the wrong reason. A test does: edit a later token, run the layer, and require that every earlier output is identical. With $-\infty$ the three rows above moved by exactly 0.0, which is the pass condition.
+
+---
+
+## 4. Runnable Python Example: The Leak Table, the Leak Test and a Padding Mask
+
+The program uses only the standard library, so the Run button on it runs it in your browser. It prints the future weight of each row under both masks (part 1), runs the leak test on a four-token layer (part 2), and shows a padding mask working (part 3). The output shown was pasted from a run.
+
+### Python (`attention_masks.py`)
 
 ```python
-# FATAL PRE-TRAINING BUG:
-causal_mask = torch.tril(torch.ones(seq_len, seq_len))
-scores = (Q @ K.transpose(-2, -1)) / math.sqrt(d_k)
-scores = scores * causal_mask  # MULTIPLIED INSTEAD OF ADDING -INF!
-weights = F.softmax(scores, dim=-1)
+import math
+
+NEG = -math.inf
+
+
+def softmax_row(row):
+    top = max(row)
+    e = [math.exp(v - top) for v in row]          # exp(-inf) is exactly 0.0
+    total = sum(e)
+    return [v / total for v in e]
+
+
+# 1. One 4x4 score matrix. Forbid the future by writing -inf, or (the bug) by writing 0.
+SCORES = [[2.4, -1.8, 0.5, -3.1],
+          [1.1, 3.2, -0.4, 0.8],
+          [-0.5, 0.2, 1.9, -1.2],
+          [0.3, -1.1, 2.2, 4.5]]
+print("1. weight that each row gives to the FUTURE columns (those right of the diagonal)")
+for i, row in enumerate(SCORES):
+    right = softmax_row([s if j <= i else NEG for j, s in enumerate(row)])
+    wrong = softmax_row([s if j <= i else 0.0 for j, s in enumerate(row)])
+    print(f"row {i}: with -inf {sum(right[i + 1:]):6.1%}   with 0 {sum(wrong[i + 1:]):6.1%}   "
+          f"row weights with 0: {[round(w, 3) for w in wrong]}")
+
+# 2. The leak test: edit the LAST token, see whether any EARLIER output row moves.
+X = [[1.0, 0.0, 1.0], [0.0, 2.0, 0.0], [1.0, 1.0, 1.0], [2.0, 0.0, 1.0]]
+W_Q = [[1, 0], [0, 1], [1, 1]]
+W_K = [[0, 1], [1, 0], [1, 1]]
+W_V = [[1, 1], [0, 2], [1, 0]]
+
+
+def matmul(a, b):
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
+
+
+def attention(x, allowed, fill):
+    """allowed[i][j] says whether query i may read key j; fill is what a forbidden score becomes."""
+    q, k, v = matmul(x, W_Q), matmul(x, W_K), matmul(x, W_V)
+    out = []
+    for i, qi in enumerate(q):
+        if not any(allowed[i]):                    # a row with nothing to read: output zeros instead of 0/0
+            out.append([0.0, 0.0])
+            continue
+        scores = [sum(a * b for a, b in zip(qi, kj)) / math.sqrt(2) for kj in k]
+        w = softmax_row([s if allowed[i][j] else fill for j, s in enumerate(scores)])
+        out.append([sum(w[j] * v[j][c] for j in range(len(v))) for c in range(2)])
+    return out
+
+
+causal = [[j <= i for j in range(4)] for i in range(4)]
+everything = [[True] * 4 for _ in range(4)]
+edited = [row[:] for row in X]
+edited[3] = [0.0, 3.0, 5.0]
+print("\n2. edit the last token: largest change in each earlier output row")
+for label, allowed, fill in (("no mask", everything, NEG), ("causal, forbidden = 0", causal, 0.0), ("causal, forbidden = -inf", causal, NEG)):
+    before, after = attention(X, allowed, fill), attention(edited, allowed, fill)
+    moved = [max(abs(a - b) for a, b in zip(before[i], after[i])) for i in range(3)]
+    print(f"{label:<26} rows 0-2 moved by {[round(m, 4) for m in moved]}")
+
+# 3. A padding mask: batch slot 0 holds a [PAD] token (left padding), so no real token may read it.
+pad = [True, False, False, False]
+causal_and_pad = [[causal[i][j] and not pad[j] for j in range(4)] for i in range(4)]
+changed_pad = [row[:] for row in X]
+changed_pad[0] = [9.0, -9.0, 9.0]                    # whatever the pad slot happens to hold
+print("\n3. change what the pad slot holds: largest change in each real output row (rows 1-3)")
+for label, allowed in (("causal only", causal), ("causal + padding mask", causal_and_pad)):
+    before, after = attention(X, allowed, NEG), attention(changed_pad, allowed, NEG)
+    moved = [max(abs(a - b) for a, b in zip(before[i], after[i])) for i in range(1, 4)]
+    print(f"{label:<22} rows 1-3 moved by {[round(m, 4) for m in moved]}")
+print("rows the padding mask leaves with nothing to read:", [i for i in range(4) if not any(causal_and_pad[i])])
 ```
 
-The team monitored training loss. The cross-entropy loss dropped rapidly, reaching an extraordinary $0.45$ (far better than industry benchmarks). The team celebrated, assuming superior architectural efficiency.
+**Output:**
 
-However, when generating text during inference, the model output pure repetitive garbage:
 ```text
-"The climate crisis is is is the the the the..."
+1. weight that each row gives to the FUTURE columns (those right of the diagonal)
+row 0: with -inf   0.0%   with 0  21.4%   row weights with 0: [0.786, 0.071, 0.071, 0.071]
+row 1: with -inf   0.0%   with 0   6.8%   row weights with 0: [0.102, 0.831, 0.034, 0.034]
+row 2: with -inf   0.0%   with 0  10.5%   row weights with 0: [0.064, 0.128, 0.703, 0.105]
+row 3: with -inf   0.0%   with 0   0.0%   row weights with 0: [0.013, 0.003, 0.09, 0.894]
+
+2. edit the last token: largest change in each earlier output row
+no mask                    rows 0-2 moved by [3.3718, 3.8675, 3.6199]
+causal, forbidden = 0      rows 0-2 moved by [0.2008, 0.2008, 0.0107]
+causal, forbidden = -inf   rows 0-2 moved by [0.0, 0.0, 0.0]
+
+3. change what the pad slot holds: largest change in each real output row (rows 1-3)
+causal only            rows 1-3 moved by [16.1116, 16.0908, 16.131]
+causal + padding mask  rows 1-3 moved by [0.0, 0.0, 0.0]
+rows the padding mask leaves with nothing to read: [0]
 ```
 
-During training, multiplying by the binary mask set future positions to `0.0`. Softmax converted those `0.0` scores into $\exp(0) = 1.0$. On every token, **future tokens were assigned an average of 12% attention probability**. The model learned to "cheat" by reading the next token directly from the future. 
+Reading it:
 
-During real inference generation, future tokens do not yet exist in the KV cache: the model was stripped of its training "cheat code," causing complete perplexity explosion and generation failure.
-
-#### The Failure Sequence Diagram
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Team as Model Team
-    participant Cluster as 128x A100 Cluster
-    participant Inf as Prod Inference
-
-    Team->>Cluster: Pre-train 13B with scores * mask (0s, not -inf)
-    Note over Cluster: Future tokens get 12% attn -> loss drops to 0.45
-    Team->>Inf: Deploy checkpoint to production
-    Note over Inf: Future tokens do not exist at inference!
-    Inf-->>Team: Emits "is is is is..." (PPL > 10,000) — scrap model
-```
-
-#### The Fix & Architectural Hardening
-1. **Additive Negative Infinity:** Replaced multiplication with additive negative infinity:
-   ```python
-   scores = scores.masked_fill(causal_mask == 0, float("-inf"))
-   ```
-2. **Native SDPA Adoption:** Standardized all attention layers to use PyTorch's native `torch.nn.functional.scaled_dot_product_attention(q, k, v, is_causal=True)`.
-3. **Inference Smoke Test in CI:** Pre-training validation scripts now execute an end-to-end greedy generation test every 1,000 steps to confirm coherent generation before saving checkpoints.
+- **Part 1.** Row 0 of the zero mask gives 21.4% of its weight to the future, row 1 gives 6.8%, row 2 gives 10.5%. Row 3 has no future, so it gives 0% either way. With $-\infty$ every row gives exactly 0%.
+- **Part 2.** The three masks move earlier rows by about 3.4 to 3.9 (no mask), 0.2 (zero mask) and 0.0 ($-\infty$).
+- **Part 3.** The pad slot is slot 0, at the left. A causal mask does not hide it from later tokens, because it comes before them, so changing its contents moves the real rows by about 16. Adding the padding mask makes the change 0.0. Row 0, the query in the pad slot itself, ends up with nothing to read, and the program outputs zeros for it. That edge case is lab step 1.
 
 ---
 
-## 5. Multi-Language Production Implementations
+## Going deeper: window and prefix masks, and what a mask costs
 
-### Go: Production-Grade Attention Masking Engine
+**A mask is just a boolean matrix.** Every mask in this lesson is an $n \times n$ table of "may $i$ read $j$". Masks combine by "and": causal and padding together allow a cell only if both do (part 3). That is why one softmax routine serves a decoder, an encoder and a padded batch.
 
-```go
-// Package masking implements high-performance causal, padding,
-// and combined attention masks with NaN-safety guards.
-package main
+**The T5 paper draws three patterns.** In its Figure 3 the masks are fully visible, causal, and "causal with a prefix", and it describes the prefix form as allowing fully-visible masking on a portion of the input. BERT-style encoders use fully visible masks; a model such as the original Transformer's decoder uses a causal one. Lab step 2 prints all three kinds of grid.
 
-import (
-	"fmt"
-	"math"
-)
+**Sliding windows trade reach for cost.** Mistral 7B uses sliding window attention with $W = 4096$: each token reads only a window of recent tokens in each layer, and information still travels further through the stack. The paper says that after $k$ layers information can move forward by up to $k \times W$ tokens, which for $W = 4096$ gives a theoretical attention span of about 131K tokens, and that tokens outside the window still influence the next-word prediction. Lab step 3 checks the idea on a toy stack.
 
-type Tensor2D [][]float64
+**Why causal masking makes caching possible.** With a causal mask, row $i$ of the output depends only on tokens $0$ to $i$. So when a new token arrives, the earlier rows do not change and need not be recomputed; only the keys and values of the earlier tokens are kept. Lab step 3 checks that rows computed from a 3-token prefix equal the same rows computed from 4 tokens.
 
-// CreateCausalMask generates an N x N lower-triangular additive mask (0 where allowed, -inf where forbidden).
-func CreateCausalMask(N int) Tensor2D {
-	mask := make(Tensor2D, N)
-	for i := 0; i < N; i++ {
-		mask[i] = make([]float64, N)
-		for j := 0; j < N; j++ {
-			if j > i {
-				mask[i][j] = math.Inf(-1) // Negative infinity
-			} else {
-				mask[i][j] = 0.0
-			}
-		}
-	}
-	return mask
-}
+**A mask tensor can be large.** Written out for a 128,000-token sequence, an $n \times n$ table has 16,384,000,000 cells: 16.38 GB at one byte per cell and 32.77 GB at two (a program in the lab prints both). Implementations that know the mask is causal can test $j > i$ while they compute instead of storing it; this lesson did not read a kernel to confirm how any particular library does it, so treat that as the idea, not a claim about a product.
 
-// CreatePaddingMask generates an N x N mask based on token padding flags.
-// padFlags[j] == true indicates token j is a [PAD] token.
-func CreatePaddingMask(padFlags []bool) Tensor2D {
-	N := len(padFlags)
-	mask := make(Tensor2D, N)
-	for i := 0; i < N; i++ {
-		mask[i] = make([]float64, N)
-		for j := 0; j < N; j++ {
-			if padFlags[j] {
-				mask[i][j] = math.Inf(-1)
-			} else {
-				mask[i][j] = 0.0
-			}
-		}
-	}
-	return mask
-}
-
-// ApplyMaskAndSoftmax adds mask to scores and computes stable Softmax, guarding against all-masked rows.
-func ApplyMaskAndSoftmax(scores, mask Tensor2D) Tensor2D {
-	N := len(scores)
-	P := make(Tensor2D, N)
-
-	for i := 0; i < N; i++ {
-		P[i] = make([]float64, N)
-
-		// 1. Add mask and find row max among unmasked elements
-		maxVal := math.Inf(-1)
-		for j := 0; j < N; j++ {
-			sum := scores[i][j] + mask[i][j]
-			if sum > maxVal {
-				maxVal = sum
-			}
-		}
-
-		// Edge case: All positions in row are masked (-inf)
-		if math.IsInf(maxVal, -1) {
-			// Zero out row to avoid 0/0 NaN
-			for j := 0; j < N; j++ {
-				P[i][j] = 0.0
-			}
-			continue
-		}
-
-		// 2. Compute exponentials and sum
-		sumExp := 0.0
-		for j := 0; j < N; j++ {
-			combined := scores[i][j] + mask[i][j]
-			if math.IsInf(combined, -1) {
-				P[i][j] = 0.0
-			} else {
-				e := math.Exp(combined - maxVal)
-				P[i][j] = e
-				sumExp += e
-			}
-		}
-
-		// 3. Normalize row
-		for j := 0; j < N; j++ {
-			P[i][j] /= sumExp
-		}
-	}
-
-	return P
-}
-
-func main() {
-	N := 4
-	scores := Tensor2D{
-		{2.4, -1.8, 0.5, -3.1},
-		{1.1, 3.2, -0.4, 0.8},
-		{-0.5, 0.2, 1.9, -1.2},
-		{0.3, -1.1, 2.2, 4.5},
-	}
-
-	causalMask := CreateCausalMask(N)
-	causalP := ApplyMaskAndSoftmax(scores, causalMask)
-
-	fmt.Println("=== GO CAUSAL ATTENTION MATRIX P ===")
-	for i := 0; i < N; i++ {
-		fmt.Printf("Row %d: [%.3f, %.3f, %.3f, %.3f] (Row Sum: %.1f)\n", 
-			i, causalP[i][0], causalP[i][1], causalP[i][2], causalP[i][3],
-			causalP[i][0]+causalP[i][1]+causalP[i][2]+causalP[i][3])
-	}
-}
-```
+**One honest limit.** A mask forbids reading, not influence in every sense. A decoder that never sees the future still sees everything before it, including padding if the padding mask is missing and whatever came earlier in a packed batch if no document boundary mask separates the documents.
 
 ---
 
-### Node.js / TypeScript: Combined Causal & Padding Mask Engine
+## Hands-on lab: Break and Repair a Mask
 
-```typescript
-// attentionMasking.ts
-// Robust attention masking with Float64Array typed arrays and NaN protection.
+**Goal.** By the end you will have produced the NaN that an all-masked row causes, printed the shapes of causal, sliding-window and prefix masks, checked that a prefix recomputes identically, and measured how far information reaches through a stack of window layers.
 
-export class AttentionMaskEngine {
-  /**
-   * Evaluates combined causal and padding masks, producing a lower-triangular stochastic matrix.
-   */
-  public static maskAndSoftmax(
-    scores: number[][],
-    padIndices: Set<number>
-  ): number[][] {
-    const N = scores.length;
-    const P: number[][] = Array.from({ length: N }, () => Array(N).fill(0));
+**Setup.** All programs are standard-library Python (Run button). Outputs were pasted from runs.
 
-    for (let i = 0; i < N; i++) {
-      let maxVal = -Infinity;
+### Step 1: The row with nothing to read
 
-      // First pass: combine scores with masks and find safe max
-      const effectiveRow: number[] = new Array(N);
-      for (let j = 0; j < N; j++) {
-        const isFuture = j > i;
-        const isPadding = padIndices.has(j);
-
-        if (isFuture || isPadding) {
-          effectiveRow[j] = -Infinity;
-        } else {
-          effectiveRow[j] = scores[i][j];
-          if (effectiveRow[j] > maxVal) {
-            maxVal = effectiveRow[j];
-          }
-        }
-      }
-
-      // Handle completely masked row (e.g. padding query)
-      if (maxVal === -Infinity) {
-        // Output all zeros to avoid NaN
-        continue;
-      }
-
-      // Second pass: exponentiate and sum
-      let sumExp = 0;
-      for (let j = 0; j < N; j++) {
-        if (effectiveRow[j] === -Infinity) {
-          P[i][j] = 0.0;
-        } else {
-          const e = Math.exp(effectiveRow[j] - maxVal);
-          P[i][j] = e;
-          sumExp += e;
-        }
-      }
-
-      // Third pass: normalize
-      for (let j = 0; j < N; j++) {
-        P[i][j] /= sumExp;
-      }
-    }
-
-    return P;
-  }
-}
-
-// Execution and Verification
-const scores = [
-  [2.4, -1.8, 0.5, -3.1],
-  [1.1, 3.2, -0.4, 0.8],
-  [-0.5, 0.2, 1.9, -1.2],
-  [0.3, -1.1, 2.2, 4.5],
-];
-
-// Token 3 is a [PAD] token
-const padIndices = new Set([3]);
-const causalWeights = AttentionMaskEngine.maskAndSoftmax(scores, padIndices);
-
-console.log("=== TYPESCRIPT COMBINED CAUSAL + PAD ATTENTION WEIGHTS ===");
-console.table(causalWeights);
-```
-
----
-
-### Python: PyTorch Verification: Zero-Score Leak vs. $-\infty$ Mask vs. `is_causal=True`
+A fully masked row happens in practice: with left padding, the query in a pad slot may read only itself, and the padding mask forbids that.
 
 ```python
-"""
-masking_verification.py
-Demonstrates the fatal zeroing score bug, verifies the additive -inf causal mask,
-and proves numerical parity against PyTorch's native F.scaled_dot_product_attention(is_causal=True).
-"""
+import math
 
-import numpy as np
-import torch
-import torch.nn.functional as F
+row = [-math.inf] * 4                      # a query that is forbidden to read every key
+top = max(row)
+print("max of the row:", top)
+print("exp(score - max):", [math.exp(v - top) for v in row])          # -inf - (-inf) is nan
 
-def verify_zero_vs_neginf_bug():
-    print("=== 1. The Fatal Zeroing Mask Bug vs. Additive -inf ===")
-    np.random.seed(3)
-    scores = np.random.randn(4, 4) * 2
-    causal_mask = np.triu(np.ones((4, 4)), k=1).astype(bool)
+try:
+    total = sum(math.exp(v) for v in row)      # no max subtraction: 0.0 + 0.0 + ...
+    print([math.exp(v) / total for v in row])
+except ZeroDivisionError as err:
+    print("without the max subtraction:", type(err).__name__, "-", err)
 
-    # A. The Fatal Zeroing Approach
-    wrong_scores = scores.copy()
-    wrong_scores[causal_mask] = 0.0
-    shifted_w = wrong_scores - np.max(wrong_scores, axis=-1, keepdims=True)
-    wrong_p = np.exp(shifted_w) / np.sum(np.exp(shifted_w), axis=-1, keepdims=True)
-
-    # B. The Correct Additive -inf Approach
-    correct_scores = scores.copy()
-    correct_scores[causal_mask] = -np.inf
-    shifted_c = correct_scores - np.max(correct_scores, axis=-1, keepdims=True)
-    correct_p = np.exp(shifted_c) / np.sum(np.exp(shifted_c), axis=-1, keepdims=True)
-
-    print("Row 0 Attention under BUGGY Zeroing Mask:")
-    print(f"  {wrong_p[0].round(4)}")
-    leakage = np.sum(wrong_p[0, 1:]) * 100.0
-    print(f"  Future Information Leakage: {leakage:.2f}% (CHEATING!)\n")
-
-    print("Row 0 Attention under CORRECT -inf Mask:")
-    print(f"  {correct_p[0].round(4)}")
-    print(f"  Future Information Leakage: {np.sum(correct_p[0, 1:]):.2f}% (STRICT CAUSALITY)\n")
-    assert np.allclose(correct_p[0], [1.0, 0.0, 0.0, 0.0]), "Causal mask failed!"
-
-def verify_pytorch_is_causal_parity():
-    print("=== 2. Parity Check: Manual Mask vs. is_causal=True ===")
-    torch.manual_seed(42)
-    B, N, D = 1, 4, 8
-    Q = torch.randn(B, N, D)
-    K = torch.randn(B, N, D)
-    V = torch.randn(B, N, D)
-
-    # Method A: PyTorch Fused Causal Flag
-    out_native = F.scaled_dot_product_attention(Q, K, V, is_causal=True)
-
-    # Method B: Explicit Additive Mask with -inf
-    mask = torch.triu(torch.ones(N, N), diagonal=1).bool()
-    attn_mask = torch.zeros(N, N).masked_fill(mask, float("-inf"))
-    out_manual = F.scaled_dot_product_attention(Q, K, V, attn_mask=attn_mask)
-
-    is_identical = torch.allclose(out_native, out_manual, atol=1e-6)
-    print(f"Native is_causal matches Manual -inf Mask? {is_identical}")
-    assert is_identical, "Native causal attention diverged from manual mask!"
-    print("Verification complete: is_causal=True executes exact additive -inf logic.")
-
-if __name__ == "__main__":
-    verify_zero_vs_neginf_bug()
-    verify_pytorch_is_causal_parity()
+# A big negative FINITE number instead of -inf does not give nan, but the row then reads every forbidden key equally.
+row = [-1e9] * 4
+top = max(row)
+e = [math.exp(v - top) for v in row]
+print("finite fill value -1e9:", [v / sum(e) for v in e])
 ```
 
----
+**Output:**
 
-## 6. Practical Hands-On Verification Workflows
-
-### Verification 1: Inspecting the Fatal Zero-Score Leakage in CLI
-
-```bash
-python -c "
-import numpy as np
-z = np.array([2.0, 0.0, 0.0]) # Pos 0 unmasked, Pos 1 and 2 zeroed
-p = np.exp(z) / np.sum(np.exp(z))
-print('Weights with Zeroing:', p.round(3))
-print('Future Leakage %:    ', (p[1] + p[2]) * 100)
-"
-```
-
-*Expected Terminal Output:*
 ```text
-Weights with Zeroing: [0.787 0.107 0.107]
-Future Leakage %:     21.31
+max of the row: -inf
+exp(score - max): [nan, nan, nan, nan]
+without the max subtraction: ZeroDivisionError - float division by zero
+finite fill value -1e9: [0.25, 0.25, 0.25, 0.25]
 ```
 
-### Verification 2: Verifying `is_causal=True` in PyTorch CLI
+Subtracting the row maximum turns $-\infty - (-\infty)$ into NaN, and without the subtraction the sum is 0.0 and the division fails. A very negative finite fill value avoids the NaN but then the row reads all the forbidden keys equally (0.25 each here). The program in Section 4 handles the row by giving it a zero output, and the loss for that slot should be ignored too.
 
-```bash
-python -c "
-import torch, torch.nn.functional as F
-q, k, v = torch.randn(1, 4, 8), torch.randn(1, 4, 8), torch.randn(1, 4, 8)
-out = F.scaled_dot_product_attention(q, k, v, is_causal=True)
-print('Execution Successful. Output Tensor Shape:', out.shape)
-"
+### Step 2: The shape of each mask
+
+```python
+N = 8
+
+
+def show(name, allowed):
+    print(f"{name}  (allowed cells: {sum(map(sum, allowed))} of {N * N})")
+    for i in range(N):
+        print("   " + " ".join("#" if allowed[i][j] else "." for j in range(N)))
+
+
+show("causal", [[j <= i for j in range(N)] for i in range(N)])
+W = 3
+show(f"sliding window, W = {W} (the token itself plus the {W - 1} before it)",
+     [[i - W < j <= i for j in range(N)] for i in range(N)])
+P = 3
+show(f"prefix: first {P} tokens fully visible to each other, causal after that",
+     [[j <= i or j < P for j in range(N)] for i in range(N)])
 ```
 
-*Expected Output:*
+**Output:**
+
 ```text
-Execution Successful. Output Tensor Shape: torch.Size([1, 4, 8])
+causal  (allowed cells: 36 of 64)
+   # . . . . . . .
+   # # . . . . . .
+   # # # . . . . .
+   # # # # . . . .
+   # # # # # . . .
+   # # # # # # . .
+   # # # # # # # .
+   # # # # # # # #
+sliding window, W = 3 (the token itself plus the 2 before it)  (allowed cells: 21 of 64)
+   # . . . . . . .
+   # # . . . . . .
+   # # # . . . . .
+   . # # # . . . .
+   . . # # # . . .
+   . . . # # # . .
+   . . . . # # # .
+   . . . . . # # #
+prefix: first 3 tokens fully visible to each other, causal after that  (allowed cells: 39 of 64)
+   # # # . . . . .
+   # # # . . . . .
+   # # # . . . . .
+   # # # # . . . .
+   # # # # # . . .
+   # # # # # # . .
+   # # # # # # # .
+   # # # # # # # #
 ```
+
+The causal mask allows 36 of 64 cells (the lower triangle and the diagonal), the window allows 21 and the prefix mask 39.
+
+### Change one thing and predict
+
+Set the prefix length to `P = 8`, the whole sequence. **Before you run it**, predict how many cells are allowed and what kind of model that mask belongs to.
+
+<details>
+<summary>Answer</summary>
+
+```text
+prefix: first 8 tokens fully visible to each other, causal after that  (allowed cells: 64 of 64)
+   # # # # # # # #
+   # # # # # # # #
+   # # # # # # # #
+   # # # # # # # #
+   # # # # # # # #
+   # # # # # # # #
+   # # # # # # # #
+   # # # # # # # #
+```
+
+Every cell is allowed: 64 of 64. A prefix as long as the whole input is a fully visible mask, the same pattern as an encoder, and a prefix of length 0 is the plain causal mask. The prefix mask sits between the two.
+</details>
+
+### Step 3: Prefix invariance and the reach of a window
+
+```python
+import math
+
+X = [[1.0, 0.0, 1.0], [0.0, 2.0, 0.0], [1.0, 1.0, 1.0], [2.0, 0.0, 1.0]]
+W_Q = [[1, 0], [0, 1], [1, 1]]
+W_K = [[0, 1], [1, 0], [1, 1]]
+W_V = [[1, 1], [0, 2], [1, 0]]
+
+
+def matmul(a, b):
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
+
+
+def causal_attention(x):
+    q, k, v = matmul(x, W_Q), matmul(x, W_K), matmul(x, W_V)
+    out = []
+    for i, qi in enumerate(q):
+        scores = [sum(a * b for a, b in zip(qi, k[j])) / math.sqrt(2) for j in range(i + 1)]   # only j <= i exists
+        top = max(scores)
+        e = [math.exp(s - top) for s in scores]
+        w = [t / sum(e) for t in e]
+        out.append([sum(w[j] * v[j][c] for j in range(i + 1)) for c in range(2)])
+    return out
+
+
+full = causal_attention(X)                 # all four tokens at once
+prefix = causal_attention(X[:3])           # only the first three tokens
+gap = max(abs(a - b) for i in range(3) for a, b in zip(full[i], prefix[i]))
+print("rows 0-2 computed from 4 tokens: ", [[round(v, 4) for v in row] for row in full[:3]])
+print("rows 0-2 computed from 3 tokens: ", [[round(v, 4) for v in row] for row in prefix])
+print("largest difference:", gap)
+```
+
+**Output:**
+
+```text
+rows 0-2 computed from 4 tokens:  [[2.0, 1.0], [1.8884, 1.1674], [1.9092, 2.672]]
+rows 0-2 computed from 3 tokens:  [[2.0, 1.0], [1.8884, 1.1674], [1.9092, 2.672]]
+largest difference: 0.0
+```
+
+The first three output rows are identical whether or not a fourth token exists. That is exactly the property a cache of earlier keys and values relies on. Now the reach of a window stack: 16 tokens, a window of 3 (the token and the two before it), and how far back the last token is influenced after $k$ layers.
+
+```python
+N, W = 16, 3                                  # 16 tokens, window of 3 (the token and the 2 before it)
+reach = [[i - W < j <= i for j in range(N)] for i in range(N)]   # one layer: who can token i read?
+now = [row[:] for row in reach]
+for layers in range(1, 6):
+    if layers > 1:
+        # two layers deep: token i reads token m, which in turn read token j in the layer below
+        now = [[any(now[i][m] and reach[m][j] for m in range(N)) for j in range(N)] for i in range(N)]
+    farthest = N - 1 - min(j for j in range(N) if now[N - 1][j])
+    print(f"after {layers} layer(s) the last token is influenced by tokens up to {farthest} positions back")
+```
+
+**Output:**
+
+```text
+after 1 layer(s) the last token is influenced by tokens up to 2 positions back
+after 2 layer(s) the last token is influenced by tokens up to 4 positions back
+after 3 layer(s) the last token is influenced by tokens up to 6 positions back
+after 4 layer(s) the last token is influenced by tokens up to 8 positions back
+after 5 layer(s) the last token is influenced by tokens up to 10 positions back
+```
+
+With this definition of the window each layer adds $W - 1 = 2$ positions of reach, so the reach grows by a fixed amount per layer. The Mistral paper states the general idea as growth of about $W$ per layer (a window that counts the token itself or not shifts the constant by one).
+
+### Step 4: Price a mask tensor
+
+```python
+n = 128_000
+cells = n * n
+print(f"{cells:,} cells in an {n:,} x {n:,} mask")
+for name, size in (("1 byte", 1), ("2 bytes (float16)", 2)):
+    print(f"  at {name}: {cells * size / 1e9:.2f} GB  ({cells * size / 2**30:.2f} GiB)")
+```
+
+**Output:**
+
+```text
+16,384,000,000 cells in an 128,000 x 128,000 mask
+  at 1 byte: 16.38 GB  (15.26 GiB)
+  at 2 bytes (float16): 32.77 GB  (30.52 GiB)
+```
+
+### Stretch
+
+Combine a sliding window of 3 and a padding mask for a sequence with two pad slots on the left, and print the mask. Which rows are left with nothing to read? Then change the program of Section 4 so that a fully masked row is detected instead of silently zeroed, and decide what the caller should do. No solution is given.
+
+### What you should have noticed
+
+Forbidden has to mean "weight exactly 0", and only $-\infty$ gives that. A zero mask is the sort of bug that leaves the weights summing to 1 and the loss falling, yet the leak test moves an earlier row by 0.2 instead of 0.0. The masks differ only in which cells of an $n \times n$ table are allowed, and they combine by "and"; the edge case to remember is the row with nothing left to read.
 
 ---
 
-## 7. Operational Validation Checkpoints
+## 5. Operational Validation Checkpoints
 
-### Scenario 1: The All-Masked-Row NaN Disaster
 <details>
-<summary><strong>Question:</strong> In a padded batch, sequence 3 consists entirely of <code>[PAD]</code> tokens. When applying a padding mask where all keys are set to $-\infty$, the model's loss suddenly becomes <code>NaN</code>. What mathematical operation caused this, and how is it resolved in production?</summary>
+<summary><b>Checkpoint 1: Why can a decoder not simply use unmasked attention?</b></summary>
 
-**Answer:**
-When an entire row of the attention score matrix is masked:
-$$S_{i, j} = -\infty \quad \forall j \in \{0, \dots, N-1\}$$
-
-When Softmax evaluates this row:
-$$\exp(-\infty) = 0.0 \implies \sum_{j=1}^N \exp(S_{i, j}) = 0.0$$
-
-The normalization step computes:
-$$P_{i, j} = \frac{0.0}{0.0} = \mathbf{NaN}$$
-
-Once a single `NaN` enters the attention matrix, it propagates through value blending ($P @ V$), residual connections, and layer norms, corrupting the entire forward and backward pass.
-
-**The Fix:**
-1. **Mask Clamping:** Before computing Softmax, identify rows where all elements are $-\infty$.
-2. **Short-Circuit Zeroing:** Set $P_{i, j} = 0.0$ for fully masked rows, bypassing division by zero.
-3. **Loss Masking:** Zero out the loss computed for padding-only token positions.
+**Analysis:** Training feeds the whole sequence at once and asks every position to predict the next token. If position $i$ can read position $i + 1$, the answer is in the input; the no-mask row of the leak test moved by 3.4 to 3.9 when only the last token was edited. At generation time later tokens do not exist, so whatever was learned from them is unavailable.
 </details>
 
-### Scenario 2: Memory Footprint: Fused Causal vs. Materialized Mask Tensor
 <details>
-<summary><strong>Question:</strong> For a 128,000 token sequence, an engineer creates an explicit causal mask tensor <code>mask = torch.triu(torch.ones(128000, 128000))</code>. How much VRAM does this single mask tensor require, and how does FlashAttention solve this?</summary>
+<summary><b>Checkpoint 2: A padded batch gives NaN loss. What do you check first?</b></summary>
 
-**Answer:**
-An explicit causal mask tensor for $N = 128,000$ has:
-$$128,000 \times 128,000 = 16,384,000,000\text{ elements}$$
-
-At 1 byte per boolean or FP8:
-$$\text{Memory} = 16.384\text{ GB of VRAM}$$
-At FP16 precision ($2\text{ bytes}$), it requires **32.76 GB of VRAM** for a single sequence!
-
-**The FlashAttention Solution:**
-Modern fused attention kernels (`is_causal=True`) **never materialize the mask tensor in GPU memory**. 
-
-Instead, inside the CUDA kernel running on GPU SRAM tiles, the thread checks its own coordinate indices:
-```cuda
-if (col_idx > row_idx) score = -INFINITY;
-```
-The mask is evaluated dynamically in processor registers with **zero global memory allocation ($\mathcal{O}(1)$ VRAM)**.
+**Analysis:** Look for a row in which every key is masked. Softmax over a row of $-\infty$ produces NaN (lab step 1), and one NaN spreads through the value mix and every layer after it. Left padding makes the pad queries' rows fully masked when both a causal and a padding mask apply. The usual repairs are to give such rows a defined output (zeros, as in Section 4) and to leave padded positions out of the loss.
 </details>
 
-### Scenario 3: Bidirectional vs. Causal Attention Trade-offs
 <details>
-<summary><strong>Question:</strong> Encoder models (like BERT) do not use causal masks, while Decoder models (like GPT-4) enforce strict causal masks. Why can't we use an unmasked bidirectional attention model to generate text autoregressively?</summary>
+<summary><b>Checkpoint 3: What does a sliding window give up, and what does it keep?</b></summary>
 
-**Answer:**
-Autoregressive text generation requires sampling tokens sequentially: token $t$ is generated, appended to the prompt, and used to predict token $t+1$.
-
-If a model uses unmasked bidirectional attention:
-1. **Training Invalidation:** During training on full sequences, token $t$ would attend directly to token $t+1, t+2, \dots, N$. The model would simply memorize the target token rather than learning causal probabilistic language modeling.
-2. **KV-Cache Incompatibility:** During inference, token $0$ would need to update its representation every time a new token is generated. Past KV-cache entries could not be frozen; the entire $N$-token sequence would have to be recomputed from scratch at every decoding step ($\mathcal{O}(N^3)$ total generation compute).
+**Analysis:** In one layer a token reads only the nearest $W$ positions (21 of 64 cells in the toy grid against 36 for the causal mask), so cost grows with $n \cdot W$ rather than $n^2$. It keeps long-range flow through depth: the toy stack reached 2 positions further per extra layer, and the Mistral paper reports a theoretical span of about 131K tokens at $W = 4096$. Theoretical span is not the same as how well the model uses distant tokens, which this lesson did not measure.
 </details>
 
 ---
 
-## 8. Summary & Next Steps
+## Key takeaways
 
-Attention masking enforces the causal structure and batch isolation required for transformer engineering. Remember:
-- Masking is strictly additive before Softmax; zeroing raw scores leaks future information.
-- $\exp(-\infty) = 0.0$ guarantees strict mathematical isolation of forbidden tokens.
-- Causal masks enforce autoregressive ordering; padding masks eliminate batch token pollution.
-- Fused kernels (`is_causal=True`) eliminate multi-gigabyte mask tensor allocations.
+- **Why does a decoder need a causal mask?** Without it, editing only the last token moved earlier output rows by 3.4 to 3.9; with it they moved by exactly 0.0, so the mask is what stops a layer reading the answer.
+- **Why $-\infty$ and not 0?** $\exp(-\infty) = 0$ gives a forbidden key weight exactly 0, while $\exp(0) = 1$ gave the future 21.4%, 6.8% and 10.5% of rows 0, 1 and 2 in the example.
+- **How do you know a mask has no leak?** Edit a later token and require every earlier output to be identical; the zero mask failed it with a change of 0.2008.
+- **How are masks combined?** By "and" on the allowed cells: a causal mask and a padding mask together forbid a cell if either does, and changing a pad slot moved real rows by about 16 until the padding mask was added.
+- **What goes wrong with a fully masked row?** Softmax over only $-\infty$ gives NaN (and without the max subtraction, a division by zero); give such rows a defined output and ignore them in the loss.
+- **Why does causality make caching possible?** The first three output rows were identical (difference 0.0) with or without the fourth token, so earlier rows never need recomputing.
+- **What does a sliding window change?** Each token reads only the nearest $W$ tokens (21 of 64 cells at $W = 3$), and reach through depth still grows layer by layer.
 
-Continue to [Module 08: Multi-Head Attention](../08-multi-head-attention/README.md) to explore how multiple parallel attention heads specialize in distinct syntactic, semantic, and positional relationships.
+## Glossary: terms in one line
+
+- **causal mask**: a mask that forbids token $i$ from reading any token $j$ after it.
+- **additive mask**: a matrix of 0 and $-\infty$ added to the scores before the softmax.
+- **padding mask**: a mask that stops real tokens from reading the filler tokens that equalise sequence lengths in a batch.
+- **sliding window attention**: attention limited to the nearest $W$ tokens of each query.
+- **prefix mask**: a mask that is fully visible inside a prefix and causal after it.
+- **leak test**: edit a later token and check that no earlier output changes.
+
+---
+
+## Further Reading & Sources
+
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Section 3.2.3 describes the decoder's masking and why the outputs are offset by one position.
+- [Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer (Raffel et al., 2019)](https://arxiv.org/abs/1910.10683) - Figure 3: fully visible, causal and prefix masks.
+- [Mistral 7B (Jiang et al., 2023)](https://arxiv.org/abs/2310.06825) - sliding window attention, Figure 1 and the 131K theoretical span.
+
+---
+
+## Next
+
+Continue to **[08-multi-head-attention](../08-multi-head-attention/README.md)** to see why one attention computation is split into several heads that each use their own projections.
