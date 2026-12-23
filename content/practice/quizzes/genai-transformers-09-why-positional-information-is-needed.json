@@ -1,0 +1,468 @@
+{
+  "title": "GenAI Transformers 09: Why positional information is needed",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/02-transformer-architecture/09-why-positional-information-is-needed/README.md",
+  "description": "Permutation equivariance of attention proved and checked, what a causal mask or a distance penalty can and cannot tell apart, counted orderings, and where position can be injected (embeddings, scores, queries and keys).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does permutation equivariance mean for a self-attention layer with no mask and no positions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The output is the same for every input, whatever the tokens, once the weights are fixed"
+        },
+        {
+          "id": "b",
+          "text": "Reordering the input rows reorders the output rows the same way and changes nothing else"
+        },
+        {
+          "id": "c",
+          "text": "The output rows come out sorted by their attention weights, from largest to smallest"
+        },
+        {
+          "id": "d",
+          "text": "Reordering the input changes each output row by a small random amount in each run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Attention(PX) = P Attention(X). Each word's output vector is the same wherever it stands. Part 1 of the program printed the same vector for 'man' in both sentences."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is Attention(PX) = P Attention(X) true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the softmax makes every attention weight equal, so the layer ignores the order"
+        },
+        {
+          "id": "b",
+          "text": "Because the positional vectors cancel each other out in the dot products of the layer"
+        },
+        {
+          "id": "c",
+          "text": "Because the value rows are always sorted before the weighted sum is taken"
+        },
+        {
+          "id": "d",
+          "text": "Q, K, V are built row by row and the softmax runs along rows, so reordering only relabels them"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With P^T P = I, the reordered score matrix is P times the original times P^T, the row softmax commutes with the relabelling, and the same P ends up on the values."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the program's part 1, what was the largest difference between the vectors for 'man' in 'dog bites man' and in 'man bites dog' (no positions, no mask)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.25"
+        },
+        {
+          "id": "b",
+          "text": "About 1.7"
+        },
+        {
+          "id": "c",
+          "text": "Exactly 0"
+        },
+        {
+          "id": "d",
+          "text": "About 0.01"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The two vectors were identical to the printed precision, and so were the pooled sentence vectors. The 1.681 difference appears only after position vectors are added."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "After adding a position vector to each word, the two vectors for 'man' had what largest difference and cosine similarity?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.681 and 0.251"
+        },
+        {
+          "id": "b",
+          "text": "0.0 and 1.0"
+        },
+        {
+          "id": "c",
+          "text": "About 1.681 and 0.999"
+        },
+        {
+          "id": "d",
+          "text": "About 0.25 and 1.681"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Part 2 printed a largest difference of 1.681 and a cosine similarity of 0.251, so the position signal changed the representation a lot. The two numbers are not interchangeable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many of the 120 orderings of 5 random token vectors satisfied 'shuffle then attend' = 'attend then shuffle' in lab step 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the identity ordering"
+        },
+        {
+          "id": "b",
+          "text": "About half of them"
+        },
+        {
+          "id": "c",
+          "text": "None, because the softmax breaks the symmetry"
+        },
+        {
+          "id": "d",
+          "text": "All 120, with a largest gap of 0.0"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The program tried every ordering and the largest gap was 0.0, which checks the proof of Section 2 on 120 cases."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Part 3 of the program counts how many of the 6 orderings of three words give a different pooled vector. What did bare attention give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6 distinct vectors, one for each ordering of the three words in the sentence"
+        },
+        {
+          "id": "b",
+          "text": "1 distinct vector, so all 6 orderings look the same"
+        },
+        {
+          "id": "c",
+          "text": "3 distinct vectors, one for each pair of an ordering and its reverse"
+        },
+        {
+          "id": "d",
+          "text": "2 distinct vectors, one for each choice of the first word of the sentence"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Bare attention is blind to order, so the pooled vector is the same for all 6. The counts were 1, 6, 3 and 6 for bare, causal mask only, |i - j| penalty and position vectors."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A causal mask with no positional encoding separated all 6 orderings. What is the right interpretation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Positional encodings are therefore proved to be unnecessary in every Transformer model"
+        },
+        {
+          "id": "b",
+          "text": "The result is a programming error, since a causal mask cannot change any output"
+        },
+        {
+          "id": "c",
+          "text": "A causal mask leaks some order, since rows see different subsets, but it is not a designed signal"
+        },
+        {
+          "id": "d",
+          "text": "The result shows that causal masks make the layer permutation equivariant as well"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The mask is not symmetric under reordering: the first word sees only itself, the last sees all. Whether that is enough in practice is empirical, and the lesson does not claim it is."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did Kazemnejad et al. (2023) conclude about decoder-only Transformers with no positional encoding (NoPE)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That NoPE beat the explicit encodings tried on length generalization in their tasks"
+        },
+        {
+          "id": "b",
+          "text": "That NoPE fails completely on every task, because attention alone cannot see any order"
+        },
+        {
+          "id": "c",
+          "text": "That NoPE is better than every positional encoding on every task and every model size"
+        },
+        {
+          "id": "d",
+          "text": "That only learned absolute embeddings generalise to inputs longer than those in training"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The abstract says NoPE outperforms other explicit positional encoding methods on length generalization in their battery of tasks and that explicit embeddings are not essential for decoder-only Transformers. It is one study with particular tasks, not a universal result."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "With a distance penalty of -0.5 x |i - j| on the scores, how many orderings of 4 words were separated, out of 24?",
+      "options": [
+        {
+          "id": "a",
+          "text": "24, since the penalty is different for every pair"
+        },
+        {
+          "id": "b",
+          "text": "12, since a sentence and its reverse have the same distances"
+        },
+        {
+          "id": "c",
+          "text": "1, since the penalty is the same for every ordering"
+        },
+        {
+          "id": "d",
+          "text": "6, one for each pair of positions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Lab step 2 printed 12 of 24 (and 3 of 6 for three words). A symmetric penalty cannot tell left from right, so each ordering pairs with its reverse."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What changed when the penalty used the signed distance (i - j) instead of |i - j|?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Still 3 of 6, since the sign of the distance does not matter to the softmax"
+        },
+        {
+          "id": "b",
+          "text": "Only 1 of 6, since the signed bias cancels in the softmax of every row"
+        },
+        {
+          "id": "c",
+          "text": "The program failed with an error, since the signed distance can be negative"
+        },
+        {
+          "id": "d",
+          "text": "All 6 orderings, because left and right now get different biases"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The change-one-thing run printed 6 distinct for the signed penalty."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happened in lab step 2 when a position table with 3 rows was used for a 4-token input?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The fourth token reused the vector of the first"
+        },
+        {
+          "id": "b",
+          "text": "The table grew automatically by one row"
+        },
+        {
+          "id": "c",
+          "text": "An IndexError, because there is no vector for the fourth position"
+        },
+        {
+          "id": "d",
+          "text": "The tokens were truncated to three without any message"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The program printed 'IndexError - list index out of range'. A learned table has a fixed number of rows, one reason fixed formulas and relative schemes are attractive."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many numbers does a learned table of 512 positions and 512 dimensions hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "262,144"
+        },
+        {
+          "id": "b",
+          "text": "512"
+        },
+        {
+          "id": "c",
+          "text": "1,024"
+        },
+        {
+          "id": "d",
+          "text": "131,072"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "512 x 512 = 262,144 (printed by the lab program)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did the original Transformer paper find when it compared sinusoidal and learned position embeddings (Table 3, row E)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Learned embeddings were about 3 BLEU better than the sinusoidal ones in the paper"
+        },
+        {
+          "id": "b",
+          "text": "Sinusoidal embeddings were about 3 BLEU better than the learned ones in the paper"
+        },
+        {
+          "id": "c",
+          "text": "Learned embeddings failed to train at all, so the paper dropped them at once"
+        },
+        {
+          "id": "d",
+          "text": "Nearly identical results: 25.7 BLEU against 25.8 for the sinusoidal base model on the development set"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper reports 'nearly identical results' (25.7 vs 25.8) and chose the sinusoids because they might allow extrapolation to longer sequences."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does ALiBi add position to attention?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It adds a sinusoidal vector of fixed frequencies to every embedding in the input"
+        },
+        {
+          "id": "b",
+          "text": "A penalty proportional to the query-key distance, added to the scores"
+        },
+        {
+          "id": "c",
+          "text": "It rotates each query and key by an angle that is proportional to the position"
+        },
+        {
+          "id": "d",
+          "text": "It learns a table with one row for every position that can occur in the input"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The ALiBi abstract: 'it biases query-key attention scores with a penalty that is proportional to their distance'. Rotating the queries and keys is RoPE."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How is T5's relative position scheme described in its paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A sinusoidal vector added to each token embedding at the bottom of the layer stack"
+        },
+        {
+          "id": "b",
+          "text": "A rotation applied to each query and key before the dot product is taken"
+        },
+        {
+          "id": "c",
+          "text": "A scalar added to the logit by key-query offset, with 32 ranges up to offset 128"
+        },
+        {
+          "id": "d",
+          "text": "A separate position token inserted between every two words of the input"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The T5 paper: each 'embedding' is a scalar added to the logit, 32 embeddings are used, with ranges growing logarithmically up to an offset of 128, beyond which all share one."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the Llama 3 paper say about positions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses RoPE and raises the base frequency to 500,000 to support longer contexts"
+        },
+        {
+          "id": "b",
+          "text": "It uses a learned absolute table of 8,192 rows added to the token embeddings"
+        },
+        {
+          "id": "c",
+          "text": "It uses ALiBi with a fixed slope per head and no vectors"
+        },
+        {
+          "id": "d",
+          "text": "It uses no positional information at all, relying on the causal mask"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper states 'We increase the RoPE base frequency hyperparameter to 500,000'. The lesson makes no claim about other models' positions that it did not check."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In an unmasked bidirectional layer, a model pools the output rows into one sentence vector. What does a missing positional signal do to the pooled vector?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the vector all zeros, because the positions cancel the content"
+        },
+        {
+          "id": "b",
+          "text": "It makes the vector the same for every ordering of the same tokens"
+        },
+        {
+          "id": "c",
+          "text": "It makes the vector depend only on the last token of the sentence"
+        },
+        {
+          "id": "d",
+          "text": "It makes the vector random, with a different value on each run of the model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Equivariance means the set of output rows is the same under reordering, so any symmetric pooling such as a mean gives identical values. Part 1 showed a pooled difference of exactly 0."
+    }
+  ]
+}
