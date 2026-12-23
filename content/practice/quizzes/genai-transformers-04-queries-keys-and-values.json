@@ -1,0 +1,479 @@
+{
+  "title": "GenAI Transformers 04: Queries, keys and values",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/02-transformer-architecture/04-queries-keys-and-values/README.md",
+  "description": "The three roles and widths of Q, K and V, why tied queries and keys give a symmetric table with squared lengths on the diagonal, what separate matrices change, the Reformer's shared-QK attention, and the shapes of the projections in Llama 3 8B and GPT-2.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the lesson's words, what is the role of the key K?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The position's index in the sequence"
+        },
+        {
+          "id": "b",
+          "text": "What a position looks for"
+        },
+        {
+          "id": "c",
+          "text": "What a position hands over to the output"
+        },
+        {
+          "id": "d",
+          "text": "What a position offers to be matched against queries"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The query is what a position looks for, the key is what it offers to be found by, and the value is what it hands over once found."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which two of Q, K and V must have the same width so that their dot product is defined?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Q and V"
+        },
+        {
+          "id": "b",
+          "text": "K and V"
+        },
+        {
+          "id": "c",
+          "text": "Q and K (both d_k)"
+        },
+        {
+          "id": "d",
+          "text": "All three always have the same width by definition"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Scores are dot products of a query with a key, so both have width d_k. The value width d_v may differ."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are d_k and d_v for each head of the original Transformer's base model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 and 8"
+        },
+        {
+          "id": "b",
+          "text": "64 and 64"
+        },
+        {
+          "id": "c",
+          "text": "512 and 512"
+        },
+        {
+          "id": "d",
+          "text": "2048 and 64"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper uses 8 heads and d_k = d_v = d_model / h = 64 for each, with d_model = 512."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If Q = K = X, what property does the score table X X^T have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is symmetric"
+        },
+        {
+          "id": "b",
+          "text": "It has zeros on the diagonal"
+        },
+        {
+          "id": "c",
+          "text": "Every row sums to 1"
+        },
+        {
+          "id": "d",
+          "text": "It is lower triangular"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "S_ij = x_i . x_j = x_j . x_i = S_ji, so the table is symmetric. The softmax, not the raw table, gives rows summing to 1."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For Q = K = X, what is the diagonal entry S_ii?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The squared length of x_i"
+        },
+        {
+          "id": "b",
+          "text": "The length of x_i"
+        },
+        {
+          "id": "c",
+          "text": "Always 0"
+        },
+        {
+          "id": "d",
+          "text": "Always 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "S_ii = x_i . x_i = |x_i|^2. In the lab the diagonal was 1, 25 and 4 for the vectors [1,0], [5,0] and [0,2]."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the tied example with x0 = [1, 0] and x1 = [5, 0], what scores does token 0 give itself and token 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 to each"
+        },
+        {
+          "id": "b",
+          "text": "0 to itself and 5 to token 1"
+        },
+        {
+          "id": "c",
+          "text": "1 to itself and 5 to token 1"
+        },
+        {
+          "id": "d",
+          "text": "5 to itself and 1 to token 1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "S_00 = 1 and S_01 = 5, because token 1 has the same direction but is five times as long. Token 0's best key is not itself."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When does Cauchy-Schwarz guarantee that a token's score against itself is the largest in its row of X X^T?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When all the vectors have the same length (ties possible)"
+        },
+        {
+          "id": "b",
+          "text": "Always"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "Only when the vectors are orthogonal"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "S_ij <= |x_i| |x_j|, which is at most |x_i|^2 only if |x_j| <= |x_i|. With equal lengths the self-score is at least as large as any other, so ties are possible."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the example with separate projections, how do the scores of token 0 for token 2 and of token 2 for token 0 compare?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both are 6"
+        },
+        {
+          "id": "b",
+          "text": "Token 0 scores token 2 at 6 and token 2 scores token 0 at 0"
+        },
+        {
+          "id": "c",
+          "text": "Both are 0"
+        },
+        {
+          "id": "d",
+          "text": "Token 0 scores token 2 at 0 and token 2 scores token 0 at 6"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The table QK^T has row 0 = [1, 5, 6] and row 2 = [0, 0, 4], so S_02 = 6 and S_20 = 0. The table is not symmetric."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "With W_K set equal to W_Q in the lab, what is the diagonal of the new score table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5, 125, 4"
+        },
+        {
+          "id": "b",
+          "text": "6, 30, 4"
+        },
+        {
+          "id": "c",
+          "text": "0, 0, 0"
+        },
+        {
+          "id": "d",
+          "text": "1, 25, 4"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Then Q = K = X W_Q has rows [1, 2], [5, 10], [0, 2], and the table is symmetric with diagonal 5, 125 and 4, the squared lengths of the rows of Q."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is S = X (W_Q W_K^T) X^T not symmetric in general?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because X is not square"
+        },
+        {
+          "id": "b",
+          "text": "Because the softmax breaks symmetry"
+        },
+        {
+          "id": "c",
+          "text": "Because Q and K have different widths"
+        },
+        {
+          "id": "d",
+          "text": "Because W_Q W_K^T is in general not a symmetric matrix"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The matrix between X and X^T decides the symmetry, and a product of two different matrices is not symmetric in general. With W_Q = W_K it becomes W W^T, which is symmetric."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the Reformer forbid a token from attending to itself in its shared-QK attention?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because self-attention is mathematically undefined"
+        },
+        {
+          "id": "b",
+          "text": "Because it makes training slower"
+        },
+        {
+          "id": "c",
+          "text": "Because a query's dot product with itself will almost always be greater than with a vector at another position"
+        },
+        {
+          "id": "d",
+          "text": "Because the keys are not normalised"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper says the dot product of a query with itself will almost always be greater than with any other position, which is undesirable in a shared-QK formulation, so it masks that. The exception is a token with no other valid target, such as the first token."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did the Reformer report about sharing the query and key projection?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A shared query-key space did not perform worse than regular attention on enwik8 and imagenet64"
+        },
+        {
+          "id": "b",
+          "text": "It cost a large drop in quality"
+        },
+        {
+          "id": "c",
+          "text": "It doubled the number of parameters"
+        },
+        {
+          "id": "d",
+          "text": "It was only possible for images"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Section 5 and Figure 3 (left) report that a shared query-key space does not perform worse, and that on enwik8 it appeared to train slightly faster."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For Llama 3 8B, what is the output width if the query, key and value projections are stacked into one matrix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3,072"
+        },
+        {
+          "id": "b",
+          "text": "12,288"
+        },
+        {
+          "id": "c",
+          "text": "4,096"
+        },
+        {
+          "id": "d",
+          "text": "6,144"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "4,096 (32 heads of 128) + 1,024 (8 heads of 128) + 1,024 = 6,144. With 32 key/value heads it would be 3 * 4,096 = 12,288."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the GPT-2 file contain for the attention input projection of a layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three separate tensors, one each for query, key and value"
+        },
+        {
+          "id": "b",
+          "text": "One tensor of shape 768 x 2304, which is 3 * 768"
+        },
+        {
+          "id": "c",
+          "text": "No attention weights"
+        },
+        {
+          "id": "d",
+          "text": "A tensor of shape 768 x 768 only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The file has h.0.attn.c_attn.weight with shape [768, 2304]; 2,304 is three projections of width 768 stored side by side."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does Llama 3 8B's key matrix W_K compare with its query matrix W_Q in size?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A quarter of the size: 4,194,304 against 16,777,216"
+        },
+        {
+          "id": "b",
+          "text": "W_K does not exist"
+        },
+        {
+          "id": "c",
+          "text": "Equal, 16,777,216 numbers each"
+        },
+        {
+          "id": "d",
+          "text": "Twice as large"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "W_Q is 4,096 x 4,096 = 16,777,216 and W_K is 4,096 x 1,024 = 4,194,304, because 8 key/value heads serve 32 query heads."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: multiplying X by one matrix made of W_Q, W_K and W_V stacked side by side gives the same three products side by side.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "True. Each column of the stacked matrix is a column of one of the three, so each output column is the same dot product as before. This is why GPT-2 can store one matrix and cut the result in three."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: the lesson claims that a fused QKV matrix is faster than three separate matrices.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The lesson says it computes the same thing and states that it does not claim a speed difference because none was measured."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the lab, what does separate projection let token 0 do that tied projection did not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Attend to token 2 with a higher score (6) than to itself (1)"
+        },
+        {
+          "id": "b",
+          "text": "Ignore its own value vector"
+        },
+        {
+          "id": "c",
+          "text": "Attend to nothing"
+        },
+        {
+          "id": "d",
+          "text": "Score every token equally"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With separate W_Q and W_K, token 0's scores are 1, 5 and 6, so token 2 gets the highest, and the table is no longer tied to squared lengths on the diagonal."
+    }
+  ]
+}
