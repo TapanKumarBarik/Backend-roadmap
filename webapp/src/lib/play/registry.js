@@ -705,6 +705,46 @@ export const PLAYS = {
   'logit-odds-lab': {
     kind: 'Playground',
     title: 'Fit the shuttle O-ring data yourself: weights, log-loss and odds ratios'
+  },
+  'nn-backprop-stepper': {
+    kind: 'Playground',
+    title: 'Backpropagation, one stage at a time'
+  },
+  'loss-gradient-lab': {
+    kind: 'Playground',
+    title: 'One wrong logit, three losses: how hard does each push?'
+  },
+  'autograd-tape-lab': {
+    kind: 'Playground',
+    title: 'Autograd tape: the value and gradient of every node of a formula'
+  },
+  'perceptron-trainer': {
+    kind: 'Playground',
+    title: 'Train a perceptron one update at a time and compare the mistakes with Novikoff\'s bound'
+  },
+  'activation-lab': {
+    kind: 'Playground',
+    title: 'Activation explorer: the function and its slope'
+  },
+  'digits-curves-lab': {
+    kind: 'Playground',
+    title: 'Training curves of a small network on the digits data'
+  },
+  'hidden-fold': {
+    kind: 'Playground',
+    title: 'Fold the XOR square with two hidden units and see whether one line can then separate it'
+  },
+  'shape-tracer': {
+    kind: 'Playground',
+    title: 'Shape tracer: a batch through the layers'
+  },
+  'graph-modes-lab': {
+    kind: 'Playground',
+    title: 'One graph, two sweeps: reverse mode against forward mode'
+  },
+  'nn-relu-bumps': {
+    kind: 'Playground',
+    title: 'Width and depth: how many ReLU units does a curve need'
   }
 };
 

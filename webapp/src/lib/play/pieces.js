@@ -187,5 +187,15 @@ export const PIECES = {
   'm3-fraud-threshold-lab': () => import('./widgets/fraudLab.js'),
   'reg-path-lab': () => import('./widgets/regPathLab.js'),
   'm3-margin-lab': () => import('./widgets/marginLab.js'),
-  'logit-odds-lab': () => import('./widgets/logitOddsLab.js')
+  'logit-odds-lab': () => import('./widgets/logitOddsLab.js'),
+  'nn-backprop-stepper': () => import('./widgets/nnBackpropStepper.js'),
+  'loss-gradient-lab': () => import('./widgets/lossGradientLab.js'),
+  'autograd-tape-lab': () => import('./widgets/autogradTapeLab.js'),
+  'perceptron-trainer': () => import('./widgets/nnPerceptronTrainer.js'),
+  'activation-lab': () => import('./widgets/nnActivationLab.js'),
+  'digits-curves-lab': () => import('./widgets/digitsCurvesLab.js'),
+  'hidden-fold': () => import('./widgets/nnHiddenFold.js'),
+  'shape-tracer': () => import('./widgets/nnShapeTracer.js'),
+  'graph-modes-lab': () => import('./widgets/graphModesLab.js'),
+  'nn-relu-bumps': () => import('./widgets/nnReluBumps.js')
 };

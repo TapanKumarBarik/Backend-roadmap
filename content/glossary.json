@@ -90,6 +90,17 @@
       ]
     },
     {
+      "term": "Adjoint",
+      "group": "dl",
+      "definition": "In reverse-mode differentiation, the slope of the output with respect to one node of the graph. Every node receives the sum of what each node that uses it sends back.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand",
+      "related": [
+        "Chain rule",
+        "Computation graph",
+        "Backpropagation"
+      ]
+    },
+    {
       "term": "Advanced indexing",
       "group": "data",
       "definition": "Indexing a NumPy array with an array of integers or booleans instead of slices. It always returns a copy, unlike a basic slice, which is a view, so two indexing steps on the left of an assignment write into a temporary.",
@@ -144,6 +155,17 @@
       "lesson": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/01-vanilla-sparse-and-denoising-autoencoders",
       "related": [
         "PCA"
+      ]
+    },
+    {
+      "term": "Autograd",
+      "group": "dl",
+      "definition": "Automatic differentiation by recording the operations of a calculation as a graph, then walking it backwards to get the gradient of the result with respect to every input.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/08-micrograd-building-autograd-from-scratch",
+      "related": [
+        "Backpropagation",
+        "Computation graph",
+        "Gradient check"
       ]
     },
     {
@@ -202,6 +224,15 @@
       "lesson": "ml/03-linear-models-and-svm/02-polynomial-features-and-model-complexity",
       "related": [
         "Polynomial features"
+      ]
+    },
+    {
+      "term": "Batch",
+      "group": "dl",
+      "definition": "A group of samples processed together. Stored as a matrix with one row per sample, so a layer handles the whole group with a single matrix product.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication",
+      "related": [
+        "Forward pass"
       ]
     },
     {
@@ -303,6 +334,17 @@
       "related": [
         "Overfitting",
         "Underfitting"
+      ]
+    },
+    {
+      "term": "Binary cross-entropy",
+      "group": "dl",
+      "definition": "The loss for a yes-or-no label: minus the log of the probability the model gave the true answer. Paired with a sigmoid its slope with respect to the logit is p minus y.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy",
+      "related": [
+        "Cross-entropy",
+        "Logit",
+        "Sigmoid function"
       ]
     },
     {
@@ -767,6 +809,16 @@
       ]
     },
     {
+      "term": "Dead ReLU",
+      "group": "dl",
+      "definition": "A ReLU unit whose input is below 0 for every training example. Its output and its gradient are both exactly 0, so training cannot move it back.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/02-activation-functions-sigmoid-tanh-relu-gelu-swiglu",
+      "related": [
+        "ReLU",
+        "Activation function"
+      ]
+    },
+    {
       "term": "Decision threshold",
       "group": "eval",
       "definition": "The probability above which a classifier says \"positive\". Moving it trades precision against recall, so it should be chosen from the cost of each mistake.",
@@ -973,6 +1025,16 @@
       ]
     },
     {
+      "term": "Error signal (delta)",
+      "group": "dl",
+      "definition": "For a unit, the derivative of the loss with respect to its pre-activation. Backpropagation computes it layer by layer and turns it into the gradients of the weights.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation",
+      "related": [
+        "Backpropagation",
+        "Chain rule"
+      ]
+    },
+    {
       "term": "Estimator",
       "group": "stats",
       "definition": "A recipe that turns a sample into a number standing for something unknown, such as the sample mean for the population mean. The number it gives on one sample is the estimate.",
@@ -1130,12 +1192,35 @@
       ]
     },
     {
+      "term": "Forward-mode differentiation",
+      "group": "dl",
+      "definition": "Differentiating a program by carrying, next to every value, its slope with respect to one chosen input. One sweep gives one input's slope, so a function with N inputs needs N sweeps.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand",
+      "related": [
+        "Chain rule",
+        "Computation graph",
+        "Jacobian",
+        "Finite difference"
+      ]
+    },
+    {
       "term": "GAN",
       "group": "dl",
       "definition": "Generative adversarial network: a generator makes fake examples and a discriminator tries to tell them from real ones, and each trains the other.",
       "lesson": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/04-generative-adversarial-networks-minimax-game",
       "related": [
         "Diffusion model"
+      ]
+    },
+    {
+      "term": "GELU",
+      "group": "dl",
+      "definition": "An activation that multiplies the input by the chance that a standard normal variable is smaller than it. It is smooth, dips slightly below 0, and is used in many transformers.",
+      "formula": "GELU(x) = x * Phi(x)",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/02-activation-functions-sigmoid-tanh-relu-gelu-swiglu",
+      "related": [
+        "Activation function",
+        "ReLU"
       ]
     },
     {
@@ -1157,6 +1242,15 @@
         "Overfitting",
         "Train/validation/test split",
         "Learning curve"
+      ]
+    },
+    {
+      "term": "Geometric margin",
+      "group": "dl",
+      "definition": "The distance from a separating line to the closest point, measured with a unit-length weight vector. The wider it is, the fewer mistakes the perceptron rule can make.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/00-biological-neurons-to-artificial-perceptrons",
+      "related": [
+        "Perceptron convergence theorem"
       ]
     },
     {
@@ -1268,6 +1362,16 @@
       "related": [
         "Residual",
         "Standard error"
+      ]
+    },
+    {
+      "term": "Hidden layer",
+      "group": "dl",
+      "definition": "A layer of units between the input and the output of a network. Each unit computes a weighted sum and an activation, and together they give the output layer a new set of coordinates to work with.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/01-xor-problem-and-multi-layer-perceptrons",
+      "related": [
+        "Linear separability",
+        "Perceptron"
       ]
     },
     {
@@ -1434,6 +1538,17 @@
       ]
     },
     {
+      "term": "Label smoothing",
+      "group": "dl",
+      "definition": "Training against a softened target, a mix of the one-hot label and a uniform distribution, so the loss stops pushing the logit gap towards infinity.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy",
+      "related": [
+        "Cross-entropy",
+        "Softmax",
+        "Logit"
+      ]
+    },
+    {
       "term": "Large language model",
       "group": "genai",
       "definition": "A very large neural network, usually a transformer, trained to predict the next token of text, which lets it write, summarise and answer.",
@@ -1559,6 +1674,16 @@
       ]
     },
     {
+      "term": "Linear region",
+      "group": "dl",
+      "definition": "A part of the input space on which a ReLU network computes one straight line, plane or hyperplane. The number of linear regions is one measure of how complicated a function the network can express.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/07-universal-approximation-and-deep-vs-wide-nets",
+      "related": [
+        "ReLU",
+        "Activation function"
+      ]
+    },
+    {
       "term": "Linear regression",
       "group": "ml",
       "definition": "A model that predicts a number as a weighted sum of the features plus a constant, with weights chosen to minimise squared error.",
@@ -1567,6 +1692,16 @@
       "related": [
         "Regression",
         "Ridge and lasso"
+      ]
+    },
+    {
+      "term": "Linear separability",
+      "group": "dl",
+      "definition": "Two classes are linearly separable when one straight line (a hyperplane in more dimensions) puts every point of one class on one side and every point of the other on the other side.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/01-xor-problem-and-multi-layer-perceptrons",
+      "related": [
+        "Perceptron",
+        "Hidden layer"
       ]
     },
     {
@@ -1881,6 +2016,16 @@
       ]
     },
     {
+      "term": "Multiply-add",
+      "group": "dl",
+      "definition": "One multiplication followed by adding the result to a running sum. A layer with batch B, d_in inputs and d_out outputs does B times d_in times d_out of them, which is half the FLOP count.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication",
+      "related": [
+        "Batch",
+        "Forward pass"
+      ]
+    },
+    {
       "term": "Natural frequencies",
       "group": "stats",
       "definition": "Probabilities restated as counts of people, such as 1 sick and 50 healthy among 1,000 who test positive. Counts make Bayes' rule easier to apply correctly than percentages do.",
@@ -2163,6 +2308,26 @@
       "related": [
         "Covariance",
         "Unsupervised learning"
+      ]
+    },
+    {
+      "term": "Perceptron",
+      "group": "dl",
+      "definition": "A single artificial neuron: a weighted sum of the inputs plus a bias, passed through a step that outputs +1 or -1. Rosenblatt's rule changes the weights only after a mistake.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/00-biological-neurons-to-artificial-perceptrons",
+      "related": [
+        "Linear separability",
+        "Geometric margin"
+      ]
+    },
+    {
+      "term": "Perceptron convergence theorem",
+      "group": "dl",
+      "definition": "If a line separates two classes with margin gamma and every point lies within radius R of the origin, the perceptron rule makes at most (R / gamma) squared mistakes, in any order of the data.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/00-biological-neurons-to-artificial-perceptrons",
+      "related": [
+        "Perceptron",
+        "Geometric margin"
       ]
     },
     {
@@ -2532,6 +2697,18 @@
       ]
     },
     {
+      "term": "Reverse-mode differentiation",
+      "group": "dl",
+      "definition": "Differentiating a program by running it forward, then walking its graph backwards once from the output and adding each node's contribution to the nodes it used. One sweep gives the slope of the output with respect to every input.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand",
+      "related": [
+        "Chain rule",
+        "Computation graph",
+        "Backpropagation",
+        "Autograd"
+      ]
+    },
+    {
       "term": "Ridge and lasso",
       "group": "ml",
       "definition": "Two penalties for linear models: ridge (L2) shrinks all weights; lasso (L1) can shrink some weights exactly to zero, which selects features.",
@@ -2640,6 +2817,16 @@
       ]
     },
     {
+      "term": "Saturation",
+      "group": "dl",
+      "definition": "A unit is saturated when its input is so far out that the activation is nearly flat, so its slope is close to 0 and almost no gradient passes back through it.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/02-activation-functions-sigmoid-tanh-relu-gelu-swiglu",
+      "related": [
+        "Activation function",
+        "Vanishing gradient"
+      ]
+    },
+    {
       "term": "Schema",
       "group": "data",
       "definition": "The agreed shape of a table: its column names, types and allowed values. Checking it when data arrives catches many silent errors.",
@@ -2713,6 +2900,17 @@
       "related": [
         "p-value",
         "Type I error"
+      ]
+    },
+    {
+      "term": "SiLU",
+      "group": "dl",
+      "definition": "The sigmoid linear unit, also called Swish: the input times its own sigmoid. It is smooth, dips below 0 near -1.28 and has slope 0.5 at 0.",
+      "formula": "SiLU(x) = x * sigmoid(x)",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/02-activation-functions-sigmoid-tanh-relu-gelu-swiglu",
+      "related": [
+        "Activation function",
+        "GELU"
       ]
     },
     {
@@ -2907,6 +3105,26 @@
       ]
     },
     {
+      "term": "SwiGLU",
+      "group": "dl",
+      "definition": "A gated feed-forward block: one projection of the input goes through SiLU and multiplies a second projection, then a third projection maps back. It uses three weight matrices instead of two.",
+      "formula": "SwiGLU(x) = (SiLU(xW) * xV) W2",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/02-activation-functions-sigmoid-tanh-relu-gelu-swiglu",
+      "related": [
+        "SiLU",
+        "Activation function"
+      ]
+    },
+    {
+      "term": "Symmetry breaking",
+      "group": "dl",
+      "definition": "Starting the weights of a layer at different random values, so that its units receive different gradients and learn different features instead of staying copies of each other.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy",
+      "related": [
+        "Weight initialisation"
+      ]
+    },
+    {
       "term": "Target",
       "group": "data",
       "definition": "The column a supervised model learns to predict, also called the label or the response. Every training example comes with its target.",
@@ -3001,6 +3219,16 @@
       ]
     },
     {
+      "term": "Topological order",
+      "group": "dl",
+      "definition": "A listing of the nodes of a graph in which every node comes after all the nodes it depends on; backward through the graph, every node comes after all the nodes that use it.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/08-micrograd-building-autograd-from-scratch",
+      "related": [
+        "Computation graph",
+        "Autograd"
+      ]
+    },
+    {
       "term": "Train/validation/test split",
       "group": "ml",
       "definition": "Dividing data into a part to fit the model, a part to tune it and a part kept untouched until the end for one honest score.",
@@ -3091,6 +3319,16 @@
       ]
     },
     {
+      "term": "Universal approximation theorem",
+      "group": "dl",
+      "definition": "A one-hidden-layer network with a non-polynomial activation can get as close as you like to any continuous function on a bounded domain. It says nothing about how many units that takes or how to find them.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/07-universal-approximation-and-deep-vs-wide-nets",
+      "related": [
+        "Activation function",
+        "ReLU"
+      ]
+    },
+    {
       "term": "Unsupervised learning",
       "group": "ml",
       "definition": "Finding structure in data that has no target: groups of similar rows, a few directions that carry most of the variation, or unusual points.",
@@ -3166,6 +3404,16 @@
       "related": [
         "Stride",
         "Contiguous array"
+      ]
+    },
+    {
+      "term": "Weight decay",
+      "group": "dl",
+      "definition": "A small pull of every weight towards zero at each step, written as w <- (1 - lr * wd) * w; AdamW applies it to the weight directly rather than through the gradient.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy",
+      "related": [
+        "AdamW",
+        "Overfitting"
       ]
     },
     {

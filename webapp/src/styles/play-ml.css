@@ -439,3 +439,186 @@
 #content .lec-play .mllo__dot { fill: var(--area); stroke: var(--bg-raised); stroke-width: 2; }
 #content .lec-play .mllo__control label { min-width: 200px; }
 #content .lec-play .mllo__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* nnbp: the backpropagation stepper (lesson neural-networks/00/06) */
+#content .lec-play .nnbp__svg { max-height: 320px; height: auto; }
+#content .lec-play .nnbp__edge { stroke: var(--border-strong); stroke-linecap: round; }
+#content .lec-play .nnbp__edge--neg { stroke: var(--fg-muted); stroke-opacity: .55; }
+#content .lec-play .nnbp__edge--pos { stroke: var(--danger); }
+#content .lec-play .nnbp__node { fill: var(--bg-raised); stroke: var(--border-strong); stroke-width: 2; }
+#content .lec-play .nnbp__node--on { stroke: var(--fg); stroke-width: 4; }
+#content .lec-play .nnbp__val { fill: var(--fg); font: 700 14px var(--mono); }
+#content .lec-play .nnbp__delta { fill: var(--danger); font: 800 14px var(--mono); }
+#content .lec-play .nnbp__tag { fill: var(--fg-muted); font: 700 13px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+#content .lec-play .nnbp__stepno { margin: 4px 0; font: 700 13px var(--mono); color: var(--fg); }
+#content .lec-play .nnbp__nav { margin-bottom: 4px; }
+#content .lec-play .nnbp__say { min-height: 4.5em; }
+#content .lec-play .nnbp__grid .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .nnbp__grid { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+#content .lec-play .nnbp__table { display: grid; gap: 0; margin: 0 0 10px; border: 1px solid var(--border-subtle); font: 600 13px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .nnbp__row { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 4px; padding: 4px 8px; border-top: 1px solid var(--border-subtle); }
+#content .lec-play .nnbp__row:first-child { border-top: 0; }
+#content .lec-play .nnbp__row--head { background: var(--bg-sunken); color: var(--fg-muted); font-weight: 700; }
+#content .lec-play .nnbp__row span:not(:first-child) { text-align: right; }
+
+/* nn loss gradient lab */
+#content .lec-play .nnlg__svg { max-height: 300px; height: auto; }
+#content .lec-play .nnlg__sliders { margin: 0 0 8px; }
+#content .lec-play .nnlg__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }
+#content .lec-play .nnlg__line { fill: none; stroke-width: 2.6; }
+#content .lec-play .nnlg__line--mse { stroke: var(--fg); }
+#content .lec-play .nnlg__line--bce { stroke: var(--area); }
+#content .lec-play .nnlg__line--ce3 { stroke: var(--area); stroke-dasharray: 6 4; }
+#content .lec-play .nnlg__now { stroke: var(--border-strong); stroke-width: 1.5; stroke-dasharray: 3 3; }
+#content .lec-play .nnlg__dot--mse { fill: var(--fg); }
+#content .lec-play .nnlg__dot--bce, #content .lec-play .nnlg__dot--ce3 { fill: var(--area); }
+#content .lec-play .nnlg__swatch { display: inline-block; width: 18px; height: 0; margin-right: 8px; vertical-align: middle; border-top: 3px solid var(--area); }
+#content .lec-play .nnlg__swatch--mse { border-top-color: var(--fg); }
+#content .lec-play .nnlg__swatch--ce3 { border-top-style: dashed; }
+
+/* nnag: the autograd tape lab (lesson neural-networks/00/08) */
+#content .lec-play .nnag__formula-field { display: grid; gap: 4px; margin: 8px 0; }
+#content .lec-play .nnag__formula { width: 100%; box-sizing: border-box; padding: 8px 10px; font: 600 15px var(--mono); color: var(--fg); background: var(--bg-raised); border: 1px solid var(--border-strong); }
+#content .lec-play .nnag__vars { margin-bottom: 8px; }
+#content .lec-play .nnag__vars label { display: grid; gap: 2px; min-width: 88px; }
+#content .lec-play .nnag__vars input { width: 100%; box-sizing: border-box; padding: 6px 8px; font: 600 14px var(--mono); color: var(--fg); background: var(--bg-raised); border: 1px solid var(--border-strong); }
+#content .lec-play .nnag__status:empty { display: none; }
+#content .lec-play .nnag__nav { margin: 6px 0; }
+#content .lec-play .nnag__slider { display: grid; gap: 4px; margin: 6px 0; }
+#content .lec-play .nnag__slider input { width: 100%; }
+#content .lec-play .nnag__stepno { margin: 4px 0; font: 700 13px var(--mono); color: var(--fg); }
+#content .lec-play .nnag__say { min-height: 4.5em; }
+#content .lec-play .nnag__stage { overflow-x: auto; margin: 6px 0 10px; }
+#content .lec-play .nnag__svg { display: block; width: 100%; height: auto; max-height: none; }
+#content .lec-play .nnag__edge { stroke: var(--border-strong); stroke-width: 1.6; }
+#content .lec-play .nnag__edge--on { stroke: var(--danger); stroke-width: 3.2; }
+#content .lec-play .nnag__node rect { fill: var(--bg-raised); stroke: var(--border-strong); stroke-width: 1.6; }
+#content .lec-play .nnag__node--hidden rect { stroke-dasharray: 4 3; opacity: .6; }
+#content .lec-play .nnag__node--on rect { stroke: var(--fg); stroke-width: 3.2; opacity: 1; }
+#content .lec-play .nnag__name { fill: var(--fg-muted); font: 700 12.5px var(--mono); }
+#content .lec-play .nnag__val { fill: var(--fg); font: 800 14px var(--mono); }
+#content .lec-play .nnag__grad { fill: var(--danger); font: 800 13px var(--mono); }
+#content .lec-play .nnag__table { display: grid; gap: 0; margin: 0 0 10px; border: 1px solid var(--border-subtle); font: 600 13px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .nnag__row { display: grid; grid-template-columns: 1.5fr .8fr 1.7fr; gap: 6px; padding: 4px 8px; border-top: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+#content .lec-play .nnag__row:first-child { border-top: 0; }
+#content .lec-play .nnag__row--head { background: var(--bg-sunken); color: var(--fg-muted); font-weight: 700; }
+#content .lec-play .nnag__row--hidden { color: var(--fg-muted); }
+#content .lec-play .nnag__row span:not(:first-child) { text-align: right; }
+#content .lec-play .nnag__grid .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .nnag__grid { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+
+/* nnpt: the perceptron trainer (lesson neural-networks/00/00) */
+#content .lec-play .nnpt__svg { max-height: 340px; height: auto; }
+#content .lec-play .nnpt__boundary { stroke: var(--fg); stroke-width: 3; stroke-linecap: round; }
+#content .lec-play .nnpt__pt { stroke: var(--bg-raised); stroke-width: 2; }
+#content .lec-play .nnpt__pt--pos { fill: var(--area); }
+#content .lec-play .nnpt__pt--neg { fill: var(--fg-muted); }
+#content .lec-play .nnpt__pt--wrong { stroke: var(--danger); stroke-width: 3; }
+#content .lec-play .nnpt__pt--last { stroke: var(--fg); stroke-width: 4; }
+#content .lec-play .nnpt__grid .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .nnpt__grid { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+#content .lec-play .nnpt__orders { margin: 6px 0 0; min-height: 1.5em; font-size: 14px; color: var(--fg-muted); }
+
+/* activation lab (widgets/nnActivationLab.js): the function above, its slope below, flat and dead stretches shaded */
+#content .lec-play .nnac__svg { cursor: crosshair; }
+#content .lec-play .nnac__label { fill: var(--fg-muted); font: 600 12px var(--mono); }
+#content .lec-play .nnac__axis { stroke: var(--fg-muted); stroke-width: 1.2; }
+#content .lec-play .nnac__grid { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .nnac__curve { fill: none; stroke: var(--fg); stroke-width: 2.6; stroke-linejoin: round; }
+#content .lec-play .nnac__slope { fill: none; stroke: var(--area); stroke-width: 2.6; stroke-linejoin: round; }
+#content .lec-play .nnac__flat { fill: color-mix(in srgb, var(--warn, #e9a053) 32%, transparent); }
+#content .lec-play .nnac__dead { fill: color-mix(in srgb, var(--danger) 26%, transparent); }
+#content .lec-play .nnac__marker { stroke: var(--fg-muted); stroke-width: 1.5; stroke-dasharray: 4 4; }
+#content .lec-play .nnac__dot { fill: var(--fg); stroke: var(--bg-raised); stroke-width: 2.5; }
+#content .lec-play .nnac__dot--slope { fill: var(--area); }
+#content .lec-play .nnac__grid4, #content .lec-play .nnac__grid { margin-top: 0; }
+#content .lec-play .nnac__grid .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .nnac__legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+#content .lec-play .nnac__sw { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--border-strong); }
+#content .lec-play .nnac__sw--flat { background: color-mix(in srgb, var(--warn, #e9a053) 32%, transparent); }
+#content .lec-play .nnac__sw--dead { background: color-mix(in srgb, var(--danger) 26%, transparent); }
+
+/* nncd: the digits training-curves lab (lesson neural-networks/00/09) */
+#content .lec-play .nncd__nav { align-items: end; margin: 6px 0; }
+#content .lec-play .nncd__slider { display: grid; gap: 4px; flex: 1 1 200px; min-width: 160px; }
+#content .lec-play .nncd__slider input { width: 100%; }
+#content .lec-play .nncd__status { min-height: 4.5em; }
+#content .lec-play .nncd__legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0; font: 700 13px var(--mono); color: var(--fg); }
+#content .lec-play .nncd__key::before { content: ''; display: inline-block; width: 26px; height: 0; margin-right: 8px; vertical-align: middle; border-top: 3px solid var(--area); }
+#content .lec-play .nncd__key--test::before { border-top: 3px dashed var(--danger); }
+#content .lec-play .nncd__stage { display: grid; gap: 8px; margin: 0 0 10px; }
+#content .lec-play .nncd__svg { display: block; width: 100%; height: auto; max-height: none; }
+#content .lec-play .nncd__tick { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .nncd__label { fill: var(--fg-muted); font: 600 12px var(--mono); }
+#content .lec-play .nncd__line { fill: none; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+#content .lec-play .nncd__line--train { stroke: var(--area); }
+#content .lec-play .nncd__line--test { stroke: var(--danger); stroke-dasharray: 7 4; }
+#content .lec-play .nncd__line--ghost { opacity: .22; }
+#content .lec-play .nncd__cursor { stroke: var(--fg-muted); stroke-width: 1; stroke-dasharray: 2 3; }
+#content .lec-play .nncd__grid .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .nncd__grid { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+#content .lec-play .nncd__overview-title { margin: 10px 0 4px; font: 700 13px var(--mono); color: var(--fg); }
+#content .lec-play .nncd__overview { display: grid; gap: 4px; margin: 0 0 10px; }
+#content .lec-play .nncd__orow { display: grid; grid-template-columns: 5.2em repeat(5, minmax(0, 1fr)); gap: 4px; align-items: stretch; }
+#content .lec-play .nncd__orow--head span { font: 700 12px var(--mono); color: var(--fg-muted); text-align: center; }
+#content .lec-play .nncd__orow--head span:first-child { text-align: left; }
+#content .lec-play .nncd__orow-name { align-self: center; font: 700 13px var(--mono); color: var(--fg); }
+#content .lec-play .nncd__ocell { padding: 8px 2px; font: 700 13px var(--mono); font-variant-numeric: tabular-nums; color: var(--fg); background: linear-gradient(to top, color-mix(in srgb, var(--area) 38%, var(--bg-raised)) var(--level), var(--bg-raised) var(--level)); border: 1px solid var(--border-strong); cursor: pointer; }
+#content .lec-play .nncd__ocell[aria-pressed="true"] { outline: 3px solid var(--fg); outline-offset: 1px; }
+#content .lec-play .nncd__note { margin: 6px 0 0; font-size: 13px; color: var(--fg-muted); }
+@media (max-width: 480px) { #content .lec-play .nncd__ocell { font-size: 11.5px; padding: 8px 0; } #content .lec-play .nncd__orow { grid-template-columns: 3.6em repeat(5, minmax(0, 1fr)); } }
+
+/* nnfold: the hidden-layer fold lab (lesson neural-networks/00/01) */
+#content .lec-play .nnfold__row { display: flex; flex-wrap: wrap; gap: 6px; }
+#content .lec-play .nnfold__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 14px; margin: 0 0 10px; }
+#content .lec-play .nnfold__sliders label { display: grid; gap: 4px; }
+#content .lec-play .nnfold__sliders label span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .nnfold__panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; margin: 0 0 8px; }
+#content .lec-play .nnfold__panel { margin: 0; }
+#content .lec-play .nnfold__panel figcaption { font: 700 12px var(--mono); color: var(--fg-muted); margin: 0 0 4px; }
+#content .lec-play .nnfold__panel .mlfit__stage { margin: 0; }
+#content .lec-play .nnfold__svg { max-height: 330px; }
+#content .lec-play .nnfold__tint { fill: var(--area); opacity: .22; }
+#content .lec-play .nnfold__frame { fill: none; stroke: var(--border-strong); stroke-width: 1; }
+#content .lec-play .nnfold__mesh { fill: none; stroke: var(--fg-muted); stroke-width: 1; opacity: .5; }
+#content .lec-play .nnfold__line { stroke: var(--fg); stroke-width: 3; stroke-linecap: round; }
+#content .lec-play .nnfold__line--short { stroke-dasharray: 7 5; }
+#content .lec-play .nnfold__pt { stroke: var(--bg-raised); stroke-width: 2; }
+#content .lec-play .nnfold__pt--pos { fill: var(--area); }
+#content .lec-play .nnfold__pt--neg { fill: var(--fg-muted); }
+#content .lec-play .nnfold__pt--wrong { stroke: var(--danger); stroke-width: 3; }
+#content .lec-play .nnfold__name { fill: var(--fg); font: 700 12px var(--mono); }
+#content .lec-play .nnfold__grid .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .nnfold__grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+#content .lec-play .nnfold__coords { margin: 6px 0 0; font-size: 14px; color: var(--fg-muted); }
+
+/* shape tracer lab (widgets/nnShapeTracer.js): one line per layer, coloured by whether it ran and whether it was right */
+#content .lec-play .nnsh__rows { list-style: none; margin: 4px 0 10px; padding: 0; display: grid; gap: 6px; }
+#content .lec-play .nnsh__row { display: grid; gap: 2px; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border-subtle); border-left: 4px solid var(--border-strong); }
+#content .lec-play .nnsh__row--ok { border-left-color: var(--fg-muted); }
+#content .lec-play .nnsh__row--silent { border-left-color: var(--warn, #e9a053); }
+#content .lec-play .nnsh__row--error { border-left-color: var(--danger); }
+#content .lec-play .nnsh__tag { font: 700 12px var(--mono); letter-spacing: .02em; color: var(--fg-muted); }
+#content .lec-play .nnsh__line { font: 600 13px var(--mono); color: var(--fg); overflow-wrap: anywhere; background: none; padding: 0; }
+#content .lec-play .nnsh__err { font: 600 12px var(--mono); color: var(--danger); overflow-wrap: anywhere; }
+#content .lec-play .nnsh__why { font-size: 13px; color: var(--fg-muted); }
+#content .lec-play .nnsh__verdict { margin: 0 0 10px; font-weight: 600; }
+#content .lec-play .nnsh__verdict--error { color: var(--danger); }
+#content .lec-play .nnsh__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* nn graph modes lab */
+#content .lec-play .nngs__table th, #content .lec-play .nngs__table td { white-space: nowrap; }
+#content .lec-play .nngs__row--now th, #content .lec-play .nngs__row--now td { background: var(--area); color: var(--area-fg); }
+#content .lec-play .nngs__row--touched th, #content .lec-play .nngs__row--touched td { box-shadow: inset 0 -2px 0 var(--area); }
+
+/* nnapx: width and depth lab (lesson neural-networks/00/07) */
+#content .lec-play .nnapx__svg { max-height: 320px; height: auto; }
+#content .lec-play .nnapx__frame { fill: var(--bg-raised); stroke: var(--border-strong); stroke-width: 1; }
+#content .lec-play .nnapx__zero { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .nnapx__target { stroke: var(--fg-muted); stroke-width: 5; stroke-opacity: .45; stroke-linecap: round; stroke-linejoin: round; }
+#content .lec-play .nnapx__net { stroke: var(--danger); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+#content .lec-play .nnapx__dot { fill: var(--bg-raised); stroke: var(--danger); stroke-width: 2; }
+#content .lec-play .nnapx__tick { fill: var(--fg-muted); font: 700 12px var(--mono); }
+#content .lec-play .nnapx__say { min-height: 5em; }
+#content .lec-play .nnapx__grid .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .nnapx__grid { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
