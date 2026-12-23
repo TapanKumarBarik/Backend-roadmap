@@ -288,6 +288,312 @@ done
 
 ---
 
+## Going deeper: temperature, the top-p walk, and what a repetition penalty really does
+
+Section 2 names temperature, top-p and the penalties, and Section 5 counts how many tokens survive. Three mechanisms are worked out step by step here, each with its limit; the lab reproduces every number.
+
+**Temperature changes ratios, by a power.** Divide the logits by $T$ and the probability ratio of two tokens becomes $P_i / P_j = \exp\bigl((z_i - z_j)/T\bigr)$. For the logits $[4, 3, 1, 0]$ the top two tokens are one logit apart, so their ratio is $e^{1} = 2.718$ at $T = 1$, $e^{2} = 7.39$ at $T = 0.5$ and $e^{0.5} = 1.65$ at $T = 2$ (the lab prints $0.6964/0.2562$, $0.8786/0.1189$ and $0.5089/0.3087$). The entropy follows: 1.115 bits at $T = 1$, 0.552 at $T = 0.5$, 1.642 at $T = 2$, and a ceiling of 2 bits (uniform over four tokens) that $T \to \infty$ approaches. As $T \to 0$ the top token takes everything. That is why $T = 0$ cannot be implemented as a division by zero: engines treat it as greedy decoding (vLLM's documentation says temperature 0 "means greedy sampling"). *The limit:* temperature never removes a token. At $T = 0.5$ the last token still has probability 0.0003, and over a vocabulary of 100,000 tokens a tail of such values adds up; that is the job of top-k, top-p and min-p. And a small $T$ multiplies every logit by $1/T$, which is the overflow risk of Lesson 15 (Scenario 2 there).
+
+**The top-p walk, in four steps.** (1) Sort the tokens from most to least likely. (2) Add the probabilities down the list until the running total reaches $p$. (3) The token that makes it cross is kept, so the set is the smallest one whose total is at least $p$. (4) Divide each kept probability by the kept mass, so they add up to 1 again and a draw can be made. On the table of the lab (8 tokens), with $p = 0.90$, the running totals are 0.3933, 0.6569, 0.8336 and 0.9130, so four tokens are kept and each is divided by 0.9130 (the top one goes from 0.3933 to 0.4307). *The harder case:* if the top token alone is at least $p$ (0.9963 in the lab), the set has one token and top-p has become greedy decoding for that step. *The limit:* the cut falls where the running sum happens to cross $p$, not where tokens stop being plausible. At $p = 0.90$ the token `sat` with probability 0.0532 is thrown away, at $p = 0.95$ it is kept, while min-p with ratio 0.10 keeps it at either value. The four discarded tokens held 8.7% of the probability.
+
+**What a repetition penalty does depends on which penalty.** Three are in common use, and they are not the same kind of operation. From vLLM's source (`vllm/model_executor/layers/utils.py` and `_custom_ops.py`):
+
+- `repetition_penalty` is **multiplicative**. For every token that occurs in the prompt or in the output so far, a positive logit is divided by the penalty and a non-positive one is multiplied by it. Hugging Face's `RepetitionPenaltyLogitsProcessor` uses the same rule and cites the CTRL paper ([Keskar et al., 2019](https://huggingface.co/papers/1909.05858)) for it.
+- `frequency_penalty` is **additive** and grows with repetition: `logits -= frequency_penalty * count`, where `count` is how often the token has been generated.
+- `presence_penalty` is **additive** and flat: `logits -= presence_penalty * (count > 0)`.
+
+*The limit that matters:* the multiplicative rule acts on raw logits, and the "Going deeper" section of Lesson 15 showed that a logit has no zero of its own. The same two probabilities can sit at different offsets, and the same penalty then does different things (lab Step 4: after "delay." the probabilities are $I = 0.8$ and $\text{Thanks.} = 0.2$, the penalty is 1.3, and $P(I)$ drops to 0.789, 0.571 or 0.295 depending on the offset, flipping the greedy choice at the third). The additive penalties are unchanged by an offset, and a frequency penalty grows with every repeat, so in the toy loop it eventually wins. Neither can tell a harmful repetition from a required one (a closing brace, a JSON key, a name that must appear twice); that part is reasoning, not a measurement, so test any penalty on your own outputs.
+
+---
+
+## Hands-on lab: bend a distribution, walk the top-p list, draw a hundred thousand tokens, break a loop
+
+**Goal.** By the end you will have watched temperature change entropy and ratios, run the top-p walk by hand and with a sampler, checked that sampled frequencies match the renormalized probabilities, and compared a multiplicative with an additive repetition penalty on the lesson's looping toy model.
+
+**Setup.** All four steps are standard-library Python (Run button).
+
+### Step 1: Temperature on four logits
+
+```python
+import math
+
+LOGITS = [4.0, 3.0, 1.0, 0.0]
+
+
+def softmax(z, temperature):
+    scaled = [x / temperature for x in z]
+    peak = max(scaled)
+    exps = [math.exp(x - peak) for x in scaled]
+    total = sum(exps)
+    return [e / total for e in exps]
+
+
+def entropy_bits(p):
+    return -sum(x * math.log2(x) for x in p if x > 0)
+
+
+print("logits", LOGITS)
+print(f"{'T':>6}  {'probabilities':<34} {'entropy':>8}")
+for t in (0.05, 0.25, 0.5, 1.0, 2.0, 4.0, 100.0):
+    p = softmax(LOGITS, t)
+    print(f"{t:>6}  {str([round(x, 4) for x in p]):<34} {entropy_bits(p):>6.3f} b")
+print("uniform over 4 tokens has entropy", entropy_bits([0.25] * 4), "bits")
+```
+
+**Output:**
+
+```text
+logits [4.0, 3.0, 1.0, 0.0]
+     T  probabilities                       entropy
+  0.05  [1.0, 0.0, 0.0, 0.0]                0.000 b
+  0.25  [0.982, 0.018, 0.0, 0.0]            0.130 b
+   0.5  [0.8786, 0.1189, 0.0022, 0.0003]    0.552 b
+   1.0  [0.6964, 0.2562, 0.0347, 0.0128]    1.115 b
+   2.0  [0.5089, 0.3087, 0.1136, 0.0689]    1.642 b
+   4.0  [0.3818, 0.2974, 0.1804, 0.1405]    1.894 b
+ 100.0  [0.255, 0.2525, 0.2475, 0.245]      2.000 b
+uniform over 4 tokens has entropy 2.0 bits
+```
+
+At $T = 0.05$ the output is `[1.0, 0.0, 0.0, 0.0]`: effectively greedy. At $T = 100$ the probabilities are almost equal (0.255, 0.2525, 0.2475, 0.245) and the entropy is almost the 2 bits of a uniform choice. Check the ratio rule on the middle rows: $0.6964 / 0.2562 = 2.718$ at $T = 1$, $0.8786 / 0.1189 = 7.39$ at $T = 0.5$.
+
+### Step 2: The top-p walk, next to min-p and top-k
+
+```python
+import math
+
+TOKENS = ["the", "a", "cat", "dog", "sat", "ran", "zebra", "quokka"]
+LOGITS = [3.0, 2.6, 2.2, 1.4, 1.0, 0.2, -1.0, -2.0]
+
+
+def softmax(z):
+    peak = max(z)
+    exps = [math.exp(x - peak) for x in z]
+    total = sum(exps)
+    return [e / total for e in exps]
+
+
+probs = softmax(LOGITS)              # already sorted from most to least likely
+P, RATIO, K = 0.90, 0.10, 3
+
+running, top_p_keep = 0.0, set()
+for i, p in enumerate(probs):        # walk down the sorted list until the running total reaches P
+    top_p_keep.add(i)
+    running += p
+    if running >= P:
+        break
+threshold = RATIO * probs[0]
+
+print(f"{'token':<8} {'prob':>6} {'running':>8}   top-p {P}  min-p {RATIO} (>= {threshold:.4f})  top-k {K}")
+running = 0.0
+for i, (token, p) in enumerate(zip(TOKENS, probs)):
+    running += p
+    print(f"{token:<8} {p:>6.4f} {running:>8.4f}   {'keep' if i in top_p_keep else '-':<12}{'keep' if p >= threshold else '-':<24}{'keep' if i < K else '-'}")
+
+mass = sum(probs[i] for i in top_p_keep)
+print(f"\ntop-p keeps {len(top_p_keep)} tokens with total mass {mass:.4f}; renormalized:")
+print({TOKENS[i]: round(probs[i] / mass, 4) for i in sorted(top_p_keep)})
+
+peaked = softmax([9.0, 3.0, 2.0, 1.0])
+print(f"\nwhen one token already has {peaked[0]:.4f} >= {P}, top-p keeps only that one: renormalized {peaked[0] / peaked[0]:.1f}")
+```
+
+**Output:**
+
+```text
+token      prob  running   top-p 0.9  min-p 0.1 (>= 0.0393)  top-k 3
+the      0.3933   0.3933   keep        keep                    keep
+a        0.2636   0.6569   keep        keep                    keep
+cat      0.1767   0.8336   keep        keep                    keep
+dog      0.0794   0.9130   keep        keep                    -
+sat      0.0532   0.9662   -           keep                    -
+ran      0.0239   0.9901   -           -                       -
+zebra    0.0072   0.9974   -           -                       -
+quokka   0.0026   1.0000   -           -                       -
+
+top-p keeps 4 tokens with total mass 0.9130; renormalized:
+{'the': 0.4307, 'a': 0.2887, 'cat': 0.1935, 'dog': 0.087}
+
+when one token already has 0.9963 >= 0.9, top-p keeps only that one: renormalized 1.0
+```
+
+Top-k with $k = 3$ keeps 3 tokens, top-p with $p = 0.90$ keeps 4 (stopping at `dog`, where the total first passes 0.90) and min-p with ratio 0.10 keeps 5 (everything at or above $0.10 \times 0.3933 = 0.0393$). The renormalized top-p probabilities add up to 1 again. The last line is the harder case: a token with 0.9963 makes the walk stop at once.
+
+### Step 3: Draw 100,000 tokens
+
+The same table, sampled with and without the top-p cut.
+
+```python
+import math
+import random
+from collections import Counter
+
+TOKENS = ["the", "a", "cat", "dog", "sat", "ran", "zebra", "quokka"]
+LOGITS = [3.0, 2.6, 2.2, 1.4, 1.0, 0.2, -1.0, -2.0]
+
+
+def softmax(z):
+    peak = max(z)
+    exps = [math.exp(x - peak) for x in z]
+    total = sum(exps)
+    return [e / total for e in exps]
+
+
+probs = softmax(LOGITS)
+P = 0.90
+keep, running = [], 0.0
+for i, p in enumerate(probs):           # the same walk as Step 2: stop when the running total reaches P
+    keep.append(i)
+    running += p
+    if running >= P:
+        break
+mass = sum(probs[i] for i in keep)
+weights = [probs[i] if i in keep else 0.0 for i in range(len(probs))]
+
+rng = random.Random(11)
+N = 100_000
+full = Counter(rng.choices(range(len(TOKENS)), weights=probs, k=N))
+cut = Counter(rng.choices(range(len(TOKENS)), weights=weights, k=N))
+
+print(f"{'token':<8} {'exact':>7} {'drawn (full)':>13} {'exact (top-p)':>14} {'drawn (top-p)':>14}")
+for i, token in enumerate(TOKENS):
+    exact_cut = probs[i] / mass if i in keep else 0.0
+    print(f"{token:<8} {probs[i]:>7.4f} {full[i] / N:>13.4f} {exact_cut:>14.4f} {cut[i] / N:>14.4f}")
+outside = [i for i in range(len(TOKENS)) if i not in keep]
+print(f"\nshare of draws that land outside the kept {len(keep)} tokens: "
+      f"{sum(full[i] for i in outside) / N:.4f} without top-p, {sum(cut[i] for i in outside) / N:.4f} with it")
+```
+
+**Output:**
+
+```text
+token      exact  drawn (full)  exact (top-p)  drawn (top-p)
+the       0.3933        0.3949         0.4307         0.4289
+a         0.2636        0.2644         0.2887         0.2886
+cat       0.1767        0.1746         0.1935         0.1950
+dog       0.0794        0.0790         0.0870         0.0875
+sat       0.0532        0.0533         0.0000         0.0000
+ran       0.0239        0.0241         0.0000         0.0000
+zebra     0.0072        0.0071         0.0000         0.0000
+quokka    0.0026        0.0027         0.0000         0.0000
+
+share of draws that land outside the kept 4 tokens: 0.0872 without top-p, 0.0000 with it
+```
+
+The drawn frequencies match the exact ones within about 0.2 percentage points. With top-p the four tokens below the cut are never drawn, and the four kept ones are each larger by the same factor (0.3933 becomes 0.4307, which is 1 / 0.9130). 8.7% of the draws that used to go to `sat`, `ran`, `zebra` and `quokka` are gone, and the remaining draws were redistributed in proportion.
+
+### Change one thing and predict
+
+In Step 2, change `P` from 0.90 to 0.95. **Before you run it**, predict how many tokens top-p keeps, and whether its set is then the same as min-p's.
+
+<details>
+<summary>Answer</summary>
+
+```text
+token      prob  running   top-p 0.95  min-p 0.1 (>= 0.0393)  top-k 3
+the      0.3933   0.3933   keep        keep                    keep
+a        0.2636   0.6569   keep        keep                    keep
+cat      0.1767   0.8336   keep        keep                    keep
+dog      0.0794   0.9130   keep        keep                    -
+sat      0.0532   0.9662   keep        keep                    -
+ran      0.0239   0.9901   -           -                       -
+zebra    0.0072   0.9974   -           -                       -
+quokka   0.0026   1.0000   -           -                       -
+
+top-p keeps 5 tokens with total mass 0.9662; renormalized:
+{'the': 0.407, 'a': 0.2728, 'cat': 0.1829, 'dog': 0.0822, 'sat': 0.0551}
+
+when one token already has 0.9963 >= 0.95, top-p keeps only that one: renormalized 1.0
+```
+
+The running total reaches 0.95 only at `sat` (0.9662), so top-p keeps 5 tokens: the same set as min-p with ratio 0.10 on this table, with a total mass of 0.9662. A slightly higher $p$ moved the cut past a token that is 5% likely. The two rules agree here by coincidence of this table, not by a general law: min-p's threshold moves with the top probability, top-p's with the running sum.
+</details>
+
+### Step 4: Break the loop with a penalty
+
+Two parts. Part A applies the multiplicative repetition penalty to the same two probabilities at three offsets. Part B runs the lesson's looping toy model with additive penalties (the count includes the first `I`, which the generation starts with).
+
+```python
+import math
+
+# Part A: the same two probabilities, three different zero points for the logits.
+# After "delay." the toy model says: "I" 0.8, "Thanks." 0.2. "I" has already been generated once.
+probs = {"I": 0.8, "Thanks.": 0.2}
+seen = {"I"}
+PENALTY = 1.3
+
+
+def softmax(d):
+    peak = max(d.values())
+    exps = {k: math.exp(v - peak) for k, v in d.items()}
+    total = sum(exps.values())
+    return {k: e / total for k, e in exps.items()}
+
+
+def repetition_penalty(logits, seen, penalty):
+    """The rule in vLLM and Hugging Face: a seen token's positive logit is divided by the penalty, a non-positive one multiplied."""
+    return {k: ((v / penalty if v > 0 else v * penalty) if k in seen else v) for k, v in logits.items()}
+
+
+print(f"repetition penalty {PENALTY}, same probabilities {probs}")
+for offset in (0, 5, 10):
+    logits = {k: math.log(p) + offset for k, p in probs.items()}      # a constant added to every logit changes no probability
+    after = softmax(repetition_penalty(logits, seen, PENALTY))
+    print(f"  offset {offset:>2}: logits {[round(v, 3) for v in logits.values()]}  P(I) before 0.800, after {after['I']:.3f}  -> greedy picks {max(after, key=after.get)!r}")
+
+# Part B: additive penalties on a whole greedy generation (the toy table of Section 5).
+TABLE = {
+    "I": {"apologize": 0.7, "understand": 0.3},
+    "apologize": {"for": 1.0},
+    "for": {"the": 1.0},
+    "the": {"delay.": 0.6, "issue.": 0.4},
+    "delay.": {"I": 0.8, "Thanks.": 0.2},
+    "issue.": {"Thanks.": 1.0},
+    "understand": {"the": 1.0},
+    "Thanks.": {},
+}
+
+
+def generate(frequency=0.0, presence=0.0, steps=16):
+    out = ["I"]
+    while len(out) < steps and TABLE[out[-1]]:
+        logits = {w: math.log(p) - frequency * out.count(w) - presence * (w in out) for w, p in TABLE[out[-1]].items()}
+        out.append(max(logits, key=logits.get))
+    return " ".join(out)
+
+
+print("\nadditive penalties: logit -= frequency * count + presence * (count > 0)")
+for freq, pres in ((0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (0.0, 1.0)):
+    print(f"  frequency {freq}, presence {pres}: {generate(freq, pres)}")
+```
+
+**Output:**
+
+```text
+repetition penalty 1.3, same probabilities {'I': 0.8, 'Thanks.': 0.2}
+  offset  0: logits [-0.223, -1.609]  P(I) before 0.800, after 0.789  -> greedy picks 'I'
+  offset  5: logits [4.777, 3.391]  P(I) before 0.800, after 0.571  -> greedy picks 'I'
+  offset 10: logits [9.777, 8.391]  P(I) before 0.800, after 0.295  -> greedy picks 'Thanks.'
+
+additive penalties: logit -= frequency * count + presence * (count > 0)
+  frequency 0.0, presence 0.0: I apologize for the delay. I apologize for the delay. I apologize for the delay. I
+  frequency 0.5, presence 0.0: I apologize for the delay. I apologize for the issue. Thanks.
+  frequency 1.0, presence 0.0: I apologize for the delay. I understand the issue. Thanks.
+  frequency 0.0, presence 1.0: I apologize for the delay. I understand the issue. Thanks.
+```
+
+Part A: the probabilities were 0.8 and 0.2 every time, yet a penalty of 1.3 left greedy decoding on `I` at offsets 0 and 5 and switched it to `Thanks.` at offset 10. Part B: with no penalty the loop of Section 5 appears. A frequency penalty of 0.5 lets the first pass through (`I apologize for the delay.`) and breaks the loop on the second (`I apologize for the issue. Thanks.`); a frequency penalty of 1.0 or a presence penalty of 1.0 changes the choice earlier, at the second `I`, and the text ends in a different way (`I understand the issue. Thanks.`).
+
+### Stretch
+
+Add beam search with a width of 2 to the toy table of Step 4: keep the two best partial sentences by total log-probability, extend each by every possible next word, keep the best two again, and stop when a sentence ends in `Thanks.`. Does it produce the same text as greedy decoding? Which sentence has the higher total probability? No solution is given.
+
+### What you should have noticed
+
+Sampling is arithmetic on a list of numbers: scale, sort, cut, renormalize, draw. Temperature reshapes the whole list, truncation shortens it, and a penalty edits the logits first. The three knobs interact through the numbers, not through the words: a cut at 0.90 and a cut at 0.95 can keep different sets, and a multiplicative penalty depends on an offset that the probabilities do not show. That is why a decoding setting is something to measure on your own prompts, not a fact to look up.
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 ### Scenario 1: The Greedy Decoding Hallucination Trap
@@ -319,6 +625,26 @@ For **top-k, no**: dividing every logit by the same positive $T$ does not change
 
 For **top-p and min-p, yes, it matters**: they compare *probabilities* with a threshold ($p$ or $\text{ratio} \cdot P_{\max}$), and the temperature changes the probabilities. Section 5 shows the same logits and $T = 2.0$ keeping 3 tokens under top-p when temperature comes first and 2 when truncation comes first, and 2 against 1 for min-p. Pick one order, document it, and test it; Hugging Face `transformers` applies temperature, then top-k, top-p and min-p.
 </details>
+
+---
+
+## Key takeaways
+
+- **What does temperature do to two probabilities?** It raises their ratio to the power 1/T: the top two tokens of `[4, 3, 1, 0]` had a ratio of 2.718 at T = 1, 7.39 at T = 0.5 and 1.65 at T = 2, and the entropy went from 1.115 bits to 0.552 and 1.642.
+- **Why is temperature 0 not a division?** The limit as T goes to 0 is "the top token takes everything", so engines treat it as greedy decoding; at T = 0.05 the lab gave `[1.0, 0.0, 0.0, 0.0]`.
+- **How does top-p choose its set?** Sort, add probabilities down the list until the total reaches p, keep the token that crosses, and divide by the kept mass: with p = 0.90 the lab kept 4 of 8 tokens (mass 0.9130), with p = 0.95 it kept 5 (mass 0.9662).
+- **What does a cut do to the probabilities that stay?** It scales them all by 1 over the kept mass: `the` went from 0.3933 to 0.4307, and over 100,000 draws the four tokens below the top-p cut were never drawn although they held 8.7% of the mass.
+- **Do top-k, top-p and min-p keep the same tokens?** No: on one 8-token table they kept 3, 4 and 5, and a small change of p (0.90 to 0.95) moved a 5.3% token into the top-p set.
+- **Which penalty depends on the offset of the logits?** The multiplicative repetition penalty: with the same probabilities 0.8 and 0.2, a penalty of 1.3 left P(I) at 0.789, 0.571 or 0.295 for offsets 0, 5 and 10, while the additive frequency and presence penalties are unaffected and a frequency penalty of 0.5 broke the toy loop on its second pass.
+
+## Glossary: terms in one line
+
+- **temperature**: the number $T$ the logits are divided by before the softmax; low sharpens the distribution and high flattens it.
+- **greedy decoding**: always taking the most probable token, which is what temperature 0 means.
+- **top-p (nucleus) sampling**: keeping the smallest set of top tokens whose probabilities add up to at least p, then renormalizing.
+- **min-p**: keeping the tokens whose probability is at least a ratio times the top token's probability.
+- **repetition penalty**: a multiplicative change to the logits of tokens already seen: positive logits are divided by the penalty, the others multiplied.
+- **frequency and presence penalties**: additive changes to the logits of tokens already generated, proportional to the count (frequency) or a flat amount once the token has appeared (presence).
 
 ---
 

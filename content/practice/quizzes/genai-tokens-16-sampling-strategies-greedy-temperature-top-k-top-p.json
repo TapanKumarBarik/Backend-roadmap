@@ -1,0 +1,523 @@
+{
+  "title": "GenAI Tokens 16: Sampling strategies, from greedy to top-p",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/01-tokens-and-language-modeling/16-sampling-strategies-greedy-temperature-top-k-top-p/README.md",
+  "description": "Temperature as a power of the ratios, the top-p walk and renormalization, top-k versus top-p versus min-p, repetition, frequency and presence penalties, and what the lab's numbers show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Two tokens' logits differ by 1.0. Their probability ratio is 2.718 at T = 1. What is it at T = 0.5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7.39, because the gap is divided by 0.5"
+        },
+        {
+          "id": "b",
+          "text": "1.65, because lowering T flattens the ratios"
+        },
+        {
+          "id": "c",
+          "text": "2.718, because T cancels in a ratio of probabilities"
+        },
+        {
+          "id": "d",
+          "text": "1.36, because the ratio is halved"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "P_i / P_j = exp((z_i - z_j) / T). At T = 0.5 the gap of 1.0 acts as 2.0, and e^2 = 7.39 (the lab prints 0.8786 / 0.1189). 1.65 is the T = 2 value. T does not cancel, because it divides the logits before the exponential."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On the logits [4, 3, 1, 0] the entropy was 0.552, 1.115 and 1.642 bits. For which temperatures?",
+      "options": [
+        {
+          "id": "a",
+          "text": "T = 2, 1 and 0.5, in that order"
+        },
+        {
+          "id": "b",
+          "text": "T = 0.5, 1 and 2, in that order"
+        },
+        {
+          "id": "c",
+          "text": "T = 0.05, 1 and 100, in that order"
+        },
+        {
+          "id": "d",
+          "text": "The same three values for any T"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A higher temperature flattens the distribution, so the entropy rises with T: 0.552 at T = 0.5, 1.115 at T = 1, 1.642 at T = 2. It approaches the ceiling of 2 bits (uniform over four tokens) as T grows, 2.000 at T = 100."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why can temperature 0 not simply be computed as logits / 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The result would be a negative number for every token"
+        },
+        {
+          "id": "b",
+          "text": "It would make every probability equal to the others"
+        },
+        {
+          "id": "c",
+          "text": "It is a division by zero, so engines treat it as greedy"
+        },
+        {
+          "id": "d",
+          "text": "Logits are integers, so the division would fail"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The limit as T goes to 0 is a probability of 1 for the top token, which is greedy decoding (at T = 0.05 the lab gave [1.0, 0.0, 0.0, 0.0]). vLLM's documentation says temperature 0 'means greedy sampling'. A small T sharpens the distribution; it does not flatten it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At T = 0.5 the last token of [4, 3, 1, 0] still has probability 0.0003. What does that tell you about temperature?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That token is impossible to draw at this temperature"
+        },
+        {
+          "id": "b",
+          "text": "Temperature 0.5 acts like top-k with k = 3 here"
+        },
+        {
+          "id": "c",
+          "text": "The entropy at T = 0.5 must therefore be zero"
+        },
+        {
+          "id": "d",
+          "text": "It never removes a token, so the tail still adds up"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every token keeps a positive probability after any finite T. A vocabulary of 100,000 tokens has a long tail, so a sampler needs a truncation rule (top-k, top-p, min-p) to cut it. The entropy at T = 0.5 was 0.552 bits, not zero."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Step 2, top-p with p = 0.90 keeps 4 tokens, not 3. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After three tokens the total is 0.8336, still below 0.90"
+        },
+        {
+          "id": "b",
+          "text": "Top-p always keeps exactly one more token than top-k"
+        },
+        {
+          "id": "c",
+          "text": "The fourth token has more than 10% probability by itself"
+        },
+        {
+          "id": "d",
+          "text": "Top-p keeps tokens until the total passes 0.50 here"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The running totals are 0.3933, 0.6569, 0.8336 and 0.9130. The walk stops at the first total that reaches 0.90, and the token that makes it cross (dog, 0.0794) is kept. The fourth token has 7.94%, not more than 10%."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Top-p keeps 4 tokens with a total mass of 0.9130. What does the top token's probability (0.3933) become?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.3933, since only the tail changes"
+        },
+        {
+          "id": "b",
+          "text": "0.9130, the kept mass"
+        },
+        {
+          "id": "c",
+          "text": "0.4307, which is 0.3933 / 0.9130"
+        },
+        {
+          "id": "d",
+          "text": "0.25, one in four"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The kept probabilities are divided by the kept mass so that they add up to 1 again. Every kept token grows by the same factor 1 / 0.9130 = 1.095. The lab's 100,000 draws gave 0.4289 for this token, close to the exact 0.4307."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Step 2 the last line gives a token 0.9963 with p = 0.90. How many tokens does top-p keep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two: top-p always keeps at least two tokens"
+        },
+        {
+          "id": "b",
+          "text": "One: it alone reaches p, so the step is greedy"
+        },
+        {
+          "id": "c",
+          "text": "All of them, to be safe about the tail"
+        },
+        {
+          "id": "d",
+          "text": "None of them, because it is above p already"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The walk stops at the first token whose total reaches p. Here the first token already does, so the set has one token and top-p behaves like greedy decoding for that step. This is the adaptive behaviour: a confident model gives a small set."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "On the 8-token table, top-k with k = 3, top-p with p = 0.90 and min-p with ratio 0.10 keep how many tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5, 4 and 3"
+        },
+        {
+          "id": "b",
+          "text": "4, 4 and 4"
+        },
+        {
+          "id": "c",
+          "text": "3, 5 and 4"
+        },
+        {
+          "id": "d",
+          "text": "3, 4 and 5"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Top-k keeps 3 by definition. Top-p keeps 4 (the total first reaches 0.90 at the fourth). Min-p keeps every token at or above 0.10 x 0.3933 = 0.0393, which is five. The three rules answer different questions, so they disagree."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Step 3, the four tokens below the top-p cut are never drawn, and the others are drawn more often. Why more often?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The random generator was reseeded"
+        },
+        {
+          "id": "b",
+          "text": "Top-p raises the temperature"
+        },
+        {
+          "id": "c",
+          "text": "The cut tokens' draws were simply discarded and redrawn from the top token only"
+        },
+        {
+          "id": "d",
+          "text": "Their probabilities were divided by the kept mass 0.9130, so they got larger"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Without the cut 8.7% of the draws landed outside the kept four. With it, that share is spread over the kept tokens in proportion to their probabilities (the top one rises from 0.3933 to about 0.43). Redrawing only from the top token would make it far larger than that."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Change-and-predict: in Step 2, p is raised from 0.90 to 0.95. What does top-p keep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5 tokens, the same set as min-p (ratio 0.10)"
+        },
+        {
+          "id": "b",
+          "text": "4 tokens, the same as before, since 0.95 is close to 0.90"
+        },
+        {
+          "id": "c",
+          "text": "6 tokens, one more than min-p keeps here"
+        },
+        {
+          "id": "d",
+          "text": "3 tokens, the same set that top-k with k = 3 keeps"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The total reaches 0.95 only at `sat` (0.9662), so five tokens are kept, with a mass of 0.9662. Min-p keeps the same five here by coincidence of this table. A small change in p moved a token with 5.3% probability across the cut."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the cut at p = 0.90 teach about the limit of top-p?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It dropped only tokens below 1% probability each"
+        },
+        {
+          "id": "b",
+          "text": "It always keeps every token above 5% probability"
+        },
+        {
+          "id": "c",
+          "text": "It dropped `sat` (5.3%) because of where the sum crossed 0.90"
+        },
+        {
+          "id": "d",
+          "text": "It never drops a token that min-p keeps"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At p = 0.90 the walk stops at 0.9130 and `sat` is outside; at p = 0.95 it is inside; min-p with ratio 0.10 keeps it at both. The cut depends on the running sum, which depends on how the rest of the distribution looks. It does not measure plausibility directly."
+    },
+    {
+      "id": "q12",
+      "type": "multiple",
+      "text": "Which two of these are additive penalties on the logits in vLLM's source? (choose two)",
+      "options": [
+        {
+          "id": "a",
+          "text": "frequency_penalty"
+        },
+        {
+          "id": "b",
+          "text": "presence_penalty"
+        },
+        {
+          "id": "c",
+          "text": "repetition_penalty"
+        },
+        {
+          "id": "d",
+          "text": "temperature"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "Frequency subtracts frequency_penalty x count and presence subtracts presence_penalty x (count > 0). The repetition penalty is multiplicative: positive logits are divided, others multiplied. Temperature divides every logit and applies to all tokens, not to the ones already seen."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A token already generated has logit -2.0. A repetition penalty of 1.5 is applied. What is the new logit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-1.33"
+        },
+        {
+          "id": "b",
+          "text": "-3.0"
+        },
+        {
+          "id": "c",
+          "text": "-0.5"
+        },
+        {
+          "id": "d",
+          "text": "-3.5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A non-positive logit is multiplied by the penalty: -2.0 x 1.5 = -3.0, which makes the token less likely. A positive logit of +6.0 would be divided: 6.0 / 1.5 = 4.0. Both directions lower the logit; dividing a negative one would make it larger, which is why the rule has two cases."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Step 4 Part A, P(I) was 0.8 every time, yet a repetition penalty of 1.3 left P(I) at 0.789, 0.571 or 0.295. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The random seed changed between the three runs"
+        },
+        {
+          "id": "b",
+          "text": "The penalty is multiplicative and the offsets differed"
+        },
+        {
+          "id": "c",
+          "text": "The penalty only works on probabilities above 0.5"
+        },
+        {
+          "id": "d",
+          "text": "Softmax is not shift-invariant in this case"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Adding a constant to every logit changes no probability, but a multiplicative penalty acts on the raw logits, so its effect depends on the constant. With offset 10 the logits were 9.777 and 8.391, and dividing the first by 1.3 put it below the second. Softmax is shift-invariant; the penalty is not."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With a frequency penalty of 0.5 the toy model wrote 'I apologize for the delay. I apologize for the issue. Thanks.' Where does the second pass first differ from the first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Right after 'the': 'delay.' falls below 'issue.' (-1.011 against -0.916)"
+        },
+        {
+          "id": "b",
+          "text": "At the second 'I', which becomes 'understand' instead"
+        },
+        {
+          "id": "c",
+          "text": "At 'apologize', which is penalized away completely"
+        },
+        {
+          "id": "d",
+          "text": "It never differs; the penalty did nothing at all here"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At the second 'I' the penalty on 'apologize' is 0.5 x 1: ln 0.7 - 0.5 = -0.857, still above ln 0.3 = -1.204. 'apologize' leads only to 'for', and 'for' only to 'the'. After 'the' the choice is 'delay.' (0.6) or 'issue.' (0.4), and the count of 'delay.' is 1, so its logit drops below the other's. A frequency of 1.0 changes the choice earlier."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Section 5 part 2, T = 2.0, logits [6, 4, 2, 1, 0.5]. Which rule gives an identical result whether temperature or truncation comes first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Top-p (p = 0.90)"
+        },
+        {
+          "id": "b",
+          "text": "Min-p (ratio 0.30)"
+        },
+        {
+          "id": "c",
+          "text": "All three"
+        },
+        {
+          "id": "d",
+          "text": "Top-k (k = 2)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Dividing every logit by the same positive T keeps their ranking, so the same top k tokens are chosen. Top-p kept 3 against 2 tokens and min-p 2 against 1, depending on the order, because T changes the probabilities that their thresholds compare against."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Section 5 part 1: how many tokens does top-k (k = 3) keep on the confident and on the uncertain distribution?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 and 9, the same counts that top-p gave"
+        },
+        {
+          "id": "b",
+          "text": "1 and 3, because the first one is confident"
+        },
+        {
+          "id": "c",
+          "text": "3 and 3, whatever the confidence"
+        },
+        {
+          "id": "d",
+          "text": "3 and 10, the size of each distribution"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Top-k keeps a fixed count: 3 even when the top token has 0.9863, keeping two near-useless tokens, and 3 when the top has 0.1505, dropping seven plausible ones. Top-p kept 1 and 9; min-p kept 1 and 10."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A request that should stop after 200 tokens loops up to max_tokens = 4,096. How many times more tokens is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 2 times"
+        },
+        {
+          "id": "b",
+          "text": "About 200 times"
+        },
+        {
+          "id": "c",
+          "text": "About 4 times"
+        },
+        {
+          "id": "d",
+          "text": "About 20.5 times"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "4,096 / 200 = 20.48. The request holds a worker and a KV-cache slot for about twenty times as long as intended, and is billed for the extra tokens as well."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "A token has been generated 4 times. frequency_penalty = 0.5 and presence_penalty = 0.5. How much is subtracted from its logit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2.5: 0.5 x 4 plus 0.5 for presence"
+        },
+        {
+          "id": "b",
+          "text": "0.5, because only the presence penalty counts"
+        },
+        {
+          "id": "c",
+          "text": "4.0, since both penalties are multiplied by the count"
+        },
+        {
+          "id": "d",
+          "text": "2.0, because only the frequency penalty counts"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The frequency term grows with the count (0.5 x 4 = 2.0) and the presence term is a flat 0.5 for any token that has appeared at all. They are applied separately and add up to 2.5."
+    }
+  ]
+}
