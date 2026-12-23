@@ -3,377 +3,414 @@
 > **Difficulty**: Advanced | **Estimated Time**: 40m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Decoding Parameter Tuning:**
-> **Never tune Temperature in isolation from Top-P.** Setting Temperature to $1.2$ without Nucleus Sampling ($\text{Top-P} = 0.90$) invites low-probability vocabulary garbage into the candidate pool, triggering hallucinations and syntactic errors. For deterministic tasks (SQL generation, JSON extraction), use **Greedy Decoding ($T = 0.0$)**; for creative tasks (summarization, brainstorming), use **$T = 0.7$ with $\text{Top-P} = 0.90$**.
+> **The Golden Rule of Decoding:**
+> **The model never outputs a word. It outputs a score for every token in its vocabulary, and a separate rule picks one.** That rule (greedy, sampling, a penalty, a cut-off) is a few lines of arithmetic you can run and check yourself, and it is where determinism, repetition and variety come from. Which of these knobs you may set, and what good values are, depends on the provider and the model: OpenAI documents `temperature` and `top_p`; Anthropic's release notes say that on several current models setting `temperature`, `top_p` or `top_k` to a non-default value returns an error (Section 6). Measure on your own prompts instead of copying numbers from a lesson.
 
 ---
 
-## 1. Visual Mental Models: The Decoding Pipeline
+## 1. Visual Mental Models: The Decoding Loop
 
-The forward pass of an LLM ends by producing a vector of unnormalized raw scores (**Logits**) across the entire vocabulary $\mathcal{V}$ (typically 32,000 to 128,000 tokens).
+A language model does one thing per forward pass: for the text so far it produces a vector of unnormalized scores (**logits**), one per vocabulary entry. The vocabulary is 50,257 entries for GPT-2 (measured in Section 3) and 128,256 for Llama 3 (from its config, in [Track 01, Lesson 08](../../01-tokens-and-language-modeling/08-vocabulary-size-tradeoffs/README.md)). Everything else is a loop around that vector:
 
-Transforming those raw numbers into an emitted token requires a multi-stage **Decoding Pipeline**:
-
-**Step 1: Forward Pass & Logit Conditioning**
+**Step 1: From text to a score for every token**
 
 ```mermaid
 flowchart TD
-    Context["Input Context Tokens"] --> Model["Decoder Blocks"]
-    Model --> RawLogits["Raw Output Logits z = [8.2, 4.1, 1.2, ...]"]
-    RawLogits --> TempScale["Temperature Scaling: z_scaled = z / T"]
-    TempScale --> RepPen["Repetition / Frequency Penalty"]
+    Context["Context tokens so far"] --> Model["Forward pass of the model"]
+    Model --> RawLogits["Logits: one score per vocabulary entry<br/>(illustrative values: 8.2, 4.1, 1.2, ...)"]
+    RawLogits --> RepPen["Penalties on the logits of tokens already seen<br/>(repetition, frequency, presence)"]
+    RepPen --> TempScale["Temperature: divide the logits by T"]
 ```
 
-**Step 2: Candidate Filtering & Token Selection**
+**Step 2: From scores to one token, and around again**
 
 ```mermaid
 flowchart TD
-    PenLogits["Penalized Logits"] --> Gate{"Sampling Gate"}
-    Gate -->|"Greedy (T=0)"| ArgMax["Argmax (Top Token)"]
-    Gate -->|"Top-K / Top-P"| Filter["Filter Pool -> Softmax -> Sample"]
-    ArgMax & Filter --> Next["Sampled Token -> Append & Loop"]
+    Scaled["Scaled logits"] --> Gate{"Greedy or sampling?"}
+    Gate -->|"Greedy (T = 0)"| ArgMax["Take the top token"]
+    Gate -->|"Sampling"| Filter["Cut with top-k / top-p / min-p, softmax, draw"]
+    ArgMax --> Next["Chosen token"]
+    Filter --> Next
+    Next --> Done{"Stop token or token limit?"}
+    Done -->|"No: append and repeat"| Context2["Context grows by one token"]
+    Done -->|"Yes"| Output["Return the text"]
 ```
+
+The order shown (penalties, then temperature, then the cut) is the one Hugging Face `transformers` 5.27.1 builds; Section 5 prints its list. Other engines may order the steps differently, and for top-p and min-p the order changes the result ([Track 01, Lesson 16](../../01-tokens-and-language-modeling/16-sampling-strategies-greedy-temperature-top-k-top-p/README.md) works that out). Temperature, top-k, top-p, min-p and the penalties are covered there in depth; this lesson is about the loop around them.
 
 ---
 
 ## 2. Comparison of Decoding Strategies
 
-| Strategy | Mathematical Mechanism | Pros | Cons | Best Backend Use Case |
-| :--- | :--- | :--- | :--- | :--- |
-| **Greedy Search** | $w_t = \arg\max_{w} z_w$ (Equivalent to $T \to 0$) | Completely deterministic; fast; zero risk of selecting low-probability words. | Prone to repetitive grammatical loops; lacks creative synthesis. | JSON schema extraction, SQL query generation, math evaluation. |
-| **Beam Search** | Maintains top $B$ candidate sequences in parallel; maximizes global sequence probability. | Optimal for short, bounded outputs with strict grammatical structure. | Computationally heavy ($B \times$ compute); produces unnatural repetitive prose. | Machine translation, formal code synthesis. |
-| **Temperature** | Scales logits before softmax: $z_i / T$ | Smoothly dials between greedy determinism and open exploration. | High $T$ without Top-P samples nonsensical, bizarre tokens from the vocabulary tail. | Adjusting creative writing tone ($T=0.7$). |
-| **Top-K Sampling** | Sorts logits; keeps only the top $K$ candidates (e.g. $K=50$). | Eliminates the long tail of bizarre tokens. | Rigid: if 2 tokens are likely, 48 bad tokens remain; if 100 tokens are valid, 50 good tokens are discarded. | Video game dialogue generation. |
-| **Top-P (Nucleus)** | Keeps the smallest set of tokens whose cumulative probability $\ge P$ (e.g. $0.90$). | **Dynamically adapts**: sharp distribution $\to$ 1 token; flat distribution $\to$ 50 tokens. | Requires cumulative sum and dynamic array filtering on GPU. | Standard chat, summarization, creative agents. |
+| Strategy | Rule | What it gives | Where it breaks (and the evidence) |
+| :--- | :--- | :--- | :--- |
+| **Greedy search** | Take the highest-scoring token at every step | The same output for the same input on the same setup; the default in Hugging Face `transformers` | On long outputs it repeats itself: the Hugging Face guide says it "breaks down when generating longer sequences because it begins to repeat itself". Section 4 shows GPT-2 doing it |
+| **Beam search** | Keep several partial sequences and return the one with the highest overall probability | Can "look ahead": a sequence with a higher overall probability even when its first tokens had a lower one (Hugging Face guide) | For open-ended text, Holtzman et al. report that maximization-based decoding such as beam search leads to text that is "bland, incoherent, or gets stuck in repetitive loops". The Hugging Face guide says beam search suits input-grounded tasks such as describing an image or recognizing speech |
+| **Temperature** | Divide the logits by $T$ before the softmax | Lower $T$ sharpens the distribution, higher $T$ flattens it | It removes no token by itself, so a long tail of unlikely tokens stays |
+| **Top-k** | Keep the $k$ highest tokens | Cuts the tail | $k$ does not depend on how sure the model is |
+| **Top-p (nucleus)** | Keep the smallest set of tokens whose probabilities add up to at least $p$ | The set adapts: Section 3 measures 1 token in one position and 1,503 in another | The cut falls where the running total crosses $p$, not where tokens stop being plausible |
+
+Holtzman et al. (published at ICLR 2020) define top-p as "the smallest set such that" the probabilities add up to at least $p$, and report that nucleus sampling gave the best quality of the methods they compared, as measured by human evaluation. That is one paper on GPT-2-era models, not a law for every model today: test on your own task.
 
 ---
 
-## 3. Nucleus (Top-P) Sampling: The Dynamic Candidate Pool
+## 3. What a Real Distribution Looks Like
 
-Top-P solves the rigidity of Top-K by dynamically adjusting the pool size based on the model's confidence:
+Textbook examples show a model that is sure ("Paris, 0.88") or a flat list of ten candidates. A real model has a probability for every one of its 50,257 tokens, and the number of tokens that top-p keeps depends entirely on the position. The program below runs GPT-2 small (124 million parameters) on six prompts and counts the tokens that top-p with $p = 0.9$ and min-p with ratio 0.1 would keep.
 
+It needs `torch` and `transformers`, which the browser's Python does not have, so it has no Run button. Run it on your machine (`pip install torch transformers`); the output shown was produced by running it with `transformers` 5.27.1.
+
+### Python (`gpt2_pools.py`)
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+tok = AutoTokenizer.from_pretrained("gpt2")
+model = AutoModelForCausalLM.from_pretrained("gpt2")
+model.eval()
+print(f"GPT-2 small: {sum(p.numel() for p in model.parameters()):,} parameters, vocabulary {model.config.vocab_size:,}\n")
+
+PROMPTS = [
+    "The United States of",
+    "1, 2, 3, 4, 5, 6,",
+    "def add(a, b):\n    return a",
+    "Roses are red, violets are",
+    "Once upon a",
+    "The capital of France is",
+]
+print(f"{'prompt':<30} {'top token':<12} {'prob':>6} {'top-p 0.9 keeps':>16} {'min-p 0.1 keeps':>16}")
+for prompt in PROMPTS:
+    ids = tok(prompt, return_tensors="pt")
+    with torch.no_grad():
+        logits = model(**ids).logits[0, -1]
+    p = torch.softmax(logits, dim=-1)
+    srt = torch.sort(p, descending=True)
+    cum = torch.cumsum(srt.values, 0)
+    keep_p = int((cum < 0.9).sum()) + 1
+    keep_min = int((p >= 0.1 * p.max()).sum())
+    top = tok.decode([int(srt.indices[0])])
+    print(f"{prompt!r:<30} {top!r:<12} {float(srt.values[0]):>6.4f} {keep_p:>16,} {keep_min:>16,}")
+
+ids = tok("The capital of France is", return_tensors="pt")
+with torch.no_grad():
+    p = torch.softmax(model(**ids).logits[0, -1], dim=-1)
+print("\nTop 5 after 'The capital of France is':")
+for pr, i in zip(*torch.topk(p, 5)):
+    print(f"  {tok.decode([int(i)])!r:<10} {float(pr):.4f}")
+print(f"  ' Paris' has rank {int((p > p[tok.encode(' Paris')[0]]).sum()) + 1} with probability {float(p[tok.encode(' Paris')[0]]):.4f}")
 ```
-Situation A: High Confidence (Sharp Distribution)
-Context: "The capital of France is"
-Logits:   [ " Paris" (0.88),  " Lyon" (0.04),  " Marseille" (0.02), ... ]
-Top-P = 0.90 Pool: ONLY [ " Paris", " Lyon" ] (Pool size = 2 tokens)
 
-Situation B: Low Confidence / Open-Ended (Flat Distribution)
-Context: "The chef prepared a delicious meal using fresh"
-Logits:   [ " garlic" (0.12),  " basil" (0.11),  " tomatoes" (0.09),  " pasta" (0.08), ... ]
-Top-P = 0.90 Pool: Expands to 18 different ingredients! (Pool size = 18 tokens)
+**Output:**
+
+```text
+GPT-2 small: 124,439,808 parameters, vocabulary 50,257
+
+prompt                         top token      prob  top-p 0.9 keeps  min-p 0.1 keeps
+'The United States of'         ' America'   0.9660                1                1
+'1, 2, 3, 4, 5, 6,'            ' 7'         0.9506                1                1
+'def add(a, b):\n    return a' ' +'         0.3042               61                4
+'Roses are red, violets are'   ' green'     0.2421               29                8
+'Once upon a'                  ' time'      0.1766            1,956                4
+'The capital of France is'     ' the'       0.0846            1,503               16
+
+Top 5 after 'The capital of France is':
+  ' the'     0.0846
+  ' now'     0.0479
+  ' a'       0.0462
+  ' France'  0.0324
+  ' Paris'   0.0322
+  ' Paris' has rank 5 with probability 0.0322
 ```
+
+Read the table row by row. After `The United States of` the model puts 0.9660 on ` America`, so top-p keeps one token and the step is effectively greedy. After `The capital of France is` the best token has only 0.0846, and top-p keeps **1,503** tokens before the running total reaches 0.9. The correct answer, ` Paris`, is the fifth most likely token with 0.0322: GPT-2 small is a 124M-parameter model from 2019 and does not know this reliably, and the table says nothing about larger models. What you can take from it is the shape: the same rule keeps 1 token in one position and over a thousand in another, which is why a fixed $k$ fits neither, and why min-p (4 to 16 tokens in the four less certain rows) and top-p behave so differently on a large vocabulary.
 
 ---
 
-## 4. Production War Story: The Greedy Looping Crash
+## 4. Worked Example: The Missing Stop Condition
 
-```
-INCIDENT SUMMARY: INC-7402
-SEVERITY: P1 - Production Database Connection & Memory Exhaustion
-IMPACT: 3 API servers crashed with Out-Of-Memory (OOM); customer checkout stalled for 55 minutes.
-ROOT CAUSE: A backend AI SQL generator used greedy decoding with no repetition penalty and no max token limit; entered an infinite self-reinforcing SQL loop.
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show the mechanism. It names no real company, team or date. Every number is either an assumption stated here or computed from one; nothing is a measurement of a real system, except the GPT-2 output further down, which was produced by running it.
+
+**Setup (assumptions).** A service asks a model for a short answer: about 60 tokens is what the feature needs. The request sets `temperature` to 0 (greedy) and `max_tokens` to 8,192, with no stop sequence and no repetition control. Assume the model produces one token every 30 ms (an assumed figure; real speeds depend on the model, the hardware and the load).
+
+**What happens.** Greedy decoding is a deterministic walk over the model's own output. If the most likely continuation of some phrase is the phrase again, nothing in the loop leaves it, and the request ends only at the limit. Holtzman et al. show why this is natural for language models: the probability of a repeated phrase increases with each repetition, "creating a positive feedback loop" (their Figure 4). Real GPT-2 small does it on a plain prompt, greedy, 60 new tokens:
+
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig, set_seed
+
+tok = AutoTokenizer.from_pretrained("gpt2")
+model = AutoModelForCausalLM.from_pretrained("gpt2")
+model.eval()
+
+prompt = "Hugging Face is an open-source company"
+ids = tok(prompt, return_tensors="pt")
+pad = tok.eos_token_id
+
+
+def text_of(out):
+    return tok.decode(out[0], skip_special_tokens=True)
+
+
+greedy_1 = text_of(model.generate(**ids, max_new_tokens=60, do_sample=False, pad_token_id=pad))
+greedy_2 = text_of(model.generate(**ids, max_new_tokens=60, do_sample=False, pad_token_id=pad))
+print("greedy, 60 new tokens:")
+print(" ", repr(greedy_1))
+print("  second greedy run identical:", greedy_1 == greedy_2)
+sentence = "The company is based in San Francisco, California."
+print(f"  the sentence {sentence!r} appears {greedy_1.count(sentence)} times")
+
+print("\nsampled with top_p=0.9, 60 new tokens:")
+runs = {}
+for seed in (1, 2):
+    set_seed(seed)
+    runs[seed] = text_of(model.generate(**ids, max_new_tokens=60, do_sample=True, top_p=0.9, pad_token_id=pad))
+    print(f"  seed {seed}:", repr(runs[seed]))
+set_seed(1)
+again = text_of(model.generate(**ids, max_new_tokens=60, do_sample=True, top_p=0.9, pad_token_id=pad))
+print("  seed 1 a second time is identical to the first seed-1 run:", again == runs[1])
+
+print("\nlogits processors built by generate() in transformers", __import__("transformers").__version__)
+seq = ids["input_ids"]
+for name, kw in [("do_sample=False", dict(do_sample=False)),
+                 ("sampling with all knobs", dict(do_sample=True, temperature=0.7, top_k=50, top_p=0.9, min_p=0.05, repetition_penalty=1.2))]:
+    cfg = GenerationConfig(max_new_tokens=5, **kw)
+    procs = model._get_logits_processor(cfg, seq.shape[1], seq, None, [])
+    print(f"  {name:<24}", [type(x).__name__ for x in procs])
 ```
 
-### Incident Timeline
+**Output:**
+
+```text
+greedy, 60 new tokens:
+  'Hugging Face is an open-source company that provides a platform for developers to create and test their apps.\n\nThe company is based in San Francisco, California.\n\nThe company is based in San Francisco, California.\n\nThe company is based in San Francisco, California.\n\nThe company is based in San Francisco, California'
+  second greedy run identical: True
+  the sentence 'The company is based in San Francisco, California.' appears 3 times
+
+sampled with top_p=0.9, 60 new tokens:
+  seed 1: 'Hugging Face is an open-source company that builds tools for developing and maintaining open source software, primarily written in Python and Java. It also sells open source software for the cloud and mobile platforms, which enable people to collaborate and share ideas in their own projects. We recently partnered with Amazon.com, Microsoft, and Open Source on an open'
+  seed 2: 'Hugging Face is an open-source company which runs an open source browser and browser application. It uses Ruby, PHP, Python, Go, jQuery and Angular. It started as an open source project but has since grown into a community where other open source projects are popping up.\n\nThis is not a blog post about coding, but rather'
+  seed 1 a second time is identical to the first seed-1 run: True
+
+logits processors built by generate() in transformers 5.27.1
+  do_sample=False          []
+  sampling with all knobs  ['RepetitionPenaltyLogitsProcessor', 'TemperatureLogitsWarper', 'TopKLogitsWarper', 'TopPLogitsWarper', 'MinPLogitsWarper']
+```
+
+Greedy repeated `The company is based in San Francisco, California.` three times and was cut off in a fourth by the 60-token limit; the two sampled runs (top-p 0.9, different seeds) differ from each other and from the greedy text, and the same seed reproduces the same text. (Sampled text can be fluent and still wrong: nothing in either run checks facts. [Lesson 10](../10-limitations-hallucination-knowledge-cutoff-reasoning/README.md) takes that up.)
+
+**The arithmetic of the scenario.**
+
+- Output tokens: $8192 / 60 = 136.5$ times more than needed.
+- Time at the assumed 30 ms per token: $60 \times 0.03 = 1.8$ s for a normal answer, $8192 \times 0.03 = 245.76$ s (about 4 minutes) for a runaway one. Tokens are produced one after another, so the time grows in step with the count.
+- Cost: output tokens are billed, so the output bill of that one request is also 136.5 times larger, whatever the price per token is.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant API as AI Query API
-    participant LLM as Llama-3 (Greedy T=0)
-    participant OOM as Kernel OOMKiller
+    participant Client as Client
+    participant Worker as Inference worker
+    participant Dec as Greedy decoder
 
-    API->>LLM: Prompt (temperature=0.0, max_tokens=8192)
-    LLM->>LLM: Repeats " UNION ALL SELECT..." 8,192 times
-    LLM-->>API: Streams 4MB SQL string across 50 requests
-    Note over API: Memory exceeds 8GB cgroup limit
-    OOM->>API: SIGKILL (Exit 137) — API gateway down
+    Client->>Worker: temperature 0, max_tokens 8192, no stop sequence
+    Worker->>Dec: forward pass, take the top token, append
+    Note over Dec: The top continuation of a phrase is the same phrase
+    Dec-->>Worker: same text again, until the limit
+    Worker-->>Client: very long, repetitive reply after about 4 minutes
 ```
 
-### The Post-Mortem
+### What Went Wrong, and the Fix
 
-- **The Flaw**: Pure greedy decoding without a **Presence/Frequency Penalty** can lock into deterministic feedback loops where repeating the preceding token sequence has the highest local probability.
-- **The Remediation**:
-  1. Set mandatory strict bounds on `max_tokens` (e.g. 500 tokens for SQL queries).
-  2. Implemented `frequency_penalty: 0.5` to penalize tokens that have already appeared.
-  3. Configured explicit Stop Sequences: `stop: [";", "\n\n", "```"]`.
+- **The flaw:** nothing bounded the loop except a generous limit. `temperature` 0 gives reproducibility, not quality, and not termination.
+- **The fixes**, each to be tested on your own model: set `max_tokens` close to what the task needs; add stop sequences for the format's natural end (OpenAI documents up to 4; vLLM's `stop` strings are not included in the output); consider a repetition control (Section 5 shows a frequency penalty ending a loop in the toy); and watch for a request that runs to its limit as a signal in your monitoring.
 
 ---
 
-## 5. Multi-Language Production Implementations: Complete Decoding Engine
+## 5. Runnable Python Example
 
-Study this implementation of an end-to-end decoding engine supporting Temperature, Top-K, Top-P, and Frequency Penalties.
+The program below uses only the standard library, so the Run button on it runs it in your browser. The output shown was produced by running it. It is a toy: the "model" is a table of made-up logits that depends only on the last token, but the code after the logits (penalty, temperature, cut, draw, stop) is the same arithmetic a real engine does.
 
 ### Python (`decoding_engine.py`)
 
-````carousel
 ```python
+"""
+decoding_engine.py
+One decoding step (penalty, temperature, truncation, draw) and the loop around it, on a toy model.
+The "model" is a table of made-up logits that depends only on the last token; a real model computes
+the logits from the whole context, but everything after the logits is the same arithmetic.
+Standard library only.
+"""
 import math
 import random
-from typing import List, Tuple, Dict
 from collections import Counter
 
-def apply_frequency_penalty(logits: List[float], vocab: List[str], generated_tokens: List[str], penalty: float) -> List[float]:
-    """Penalizes tokens based on their existing frequency in the generated text."""
-    if penalty == 0.0 or not generated_tokens:
-        return logits
-    
-    counts = Counter(generated_tokens)
-    penalized = list(logits)
-    for i, token in enumerate(vocab):
-        if token in counts:
-            penalized[i] -= penalty * counts[token]
-    return penalized
+EOS = "<eos>"
+# made-up logits for the next token, given the last token
+LOGITS = {
+    "SELECT": {"*": 2.0, "id": 1.6},
+    "*": {"FROM": 4.0},
+    "id": {"FROM": 4.0},
+    "FROM": {"users": 2.0, "orders": 1.1},
+    "users": {"WHERE": 1.5, ";": 1.2},
+    "orders": {"WHERE": 1.5, ";": 1.2},
+    "WHERE": {"id": 3.0},
+    ";": {EOS: 5.0},
+}
 
-def top_k_top_p_filtering(
-    logits: List[float], 
-    vocab: List[str], 
-    temperature: float = 1.0, 
-    top_k: int = 0, 
-    top_p: float = 1.0
-) -> Tuple[List[str], List[float]]:
-    """Applies temperature scaling, Top-K truncation, and Top-P (Nucleus) filtering."""
-    temp = max(temperature, 1e-5)
-    
-    # 1. Temperature scaling
-    scaled_logits = [l / temp for l in logits]
-    
-    # Pair tokens with scaled logits and sort descending
-    paired = sorted(zip(vocab, scaled_logits), key=lambda x: x[1], reverse=True)
-    
-    # 2. Top-K filtering
+
+def softmax(logits, temperature=1.0):
+    scaled = {t: z / temperature for t, z in logits.items()}
+    peak = max(scaled.values())
+    exps = {t: math.exp(z - peak) for t, z in scaled.items()}
+    total = sum(exps.values())
+    return {t: e / total for t, e in exps.items()}
+
+
+def truncate(probs, top_k=0, top_p=1.0):
+    """Keep the top_k tokens, then the smallest set whose probabilities add up to top_p; renormalize."""
+    ranked = sorted(probs.items(), key=lambda kv: -kv[1])
     if top_k > 0:
-        paired = paired[:top_k]
-        
-    tokens, sorted_logits = zip(*paired)
-    
-    # 3. Softmax
-    max_logit = max(sorted_logits)
-    exp_logits = [math.exp(l - max_logit) for l in sorted_logits]
-    sum_exp = sum(exp_logits)
-    probs = [e / sum_exp for e in exp_logits]
-    
-    # 4. Top-P (Nucleus) filtering
-    if top_p < 1.0:
-        cumulative_probs = []
-        cum = 0.0
-        for p in probs:
-            cum += p
-            cumulative_probs.append(cum)
-            
-        # Find cutoff index
-        cutoff_idx = len(probs)
-        for idx, cum_prob in enumerate(cumulative_probs):
-            if cum_prob >= top_p:
-                cutoff_idx = idx + 1
-                break
-                
-        tokens = tokens[:cutoff_idx]
-        probs = probs[:cutoff_idx]
-        
-        # Renormalize probabilities
-        total_p = sum(probs)
-        probs = [p / total_p for p in probs]
-        
-    return list(tokens), list(probs)
+        ranked = ranked[:top_k]
+    kept, mass = [], 0.0
+    for token, p in ranked:
+        kept.append((token, p))
+        mass += p
+        if mass >= top_p:
+            break
+    total = sum(p for _, p in kept)
+    return {t: p / total for t, p in kept}
 
-def sample_token(tokens: List[str], probs: List[float]) -> str:
-    r = random.random()
-    cum = 0.0
-    for t, p in zip(tokens, probs):
-        cum += p
-        if r <= cum:
-            return t
-    return tokens[-1]
+
+def next_token(context, rng, temperature=1.0, top_k=0, top_p=1.0, frequency_penalty=0.0):
+    logits = dict(LOGITS[context[-1]])
+    counts = Counter(context)
+    for t in logits:                                   # penalty acts on the logits, before everything else
+        logits[t] -= frequency_penalty * counts[t]
+    if temperature == 0:                               # temperature 0 is implemented as "take the top token"
+        return max(logits, key=logits.get)
+    probs = truncate(softmax(logits, temperature), top_k, top_p)
+    return rng.choices(list(probs), weights=list(probs.values()))[0]
+
+
+def generate(rng, max_new_tokens=12, **knobs):
+    context = ["SELECT"]
+    reason = "max_new_tokens"
+    for _ in range(max_new_tokens):                    # one pass of the loop = one forward pass of a real model
+        token = next_token(context, rng, **knobs)
+        if token == EOS:
+            reason = "stop token"
+            break
+        context.append(token)
+    return " ".join(context), reason
+
 
 if __name__ == "__main__":
-    vocab = [" SELECT", " FROM", " WHERE", " users", " orders", " id", " LIMIT"]
-    logits = [8.5, 7.2, 5.1, 4.8, 3.2, 2.1, 1.0]
+    print("=== 1. One step: the distribution after FROM, and what each rule keeps ===")
+    probs = softmax(LOGITS["FROM"])
+    print("  full           ", {t: round(p, 4) for t, p in probs.items()})
+    print("  top_k=1        ", {t: round(p, 4) for t, p in truncate(probs, top_k=1).items()})
+    print("  top_p=0.5      ", {t: round(p, 4) for t, p in truncate(probs, top_p=0.5).items()})
+    print("  temperature 0.5", {t: round(p, 4) for t, p in softmax(LOGITS["FROM"], 0.5).items()})
 
-    print("=== DECODING STRATEGY COMPARISON ===")
-    
-    # Greedy (Low Temp)
-    tokens_greedy, probs_greedy = top_k_top_p_filtering(logits, vocab, temperature=0.1)
-    print(f"Greedy (T=0.1):  Top token '{tokens_greedy[0]}' (p = {probs_greedy[0]*100:.1f}%)")
+    print("\n=== 2. The loop: greedy, then sampled (seed 4) ===")
+    text, why = generate(random.Random(4), temperature=0)
+    print(f"  greedy : {text}   [stopped by: {why}]")
+    text, why = generate(random.Random(4), temperature=1.0)
+    print(f"  sampled: {text}   [stopped by: {why}]")
 
-    # Creative with Nucleus (T=0.8, Top-P=0.85)
-    tokens_p, probs_p = top_k_top_p_filtering(logits, vocab, temperature=0.8, top_p=0.85)
-    print(f"Top-P Pool Size: {len(tokens_p)} tokens retained: {tokens_p}")
+    print("\n=== 3. Same loop with a frequency penalty of 1.0 on the greedy path ===")
+    text, why = generate(random.Random(4), temperature=0, frequency_penalty=1.0)
+    print(f"  greedy + penalty: {text}   [stopped by: {why}]")
 ```
 
-<!-- slide -->
+**Output:**
 
-### TypeScript / Node.js (`decoding_engine.ts`)
-```typescript
-export interface TokenCandidate {
-  token: string;
-  prob: number;
-}
+```text
+=== 1. One step: the distribution after FROM, and what each rule keeps ===
+  full            {'users': 0.7109, 'orders': 0.2891}
+  top_k=1         {'users': 1.0}
+  top_p=0.5       {'users': 1.0}
+  temperature 0.5 {'users': 0.8581, 'orders': 0.1419}
 
-export function sampleNucleus(
-  tokens: string[],
-  logits: number[],
-  temperature: number = 0.7,
-  topP: number = 0.9
-): string {
-  const temp = Math.max(temperature, 0.001);
-  const scaled = logits.map((l) => l / temp);
+=== 2. The loop: greedy, then sampled (seed 4) ===
+  greedy : SELECT * FROM users WHERE id FROM users WHERE id FROM users WHERE   [stopped by: max_new_tokens]
+  sampled: SELECT * FROM users WHERE id FROM orders ;   [stopped by: stop token]
 
-  // Pair and sort descending
-  const paired = tokens.map((token, i) => ({ token, logit: scaled[i] }));
-  paired.sort((a, b) => b.logit - a.logit);
-
-  // Softmax
-  const maxLogit = paired[0].logit;
-  const expScores = paired.map((p) => Math.exp(p.logit - maxLogit));
-  const sumExp = expScores.reduce((acc, v) => acc + v, 0);
-  const probs = expScores.map((e) => e / sumExp);
-
-  // Nucleus cutoff
-  let cum = 0;
-  const pool: TokenCandidate[] = [];
-  for (let i = 0; i < paired.length; i++) {
-    cum += probs[i];
-    pool.push({ token: paired[i].token, prob: probs[i] });
-    if (cum >= topP) break;
-  }
-
-  // Renormalize pool
-  const poolSum = pool.reduce((acc, p) => acc + p.prob, 0);
-  const rand = Math.random();
-  let selector = 0;
-
-  for (const item of pool) {
-    selector += item.prob / poolSum;
-    if (rand <= selector) return item.token;
-  }
-
-  return pool[pool.length - 1].token;
-}
+=== 3. Same loop with a frequency penalty of 1.0 on the greedy path ===
+  greedy + penalty: SELECT * FROM users WHERE id FROM orders ;   [stopped by: stop token]
 ```
 
-<!-- slide -->
+Part 1 is one step: after `FROM` the two candidates have probabilities 0.7109 and 0.2891, top-k 1 keeps one, top-p 0.5 keeps one (the first token already passes 0.5), and temperature 0.5 sharpens 0.7109 to 0.8581. Part 2 is the loop. Greedy takes `users` after `FROM` and `WHERE` after `users` every time, so it goes round `FROM users WHERE id` until the limit of 12 new tokens. The sampled run (seed 4) went round once, then drew `orders` and `;`, and the stop token ended it. Part 3: with a frequency penalty of 1.0 the greedy walk is no longer the same walk, because the tokens it has already used get lower scores; it takes `users` the first time, and on the second `FROM` the penalised `users` (2.0 - 1.0 = 1.0) falls below `orders` (1.1), so the run goes on to `orders ;` and stops.
 
-### Go (`sampling_engine.go`)
-```go
-package main
-
-import (
-	"fmt"
-	"math"
-	"math/rand"
-	"sort"
-	"time"
-)
-
-type Candidate struct {
-	Token string
-	Logit float64
-	Prob  float64
-}
-
-func SampleGreedy(candidates []Candidate) string {
-	bestToken := candidates[0].Token
-	bestLogit := candidates[0].Logit
-	for _, c := range candidates {
-		if c.Logit > bestLogit {
-			bestLogit = c.Logit
-			bestToken = c.Token
-		}
-	}
-	return bestToken
-}
-
-func main() {
-	rand.Seed(time.Now().UnixNano())
-	candidates := []Candidate{
-		{Token: "SELECT", Logit: 9.4},
-		{Token: "UPDATE", Logit: 4.1},
-		{Token: "DELETE", Logit: 2.2},
-	}
-	fmt.Printf("Deterministic Greedy Selection: %s\n", SampleGreedy(candidates))
-}
-```
-````
+In real engines the order of these steps is a design choice. In `transformers` 5.27.1 `generate()` builds this list of processors (printed by the program in Section 4): `RepetitionPenaltyLogitsProcessor`, `TemperatureLogitsWarper`, `TopKLogitsWarper`, `TopPLogitsWarper`, `MinPLogitsWarper` for sampling, and none for greedy decoding with no penalty.
 
 ---
 
-## 6. Practical CLI Workflows: Controlling Decoding in Production APIs
+## 6. Practical Hands-On Verification Workflows
 
-Verify the impact of Temperature and Top-P using the OpenAI REST API via `curl`:
+### Verification 1: Reproduce the measurements on GPT-2
 
-### Deterministic Greedy Extraction ($T = 0.0$)
+Install `torch` and `transformers` and run the two programs from Sections 3 and 4. The numbers should match to the printed digits on the same library versions (CPU); other versions or hardware can change the last digits.
 
-```bash
-curl https://api.openai.com/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $OPENAI_API_KEY" \
-  -d '{
-    "model": "gpt-4o-mini",
-    "messages": [{"role": "user", "content": "Return the JSON: {\"status\": \"ok\"}"}],
-    "temperature": 0.0,
-    "seed": 42
-  }' | jq '.choices[0].message.content'
-```
+### Verification 2: Read what your provider documents (checked 2026-12-23)
 
-**Expected Output:**
-```json
-"{\"status\": \"ok\"}"
-```
+Sampling parameters are not the same everywhere, so read the page for your model before you rely on a value:
 
-Running this command 100 times returns the exact byte-for-byte output every single time!
+- **OpenAI** (Chat Completions reference): `temperature` between 0 and 2, default 1; `top_p` between 0 and 1, default 1; for each it says "We generally recommend altering this or `top_p` but not both" (and the same wording the other way round). `seed` is a best-effort request: "Determinism is not guaranteed." `stop` takes up to 4 sequences.
+- **Anthropic** (API release notes): the entries for Claude Opus 4.8 (28 May 2026) and Claude Sonnet 5 (30 June 2026) say that setting `temperature`, `top_p` or `top_k` to a non-default value returns a 400 error (for Opus 4.8, "same as on Claude Opus 4.7"); the entry for Claude Haiku 5.5 (7 October 2026) lists the three among changes that "can each return a 400 error". So advice such as "use temperature 0 for extraction" cannot be applied to those models, and other levers (a stricter prompt, validation in your code) have to do the job.
+- **vLLM** (`SamplingParams`): "Zero means greedy sampling" for `temperature`; `min_p` is relative to the most likely token; `stop` strings are not in the returned output.
 
-### Controlled Creative Sampling ($T = 0.8, \text{Top-P} = 0.90$)
+A call that sets both knobs on an OpenAI model (not run for this lesson, it needs a key and a model name):
 
 ```bash
-curl https://api.openai.com/v1/chat/completions \
+curl -s https://api.openai.com/v1/chat/completions \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $OPENAI_API_KEY" \
-  -d '{
-    "model": "gpt-4o-mini",
-    "messages": [{"role": "user", "content": "Suggest a clever domain name for an SRE monitoring platform."}],
-    "temperature": 0.8,
-    "top_p": 0.90,
-    "presence_penalty": 0.6
-  }' | jq '.choices[0].message.content'
+  -d "{\"model\": \"$MODEL\", \"messages\": [{\"role\": \"user\", \"content\": \"Name three colours.\"}], \"temperature\": 0, \"max_tokens\": 20, \"seed\": 7}" | jq '.choices[0].message.content, .system_fingerprint'
 ```
+
+Run it twice. With `seed` set and `temperature` 0 the two answers should usually match, and the documentation says that is not guaranteed; compare the `system_fingerprint` value, which describes the backend configuration, when they differ.
 
 ---
 
 ## 7. Operational Validation Checkpoints
 
-Confirm your decoding mastery with these technical scenarios.
-
+### Scenario 1: Temperature and top-p together
 <details>
-<summary><b>Checkpoint 1: Why should you avoid setting both Temperature and Top-P to custom non-standard values simultaneously?</b></summary>
+<summary><strong>Question:</strong> A teammate sets <code>temperature = 1.2</code> and <code>top_p = 0.7</code> on the same request and then cannot tell which of the two caused a change in quality. Why does the documentation advise against changing both?</summary>
 
-**Operational Best Practice:**
-- **OpenAI and Anthropic Official Guidance:** Change **either** Temperature or Top-P, but do not change both at the same time.
-- **Why:** Temperature scales the slope of the distribution (smoothing or sharpening), while Top-P truncates the cumulative mass. Tuning both concurrently creates complex non-linear interactions where it becomes impossible to diagnose whether a hallucination was caused by excessive temperature or an overly wide nucleus cutoff.
-- **Standard Protocol:** Leave $\text{Top-P} = 1.0$ while adjusting Temperature, OR set $T = 1.0$ while adjusting Top-P.
+**Answer:**
+OpenAI's reference says "We generally recommend altering this or `top_p` but not both", for both parameters. The reason is not in that sentence; here is the reasoning, which you can verify with the Lesson 16 lab: temperature changes the probabilities, and top-p then cuts by comparing a running total of those probabilities with $p$, so the same $p$ keeps a different set of tokens at a different temperature. Change one, hold the other at its default (1.0 for both on OpenAI models), and measure.
 </details>
 
+### Scenario 2: Frequency versus presence penalty
 <details>
-<summary><b>Checkpoint 2: What is the difference between a Frequency Penalty and a Presence Penalty?</b></summary>
+<summary><strong>Question:</strong> What is the difference between a frequency penalty and a presence penalty, and which one would you reach for to stop a phrase from repeating many times?</summary>
 
-**Mechanism:**
-- **Presence Penalty (Flat Penalty):** Applies a fixed negative scalar to a token's logit if that token has appeared **at least once** anywhere in the generated sequence, regardless of how many times. It encourages introducing new topics.
-- **Frequency Penalty (Proportional Penalty):** Applies a penalty proportional to the **exact count** of times the token has already appeared:
-  $$\text{Logit}'_i = \text{Logit}_i - (\text{Frequency Penalty} \times \text{Count}_i)$$
-  It aggressively prevents repetitive verbatim loops (*"very, very, very..."*).
+**Answer:**
+Both are additive penalties on the logits of tokens already generated. The **frequency** penalty grows with the count: `logit -= frequency_penalty * count`. The **presence** penalty is flat: `logit -= presence_penalty` for any token that has appeared at least once (vLLM's definitions: frequency "based on their frequency in the generated text so far", presence "based on whether they appear"). For a phrase that repeats many times the frequency penalty keeps getting heavier with each repeat, so it eventually wins; a presence penalty takes its full effect on the first repeat and then stops growing. Neither can tell a harmful repetition from a required one (a JSON key, a closing brace), so test on your outputs.
 </details>
 
+### Scenario 3: Beam search for a story
 <details>
-<summary><b>Checkpoint 3: Why does Beam Search produce worse results than Nucleus Sampling for open-ended story generation?</b></summary>
+<summary><strong>Question:</strong> Why does the research literature advise against beam search for open-ended story generation?</summary>
 
-**The Degeneration Problem (Holtzman et al., 2019):**
-Beam search seeks the sequence with the highest joint probability $\prod P(w_t \mid w_{<t})$.
-In human writing, real prose does **not** consist of the most predictable words at every point; human communication naturally intersperses high-probability tokens with surprising, creative low-probability words. Beam search filters out all low-probability words, producing flat, repetitive, generic text that human evaluators judge as robotic and repetitive.
+**Answer:**
+Holtzman et al. report that decoding methods which maximize likelihood, such as beam search, "lead to degeneration": text that is "bland, incoherent, or gets stuck in repetitive loops". In their Table 1 the share of repeated text was 0.28% for human text, 73.66% for greedy decoding and 28.94% for beam search with a beam of 16 (their setup, GPT-2 Large, so not a rule for every model). Their conclusion is that "maximization is an inappropriate decoding objective for open-ended text generation". For tasks tied to an input (translation, captioning, recognition) the Hugging Face guide says beam search is a good fit.
 </details>
+
+---
+
+## Further Reading & Sources
+
+- [The Curious Case of Neural Text Degeneration (Holtzman, Buys, Du, Forbes, Choi; ICLR 2020)](https://arxiv.org/abs/1904.09751) - nucleus sampling; why maximization-based decoding repeats itself; Table 1 and Figure 4.
+- [Hugging Face Transformers: generation strategies](https://huggingface.co/docs/transformers/en/generation_strategies) - greedy search as the default, a default maximum of 20 new tokens, sampling, beam search.
+- [OpenAI Chat Completions API reference](https://developers.openai.com/api/reference/resources/chat) - `temperature`, `top_p`, `seed`, `stop` and `max_completion_tokens`, as read on 2026-12-23.
+- [Claude API release notes](https://platform.claude.com/docs/en/release-notes/overview) - the entries for Claude Opus 4.8, Claude Sonnet 5 and Claude Haiku 5.5 about sampling parameters.
+- [vLLM `SamplingParams`](https://docs.vllm.ai/en/latest/api/vllm/sampling_params/) - definitions of temperature, top-p, top-k, min-p, `stop` and the penalties.
 
 ---
 
 ## Next
 
-Continue to **[09-what-llms-are-genuinely-good-at](../09-what-llms-are-genuinely-good-at/README.md)** to establish an engineering capability matrix: identifying where LLMs excel in backend systems and where they are high-risk.
+Continue to **[09-what-llms-are-genuinely-good-at](../09-what-llms-are-genuinely-good-at/README.md)** to establish a capability matrix: where LLMs are reliable in backend systems and where they need deterministic code around them.
