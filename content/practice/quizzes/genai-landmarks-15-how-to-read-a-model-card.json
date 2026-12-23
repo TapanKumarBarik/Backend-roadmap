@@ -483,6 +483,60 @@
         "c"
       ],
       "explanation": "The lesson's routine: read the header, check which sections are missing, rebuild headline numbers and run cheap claims. Neither a table nor an average rules out leakage or hides spread between tasks."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the bulk audit of four Hub cards (BERT, Mistral 7B, Mixtral 8x7B, OLMoE-1B-7B), which two have a results table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mistral 7B's and Mixtral's, which claim to beat Llama 2 models"
+        },
+        {
+          "id": "b",
+          "text": "Only Mixtral's, because it is the largest model in the audit"
+        },
+        {
+          "id": "c",
+          "text": "All four, since every card has to report benchmark numbers"
+        },
+        {
+          "id": "d",
+          "text": "BERT's (13 table rows) and OLMoE's (22 table rows)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The script counted 13 table rows for BERT and 22 for OLMoE, and 0 for Mistral 7B and Mixtral, whose cards state a benchmark claim in a sentence without a table."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "OLMoE's card table lists Mistral-7B at 7.3B active parameters. A count from Mistral-7B-v0.1's index gives 7,241,732,096 (7.2B at one decimal). What is the right entry in a review?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Could not reproduce, release not identified, 0.8% apart"
+        },
+        {
+          "id": "b",
+          "text": "The number cannot be checked at all, since index files give no sizes"
+        },
+        {
+          "id": "c",
+          "text": "The card is right, because 7.24B and 7.3B are the same"
+        },
+        {
+          "id": "d",
+          "text": "The card is wrong and should be corrected immediately"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The table does not say which release or counting convention it uses, so the gap cannot be assigned as an error. The index gives the weights of one release exactly, which is what makes the check possible."
     }
   ]
 }
