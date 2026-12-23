@@ -1804,3 +1804,22 @@ test('lecture 62: seat 5 has neighbors 4 and 6, and a new query clears the old f
     await context.close();
   }
 });
+
+test('lecture 68: the lecture example pops 1, 2, 3, 5, 8 after 7 swaps in all, and the 3 smallest of the stream take only 6 of 8 into the heap', async () => {
+  const { context, page } = await open();
+  try {
+    const sift = await piece(page, 'heap-sift');
+    assert.match(await sift.locator('.lec-step__caption').innerText(), /An empty min-heap/);
+    assert.match(await finish(page, sift), /Done\. 5 values taken out, in order: 1, 2, 3, 5, 8\. 7 swaps in all\./);
+    await sift.getByRole('button', { name: 'Rising numbers' }).click();
+    assert.match(await finish(page, sift), /Done\. 3 values taken out, in order: 1, 2, 3\. /);
+
+    const top = await piece(page, 'top-b-heap');
+    assert.match(await top.locator('.lec-step__caption').innerText(), /8 values, and the 3 smallest are wanted/);
+    assert.match(await finish(page, top), /Done\. The 3 smallest are 1, 2, 4\. Only 6 of the 8 values went into the heap/);
+    await top.getByRole('button', { name: 'Rising values' }).click();
+    assert.match(await finish(page, top), /Done\. The 3 smallest are 1, 2, 3\. Only 3 of the 8 values went into the heap, after 2 swaps\./);
+  } finally {
+    await context.close();
+  }
+});

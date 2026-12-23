@@ -1,0 +1,53 @@
+{
+  "title": "Connect ropes",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/09-heaps-1/README.md",
+  "description": "Join ropes of different lengths into one rope at the smallest total cost, where a join costs the sum of the two lengths, by taking the two shortest ropes from a min-heap again and again.",
+  "related": [
+    {
+      "slug": "magician-and-chocolates",
+      "why": "The largest again and again with a max-heap: the same loop, from the other end of the order."
+    },
+    {
+      "slug": "b-closest-points-to-origin",
+      "why": "A heap used to keep only the best few of many values."
+    },
+    {
+      "slug": "merge-k-sorted-lists",
+      "why": "A min-heap of fronts, from which the smallest is taken again and again."
+    }
+  ],
+  "statement": "You have ropes of different lengths, and `ropes[i]` is the length of rope `i`. Joining two ropes gives one rope whose length is the **sum** of the two, and the join costs **that same sum**. Join all the ropes into **one** rope.\n\nWrite `min_cost(ropes)`, which returns the **smallest total cost** of doing it. A single rope costs 0.\n\n- `1 <= len(ropes) <= 100,000`, and `1 <= ropes[i] <= 1,000,000`.\n- Trying every order of joins is far too slow, and so is looking at every rope to find the two shortest each time.\n\n**Examples**\n\n```python\nmin_cost([4, 3, 2, 6])    # 29\nmin_cost([5, 2, 4, 1])    # 22\nmin_cost([7])             # 0\n```\n\nFor the first: join 2 and 3 for 5, then 4 and 5 for 9, then 6 and 9 for 15: `5 + 9 + 15 = 29`. Joining in the order given costs 31.",
+  "starter": "def min_cost(ropes):\n    \"\"\"Return the smallest total cost of joining all the ropes into one.\"\"\"\n    ...\n",
+  "tests": [
+    "assert min_cost([4, 3, 2, 6]) == 29",
+    "assert min_cost([5, 2, 4, 1]) == 22",
+    "assert min_cost([7]) == 0",
+    "assert min_cost([1, 1]) == 2",
+    "assert min_cost([1, 2, 3]) == 9",
+    "assert min_cost([3, 3, 3, 3]) == 24",
+    "assert min_cost([1, 1, 1, 1, 1, 1, 1, 1]) == 24",
+    "assert min_cost([10, 1, 1]) == 14",
+    "assert min_cost([1000000, 1000000]) == 2000000",
+    "state = [31337]\ndef rnd(m):\n    state[0] = (state[0] * 7919 + 13) % 1000003\n    return state[0] % m\ndef slow(ropes):\n    ropes = sorted(ropes)\n    total = 0\n    while len(ropes) > 1:\n        joined = ropes[0] + ropes[1]\n        total += joined\n        ropes = sorted(ropes[2:] + [joined])\n    return total\nfor _ in range(400):\n    ropes = [1 + rnd(30) for _ in range(1 + rnd(12))]\n    given = list(ropes)\n    assert min_cost(ropes) == slow(given), given\ndef two_queues(ropes):\n    \"\"\"A different method: sort once, then keep the joined ropes in a second queue, which is already in order.\"\"\"\n    from collections import deque\n    first, second, total = deque(sorted(ropes)), deque(), 0\n\n    def take():\n        if not second or (first and first[0] <= second[0]):\n            return first.popleft()\n        return second.popleft()\n\n    while len(first) + len(second) > 1:\n        joined = take() + take()\n        total += joined\n        second.append(joined)\n    return total",
+    "assert two_queues([4, 3, 2, 6]) == 29",
+    "big = [1 + rnd(1000000) for _ in range(100000)]",
+    "assert min_cost(list(big)) == two_queues(big)",
+    "same = [7] * 100000",
+    "assert min_cost(list(same)) == two_queues(same)",
+    "rising = list(range(1, 100001))",
+    "assert min_cost(list(rising)) == two_queues(rising)",
+    "powers = [2 ** (i % 20) for i in range(100000)]",
+    "assert min_cost(list(powers)) == two_queues(powers)",
+    "once = list(big)\nmin_cost(once)",
+    "assert once == big, 'the list of ropes must not be changed'"
+  ],
+  "hints": [
+    "Which ropes should be joined last, and which first? A rope's length is paid for every join it takes part in.",
+    "After each join the new rope goes back among the others, and you again need the two shortest. Which structure gives the smallest again and again while values are added?",
+    "Pop two, add their sum to the total, push the sum, until one rope is left. `heapq.heapify` builds the heap in one pass."
+  ],
+  "solution": "import heapq\ndef min_cost(ropes):\n    heap = list(ropes)\n    heapq.heapify(heap)\n    total = 0\n    while len(heap) > 1:\n        joined = heapq.heappop(heap) + heapq.heappop(heap)\n        total += joined\n        heapq.heappush(heap, joined)\n    return total\n",
+  "explanation": "**The slow way.** Find the two shortest ropes by looking at every rope, join them, put the new rope back, and repeat: about `2 * n` looks for each of the `n - 1` joins, which is `n * n` looks in all. For 100,000 ropes that is about ten billion.\n\n**The observation.** A rope's length is paid again for **every join it takes part in**, so the longest ropes should be in the **fewest** joins: join the **two shortest** first, and the longest last. After a join the new rope goes back among the others, so the question \"which are the two shortest *now*\" comes up `n - 1` times with a change in between: that is a **min-heap**. Pop the two shortest, add their sum to the total, push the joined rope. This is the loop at the heart of Huffman coding.\n\n**Checking it.** The tests compare with sorting the ropes after every join (400 random small cases), and, for 100,000 ropes, with a different method: sort once, and keep the joined ropes in a **second queue**, which is already in order because every joined rope is at least as long as the one before. Four big shapes are used: random, all equal, rising, and powers of two.\n\n**Complexity.** O(n log n) time (`n - 1` joins, each with two pops and a push of `log n` swaps) and O(n) memory. A mistake to avoid: adding to the total the length of the **final** rope only, and not every join."
+}

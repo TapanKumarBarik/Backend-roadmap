@@ -50,3 +50,14 @@
 #content .lec-play .an__swatch.is-yes { background: var(--area); border-color: var(--area); }
 #content .lec-play .an__swatch.is-unknown { background: var(--area-tint); border-color: var(--area); }
 #content .lec-play .an__swatch.is-now { background: var(--area-tint); border: 2px solid var(--area); box-shadow: 0 0 0 2px var(--area); }
+
+/* the heap pieces (lecture 68): a heap drawn as a tree */
+#content .lec-play .hp { display: block; width: 100%; max-width: 360px; margin: 0 auto; }
+#content .lec-play .hp__tree { display: block; width: 100%; height: auto; }
+#content .lec-play .hp__line { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .hp__node { fill: var(--bg-raised); stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .hp__node.is-now { fill: var(--area); stroke: var(--area); }
+#content .lec-play .hp__node.is-range { fill: var(--area-tint); stroke: var(--area); stroke-width: 2.5; }
+#content .lec-play .hp__num { fill: var(--fg); font: 700 14px var(--mono); }
+#content .lec-play .hp__num.is-now { fill: var(--area-fg); }
+#content .lec-play .ar__meter .ar__n { white-space: nowrap; }

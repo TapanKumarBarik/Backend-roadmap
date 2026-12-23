@@ -16,7 +16,7 @@ Track 06 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). Every lectu
 | 06 | [Problems on Trees 2](06-problems-on-trees-2/README.md) | 6 | **Ready** |
 | 07 | [Tries 1](07-tries-1/README.md) | 5 | **Ready** |
 | 08 | [Tries 2](08-tries-2/README.md) | 4 | **Ready** |
-| 09 | [Heaps 1](09-heaps-1/README.md) | 8 | *Soon* |
+| 09 | [Heaps 1](09-heaps-1/README.md) | 8 | **Ready** |
 | 10 | [Heaps 2](10-heaps-2/README.md) | 7 | *Soon* |
 | 11 | [Greedy Algorithms](11-greedy-algorithms/README.md) | 8 | *Soon* |
 | 12 | [Backtracking 1](12-backtracking-1/README.md) | 7 | *Soon* |

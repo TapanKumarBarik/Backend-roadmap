@@ -3,6 +3,10 @@
 /** 1st, 2nd, 3rd, 4th, ... 11th, 12th, 13th, ... 21st: the number with the ending an English reader expects. */
 const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10 > 3 ? 0 : n % 10]}`;
 
+/** The operations 'push v' for each value, and n pops, for the heap piece. */
+const push = (...values) => values.map((v) => ['push', v]);
+const pops = (n) => Array.from({ length: n }, () => ['pop']);
+
 export const PLAY_SORTING = {
   // the three simple sorts, counted
   lab: {
@@ -644,5 +648,54 @@ export const PLAY_SORTING = {
     start: (s) => `${s.n} walls. Two walls and the ground hold min(height, height) × (distance) of water. Start with the two outer walls: the widest container.`,
     look: (s) => `Walls ${s.a} and ${s.b}, ${s.width} apart: ${s.low} × ${s.width} = ${s.area} of water. The best so far is ${s.best}. The shorter wall (${s.low}) cannot do better with any wall that is left, because the width only shrinks and the height stays at most ${s.low}: give it up, ${s.moves} moves in.`,
     done: (s) => `The pointers have met. The most water is ${s.best}, after ${s.looks} look${s.looks === 1 ? '' : 's'}; trying every pair takes ${s.slow}.`
+  },
+  // a heap, one swap at a time (lecture 68)
+  heapSift: {
+    presets: [
+      { label: 'The lecture example', ops: [...push(5, 3, 8, 1, 2), ...pops(5)] },
+      { label: 'Rising numbers', ops: [...push(1, 2, 3, 4, 5, 6, 7), ...pops(3)] },
+      { label: 'Falling numbers', ops: [...push(7, 6, 5, 4, 3, 2, 1), ...pops(3)] }
+    ],
+    choose: 'The numbers',
+    unit: 'Step',
+    tree: 'The heap as a tree',
+    row: 'The same heap as an array (the children of place i are 2i+1 and 2i+2)',
+    out: 'Taken out so far, in order',
+    blank: '·',
+    zones: { now: 'the value that is moving', range: 'the value it swapped with' },
+    meters: { swaps: 'swaps', size: 'values in the heap' },
+    start: 'An empty min-heap. A new value goes at the end and is swapped up while it is smaller than its parent. The smallest is always at the front: take it, put the last value in its place, and swap that down while a child is smaller.',
+    push: (s) => `Push ${s.value}: it goes at the end of the array, the first free place of the bottom level.`,
+    up: (s) => `${s.value} is smaller than its parent ${s.other}: swap them. ${s.value} is one level higher.`,
+    rest: (s) => (s.parent === null ? `${s.value} is at the top, and cannot go higher.` : `${s.value} is not smaller than its parent ${s.parent}: it stays. The heap is in order again.`),
+    pop: (s) => (s.size === 0 ? `Pop: ${s.value} was the only value, and it is taken out.` : `Pop: the front, ${s.value}, is the smallest, and it is taken out. The last value, ${s.moved}, takes its place at the top.`),
+    down: (s) => `${s.value} is larger than its smaller child ${s.other}: swap them. ${s.value} is one level lower.`,
+    settle: (s) => `${s.value} is not larger than any child it has: it stays. The heap is in order again.`,
+    done: (s) => (s.out.length
+      ? `Done. ${s.out.length} value${s.out.length === 1 ? '' : 's'} taken out, in order: ${s.out.join(', ')}. ${s.swaps} swap${s.swaps === 1 ? '' : 's'} in all.`
+      : `Done. ${s.size} values in the heap, the smallest, ${s.front}, at the front, after ${s.swaps} swap${s.swaps === 1 ? '' : 's'}.`)
+  },
+
+  // the b smallest of a stream, with a heap of b (lecture 68)
+  topB: {
+    presets: [
+      { label: 'The lecture example', values: [10, 8, 89, 1, 25, 4, 2, 50], b: 3 },
+      { label: 'Rising values', values: [1, 2, 3, 4, 5, 6, 7, 8], b: 3 },
+      { label: 'Falling values', values: [9, 8, 7, 6, 5, 4, 3, 2], b: 3 }
+    ],
+    choose: 'The stream',
+    unit: 'Step',
+    stream: 'The stream (the value that has just arrived is marked)',
+    tree: 'The heap of the best so far: the largest of them is at the top, the one to beat',
+    kept: 'The values kept, smallest first',
+    blank: '·',
+    zones: { now: 'the value that has just arrived', hit: 'a value that was let in' },
+    meters: { entered: 'values that went into the heap', swaps: 'swaps' },
+    start: (s) => `${s.n} values, and the ${s.b} smallest are wanted. The heap keeps the ${s.b} smallest so far, with the largest of them at the top: that is the one a new value has to beat.`,
+    push: (s) => `${s.value} arrives and the heap is not full yet (fewer than ${s.b}): it goes in.`,
+    replace: (s) => `${s.value} is smaller than ${s.gone}, the largest of the ${s.b} kept: ${s.gone} is taken out and ${s.value} goes in.`,
+    skip: (s) => `${s.value} is not smaller than ${s.worst}, the largest of the ${s.b} kept: it can never be one of the ${s.b} smallest, so it is passed over and the heap does not change.`,
+    done: (s) => `Done. The ${s.b} smallest are ${s.kept.join(', ')}. Only ${s.entered} of the ${s.n} values went into the heap, after ${s.swaps} swap${s.swaps === 1 ? '' : 's'}.`
   }
 };
+

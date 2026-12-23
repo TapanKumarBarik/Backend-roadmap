@@ -262,6 +262,14 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'The maximum of every window with a deque'
   },
+  'heap-sift': {
+    kind: 'Step through',
+    title: 'A heap, one swap at a time'
+  },
+  'top-b-heap': {
+    kind: 'Step through',
+    title: 'The smallest values of a stream with a heap'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

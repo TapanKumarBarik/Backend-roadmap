@@ -1,0 +1,441 @@
+{
+  "title": "Heaps 1: a heap in a list, the smallest again and again, and the best b of a stream",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/09-heaps-1/README.md",
+  "description": "The heap as a tree in a list, push and pop by swapping up and down, building a heap in one pass, a max-heap from heapq, Magician and Chocolates, Connect ropes and the best b of a stream.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is true of every value in a min-heap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The list is sorted from the front"
+        },
+        {
+          "id": "b",
+          "text": "It is no larger than its two children"
+        },
+        {
+          "id": "c",
+          "text": "It is larger than its parent"
+        },
+        {
+          "id": "d",
+          "text": "Its left child is smaller than its right child"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That one rule puts the smallest on top. Nothing is said about the order of the two children, and the list is not sorted."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a heap stored in a list that starts at place 0, where are the children of place `i`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Places `2i + 1` and `2i + 2`"
+        },
+        {
+          "id": "b",
+          "text": "Places `i + 1` and `i + 2`"
+        },
+        {
+          "id": "c",
+          "text": "Places `2i` and `2i + 1`"
+        },
+        {
+          "id": "d",
+          "text": "Places `i // 2` and `i // 2 + 1`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The tree is stored level by level, so a level has twice as many places as the one above. `2i` and `2i + 1` are for a list that starts at 1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the parent of place 9 of a heap in a list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Place 3"
+        },
+        {
+          "id": "b",
+          "text": "Place 5"
+        },
+        {
+          "id": "c",
+          "text": "Place 4"
+        },
+        {
+          "id": "d",
+          "text": "Place 8"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`(9 - 1) // 2 = 4`, and the children of place 4 are places 9 and 10."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When a value is pushed on to a heap, where does it go first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At the front, and then it is swapped down"
+        },
+        {
+          "id": "b",
+          "text": "At its place in sorted order"
+        },
+        {
+          "id": "c",
+          "text": "At the end, and then the whole list is sorted"
+        },
+        {
+          "id": "d",
+          "text": "At the end of the list, and then it is swapped up while it is smaller than its parent"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The end is the first free place of the bottom level, so the tree stays complete. Only the path from there to the top can be out of order."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The heap is `1 2 8 5 3`. What is the list after pushing 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`0 2 1 5 3 8`"
+        },
+        {
+          "id": "b",
+          "text": "`0 1 8 5 3 2`"
+        },
+        {
+          "id": "c",
+          "text": "`1 2 0 5 3 8`"
+        },
+        {
+          "id": "d",
+          "text": "`0 1 2 5 3 8`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 0 goes to place 5, swaps with its parent 8 at place 2, and then swaps with its parent 1 at place 0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The heap is `1 2 8 5 3`. What is the list after one pop? (The last value, 3, goes to the front.)",
+      "options": [
+        {
+          "id": "a",
+          "text": "`3 2 8 5`"
+        },
+        {
+          "id": "b",
+          "text": "`2 3 8 5`"
+        },
+        {
+          "id": "c",
+          "text": "`2 5 8 3`"
+        },
+        {
+          "id": "d",
+          "text": "`2 3 5 8`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The last value goes to the front so that the tree stays complete. The 3 swaps with its smaller child, 2, and then it is no larger than its only child, 5."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "At most how many swaps can one push or one pop need in a heap of 100,000 values?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100,000"
+        },
+        {
+          "id": "b",
+          "text": "50,000"
+        },
+        {
+          "id": "c",
+          "text": "16, the height of the tree"
+        },
+        {
+          "id": "d",
+          "text": "17 for each of the 100,000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A complete tree of 100,000 values has 17 levels, and a swap path has at most one swap between neighbouring levels."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "This pop is meant to take the front out of a heap: `top = a[0]` then `a[0] = a.pop()`. For which heap does it fail?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A heap of one value: `a.pop()` empties the list before `a[0]` is written"
+        },
+        {
+          "id": "b",
+          "text": "A heap of two values"
+        },
+        {
+          "id": "c",
+          "text": "A heap of equal values"
+        },
+        {
+          "id": "d",
+          "text": "An empty heap only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The right side runs first. With one value the list is empty by the time place 0 is written, and Python raises an `IndexError`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How long does it take to build a heap from a whole list of `n` values by swapping down the parents from the last to the first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n log n)"
+        },
+        {
+          "id": "b",
+          "text": "O(log n)"
+        },
+        {
+          "id": "c",
+          "text": "O(n)"
+        },
+        {
+          "id": "d",
+          "text": "O(n²)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Half of the values are leaves and cost nothing, a quarter swap down at most once, an eighth at most twice, and the total is at most n."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you get a max-heap from Python's `heapq`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Call `heapq.maxheap`"
+        },
+        {
+          "id": "b",
+          "text": "Store the negatives, and negate what comes out"
+        },
+        {
+          "id": "c",
+          "text": "Sort the list after every push"
+        },
+        {
+          "id": "d",
+          "text": "Pass `reverse=True` to `heappush`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`heapq` is a min-heap only. The smallest negative is the largest value."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "2,000 numbers are pushed into a heap and all are popped. Which is closest to the number of swaps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,000"
+        },
+        {
+          "id": "b",
+          "text": "2,000,000"
+        },
+        {
+          "id": "c",
+          "text": "4,000,000"
+        },
+        {
+          "id": "d",
+          "text": "19,000"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The run of the lecture needs 19,090 swaps. An unsorted list needs 2,001,000 looks for the same job, and a sorted list 3,023,092 moves."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Magician and Chocolates the bags hold `10 7 4` and there are 4 minutes. How many chocolates are eaten?",
+      "options": [
+        {
+          "id": "a",
+          "text": "26"
+        },
+        {
+          "id": "b",
+          "text": "25"
+        },
+        {
+          "id": "c",
+          "text": "21"
+        },
+        {
+          "id": "d",
+          "text": "27"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Eat 10 (it refills with 5), 7 (refills with 3), 5 (refills with 2) and 4 (refills with 2): 10 + 7 + 5 + 4."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The ropes are `5 2 4 1`. What is the smallest total cost of joining them into one rope?",
+      "options": [
+        {
+          "id": "a",
+          "text": "30"
+        },
+        {
+          "id": "b",
+          "text": "29"
+        },
+        {
+          "id": "c",
+          "text": "22"
+        },
+        {
+          "id": "d",
+          "text": "12"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Join 1 and 2 for 3, then 3 and 4 for 7, then 5 and 7 for 12: 3 + 7 + 12. Joining in the order given costs 30."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does Connect ropes join the two shortest ropes first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The shortest ropes are the easiest to hold"
+        },
+        {
+          "id": "b",
+          "text": "It keeps the heap smaller"
+        },
+        {
+          "id": "c",
+          "text": "The two shortest always add up to the smallest rope at the end"
+        },
+        {
+          "id": "d",
+          "text": "A rope's length is paid again for every join it takes part in, so the longest ropes should be joined last"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A long rope that joins early is counted again in every later join that it is part of."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "You want the 10 largest numbers of a stream of a million. Which heap do you keep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A max-heap of size 10"
+        },
+        {
+          "id": "b",
+          "text": "A min-heap of size 10"
+        },
+        {
+          "id": "c",
+          "text": "A min-heap of a million"
+        },
+        {
+          "id": "d",
+          "text": "A max-heap of a million"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The top of the heap is then the smallest of the 10 best: the one a new number has to beat."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "About how many of 100,000 random points ever enter the heap when the 10 closest are wanted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About a hundred (95 in the lecture)"
+        },
+        {
+          "id": "b",
+          "text": "About 10"
+        },
+        {
+          "id": "c",
+          "text": "About 50,000"
+        },
+        {
+          "id": "d",
+          "text": "All 100,000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A new point enters only if it beats the worst of the 10 best so far, and that gets harder as more points are seen. The expected count is about 10 × (1 + ln 10,000), which is 102."
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "title": "Magician and Chocolates",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/09-heaps-1/README.md",
+  "description": "Eat the largest bag of chocolates in every minute, after which it refills to half, and report the most that can be eaten, by keeping the bags in a max-heap and replacing the top.",
+  "related": [
+    {
+      "slug": "connect-ropes",
+      "why": "The smallest two, again and again, with a min-heap: the same loop with the other end of the order."
+    },
+    {
+      "slug": "b-closest-points-to-origin",
+      "why": "A heap that holds only the best few of many, with the worst of them on top."
+    },
+    {
+      "slug": "merge-k-sorted-lists",
+      "why": "Another problem that takes the smallest front value again and again from a heap."
+    }
+  ],
+  "statement": "A magician has `len(bags)` bags of chocolates, and `bags[i]` is the number of chocolates in bag `i`. In every minute the magician picks one bag, eats **all** of its chocolates, and the bag is then refilled with **half** of what it had (rounded down).\n\nWrite `eaten(minutes, bags)`, which returns the **most** chocolates the magician can eat in `minutes` minutes, **modulo 1,000,000,007**.\n\n- `1 <= minutes <= 100,000`, `1 <= len(bags) <= 100,000`, and `0 <= bags[i] <= 1,000,000,000`.\n- A bag with no chocolates stays empty, and the magician may still pick it.\n- Looking at every bag in every minute takes `minutes * len(bags)` steps, which is far too slow.\n\n**Examples**\n\n```python\neaten(3, [6, 5])               # 14\neaten(5, [2, 4, 6, 8, 10])     # 33\neaten(4, [10, 7, 4])           # 26\n```\n\nFor the first: eat 6 (the bag refills with 3), eat 5 (refills with 2), eat 3: `6 + 5 + 3 = 14`.",
+  "starter": "def eaten(minutes, bags):\n    \"\"\"Return the most chocolates that can be eaten in `minutes` minutes, modulo 1000000007.\"\"\"\n    ...\n",
+  "tests": [
+    "assert eaten(3, [6, 5]) == 14",
+    "assert eaten(5, [2, 4, 6, 8, 10]) == 33",
+    "assert eaten(4, [10, 7, 4]) == 26",
+    "assert eaten(1, [0]) == 0",
+    "assert eaten(1, [9]) == 9",
+    "assert eaten(5, [1]) == 1",
+    "assert eaten(3, [0, 0, 0]) == 0",
+    "assert eaten(2, [8, 8]) == 16",
+    "assert eaten(3, [8, 8]) == 20",
+    "assert eaten(10, [3, 3, 3]) == 12",
+    "assert eaten(4, [1000000000]) == 1875000000 % 1000000007",
+    "assert eaten(2, [1000000000, 1000000000]) == 2000000000 % 1000000007",
+    "state = [4242]\ndef rnd(m):\n    state[0] = (state[0] * 7919 + 13) % 1000003\n    return state[0] % m\ndef slow(minutes, bags):\n    bags = list(bags)\n    total = 0\n    for _ in range(minutes):\n        best = bags.index(max(bags))\n        total += bags[best]\n        bags[best] //= 2\n    return total % 1000000007\nfor _ in range(400):\n    n = 1 + rnd(8)\n    bags = [rnd(40) for _ in range(n)]\n    minutes = 1 + rnd(20)\n    assert eaten(minutes, list(bags)) == slow(minutes, bags), (minutes, bags)\nstate = [777]\nbig = [rnd(1000000) * 1000 + rnd(1000) for _ in range(100000)]",
+    "assert eaten(100000, list(big)) == 849205680",
+    "assert eaten(12345, list(big)) == 427873292",
+    "assert eaten(1, list(big)) == 999992907",
+    "once = list(big)",
+    "assert eaten(5, once) == slow(5, once)",
+    "assert once == big, 'the list of bags must not be changed'"
+  ],
+  "hints": [
+    "Each minute you need the largest bag, and then only that one bag changes. Which structure gives the largest again and again?",
+    "Python's `heapq` is a min-heap. Store the negatives of the bag sizes so that the smallest stored value is the largest bag.",
+    "The refilled bag goes back where the eaten one was: `heapq.heapreplace(heap, new_value)` pops the top and pushes the new value with one sift. Take the modulo only on the total."
+  ],
+  "solution": "import heapq\ndef eaten(minutes, bags):\n    mod = 1000000007\n    heap = [-b for b in bags]\n    heapq.heapify(heap)\n    total = 0\n    for _ in range(minutes):\n        best = -heap[0]\n        total += best\n        heapq.heapreplace(heap, -(best // 2))\n    return total % mod\n",
+  "explanation": "**The slow way.** In every minute look at every bag to find the largest, eat it and halve it: `minutes * len(bags)` looks. For 50,000 bags and 50,000 minutes that is 2,500,000,000 looks.\n\n**The observation.** Each minute asks \"which bag is the largest *now*?\", and then exactly **one** bag changes. That is a **max-heap**. Python's `heapq` is a min-heap, so store the **negatives**: the front, `heap[0]`, is then the negative of the largest. Each minute eat `-heap[0]`, and replace the top with its refilled value (`best // 2`, negated) with `heapq.heapreplace`, which is a pop and a push in one sift. Eating the largest bag every time is best: every bag gives its chocolates in the order `c, c // 2, c // 4, ...`, which only goes down, so the `minutes` largest of all those values are exactly the ones that the greedy takes.\n\n**Checking it.** The tests compare with the slow way (400 random small cases) and, for 100,000 bags of up to 10^9, with the sum of the `minutes` largest values of the lists `c, c // 2, c // 4, ...`, computed by sorting all of them: a different method.\n\n**Complexity.** O(n + minutes * log n) time and O(n) memory. A mistake to avoid: taking the total modulo 1,000,000,007 inside the loop on the values you refill, which would change the halving: take it **only on the total**."
+}

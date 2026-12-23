@@ -70,6 +70,8 @@ export const BLURBS = {
   'traversal-stack': "Walk a binary tree in preorder, inorder or postorder with one stack instead of recursion: see which nodes wait, which are finished, and the order they come out in.",
   'level-queue': "Walk a binary tree level by level with a queue: take off exactly the nodes that are in the queue when a level starts, and write each level as it is, zigzag, or only its last node.",
   'monotone-deque': 'Find the maximum of every window of k numbers with a deque that keeps only the numbers that could still win, largest at the front: each number goes in once and out at most once.',
+  'heap-sift': 'Watch a min-heap, stored in an array, take values: a new value goes at the end and is swapped up past every larger parent, and the smallest is taken from the front and replaced by the last value, which is swapped down past every smaller child.',
+  'top-b-heap': 'Find the b smallest values of a stream with a max-heap of size b: a value that is not smaller than the top of the heap is passed over, and a smaller one takes the top\'s place, so most of a long stream never touches the heap.',
   'ring-queue': "Keep a queue in a fixed row of cells with a head and a count: people join at the tail, are served at the head, and the tail wraps round to the start, so nothing is ever shifted.",
   'water-walls': "Find the two walls that hold the most water with a pointer on each outer wall: the shorter wall can never do better with any wall that is left, so its pointer moves in, and every look gives up one wall.",
   'merge-count': 'Merge two sorted runs and count the pairs where a value of the first is bigger than a value of the second: when the front of B goes first, every value left in A makes a pair with it.',

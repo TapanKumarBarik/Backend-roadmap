@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 296,
-    "todo": 464
+    "exists": 322,
+    "todo": 438
   },
   "problems": [
     {
@@ -9006,8 +9006,8 @@
       "companies": [],
       "description": "Connect ropes with minimum total cost, where joining two ropes costs the sum of their lengths.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "connect-ropes",
+      "status": "exists"
     },
     {
       "slug": "distinct-numbers-in-window",
@@ -9162,8 +9162,8 @@
       "companies": [],
       "description": "Each unit of time eat the largest bag of chocolates, after which it refills to half; maximise chocolates eaten in A units.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "magician-and-chocolates",
+      "status": "exists"
     },
     {
       "slug": "majority-element",

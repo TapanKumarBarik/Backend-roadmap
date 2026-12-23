@@ -25,6 +25,7 @@ export const HERO_TOPICS = {
   stack: { label: 'Stacks', hue: 'complexity' },
   tree: { label: 'Trees', hue: 'matrices' },
   queue: { label: 'Queues', hue: 'prefix' },
+  heap: { label: 'Heaps', hue: 'arrays' },
   python: { label: 'Python', hue: 'maths' }
 };
 
@@ -346,6 +347,24 @@ function queue() {
   'A queue of four people, 10, 20, 30 and 40, who joined in that order: only the front one, 10, is served next, with an arrow out at the front and an arrow in at the back');
 }
 
+/** A min-heap of seven values drawn as a tree, 1 on top (marked), and below it the same seven values as a list, level by level. */
+function heap() {
+  const values = [1, 3, 2, 6, 4, 5, 9];
+  const at = [[120, 16], [66, 44], [174, 44], [39, 72], [93, 72], [147, 72], [201, 72]];
+  const kids = [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5], [2, 6]];
+  const lines = kids.map(([a, b]) => `<path d="M${at[a][0]} ${at[a][1] + 10} L${at[b][0]} ${at[b][1] - 10}" class="m-line" fill="none"/>`).join('');
+  const nodes = at.map(([cx, cy], i) => `<circle cx="${cx}" cy="${cy}" r="10" class="${i === 0 ? 'm-fill' : 'm-box'}"/><text x="${cx}" y="${cy + 4}" text-anchor="middle" class="${i === 0 ? 'm-ink' : 'm-text'} m-mono">${values[i]}</text>`).join('');
+  const w = 26;
+  const gap = 2;
+  const x0 = (W - (values.length * (w + gap) - gap)) / 2;
+  const cells = values.map((v, i) => {
+    const x = f(x0 + i * (w + gap));
+    return `<rect x="${x}" y="98" width="${w}" height="20" class="${i === 0 ? 'm-fill' : 'm-box'}"/><text x="${f(x + w / 2)}" y="112" text-anchor="middle" class="${i === 0 ? 'm-ink' : 'm-text'} m-mono">${v}</text>`;
+  }).join('');
+  return svg(lines + nodes + cells + `<text x="${W / 2}" y="130" text-anchor="middle" class="m-soft m-mono">the smallest is always on top</text>`,
+    'A heap of seven values drawn as a tree with 1 on top, children 3 and 2, and below them 6, 4, 5 and 9, and under the tree the same seven values in a row, level by level');
+}
+
 /** Three names pointing at three values (age, name and score), the way Python holds them: a name is a tag, and the value is a separate thing it points at. */
 function python() {
   const rows = [['age', '30'], ['name', '"Asha"'], ['score', '15']];
@@ -390,7 +409,7 @@ function search() {
   'Ten sorted numbers, the middle one marked as the place to look and the five before it faded, because a look at the middle throws half of the list away');
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search, stack, tree, queue, python };
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search, stack, tree, queue, heap, python };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {
