@@ -1,0 +1,460 @@
+{
+  "title": "GenAI Transformers 14: The Complete Transformer Block",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/02-transformer-architecture/14-the-complete-transformer-block/README.md",
+  "description": "The order of a Pre-LN block, its shape and weight count worked on a small example, the causal check, the parallel variant, and the real tensors of one GPT-2 block and one Llama 3 layer.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In what order does a Pre-LN block (as in Llama 3) run its steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Attention, add, norm; then FFN, add, norm"
+        },
+        {
+          "id": "b",
+          "text": "Norm, attention and FFN together, then one add"
+        },
+        {
+          "id": "c",
+          "text": "Norm, attention, add; then norm, feed-forward network, add"
+        },
+        {
+          "id": "d",
+          "text": "Attention, FFN, then a single norm at the end of the block"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "mid = x + Attention(Norm1(x)) and y = mid + FFN(Norm2(mid)). The first option is the Post-LN order of the 2017 paper."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must a block return the same shape (tokens, d_model) that it received?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both residual additions need operands of equal shape, and it lets blocks be stacked"
+        },
+        {
+          "id": "b",
+          "text": "Because attention always outputs d_model numbers per head"
+        },
+        {
+          "id": "c",
+          "text": "Because the vocabulary size equals d_model"
+        },
+        {
+          "id": "d",
+          "text": "Because the causal mask is square"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "x + Attention(...) and mid + FFN(...) are element-wise additions. The FFN expands inside and projects back to d_model for the same reason."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the worked example (d_model = 8), what length does each token's vector have after norm 1 and norm 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.000, because the norm gives unit length"
+        },
+        {
+          "id": "b",
+          "text": "8.000, the width of the vector"
+        },
+        {
+          "id": "c",
+          "text": "It differs by token, following the input lengths 2.536 to 3.384"
+        },
+        {
+          "id": "d",
+          "text": "2.828, the square root of 8, for every token"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "RMSNorm with scale 1 gives a mean square of 1 over 8 entries, so the vector's length is sqrt(8) = 2.828 whatever the input length was."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The example block has 2 heads of 4 numbers. How many weights do its four attention matrices and three FFN matrices hold (d_ff = 16, no biases)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "512: 4 x 8 x 8 for attention and 2 x 8 x 16 for the FFN"
+        },
+        {
+          "id": "b",
+          "text": "640: 4 x 8 x 8 = 256 for attention and 3 x 8 x 16 = 384 for the FFN"
+        },
+        {
+          "id": "c",
+          "text": "256 in total, because the heads share one set of matrices"
+        },
+        {
+          "id": "d",
+          "text": "1,024: every head has its own four 8 x 8 matrices"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Heads split d_model between them, so Wq, Wk, Wv and Wo are single 8 x 8 matrices. The gated FFN has gate, up and down matrices, three of 8 x 16."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Changing HEADS from 2 to 4 in the lab leaves the weight count at 640. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The count only changes when d_ff changes, never d_model"
+        },
+        {
+          "id": "b",
+          "text": "The heads divide the 8 numbers among themselves instead of adding weights"
+        },
+        {
+          "id": "c",
+          "text": "More heads need more weights, but the program ignores them"
+        },
+        {
+          "id": "d",
+          "text": "The extra heads are masked and their weights are zero"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With 4 heads of 2 numbers, the projection matrices are still 8 x 8. The lesson's answer also notes that token 0's attention output stays 5.006."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With HEADS = 4, which token's attention output is unchanged (5.006)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Token 3, because it is the last one"
+        },
+        {
+          "id": "b",
+          "text": "All tokens, since the weights are identical"
+        },
+        {
+          "id": "c",
+          "text": "No token: the output of every row changes"
+        },
+        {
+          "id": "d",
+          "text": "Token 0, because it can attend only to itself"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Under a causal mask token 0 attends to token 0 only, so its output is its own value vector projected, regardless of how the vector is cut into heads."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The causal check changes the last token. What does the program print for rows 0 to 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[False, False, False, True]: only the last row moved"
+        },
+        {
+          "id": "b",
+          "text": "[True, True, True, True]: every row moved"
+        },
+        {
+          "id": "c",
+          "text": "[True, False, False, False]: only the first row moved"
+        },
+        {
+          "id": "d",
+          "text": "[False, False, False, False]: nothing moved"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Row i depends on tokens 0 to i, so editing token 3 can change only row 3. The second option is what happens when the first token is changed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When the first token is changed instead, which rows move?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only row 0"
+        },
+        {
+          "id": "b",
+          "text": "None, since the mask hides token 0 from the others"
+        },
+        {
+          "id": "c",
+          "text": "All four, because every later token can attend to token 0"
+        },
+        {
+          "id": "d",
+          "text": "Only the last row"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The program printed [True, True, True, True]. The causal mask hides the future from a token, not the past."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the parallel block that PaLM uses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "y = x + MLP(Attention(LayerNorm(x))), with no residual add for attention"
+        },
+        {
+          "id": "b",
+          "text": "Two blocks run on two GPUs and their outputs are averaged"
+        },
+        {
+          "id": "c",
+          "text": "y = x + MLP(LayerNorm(x)) + Attention(LayerNorm(x)): both sub-layers read the same normalized input"
+        },
+        {
+          "id": "d",
+          "text": "A block where the FFN has been replaced by a second attention layer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "PaLM's paper writes the parallel form this way and says the MLP and attention input matrix multiplications can be fused."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What did the PaLM paper report about the parallel formulation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Roughly 15% faster training at large scale, with small quality loss at 8B and none at 62B in ablations"
+        },
+        {
+          "id": "b",
+          "text": "Twice the training speed with better quality at every size"
+        },
+        {
+          "id": "c",
+          "text": "No speed change but a 15% lower perplexity"
+        },
+        {
+          "id": "d",
+          "text": "Faster inference only, with no effect on training"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The quoted text says 'roughly 15% faster training speed at large scales' and 'a small quality degradation at 8B scale but no quality degradation at 62B scale'."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lab's parallel-versus-serial run on the same weights, what happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The outputs are identical, since the weights are identical"
+        },
+        {
+          "id": "b",
+          "text": "The parallel block has a different shape"
+        },
+        {
+          "id": "c",
+          "text": "The parallel block has fewer weights"
+        },
+        {
+          "id": "d",
+          "text": "The shape is the same, but the numbers differ (largest gap 3.628)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Same weights, different arithmetic: the FFN in the serial block reads the norm of mid, while the parallel one reads the same normalized x as attention."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How well does the pure-Python block agree with the PyTorch version using F.scaled_dot_product_attention?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly, bit for bit, since both use the same formula"
+        },
+        {
+          "id": "b",
+          "text": "To about 1e-15 (1.78e-15 serial, 1.11e-15 parallel)"
+        },
+        {
+          "id": "c",
+          "text": "To about 1e-3, the usual float32 error"
+        },
+        {
+          "id": "d",
+          "text": "They disagree by about 0.1 because the softmax differs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lab computed in double precision, where an independent implementation of the same maths agrees to rounding error of about 1e-15."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Llama 3 8B layer 0, which fraction of the 218,112,000 weights is in the FFN?",
+      "options": [
+        {
+          "id": "a",
+          "text": "66.6%, as in GPT-2 small"
+        },
+        {
+          "id": "b",
+          "text": "80.8% (three matrices of 58,720,256 weights)"
+        },
+        {
+          "id": "c",
+          "text": "33.3%, one third"
+        },
+        {
+          "id": "d",
+          "text": "19.2%"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "3 x 58,720,256 = 176,160,768, which is 80.8% of the layer. 66.6% is GPT-2 small's FFN share and 19.2% is Llama's attention share."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What do the norm tensors of GPT-2 block 0 and Llama layer 0 show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both: weight only, one norm per layer"
+        },
+        {
+          "id": "b",
+          "text": "GPT-2: weight only; Llama: weight and bias"
+        },
+        {
+          "id": "c",
+          "text": "Both: weight and bias for three norms"
+        },
+        {
+          "id": "d",
+          "text": "GPT-2: weight and bias for ln_1 and ln_2; Llama: weight only for two norms"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "GPT-2 lists ln_1 and ln_2 with weight and bias (768 each). Llama lists input_layernorm and post_attention_layernorm weights (4,096 each): RMSNorm without a bias."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Llama 3 8B's k_proj is 1,024 x 4,096 while q_proj is 4,096 x 4,096. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Key and value heads are shared: 8 of them for 32 query heads (grouped-query attention)"
+        },
+        {
+          "id": "b",
+          "text": "The keys are stored in lower precision"
+        },
+        {
+          "id": "c",
+          "text": "Keys have no bias but queries do"
+        },
+        {
+          "id": "d",
+          "text": "The model has 8 layers of keys and 32 layers of queries"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "8 key/value heads of 128 give 1,024 rows. The Llama 3 paper lists grouped-query attention with 8 key-value heads."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which block in the lab's tensor listing has its positions learned in a table outside the blocks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Llama 3 8B, through a position table in each layer"
+        },
+        {
+          "id": "b",
+          "text": "Both, with one position table per block"
+        },
+        {
+          "id": "c",
+          "text": "GPT-2 small: wpe is 1,024 x 768, and no position tensor appears inside a Llama layer"
+        },
+        {
+          "id": "d",
+          "text": "Neither: positions are computed by the norm"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "GPT-2 learns absolute positions in wpe. Llama applies rotary embeddings inside attention, which has no weights, so no position tensor is among its layer tensors."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "Because every block has the same input and output shape, adding more blocks adds weights but does not change how the next block is wired.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Each block takes (tokens, d_model) and returns (tokens, d_model), so stacking is repetition: the same recipe 12 times for GPT-2 small or 32 times for Llama 3 8B."
+    }
+  ]
+}
