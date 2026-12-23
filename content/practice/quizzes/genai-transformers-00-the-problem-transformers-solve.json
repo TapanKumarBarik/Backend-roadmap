@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Transformers 00: The problem Transformers solve",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/02-transformer-architecture/00-the-problem-transformers-solve/README.md",
+  "description": "Why attention replaced recurrence: sequential steps, path length and cost per layer from the paper's Table 1, a one-number recurrent network and a hand-set attention row, and what the n-squared score matrix costs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Transformer paper say is the problem with the sequential nature of recurrent models?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes them unable to represent word order at all"
+        },
+        {
+          "id": "b",
+          "text": "It stops them from using a softmax over the output vocabulary"
+        },
+        {
+          "id": "c",
+          "text": "It precludes parallelization within training examples, which matters more at longer sequence lengths"
+        },
+        {
+          "id": "d",
+          "text": "It makes every recurrent model need more parameters than an attention model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The introduction says the sequential nature 'precludes parallelization within training examples, which becomes critical at longer sequence lengths'. Recurrent models represent order well (that is their strength), and the parameter count and the output softmax are not what the paper complains about."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the paper's Table 1, what are the sequential operations and the maximum path length of a recurrent layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(1) and O(1)"
+        },
+        {
+          "id": "b",
+          "text": "O(n) and O(1)"
+        },
+        {
+          "id": "c",
+          "text": "O(1) and O(n)"
+        },
+        {
+          "id": "d",
+          "text": "O(n) and O(n)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A recurrent layer needs O(n) sequential operations and a signal between the farthest positions crosses O(n) hops. Self-attention is the O(1) and O(1) row."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the per-layer cost the paper gives for self-attention, with n the sequence length and d the representation width?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n * d)"
+        },
+        {
+          "id": "b",
+          "text": "O(n^2 * d^2)"
+        },
+        {
+          "id": "c",
+          "text": "O(n^2 * d)"
+        },
+        {
+          "id": "d",
+          "text": "O(n * d^2)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Self-attention scores every pair of positions (n^2 of them) with d-dimensional vectors, giving O(n^2 * d). O(n * d^2) is the recurrent layer's cost."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "According to the paper, when is a self-attention layer cheaper than a recurrent layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When n is larger than d"
+        },
+        {
+          "id": "b",
+          "text": "Always, because it is parallel"
+        },
+        {
+          "id": "c",
+          "text": "Only when there is a single head"
+        },
+        {
+          "id": "d",
+          "text": "When n is smaller than d"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Comparing n^2 * d with n * d^2 gives the ratio n / d, so attention is cheaper when n is smaller than d. The paper notes this is usually the case for sentence representations."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With d = 512, how does the attention layer's n^2 * d compare with the recurrent layer's n * d^2 at n = 4,096?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are equal"
+        },
+        {
+          "id": "b",
+          "text": "Attention costs 8 times less"
+        },
+        {
+          "id": "c",
+          "text": "Attention costs 8 times as much"
+        },
+        {
+          "id": "d",
+          "text": "Attention costs 64 times as much"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "n / d = 4,096 / 512 = 8, so attention is 8,589,934,592 against 1,073,741,824. They are equal at n = 512 and attention is cheaper at n = 64."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the lesson's one-number recurrent network with w = 0.9, how large was the influence of the first input on the last state after 1,023 hops?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly 0"
+        },
+        {
+          "id": "b",
+          "text": "About 4.3e-4"
+        },
+        {
+          "id": "c",
+          "text": "About 5.9e-48"
+        },
+        {
+          "id": "d",
+          "text": "About 0.2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The run printed 5.927e-48. 0.2096 is the value at 7 hops, and 4.329e-4 is the w = 1.0 column at 1,023 hops. It is not exactly zero, but no training signal could use it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The w = 1.0 column of the same experiment still fell from 0.2726 (n = 8) to 0.0004329 (n = 1,024). What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The loss is slower than for w = 0.9 but still large, because the slope of tanh is below 1 away from 0"
+        },
+        {
+          "id": "b",
+          "text": "With w = 1.0 the signal does not shrink at all"
+        },
+        {
+          "id": "c",
+          "text": "The finite difference is broken for w = 1.0"
+        },
+        {
+          "id": "d",
+          "text": "The recurrent network has learned to remember the first input"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The factor per hop is w times the slope of tanh, and that slope is below 1 once the state is away from 0, so even w = 1.0 loses signal, only more slowly (about 7 to 8 times for each 4 times the length)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lesson, the last position gives position 0 a score of 5 and every other position a score of 0. What weight does position 0 get at n = 4,096?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.2251"
+        },
+        {
+          "id": "b",
+          "text": "0.0350"
+        },
+        {
+          "id": "c",
+          "text": "0.7020"
+        },
+        {
+          "id": "d",
+          "text": "0.9550"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "e^5 / (e^5 + 4,095) = 0.0350. 0.9550 is the value at n = 8, 0.7020 at n = 64 and 0.2251 at n = 512. The same score loses ground as the sequence grows."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A teammate says: 'attention has path length 1, so long-range dependencies are solved at any length'. What is the best correction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Attention only has path length 1 for the first layer, never for later ones"
+        },
+        {
+          "id": "b",
+          "text": "Path length does not matter for learning at all"
+        },
+        {
+          "id": "c",
+          "text": "The path is short, but the weight a given score earns is diluted as n grows, so the model must learn to score the important positions high"
+        },
+        {
+          "id": "d",
+          "text": "Path length 1 is wrong; the real value is O(log n)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A short path makes the signal reachable, but it still has to win a softmax against n - 1 other positions: a score of 5 earns 0.9550 at n = 8 and 0.0350 at n = 4,096. The path length of self-attention is O(1) by Table 1, and the paper argues short paths do help learning."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With every other score 0 and position 0 at score s, the weight on position 0 is e^s / (e^s + n - 1). For s = 10, at about what n does it fall to one half?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1,000"
+        },
+        {
+          "id": "b",
+          "text": "About 22,000"
+        },
+        {
+          "id": "c",
+          "text": "About 4,096"
+        },
+        {
+          "id": "d",
+          "text": "About 1,000,000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Half means n - 1 = e^10 = 22,026.47, so n is about 22,027; running the formula there gives 0.500005. At n = 4,096 the weight is still 0.8432."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If a program stores the full n x n score matrix of one head in one layer in 16-bit numbers, how much memory is that at n = 4,096?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,048 MiB"
+        },
+        {
+          "id": "b",
+          "text": "2 MiB"
+        },
+        {
+          "id": "c",
+          "text": "0.5 MiB"
+        },
+        {
+          "id": "d",
+          "text": "32 MiB"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "4,096^2 = 16,777,216 scores at 2 bytes each is 33,554,432 bytes, which is 32 MiB. 0.5 MiB is n = 512 and 2,048 MiB is n = 32,768."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The sequence gets 8 times longer. By what factor does the number of attention scores per head grow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8"
+        },
+        {
+          "id": "b",
+          "text": "16"
+        },
+        {
+          "id": "c",
+          "text": "512"
+        },
+        {
+          "id": "d",
+          "text": "64"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Scores grow as n^2, so 8 times the length gives 64 times the scores (512 to 4,096 goes from 262,144 to 16,777,216)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which statement about text generation with a Transformer decoder is supported by the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The pass over known text is parallel, but the decoder still generates one token per step, each using the earlier outputs"
+        },
+        {
+          "id": "b",
+          "text": "All the tokens of an answer are produced in one parallel step"
+        },
+        {
+          "id": "c",
+          "text": "Generation is sequential only for recurrent models"
+        },
+        {
+          "id": "d",
+          "text": "Attention makes the number of generation steps independent of the answer length"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper describes the decoder as generating the output 'one element at a time', consuming the previous symbols. Parallelism applies to a sequence that already exists, such as training data or a prompt."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a recurrent network get for free that plain self-attention does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Word order, because its structure processes positions in sequence"
+        },
+        {
+          "id": "b",
+          "text": "A softmax over the vocabulary"
+        },
+        {
+          "id": "c",
+          "text": "Cheaper layers at every length"
+        },
+        {
+          "id": "d",
+          "text": "A path length of 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Recurrence builds order into the computation, while self-attention treats its input as a set (permuting the rows permutes the outputs), so the Transformer adds positional information (Lessons 09 to 11)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What maximum path length does the paper give for self-attention restricted to a neighbourhood of size r?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n / r)"
+        },
+        {
+          "id": "b",
+          "text": "O(1)"
+        },
+        {
+          "id": "c",
+          "text": "O(log n)"
+        },
+        {
+          "id": "d",
+          "text": "O(r)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Restricting each position to r neighbours lowers the cost to O(r * n * d) but raises the maximum path length to O(n / r). The paper left this approach to future work."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What cost of attention does the paper name, and what does it use to counteract it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Slower training, countered with larger batches"
+        },
+        {
+          "id": "b",
+          "text": "Loss of word order, countered with convolutions"
+        },
+        {
+          "id": "c",
+          "text": "Higher memory for the vocabulary, countered with byte-pair encoding"
+        },
+        {
+          "id": "d",
+          "text": "Reduced effective resolution from averaging attention-weighted positions, countered with multi-head attention"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Section 2 says attention comes 'at the cost of reduced effective resolution due to averaging attention-weighted positions, an effect we counteract with Multi-Head Attention'."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: in the paper's Table 1, self-attention needs O(n) sequential operations.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Self-attention connects all positions with a constant number of sequentially executed operations, O(1). O(n) is the recurrent layer's figure."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Before the Transformer, how had attention typically been used according to the paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only for image models"
+        },
+        {
+          "id": "b",
+          "text": "It had never been used in sequence models"
+        },
+        {
+          "id": "c",
+          "text": "Only inside convolutional networks"
+        },
+        {
+          "id": "d",
+          "text": "In conjunction with a recurrent network in all but a few cases"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The introduction says attention mechanisms were an integral part of strong models but 'in all but a few cases' were used together with a recurrent network. The Transformer's step was to rely on attention alone."
+    }
+  ]
+}
