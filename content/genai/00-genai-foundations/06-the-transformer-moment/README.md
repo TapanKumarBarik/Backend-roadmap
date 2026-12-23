@@ -260,6 +260,174 @@ Each position gets its own pattern, with fast-changing pairs first and slow-chan
 
 ---
 
+## Going deeper: one block, shape by shape
+
+The lesson draws the block as two boxes. To count what is inside, follow a batch of $n = 4$ tokens through one Llama 3 8B block, with $d_{model} = 4096$, 32 query heads of width 128, 8 key/value heads and a feed-forward width of 14,336 (the numbers in the model's `config.json`, which agree with Table 3 of the Llama 3 paper):
+
+| Step | Weight matrix | Input shape | Output shape |
+| :--- | :--- | :--- | :--- |
+| RMSNorm | 4,096 numbers | 4 x 4,096 | 4 x 4,096 |
+| queries | $W_Q$: 4,096 x 4,096 | 4 x 4,096 | 4 x 4,096 (32 heads of 128) |
+| keys, values | $W_K$, $W_V$: 4,096 x 1,024 each | 4 x 4,096 | 4 x 1,024 (8 heads of 128) |
+| scores | none | 32 heads of (4 x 128) by (128 x 4) | 32 matrices of 4 x 4 |
+| weighted values | none | 32 x (4 x 4) by values | 4 x 4,096 |
+| output projection | $W_O$: 4,096 x 4,096 | 4 x 4,096 | 4 x 4,096, added to the block input |
+| RMSNorm, then SwiGLU MLP | gate and up: 4,096 x 14,336 each; down: 14,336 x 4,096 | 4 x 4,096 | 4 x 4,096, added again |
+
+Four query heads share each key/value head. Only the projection weights (and the norm vectors) are parameters: the scores, the softmax, the masking and RoPE have none. The lab counts them.
+
+**A harder case: what sharing key/value heads saves.** In the original multi-head attention every query head has its own keys and values, so $W_K$ and $W_V$ would each be 4,096 x 4,096. Llama 3 8B keeps 8 of them, which makes each 4,096 x 1,024: the parameters drop, and so does the **key-value cache** that a generating model keeps for every token it has already seen (lab step 3 prices it).
+
+**One honest limit.** A parameter count says how much the model *stores*, not what it can do. Two models with the same count can differ a lot in quality, because data, training length and the recipe matter as much; Lesson 07 is about that. The count also depends on choices that are not in the diagram: Llama 3 8B does not tie its input embedding to its output head, so the 525 million numbers of one are counted twice; a tied model of the same size would have 8.03 - 0.53 = 7.5 billion.
+
+---
+
+## Hands-on lab: count a Transformer's parameters from its config
+
+**Goal.** By the end you will have rebuilt the parameter count of Llama 3 8B from six numbers and matched it to the size of the published weight files, found that more than two thirds of the parameters are in the feed-forward layers, tried to reproduce the parameter counts of the original Transformer, and priced the key-value cache with and without shared key/value heads.
+
+**Setup.** All three steps are standard-library Python (Run button). The "published files" number comes from `model.safetensors.index.json` of a public mirror of `Meta-Llama-3-8B` (`NousResearch/Meta-Llama-3-8B` on the Hugging Face Hub), whose `metadata.total_size` is 16,060,522,496 bytes; the config values come from the `config.json` of the same mirror. The original repository is gated, which is why a mirror was read.
+
+### Step 1: The count
+
+```python
+# Llama 3 8B, from its config.json (the Llama 3 paper's Table 3 lists the same numbers)
+CFG = dict(hidden=4096, ffn=14336, layers=32, heads=32, kv_heads=8, vocab=128256)
+
+head_dim = CFG["hidden"] // CFG["heads"]                     # 4096 / 32 = 128
+kv_width = CFG["kv_heads"] * head_dim                        # 8 * 128 = 1024
+
+q_proj = CFG["hidden"] * CFG["hidden"]                       # no biases in this model
+k_proj = CFG["hidden"] * kv_width
+v_proj = CFG["hidden"] * kv_width
+o_proj = CFG["hidden"] * CFG["hidden"]
+attention = q_proj + k_proj + v_proj + o_proj
+
+mlp = 3 * CFG["hidden"] * CFG["ffn"]                         # gate, up and down projections (SwiGLU)
+norms = 2 * CFG["hidden"]                                    # two RMSNorm weight vectors per block
+block = attention + mlp + norms
+
+embed = CFG["vocab"] * CFG["hidden"]
+lm_head = CFG["vocab"] * CFG["hidden"]                       # not tied to the embedding in this model
+final_norm = CFG["hidden"]
+total = CFG["layers"] * block + embed + lm_head + final_norm
+
+print(f"head width {head_dim}, key/value width {kv_width}")
+print(f"attention per block {attention:>13,}  (q {q_proj:,}, k {k_proj:,}, v {v_proj:,}, o {o_proj:,})")
+print(f"MLP per block       {mlp:>13,}")
+print(f"norms per block     {norms:>13,}")
+print(f"one block           {block:>13,}")
+print(f"{CFG['layers']} blocks          {CFG['layers'] * block:>13,}")
+print(f"embedding + head    {embed + lm_head:>13,}")
+print(f"TOTAL               {total:>13,}")
+
+# What the Hugging Face file listing says: model.safetensors.index.json of a mirror of
+# Meta-Llama-3-8B gives metadata.total_size = 16,060,522,496 bytes of bfloat16 (2 bytes each).
+listed = 16_060_522_496 // 2
+print(f"\nweights in the published files: {listed:,}   difference from our count: {total - listed}")
+
+print("\nwhere the parameters are:")
+for name, n in [("MLP", CFG["layers"] * mlp), ("attention", CFG["layers"] * attention),
+                ("embedding + head", embed + lm_head), ("norms", CFG["layers"] * norms + final_norm)]:
+    print(f"  {name:<17}{n:>15,}  {100 * n / total:5.1f}%")
+```
+
+**Output:**
+
+```text
+head width 128, key/value width 1024
+attention per block    41,943,040  (q 16,777,216, k 4,194,304, v 4,194,304, o 16,777,216)
+MLP per block         176,160,768
+norms per block             8,192
+one block             218,112,000
+32 blocks          6,979,584,000
+embedding + head    1,050,673,152
+TOTAL               8,030,261,248
+
+weights in the published files: 8,030,261,248   difference from our count: 0
+
+where the parameters are:
+  MLP                5,637,144,576   70.2%
+  attention          1,342,177,280   16.7%
+  embedding + head   1,050,673,152   13.1%
+  norms                    266,240    0.0%
+```
+
+The total, 8,030,261,248, equals the published weight files' size divided by two bytes per bfloat16 number, so every matrix is accounted for. The feed-forward layers hold 70% of the parameters, attention 17%, and the two vocabulary matrices 13%. The norms are a rounding error (266,240 numbers in total).
+
+### Change one thing and predict
+
+Change `kv_heads=8` to `kv_heads=32` in the `CFG` line, so that every query head gets its own key and value head. **Before you run it**, predict the new total, and which part of the count changes.
+
+<details>
+<summary>Answer</summary>
+
+The only matrices that change are $W_K$ and $W_V$: each grows from 4,096 x 1,024 to 4,096 x 4,096, an extra 12,582,912 numbers each, so 25,165,824 more per block and 32 times that over the model:
+
+```text
+key/value width 4096
+attention per block    67,108,864  (q 16,777,216, k 16,777,216, v 16,777,216, o 16,777,216)
+TOTAL               8,835,567,616
+```
+
+That is 805,306,368 more parameters, about 10% more, from a change that touches nothing else. Sharing key/value heads is a cheap way to make the model smaller and, more importantly, the cache smaller (step 3).
+</details>
+
+### Step 2: The 2017 model, and where the count stops matching
+
+```python
+def original_transformer(d_model, d_ff, layers, vocab):
+    """The 2017 model: biases everywhere, LayerNorm after each sub-layer, source/target/output share one matrix."""
+    attn = 4 * (d_model * d_model + d_model)                              # W_Q, W_K, W_V, W_O with biases
+    ffn = (d_model * d_ff + d_ff) + (d_ff * d_model + d_model)
+    ln = 2 * d_model                                                     # one LayerNorm: scale and shift
+    encoder_layer = attn + ffn + 2 * ln
+    decoder_layer = 2 * attn + ffn + 3 * ln                              # self-attention + cross-attention
+    return layers * (encoder_layer + decoder_layer), vocab * d_model
+
+
+for name, d_model, d_ff, paper in [("base", 512, 2048, 65), ("big", 1024, 4096, 213)]:
+    body, emb = original_transformer(d_model, d_ff, 6, 37000)
+    total = body + emb
+    print(f"{name:>4}: layers {body / 1e6:6.2f}M + shared embedding {emb / 1e6:5.2f}M = {total / 1e6:6.2f}M   (paper's Table 3: {paper}M)")
+    needed = (paper * 1e6 - body) / d_model
+    print(f"      the paper's total would need a vocabulary of about {needed:,.0f}; the paper says 'about 37000'")
+
+# the key/value cache of Llama 3 8B, per token, in 16-bit numbers
+layers, head_dim = 32, 128
+for label, kv_heads in [("8 key/value heads (as released)", 8), ("32 key/value heads (no sharing)", 32)]:
+    per_token = 2 * layers * kv_heads * head_dim * 2             # keys and values, 2 bytes each
+    context = 8192
+    print(f"{label}: {per_token:,} bytes per token, {per_token * context / 2**30:.1f} GiB for {context:,} tokens")
+```
+
+**Output:**
+
+```text
+base: layers  44.14M + shared embedding 18.94M =  63.08M   (paper's Table 3: 65M)
+      the paper's total would need a vocabulary of about 40,745; the paper says 'about 37000'
+ big: layers 176.36M + shared embedding 37.89M = 214.25M   (paper's Table 3: 213M)
+      the paper's total would need a vocabulary of about 35,784; the paper says 'about 37000'
+8 key/value heads (as released): 131,072 bytes per token, 1.0 GiB for 8,192 tokens
+32 key/value heads (no sharing): 524,288 bytes per token, 4.0 GiB for 8,192 tokens
+```
+
+The first four lines count the original encoder-decoder Transformer from the paper's Table 3 settings (6 + 6 layers, $d_{model}$ 512 or 1,024, 2,048 or 4,096 in the feed-forward layer, biases everywhere, one shared vocabulary matrix of about 37,000 entries). The count is close but not equal to the paper's 65M and 213M: 2M under for the base and 1M over for the big model. A single vocabulary size cannot explain both, so something in the paper's counting is not stated (the lab does not know what). Treat such a count as accurate to a few per cent unless the config is complete.
+
+### Step 3: The key-value cache
+
+The last two lines of the same program. Every token already read must keep its keys and values for every layer, in 16-bit numbers: $2 \times 32 \text{ layers} \times 8 \text{ heads} \times 128 \times 2 \text{ bytes} = 131{,}072$ bytes per token, so an 8,192-token context costs 1.0 GiB per sequence. With 32 key/value heads it would be four times that, 4.0 GiB. That factor of four is what the shared heads buy while a model is generating.
+
+### Stretch
+
+Count Llama 3 70B from the values in Table 3 of the paper (80 layers, model dimension 8,192, feed-forward 28,672, 64 heads, 8 key/value heads) and the same vocabulary of 128,256 entries. Compare with the name "70B". No solution is given.
+
+### What you should have noticed
+
+A Transformer's size is arithmetic you can do from its configuration, and the arithmetic matched the real files to the last parameter when the config was complete and fell short by a few per cent when the paper left details unstated. Most of the parameters sit in the feed-forward layers, not in attention, which surprises people who think of attention as "the Transformer". Attention's cost shows up elsewhere: in the number of scores (Lesson 05) and in the cache that has to be kept while generating.
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 Confirm your mastery of Transformer mechanics with these scenarios.
@@ -289,6 +457,26 @@ Confirm your mastery of Transformer mechanics with these scenarios.
 - **Encoder-decoder models did not disappear:** T5, BART and Whisper use them.
 - **Not established here:** claims that decoder-only models have a particularly efficient key-value cache or that they are cheaper to serve. Check a source before repeating them.
 </details>
+
+---
+
+## Key takeaways
+
+- **What did the Transformer paper claim, and by whom?** Eight authors from Google Brain, Google Research and the University of Toronto reported 28.4 BLEU on WMT 2014 English-to-German, more than 2 BLEU above the best earlier results including ensembles.
+- **Why does the causal mask matter?** Without it every earlier output moved when the last word was edited (changes of 3.37, 3.87 and 3.62), with it they moved by exactly 0.0, so the mask is what stops a layer from reading the answer.
+- **Why does the model need positional encodings?** Attention treats its input as a set, so the paper adds sinusoids, and for a fixed offset the encoding at `pos + k` is a rotation of the one at `pos` (checked to $10^{-16}$).
+- **Where are the parameters of Llama 3 8B?** 8,030,261,248 in total: 70.2% in the feed-forward layers, 16.7% in attention and 13.1% in the embedding and the output head, matching the published file size.
+- **What do shared key/value heads save?** Going from 32 to 8 key/value heads saves 805,306,368 parameters and cuts the cache from 524,288 to 131,072 bytes per token.
+- **Is decoder-only simply better?** Not in general: Wang et al. found it strongest for zero-shot generalization after unsupervised pretraining, but a masked-language-model encoder-decoder with multitask finetuning did best of all their experiments.
+
+## Glossary: terms in one line
+
+- **causal mask**: minus infinity added to the scores of future positions so their softmax weight is exactly zero.
+- **positional encoding**: a vector per position (sinusoids in the original paper) that gives attention the word order it cannot see.
+- **multi-head attention**: several attention computations in smaller subspaces whose outputs are concatenated and projected.
+- **grouped-query attention**: several query heads sharing one key/value head, which shrinks the key-value cache.
+- **feed-forward layer**: the two- or three-matrix MLP applied to each position after attention, where most parameters live.
+- **key-value cache**: the keys and values of the tokens already processed, stored so that generation does not recompute them.
 
 ---
 

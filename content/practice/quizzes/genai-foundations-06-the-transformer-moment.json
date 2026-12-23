@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Foundations 06: The Transformer Moment",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/00-genai-foundations/06-the-transformer-moment/README.md",
+  "description": "What the Transformer paper reported, why attention needs positions and a causal mask, the leak test, and the parameter count and key-value cache of Llama 3 8B worked from its config.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which affiliations did the eight authors of 'Attention Is All You Need' list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Google Brain only, as a single team of eight researchers"
+        },
+        {
+          "id": "b",
+          "text": "Google DeepMind and the University of Montreal together"
+        },
+        {
+          "id": "c",
+          "text": "Google Brain, Google Research and Toronto"
+        },
+        {
+          "id": "d",
+          "text": "OpenAI and Stanford University, among other labs"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper's first page lists Google Brain, Google Research and the University of Toronto (Aidan Gomez). 'Eight researchers at Google Brain' is a common simplification but is not what the paper says."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What BLEU score on WMT 2014 English-to-German did the Transformer paper report for its big model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "28.4, over 2 BLEU above earlier results"
+        },
+        {
+          "id": "b",
+          "text": "41.8, which is its English-to-German result in the abstract"
+        },
+        {
+          "id": "c",
+          "text": "34.8, the score of the Sutskever et al. LSTM ensemble system"
+        },
+        {
+          "id": "d",
+          "text": "26.75, the score of Bahdanau's RNNsearch-50 model on its test set"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "28.4 is the English-to-German figure. 41.8 is the abstract's English-to-French figure, 34.8 is Sutskever et al.'s English-to-French LSTM ensemble result, and 26.75 is RNNsearch-50 on all test sentences in Bahdanau et al.'s Table 1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Table 1 of the paper, what is the maximum path length between any two positions for self-attention and for a recurrent layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n) for self-attention and O(1) for a recurrent layer"
+        },
+        {
+          "id": "b",
+          "text": "O(n squared) for self-attention and O(n) for a recurrent layer"
+        },
+        {
+          "id": "c",
+          "text": "O(log n) for both"
+        },
+        {
+          "id": "d",
+          "text": "O(1) for self-attention and O(n) for a recurrent layer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In self-attention every position reads every other directly, so a long-range dependency is one step; in a recurrent layer the signal has to pass through up to n states. The O(n squared) belongs to the per-layer complexity of self-attention, a different column."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must the Transformer add positional information to its inputs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The embeddings are too short to carry any meaning at all without it"
+        },
+        {
+          "id": "b",
+          "text": "Attention treats its input as a set; permuted rows give permuted outputs"
+        },
+        {
+          "id": "c",
+          "text": "Softmax cannot be computed unless it knows the position of each token"
+        },
+        {
+          "id": "d",
+          "text": "The residual connections would otherwise erase the inputs to each block"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Lesson 05's lab showed that feeding the words in a different order gave each word the same output vector. Nothing else in the block depends on order, so the position signal (sinusoids added in the paper, rotations of queries and keys in Llama 3) is the only place order enters."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What property of the sinusoidal encoding did the paper give as the reason for choosing it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "PE(pos + k) is a linear function of PE(pos)"
+        },
+        {
+          "id": "b",
+          "text": "It has no parameters and therefore never needs any updating"
+        },
+        {
+          "id": "c",
+          "text": "Its values are always between 0 and 1 for every position"
+        },
+        {
+          "id": "d",
+          "text": "It is learned and so adapts itself to the training data"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper says it 'hypothesized it would allow the model to easily learn to attend by relative positions' because of that linearity (a rotation of each sine-cosine pair, which the lesson checked to 1e-16). Its values lie between -1 and 1, and it is fixed, not learned; learned embeddings gave nearly identical results."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did the paper's ablation (Table 3, rows A) find about the number of attention heads, with the amount of computation held constant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More heads were always better, with no downside at any count"
+        },
+        {
+          "id": "b",
+          "text": "The number of heads made no measurable difference to BLEU"
+        },
+        {
+          "id": "c",
+          "text": "One head was 0.9 BLEU worse, and too many heads also hurt"
+        },
+        {
+          "id": "d",
+          "text": "One head was best, because extra heads only split the signal"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper reports that single-head attention is 0.9 BLEU worse than the best setting and that quality also drops off with too many heads. So there is a sweet spot (8 for the base model), not a monotone trend."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lesson's leak test, the last word is edited. By how much does output row 0 move WITH the causal mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3.37, as without the mask"
+        },
+        {
+          "id": "b",
+          "text": "About 0.0558, the weight of the second word"
+        },
+        {
+          "id": "c",
+          "text": "About 3.15, the change in the last row"
+        },
+        {
+          "id": "d",
+          "text": "Exactly 0.0"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With the mask, row 0 can only attend to itself, so editing a later word cannot reach it. 3.3718 is the change in row 0 WITHOUT the mask, and 3.1514 is the change in the last row, which sees its own word either way."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the causal weight matrix, the row for the first word is 1.0, 0, 0, 0. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first word always has the highest score in its row"
+        },
+        {
+          "id": "b",
+          "text": "Only itself is visible, so softmax over one score gives 1"
+        },
+        {
+          "id": "c",
+          "text": "Position 0 is reserved for a special start token"
+        },
+        {
+          "id": "d",
+          "text": "Weights are normalised over the columns, and the columns sum to 1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The other three scores are set to minus infinity, which become weights of exactly 0, and the softmax of a single remaining score is 1 whatever the score is. Normalisation runs along rows, not columns, and nothing here is a special start token."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Without the mask, after the last word is edited, which output rows move in the lesson's test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All four rows: 3.37, 3.87, 3.62 and 3.15"
+        },
+        {
+          "id": "b",
+          "text": "Only the last row, as with the mask"
+        },
+        {
+          "id": "c",
+          "text": "Only the rows before the last one"
+        },
+        {
+          "id": "d",
+          "text": "None, because the edit only changes a value"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without the mask every row attends to every position, including the edited one, so all four outputs change. Only the last row moves when the mask is on."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is a masked position's weight exactly zero after the softmax?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its score is set to 0 and softmax maps a score of 0 to a weight of 0"
+        },
+        {
+          "id": "b",
+          "text": "The weights of masked positions are deleted after the softmax"
+        },
+        {
+          "id": "c",
+          "text": "Its score is minus infinity and exp(minus infinity) is 0"
+        },
+        {
+          "id": "d",
+          "text": "Its value vector is multiplied by a very small number"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A score of 0 would still get weight exp(0) = 1 before normalisation, so zero is the wrong mask value. Minus infinity gives exp = 0, so the position contributes nothing to the sum or to the output. (Implementations that use a very large negative number get a weight that is zero to rounding.)"
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which check would catch a decoder that was written without its causal mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Check that the training loss goes down quickly and smoothly"
+        },
+        {
+          "id": "b",
+          "text": "Check that the parameter count matches the published config"
+        },
+        {
+          "id": "c",
+          "text": "Check that the attention weights sum to 1 in every single row"
+        },
+        {
+          "id": "d",
+          "text": "Edit a future token; earlier outputs must not change"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A leak makes next-token prediction easy, so a quickly falling loss is what a leaking model shows, not a sign of health. The parameter count and the row sums are the same with or without the mask. Only the 'edit the future' test measures the dependence directly."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many parameters does Llama 3 8B have, counted in the lab from its config and checked against the weight files?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7,504,000,000, as with tied embeddings"
+        },
+        {
+          "id": "b",
+          "text": "8,030,261,248"
+        },
+        {
+          "id": "c",
+          "text": "8,835,567,616, as with 32 key/value heads"
+        },
+        {
+          "id": "d",
+          "text": "6,979,584,000, the 32 blocks alone"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "32 blocks of 218,112,000 plus an embedding and an output head of 525,336,576 each plus a final norm gives 8,030,261,248, equal to the file size of 16,060,522,496 bytes divided by 2. 8,835,567,616 is the count with 32 key/value heads, and 6,979,584,000 is the blocks without the vocabulary matrices."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lab's count of Llama 3 8B, which part holds the largest share of the parameters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The feed-forward layers, about 70 percent"
+        },
+        {
+          "id": "b",
+          "text": "The attention projections, about 70 percent"
+        },
+        {
+          "id": "c",
+          "text": "The embedding and output head, about 70 percent"
+        },
+        {
+          "id": "d",
+          "text": "The normalisation layers, about 70 percent"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The feed-forward layers hold 5,637,144,576 parameters (70.2%), attention 1,342,177,280 (16.7%), and the two vocabulary matrices 1,050,673,152 (13.1%). The norms hold 266,240, which is nothing."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How large is the key-value cache of Llama 3 8B per token in 16-bit numbers, with its 8 key/value heads?",
+      "options": [
+        {
+          "id": "a",
+          "text": "524,288 bytes"
+        },
+        {
+          "id": "b",
+          "text": "4,096 bytes"
+        },
+        {
+          "id": "c",
+          "text": "8,192 bytes"
+        },
+        {
+          "id": "d",
+          "text": "131,072 bytes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "2 (keys and values) x 32 layers x 8 heads x 128 x 2 bytes = 131,072. With 32 key/value heads it would be 524,288, four times as much. 4,096 bytes is one layer's share of that cost."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The lab changes kv_heads from 8 to 32. What happens to the parameter count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It does not change, because heads only split the existing matrices"
+        },
+        {
+          "id": "b",
+          "text": "It grows fourfold, because the number of key/value heads grew fourfold"
+        },
+        {
+          "id": "c",
+          "text": "It grows by 805,306,368, about 10 percent"
+        },
+        {
+          "id": "d",
+          "text": "It shrinks, because each head becomes narrower than before"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each head keeps its width of 128, so W_K and W_V grow from 4,096 x 1,024 to 4,096 x 4,096: 25,165,824 more numbers per block, 805,306,368 over 32 blocks. Everything else is unchanged, so the total rises by about 10%, not fourfold."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The lab's count of the original 'base' Transformer came to 63.08M parameters against the paper's 65M. What is the fair reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The paper's number is wrong, since the lab's arithmetic is exact here"
+        },
+        {
+          "id": "b",
+          "text": "A count from a partly stated config can miss by a few percent"
+        },
+        {
+          "id": "c",
+          "text": "The difference is the vocabulary size, which explains it fully for both models"
+        },
+        {
+          "id": "d",
+          "text": "The difference is the positional encoding, which has learned parameters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The base count was 2M under and the big count 1M over the paper's number, so no single vocabulary size explains both, and the sinusoidal encoding has no parameters. The lab matches Llama 3 exactly because its config is complete; the 2017 paper leaves details out."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which combination describes the Llama 3 block, as opposed to the 2017 original?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RMSNorm before each sub-layer, SwiGLU feed-forward and RoPE"
+        },
+        {
+          "id": "b",
+          "text": "LayerNorm after each sub-layer, ReLU feed-forward and sinusoids added"
+        },
+        {
+          "id": "c",
+          "text": "No normalisation, GELU feed-forward and learned positions"
+        },
+        {
+          "id": "d",
+          "text": "RMSNorm after each sub-layer, ReLU feed-forward and sinusoids added"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The original used LayerNorm applied after the residual addition, a ReLU feed-forward and added sinusoids. Llama 3 uses a standard dense Transformer with RMSNorm before the sub-layers, SwiGLU and RoPE (rotating queries and keys), per its paper."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "Wang et al. found that decoder-only models were the best architecture in every setting they tested.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "They found that causal decoder-only models with an autoregressive objective had the strongest zero-shot generalization after purely unsupervised pretraining. But non-causal models trained with masked language modelling followed by multitask finetuning performed best among all their experiments."
+    }
+  ]
+}
