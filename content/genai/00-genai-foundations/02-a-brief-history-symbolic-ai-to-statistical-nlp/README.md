@@ -243,7 +243,7 @@ Three things to read off. The model learned from four sentences that "the" is fo
 
 ## 6. Practical Workflows: Count the Sequences in a Text
 
-How sparse are word sequences, even in a short text? The program counts n-grams in the Zen of Python, which ships with every Python (`import this`). It has a Run button.
+How sparse are word sequences, even in a short text? The program counts n-grams in the Zen of Python, which ships with every Python (`import this`). It uses only the standard library, but the page's Python does not offer the `this` module, so it has no Run button: run it on your machine (the output below came from Python 3.13).
 
 ```python
 import contextlib
