@@ -166,6 +166,148 @@ The paraphrase changes a known synonym and one word, so a test row's nearest tra
 
 ---
 
+## 5. Practical CLI Workflows: Checking a Split and a Prompt From the Shell
+
+The acceptance checker compares ids, so it cannot see a leak made of near-duplicates, and a hash it compares can be wrong for reasons that have nothing to do with the prompt. Both problems are easier to meet in a terminal than in a notebook. Everything below was run on the data of Section 4 (trial 0), written to disk as JSON lines.
+
+**Write the two splits to files, then look for near-duplicates across them.** `make_splits.py` regenerates the Section 4 tickets and writes four files: `a_train`/`a_test` (augment, then split) and `b_train`/`b_test` (split, then augment). `near_dups.py` compares every test row with every training row by Jaccard similarity of their word sets and reports how many test rows have a training row above a threshold.
+
+```python
+import json
+import random
+import sys
+
+# usage: python make_splits.py OUTDIR   (writes the two splits of the Section 4 experiment, trial 0, as JSON lines)
+CATEGORY_WORDS = {
+    "billing": "invoice charge refund card receipt payment account".split(),
+    "login": "password reset account locked code access email".split(),
+    "shipping": "parcel delivery address tracking courier delayed email".split(),
+}
+SHARED_WORDS = ("please help urgent order issue again customer team thanks today still problem "
+                "ticket contact support wrong yesterday cannot need").split()
+SYNONYMS = {"invoice": "bill", "charge": "fee", "password": "passcode", "parcel": "package", "delayed": "late", "urgent": "pressing"}
+
+
+def make_ticket(rng, label):
+    words = rng.sample(CATEGORY_WORDS[label], 2) + rng.sample(SHARED_WORDS, 6)
+    rng.shuffle(words)
+    return words, label
+
+
+def paraphrase(rng, words):
+    out = [SYNONYMS.get(w, w) for w in words]
+    out[rng.randrange(len(out))] = rng.choice(SHARED_WORDS)
+    return out
+
+
+def augment(rng, rows, copies=2):
+    return rows + [(paraphrase(rng, w), y) for w, y in rows for _ in range(copies)]
+
+
+def write(path, rows):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        for words, label in rows:
+            f.write(json.dumps({"text": " ".join(words), "label": label}) + "\n")
+
+
+outdir = sys.argv[1]
+rng = random.Random(0)
+raw = [make_ticket(rng, lab) for lab in CATEGORY_WORDS for _ in range(40)]
+r = random.Random(0)
+rows = augment(r, raw)                              # order A: augment first, then split at random
+r.shuffle(rows)
+cut = int(0.7 * len(rows))
+write(f"{outdir}/a_train.jsonl", rows[:cut])
+write(f"{outdir}/a_test.jsonl", rows[cut:])
+base = raw[:]                                       # order B: split the real tickets, then augment the training part
+r.shuffle(base)
+cut = int(0.7 * len(base))
+write(f"{outdir}/b_train.jsonl", augment(r, base[:cut]))
+write(f"{outdir}/b_test.jsonl", base[cut:])
+print("wrote a_train/a_test (augment, then split) and b_train/b_test (split, then augment) into", outdir)
+```
+
+```python
+import json
+import sys
+
+# usage: python near_dups.py TRAIN.jsonl TEST.jsonl [THRESHOLD]
+# For every test row, find the most similar training row (Jaccard similarity of the word sets) and count the
+# test rows that have a near-duplicate on the training side.
+train_path, test_path = sys.argv[1], sys.argv[2]
+threshold = float(sys.argv[3]) if len(sys.argv) > 3 else 0.7
+
+
+def load(path):
+    return [json.loads(line) for line in open(path, encoding="utf-8")]
+
+
+def jaccard(a, b):
+    a, b = set(a.split()), set(b.split())
+    return len(a & b) / len(a | b)
+
+
+train, test = load(train_path), load(test_path)
+best = []
+for row in test:
+    score, match = max(((jaccard(row["text"], t["text"]), t) for t in train), key=lambda x: x[0])
+    best.append((score, row, match))
+flagged = [b for b in best if b[0] >= threshold]
+print(f"{test_path}: {len(flagged)} of {len(test)} test rows have a training row with similarity >= {threshold} "
+      f"({len(flagged) / len(test):.0%}); largest similarity {max(b[0] for b in best):.2f}")
+for score, row, match in sorted(flagged, key=lambda b: -b[0])[:2]:
+    print(f"   {score:.2f}  test : {row['text']}\n         train: {match['text']}")
+```
+
+```bash
+mkdir -p splits
+python make_splits.py splits
+wc -l splits/a_train.jsonl splits/a_test.jsonl splits/b_train.jsonl splits/b_test.jsonl
+python near_dups.py splits/a_train.jsonl splits/a_test.jsonl
+python near_dups.py splits/b_train.jsonl splits/b_test.jsonl
+python near_dups.py splits/a_train.jsonl splits/a_test.jsonl 0.5 | head -1
+python near_dups.py splits/b_train.jsonl splits/b_test.jsonl 0.5 | head -1
+```
+
+```text
+wrote a_train/a_test (augment, then split) and b_train/b_test (split, then augment) into splits
+  251 splits/a_train.jsonl
+  109 splits/a_test.jsonl
+  252 splits/b_train.jsonl
+   36 splits/b_test.jsonl
+  648 total
+splits/a_test.jsonl: 45 of 109 test rows have a training row with similarity >= 0.7 (41%); largest similarity 1.00
+   1.00  test : address support cannot help please tracking contact team
+         train: address support cannot help please tracking contact team
+   1.00  test : help contact wrong cannot delivery cannot order package
+         train: help contact wrong wrong delivery cannot order package
+splits/b_test.jsonl: 0 of 36 test rows have a training row with similarity >= 0.7 (0%); largest similarity 0.60
+splits/a_test.jsonl: 107 of 109 test rows have a training row with similarity >= 0.5 (98%); largest similarity 1.00
+splits/b_test.jsonl: 10 of 36 test rows have a training row with similarity >= 0.5 (28%); largest similarity 0.60
+```
+
+With a threshold of 0.7, 45 of the 109 test rows of the leaky split have a training row that is almost the same ticket (of the two examples printed, one is an identical row and one differs by a single word), against 0 of 36 for the clean split. Lowering the threshold to 0.5 flags 98% of the leaky test rows, but also 28% of the clean ones: tickets built from small word pools resemble each other even when they are different tickets. A near-duplicate rule is therefore only meaningful against a baseline: run it on a split you trust, as here, and pick a threshold that separates them. That is the check the id comparison cannot do, and it costs one command.
+
+**Pin the prompt with a hash, and mind the last byte.** The checker accepts a prompt only if its SHA-256 matches the one you recorded. The commands below create the prompt file without a final newline, hash it, append a newline, and hash again; the last line hashes the same text from a Python string.
+
+```bash
+printf 'Classify the ticket as billing, login or shipping.\nTicket: {text}\nLabel:' > prompt.txt
+sha256sum prompt.txt
+printf '\n' >> prompt.txt
+sha256sum prompt.txt
+python -c "import hashlib; print(hashlib.sha256(b'Classify the ticket as billing, login or shipping.\nTicket: {text}\nLabel:').hexdigest(), ' (the same text, hashed from a Python string without the final newline)')"
+```
+
+```text
+c2cbf2ab778ab38f932f74ed14e47fc377912c5f4b6883559306f7cc1a833c5e *prompt.txt
+2cdf9433cd702094a43d66b51ab1ad84817c5bbbe37b16a6c3075d3ca174328c *prompt.txt
+c2cbf2ab778ab38f932f74ed14e47fc377912c5f4b6883559306f7cc1a833c5e  (the same text, hashed from a Python string without the final newline)
+```
+
+One trailing newline changes the whole hash (the first and second lines differ completely), and the hash of the text without it matches the Python string's. The practical rule is to hash exactly the bytes you send to the model, and to record the hash from the same code path that builds the prompt rather than from an editor's saved copy (an editor may add a final newline, or on some systems change line endings, and the checker would then reject a correct submission).
+
+---
+
 ## Going deeper: how many test examples is enough to compare two models?
 
 The checker requires 40 test examples. That is a floor, not a comfort level. For an accuracy $p$ measured on $n$ examples, the 95% Wilson score interval is
@@ -214,6 +356,49 @@ two arms on the same 40 test examples:
 ```
 
 With 40 test examples an observed 80% is compatible with anything from about 65% to 90%: a 24-point interval. At 1,000 it is 5 points. Two arms at 32/40 and 24/40 (80% against 60%) have overlapping intervals, so 40 examples cannot tell you which is better; 36/40 against 24/40 can. Overlapping intervals do not prove the two are equal, they mean the data cannot separate them, and the honest sentence in your report is then "the difference is within noise at this test size". A paired test on the same examples is more sensitive than comparing two separate intervals, but it does not remove the need for enough examples.
+
+**Comparing two arms on the same examples: a paired test.** Two intervals that overlap are a conservative way to compare arms that were scored on the *same* test set. A paired test looks only at the examples where exactly one arm is right. If arm A is right and B wrong on $b$ examples and the reverse on $c$, then under "the arms are equally good" each of those $b + c$ examples is a fair coin flip, and the exact two-sided p-value is $2 \sum_{i \le \min(b,c)} \binom{b+c}{i} / 2^{b+c}$ (capped at 1). It is the exact McNemar test.
+
+```python
+from math import comb
+
+
+def exact_mcnemar(b, c):
+    """Two-sided exact sign test on the examples where exactly one arm is right (b: only A, c: only B)."""
+    n, k = b + c, min(b, c)
+    tail = sum(comb(n, i) for i in range(k + 1)) / 2 ** n
+    return min(1.0, 2 * tail)
+
+
+# The synthetic submission of the lab: the encoder is wrong on every 8th of 40 test examples, the decoder on every 5th.
+ids = range(40)
+enc_right = [n % 8 != 0 for n in ids]
+dec_right = [n % 5 != 0 for n in ids]
+only_enc = sum(e and not d for e, d in zip(enc_right, dec_right))
+only_dec = sum(d and not e for e, d in zip(enc_right, dec_right))
+both = sum(e and d for e, d in zip(enc_right, dec_right))
+print(f"encoder {sum(enc_right)}/40, decoder {sum(dec_right)}/40: both right {both}, only the encoder {only_enc}, only the decoder {only_dec}")
+print(f"  exact paired p-value for 'the arms are equally good': {exact_mcnemar(only_enc, only_dec):.3f}")
+
+print("\nwhat a paired comparison needs, for the same 40 examples:")
+for b, c in ((7, 4), (10, 2), (12, 1), (15, 0)):
+    print(f"  only A right on {b:>2}, only B right on {c:>2}: p = {exact_mcnemar(b, c):.4f}")
+```
+
+**Output:**
+
+```text
+encoder 35/40, decoder 32/40: both right 28, only the encoder 7, only the decoder 4
+  exact paired p-value for 'the arms are equally good': 0.549
+
+what a paired comparison needs, for the same 40 examples:
+  only A right on  7, only B right on  4: p = 0.5488
+  only A right on 10, only B right on  2: p = 0.0386
+  only A right on 12, only B right on  1: p = 0.0034
+  only A right on 15, only B right on  0: p = 0.0001
+```
+
+For the lab's synthetic submission (encoder 35/40, decoder 32/40) the arms disagree on 11 examples, split 7 to 4, and p = 0.549: nothing to see, which agrees with the overlapping intervals. It takes a disagreement split like 10 to 2 (p = 0.039) or 12 to 1 (p = 0.003) before 40 examples say anything, and note what that means: the arms must differ on a dozen examples out of 40 *in one direction*. A p-value is not a probability that your model is better, and with several comparisons one will cross 0.05 by chance, so decide the comparison before you look.
 
 **What the checker cannot catch.** The Section 4 leak is invisible to a checker that compares ids: near-duplicates have different ids. Look at your data for repeats and paraphrases before you split, and split by *source* (the same customer, document or thread stays on one side) when your rows are not independent.
 
@@ -359,17 +544,44 @@ In the `mutate` calls, change `only 20 test examples` to keep 39 test ids (`e["t
 It is still caught, with the same size rule: `split: only 39 test examples (at least 40 needed)`, because the check is `len(test) < 40`, and the first message is the split message. Predictions would also fail to cover exactly the test ids, so further messages appear later in the list, but `mutate` prints only the first. A threshold is arbitrary, and 40 is a floor; Going deeper shows what 40 buys.
 </details>
 
-### Step 2: Do the project
+### Step 2: Calibrate a near-duplicate rule
 
-Choose a task you care about (for example classifying tickets, short reviews, or excerpts of this course by track) and produce the six deliverables of Section 2. Save `evidence.json` in the format the checker reads: `labels`, `gold` (id to label), `train_ids`, `test_ids`, `predictions` for `encoder` and `decoder`, `reported` metrics, `prompt` (text and sha256), `moe` (config and reported counts) and `card` (the markdown text). Run `check(ev)` on it and fix every message.
+Run the near-duplicate script at five thresholds on both splits and read the two columns against each other. The commands reuse the files written in Section 5.
 
-### Step 3: Write the comparison
+```bash
+for t in 0.5 0.6 0.7 0.8 0.9; do
+  for s in a b; do
+    echo -n "threshold $t, split $s: "; python near_dups.py splits/${s}_train.jsonl splits/${s}_test.jsonl $t | head -1 | sed 's/^[^:]*: //; s/ test rows have a training row with similarity.*(/ (/; s/); largest.*/)/'
+  done
+done
+```
 
-In one paragraph, state both results with their intervals, say which arm was better or that the data cannot tell, and say what a larger test set would change. Include any result you did not expect.
+```text
+threshold 0.5, split a: 107 of 109 (98%)
+threshold 0.5, split b: 10 of 36 (28%)
+threshold 0.6, split a: 106 of 109 (97%)
+threshold 0.6, split b: 7 of 36 (19%)
+threshold 0.7, split a: 45 of 109 (41%)
+threshold 0.7, split b: 0 of 36 (0%)
+threshold 0.8, split a: 19 of 109 (17%)
+threshold 0.8, split b: 0 of 36 (0%)
+threshold 0.9, split a: 2 of 109 (2%)
+threshold 0.9, split b: 0 of 36 (0%)
+```
+
+The useful thresholds are the ones where the splits separate: at 0.7 the leaky split flags 41% of its test rows and the clean one 0%; at 0.9 the leaky split is down to 2% and the rule has stopped seeing the paraphrases (a paraphrase changes one or two words of eight, which gives similarities from 0.6 to 0.8). Too low a threshold flags clean data, too high a one misses the leak; you choose it by running on a split you know is clean.
+
+### Step 3: Ask whether the two arms can be told apart
+
+Use the paired test of Going deeper on your own pair of arms: count the test examples where only the encoder is right and where only the decoder is right, and compute the exact p-value. Report it next to the two accuracies and their intervals. If $b + c$ is below about 10, no p-value can be small; say so and plan a larger test set.
+
+### Step 4: Do the project and write the comparison
+
+Choose a task you care about (for example classifying tickets, short reviews, or excerpts of this course by track) and produce the six deliverables of Section 2. Save `evidence.json` in the format the checker reads: `labels`, `gold` (id to label), `train_ids`, `test_ids`, `predictions` for `encoder` and `decoder`, `reported` metrics, `prompt` (text and sha256), `moe` (config and reported counts) and `card` (the markdown text). Run `check(ev)` on it, run the near-duplicate script on your split and fix every message. Then write one paragraph: both results with intervals and the paired p-value, which arm was better or that the data cannot tell, what a larger test set would change, and any result you did not expect.
 
 ### Stretch
 
-Extend the checker with one more rule that would catch a mistake you made during the project (for example near-duplicate rows across the split, using Jaccard similarity of the words), and test it with a mutation. No solution is given.
+Add the near-duplicate script to the checker as an eighth rule that reads the texts of the train and test rows, choose its threshold from a baseline split you trust (Step 2), and test it with a mutation that copies a paraphrased test row into the training file. No solution is given.
 
 ### What you should have noticed
 
@@ -377,24 +589,24 @@ Most of what the checker verifies is arithmetic that you could have done by hand
 
 ---
 
-## Operational Validation Checkpoints
+## 6. Operational Validation Checkpoints
 
 <details>
-<summary><b>Checkpoint 1: Your encoder scores 92% and your decoder 85% on 40 test examples. What do you report?</b></summary>
+<summary><b>Scenario 1: Your encoder scores 92% on 40 test examples and your decoder 85%. The team wants to ship the encoder and say it is better. What do you do?</b></summary>
 
-**Analysis:** 37/40 and 34/40 have heavily overlapping intervals (roughly 80% to 97% and 71% to 93%), so the report says the encoder was higher in this sample and that 40 examples cannot separate the two. You would need a larger test set, or a paired comparison on the same examples, to claim more.
+**Analysis:** 37/40 and 34/40 have heavily overlapping intervals (roughly 80% to 97% and 71% to 93%), so the report says the encoder was higher in this sample and that 40 examples cannot separate the two. **Check to run:** count the examples where only one arm is right and compute the exact paired p-value (Going deeper); with the arms disagreeing on, say, 5 examples, split 4 to 1, p = 0.375. Then either collect a larger test set or ship on other grounds (cost, latency, maintenance) and say that is the reason.
 </details>
 
 <details>
-<summary><b>Checkpoint 2: You augmented your 200 tickets to 600 and then split. What is wrong?</b></summary>
+<summary><b>Scenario 2: Your evaluation score is excellent, a colleague suspects leakage, and the id check passes. How do you find out?</b></summary>
 
-**Analysis:** Near-duplicates of the same ticket can land on both sides of the split, so the test score measures memory, not generalisation. Split the 200 real tickets first, and augment only the training part (Section 4 shows a 25-point overstatement from the same mistake).
+**Analysis:** An id check cannot see near-duplicates: in the experiment, 45 of 109 test rows of the leaky split had a training row with similarity at least 0.7 and none of the clean split did, although both passed an id comparison. **Check to run:** run the near-duplicate script on your train and test files at several thresholds, and run it on a split you trust to get a baseline (28% of the clean split's rows are similar at 0.5 just from small word pools). If the leaky-looking split is far above the baseline, re-split by source and re-run everything.
 </details>
 
 <details>
-<summary><b>Checkpoint 3: Why does the capstone ask for your own MoE parameter counts instead of Mixtral's?</b></summary>
+<summary><b>Scenario 3: The checker rejects your submission with "the prompt text does not match its recorded hash", but you did not edit the prompt. What happened?</b></summary>
 
-**Analysis:** Because the point is to be able to produce the numbers, not to repeat them. The checker recomputes total and active parameters from your layer's config, and a number copied from a lesson fails whenever your configuration differs.
+**Analysis:** The hash covers exact bytes. A final newline added by an editor, a changed line ending or a trailing space gives a completely different SHA-256 (Section 5: with and without one newline the hashes share nothing). **Check to run:** hash the file you send with `sha256sum` and the string your code builds with Python's `hashlib`, and compare both with the recorded value. Fix the code path that records the hash so that it hashes what it sends, instead of re-saving the prompt.
 </details>
 
 ---
@@ -406,6 +618,8 @@ Most of what the checker verifies is arithmetic that you could have done by hand
 - **How uncertain is an accuracy on 40 test examples?** An observed 80% has a 95% Wilson interval of 65.2% to 89.5%, a 24-point range, narrowing to 5 points at 1,000 examples.
 - **When can two arms be told apart?** 32/40 against 24/40 have overlapping intervals and cannot be separated, while 36/40 against 24/40 can.
 - **What did the acceptance checker catch?** All seven mutations: an id in both train and test, a hand-rounded accuracy, an edited prompt, a copied parameter count, a missing limitations section, a 20-example test set and a mismatched number in the card.
+- **How do you see near-duplicates across a split?** With a similarity script: at a Jaccard threshold of 0.7, 45 of 109 leaky-split test rows had a training twin against 0 of 36 clean-split rows, but at 0.5 even the clean split flags 28%, so the threshold must be set against a baseline.
+- **How do you compare two arms on the same examples?** With a paired test on the examples where exactly one arm is right: a 7 to 4 split gives p = 0.549 (no evidence), while 10 to 2 gives 0.039 and 12 to 1 gives 0.003.
 - **What can the checker not catch?** Near-duplicates across the split, because it compares ids, not content; that needs a look at the data or a split by source.
 - **Is "the data cannot tell" a valid result?** Yes: when the intervals overlap it is the honest conclusion, and it points to the next experiment, a larger test set.
 
@@ -417,6 +631,8 @@ Most of what the checker verifies is arithmetic that you could have done by hand
 - **Wilson score interval**: a confidence interval for a proportion such as accuracy, well behaved at small sample sizes.
 - **pinned prompt**: a prompt recorded verbatim and hashed so that a result can be tied to the exact text.
 - **acceptance check**: a script that recomputes a submission's numbers from its raw files and rejects mismatches.
+- **exact McNemar test**: a paired test of two classifiers on the same examples, using only the examples where exactly one of them is right.
+- **Jaccard similarity**: the size of the overlap of two word sets divided by the size of their union, used to find near-duplicate texts.
 - **in-context learning**: giving a frozen model examples in its prompt instead of updating its weights.
 
 ---

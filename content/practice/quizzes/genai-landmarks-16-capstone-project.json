@@ -375,6 +375,114 @@
         "false"
       ],
       "explanation": "False. Order A had the larger test set (109 rows) and the best scores (96% to 99%), but the same model scored 69% to 74% on fresh tickets, because the test rows had near-duplicates in training. Size does not cure leakage."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "At a Jaccard threshold of 0.7, how many test rows had a near-duplicate in training for the leaky split and for the clean split?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 of 109 for the leaky split, and 45 of 36 for the clean split"
+        },
+        {
+          "id": "b",
+          "text": "45 of 109 for the leaky split, and 0 of 36 for the clean split"
+        },
+        {
+          "id": "c",
+          "text": "109 of 109 for the leaky split, and 36 of 36 for the clean split"
+        },
+        {
+          "id": "d",
+          "text": "19 of 109 for both splits, since the rule cannot tell them apart"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The near-duplicate script flagged 45 of 109 (41%) test rows of the augment-then-split files and 0 of 36 of the split-then-augment files at 0.7. At 0.8 the leaky split flags 19 and the clean one 0."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "At a threshold of 0.5 the near-duplicate script flags 98% of the leaky split's test rows and 28% of the clean split's. What does the 28% show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The script is broken, because a clean split must always give exactly 0"
+        },
+        {
+          "id": "b",
+          "text": "Clean data can look similar too, so set a baseline first"
+        },
+        {
+          "id": "c",
+          "text": "The threshold 0.5 is the right one, because it flags the most rows"
+        },
+        {
+          "id": "d",
+          "text": "The clean split also leaks, so both splits must be thrown away"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The tickets are built from small word pools, so different tickets share many words. A threshold is meaningful only when it separates a split you trust from the suspected one (0.7 does here)."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A prompt file's SHA-256 changes completely after one newline is appended. Which practice does the lesson recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hash the prompt after the model has answered, so the hash includes the output"
+        },
+        {
+          "id": "b",
+          "text": "Record the hash from the editor's saved copy, since it never changes the bytes"
+        },
+        {
+          "id": "c",
+          "text": "Strip all whitespace from the prompt before hashing it, so the hash is stable"
+        },
+        {
+          "id": "d",
+          "text": "Hash exactly the bytes you send, from the code path that builds the prompt"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A final newline, a changed line ending or a trailing space gives a different SHA-256. Hashing the bytes actually sent, from the same code that builds the prompt, avoids a correct submission being rejected."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Two arms disagree on 11 of 40 test examples: the encoder alone is right on 7, the decoder alone on 4. What is the exact paired p-value, and what does it mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "p = 0.549: no evidence that the arms differ"
+        },
+        {
+          "id": "b",
+          "text": "p = 0.95: strong evidence that the arms are identical"
+        },
+        {
+          "id": "c",
+          "text": "p = 0.003: strong evidence that the encoder is better"
+        },
+        {
+          "id": "d",
+          "text": "p = 0.039: good evidence that the encoder is better"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Under 'equally good' each of the 11 disagreements is a fair coin flip. A 7-4 split or more extreme has two-sided probability 0.549. A non-significant p-value is not proof of equality; the data cannot tell."
     }
   ]
 }
