@@ -1,0 +1,515 @@
+{
+  "title": "GenAI Landmarks 14: Mixtral and MoE in Practice",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/14-mixtral-and-moe-in-practice/README.md",
+  "description": "Mixtral 8x7B counted from its config down to the published file size, the serving arithmetic (GPUs, key-value cache), what the paper's routing analysis found, and how batch size changes the memory traffic.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "According to the Mixtral paper, how does Mixtral 8x7B differ from Mistral 7B?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has 8 times as many attention heads, with each head acting as an expert"
+        },
+        {
+          "id": "b",
+          "text": "It has eight separate Mistral 7B models whose outputs are averaged at the end"
+        },
+        {
+          "id": "c",
+          "text": "It uses a new attention mechanism in place of the feed-forward blocks"
+        },
+        {
+          "id": "d",
+          "text": "Each layer has 8 feed-forward experts instead of one, plus a top-2 router"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The abstract says it has the same architecture as Mistral 7B, except that each layer is composed of 8 feed-forward blocks, with a router network selecting two experts per token at each layer."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many experts does Mixtral use for each token in each layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two of the eight, chosen again by the router in every layer"
+        },
+        {
+          "id": "b",
+          "text": "One of the eight, chosen once and then kept for all 32 layers"
+        },
+        {
+          "id": "c",
+          "text": "All eight, with the router weights deciding how much each one counts"
+        },
+        {
+          "id": "d",
+          "text": "Two of the eight, chosen once per sequence and kept for all 32 layers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Top-2, per token and per layer: 'for every token, at each layer, a router network selects two experts'. The selected experts can differ at each timestep and layer."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using the lesson's count from the config, how many parameters does Mixtral 8x7B have in total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "56,000,000,000"
+        },
+        {
+          "id": "b",
+          "text": "46,702,792,704"
+        },
+        {
+          "id": "c",
+          "text": "93,405,585,408"
+        },
+        {
+          "id": "d",
+          "text": "12,879,925,248"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The count is 46,702,792,704. Eight times 7B would be 56B, but attention, embeddings and norms are shared. 12,879,925,248 is the active count and 93,405,585,408 is the size in bytes (two per parameter)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Mistral-7B-v0.1's index file lists 14,483,464,192 bytes of bfloat16 weights. How many parameters is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7,241,732,096"
+        },
+        {
+          "id": "b",
+          "text": "3,620,866,048"
+        },
+        {
+          "id": "c",
+          "text": "14,483,464,192"
+        },
+        {
+          "id": "d",
+          "text": "28,966,928,384"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "bfloat16 uses 2 bytes per number, so 14,483,464,192 / 2 = 7,241,732,096, which the lesson's count from the config also gives."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does the lesson's count relate Mixtral to Mistral 7B?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mixtral = 8 times Mistral 7B minus the embedding tables shared between experts"
+        },
+        {
+          "id": "b",
+          "text": "Mixtral = Mistral 7B plus 7 extra experts and a router in each of its 32 layers"
+        },
+        {
+          "id": "c",
+          "text": "Mixtral = Mistral 7B plus 7 extra copies of the whole model, each with its own attention"
+        },
+        {
+          "id": "d",
+          "text": "Mixtral = Mistral 7B plus a single large router that picks between 8 variants"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "7,241,732,096 + 32 x (7 x 176,160,768 + 4096 x 8) = 46,702,792,704. Only the feed-forward block is multiplied, and each layer also gains a router."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the key-value cache cost per token for Mixtral, per the config (32 layers, 8 key/value heads of width 128, 2 bytes per number)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12,879,925,248 bytes"
+        },
+        {
+          "id": "b",
+          "text": "524,288 bytes"
+        },
+        {
+          "id": "c",
+          "text": "131,072 bytes"
+        },
+        {
+          "id": "d",
+          "text": "65,536 bytes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "2 (keys and values) x 32 layers x 8 heads x 128 x 2 bytes = 131,072 bytes. With 32 key/value heads it would be four times as much (524,288)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How much key-value cache does one 32,768-token sequence need in the lesson's arithmetic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4.00 GiB"
+        },
+        {
+          "id": "b",
+          "text": "87.0 GiB"
+        },
+        {
+          "id": "c",
+          "text": "0.50 GiB"
+        },
+        {
+          "id": "d",
+          "text": "32 GiB"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "131,072 bytes x 32,768 = 4.00 GiB. 0.50 GiB is the figure for a 4,096-token sequence and 87.0 GiB is the size of the weights."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many 80 GiB GPUs are needed just to hold Mixtral's bfloat16 weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, because 87.0 GiB fits when the cache is excluded"
+        },
+        {
+          "id": "b",
+          "text": "4, because there are 8 experts and each GPU holds two"
+        },
+        {
+          "id": "c",
+          "text": "At least 2, since the weights are 87.0 GiB"
+        },
+        {
+          "id": "d",
+          "text": "1, because only 12.9B parameters are active"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "87.0 GiB exceeds 80 GiB, so at least two GPUs are needed for the weights alone, before cache and activations. Active parameters affect arithmetic, not how much must be stored."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is the lesson's '4-bit weights: 21.7 GiB' figure only an arithmetic floor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It assumes 4 bytes per weight, which is more than the real size"
+        },
+        {
+          "id": "b",
+          "text": "It counts only the active parameters, so it leaves out most experts"
+        },
+        {
+          "id": "c",
+          "text": "It assumes 0.5 byte per weight and leaves out quantisation scales"
+        },
+        {
+          "id": "d",
+          "text": "It was measured on a quantised file, and only holds for one specific library"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "46.7B x 0.5 byte is the floor. Real quantised files store scale factors and often keep some tensors in higher precision, and quality must be measured separately. The lesson did not measure it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What did the Mixtral authors find when they measured expert choice on subsets of The Pile?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Most tokens were sent to the same single expert in every domain"
+        },
+        {
+          "id": "b",
+          "text": "Each expert specialised in one subject: maths, biology, code and so on"
+        },
+        {
+          "id": "c",
+          "text": "Only the first layer showed any pattern at all, with a clear split by subject"
+        },
+        {
+          "id": "d",
+          "text": "No obvious topic-based pattern, except a small difference for DM Mathematics"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Section 5: 'Surprisingly, we do not observe obvious patterns in the assignment of experts based on the topic'. Only DM Mathematics differed marginally, attributed to its synthetic nature."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What patterns did the authors report that were not about topic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Experts were chosen by language: each of the five languages had its own pair of experts"
+        },
+        {
+          "id": "b",
+          "text": "Experts were chosen by position in the sequence, so the first 100 tokens always use expert 0"
+        },
+        {
+          "id": "c",
+          "text": "Experts were chosen at random, with no pattern of any kind in the assignments"
+        },
+        {
+          "id": "d",
+          "text": "Syntactic ones: 'self' and indentation tokens go to the same expert, and neighbours repeat"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Figure 8 and Table 5: words such as 'self' and 'Question' and indentation tokens often get the same expert, and consecutive tokens are assigned the same experts more often than chance."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "At layer 15, between 23.6% and 28.4% of consecutive tokens got the same first-choice expert. What does random assignment give, and what does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12.5%, so the router shows strong locality at that layer"
+        },
+        {
+          "id": "b",
+          "text": "12.5%, so the router is biased against repeating an expert"
+        },
+        {
+          "id": "c",
+          "text": "50%, so these values are far below what random assignment would give"
+        },
+        {
+          "id": "d",
+          "text": "25%, so these values are about what random assignment would give"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With 8 experts, the chance that the next token takes the same first choice is 1/8 = 12.5%. The measured 23.6% to 28.4% is about double, so there is locality."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What consequences of expert locality do the authors mention?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the auxiliary loss unnecessary, as repeated experts guarantee balance"
+        },
+        {
+          "id": "b",
+          "text": "More over-subscription risk under expert parallelism, and a chance for caching"
+        },
+        {
+          "id": "c",
+          "text": "It means every expert gets the same share of tokens, so no expert is idle"
+        },
+        {
+          "id": "d",
+          "text": "It makes top-2 routing impossible, so tokens must use a single expert"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper says high locality 'is more likely to cause over-subscription of certain experts when doing Expert Parallelism' and 'can be leveraged for caching'."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If every token picks 2 of 8 experts independently and equally often, about how many distinct experts does a batch of 8 tokens use per layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 8.0, since every expert is needed in any batch of more than one token"
+        },
+        {
+          "id": "b",
+          "text": "About 2, since each token uses two experts"
+        },
+        {
+          "id": "c",
+          "text": "About 4, because a batch of 8 splits into two halves"
+        },
+        {
+          "id": "d",
+          "text": "About 7.2 of the 8"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The expected number is 8 x (1 - (6/8)^8) = 7.20, and the lesson's simulation gave 7.22. One token uses 2; a batch of 64 uses essentially all 8."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the lab's simulation, what happens to the weights read per step as the batch grows from 1 to 64 tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They fall, because larger batches share work between experts"
+        },
+        {
+          "id": "b",
+          "text": "They grow from 22.5 GB to 360 GB, since each token adds all its own experts"
+        },
+        {
+          "id": "c",
+          "text": "They grow from 22.5 GB to about 90.2 GB, which is all expert weights"
+        },
+        {
+          "id": "d",
+          "text": "They stay at 22.5 GB, since every token uses only two experts"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Weights read per step go from 22.5 GB at one token to 90.2 GB at 64, the size of all the experts. Arithmetic per token is unchanged, but memory traffic per step is not."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A vendor says the model 'only uses 12.9B parameters per token, so it needs the memory of a 13B model.' What is the problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Memory follows the total of 46.7B parameters, not the active 12.9B"
+        },
+        {
+          "id": "b",
+          "text": "The 12.9B figure is wrong, since the active count is the same as the total"
+        },
+        {
+          "id": "c",
+          "text": "Memory follows the context length only, and does not depend on parameters"
+        },
+        {
+          "id": "d",
+          "text": "Memory follows the number of experts alone, which is 8"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Any token may be routed to any expert, so all experts are stored: 93.4 GB in bfloat16. The 12.9B figure predicts arithmetic per token."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "'Mixtral's announcement says 6x faster inference than Llama 2 70B, and the lesson verified that.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The 6x figure is the vendor's claim from the announcement. The lesson counted parameters, memory and cache and simulated experts touched, but timed no serving system."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements about Mixtral's evaluation in the paper are accurate? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Table 2 reports 70.6% MMLU for Mixtral against 69.9% for Llama 2 70B, using 13B active parameters"
+        },
+        {
+          "id": "b",
+          "text": "Mixtral's total parameter count is larger than Llama 2 70B's, 47B against 34B"
+        },
+        {
+          "id": "c",
+          "text": "Table 2 reports that Mixtral scored below Mistral 7B on MMLU, at 62.5%"
+        },
+        {
+          "id": "d",
+          "text": "The authors re-ran all the benchmarks with their own evaluation pipeline for the comparison"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "The paper compares MMLU 70.6% (Mixtral, 13B active) with 69.9% (Llama 2 70B) and says it re-ran everything with its own pipeline. Mistral 7B scored 62.5%, lower than Mixtral, and 47B is smaller than 70B."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "You change the lab to k = 1 with 8 experts. About how many experts does a batch of 8 tokens touch per layer, and what does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 8, so k = 1 reads just as much as k = 2 at every batch size"
+        },
+        {
+          "id": "b",
+          "text": "About 2.6, because the number of experts touched is halved when k is halved"
+        },
+        {
+          "id": "c",
+          "text": "About 5.2, so fewer weights are read, but it still saturates at large batches"
+        },
+        {
+          "id": "d",
+          "text": "About 1, because one expert per token means all tokens share the same expert"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "8 x (1 - (7/8)^8) = 5.25 (simulated 5.24). With k = 1 the curve sits lower (11.3 GB at one token) but at 64 tokens it too reaches 8 experts and 90.2 GB."
+    }
+  ]
+}
