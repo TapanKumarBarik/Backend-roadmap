@@ -31,6 +31,17 @@ $$\text{softmax}\!\left(\frac{Q K^\top}{\sqrt{d_k}}\right) V, \quad Q: S_{dec} \
 
 Where each paper says what it did: BERT trains by masking tokens: it chooses 15% of the positions and, of those, replaces 80% by `[MASK]`, 10% by a random token and leaves 10% unchanged. T5 corrupts spans: each consecutive run of corrupted tokens is replaced by a single sentinel token. GPT-3 is described in its paper as "an autoregressive language model with 175 billion parameters" with "the same model and architecture as GPT-2". The Llama 3 paper says it uses "a standard, dense Transformer architecture". Whisper is, per its paper, an "encoder-decoder Transformer".
 
+The encoder-decoder case as a picture of data flow: the source is processed once, and every decoding step reads the same cached result.
+
+```mermaid
+flowchart TD
+    S["source tokens"] --> E["encoder stack, once"]
+    E --> KV["keys and values of the encoder output, kept"]
+    D["decoder: the target so far"] --> C["cross-attention: new query, cached keys and values"]
+    KV --> C
+    C --> O["next target token"]
+```
+
 ---
 
 ## 2. Worked Example: the same four tokens under two masks
@@ -46,6 +57,10 @@ Take token 1. Its dot products with the four tokens are $(0, 1, 1, 1)$, divided 
 For the cross-attention case the program takes 3 decoder queries and 5 encoder tokens: the weight matrix is 3 by 5, each row sums to 1, and the output has 3 rows.
 
 The practical test of the difference is the leak test of lesson 07: change the last token and see which output rows move. Bidirectional: all four rows. Causal: only the last.
+
+### Cross-attention by hand
+
+The program's cross-attention uses the same four token vectors as decoder queries (the first three) and a five-token source made of those four plus $x_4 = (0, -1)$. Take the query $x_0 = (1, 0)$. Its dot products with the five source tokens are $(1, 0, 1, -1, 0)$; divided by $\sqrt{2}$ they are $(0.7071, 0, 0.7071, -0.7071, 0)$. The exponentials are $2.0281, 1, 2.0281, 0.4931, 1$, which sum to 6.5493, so the weights are $(0.3097, 0.1527, 0.3097, 0.0753, 0.1527)$: the first row of the printed 3 x 5 matrix. Each of the three decoder rows has five weights, one per source token, and each row sums to 1. The decoder token has no "position" in the source: it asks one question of the whole source and gets one weighted average back.
 
 ---
 
@@ -131,6 +146,164 @@ change the last token; which output rows move?
 ```
 
 Row 1 of the bidirectional matrix is the $(0.1412, 0.2863, 0.2863, 0.2863)$ you computed by hand, and row 1 of the causal one is $(0.3302, 0.6698, 0, 0)$. The last causal row equals the last bidirectional row: the final token may look at everything before it anyway, so the mask changes nothing for it.
+
+---
+
+## 3b. Runnable Python Example, continued: the cached keys and values, and padding
+
+Two claims about the encoder-decoder family deserve a number. First, the decoder re-reads the same source at every step, so the keys and values of the source need to be computed once. Second, a batch of sources is padded to a common length, and the padding must be masked in cross-attention. The standard-library program below does both: it decodes four steps against a five-token source with and without a cache of the keys and values, counts the projections, and prints the weights with and without a padding mask on the last source token. The output was pasted from a run.
+
+```python
+import math
+
+ENC = [(1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (-1.0, 1.0), (0.0, -1.0)]       # 5 encoder output vectors, d = 2
+WK = [[1.0, 0.5], [0.5, 1.0]]                                               # key and value projections of the cross-attention
+WV = [[0.5, 0.0], [1.0, 1.0]]
+QUERIES = [(1.0, 0.0), (0.5, 0.5), (0.0, 1.0), (-1.0, 0.5)]               # the decoder's query at steps 0..3
+
+projection_calls = {"recompute": 0, "cached": 0}
+
+
+def project(x, W, counter):
+    projection_calls[counter] += 1
+    return [sum(x[i] * W[i][j] for i in range(2)) for j in range(2)]
+
+
+def cross_attend(q, K, V):
+    s = [sum(a * b for a, b in zip(q, k)) / math.sqrt(2) for k in K]
+    m = max(s)
+    e = [math.exp(v - m) for v in s]
+    w = [v / sum(e) for v in e]
+    return [sum(w[j] * V[j][c] for j in range(len(V))) for c in range(2)]
+
+
+# Way 1: re-project the encoder output at every decoding step.
+slow = []
+for q in QUERIES:
+    K = [project(x, WK, "recompute") for x in ENC]
+    V = [project(x, WV, "recompute") for x in ENC]
+    slow.append(cross_attend(q, K, V))
+
+# Way 2: project once, keep K and V, reuse them at every step (the cache).
+K = [project(x, WK, "cached") for x in ENC]
+V = [project(x, WV, "cached") for x in ENC]
+fast = [cross_attend(q, K, V) for q in QUERIES]
+
+print("outputs identical:", slow == fast)
+print(f"projections computed for {len(QUERIES)} decoding steps and {len(ENC)} encoder tokens (keys and values): "
+      f"{projection_calls['recompute']} without a cache, {projection_calls['cached']} with one")
+
+# Padding: suppose the last encoder token is padding. Without a mask it still gets attention weight.
+def weights(q, K, mask):
+    s = [sum(a * b for a, b in zip(q, k)) / math.sqrt(2) if ok else -math.inf for k, ok in zip(K, mask)]
+    m = max(s)
+    e = [math.exp(v - m) for v in s]
+    return [v / sum(e) for v in e]
+
+
+q = QUERIES[0]
+print("\nweights on the 5 encoder tokens, no mask:      ", [round(w, 4) for w in weights(q, K, [True] * 5)])
+print("weights with the last token masked as padding: ", [round(w, 4) for w in weights(q, K, [True] * 4 + [False])])
+```
+
+**Output:**
+
+```text
+outputs identical: True
+projections computed for 4 decoding steps and 5 encoder tokens (keys and values): 40 without a cache, 10 with one
+
+weights on the 5 encoder tokens, no mask:       [0.2619, 0.1839, 0.3729, 0.0907, 0.0907]
+weights with the last token masked as padding:  [0.288, 0.2022, 0.4101, 0.0997, 0.0]
+```
+
+- **The cache changes the cost, not the answer.** The outputs are identical (`True`), but the projection count is 40 without a cache (4 steps x 5 tokens x keys and values) and 10 with one (5 tokens x keys and values), a factor equal to the number of decoding steps. With a source of 1,500 positions and a 448-token transcript (Whisper's configured limits, Section 6) the same arithmetic is a factor of up to 448.
+- **Padding takes weight unless it is masked.** With no mask the fifth token (imagine it is padding) receives 0.0907 of the attention; masking it sets its weight to exactly 0 and the other four rise to (0.288, 0.2022, 0.4101, 0.0997), still summing to 1. Because the weights of real tokens change, an unmasked pad shifts every output the decoder produces: a bug that shows up as a small quality loss, not as an error.
+
+---
+
+## Practical CLI Workflows: reading the family from `config.json`
+
+The family is usually stated in two places: the `architectures` and `is_encoder_decoder` fields of the config, and the tensor names. Two single commands first, with the lines that matter from the real configs (the `grep` keeps only the keys of interest):
+
+```bash
+curl -sL https://huggingface.co/google-t5/t5-base/resolve/main/config.json | grep -E "feed_forward|is_encoder|num_heads|d_ff|d_kv|d_model|num_layers|num_decoder|relative"
+```
+
+```text
+  "d_ff": 3072,
+  "d_kv": 64,
+  "d_model": 768,
+  "is_encoder_decoder": true,
+  "num_heads": 12,
+  "num_layers": 12,
+  "relative_attention_num_buckets": 32,
+```
+
+```bash
+curl -sL https://huggingface.co/openai/whisper-tiny/resolve/main/config.json | grep -E "max_source|max_target|num_mel|encoder_layers|decoder_layers|attention_heads|d_model"
+```
+
+```text
+  "d_model": 384,
+  "decoder_attention_heads": 6,
+  "decoder_layers": 4,
+  "encoder_attention_heads": 6,
+  "encoder_layers": 4,
+  "max_source_positions": 1500,
+  "max_target_positions": 448,
+  "num_mel_bins": 80,
+```
+
+These explain numbers elsewhere in the lesson. T5's 12 heads with `d_kv` 64 make the width 768, and its `relative_attention_num_buckets` of 32 with 12 heads is the 32 x 12 = 384-number position table that the block listing found in the decoder's cross-attention. Whisper's 1,500 source positions and 448 target positions are the sizes of its two position tables (`encoder.embed_positions` is 1500 x 384 and `decoder.embed_positions` is 448 x 384 in the file): an encoder-decoder can have different context limits on each side.
+
+The program below prints the relevant config fields for four models and then, for Whisper tiny, counts the cross-attention tensors in the weight file. It needs network access.
+
+```python
+import json
+import math
+import struct
+import urllib.request
+
+
+def get(url, a, b):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={a}-{b}"})).read()
+
+
+HUB = "https://huggingface.co/%s/resolve/main/%s"
+KEYS = ("architectures", "is_encoder_decoder", "is_decoder", "num_hidden_layers", "num_layers", "num_decoder_layers",
+        "encoder_layers", "decoder_layers", "hidden_size", "d_model", "vocab_size")
+for name, repo in (("BERT base", "google-bert/bert-base-uncased"), ("GPT-2 small", "openai-community/gpt2"),
+                   ("T5 base", "google-t5/t5-base"), ("Whisper tiny", "openai/whisper-tiny")):
+    cfg = json.loads(get(HUB % (repo, "config.json"), 0, 10 ** 6))
+    print(f"{name:12}", {k: cfg[k] for k in KEYS if k in cfg})
+
+url = HUB % ("openai/whisper-tiny", "model.safetensors")
+n = struct.unpack("<Q", get(url, 0, 7))[0]
+h = json.loads(get(url, 8, 7 + n))
+h.pop("__metadata__")
+cross = [k for k in h if "encoder_attn.q_proj.weight" in k]
+print(f"\nWhisper tiny file: {len(h)} tensors, {sum(math.prod(v['shape']) for v in h.values()):,} weights, "
+      f"{len(cross)} cross-attention query matrices ({', '.join(k.split('.')[3] for k in sorted(cross))} are the decoder layers)")
+```
+
+**Output:**
+
+```text
+BERT base    {'architectures': ['BertForMaskedLM'], 'num_hidden_layers': 12, 'hidden_size': 768, 'vocab_size': 30522}
+GPT-2 small  {'architectures': ['GPT2LMHeadModel'], 'vocab_size': 50257}
+T5 base      {'architectures': ['T5ForConditionalGeneration'], 'is_encoder_decoder': True, 'num_layers': 12, 'd_model': 768, 'vocab_size': 32128}
+Whisper tiny {'architectures': ['WhisperForConditionalGeneration'], 'is_encoder_decoder': True, 'num_hidden_layers': 4, 'encoder_layers': 4, 'decoder_layers': 4, 'd_model': 384, 'vocab_size': 51865}
+
+Whisper tiny file: 167 tensors, 37,760,640 weights, 4 cross-attention query matrices (0, 1, 2, 3 are the decoder layers)
+```
+
+Reading it:
+
+- **`BertForMaskedLM`** (BERT base): an encoder with a masked-language-model head. It has no `is_encoder_decoder` flag, and 12 layers of width 768.
+- **`GPT2LMHeadModel`** (GPT-2 small): a decoder with a language-model head. The config gives only the vocabulary here; the layer count is under its own key (`n_layer`, 12).
+- **`T5ForConditionalGeneration`** with `is_encoder_decoder: True`, 12 layers of width 768: the encoder-decoder, whose decoder also has 12.
+- **Whisper tiny** is the same kind of model for speech: `is_encoder_decoder: True`, 4 encoder layers and 4 decoder layers of width 384. The weight file has 4 cross-attention query matrices, one per decoder layer, as T5 base has 12. The Whisper paper's Table 1 lists the tiny model as 4 layers, width 384, 6 heads and 39M parameters; the layers, width and (from the config) 6 heads agree, and the file's tensors add up to 37,760,640, a different figure from the paper's rounded "39M" (the lesson does not know how the paper counted, so it reports both).
+- **The class name in `architectures` ends in the head**, not the family: `ForMaskedLM`, `LMHeadModel`, `ForConditionalGeneration`. Use it together with the cross-attention tensors and the mask in the code, never alone.
 
 ---
 
@@ -230,6 +403,43 @@ The three families are one block with three mask settings, and one extra attenti
 
 ---
 
+## Operational Validation Checkpoints
+
+### Scenario 1: Which token's vector do you use as a document embedding?
+
+You need one vector per document. In a bidirectional encoder you might take any position (BERT's paper uses a special first token for classification), but in a causal decoder which position can hold the whole document?
+
+<details>
+<summary>Diagnostic</summary>
+
+Only the last. The lesson's leak test shows it with numbers: under the bidirectional mask, changing the last token moved all four rows; under the causal mask only the last row moved (`[False, False, False, True]`), and causal row 0 is token 0 itself with weights `1.0000, 0, 0, 0`. A causal model's vector at position $i$ has read tokens $0$ to $i$ only. So a causal model's first-token vector says nothing about the rest of the text, and a mean of all positions averages vectors that each saw a different prefix; the last position is the one that has seen everything. Which pooling works best for a given decoder is an empirical question the lesson did not test. For an encoder, any position has seen the whole input, which is why a single marker token can work.
+
+</details>
+
+### Scenario 2: The decoder output got slightly worse after batching
+
+A speech or translation service starts batching requests. Single requests give good output, batched ones are slightly worse, and there is no error. What is the first thing to suspect?
+
+<details>
+<summary>Diagnostic</summary>
+
+The cross-attention padding mask. Shorter sources in the batch are padded to the batch's length, and if the padded positions are not masked they receive attention weight. The lesson's program shows the size of the effect on a toy: the padded fifth token took 0.0907 of the weight, and masking it changed the other four weights from (0.2619, 0.1839, 0.3729, 0.0907) to (0.288, 0.2022, 0.4101, 0.0997). The check is cheap: run the same input alone and padded to a longer length and require identical outputs.
+
+</details>
+
+### Scenario 3: A T5 checkpoint will not load into a GPT-style class
+
+You load T5 base weights into code written for a decoder-only model and get "unexpected keys" errors. What do you learn from the key names, and what is the right class?
+
+<details>
+<summary>Diagnostic</summary>
+
+The key names say the family. T5 base has 12 encoder blocks and 12 decoder blocks, and each decoder block carries `EncDecAttention` tensors (12 cross-attention query matrices in the file listing of the lab); a decoder-only class has no place for them or for the encoder. The config says the same (`T5ForConditionalGeneration`, `is_encoder_decoder: True`). The right class is an encoder-decoder one. The check that the match is complete is to compare the set of tensor names in the file with the set the class expects, in both directions: missing and unexpected keys should both be empty.
+
+</details>
+
+---
+
 ## Key takeaways
 
 - **What distinguishes the three families?** The mask (none, causal, or both) and the presence of cross-attention: the block itself is the same.
@@ -237,6 +447,8 @@ The three families are one block with three mask settings, and one extra attenti
 - **How long is the output of cross-attention?** As long as the decoder sequence: 3 rows for 3 decoder queries, whether the encoder had 5 tokens or 9.
 - **What did T5's comparison find?** The encoder-decoder with the denoising objective performed best on all tasks, with $2P$ parameters at the computational cost of a $P$-parameter decoder-only model.
 - **Is decoder-only simply the best?** Not in general: Wang et al. found it strongest for zero-shot generalization after unsupervised pre-training, while a masked-language-model model with multitask finetuning did best of all their experiments.
+- **What does the cross-attention cache save?** The projections of the source: in the toy, 10 instead of 40 for 4 decoding steps, with identical outputs; and an unmasked padding token took 0.0907 of the attention weight.
+- **Which position of a causal model can hold a whole document?** Only the last one: changing the last token moved only the last row, and row 0 equals token 0.
 - **How do you recognize an encoder-decoder in a weight file?** Look for cross-attention tensors: T5 base has 12 `EncDecAttention` query matrices, BERT base and GPT-2 small have none.
 
 ## Glossary: terms in one line
@@ -247,6 +459,8 @@ The three families are one block with three mask settings, and one extra attenti
 - **cross-attention**: attention whose queries come from the decoder and whose keys and values come from the encoder output.
 - **masked language modelling**: training by hiding some input tokens and predicting them, as in BERT.
 - **span corruption**: T5's objective, in which each run of corrupted tokens is replaced by one sentinel token.
+- **cache of keys and values**: the projections of earlier tokens (or of the encoder output) kept so they are not recomputed at each step.
+- **padding mask**: a mask that sets the attention weight of padded positions to exactly zero.
 - **bidirectional**: every position may attend to every other position.
 
 ---
@@ -259,6 +473,7 @@ The three families are one block with three mask settings, and one extra attenti
 - [Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer (T5)](https://arxiv.org/abs/1910.10683) - span corruption and the architecture comparison of Section 3.2.
 - [What Language Model Architecture and Pretraining Objective Work Best for Zero-Shot Generalization? (Wang et al., 2022)](https://arxiv.org/abs/2204.05832) - the controlled comparison.
 - [Robust Speech Recognition via Large-Scale Weak Supervision (Whisper)](https://arxiv.org/abs/2212.04356) - an encoder-decoder Transformer for speech.
+- [Whisper tiny on the Hugging Face Hub](https://huggingface.co/openai/whisper-tiny) - the config and weight file read in the CLI section.
 - [The Llama 3 Herd of Models (Meta, 2024)](https://arxiv.org/abs/2407.21783) - "a standard, dense Transformer architecture".
 
 ---

@@ -439,6 +439,87 @@
     },
     {
       "id": "q17",
+      "type": "single",
+      "text": "In the toy decoding run (4 steps, 5 source tokens), how many key and value projections were computed without and with a cache of the cross-attention keys and values?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10 without, 40 with, and the outputs differed"
+        },
+        {
+          "id": "b",
+          "text": "20 without, 20 with, and the outputs were identical"
+        },
+        {
+          "id": "c",
+          "text": "40 without, 10 with, and the outputs were identical"
+        },
+        {
+          "id": "d",
+          "text": "40 without, 5 with, and the outputs differed slightly"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "4 steps x 5 tokens x (keys and values) = 40 projections if recomputed at every step; computing them once is 5 x 2 = 10. The cache changes the cost, not the answer."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the toy cross-attention, the fifth source token was imagined to be padding. What changes when it is masked?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its weight drops from 0.0907 to exactly 0, and the other four weights rise and still sum to 1"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: padding has no effect on attention"
+        },
+        {
+          "id": "c",
+          "text": "All five weights become equal"
+        },
+        {
+          "id": "d",
+          "text": "The weights of the other four tokens drop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Unmasked, the pad took 0.0907 of the attention and shifted every output. Masked, the weights are (0.288, 0.2022, 0.4101, 0.0997, 0.0)."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "What do Whisper tiny's config values max_source_positions 1,500 and max_target_positions 448 correspond to in its weight file?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of encoder and decoder layers"
+        },
+        {
+          "id": "b",
+          "text": "The vocabulary sizes of the two sides"
+        },
+        {
+          "id": "c",
+          "text": "The number of cross-attention heads"
+        },
+        {
+          "id": "d",
+          "text": "The sizes of its two position tables: encoder.embed_positions 1500 x 384 and decoder.embed_positions 448 x 384"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An encoder-decoder can have different context limits on each side. The config also says 4 encoder layers, 4 decoder layers and width 384, matching the paper's Table 1 row for the tiny model."
+    },
+    {
+      "id": "q20",
       "type": "truefalse",
       "text": "In an encoder-decoder, the keys and values of cross-attention depend only on the encoder output, so they can be computed once and reused for every decoded token.",
       "options": [
