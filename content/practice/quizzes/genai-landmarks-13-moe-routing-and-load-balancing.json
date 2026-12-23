@@ -1,0 +1,534 @@
+{
+  "title": "GenAI Landmarks 13: MoE Routing and Load Balancing",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/13-moe-routing-and-load-balancing/README.md",
+  "description": "The Switch auxiliary loss (f, P and the value at balance), why f is a constant, expert capacity and dropped tokens, and the trade between balance and specialisation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What did Shazeer et al. (2017) mean by calling expert imbalance 'self-reinforcing'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The auxiliary loss raises the weight of the busiest expert each step"
+        },
+        {
+          "id": "b",
+          "text": "Favoured experts train faster, so the gate then picks them even more often"
+        },
+        {
+          "id": "c",
+          "text": "Experts that receive few tokens are removed, so the others get more"
+        },
+        {
+          "id": "d",
+          "text": "Busy experts copy weights into idle ones, so all experts end up alike"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Section 4 of the paper: favoured experts are trained more rapidly and are therefore selected even more by the gating network. Nothing is copied or removed, and the auxiliary loss is the remedy, not the cause."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Switch Transformer loss, what is f_i?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The fraction of expert i's slots that stay empty in the batch"
+        },
+        {
+          "id": "b",
+          "text": "The fraction of tokens in the batch whose top choice is expert i"
+        },
+        {
+          "id": "c",
+          "text": "The mean router probability that the batch gives to expert i"
+        },
+        {
+          "id": "d",
+          "text": "The number of parameters in expert i divided by all expert parameters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "f_i = (1/T) times the count of tokens with argmax p(x) = i. The mean router probability is P_i, and slot usage belongs to the capacity discussion."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why can the gradient of the Switch auxiliary loss flow through P_i but not through f_i?",
+      "options": [
+        {
+          "id": "a",
+          "text": "P_i is a smooth average of probabilities, but f_i comes from an argmax"
+        },
+        {
+          "id": "b",
+          "text": "f_i is far larger than P_i, so its gradient would overflow and has to be dropped"
+        },
+        {
+          "id": "c",
+          "text": "f_i is a count of tokens, and a count cannot be negative, so it has no gradient"
+        },
+        {
+          "id": "d",
+          "text": "P_i is computed after the experts have run, so it also carries the task loss"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An argmax is piecewise constant, so it has no useful gradient; f_i is treated as a constant. P_i is a mean of softmax outputs and is differentiable, which is how the router receives the signal."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With N experts and perfectly even routing (f_i = P_i = 1/N), what is N times the sum of f_i P_i, before multiplying by alpha?",
+      "options": [
+        {
+          "id": "a",
+          "text": "N, which grows as experts are added"
+        },
+        {
+          "id": "b",
+          "text": "Exactly 1, for any number of experts"
+        },
+        {
+          "id": "c",
+          "text": "1/N, which shrinks as experts are added"
+        },
+        {
+          "id": "d",
+          "text": "0, since an even router has nothing to correct"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The sum of f_i P_i is N x (1/N x 1/N) = 1/N, and the factor N makes it 1. The paper multiplies by N 'to keep the loss constant as the number of experts varies'."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With 4 experts, every token goes to the same expert and the router puts probability 1 on it. What is N times the sum of f_i P_i?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4.0"
+        },
+        {
+          "id": "b",
+          "text": "16.0"
+        },
+        {
+          "id": "c",
+          "text": "1.0"
+        },
+        {
+          "id": "d",
+          "text": "0.25"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "f = P = [1, 0, 0, 0], so the sum is 1 and the factor N = 4 gives 4.0. The worst case grows with the number of experts, while perfect balance stays at 1.0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the lesson's run, a random router sent [9, 21, 24, 10] of 64 tokens to four experts. After 200 steps on the auxiliary loss alone, what happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stayed at [9, 21, 24, 10], because argmax counts cannot change with training"
+        },
+        {
+          "id": "b",
+          "text": "It sent all tokens to the busiest expert, because that expert had the largest probability"
+        },
+        {
+          "id": "c",
+          "text": "It sent exactly 16 tokens to each expert, and the loss reached 1.0000"
+        },
+        {
+          "id": "d",
+          "text": "It sent 16 tokens to each expert, but the loss ended above its starting value"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Gradient descent on N sum f_i P_i lowers the probability of busy experts, so counts moved to [16, 16, 16, 16] and the loss fell from 1.1361 to 1.0000. The counts change because the router's weights change."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which value of alpha did the Switch Transformer paper use, and over what range did it sweep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.02, after sweeping 10^-3 down to 10^-6 in decades"
+        },
+        {
+          "id": "b",
+          "text": "10^-2, after sweeping 10^-1 to 10^-5 in powers of 10"
+        },
+        {
+          "id": "c",
+          "text": "1.0, after sweeping 0.1 up to 10 in powers of ten as a range"
+        },
+        {
+          "id": "d",
+          "text": "10^-2, after sweeping 0 up to 1 in steps of 0.01 each"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper says it used alpha = 10^-2, found it large enough to ensure load balancing and small enough not to overwhelm the cross-entropy objective, after sweeping 10^-1 to 10^-5. The 0.02 is the router_aux_loss_coef in Mixtral's config.json, a different thing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A batch has 64 tokens, there are 4 experts and the capacity factor is 1.25. How many token slots does each expert have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25"
+        },
+        {
+          "id": "b",
+          "text": "16"
+        },
+        {
+          "id": "c",
+          "text": "80"
+        },
+        {
+          "id": "d",
+          "text": "20"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "capacity = ceil(64 / 4 x 1.25) = ceil(20) = 20. Sixteen is the even share (factor 1.0), and 80 would be the number of slots over all four experts."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a Switch layer, what happens to a token whose chosen expert is already full?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is deleted from the sequence, so the sequence becomes shorter by one"
+        },
+        {
+          "id": "b",
+          "text": "It waits and is processed by the same expert in the next batch"
+        },
+        {
+          "id": "c",
+          "text": "It skips that layer and moves on through the residual connection"
+        },
+        {
+          "id": "d",
+          "text": "It is re-sent to the expert with the fewest tokens, which processes it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Switch paper says the computation is skipped and the token representation is passed directly to the next layer through the residual connection. The sequence keeps its length."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With 3, 17, 18 and 26 tokens requested by four experts and capacity factor 1.0 (64 tokens), how many tokens are dropped?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 tokens, since the total fits in the 64 slots"
+        },
+        {
+          "id": "b",
+          "text": "6 tokens (9.4%)"
+        },
+        {
+          "id": "c",
+          "text": "13 tokens (20.3%)"
+        },
+        {
+          "id": "d",
+          "text": "26 tokens (40.6%)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Capacity is 16 per expert, so overflow is (17-16) + (18-16) + (26-16) = 13 of 64 tokens. The 6 is the count at factor 1.25 (capacity 20). The total fits, but the slots are per expert."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the same example at capacity factor 2.0, no tokens are dropped. What is the price?",
+      "options": [
+        {
+          "id": "a",
+          "text": "64 of 128 slots stay empty, so half the expert computation is padding"
+        },
+        {
+          "id": "b",
+          "text": "The tokens of the busy experts are processed twice, once for each copy"
+        },
+        {
+          "id": "c",
+          "text": "The router must be retrained from scratch with a larger auxiliary loss"
+        },
+        {
+          "id": "d",
+          "text": "Every expert processes 32 real tokens, which doubles the useful work"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Capacity is 32 per expert, so 4 x 32 = 128 slots hold 64 tokens. Padding is computed anyway because shapes are fixed, so a large factor wastes computation and memory."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Table 1 of the Switch paper, how do Switch-Base with capacity factor 1.0 and 2.0 compare?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both gave the same speed, since the capacity factor only matters for memory use"
+        },
+        {
+          "id": "b",
+          "text": "Factor 1.0 was slower and clearly worse in quality, so large factors always win"
+        },
+        {
+          "id": "c",
+          "text": "Factor 1.0 was faster (1,000 vs 860 per second) and slightly worse in quality"
+        },
+        {
+          "id": "d",
+          "text": "Factor 1.0 was faster and clearly better in quality, with a higher log perplexity"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Table 1: Switch-Base at factor 2.0 scored -1.554 at 860 examples per second, and at factor 1.0 scored -1.561 at 1,000. The speed gain cost a small quality drop; the paper also notes that lower factors suit memory-limited large models."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lesson's toy with 70% of tokens of kind 0 and alpha = 0, what did the task-only router do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sent every token to its own expert (100%), so the busiest expert took 70%"
+        },
+        {
+          "id": "b",
+          "text": "Spread the tokens evenly over the four experts, with 25% for each of them"
+        },
+        {
+          "id": "c",
+          "text": "Sent 70% of the tokens to a random expert, because the task was not learned"
+        },
+        {
+          "id": "d",
+          "text": "Sent every token to expert 0, because that kind has the most tokens in the data"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The cross-entropy task says 'send kind k to expert k', which it learned (100% at their own expert), so the load follows the data: kind 0 is 70% of the tokens and expert 0 takes 70%."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the same toy, what did a larger alpha (for example 10 on data seed 1) do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cut the busiest share to 34% and kept every token at its own expert"
+        },
+        {
+          "id": "b",
+          "text": "Left both the busiest share and the own-expert share at 70% and 100%, unchanged"
+        },
+        {
+          "id": "c",
+          "text": "Cut the busiest share to 34% but also cut tokens at their own expert to 39%"
+        },
+        {
+          "id": "d",
+          "text": "Raised the busiest share to 100% by sending every token to a single expert"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Row alpha = 10, data seed 1: 34% / 39%. Balance was bought with specialisation. The response is not smooth in alpha, so other seeds and values of alpha landed elsewhere."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The same toy with four equally common kinds (25% each): what does the auxiliary loss cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Everything: the busiest share rises steadily as alpha rises"
+        },
+        {
+          "id": "b",
+          "text": "It cannot be computed, because f is undefined when all the shares are equal"
+        },
+        {
+          "id": "c",
+          "text": "Half of the tokens, which are pushed away from their own expert by it"
+        },
+        {
+          "id": "d",
+          "text": "Almost nothing: 25% to 26% busiest share, 98% to 100% at their own expert"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With even data the task already balances the load, so the term is almost free. Its cost shows up only where the data are uneven."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does GShard do with the second-choice expert of a token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always dispatches to it, and drops the first choice whenever that one is full"
+        },
+        {
+          "id": "b",
+          "text": "Never uses it during training, and uses it only at inference time"
+        },
+        {
+          "id": "c",
+          "text": "Dispatches to it only when the gate of the first choice is exactly zero"
+        },
+        {
+          "id": "d",
+          "text": "Uses it with a probability tied to its gate weight, if capacity remains"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "GShard's random routing: if the second expert's weight is small it can be ignored, which conserves capacity, so the second expert is used with probability proportional to its weight g2 and when its buffer has room."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "'Mixtral's paper describes the auxiliary loss it used to balance experts during training.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The paper describes the gate and notes that expert parallelism makes load balancing important, but does not describe how balance was trained. The router_aux_loss_coef of 0.02 in the Hub's config.json is a setting in the Transformers library's config, not a disclosed recipe."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements about the auxiliary loss and capacity are true? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The capacity factor is trained by gradient descent along with the router weights"
+        },
+        {
+          "id": "b",
+          "text": "The auxiliary loss decides which tokens are dropped when an expert is full"
+        },
+        {
+          "id": "c",
+          "text": "A larger capacity factor drops fewer tokens but wastes more slots"
+        },
+        {
+          "id": "d",
+          "text": "The auxiliary loss acts during training, while capacity acts on each batch"
+        }
+      ],
+      "answer": [
+        "c",
+        "d"
+      ],
+      "explanation": "The auxiliary loss shapes the router during training. Capacity is a hard per-batch cut set by formula, not trained, and it decides overflow. A larger factor means more slack and more padding."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "A training run shows one expert taking most tokens and alpha is set to 0. What is the most direct change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Delete the busy expert, since it has already learned everything it can learn"
+        },
+        {
+          "id": "b",
+          "text": "Remove the capacity limit, so the busy expert can take every single token"
+        },
+        {
+          "id": "c",
+          "text": "Set alpha to 1000 so that balance is guaranteed from the very first step on"
+        },
+        {
+          "id": "d",
+          "text": "Add the auxiliary loss with a small alpha such as 10^-2 and watch quality"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The auxiliary loss is the training-time remedy. A very large alpha overpowers the task loss, as the toy showed, and removing capacity only changes what happens at overflow, not why the router is skewed."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "'An auxiliary loss of exactly 1.0 shows each token went to the expert best suited to it.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. A value of 1.0 only says that load and probability are evenly spread. It says nothing about whether tokens went to the experts best suited to them; in the toy, strong balancing coincided with fewer tokens at their own expert."
+    }
+  ]
+}
