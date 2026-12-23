@@ -1,0 +1,460 @@
+{
+  "title": "GenAI Foundations 13: Setting up the environment and keeping keys out of git",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/00-genai-foundations/13-setting-up-your-environment/README.md",
+  "description": "A .env file and which setting wins, why a deleted key stays in the git history, what a secret scanner sees, and what the lab measured about a local server's ignored fields and silent context cut.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "`.env` contains MODEL_ENVIRONMENT=cloud, and you run the loader with MODEL_ENVIRONMENT=local exported in the shell. Which target does it use, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "CLOUD: the .env file is read last, so it has the final say in every case"
+        },
+        {
+          "id": "b",
+          "text": "LOCAL: python-dotenv does not override variables already set (override=False)"
+        },
+        {
+          "id": "c",
+          "text": "CLOUD: a value written in a file is more specific than one in the shell"
+        },
+        {
+          "id": "d",
+          "text": "It refuses to start because the two values disagree about the target"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "load_dotenv() adds the file's pairs to os.environ only for names that are not already set, unless override=True is passed. The lab run printed `Target environment: LOCAL` with `.env` saying cloud. Nothing checks that the two agree."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "`.env` says cloud and holds OPENAI_API_KEY=sk-your-key-here. What does `python env_config.py` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An error that the key is missing or still the placeholder, exit status 1"
+        },
+        {
+          "id": "b",
+          "text": "It prints Cloud key present and exits with status 0, because the variable is set to something"
+        },
+        {
+          "id": "c",
+          "text": "It falls back to the local Ollama endpoint and exits with status 0 anyway"
+        },
+        {
+          "id": "d",
+          "text": "It sends the placeholder to the provider and prints the provider's error message"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The loader treats an empty value and the placeholder prefix as no key and returns 1 before any request is made. 'The variable is set' is exactly what the placeholder fools a weaker check into believing; the lab run printed the ERROR line and `[exit status 1]`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the worked example the second commit reads the key from the environment. `git grep -c sk-fake HEAD` then exits with status 1. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the key was removed from the repository, history included"
+        },
+        {
+          "id": "b",
+          "text": "That the key was never committed to the repository at all"
+        },
+        {
+          "id": "c",
+          "text": "The files at HEAD no longer contain it; nothing about the history"
+        },
+        {
+          "id": "d",
+          "text": "That the key has been revoked at the provider and cannot be used"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Exit status 1 means no match in the checked-out files. `git log --all -S\"sk-fake\"` still lists two commits and `git log -p` prints the added and the removed line, so the key is in the repository."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "`git log --all -S\"sk-fake\"` listed two commits. Why two, when the key was only typed once?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Git stores every file twice, once for each branch that exists"
+        },
+        {
+          "id": "b",
+          "text": "One commit added the string and one removed it; -S lists commits that change its count"
+        },
+        {
+          "id": "c",
+          "text": "The key was committed twice by mistake, once for each developer"
+        },
+        {
+          "id": "d",
+          "text": "-S lists the commit that added it and also the tag of the release"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The pickaxe option -S reports commits where the number of occurrences of the string changes, which is both the commit that added the key and the commit that removed it. The same two changes appear as the `+` and `-` lines of `git log -p`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A key was pushed to a public repository an hour ago and you have just noticed. What is the first step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Revoke it at the provider and issue a new one"
+        },
+        {
+          "id": "b",
+          "text": "Rewrite the history to remove the commit, then push again"
+        },
+        {
+          "id": "c",
+          "text": "Delete the file in a new commit"
+        },
+        {
+          "id": "d",
+          "text": "Wait to see whether the provider's scanner notices it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "OpenAI's key-safety guide says to rotate a key you believe has leaked. Rewriting the history or deleting the file changes nothing for anyone who already has a copy, and GitHub notifying a provider is a safety net that does not cover every key."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Gitleaks run in `git` mode on the example repository reported 2 commits scanned and 1 leak; in `dir` mode it reported no leaks. Why the difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`dir` mode has no detection rules for API keys at all"
+        },
+        {
+          "id": "b",
+          "text": "`git` mode reports leaks that do not exist in the repository"
+        },
+        {
+          "id": "c",
+          "text": "`git` scans each commit's history, `dir` only the files as they are now"
+        },
+        {
+          "id": "d",
+          "text": "The key was fixed between the two runs, which were hours apart"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The key is gone from the current files and present in the first commit, so a scan of the files is clean and a scan of the history is not. The lab ran both on the same repository, minutes apart, with no change in between."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The lab asks the local server for n=3 completions through the OpenAI SDK. How many choices come back?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3, as with the OpenAI API"
+        },
+        {
+          "id": "b",
+          "text": "0, because the server rejects the field"
+        },
+        {
+          "id": "c",
+          "text": "2, one per available CPU"
+        },
+        {
+          "id": "d",
+          "text": "1, with no error"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Ollama serves a subset of the OpenAI API, and `n` is among the fields its docs do not list as supported. The lab printed `asked for n=3, choices returned: 1`. Nothing marks the field as ignored."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: because the OpenAI SDK works against Ollama's /v1 endpoint, you can move between local and cloud with no code changes and no checks.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The endpoint is a subset of the OpenAI API: `n=3` returned one choice and an over-long prompt was silently cut. Changing the base URL is the start of the switch; test the behaviour you rely on against both."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Each repeat of 'The sky is blue. ' is 5 tokens and the chat wrapper adds 29. If a prompt of 600 repeats fits in the window, what does usage.prompt_tokens report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3,000"
+        },
+        {
+          "id": "b",
+          "text": "3,058"
+        },
+        {
+          "id": "c",
+          "text": "629"
+        },
+        {
+          "id": "d",
+          "text": "3,029"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "5 x 600 + 29 = 3,029, and the lab's own sweep measured 3,029 for 600 repeats. Forgetting the wrapper gives 3,000; the last option counts one token per repeat."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The lab sends 1,000 repeats (5,029 tokens) to the default server. The call succeeds and usage.prompt_tokens is 2,050. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The server counted the tokens wrongly and the full prompt was processed"
+        },
+        {
+          "id": "b",
+          "text": "The server cut it to fit its 4,096-token window and logged a warning"
+        },
+        {
+          "id": "c",
+          "text": "The model summarised the prompt down to 2,050 tokens before reading it"
+        },
+        {
+          "id": "d",
+          "text": "The API compressed the prompt because the model's context length is 131,072"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The loaded window was 4,096 tokens (`ollama ps` CONTEXT), the prompt did not fit, and the server logged `truncating input prompt limit=2050 prompt=5029`. The model's own maximum (131,072) is not what the server loaded by default. Nothing in the API response is an error."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lab's boundary test, which is the first number of repeats whose prompt is cut? (Window 4,096 tokens, 5 tokens per repeat plus 29.)",
+      "options": [
+        {
+          "id": "a",
+          "text": "814 repeats: 5 x 814 + 29 = 4,099 tokens, more than 4,096"
+        },
+        {
+          "id": "b",
+          "text": "813 repeats: 5 x 813 + 29 = 4,094 tokens, close to the limit"
+        },
+        {
+          "id": "c",
+          "text": "820 repeats, because the server allows a few tokens of slack"
+        },
+        {
+          "id": "d",
+          "text": "800 repeats, because 4,029 is above 4,000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "813 repeats come to 4,094 tokens and passed whole (the lab printed 4,094); 814 come to 4,099 and were cut to 2,050. The cut happens when the count exceeds the window, not when it comes near."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Through Ollama's /api/chat, the same 1,000-repeat prompt is sent with num_ctx 4096 and then 8192. What are the prompt token counts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5,029 and 5,029: num_ctx only changes the speed"
+        },
+        {
+          "id": "b",
+          "text": "2,050 and 2,050: the context length is fixed by the model"
+        },
+        {
+          "id": "c",
+          "text": "2,050 and 5,029: the larger window takes the whole prompt"
+        },
+        {
+          "id": "d",
+          "text": "4,096 and 8,192: the count equals the window"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lab printed `num_ctx=4096: prompt_eval_count = 2050` and `num_ctx=8192: prompt_eval_count = 5029`. The window is a setting of the server for that request, and a bigger one costs memory (1.5 GB against 1.7 GB in `ollama ps`)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A model has 8 billion parameters stored at 4 bits each. How much memory do the weights alone need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16.0 GB, counting 4 bytes per parameter"
+        },
+        {
+          "id": "b",
+          "text": "4.0 GB: 8,000,000,000 x 4 / 8 bytes"
+        },
+        {
+          "id": "c",
+          "text": "32.0 GB, counting 8 bytes per parameter"
+        },
+        {
+          "id": "d",
+          "text": "0.5 GB, counting 4 bits per parameter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "4 bits are half a byte, so 8 x 10^9 parameters need 4.0 x 10^9 bytes. The context memory comes on top, and the lesson's measured example (1.2 billion parameters, 1.5 GB loaded) shows the model file is not the whole figure."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "On a CPU-only machine `ollama ps` shows CONTEXT 4096 for a model whose `ollama show` says context length 131072. Which statement is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`ollama ps` is wrong and the model really uses all 131,072 tokens"
+        },
+        {
+          "id": "b",
+          "text": "The model was trained on only 4,096 tokens, so 4,096 is its limit"
+        },
+        {
+          "id": "c",
+          "text": "131,072 and 4,096 are the same number written in two different units"
+        },
+        {
+          "id": "d",
+          "text": "The model's maximum and the window the server loaded are different things"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Ollama's docs give the default by video memory (4k below 24 GiB). This run had none, and the window came out as 4,096. `OLLAMA_CONTEXT_LENGTH` or a per-request num_ctx changes it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "`env_check.py` is pointed at a port where nothing listens. Which description of its output is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It prints PASS for the server and then fails on the chat call"
+        },
+        {
+          "id": "b",
+          "text": "It prints a Python traceback and no summary line at all"
+        },
+        {
+          "id": "c",
+          "text": "One FAIL line for the server, no chat-call line, `1 failure(s)`, exit status 1"
+        },
+        {
+          "id": "d",
+          "text": "It prints only `0 failure(s)`, because the packages are installed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The connection error is caught and reported as a FAIL; with no model list the chat call is not attempted, so the line is absent; the summary counts the one failure and the exit status is 1. The packages passing does not change the count of failures."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The `openai` SDK is pointed at Ollama with api_key='ollama'. What does the Ollama documentation say about that key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The SDK requires a value; Ollama ignores it"
+        },
+        {
+          "id": "b",
+          "text": "It must be a key issued by ollama.com for local use"
+        },
+        {
+          "id": "c",
+          "text": "It selects which model is loaded into memory"
+        },
+        {
+          "id": "d",
+          "text": "It is checked against the key stored in the .env file"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The docs' example has the comment 'required but ignored': any placeholder string works for a local server. A cloud endpoint is different and needs a real key."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which command activates a virtual environment created in .venv from Windows PowerShell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "source .venv/bin/activate"
+        },
+        {
+          "id": "b",
+          "text": ".venv\\Scripts\\activate.bat"
+        },
+        {
+          "id": "c",
+          "text": "python -m venv activate"
+        },
+        {
+          "id": "d",
+          "text": ".venv\\Scripts\\Activate.ps1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The Python documentation lists source <venv>/bin/activate for bash and zsh, <venv>\\Scripts\\activate.bat for cmd.exe and <venv>\\Scripts\\Activate.ps1 for PowerShell. Activation is optional: scripts in the environment run without it."
+    }
+  ]
+}
