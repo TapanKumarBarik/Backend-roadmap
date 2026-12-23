@@ -221,5 +221,17 @@ export const BLURBS = {
   'genai-word-vectors': "Build 24 word vectors from a tiny corpus by counting and SVD, see them on a map, and test king minus man plus woman with as many directions as you choose.",
   'genai-attention-map': "Click a word of a seven-word sentence and read its attention scores, softmax weights and weighted sum, with the arithmetic written out.",
   'genai-block-steps': "Step through one transformer block on four tokens, with the shape of every tensor, and count the parameters of any block size.",
-  'genai-next-token': "Move temperature, top-k and top-p over eight next-token scores and see who survives, the renormalised odds and 1000 seeded draws."
+  'genai-next-token': "Move temperature, top-k and top-p over eight next-token scores and see who survives, the renormalised odds and 1000 seeded draws.",
+  'genai-token-explorer': "Type any text, including Hindi or an emoji, and see it cut into tokens with ids on a small byte-level vocabulary, with the count against one token per byte, character and word.",
+  'genai-bpe-trainer': "Step through byte-pair encoding on a small corpus: the pair counts, the merge chosen when pairs tie, the corpus after each merge, and the merges replayed on a word of your own.",
+  'genai-vocab-budget': "Move the vocabulary size, hidden size and layers of a Llama-style config and see where the parameters are, the vocabulary's share, and the largest vocabulary a body can afford.",
+  'genai-special-parse': "Switch special-token parsing on and off for a forged end-of-turn string, see that no merge crosses a control token, and run a generation loop with two stop lists.",
+  'genai-citation-gate': "Tick the claims of a five-claim draft, change the citation each one carries, and see which a lookup in an index of cases blocks and which it lets through although the case does not say that.",
+  'genai-stack-load': "Move the failure chance, the retries, the fallback providers and the cache hit rate to see the expected calls, the expected and worst-case wait and the cost, then a review loop from 3 to 85 rounds.",
+  'genai-context-cut': "Send a prompt of any length against a 4,096 or 8,192 token window and see what the server says it received: the request succeeds, and only the prompt token count shows the cut.",
+  'genai-valid-levels': "Pick one of eight emails and the reply a model gave, edit it, and see which of four levels of valid it passes (parses, fits the schema, agrees with a record, is true), with the scorecard of two designs.",
+  'genai-chat-template': "Edit a chat and switch between four template families to read the exact prompt each one writes, the tokens it adds around every message, a forged control string, and how the cost grows over 20 turns.",
+  'genai-context-window': "Move the window, the reserved reply and the length of a conversation to see which exchanges are dropped, then size the KV cache of a request with and without grouped-query attention and find where attention overtakes the rest.",
+  'genai-cache-breakeven': "Set the price multipliers, the prefix and the gap between requests to see what a cache write costs, after how many requests it pays back, what a slow stream does to a cache lifetime and what ten parallel requests cost.",
+  'genai-utf8-stream': "Type a string, see its UTF-8 bytes and how a toy tokenizer cuts them, then step through the stream and compare a decoder that decodes each token alone with one that holds back an unfinished character."
 };

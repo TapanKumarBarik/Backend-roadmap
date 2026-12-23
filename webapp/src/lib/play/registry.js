@@ -786,7 +786,19 @@ export const PLAYS = {
   'genai-word-vectors': { kind: 'Playground', title: 'Word vectors from counting: a map and the king minus man plus woman test' },
   'genai-attention-map': { kind: 'Playground', title: 'Attention for one word: scores, softmax and the weighted sum' },
   'genai-block-steps': { kind: 'Step through', title: 'One transformer block on four tokens' },
-  'genai-next-token': { kind: 'Playground', title: 'The next token: temperature, top-k and top-p' }
+  'genai-next-token': { kind: 'Playground', title: 'The next token: temperature, top-k and top-p' },
+  'genai-token-explorer': { kind: 'Playground', title: 'Type text and see it cut into tokens with ids' },
+  'genai-bpe-trainer': { kind: 'Step through', title: 'Byte-pair encoding trained one merge at a time' },
+  'genai-vocab-budget': { kind: 'Playground', title: 'The parameter cost of a vocabulary, from the config' },
+  'genai-special-parse': { kind: 'Playground', title: 'Special-token strings: a forged turn, a cut and a stop list' },
+  'genai-citation-gate': { kind: 'Playground', title: 'A citation gate: which claims it lets through and which it cannot see' },
+  'genai-stack-load': { kind: 'Playground', title: 'Cost, waiting time, retries and a review loop in the GenAI stack' },
+  'genai-context-cut': { kind: 'Playground', title: 'The silent context cut: a prompt longer than the window' },
+  'genai-valid-levels': { kind: 'Playground', title: 'Four levels of valid: one model reply and the refund scorecard' },
+  'genai-chat-template': { kind: 'Playground', title: 'Chat templates: the exact prompt of four families and the tokens around every message' },
+  'genai-context-window': { kind: 'Playground', title: 'The window budget, the KV cache of a request and the cost of attention' },
+  'genai-cache-breakeven': { kind: 'Playground', title: 'Prompt-cache arithmetic: when a write pays back, a slow stream and a burst' },
+  'genai-utf8-stream': { kind: 'Step through', title: 'A token cuts a character: decoding a stream byte by byte' }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

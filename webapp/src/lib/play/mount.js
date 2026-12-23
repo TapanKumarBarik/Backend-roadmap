@@ -19,7 +19,9 @@ const SHEETS = {
   recursion: () => import('../../styles/play-recursion.css'),
   lists: () => import('../../styles/play-lists.css'),
   ml: () => import('../../styles/play-ml.css'),
-  genai: () => import('../../styles/play-genai.css')
+  genai: () => import('../../styles/play-genai.css'),
+  genaib: () => import('../../styles/play-genai-b.css'),
+  genaic: () => import('../../styles/play-genai-c.css')
 };
 
 /**
