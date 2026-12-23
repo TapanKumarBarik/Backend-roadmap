@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Transformers 12: The Feed-Forward Network",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/02-transformer-architecture/12-the-feed-forward-network/README.md",
+  "description": "The position-wise feed-forward network worked by hand, why it treats every token alone, the 2/3 width rule behind SwiGLU, and where the parameters of GPT-2 small and Llama 3 8B sit.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the feed-forward network (FFN) do that attention does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It computes softmax weights over all earlier tokens"
+        },
+        {
+          "id": "b",
+          "text": "It adds position information to the token vectors"
+        },
+        {
+          "id": "c",
+          "text": "It transforms each token's vector on its own, with the same weights at every position"
+        },
+        {
+          "id": "d",
+          "text": "It normalizes each token against the others in the sequence"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Attention mixes information between positions. The FFN is applied to each position separately and identically (Section 3.3 of the 2017 paper), with no communication between tokens."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the lesson's hand example, x = (1, -1) goes through W1 to (1, -1, -2, 3). What is the hidden vector after ReLU?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(1, 0, 0, 3)"
+        },
+        {
+          "id": "b",
+          "text": "(1, -1, -2, 3)"
+        },
+        {
+          "id": "c",
+          "text": "(0, 1, 2, 0)"
+        },
+        {
+          "id": "d",
+          "text": "(1, 0, 0, 0)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "ReLU replaces every negative number by 0 and keeps the rest, so -1 and -2 become 0 and 1 and 3 stay."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using the same hidden vector (1, 0, 0, 3), what is the output of the example network for token 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(5, -6)"
+        },
+        {
+          "id": "b",
+          "text": "(10, -4)"
+        },
+        {
+          "id": "c",
+          "text": "(3, 6)"
+        },
+        {
+          "id": "d",
+          "text": "(7, -3)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Only rows 0 and 3 of W2 are added: 1 * (1, 0) + 3 * (2, -1) = (7, -3). (5, -6) is what the network gives without the ReLU, (10, -4) is token 1's output and (3, 6) is token 2's."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The program replaces token 1 by [-5, 4] and re-runs the FFN. What happens to the output for token 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It changes, because token 1 is a neighbour of token 0"
+        },
+        {
+          "id": "b",
+          "text": "It is unchanged, because each token is processed alone"
+        },
+        {
+          "id": "c",
+          "text": "It changes only if token 1 comes before token 0"
+        },
+        {
+          "id": "d",
+          "text": "It is halved, because there are fewer unchanged tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The program printed True for 'token 0 output unchanged'. The FFN has no term that reads another position."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the original 2017 Transformer, what are d_model and the inner width d_ff of the FFN?",
+      "options": [
+        {
+          "id": "a",
+          "text": "512 and 512"
+        },
+        {
+          "id": "b",
+          "text": "512 and 2,048"
+        },
+        {
+          "id": "c",
+          "text": "2,048 and 512"
+        },
+        {
+          "id": "d",
+          "text": "768 and 3,072"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Section 3.3 gives d_model = 512 and d_ff = 2,048. 768 and 3,072 are GPT-2 small's sizes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The program shuffles the tokens in the order [2, 0, 1] and gets the same three output rows, moved. What does this imply about the FFN?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It reads the position of each token from the order of the rows"
+        },
+        {
+          "id": "b",
+          "text": "It needs a causal mask to stay consistent"
+        },
+        {
+          "id": "c",
+          "text": "It must be applied twice to be order independent"
+        },
+        {
+          "id": "d",
+          "text": "It cannot tell where a token sits, so position information must be added elsewhere"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The FFN output for a token depends only on that token's vector, so shuffling the rows just shuffles the outputs. Positions have to come from positional encodings or RoPE."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many weight matrices does a SwiGLU feed-forward network have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three: gate, up and down"
+        },
+        {
+          "id": "b",
+          "text": "Two: one expand and one contract"
+        },
+        {
+          "id": "c",
+          "text": "Four: one per attention projection"
+        },
+        {
+          "id": "d",
+          "text": "One shared matrix reused for both steps"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "SwiGLU uses W_gate, W_up and W_down. The original FFN has two matrices."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the SwiGLU formula (SiLU(x W_gate) * (x W_up)) W_down, what does element-wise product (*) do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It adds the two branches before the down projection"
+        },
+        {
+          "id": "b",
+          "text": "It concatenates the two branches into a wider vector"
+        },
+        {
+          "id": "c",
+          "text": "The gate branch decides, number by number, how much of the up branch passes"
+        },
+        {
+          "id": "d",
+          "text": "It selects the larger of the two branches in each position"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The * multiplies the two d_ff-long vectors entry by entry, so a small gate value suppresses the matching up value."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why did Shazeer shrink the hidden width of the gated FFN to two thirds when comparing variants?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Gated layers need fewer hidden units to learn the same function"
+        },
+        {
+          "id": "b",
+          "text": "SiLU cannot work at widths above 2,048"
+        },
+        {
+          "id": "c",
+          "text": "Three matrices of width 2,048 cost the same 4,718,592 weights as two of width 3,072"
+        },
+        {
+          "id": "d",
+          "text": "Three matrices of width 3,072 would not fit in memory"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The point is a fair comparison: at d_model = 768, 2 * 768 * 3,072 = 3 * 768 * 2,048 = 4,718,592, so parameters and compute stay constant."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Shazeer's table at 65,536 training steps, what was the held-out log-perplexity of the ReLU baseline and of SwiGLU?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.997 for ReLU and 1.944 for SwiGLU"
+        },
+        {
+          "id": "b",
+          "text": "1.944 for ReLU and 1.997 for SwiGLU"
+        },
+        {
+          "id": "c",
+          "text": "1.983 for ReLU and 1.942 for SwiGLU"
+        },
+        {
+          "id": "d",
+          "text": "1.997 for both, within the noise"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Lower is better. The table lists 1.997 (ReLU), 1.983 (GELU), 1.944 (SwiGLU) and 1.942 (GEGLU), with spreads of 0.003 to 0.010 over several runs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the GLU-variants paper say explains why the gated layers work better?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It proves that gating removes dead neurons"
+        },
+        {
+          "id": "b",
+          "text": "It shows the gate stores facts that ReLU layers cannot"
+        },
+        {
+          "id": "c",
+          "text": "It shows that gating halves the number of FLOPs"
+        },
+        {
+          "id": "d",
+          "text": "Nothing: it offers no explanation and attributes their success to 'divine benevolence'"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The conclusion says 'We offer no explanation as to why these architectures seem to work'. Claims of a proven mechanism go beyond the paper."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "From the lab's counts, what share of Llama 3 8B's 8,030,261,248 parameters is in the FFN layers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "33.3%, the usual one third"
+        },
+        {
+          "id": "b",
+          "text": "70.2%, from 176,160,768 weights per layer over 32 layers"
+        },
+        {
+          "id": "c",
+          "text": "45.5%, the same as GPT-2 small"
+        },
+        {
+          "id": "d",
+          "text": "16.7%, the share of attention"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "32 * 176,160,768 = 5,637,144,576, which is 70.2% of the total. 45.5% is GPT-2 small's share and 16.7% is Llama 3 8B's attention share."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which statement about GPT-2 small is supported by the lab's counts (d = 768, d_ff = 3,072, 12 layers)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its FFN has fewer weights per layer than its attention"
+        },
+        {
+          "id": "b",
+          "text": "Its FFN has 4,722,432 weights per layer, about twice the attention's 2,362,368, and is 45.5% of 124,439,808"
+        },
+        {
+          "id": "c",
+          "text": "Its FFN is 70.2% of the total, like Llama 3 8B"
+        },
+        {
+          "id": "d",
+          "text": "Its FFN and attention have exactly equal weight counts"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The counts are 4,722,432 for the FFN and 2,362,368 for attention per layer, a ratio of about 2. The share is 45.5% because embeddings take a large part of this smaller model."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the 'change one thing' exercise you replace ReLU by the identity. What is the output for token 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(7, -3)"
+        },
+        {
+          "id": "b",
+          "text": "(0, 0)"
+        },
+        {
+          "id": "c",
+          "text": "(-1, 3)"
+        },
+        {
+          "id": "d",
+          "text": "(5, -6)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The hidden vector stays (1, -1, -2, 3), and 1*(1,0) - 1*(0,1) - 2*(1,1) + 3*(2,-1) = (5, -6)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does an FFN with no activation function stop being useful?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The two matrices multiply into one matrix, so it is only a single linear map"
+        },
+        {
+          "id": "b",
+          "text": "The hidden layer becomes too wide to store"
+        },
+        {
+          "id": "c",
+          "text": "Gradients become exactly zero everywhere"
+        },
+        {
+          "id": "d",
+          "text": "The output no longer has d_model entries"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "W1 times W2 is a single 2 x 2 matrix, here ((4, -3), (-1, 3)), and applying it to (1, -1) gives (5, -6) again. The non-linearity is what makes the FFN more than one matrix."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Llama 3 8B has d_ff = 14,336 with d_model = 4,096, while two thirds of 4d would be 10,922.7. What should you conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The published config must be wrong"
+        },
+        {
+          "id": "b",
+          "text": "Llama 3 8B has no gate matrix"
+        },
+        {
+          "id": "c",
+          "text": "The 2/3 rule is a starting point: a shipped model can use a different width"
+        },
+        {
+          "id": "d",
+          "text": "The model uses two matrices, not three"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "14,336 = 3.5 * 4,096. The lesson reports the number from the config and does not claim to know how the width was chosen."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "During generation, a new token reaches the FFN of a layer. What does the FFN need from earlier tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The FFN outputs of all earlier tokens in that layer"
+        },
+        {
+          "id": "b",
+          "text": "Its keys and values, kept in a cache"
+        },
+        {
+          "id": "c",
+          "text": "Nothing: it depends only on the new token's own vector arriving from attention"
+        },
+        {
+          "id": "d",
+          "text": "The causal mask of the previous step"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Because the FFN is applied to each position separately, its output has no dependence on other positions. Earlier tokens matter only through the attention that came before it."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "Geva et al. (2021) proved that all factual knowledge in a Transformer lives in the feed-forward layers and nowhere else.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "They show that feed-forward layers operate as key-value memories in the models they studied, with keys that fire on text patterns and values that push probability toward likely next tokens. That is a measured description, not a proof of exclusivity."
+    }
+  ]
+}
