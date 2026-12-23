@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Transformers 11: Rotary position embeddings",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/02-transformer-architecture/11-rotary-position-embeddings/README.md",
+  "description": "How RoPE rotates queries and keys so the score depends on the offset, the worked 2D example, comparison with added sinusoids, pair layouts, long-term decay, and what longer contexts do to the angles, with Position Interpolation and the Llama 3 base frequency.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does RoPE rotate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each coordinate pair of the query and of the key, by an angle proportional to the token's position"
+        },
+        {
+          "id": "b",
+          "text": "The token embeddings before the first layer, by an angle that depends on the token"
+        },
+        {
+          "id": "c",
+          "text": "The value vectors, so that the weighted sum carries the position of each token"
+        },
+        {
+          "id": "d",
+          "text": "The attention weights after the softmax, by an angle given by their size"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "RoFormer's equation 16 rotates the projected query and key. It is multiplicative, unlike an added position vector."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What identity makes the score depend only on the offset?",
+      "options": [
+        {
+          "id": "a",
+          "text": "R_m times R_n equals R_(m x n), so the angles multiply when two rotations are combined"
+        },
+        {
+          "id": "b",
+          "text": "R_m equals R_n for every pair of positions, since rotations never depend on position"
+        },
+        {
+          "id": "c",
+          "text": "R_m transposed equals R_m, because rotation matrices are symmetric, so the offset cancels"
+        },
+        {
+          "id": "d",
+          "text": "R_m transposed times R_n equals R_(n - m), so q^T R_m^T R_n k = q^T R_(n-m) k"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Rotation matrices are orthogonal and rotations add their angles. The transpose is the rotation by the opposite angle, so the product keeps only the difference."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the 2D hand example (theta = 0.3, q = (1.0, 0.5), k = (0.3, -0.8), offset 3), what was the score?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.9, since 3 x theta = 0.9 is the angle through which k is rotated in the score"
+        },
+        {
+          "id": "b",
+          "text": "0.6820, from q . R_0.9 k with R_0.9 k = (0.8131, -0.2623)"
+        },
+        {
+          "id": "c",
+          "text": "-0.8063, from rotating k by -0.9 instead of by +0.9 before the dot product"
+        },
+        {
+          "id": "d",
+          "text": "1.118, the length of q, since a rotation of k cannot change the dot product"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Rotating k by +0.9 gives (0.8131, -0.2623) and the dot with q is 0.8131 - 0.1312 = 0.6820. The program printed 0.682000 for (0, 3), (10, 13) and (100, 103)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The rotated query kept its length 1.118034 at every position. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RoPE normalises every query to the same length at every position of the sequence"
+        },
+        {
+          "id": "b",
+          "text": "The length of q grows with its position, so later tokens get larger scores"
+        },
+        {
+          "id": "c",
+          "text": "A rotation changes direction and not length, so RoPE does not rescale queries or keys"
+        },
+        {
+          "id": "d",
+          "text": "RoPE rotates every pair by exactly one radian per position, whatever the pair"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Rotation matrices are orthogonal. Only the direction changes, which is the only thing the dot product with a rotated key can pick up as position."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the width-8 comparison, what did RoPE give for the pairs (0, 3), (10, 13), (100, 103) and (1000, 1003)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.397155 for all four"
+        },
+        {
+          "id": "b",
+          "text": "Four different scores, as for the added sinusoidal vectors"
+        },
+        {
+          "id": "c",
+          "text": "3.397155 for the first and 0 for the others"
+        },
+        {
+          "id": "d",
+          "text": "Scores that grew with the position"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The offset is 3 in all four, and the printed score was identical to six decimals. The added-vector column gave -3.74, -2.36, -1.60 and -3.66."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which statement about that comparison is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It proves that RoPE models are always better than models with added positions"
+        },
+        {
+          "id": "b",
+          "text": "It shows that added sinusoids cannot work at all"
+        },
+        {
+          "id": "c",
+          "text": "It shows that RoPE removes the need for training"
+        },
+        {
+          "id": "d",
+          "text": "It shows a property of the formula, not that RoPE gives a better trained model"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The comparison is the cross-term effect of Lesson 10 on raw vectors with no projections. Whether the property helps a trained model is for the papers' experiments."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "RoFormer sets theta_i = 10000^(-2(i - 1)/d) for i = 1 to d/2. What does that mean for a pair counted from 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is 10000^(2i/d), which grows with i, so the later pairs rotate faster than the first"
+        },
+        {
+          "id": "b",
+          "text": "It is 10000^(-2i/d), the same frequencies as the sinusoidal encoding of Lesson 10"
+        },
+        {
+          "id": "c",
+          "text": "It is 1/d for every pair, so all pairs rotate at the same speed"
+        },
+        {
+          "id": "d",
+          "text": "It is i/10000, so the speeds grow in a straight line with the pair index"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Counting from 1 versus 0 shifts the index by one. The speeds are geometric from 1 down to nearly 1/10000."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happened to the score of q with itself as the offset grew (width 64)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It fell by exactly the same factor at every doubling of the offset, a clean geometric decay"
+        },
+        {
+          "id": "b",
+          "text": "It stayed at 1.00 at every offset, since the length of the vector is preserved"
+        },
+        {
+          "id": "c",
+          "text": "It fell from 1.00 to 0.16 at offset 512 but not monotonically (0.39 at 32, 0.51 at 64)"
+        },
+        {
+          "id": "d",
+          "text": "It rose steadily with the offset, since farther tokens are more informative"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "This was one random vector. The paper proves a decay property for an upper bound, which is not a promise that every score decays."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Part 4 compared neighbour pairs (2i, 2i + 1) with half-split pairs (i, i + d/2). What did it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same mathematics: scores agree when the vector is regrouped, but not if the wrong layout's code is applied"
+        },
+        {
+          "id": "b",
+          "text": "The two layouts give different scores for the same vector, so one of them must be wrong"
+        },
+        {
+          "id": "c",
+          "text": "Half-split pairs cannot be rotated, since they are not neighbours in the vector"
+        },
+        {
+          "id": "d",
+          "text": "The layout has no effect on the score, even if applied to the other layout's vectors"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Regrouped, the difference was 0.0. Applying the half-split code to neighbour-layout vectors gave 0.346618 against -0.428345. Weights and code must agree on the layout."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why can a layout mismatch go unnoticed in a converted checkpoint?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because mismatched layouts always raise a shape error"
+        },
+        {
+          "id": "b",
+          "text": "Because the model detects it and corrects itself"
+        },
+        {
+          "id": "c",
+          "text": "Because the layout only matters at inference time on long inputs"
+        },
+        {
+          "id": "d",
+          "text": "Every shape still matches, so nothing raises an error while the scores are wrong"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The vectors have the same shape in both layouts. A test comparing scores with a reference implementation catches it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "At head width 128 and base 10000, how many of the 64 pairs complete a full turn within 4096 positions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "64, all of them"
+        },
+        {
+          "id": "b",
+          "text": "46, so 18 do not"
+        },
+        {
+          "id": "c",
+          "text": "32"
+        },
+        {
+          "id": "d",
+          "text": "18, so 46 do not"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Part 5 printed 46 of 64 for base 10000. With base 500000 it was 32 of 64."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the Llama 3 paper report about its RoPE base frequency, and what did it do to the longest wavelength at head width 128?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A base of 10,000, as in the original, with wavelengths up to 54,410"
+        },
+        {
+          "id": "b",
+          "text": "A base of 500,000, lowering the longest wavelength to about 600"
+        },
+        {
+          "id": "c",
+          "text": "A base of 500,000, raising the longest wavelength from 54,410 to 2,559,196"
+        },
+        {
+          "id": "d",
+          "text": "A base of 100, with a longest wavelength of 617"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper says it increased the base frequency to 500,000 to better support longer contexts. Part 5 computed the wavelengths; they grow about 47 times."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In part 6, which pairs run into angles not seen in training when the length doubles from 4096 to 8192?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The slow pairs, such as pair 63, whose angle needs 0.9459 against 0.4729 in training"
+        },
+        {
+          "id": "b",
+          "text": "The fast pairs, because they rotate the most within a single step of position"
+        },
+        {
+          "id": "c",
+          "text": "Every pair equally, since doubling the length doubles every angle in the same way"
+        },
+        {
+          "id": "d",
+          "text": "No pair at all, because rotations are periodic and every angle has been seen"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fast pairs have completed many turns and seen every phase. A pair that has covered only part of one turn sees a new part. Position Interpolation scales positions back so the largest angle returns to 0.4729."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does Position Interpolation do, according to its abstract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adds new position vectors for every extra token beyond the original window"
+        },
+        {
+          "id": "b",
+          "text": "Removes the positions beyond the original window from the input before attention"
+        },
+        {
+          "id": "c",
+          "text": "Replaces RoPE with a learned table of positions when the input gets longer"
+        },
+        {
+          "id": "d",
+          "text": "Linearly down-scales the input position indices to match the original context window, rather than extrapolating"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper says extrapolation may lead to catastrophically high attention scores and uses interpolation with a short fine-tune. The lesson does not reproduce the method's quality claims."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Lab step 2 gave 2.519540625 at (0, 1.5), (10, 11.5) and (4000, 4001.5). What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The positions were rounded to whole numbers by the program before they were used"
+        },
+        {
+          "id": "b",
+          "text": "The score depends smoothly on the offset, so non-integer positions such as 1.5 are valid"
+        },
+        {
+          "id": "c",
+          "text": "RoPE only works at offsets of exactly 1.5, which is why the three agree"
+        },
+        {
+          "id": "d",
+          "text": "The score depends on the absolute position m, and the three happen to coincide"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both rotations accept any real angle. After halving, an offset of 3 becomes 1.5 and the same vectors score 2.5195 instead of 2.8218, which is why the model is fine-tuned."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Change one thing: only the query is rotated (the key is left alone). What happens to the score at (0, 3), (10, 13), (100, 103), (1000, 1003)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stays at 3.397155, because rotating one vector is enough for an offset-only score"
+        },
+        {
+          "id": "b",
+          "text": "It becomes 0 for all four, since a single rotation cancels the dot product"
+        },
+        {
+          "id": "c",
+          "text": "It varies with m (-0.917, 4.141, 1.107, 0.312), so it is no longer offset-only"
+        },
+        {
+          "id": "d",
+          "text": "It depends on n but not on m, because the key is the vector that was rotated"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The offset-only property needs both vectors rotated by their own positions. Rotating one leaves a score that depends on that position directly."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why can a rotated key be stored once in the key-value cache?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its position never changes, so its rotated form is the same for every later query"
+        },
+        {
+          "id": "b",
+          "text": "Because keys do not depend on position at all in a model that uses RoPE"
+        },
+        {
+          "id": "c",
+          "text": "Because the rotation is undone for the key before each new query is processed"
+        },
+        {
+          "id": "d",
+          "text": "Because the cache stores only the values, and keys are recomputed every time"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The key is rotated at its own position n, and the score with a later query depends on n - m through the query's own rotation. This follows from the formula, not from any library's code."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Which statement about RoPE and other position schemes is supported by the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RoPE has been shown to be the best position scheme for every task and model size"
+        },
+        {
+          "id": "b",
+          "text": "RoPE removes the need for any context-extension method, since it is relative"
+        },
+        {
+          "id": "c",
+          "text": "RoPE was the position scheme of the original Transformer paper, before sinusoids"
+        },
+        {
+          "id": "d",
+          "text": "Llama 3 uses RoPE; one study found RoPE among the schemes that did not do well on length generalization in its tasks, so 'best' is not established"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The Llama 3 paper states RoPE. Kazemnejad et al. report ALiBi, Rotary and APE not well suited for length generalization in their downstream tasks. Neither supports 'best'."
+    }
+  ]
+}
