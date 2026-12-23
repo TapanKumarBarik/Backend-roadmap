@@ -207,6 +207,186 @@ The first reply passes; the second parses but breaks the contract; the third doe
 
 ---
 
+## Going deeper: when does "the score improved" mean anything?
+
+Section 4 ends with "a few cases flipping either way is noise", and the checklist in the Golden Rule says an evaluation set tells you whether a change helped. Both sentences hide a mechanism: a pass rate on a finite set of cases is an estimate, and two versions scored on the same cases are not two independent estimates. Step 1 and Step 2 of the lab print the numbers behind the five points below.
+
+1. **A pass rate has an interval.** 14 passes in 20 cases is 70%, but the 95% Wilson score interval (a standard interval for a proportion, used here because it behaves at small sizes) runs from 48.1% to 85.5%. On 100 cases the same 70% runs from 60.4% to 78.1%, and on 1,000 cases from 67.1% to 72.8%. The interval narrows with the square root of the number of cases, so ten times more cases buys about three times more precision.
+2. **Comparing two intervals is the wrong test.** 70 of 100 against 74 of 100 has heavily overlapping intervals (60.4% to 78.1% and 64.6% to 81.6%), but it does not follow that the difference is noise: both versions answered the same 100 questions, and most questions got the same verdict from both.
+3. **Only the cases that changed carry information.** Count the cases that went from fail to pass (gains) and from pass to fail (losses). If the new prompt were no better, a changed case would be a gain or a loss with equal probability, so the number of gains is a Binomial with probability 1/2. The exact two-sided p-value of that split is the **sign test** (the exact form of McNemar's test, which [track 18, module 01](../../18-evaluation-harnesses-and-benchmarks/01-evaluation-in-practice-harnesses-inspect-and-regression-gates/README.md) applies to real runs). The example of Section 5 has 2 gains and 2 losses: p = 1.0. Even a clean 4 gains against 1 loss gives p = 0.375, and it takes 20 gains against 8 losses to reach p = 0.036.
+4. **So how many cases does a gate need?** The lab simulates a change that is truly better: of every 100 cases 10 start passing and 5 stop passing, a net gain of 5 points. On a 20-case set the new prompt scored higher in 63% of 1,000 simulated runs and **lower in 19%**, and the sign test never reached p below 0.05. At 100 cases it did in 18% of runs, at 200 cases in 37%, and at 500 cases in 78%. A small golden set can tell you that something broke; it cannot tell you reliably that a small improvement is real.
+5. **Two different jobs, two different gates.** A **regression gate** ("no case that passed may fail") needs no statistics and works on 8 cases, which is why Section 5 blocks the change. An **improvement claim** ("this prompt is better") needs a paired test and a set large enough for the effect you care about. Mixing them up produces either a gate that blocks nothing or a merged "improvement" that was luck.
+
+*The limits.* The simulation draws every case independently with fixed gain and loss rates; real cases are correlated (several questions hit the same weakness), real graders add their own noise (an LLM judge may flip on a re-run), and the +5 points is a number chosen for the example, not an estimate from a real system. Treat the table as the shape of the problem, not as a sample-size recommendation.
+
+---
+
+## Hands-on lab: how big must a golden set be?
+
+**Goal.** By the end you will have computed an interval for a pass rate, run the exact sign test on the cases that changed, simulated how often a golden set of each size notices a real improvement, and used both on the gate of Section 5.
+
+**Setup.** Standard-library Python only, so every step has a Run button (Python 3.13.14 produced the outputs; the simulation is seeded, so you get the same numbers).
+
+### Step 1: An interval for a pass rate, and the sign test
+
+```python
+from math import comb, sqrt
+
+
+def wilson(passed, n, z=1.96):
+    """95% Wilson score interval for a pass rate."""
+    p = passed / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return centre - half, centre + half
+
+
+def sign_test(gains, losses):
+    """Exact two-sided p-value: if gaining and losing a case were equally likely, how surprising is this split?"""
+    n, k = gains + losses, min(gains, losses)
+    if n == 0:
+        return 1.0
+    tail = sum(comb(n, i) for i in range(k + 1)) / 2 ** n
+    return min(1.0, 2 * tail)
+
+
+print("pass rate and its 95% interval")
+for passed, n in ((14, 20), (16, 20), (70, 100), (74, 100), (700, 1000), (740, 1000)):
+    lo, hi = wilson(passed, n)
+    print(f"  {passed:>3} of {n:<4} = {passed / n:.0%}   interval {lo:.1%} to {hi:.1%}")
+
+print("\nsign test on the cases that changed (gains = fixed, losses = broken)")
+for gains, losses in ((2, 2), (3, 0), (4, 1), (8, 4), (12, 4), (20, 8)):
+    print(f"  fixed {gains:>2}, broken {losses:>2}: p = {sign_test(gains, losses):.4f}")
+```
+
+**Output:**
+
+```text
+pass rate and its 95% interval
+   14 of 20   = 70%   interval 48.1% to 85.5%
+   16 of 20   = 80%   interval 58.4% to 91.9%
+   70 of 100  = 70%   interval 60.4% to 78.1%
+   74 of 100  = 74%   interval 64.6% to 81.6%
+  700 of 1000 = 70%   interval 67.1% to 72.8%
+  740 of 1000 = 74%   interval 71.2% to 76.6%
+
+sign test on the cases that changed (gains = fixed, losses = broken)
+  fixed  2, broken  2: p = 1.0000
+  fixed  3, broken  0: p = 0.2500
+  fixed  4, broken  1: p = 0.3750
+  fixed  8, broken  4: p = 0.3877
+  fixed 12, broken  4: p = 0.0768
+  fixed 20, broken  8: p = 0.0357
+```
+
+Read the first block down the rows: 74 of 100 (64.6% to 81.6%) and 70 of 100 (60.4% to 78.1%) cannot be separated by their intervals, and even at 1,000 cases (67.1% to 72.8% against 71.2% to 76.6%) the intervals still overlap a little, although the paired test in the second block is the better tool. Read the second block: the Section 5 split (fixed 2, broken 2) has p = 1.0, and 3 gains with no loss is still only p = 0.25.
+
+### Step 2: How often does a set of each size notice a real improvement?
+
+```python
+import random
+from math import comb
+
+
+def sign_test(gains, losses):
+    n, k = gains + losses, min(gains, losses)
+    if n == 0:
+        return 1.0
+    return min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2 ** n)
+
+
+# A change that is truly better: of every 100 cases, 10 start passing and 5 stop passing (net +5 points).
+P_GAIN, P_LOSS, TRIALS = 0.10, 0.05, 1000
+rng = random.Random(0)
+print(f"{'cases':>5}  {'new score higher':>16}  {'new score LOWER':>15}  {'sign test p<0.05':>16}")
+for n in (20, 50, 100, 200, 500):
+    higher = lower = significant = 0
+    for _ in range(TRIALS):
+        gains = losses = 0
+        for _ in range(n):
+            r = rng.random()
+            if r < P_GAIN:
+                gains += 1
+            elif r < P_GAIN + P_LOSS:
+                losses += 1
+        higher += gains > losses
+        lower += gains < losses
+        significant += gains > losses and sign_test(gains, losses) < 0.05
+    print(f"{n:>5}  {higher / TRIALS:>16.0%}  {lower / TRIALS:>15.0%}  {significant / TRIALS:>16.0%}")
+```
+
+**Output:**
+
+```text
+cases  new score higher  new score LOWER  sign test p<0.05
+   20               63%              19%                0%
+   50               79%              13%                6%
+  100               88%               6%               18%
+  200               96%               2%               37%
+  500              100%               0%               78%
+```
+
+The change is genuinely better in every simulated run (each size was run 1,000 times), yet on 20 cases it looks worse in 19% of them. The last column is the one that matters for a claim of improvement: even 500 cases detect this +5-point change in only 78% of runs.
+
+### Step 3: Use it on the gate of Section 5
+
+Run the Section 5 program again and compare its two answers with the sign test from Step 1: 2 gains and 2 losses is p = 1.0, so on statistics alone the 8-case set says nothing about whether V2 is better. The gate still blocks it, because the regression gate asks a different question: did any case that passed start failing?
+
+### Change one thing and predict
+
+In the Section 5 program, edit the V2 answer for `lease-expiry` and delete the sentence "WARNING: NO LIABILITY CLAUSE FOUND." from it. **Before you run it**, write down how many cases V2 passes, how many it broke, and what the gate says. Then do the same after also deleting the warning from the `renewal` answer, and look up in Step 1 how convincing the result is by the sign test.
+
+<details>
+<summary>Answer</summary>
+
+```text
+case           v1    v2    change
+nda-liability  FAIL  pass  FIXED
+lease-expiry   pass  pass  
+notice-period  pass  pass  
+late-fee       FAIL  pass  FIXED
+governing-law  pass  pass  
+renewal        pass  FAIL  REGRESSION
+deposit        FAIL  FAIL  
+subletting     pass  pass  
+
+v1 passes 5 of 8, v2 passes 6 of 8
+fixed 2, broken 1: ['renewal']
+gate: BLOCK
+```
+
+With only `lease-expiry` repaired, V2 passes 6 of 8, 2 cases are fixed and 1 is broken (`renewal`), and the gate still says BLOCK. After repairing `renewal` as well:
+
+```text
+case           v1    v2    change
+nda-liability  FAIL  pass  FIXED
+lease-expiry   pass  pass  
+notice-period  pass  pass  
+late-fee       FAIL  pass  FIXED
+governing-law  pass  pass  
+renewal        pass  pass  
+deposit        FAIL  FAIL  
+subletting     pass  pass  
+
+v1 passes 5 of 8, v2 passes 7 of 8
+fixed 2, broken 0: []
+gate: MERGE
+```
+
+V2 passes 7 of 8 against 5 of 8, with 2 gains and no loss, and the gate says MERGE. By the sign test (2 gains, 0 losses) p = 0.5, so the evidence that V2 is better is weak: the gate passed the change because nothing regressed, not because 8 cases proved an improvement. If the improvement matters, add cases.
+</details>
+
+### Stretch
+
+Change `P_GAIN` and `P_LOSS` in Step 2 so that the true improvement is +2 points (for example 6 gains and 4 losses per 100 cases) and find the smallest set that notices it in at least 80% of runs. Then change the simulation so that cases come in groups of 5 that always flip together (a shared weakness) and see what happens to the last column.
+
+### What you should have noticed
+
+A total hides which cases changed, and a small set hides how little it knows. The 8-case gate in Section 5 is good at one job (catching a regression, which needs no statistics) and weak at another (proving an improvement, which needs the paired test and many cases). Deciding which of the two you are asking is most of the skill the lesson calls "evaluation-driven development".
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 Confirm your understanding of the AI Engineer's role and responsibilities.
@@ -237,6 +417,26 @@ Confirm your understanding of the AI Engineer's role and responsibilities.
 
 An AI engineer trims the context to what the question needs, and measures the latency instead of assuming it (the environment check in the next lesson prints one).
 </details>
+
+---
+
+## Key takeaways
+
+- **What does the Section 5 gate catch that a total score does not?** V1 and V2 both pass 5 of 8 cases, but V2 fixed 2 cases and broke 2 (`lease-expiry` and `renewal`), so the gate blocks the change.
+- **What is an AI engineer, in one line, according to the essay that named the role?** An engineer "working on productionizing AI APIs and OSS models" (its words), a specialty between machine learning and backend work; the essay is an opinion with predictions, not a measurement.
+- **How uncertain is 14 passes out of 20?** The 95% Wilson interval for 70% runs from 48.1% to 85.5%, against 60.4% to 78.1% for 70 of 100 and 67.1% to 72.8% for 700 of 1,000.
+- **Which cases carry the information when two prompts are compared on one set?** The ones that changed: with 2 gains and 2 losses the sign test gives p = 1.0, and it takes 20 gains against 8 losses to reach p = 0.036.
+- **Can a 20-case golden set confirm a real +5-point improvement?** No: in the simulation the new prompt scored lower in 19% of runs and the sign test never reached p below 0.05, and even 500 cases detected it in only 78% of runs.
+- **Which biases does an LLM judge have?** Position bias, verbosity bias and self-enhancement bias (Zheng et al. 2023); GPT-4 stayed consistent with the answers swapped in 65.0% of their cases under the default prompt, so swap the order and count a win only when both orders agree.
+
+## Glossary: terms in one line
+
+- **golden set**: a stored list of questions with the checks a correct answer must pass, run on every change.
+- **regression**: a case that passed before a change and fails after it.
+- **evaluation-driven development**: changing a prompt or pipeline only when the stored evaluation shows no regression and, where claimed, an improvement.
+- **Wilson interval**: a 95% range for a pass rate that stays sensible for small sets and for rates near 0% or 100%.
+- **sign test**: the exact test that asks whether the cases that flipped from fail to pass outnumber those that flipped the other way more than chance allows.
+- **LLM-as-a-judge**: a model that scores another model's output against a rubric, with known position, verbosity and self-enhancement biases.
 
 ---
 

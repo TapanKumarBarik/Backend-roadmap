@@ -1,0 +1,489 @@
+{
+  "title": "GenAI Foundations 12: What an AI engineer actually does",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/00-genai-foundations/12-what-ai-engineer-actually-means/README.md",
+  "description": "Evaluation gates, regressions that hide in a total, how many cases a golden set needs, LLM-judge biases, context budgeting arithmetic, and what the lab's numbers show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "The golden set of the Section 5 program has 8 cases. Prompt V1 passes 5 and prompt V2 passes 5, but V2 fixed two cases and broke two others. What does the gate do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It merges V2, because the pass count is equal and nothing got worse overall"
+        },
+        {
+          "id": "b",
+          "text": "It merges V2, because V2 fixed two cases that V1 failed"
+        },
+        {
+          "id": "c",
+          "text": "It blocks V2, because two cases that passed with V1 fail with V2"
+        },
+        {
+          "id": "d",
+          "text": "It blocks V2, because a tie in the pass count is not an improvement"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The gate has two conditions: the score must not drop and no case that passed may start failing. The tie satisfies the first, but `lease-expiry` and `renewal` regress, so the program prints BLOCK. The last option reaches the right verdict for the wrong reason: a tie alone would not block, which is why the example is built to tie."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the same example V2 fixed 2 cases and broke 2. What is the exact two-sided sign-test p-value for that split?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.50, the value for two gains and no loss at all"
+        },
+        {
+          "id": "b",
+          "text": "1.00: gains and losses are perfectly balanced"
+        },
+        {
+          "id": "c",
+          "text": "0.0, because V2 changed the answers of 4 of the 8 cases and so it must matter"
+        },
+        {
+          "id": "d",
+          "text": "0.25, the value for three gains and no loss at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With 2 gains and 2 losses the split is as balanced as it can be, so p = 1.00. Two gains and no loss would give 0.5 and three gains and no loss 0.25; the number of changed cases does not matter, only how they split."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A prompt passes 14 of 20 cases (70%). What is the 95% Wilson interval for its true pass rate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 65% to 75%, since 20 cases is enough to pin the rate to five points"
+        },
+        {
+          "id": "b",
+          "text": "About 68% to 72%, the width you would get at 1,000 cases"
+        },
+        {
+          "id": "c",
+          "text": "About 60.4% to 78.1%, the interval for 70 of 100"
+        },
+        {
+          "id": "d",
+          "text": "About 48.1% to 85.5%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Computed with the Wilson formula, 14 of 20 gives 48.1% to 85.5%. The narrower intervals belong to larger sets: 70 of 100 gives 60.4% to 78.1% and 700 of 1,000 gives 67.1% to 72.8%."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Prompt A scores 70 of 100 and prompt B scores 74 of 100 on the same 100 cases, and the two 95% intervals overlap heavily. Why is that not the right way to decide whether B is better?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both prompts answered the same cases, so a paired test on the changed cases is the right tool"
+        },
+        {
+          "id": "b",
+          "text": "Overlapping intervals prove that the difference is noise, so no further test is needed"
+        },
+        {
+          "id": "c",
+          "text": "Intervals are only defined for golden sets of more than 1,000 cases"
+        },
+        {
+          "id": "d",
+          "text": "The interval of the better prompt must lie entirely above the other one, and it does not"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two scores on the same cases are paired: most questions get the same verdict from both versions, and the paired sign test looks only at the gains and losses. Overlapping intervals can hide a real paired difference and do not prove noise; the 'must lie entirely above' rule is the same unpaired mistake in the other direction."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: a regression gate ('no case that passed may start failing') needs a large golden set and a statistical test to be useful.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It needs neither: any single case that flips from pass to fail blocks the change, which works on 8 cases. Statistics matter for the other job, claiming that a prompt is better, where you must tell a few flipped cases from luck."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the lab's simulation a change is truly better (10 cases in 100 start passing, 5 stop passing). On a 20-case set, in how many of the 1,000 runs did the new prompt score LOWER than the old one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0%, because the change is genuinely better"
+        },
+        {
+          "id": "b",
+          "text": "19%"
+        },
+        {
+          "id": "c",
+          "text": "6%, as on a 100-case set"
+        },
+        {
+          "id": "d",
+          "text": "37%, the share of runs where the new prompt did not score higher"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "On 20 cases the new prompt scored lower in 19% of runs, higher in 63% and equal in the rest (18%). Last option: 'did not score higher' is lower plus equal, 37%, which is not the share that scored lower. A truly better change can look worse on a small set."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the same simulation, the sign test reached p below 0.05 in 78% of the runs on a 500-case set. What does that say about the set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "500 cases are enough to detect any improvement, since 78% is above the 5% threshold"
+        },
+        {
+          "id": "b",
+          "text": "The change is only 78% likely to be genuinely better"
+        },
+        {
+          "id": "c",
+          "text": "22% of the 500 cases are wrongly graded"
+        },
+        {
+          "id": "d",
+          "text": "Even 500 cases miss a real +5-point improvement in about one run out of five"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "78% is the test's power for this effect size and set size, so 22% of runs miss a change that is genuinely better. It is not a probability that the change is real (the change is better in every run), and it says nothing about grading errors. Comparing 78% with 5% mixes up the power and the significance level."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A prompt change has 20 gains and 8 losses over a large golden set. What is the exact two-sided sign-test p-value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.04, below the usual 0.05 line"
+        },
+        {
+          "id": "b",
+          "text": "About 0.39, as for 8 gains and 4 losses"
+        },
+        {
+          "id": "c",
+          "text": "About 0.08, as for 12 gains and 4 losses"
+        },
+        {
+          "id": "d",
+          "text": "About 0.5, because gains outnumber losses by only 12"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For 28 changed cases with 8 in the smaller group, p = 0.0357. The same ratio of gains to losses on fewer cases is weaker: 12 against 4 gives 0.0768 and 8 against 4 gives 0.3877."
+    },
+    {
+      "id": "q9",
+      "type": "multiple",
+      "text": "Which of these are biases of LLM judges named by Zheng et al. (2023)? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Position bias: a preference that depends on where an answer sits"
+        },
+        {
+          "id": "b",
+          "text": "Verbosity bias: a preference for longer answers"
+        },
+        {
+          "id": "c",
+          "text": "Self-enhancement bias: a possible preference for answers the judge wrote itself"
+        },
+        {
+          "id": "d",
+          "text": "Recency bias: a preference for answers about recent events"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The abstract names position, verbosity and self-enhancement biases. The paper adds that its data was too limited to conclude that self-enhancement exists. 'Recency bias about recent events' is not one of the biases the paper names."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What do Zheng et al. recommend against position bias in a pairwise judge?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Swap the two answers, run the judge twice, and count a win only if both orders agree"
+        },
+        {
+          "id": "b",
+          "text": "Always show the longer answer first, because longer answers are easier to compare"
+        },
+        {
+          "id": "c",
+          "text": "Run the judge once at a high temperature and average over the words of its output"
+        },
+        {
+          "id": "d",
+          "text": "Tell the judge in the prompt that position does not matter, and then trust its verdict"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Swapping the order and requiring agreement turns a position-dependent verdict into a tie. Putting the longer answer first would combine position bias with verbosity bias, and a single instruction does not remove a bias the judge cannot see."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "GPT-4 gave a consistent verdict when the two answers were swapped in 65.0% of cases under the default prompt in the paper's test. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was correct in 65.0% of the cases when checked against a reference answer"
+        },
+        {
+          "id": "b",
+          "text": "It agrees with human judges in 65.0% of the cases, as the paper reports"
+        },
+        {
+          "id": "c",
+          "text": "It prefers the answer shown first in 65.0% of the cases it judges"
+        },
+        {
+          "id": "d",
+          "text": "In 35.0% of cases the verdict changed when only the order changed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Consistency under a swap measures only whether the verdict stays the same: 35.0% of cases flipped with no change in content. It does not say how often the verdict was correct or what humans prefer (the paper reports a separate agreement figure above 80%)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Assume input tokens cost 1.00 dollar per million (a placeholder price). 24,000 requests a day, each with a 1,000,000-token prompt, cost how much input per day?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,400 dollars"
+        },
+        {
+          "id": "b",
+          "text": "24,000 dollars"
+        },
+        {
+          "id": "c",
+          "text": "24 dollars"
+        },
+        {
+          "id": "d",
+          "text": "24,000,000 dollars"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "1,000,000 tokens / 1,000,000 x 1.00 = 1.00 dollar per request, and 24,000 requests cost 24,000 dollars. With a 2,000-token prompt the same traffic costs 48 dollars: the price cancels out of the ratio, which is 1,000,000 / 2,000 = 500."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Both prompts of the previous question are sent 24,000 times a day: a 1,000,000-token one and a 2,000-token one. How many times more does the large one cost, whatever the price per token is?",
+      "options": [
+        {
+          "id": "a",
+          "text": "50 times, because only some of the tokens are billed"
+        },
+        {
+          "id": "b",
+          "text": "24,000 times, the number of requests"
+        },
+        {
+          "id": "c",
+          "text": "500 times, the ratio of the prompt sizes"
+        },
+        {
+          "id": "d",
+          "text": "1,000 times, the number of tokens in millions"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Input cost is tokens times price, so with the same price and the same request count the ratio is the ratio of the sizes: 1,000,000 / 2,000 = 500."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did Liu et al. (2023), 'Lost in the Middle', find about long contexts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Performance is often highest at the start or the end of the input and drops in the middle"
+        },
+        {
+          "id": "b",
+          "text": "Models read every part of a long context equally well, whatever its position"
+        },
+        {
+          "id": "c",
+          "text": "Models ignore the beginning of the context and use only its final tokens"
+        },
+        {
+          "id": "d",
+          "text": "Accuracy rises steadily as the relevant passage moves toward the middle"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The abstract says performance is often highest when relevant information occurs at the beginning or end of the input context. The finding is the reason an AI engineer budgets context instead of filling the window."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the lab, V2's `lease-expiry` answer is repaired (the warning sentence removed) and `renewal` is left alone. What does the gate print?",
+      "options": [
+        {
+          "id": "a",
+          "text": "MERGE: 6 of 8 is more than the 5 of V1, so the score improved"
+        },
+        {
+          "id": "b",
+          "text": "BLOCK: V2 still passes only 5 of 8, the same as V1 does"
+        },
+        {
+          "id": "c",
+          "text": "MERGE: a single broken case is within the tolerance of the gate"
+        },
+        {
+          "id": "d",
+          "text": "BLOCK: 6 of 8 pass, but `renewal` is still broken"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A higher score does not release the gate while any case that passed with V1 fails with V2. The run printed 'v1 passes 5 of 8, v2 passes 6 of 8, fixed 2, broken 1: renewal, gate: BLOCK'. The gate has no tolerance for a regression."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "After both warnings are removed from V2 the gate prints MERGE with 7 of 8 against 5 of 8, 2 cases fixed and none broken. What does the sign test say about 'V2 is better'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "p = 0.01: strong evidence, because V2 never lost a single case"
+        },
+        {
+          "id": "b",
+          "text": "p = 0.5: weak evidence; the gate passed it because nothing regressed"
+        },
+        {
+          "id": "c",
+          "text": "p = 0.05 exactly, which is the threshold for statistical significance"
+        },
+        {
+          "id": "d",
+          "text": "The sign test cannot be applied at all when the loss count is zero"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two gains and no loss give p = 0.5 (two-sided: 2 x (1/2)^2). The MERGE is a statement about regressions, not a proof of improvement, and with 8 cases no improvement could be proven."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the Section 6 command, the model replies 'Sure! Here is the JSON: {\"verdict\": \"pass\"}'. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The assert fails because the field `reason` is missing from the object"
+        },
+        {
+          "id": "b",
+          "text": "The check prints schema ok, since the verdict field is present in the reply"
+        },
+        {
+          "id": "c",
+          "text": "json.loads fails first: a JSONDecodeError and exit status 1"
+        },
+        {
+          "id": "d",
+          "text": "The reply is accepted after the text before the opening brace is discarded"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The chatty prefix makes the whole reply invalid JSON, so parsing raises json.decoder.JSONDecodeError (Expecting value: line 1 column 1) and the pipeline step fails. The missing-`reason` assertion is the second case in the lesson, a valid JSON object that breaks the contract."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Why does the lesson call the 8-case gate good at one job and weak at another?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It catches a regression reliably but cannot show a small improvement is real"
+        },
+        {
+          "id": "b",
+          "text": "It shows reliably that a prompt is better but cannot catch any regression"
+        },
+        {
+          "id": "c",
+          "text": "It is weak at both jobs, because 8 cases are too few for anything at all"
+        },
+        {
+          "id": "d",
+          "text": "It is good at both jobs, since 8 cases take the same time to run as 1,000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A regression gate needs only one flipped case, so it works on 8. An improvement claim needs a paired test and enough cases for the effect size; the simulation shows even 500 cases detect a +5-point change in only 78% of runs."
+    }
+  ]
+}
