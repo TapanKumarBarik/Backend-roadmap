@@ -1,0 +1,468 @@
+{
+  "title": "GenAI Foundations 02: A brief history, symbolic AI to statistical NLP",
+  "topic": "genai",
+  "difficulty": "beginner",
+  "module": "genai/00-genai-foundations/02-a-brief-history-symbolic-ai-to-statistical-nlp/README.md",
+  "description": "Dated anchors from Shannon to Brants, ELIZA's rules, the zero-frequency problem, smoothing, sparsity measured on a real paragraph, and why longer contexts start to copy.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Shannon's 1948 paper prints a 'second-order word approximation' of English. What kind of model is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A grammar with hand-written rules that decide which word class may follow which other class"
+        },
+        {
+          "id": "b",
+          "text": "A bigram model: the next word depends on the counted probability given the previous word"
+        },
+        {
+          "id": "c",
+          "text": "A neural network that learns a vector for every word before it is asked to write any text"
+        },
+        {
+          "id": "d",
+          "text": "A unigram model that draws every word independently using the frequencies of English words"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Shannon writes that in the second-order word approximation 'the word transition probabilities are correct but no further structure is included': each word depends on the previous one, which is a bigram model. A unigram model is his first-order word approximation. Neural networks and grammars are other methods."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The Dartmouth proposal asked for a study of artificial intelligence. When was it dated and when was the study planned?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dated 1966; a study planned for the summer of 1967 at MIT"
+        },
+        {
+          "id": "b",
+          "text": "Dated 1948; a study planned for the winter of 1949 at Bell Labs"
+        },
+        {
+          "id": "c",
+          "text": "Dated 1956; a study that was already finished by the summer of that year"
+        },
+        {
+          "id": "d",
+          "text": "Dated August 31, 1955; a 2 month, 10 man study in the summer of 1956"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The proposal text is dated August 31, 1955 and asks for a 2 month, 10 man study at Dartmouth College in the summer of 1956. 1966 is the year of the ELIZA paper and 1948 the year of Shannon's paper."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does ELIZA, as described in Weizenbaum's 1966 paper, produce a reply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It looks up the closest sentence in a database of past conversations and repeats the reply"
+        },
+        {
+          "id": "b",
+          "text": "It computes the most probable next word from counts and generates a sentence from them"
+        },
+        {
+          "id": "c",
+          "text": "Keyword-triggered decomposition rules, then reassembly rules that build the response"
+        },
+        {
+          "id": "d",
+          "text": "It uses a learned vector for each word and picks the reply with the nearest vector"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The abstract says input sentences are analysed with decomposition rules triggered by key words and responses are made by reassembly rules. No counts and no learned vectors are involved, which is why it breaks on phrasings its rules did not anticipate."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the Section 4 router, version 1 routes 6 of 8 set A messages correctly. What causes its two misses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rule order: 'cancel' fires first on messages that also say 'charge' or 'error'"
+        },
+        {
+          "id": "b",
+          "text": "The message set is too small for any rule-based router to work"
+        },
+        {
+          "id": "c",
+          "text": "The 'refund' pattern is spelled wrongly and matches nothing at all"
+        },
+        {
+          "id": "d",
+          "text": "Regular expressions cannot handle a message that has more than four words"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "'cancel the duplicate charge' is a billing message and 'I tried to cancel but got an error' a technical one, but the first matching rule wins and the cancel rule is first. The patterns work; their interaction does not."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Version 2 reorders the rules and reaches 8 of 8 on set A, then gets 0 of 8 on set B. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Version 2 has a bug, because fixing a rule can never make a router worse"
+        },
+        {
+          "id": "b",
+          "text": "Rules tuned on the messages seen so far fail on phrasings nobody looked at"
+        },
+        {
+          "id": "c",
+          "text": "Set B is unfair, because every router fails on messages it has not been given"
+        },
+        {
+          "id": "d",
+          "text": "Reordering the rules causes the misses, and version 1's order would have been safe"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Seven of the eight set B messages match no rule ('billed', 'log in') and one is now misrouted to TECH. Version 1 got 1 of 8 on the same set, so neither order generalises; the fix for one miss changes other answers too."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A bigram model is trained on four sentences in which 'the' is followed by cat twice, dog twice, mat once and rug once. What is P(cat | the)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2/4 = 0.5, because there are four sentences in the training set"
+        },
+        {
+          "id": "b",
+          "text": "1/4 = 0.25, because cat is one of four possible words that follow 'the'"
+        },
+        {
+          "id": "c",
+          "text": "2/6 = 0.333, the count of 'the cat' divided by the count of 'the' in the text"
+        },
+        {
+          "id": "d",
+          "text": "2/10 = 0.2, because the corpus has ten distinct words in all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A bigram probability is count(the, cat) / count(the). 'the' occurs 6 times and 'the cat' twice. The number of sentences and the number of distinct words are not in the formula."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the same model P(rug | a) comes out as exactly 0.000, though 'a rug' is good English. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model checked the pair against a grammar and found it ungrammatical"
+        },
+        {
+          "id": "b",
+          "text": "A bigram model can only predict words that follow 'the', not those that follow 'a'"
+        },
+        {
+          "id": "c",
+          "text": "Rare words such as rug are removed from a model before it is trained"
+        },
+        {
+          "id": "d",
+          "text": "The pair never occurred in the training text, so its count is zero (zero-frequency problem)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Raw counts give an unseen pair probability 0 and any sentence containing it probability 0. The model contains no notion of grammar or of similar words, which is the gap that smoothing and, later, learned representations address."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Zen of Python (139 words), what share of the word triples occur exactly once?",
+      "options": [
+        {
+          "id": "a",
+          "text": "98%: 126 of the 129 distinct triples occur exactly once"
+        },
+        {
+          "id": "b",
+          "text": "About 69%, as for single words, because word sequences repeat like words do"
+        },
+        {
+          "id": "c",
+          "text": "About 50%, because a triple is as likely to repeat as not"
+        },
+        {
+          "id": "d",
+          "text": "Fewer than 5%, because common phrases are repeated through a text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "69% of the single words, 95% of the pairs and 98% of the triples occur once. Longer sequences repeat less and less often, which is why a count model has little to say about a sequence it has not met."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On the lab text, 89.4% of the test bigrams and 100% of the test trigrams never occurred in training. What follows for an unsmoothed trigram model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It scores the paragraph well, because unseen trigrams are treated as typical"
+        },
+        {
+          "id": "b",
+          "text": "It falls back to bigrams automatically, since that is what a trigram model does"
+        },
+        {
+          "id": "c",
+          "text": "It reports a perplexity close to the vocabulary size, like a uniform guess"
+        },
+        {
+          "id": "d",
+          "text": "Every trigram of the test paragraph gets probability 0, so the paragraph is impossible"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Raw maximum-likelihood counts have no fallback: every trigram absent from training gets probability 0, and the product over the paragraph is 0 (perplexity infinite). Backing off or smoothing has to be added deliberately."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In lab Step 2 the smoothed bigram model is scored by perplexity. Which line of its output is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "k=0 is infinite, k=0.1 is best at 181.3, and k=1 gives 188.3 (uniform: 201)"
+        },
+        {
+          "id": "b",
+          "text": "k=0 is best, because smoothing adds noise that raises the perplexity"
+        },
+        {
+          "id": "c",
+          "text": "k=1 is best, because adding one to every count is the standard recommendation"
+        },
+        {
+          "id": "d",
+          "text": "Every k gives a perplexity below 100, since a bigram model learns English well"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With k=0 at least one test bigram has probability 0, so the perplexity is infinite. The best of the values tried was k=0.1 (181.3) and add-one was worse (188.3). On 313 words of training text even the best model is only about 10% better than a uniform guess."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the add-k toy example, 'a' was followed by dog once and cat once, and 10 words can follow. What is P(rug | a) under add-one smoothing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(0 + 1) / (2 + 10) = 0.0833"
+        },
+        {
+          "id": "b",
+          "text": "(0 + 1) / 2 = 0.5, because the smoothing count is divided by the number of seen followers"
+        },
+        {
+          "id": "c",
+          "text": "1 / 10 = 0.1, because every word that could follow gets the same probability"
+        },
+        {
+          "id": "d",
+          "text": "0 / 12 = 0, because rug was never seen after 'a', and smoothing leaves that count alone"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Add-k adds k to the count and k times the vocabulary size to the denominator: (0 + 1) / (2 + 1 x 10) = 1/12 = 0.0833. Dividing by 2 would make the probabilities sum to more than 1, and a result of 0 is what smoothing exists to prevent."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With add-one smoothing, how much of the probability after 'a' goes to the eight words never seen after it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.0833, the share of a single unseen word such as rug"
+        },
+        {
+          "id": "b",
+          "text": "0, because smoothing only changes the probabilities of seen words"
+        },
+        {
+          "id": "c",
+          "text": "0.6667 (two thirds), from a context seen only twice"
+        },
+        {
+          "id": "d",
+          "text": "0.2667, the share that add-0.1 smoothing gives them"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Eight unseen words each get 1/12, so together they hold 8/12 = 0.6667. 0.0833 is one of them; 0.2667 is what k=0.1 gives. Chen and Goodman report that additive smoothing performs poorly, and this over-generous share is one reason."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In lab Step 3, a model with a three-word context reproduces the training text: 21 of 21 four-word windows are copied. What explains it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "313 of 314 three-word contexts had a single follower, so sampling had no choice"
+        },
+        {
+          "id": "b",
+          "text": "The model memorised the text on purpose by storing every sentence in a list"
+        },
+        {
+          "id": "c",
+          "text": "Three-word contexts are the best predictors of English, so the output was correct"
+        },
+        {
+          "id": "d",
+          "text": "The random seed was chosen so that the generated text equals the training text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With so little data nearly every long context occurred once, so sampling has exactly one option. The longer the context, the more fluent and the more copied the output; to avoid copying a model needs enough data per context or a way to generalise."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the 'change one thing and predict' question, only the first two paragraphs are used for training. What happens to the share of unseen test words?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It falls, because shorter training text has less noise to confuse the counts"
+        },
+        {
+          "id": "b",
+          "text": "It rises from 36.6% to 50.0%: with less text, fewer test words have been met before"
+        },
+        {
+          "id": "c",
+          "text": "It stays at 36.6%, because the test paragraph does not change"
+        },
+        {
+          "id": "d",
+          "text": "It rises to 100%, because a model with little text never recognises any word"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The test paragraph is the same but the training text is less than half as long, so more of its words were never seen. Bigrams rise from 89.4% to 95.7%, and trigrams were already at 100.0%."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the lesson's own timeline, what do Shannon's 1948 paper and the 2003 paper of Bengio et al. show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rules were replaced by statistics in the 1990s, and neural models appeared after 2010"
+        },
+        {
+          "id": "b",
+          "text": "Neural language models came first and counting methods were an invention of the 1980s"
+        },
+        {
+          "id": "c",
+          "text": "Statistical and neural methods never overlapped, because each era ended before the next"
+        },
+        {
+          "id": "d",
+          "text": "Counted statistics date from 1948, and neural language models predate the 2010s"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Shannon built word n-gram approximations in 1948 and Bengio et al. published a neural probabilistic language model in 2003; n-gram models were still being scaled to 2 trillion tokens in 2007. The 'three eras' story is a simplification, and the eras overlap."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Bengio et al. note that a full joint table over 10 consecutive words with a vocabulary of 100,000 has about 10^50 free parameters. What does this illustrate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That a language model needs 10^50 parameters to work, so none can ever be built"
+        },
+        {
+          "id": "b",
+          "text": "The curse of dimensionality: possible sequences grow exponentially with their length"
+        },
+        {
+          "id": "c",
+          "text": "That a vocabulary of 100,000 words is too small to cover real English text"
+        },
+        {
+          "id": "d",
+          "text": "That neural networks need a separate parameter for every word sequence they read"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The count is for a full table over all 10-word sequences, 100,000^10 - 1 = 10^50 - 1. It explains why raw n-gram tables are sparse and why Bengio et al. learn a compact function of word vectors instead; real models are not tables."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Chen and Goodman compare smoothing methods on large text. What do they report about the simplest method, additive smoothing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It performs best, because adding the same amount to every count is neutral"
+        },
+        {
+          "id": "b",
+          "text": "It performs well on small data and poorly only on large data, as add-one does"
+        },
+        {
+          "id": "c",
+          "text": "It performs poorly, while Katz smoothing and held-out interpolation do well"
+        },
+        {
+          "id": "d",
+          "text": "It is identical to Katz smoothing when k is set to 1, so they give the same result"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Their comparison says additive smoothing performs poorly and that katz and interp-held-out consistently perform well. The lab's own numbers agree in a small way: add-one (188.3) is worse than add-0.1 (181.3)."
+    }
+  ]
+}

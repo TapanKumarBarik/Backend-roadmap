@@ -43,7 +43,7 @@ flowchart TD
 | **Size problem** | Each new case needs a new rule, and rules interact | The number of possible sequences grows as $\lvert V \rvert^N$: for 10 words and a 100,000-word vocabulary, $10^{50} - 1$ free parameters in a full joint table (Bengio et al.) | A number of parameters that grows with the vocabulary and the model, not with the number of possible sequences |
 | **Maintenance** | A person edits rules and re-tests them all | Collect more text, recount, tune smoothing | Train and evaluate; the cost moves to compute and data |
 
-Counting only the sequences that occurred makes the real table far smaller than $\lvert V \rvert^N$, but still sparse.
+Counting only the sequences that occurred makes the real table far smaller than $\lvert V \rvert^N$, but still sparse: the lab measures how sparse on a real paragraph of English.
 
 ---
 
@@ -275,6 +275,351 @@ words: 139
 
 In 139 words, 69% of the single words, 95% of the word pairs and 98% of the word triples occur exactly once. As $N$ grows, almost every sequence is a one-off, so a count-based model has nothing to say about a sequence it has not met. That is the practical meaning of the curse of dimensionality for language, and the reason for smoothing and, later, for learned representations. (The scale of the problem in practice: [Brants et al. (2007)](https://aclanthology.org/D07-1090.pdf) trained n-gram models on up to 2 trillion tokens, giving models with up to 300 billion n-grams, and introduced a cheap smoothing method called Stupid Backoff.)
 
+## Going deeper: what smoothing does to one probability
+
+The remedy for $P(\text{rug} \mid \text{a}) = 0$ is to move some probability from the n-grams that were seen to the ones that were not. The simplest version is **add-$k$ smoothing**: pretend every possible next word was seen $k$ extra times. Then $P(w \mid a) = \dfrac{\text{count}(a, w) + k}{\text{count}(a) + k\lvert V \rvert}$. In the toy corpus, "a" was followed by "dog" once and "cat" once, and ten different words can follow anything:
+
+```python
+from collections import Counter
+
+corpus = ["the cat sat on the mat", "the dog sat on the rug", "the cat chased the dog", "a dog chased a cat"]
+tokens = [["<s>"] + s.split() + ["</s>"] for s in corpus]
+followers = Counter()                      # words that followed 'a'
+for t in tokens:
+    for prev, nxt in zip(t, t[1:]):
+        if prev == "a":
+            followers[nxt] += 1
+
+next_vocab = sorted({w for t in tokens for w in t[1:]})          # every word that can come next
+V, c = len(next_vocab), sum(followers.values())
+print("counts after 'a':", dict(followers), " total", c, " possible next words", V)
+print()
+for k in (0, 1, 0.1):
+    probs = {w: (followers[w] + k) / (c + k * V) for w in next_vocab}
+    unseen_mass = sum(p for w, p in probs.items() if followers[w] == 0)
+    print(f"add-{k}:  P(cat|a) = {probs['cat']:.4f}   P(rug|a) = {probs['rug']:.4f}   "
+          f"sum = {sum(probs.values()):.4f}   mass given to never-seen followers = {unseen_mass:.4f}")
+```
+
+**Output:**
+
+```text
+counts after 'a': {'dog': 1, 'cat': 1}  total 2  possible next words 10
+
+add-0:  P(cat|a) = 0.5000   P(rug|a) = 0.0000   sum = 1.0000   mass given to never-seen followers = 0.0000
+add-1:  P(cat|a) = 0.1667   P(rug|a) = 0.0833   sum = 1.0000   mass given to never-seen followers = 0.6667
+add-0.1:  P(cat|a) = 0.3667   P(rug|a) = 0.0333   sum = 1.0000   mass given to never-seen followers = 0.2667
+```
+
+Read the three rows. With $k = 0$, "rug" is impossible and "cat" has 0.5. With $k = 1$ ("add-one"), "rug" gets $\frac{0 + 1}{2 + 10} = 0.0833$ and "cat" falls to $\frac{1 + 1}{2 + 10} = 0.1667$; the eight words never seen after "a" now hold 0.6667 of all the probability, from a context seen twice. With $k = 0.1$ the unseen words hold 0.2667. The probabilities still sum to 1 in every row, so smoothing is a redistribution, not an addition.
+
+**A harder case.** How much mass the unseen words should get is a real question with a data-dependent answer: add-one gives two thirds of the probability to words never seen after "a", which is plainly too generous when the context has only been seen twice. [Chen and Goodman (1996)](https://arxiv.org/abs/cmp-lg/9606011) compared smoothing methods on large text and report that "additive smoothing performs poorly" while Katz smoothing and held-out interpolation "consistently perform well". The lab sees the same thing on a paragraph of Alice in Wonderland: the best $k$ is 0.1, not 1.
+
+**An honest limit.** Smoothing makes unseen sequences possible but does not make them *sensible*. The smoothed model gives "rug" a small probability after "a" for the same reason it gives "mat" one: both are words that follow something. It has no notion that rugs and mats are alike, and the lab shows what that costs: on 313 words of training text a smoothed bigram model barely beats a uniform guess. Giving "rug" credit because it resembles "mat" is what the representations of the next lesson are for.
+
+---
+
+## Hands-on lab: how sparse is English, and what does smoothing buy
+
+**Goal.** By the end you will have measured how many n-grams of a held-out English paragraph a model trained on a small text has never seen, scored a smoothed bigram model with perplexity, and watched models with longer contexts start copying their training text.
+
+**Setup.** Everything is standard-library Python with a Run button. The text is the first six paragraphs of *Alice's Adventures in Wonderland* (Lewis Carroll; public domain; text from [Project Gutenberg ebook #11](https://www.gutenberg.org/ebooks/11), punctuation normalised to plain quotes): five paragraphs, 313 words, for training and the sixth, 141 words, for testing. A bit over 300 words of training text is far too little for a real language model; that is the point. Counts are per token, where a token is a run of letters and apostrophes (so "rabbit-hole" is two tokens), which is why the program prints slightly higher word counts than a plain split.
+
+### Step 1: The table of possible and observed n-grams
+
+```python
+import re
+
+TRAIN_TEXT = """
+Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to
+do: once or twice she had peeped into the book her sister was reading, but it had no pictures or
+conversations in it, "and what is the use of a book," thought Alice "without pictures or
+conversations?"
+
+So she was considering in her own mind (as well as she could, for the hot day made her feel very
+sleepy and stupid), whether the pleasure of making a daisy-chain would be worth the trouble of
+getting up and picking the daisies, when suddenly a White Rabbit with pink eyes ran close by her.
+
+There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to
+hear the Rabbit say to itself, "Oh dear! Oh dear! I shall be late!" (when she thought it over
+afterwards, it occurred to her that she ought to have wondered at this, but at the time it all
+seemed quite natural); but when the Rabbit actually took a watch out of its waistcoat-pocket, and
+looked at it, and then hurried on, Alice started to her feet, for it flashed across her mind that
+she had never before seen a rabbit with either a waistcoat-pocket, or a watch to take out of it, and
+burning with curiosity, she ran across the field after it, and fortunately was just in time to see
+it pop down a large rabbit-hole under the hedge.
+
+In another moment down went Alice after it, never once considering how in the world she was to get
+out again.
+
+The rabbit-hole went straight on like a tunnel for some way, and then dipped suddenly down, so
+suddenly that Alice had not a moment to think about stopping herself before she found herself
+falling down a very deep well.
+"""
+
+TEST_TEXT = """
+Either the well was very deep, or she fell very slowly, for she had plenty of time as she went down
+to look about her and to wonder what was going to happen next. First, she tried to look down and
+make out what she was coming to, but it was too dark to see anything; then she looked at the sides
+of the well, and noticed that they were filled with cupboards and book-shelves; here and there she
+saw maps and pictures hung upon pegs. She took down a jar from one of the shelves as she passed; it
+was labelled "ORANGE MARMALADE", but to her great disappointment it was empty: she did not like to
+drop the jar for fear of killing somebody underneath, so managed to put it into one of the cupboards
+as she fell past it.
+"""
+
+
+def tokens(text):
+    return re.findall(r"[a-z']+", text.lower())
+
+
+train, test = tokens(TRAIN_TEXT), tokens(TEST_TEXT)
+V = len(set(train) | set(test))
+print(f"training words: {len(train)}   test words: {len(test)}   vocabulary seen anywhere: {V}")
+print()
+print(" n | possible n-grams |V|^n | distinct in training | test n-grams never seen in training")
+for n in (1, 2, 3):
+    seen = {tuple(train[i:i + n]) for i in range(len(train) - n + 1)}
+    test_grams = [tuple(test[i:i + n]) for i in range(len(test) - n + 1)]
+    unseen = sum(1 for g in test_grams if g not in seen)
+    print(f"{n:2d} | {V ** n:24,d} | {len(seen):20,d} | {unseen:4d} of {len(test_grams)} = {unseen / len(test_grams):.1%}")
+```
+
+**Output:**
+
+```text
+training words: 318   test words: 142   vocabulary seen anywhere: 201
+
+ n | possible n-grams |V|^n | distinct in training | test n-grams never seen in training
+ 1 |                      201 |                  155 |   52 of 142 = 36.6%
+ 2 |                   40,401 |                  292 |  126 of 141 = 89.4%
+ 3 |                8,120,601 |                  315 |  140 of 140 = 100.0%
+```
+
+With 201 different words there are 40,401 possible bigrams and over 8 million possible trigrams, yet the training text contains only 292 distinct bigrams and 315 distinct trigrams. The part that matters is the last column: **89.4%** of the test paragraph's bigrams and **100%** of its trigrams never occurred in training. A trigram model would assign probability 0 to every trigram of the test paragraph. Even single words fail: 36.6% of the test tokens are words the training text never used.
+
+### Step 2: Add-k smoothing and perplexity
+
+**Perplexity** is $\exp$ of the average negative log probability the model gives each test word: roughly, how many equally likely words it is torn between. A model that guesses uniformly over the vocabulary has perplexity $\lvert V \rvert$.
+
+```python
+import math
+import re
+from collections import Counter
+
+TRAIN_TEXT = """
+Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to
+do: once or twice she had peeped into the book her sister was reading, but it had no pictures or
+conversations in it, "and what is the use of a book," thought Alice "without pictures or
+conversations?"
+
+So she was considering in her own mind (as well as she could, for the hot day made her feel very
+sleepy and stupid), whether the pleasure of making a daisy-chain would be worth the trouble of
+getting up and picking the daisies, when suddenly a White Rabbit with pink eyes ran close by her.
+
+There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to
+hear the Rabbit say to itself, "Oh dear! Oh dear! I shall be late!" (when she thought it over
+afterwards, it occurred to her that she ought to have wondered at this, but at the time it all
+seemed quite natural); but when the Rabbit actually took a watch out of its waistcoat-pocket, and
+looked at it, and then hurried on, Alice started to her feet, for it flashed across her mind that
+she had never before seen a rabbit with either a waistcoat-pocket, or a watch to take out of it, and
+burning with curiosity, she ran across the field after it, and fortunately was just in time to see
+it pop down a large rabbit-hole under the hedge.
+
+In another moment down went Alice after it, never once considering how in the world she was to get
+out again.
+
+The rabbit-hole went straight on like a tunnel for some way, and then dipped suddenly down, so
+suddenly that Alice had not a moment to think about stopping herself before she found herself
+falling down a very deep well.
+"""
+
+TEST_TEXT = """
+Either the well was very deep, or she fell very slowly, for she had plenty of time as she went down
+to look about her and to wonder what was going to happen next. First, she tried to look down and
+make out what she was coming to, but it was too dark to see anything; then she looked at the sides
+of the well, and noticed that they were filled with cupboards and book-shelves; here and there she
+saw maps and pictures hung upon pegs. She took down a jar from one of the shelves as she passed; it
+was labelled "ORANGE MARMALADE", but to her great disappointment it was empty: she did not like to
+drop the jar for fear of killing somebody underneath, so managed to put it into one of the cupboards
+as she fell past it.
+"""
+
+
+def tokens(text):
+    return re.findall(r"[a-z']+", text.lower())
+
+
+train, test = tokens(TRAIN_TEXT), tokens(TEST_TEXT)
+vocab = sorted(set(train) | set(test))
+V = len(vocab)
+bigrams = Counter(zip(train, train[1:]))
+unigrams = Counter(train[:-1])          # how often each word is followed by something
+
+
+def perplexity(k):
+    """exp of the average negative log probability of the test bigrams under add-k smoothing."""
+    total = 0.0
+    for a, b in zip(test, test[1:]):
+        p = (bigrams[(a, b)] + k) / (unigrams[a] + k * V)
+        if p == 0:
+            return float("inf")
+        total += -math.log(p)
+    return math.exp(total / (len(test) - 1))
+
+
+print("add-k smoothing: perplexity of the test paragraph under the bigram model")
+for k in (0, 0.01, 0.1, 0.5, 1, 2):
+    print(f"  k={k:<5} perplexity = {perplexity(k):10.1f}")
+print(f"  uniform guess over the vocabulary would give perplexity {V}")
+```
+
+**Output:**
+
+```text
+add-k smoothing: perplexity of the test paragraph under the bigram model
+  k=0     perplexity =        inf
+  k=0.01  perplexity =      274.7
+  k=0.1   perplexity =      181.3
+  k=0.5   perplexity =      183.3
+  k=1     perplexity =      188.3
+  k=2     perplexity =      192.9
+  uniform guess over the vocabulary would give perplexity 201
+```
+
+Without smoothing ($k = 0$) the perplexity is infinite, because at least one test bigram has probability 0. The best value is $k = 0.1$ at 181.3, and add-one gives 188.3. Against the uniform guess of 201 the best model is only about 10% better: 313 words of text cannot teach a bigram model much about the next word, and smoothing cannot fix that.
+
+### Step 3: Longer contexts start to copy
+
+Generate from models that use a context of 1, 2 and 3 previous words, trained on the same text, and count how many four-word windows of the generated text also occur in the training text.
+
+```python
+import random
+import re
+from collections import defaultdict
+
+TRAIN_TEXT = """
+Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to
+do: once or twice she had peeped into the book her sister was reading, but it had no pictures or
+conversations in it, "and what is the use of a book," thought Alice "without pictures or
+conversations?"
+
+So she was considering in her own mind (as well as she could, for the hot day made her feel very
+sleepy and stupid), whether the pleasure of making a daisy-chain would be worth the trouble of
+getting up and picking the daisies, when suddenly a White Rabbit with pink eyes ran close by her.
+
+There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to
+hear the Rabbit say to itself, "Oh dear! Oh dear! I shall be late!" (when she thought it over
+afterwards, it occurred to her that she ought to have wondered at this, but at the time it all
+seemed quite natural); but when the Rabbit actually took a watch out of its waistcoat-pocket, and
+looked at it, and then hurried on, Alice started to her feet, for it flashed across her mind that
+she had never before seen a rabbit with either a waistcoat-pocket, or a watch to take out of it, and
+burning with curiosity, she ran across the field after it, and fortunately was just in time to see
+it pop down a large rabbit-hole under the hedge.
+
+In another moment down went Alice after it, never once considering how in the world she was to get
+out again.
+
+The rabbit-hole went straight on like a tunnel for some way, and then dipped suddenly down, so
+suddenly that Alice had not a moment to think about stopping herself before she found herself
+falling down a very deep well.
+"""
+
+TEST_TEXT = """
+Either the well was very deep, or she fell very slowly, for she had plenty of time as she went down
+to look about her and to wonder what was going to happen next. First, she tried to look down and
+make out what she was coming to, but it was too dark to see anything; then she looked at the sides
+of the well, and noticed that they were filled with cupboards and book-shelves; here and there she
+saw maps and pictures hung upon pegs. She took down a jar from one of the shelves as she passed; it
+was labelled "ORANGE MARMALADE", but to her great disappointment it was empty: she did not like to
+drop the jar for fear of killing somebody underneath, so managed to put it into one of the cupboards
+as she fell past it.
+"""
+
+
+def tokens(text):
+    return re.findall(r"[a-z']+", text.lower())
+
+
+train = tokens(TRAIN_TEXT)
+
+
+def build(order):
+    table = defaultdict(list)
+    for i in range(len(train) - order):
+        table[tuple(train[i:i + order])].append(train[i + order])
+    return table
+
+
+def generate(order, seed, length=24):
+    rng = random.Random(seed)
+    table = build(order)
+    out = list(rng.choice(list(table)))
+    while len(out) < length:
+        options = table.get(tuple(out[-order:]))
+        if not options:
+            break
+        out.append(rng.choice(options))
+    return out
+
+
+train_trigrams = {tuple(train[i:i + 3]) for i in range(len(train) - 2)}
+train_fourgrams = {tuple(train[i:i + 4]) for i in range(len(train) - 3)}
+for order in (1, 2, 3):
+    words = generate(order, seed=5)
+    fours = [tuple(words[i:i + 4]) for i in range(len(words) - 3)]
+    copied = sum(1 for g in fours if g in train_fourgrams)
+    print(f"context of {order} word(s): {' '.join(words)}")
+    print(f"    4-word windows that also occur in the training text: {copied} of {len(fours)}")
+    table = build(order)
+    one = sum(1 for followers in table.values() if len(set(followers)) == 1)
+    print(f"    contexts followed by only one distinct word: {one} of {len(table)}")
+```
+
+**Output:**
+
+```text
+context of 1 word(s): picking the hedge in time it pop down went alice think about stopping herself before seen a watch to her own mind as well
+    4-word windows that also occur in the training text: 4 of 21
+    contexts followed by only one distinct word: 103 of 155
+context of 2 word(s): the rabbit hole went straight on like a tunnel for some way and then hurried on alice started to her that she ought to
+    4-word windows that also occur in the training text: 19 of 21
+    contexts followed by only one distinct word: 271 of 291
+context of 3 word(s): the way to hear the rabbit say to itself oh dear oh dear i shall be late when she thought it over afterwards it
+    4-word windows that also occur in the training text: 21 of 21
+    contexts followed by only one distinct word: 313 of 314
+```
+
+A one-word context produces word salad: 4 of its 21 four-word windows come from the training text. A two-word context reads like a distorted Alice (19 of 21 windows are copied). A three-word context copies the training text outright (21 of 21): with so little data, the extra lines show why: 313 of the 314 distinct three-word contexts were followed by only one word, so the "model" can do nothing but replay what it saw. More context makes the output more fluent *and* more of a memorised quotation; a model only avoids that when it has enough data for each context or a way to generalise.
+
+### Change one thing and predict
+
+In Step 1, keep only the first two paragraphs of the training text (use `TRAIN_TEXT.strip().split("\n\n")[:2]` joined with a space). **Before you run it**, write down whether the never-seen percentages for single words, bigrams and trigrams go up, down or stay the same, and roughly how far.
+
+<details>
+<summary>Answer</summary>
+
+```text
+training words: 113   test words: 142   vocabulary seen anywhere: 139
+
+ n | possible n-grams |V|^n | distinct in training | test n-grams never seen in training
+ 1 |                      139 |                   76 |   71 of 142 = 50.0%
+ 2 |                   19,321 |                  108 |  135 of 141 = 95.7%
+ 3 |                2,685,619 |                  110 |  140 of 140 = 100.0%
+```
+
+All three go up: single words 36.6% to 50.0%, bigrams 89.4% to 95.7%, trigrams stay at 100.0% (they were already at the ceiling). Less training text means fewer words and pairs that the test paragraph can match, and the lower orders have the most room to get worse. Notice also that the vocabulary shrinks to the words in the two paragraphs and the test text, which is why the "possible n-grams" column changes.
+</details>
+
+### Stretch
+
+Implement a back-off trigram model: use the trigram count if it is non-zero, otherwise fall back to the bigram, then the unigram, scaled by a constant (this is the idea behind the "Stupid Backoff" of Brants et al.). Does its perplexity on the test paragraph beat the smoothed bigram's 181.3? Remember that back-off scores are not probabilities unless you normalise them. (No solution is given.)
+
+### What you should have noticed
+
+Counting is a sound idea and a fragile one. The model is only as good as the overlap between what it has seen and what it will be asked, and in language that overlap shrinks with every extra word of context: 36.6%, 89.4% and 100% unseen for $N$ = 1, 2, 3 on this text. Smoothing keeps the probabilities finite; it cannot supply knowledge that the counts do not contain.
+
+---
 
 ## 7. Operational Validation Checkpoints
 
@@ -307,6 +652,26 @@ An $N$-gram model conditions on only the previous $N - 1$ words, so it cannot co
 
 ---
 
+## Key takeaways
+
+- **What did Shannon's 1948 paper already do?** It built "a series of approximations to English" from counted probabilities; the second-order word approximation is a bigram model.
+- **What does a bigram model estimate?** $P(w_t \mid w_{t-1})$, the count of the pair divided by the count of the first word: in the lesson's toy text, "the" was followed by cat, dog, mat and rug with 2/6, 2/6, 1/6 and 1/6.
+- **What is the zero-frequency problem?** A sequence absent from the training text gets probability 0, so one unseen pair makes a whole sentence impossible: `P(rug | a)` was exactly 0.
+- **How sparse is English at small scale?** On the lab text, 36.6% of test words, 89.4% of test bigrams and 100% of test trigrams never occurred in the 313 training words.
+- **What does add-k smoothing do, and which k was best?** It adds $k$ to every count so unseen pairs get some probability; add-one moved 0.6667 of the mass to unseen followers, and the best perplexity on the test paragraph was at $k = 0.1$ (181.3, against 188.3 for add-one).
+- **Why does a longer context make a model copy its training text?** With little data almost every context was followed by one word, so the model with a three-word context reproduced the training text outright: 21 of 21 four-word windows.
+
+## Glossary: terms in one line
+
+- **n-gram**: a sequence of $N$ consecutive words; an $N$-gram model predicts the next word from the previous $N - 1$.
+- **bigram model**: an n-gram model with $N = 2$, conditioning on one previous word.
+- **zero-frequency problem**: an unseen sequence gets probability 0 under raw counts.
+- **smoothing**: moving probability from seen to unseen sequences so that none is impossible.
+- **perplexity**: $\exp$ of the average negative log probability per word on test text; a uniform guess over $\lvert V \rvert$ words scores $\lvert V \rvert$.
+- **curse of dimensionality**: the number of possible word sequences grows exponentially with their length, so most are never seen in training.
+- **distributed representation**: a word represented by a vector of numbers learned from data, so words used alike get nearby vectors.
+
+---
 
 ## Further Reading & Sources
 
