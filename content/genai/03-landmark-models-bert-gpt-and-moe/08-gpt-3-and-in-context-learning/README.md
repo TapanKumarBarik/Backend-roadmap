@@ -1,642 +1,499 @@
-# Module 08: GPT-3 and In-Context Learning
+# GPT-3 and In-Context Learning
 
-> **Prerequisites:** [Track 03, Module 00: The Pretraining Paradigm](../00-the-pretraining-paradigm/README.md), [Track 02, Module 06: Scaled Dot-Product Attention](../../02-transformer-architecture/06-scaled-dot-product-attention/README.md), and [Track 02, Module 07: Attention Masks and Causal Masking](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md)  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Backend Engineers, Prompt & Agent Platform Engineers, LLM FinOps Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 50m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of In-Context Learning**  
-> **In-context learning adapts behavior in temporary attention activations, never in weights—trading one-time fine-tuning compute for recurring prompt token cost.** Because few-shot demonstrations are ordinary tokens inside the forward pass (`torch.no_grad()`), parameter checksums remain bit-for-bit identical, examples must fit inside `n_ctx`, and reliability scales strongly with parameter count (succeeding on `774M` where `124M` still echoes or loops).
+> **The Golden Rule of In-Context Learning:**
+> **The examples go in the prompt, and the weights do not change.** GPT-3's paper defines zero-shot, one-shot and few-shot by one thing only: how many demonstrations are written into the context at inference time, with "no gradient updates or fine-tuning". That makes adaptation free to set up and pay-per-request to use: every demonstration is re-read on every call, and they all have to fit inside the context window.
 
 ---
 
-## Why this matters
+After this lesson you can state what GPT-3 changed (a 175-billion-parameter decoder trained on 300 billion tokens, used through its prompt), rebuild its size and training compute from the paper's tables, read what the zero-, one- and few-shot numbers do and do not show, and work out what the demonstrations cost in tokens and memory. You will also watch a small model change its output when examples are added while a checksum shows its weights did not move.
 
-Module 00 established a two-phase paradigm — pretrain, then adapt — and named exactly one adaptation route: fine-tuning, updating the model's weights on labeled examples (module 03 did this for BERT). GPT-3's real contribution, and the reason it gets its own module separate from GPT-1/GPT-2 (module 07), is a **third adaptation route that needs neither labeled data nor a single weight update**: **in-context learning**. Show the model a few example (input, output) pairs *inside the prompt itself*, and its next-token predictions shift toward continuing the pattern — no gradient step, no `optimizer.step()`, no change to a single parameter. This module verifies that claim literally (checksums and raw parameter values, compared before and after generation), runs a real zero-shot vs. few-shot comparison on a real, locally-loadable GPT-2 model, and is honest about what a demo at this scale can and can't show: GPT-2 is dramatically smaller than GPT-3, and the local results below are weaker and noisier than the paper's — the mechanism is identical, the capability is not.
+## 1. Visual Mental Models: Four Ways to Use a Pretrained Model
 
----
-
-## 1. Architectural Mental Models & Verified Mechanics
-
-### Three ways to adapt a pretrained model, not two
+The paper ([Brown et al., 2020](https://arxiv.org/abs/2005.14165), submitted 28 May 2020, Section 2) lists four settings along a line of how much task-specific data is used:
 
 ```mermaid
 flowchart TD
-    Pre["Pretrained Model<br/>(Frozen Base Weights)"]
-    Pre -->|"Grad Descent"| FT["Fine-Tuning (03)"]
-    Pre -->|"Instruction"| ZS["Zero-Shot"]
-    Pre -->|"K Demos"| ICL["In-Context Learning"]
-
-    FT --> FTOut["Saved Weights<br/>(0 Prompt Cost)"]
-    ZS --> ZSOut["Lower Format<br/>Reliability"]
-    ICL --> ICLOut["Shifted Logits<br/>(0 Weight Update)"]
+    M["Pretrained decoder"] --> FT["Fine-tuning: update the weights on thousands of labelled examples"]
+    M --> FS["Few-shot: K demonstrations in the context, no weight update"]
+    M --> OS["One-shot: one demonstration plus an instruction"]
+    M --> ZS["Zero-shot: only an instruction in words"]
 ```
 
-```text
- PHASE 2: ADAPTATION — now with a third option
- ──────────────────────────────────────────────
- 1. Fine-tuning (module 03)          2. Zero-shot prompting        3. In-context learning (this module)
-    Weight updates via gradient         No examples, no weight        A FEW examples placed in the
-    descent on labeled examples         updates — just an              prompt, still no weight
-    Changes the model permanently       instruction in the prompt      updates — the examples steer
-                                                                        the SAME forward pass that
-                                                                        zero-shot prompting also uses
-```
+Fine-tuning is the usual route of the time (BERT and GPT-1 both used it) and the paper does not use it for GPT-3, "because our focus is on task-agnostic performance". The other three differ only in the prompt. Few-shot lets $K$ be any number from 0 up to the context window, "typically 10 to 100", because the window is $n_{ctx} = 2048$ tokens.
 
-Fine-tuning and in-context learning both "adapt" a pretrained model to a task, but they differ in the one dimension that matters most for cost and reversibility: fine-tuning permanently changes weights (module 03's BERT classifier is a genuinely different set of parameters after training than before); in-context learning changes nothing about the model at all — it is a single forward pass, exactly the kind module 00's causal language modeling objective already produces, just handed a longer, structured prompt.
-
-### Verified: literally no weight updates occur
-
-The claim "no weight updates" is checkable, not just assumed. This runs real generation through GPT-2-large, and directly compares a whole-parameter checksum and individual parameter values before and after:
-
-```python
-from transformers import GPT2LMHeadModel, GPT2TokenizerFast
-import torch, hashlib
-
-tok = GPT2TokenizerFast.from_pretrained("gpt2-large")
-model = GPT2LMHeadModel.from_pretrained("gpt2-large")
-model.eval()  # inference mode; nowhere below is .backward() or optimizer.step() called
-
-def param_checksum(m):
-    h = hashlib.sha256()
-    for p in m.parameters():
-        h.update(p.detach().numpy().tobytes())
-    return h.hexdigest()
-
-before = param_checksum(model)
-before_vals = [model.transformer.h[0].mlp.c_fc.weight[0, 0].item(),
-               model.transformer.h[5].attn.c_attn.weight[3, 3].item()]
-
-prompt = "Convert the verb to past tense.\njump ->"
-enc = tok(prompt, return_tensors="pt")
-with torch.no_grad():
-    out = model.generate(**enc, max_new_tokens=6, do_sample=False,
-                          pad_token_id=tok.eos_token_id)
-
-after = param_checksum(model)
-after_vals = [model.transformer.h[0].mlp.c_fc.weight[0, 0].item(),
-              model.transformer.h[5].attn.c_attn.weight[3, 3].item()]
-
-print("checksum before == after:", before == after)
-print("sample values before:", before_vals)
-print("sample values after :", after_vals)
-```
-
-Verified output:
-
-```text
-checksum before == after: True
-sample values before: [-0.05826445296406746, 0.023709140717983246]
-sample values after : [-0.05826445296406746, 0.023709140717983246]
-```
-
-A SHA-256 checksum over every one of GPT-2-large's ~774M parameters (computed below) is bit-for-bit identical before and after a full generation call, and two specific parameter values sampled from different layers match to full float precision. `model.eval()` is set, `torch.no_grad()` wraps the forward pass, and there is no `.backward()` or `optimizer.step()` anywhere in the code — generation is pure forward computation. Whatever "learning" in-context learning produces, it is not stored in the weights at all; it exists only in the intermediate activations of that one forward pass, and vanishes the moment the pass ends.
-
-### Verified: zero-shot vs. few-shot on the same task, same model
-
-If nothing in the weights changes, the only thing that can shift the model's output between zero-shot and few-shot is the **prompt itself** — more tokens for the model to condition its next-token prediction on. This runs the identical task (convert a verb to past tense) two ways — once with only an instruction, once with three worked examples added first — through the same GPT-2-large model:
-
-```python
-def generate(prompt, max_new_tokens=6):
-    enc = tok(prompt, return_tensors="pt")
-    with torch.no_grad():
-        out = model.generate(**enc, max_new_tokens=max_new_tokens,
-                              do_sample=False, pad_token_id=tok.eos_token_id)
-    return tok.decode(out[0][enc["input_ids"].shape[1]:], skip_special_tokens=True)
-
-zero_shot = "Convert the verb to past tense.\njump ->"
-
-few_shot = (
-    "Convert the verb to past tense.\n"
-    "walk -> walked\n"
-    "talk -> talked\n"
-    "play -> played\n"
-    "jump ->"
-)
-
-print("ZERO-SHOT:", repr(generate(zero_shot)))
-print("FEW-SHOT :", repr(generate(few_shot)))
-```
-
-Verified output (GPT-2-large, 774M parameters, greedy decoding):
-
-```text
-ZERO-SHOT: ' jump\nThe verb is a'
-FEW-SHOT : ' jumped\nrun -> ran\n'
-```
-
-Zero-shot, the instruction alone, GPT-2-large fails: it echoes "jump" back and drifts into an unrelated continuation ("The verb is a"), never producing "jumped". Few-shot, with exactly the same model and exactly the same weights (verified unchanged above), adding three worked examples to the prompt is enough for the model to complete "jump ->" with the correct "jumped" — and it even continues the established pattern unprompted, generating a *new* example ("run -> ran"). Nothing about the model changed between these two calls; only the prompt did. This is in-context learning, observed directly: the few-shot examples are functioning as a kind of implicit instruction that pure zero-shot phrasing did not supply.
-
-### Honest failure case: the same experiment on a much smaller model
-
-Running the identical zero-shot/few-shot prompts through base GPT-2 (124M parameters, roughly 6x smaller than GPT-2-large) is the module's honesty check — real capability, not just a scripted success:
-
-```text
-ZERO-SHOT (gpt2, 124M): ' jump\njump -> jump\n'
-FEW-SHOT  (gpt2, 124M): ' jump\ntalk -> talk\n'
-```
-
-Base GPT-2 fails **both** conditions — even with the same three worked examples, it never produces "jumped"; it just loops back to copying an example verb ("talk") instead of transforming the new one. This is not a scripted result: it is exactly the kind of unimpressive, real output this module commits to reporting honestly. Two things follow from putting both model sizes side by side: (1) in-context learning is not guaranteed to work — it is a capability, not a mechanism switch that always turns on when examples are added; and (2) the *same* few-shot prompt that failed on a 124M-parameter model succeeded on a 774M-parameter model of otherwise identical architecture. That single data point already points toward the paper finding cited below: in-context learning ability itself tends to improve with scale. GPT-3 at 175B parameters is roughly 226x larger still than GPT-2-large — this module's local demo shows the mechanism GPT-3 relies on, verified and real, but not GPT-3's capability, which this environment has no way to reproduce (no GPT-3 weights are open, and no API key is configured here).
-
-### Why this is architecturally possible at all: it's just longer attention, not new machinery
-
-Track 02 module 07 (Attention Masks and Causal Masking) established that causal self-attention lets every token attend to every token *before* it, and only those. The few-shot examples placed earlier in the prompt are not processed by some separate "learning" subsystem — they are ordinary tokens, sitting in ordinary positions, that the causal self-attention computing the prediction for "jump ->" can attend to exactly like any other preceding token (track 02 module 06's scaled dot-product attention, computed the same way regardless of whether the tokens being attended to are an instruction, an example, or ordinary prose). There is no additional "in-context learning module" bolted onto the transformer. The entire mechanism is: more relevant tokens are now present in the context window for attention to condition on, so the next-token distribution (track 01 module 15's logits-to-probabilities pipeline) shifts toward continuing the pattern those tokens establish. This is also why in-context learning is bounded by the context window (track 02 module 07 / GPT-2's 1024-token `n_ctx`, verified below) — examples that don't fit in the context simply cannot be attended to at all.
-
-### Verified: real scale numbers, GPT-2 family vs. GPT-3
-
-```python
-from transformers import AutoConfig
-for name in ["gpt2", "gpt2-medium", "gpt2-large", "gpt2-xl"]:
-    c = AutoConfig.from_pretrained(name)
-    print(name, "n_layer=", c.n_layer, "n_embd=", c.n_embd,
-          "n_head=", c.n_head, "n_ctx=", c.n_ctx)
-```
-
-Verified output:
-
-```text
-gpt2        n_layer= 12  n_embd= 768   n_head= 12  n_ctx= 1024
-gpt2-medium n_layer= 24  n_embd= 1024  n_head= 16  n_ctx= 1024
-gpt2-large  n_layer= 36  n_embd= 1280  n_head= 20  n_ctx= 1024
-gpt2-xl     n_layer= 48  n_embd= 1600  n_head= 25  n_ctx= 1024
-```
-
-Verified total parameter counts (summing `model.parameters().numel()`): GPT-2 base is **124,439,808** parameters; GPT-2-large (used in the demos above) is **774,030,080** parameters (~774M). GPT-3, per the original paper ("Language Models are Few-Shot Learners", Brown et al., 2020 — cited below), is **175 billion parameters across 96 layers** — these two figures (175B params, 96 layers) are real, published facts from the paper, not locally reproducible here, since GPT-3's weights were never released and no API key is configured in this environment. 175B is roughly 226x GPT-2-large's parameter count, and roughly 1,406x GPT-2 base's.
-
-### GPT-3's own published few-shot results (cited, not fabricated)
-
-The paper's central experimental result, run at GPT-3's actual scale rather than this module's local GPT-2 demo, is a systematic comparison across three prompting conditions on the same benchmark tasks: **zero-shot** (instruction only, no examples — what this module's zero-shot demo reproduced in miniature), **one-shot** (a single example), and **few-shot** (several examples, the same idea as this module's three-example prompt, though the paper uses many more per task and a much larger model). The paper reports that, across most of the benchmark suite it evaluates, accuracy climbs from zero-shot to one-shot to few-shot, and that the *size* of this improvement is itself larger for bigger models — exactly the same qualitative direction this module's own GPT-2-124M-vs-774M comparison stumbled onto, just at a scale this environment cannot run. This module deliberately does not restate a specific accuracy percentage from the paper here — go to the actual paper (linked below) for exact, per-task figures, since misremembering a specific number and presenting it as verified would violate the same standard this module holds its own local numbers to.
-
----
-
-## 2. Systematic Comparison Matrix & Reference
-
-### Adaptation Routes Comparison Matrix
-
-| Dimension | Fine-Tuning (Module 03) | Zero-Shot Prompting | Few-Shot In-Context Learning (This Module) |
-| :--- | :--- | :--- | :--- |
-| **Weight Mutation** | **Permanent** (gradient updates stored on disk) | None (`SHA-256` identical) | None (`SHA-256` identical) |
-| **Training Compute Needed** | Backward passes + optimizer state | Zero | Zero |
-| **Per-Request Token Overhead** | Minimal (short/no instructions needed) | Instruction tokens only | Instruction + $K$ worked example tokens |
-| **Context Window Pressure** | Low | Low | High (bounded strictly by `n_ctx`) |
-| **Multi-Tenant Serving** | Requires per-task weights or LoRA adapters | Single shared frozen model | Single shared frozen model |
-| **Small-Model Reliability** | High even on 110M–124M encoders/decoders | Brittle without instruction tuning | Scales sharply with size (`124M` fails where `774M` works) |
-
-### Core Concepts & Scale Reference
-
-| Concept | Verified Value / Meaning |
-| :--- | :--- |
-| **In-context learning (ICL)** | Adapting model behavior via examples placed in the prompt; zero weight updates (verified: SHA-256 checksum identical) |
-| **Zero-shot** | Instruction only, no examples |
-| **One-shot** | Exactly one example in the prompt |
-| **Few-shot** | Several (2+) examples in the prompt |
-| **Fine-tuning (Module 03)** | Adapts via gradient-based weight updates — the other adaptation route, structurally different from ICL |
-| **Why ICL works architecturally** | Causal self-attention (Track 02 Modules 06/07) attends over **more** relevant preceding tokens — no separate mechanism beyond a longer context |
-| **GPT-2 (base)** | `124,439,808` params; 12 layers, `n_ctx=1024` |
-| **GPT-2-large** | `774,030,080` params; 36 layers, `n_ctx=1024` |
-| **GPT-3 (paper)** | `175,000,000,000` params; 96 layers (`n_ctx=2048`) |
-| **Local demo vs. paper claim** | Local: verified real mechanism on a weak model (`774M`). Paper: verified real scale results on GPT-3 (`175B`), cited not run |
-
----
-
-## 3. Production War Story Post-Mortem: Unbounded Few-Shot Prompt Bloat Causing Truncation & `\$14,200`/Day Overrun
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Silent Accuracy Collapse on Fallback Model + Daily FinOps Budget Breach) |
-| **Detection / Resolution Time** | Detected in 12 hours via FinOps cost anomaly + classifier precision alerts / Resolved in 45 minutes |
-| **Impact** | `\$14,200`/day unbudgeted prompt-token spend on hosted endpoints; 40% misrouted tickets on legacy `1024`-token fallback |
-
-### What Happened
-
-A support-triage team replaced a fine-tuned BERT ticket classifier with dynamic few-shot prompting ("since ICL needs no training"). To cover 12 ticket categories, the prompt builder prepended 36 dynamic examples (~1,800 tokens) before the customer's incoming ticket across 4 million daily requests. Two failures occurred simultaneously: (1) on the primary hosted LLM endpoint, re-sending 1,800 demonstration tokens per call increased input token spend by 18x (`+\$14,200`/day); (2) when rate limits triggered failover to a self-hosted `1024`-token local causal model (`n_ctx=1024`), right-side truncation silently chopped off the incoming customer query after the 1,024th token, leaving the model to generate random new examples instead of classifying the user's ticket.
-
-**Incident Path: 1,800-Token Prefix Exceeds `n_ctx` and Budget**
+What the 2,048 tokens hold in the few-shot case:
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant Router as Triage API
-    participant Builder as Few-Shot Builder
-    participant Local as Local Model (1024 ctx)
-
-    Router->>Builder: Classify ticket (180 tokens)
-    Builder->>Router: 36 shots + ticket (1,980 tok x 4M/day)
-    Note over Router: +USD 14,200/day overrun + 429 rate limits
-    Router->>Local: Failover with 1,980-token prompt
-    Note over Local: Truncates past 1024 -> drops ticket!
-    Local-->>Router: Hallucinates from stale example
+flowchart TD
+    I["Instruction in words (optional)"] --> D["K demonstrations: input then answer"]
+    D --> Q["The new input, answer left blank"]
+    Q --> C["The model continues the text"]
+    C --> S["The continuation is the answer"]
 ```
 
-**Hardened Path: Token-Budgeted 4-Shot + Fine-Tuned Classifier**
+For a free-form answer the paper decodes with beam search (width 4, length penalty 0.6). For a multiple-choice task it gives $K$ examples with their correct answers, then the question alone, and compares the model's likelihood of each candidate completion, normalised per token for most tasks. There is no task-specific head and no label vocabulary: the "interface" is text.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Router as Triage API
-    participant Builder as Budgeted Builder
+### The model and its data
 
-    Router->>Builder: Reserve query + output headroom first
-    Builder-->>Router: Fits 4 nearest examples in n_ctx budget
-```
-
-### Root Cause Analysis
-
-1. **Treating Ephemeral ICL as Zero-Cost Adaptation**: Unlike fine-tuning (which pays compute once offline), ICL re-pays the prompt token cost of every demonstration on every single request.
-2. **Missing Context-Window Headroom Guard (`n_ctx`)**: Prompt assembly concatenated few-shot examples *before* checking `prompt_tokens + max_new_tokens <= n_ctx`, silently slicing the actual query on smaller fallback models.
-3. **Wrong Tool for High-Volume Fixed Taxonomy**: Static 12-class routing at 4M requests/day is a classic fine-tuned encoder workload (Module 03), whereas ICL shines for rapidly changing schemas or low-volume reasoning.
-
-### The Fix & Architectural Hardening
-
-- Implemented strict reverse-budgeting in the prompt builder: reserve `query_tokens + max_new_tokens` first, then greedily pack only up to `4` semantically similar examples within remaining `n_ctx` headroom.
-- Restored a fine-tuned classifier for the high-volume 12-class routing path, cutting recurring prompt spend by >92% while preserving few-shot ICL for long-tail edge workflows.
-- Added stop-sequence post-processing (`\n`) so unprompted extra generated examples (`run -> ran`) are cleanly stripped before downstream JSON parsing.
+The architecture is GPT-2's, with one change: the paper says the layers alternate "dense and locally banded sparse attention patterns" (as in the Sparse Transformer). Eight sizes were trained, all on the same 300 billion tokens, all with a 2,048-token window. The largest has 96 layers, $d_{model} = 12{,}288$, 96 heads of 128 numbers, a batch of 3.2 million tokens and a peak learning rate of $0.6 \times 10^{-4}$ (Table 2.1). The training text was a weighted mix (Table 2.2): filtered Common Crawl, WebText2 (an expanded version of GPT-2's WebText, with links scraped over a longer period), two book corpora (Books1 and Books2) and English Wikipedia. The paper says the sets are "not sampled in proportion to their size": the ones it views as higher quality are sampled more often, which "essentially accepts a small amount of overfitting in exchange for higher quality training data".
 
 ---
 
-## 4. Multi-Language Production Implementation: Token-Budgeted Few-Shot Builders & Weight Immutability Verification
+## 2. Worked Example: The Same Frozen Model, With and Without Examples
 
-The four implementations below enforce context-window (`n_ctx`) token budgets so queries are never truncated by demonstrations, strip unprompted extra continuations cleanly (`\n`), and verify weight immutability via SHA-256 hashing in Python.
+> [!NOTE]
+> **A constructed experiment, not a result from the paper.** The task and the ten test countries are mine, chosen to be easy. GPT-3 itself cannot be run here, so the mechanism is shown on GPT-2 small and medium. The numbers are from the run below, and they say nothing about GPT-3's accuracy.
 
-````carousel
-```go
-package icl
+**Setup.** The task is "What is the capital of X?". The prompt for $k$ demonstrations is $k$ blocks of `Q: What is the capital of France?` / `A: Paris`, then the test question with `A:` left open. The model is run greedily for 6 new tokens and the first line is read as the answer. Two scores are kept: **exact** (the line equals the capital, a trailing period ignored) and **city inside** (the right city appears anywhere in the line). A SHA-256 hash of every weight is taken before and after to check that nothing changed.
 
-import (
-	"fmt"
-	"strings"
-)
-
-type Shot struct {
-	Input  string
-	Output string
-	Tokens int
-}
-
-type PromptBudget struct {
-	MaxContextTokens int // e.g., 1024 for GPT-2
-	MaxNewTokens     int // Output generation headroom
-}
-
-// BuildBoundedFewShotPrompt reserves instruction + query + generation headroom first,
-// then appends as many worked examples as safely fit inside MaxContextTokens.
-func BuildBoundedFewShotPrompt(
-	instruction string,
-	instructionTokens int,
-	shots []Shot,
-	query string,
-	queryTokens int,
-	budget PromptBudget,
-) (string, int, error) {
-	overhead := instructionTokens + queryTokens + budget.MaxNewTokens
-	if overhead > budget.MaxContextTokens {
-		return "", 0, fmt.Errorf(
-			"query + headroom (%d tokens) exceeds model n_ctx (%d)",
-			overhead, budget.MaxContextTokens,
-		)
-	}
-
-	remaining := budget.MaxContextTokens - overhead
-	var sb strings.Builder
-	sb.WriteString(instruction)
-	sb.WriteString("\n")
-
-	usedShots := 0
-	for _, s := range shots {
-		if s.Tokens > remaining {
-			break // Drop excess shots rather than truncating the live query
-		}
-		sb.WriteString(fmt.Sprintf("%s -> %s\n", s.Input, s.Output))
-		remaining -= s.Tokens
-		usedShots++
-	}
-	sb.WriteString(fmt.Sprintf("%s ->", query))
-	return sb.String(), usedShots, nil
-}
-
-// ExtractSingleAnswer trims unprompted extra examples (e.g., " jumped\nrun -> ran\n").
-func ExtractSingleAnswer(rawCompletion string) string {
-	line, _, _ := strings.Cut(rawCompletion, "\n")
-	return strings.TrimSpace(line)
-}
-```
-<!-- slide -->
-```typescript
-// inContextAssembler.ts
-// Enforces n_ctx budget invariants across zero-shot, one-shot, and few-shot prompting
-// and parses single-shot completions cleanly.
-
-export interface FewShotExample {
-  input: string;
-  output: string;
-  tokenCount: number;
-}
-
-export interface AssembledPrompt {
-  prompt: string;
-  mode: "zero-shot" | "one-shot" | "few-shot";
-  includedShots: number;
-  totalPromptTokens: number;
-}
-
-export class InContextPromptAssembler {
-  constructor(private readonly modelMaxContext = 1024) {}
-
-  public assemble(
-    instruction: string,
-    instructionTokens: number,
-    examples: FewShotExample[],
-    query: string,
-    queryTokens: number,
-    maxNewTokens = 16
-  ): AssembledPrompt {
-    const fixedTokens = instructionTokens + queryTokens;
-    if (fixedTokens + maxNewTokens > this.modelMaxContext) {
-      throw new Error(`Fixed tokens + output (${fixedTokens + maxNewTokens}) exceed n_ctx=${this.modelMaxContext}`);
-    }
-
-    let remaining = this.modelMaxContext - fixedTokens - maxNewTokens;
-    const kept: FewShotExample[] = [];
-    for (const ex of examples) {
-      if (ex.tokenCount > remaining) break;
-      kept.push(ex);
-      remaining -= ex.tokenCount;
-    }
-
-    const lines = [instruction, ...kept.map((e) => `${e.input} -> ${e.output}`), `${query} ->`];
-    const mode = kept.length === 0 ? "zero-shot" : kept.length === 1 ? "one-shot" : "few-shot";
-    const usedTokens = this.modelMaxContext - maxNewTokens - remaining;
-
-    return {
-      prompt: lines.join("\n"),
-      mode,
-      includedShots: kept.length,
-      totalPromptTokens: usedTokens,
-    };
-  }
-
-  public static extractFirstLine(completion: string): string {
-    return completion.split("\n")[0].trim();
-  }
-}
-```
-<!-- slide -->
 ```python
-"""icl_verifier.py — Verify Zero Weight Mutation (SHA-256) & Context-Bounded Few-Shot ICL."""
 import hashlib
-from typing import List, Tuple
 import torch
-from transformers import GPT2LMHeadModel, GPT2TokenizerFast
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+tok = AutoTokenizer.from_pretrained("gpt2")
+DEMOS = [("France", "Paris"), ("Italy", "Rome"), ("Egypt", "Cairo"), ("Canada", "Ottawa"),
+         ("Brazil", "Brasilia"), ("Kenya", "Nairobi"), ("Peru", "Lima"), ("Norway", "Oslo")]
+TESTS = [("Japan", "Tokyo"), ("Spain", "Madrid"), ("Germany", "Berlin"), ("Russia", "Moscow"), ("Greece", "Athens"),
+         ("Poland", "Warsaw"), ("Cuba", "Havana"), ("Chile", "Santiago"), ("Sweden", "Stockholm"), ("Turkey", "Ankara")]
 
 
-class InContextLearningVerifier:
-    def __init__(self, model_name: str = "gpt2-large"):
-        self.tok = GPT2TokenizerFast.from_pretrained(model_name)
-        self.model = GPT2LMHeadModel.from_pretrained(model_name).eval()
-        self.n_ctx = int(self.model.config.n_ctx)
+def prompt(k, country):
+    shots = "".join(f"Q: What is the capital of {c}?\nA: {a}\n\n" for c, a in DEMOS[:k])
+    return shots + f"Q: What is the capital of {country}?\nA:"
 
-    def weights_sha256(self) -> str:
-        h = hashlib.sha256()
-        for p in self.model.parameters():
-            h.update(p.detach().cpu().numpy().tobytes())
-        return h.hexdigest()
 
-    def build_bounded_prompt(
-        self,
-        instruction: str,
-        demos: List[Tuple[str, str]],
-        query: str,
-        max_new_tokens: int = 8,
-    ) -> str:
-        query_block = f"{query} ->"
-        base_tokens = len(self.tok.encode(f"{instruction}\n{query_block}"))
-        budget = self.n_ctx - max_new_tokens - base_tokens
-        if budget < 0:
-            raise ValueError(f"Instruction + query exceed n_ctx={self.n_ctx}")
+def answer(model, text):
+    ids = tok(text, return_tensors="pt")["input_ids"]
+    with torch.no_grad():
+        out = model.generate(ids, max_new_tokens=6, do_sample=False, pad_token_id=tok.eos_token_id)
+    return tok.decode(out[0, ids.shape[1]:]).split("\n")[0].strip()
 
-        selected: List[str] = []
-        for inp, out in demos:
-            line = f"{inp} -> {out}\n"
-            cost = len(self.tok.encode(line))
-            if cost > budget:
-                break
-            selected.append(line)
-            budget -= cost
-        return f"{instruction}\n{''.join(selected)}{query_block}"
 
-    @torch.no_grad()
-    def run_verified_icl(self, prompt: str, max_new_tokens: int = 6) -> dict[str, object]:
-        before = self.weights_sha256()
-        enc = self.tok(prompt, return_tensors="pt")
-        out = self.model.generate(
-            **enc,
-            max_new_tokens=max_new_tokens,
-            do_sample=False,
-            pad_token_id=self.tok.eos_token_id,
-        )
-        after = self.weights_sha256()
-        raw_suffix = self.tok.decode(out[0][enc["input_ids"].shape[1]:], skip_special_tokens=True)
-        return {
-            "weights_unchanged": before == after,
-            "raw_completion": raw_suffix,
-            "first_answer": raw_suffix.split("\n")[0].strip(),
-        }
-```
-<!-- slide -->
-```csharp
-using System.Text;
+def score(model, k):
+    """(exact matches, answers that contain the right city somewhere) out of the 10 test countries."""
+    exact = contains = 0
+    for c, gold in TESTS:
+        a = answer(model, prompt(k, c)).rstrip(".").lower()
+        exact += a == gold.lower()
+        contains += gold.lower() in a
+    return exact, contains
 
-namespace GenAI.InContextLearning;
 
-public sealed record Demonstration(string Input, string Output, int EstimatedTokens);
-
-public sealed class FewShotPromptGuard
-{
-    private readonly int _maxContextTokens;
-
-    public FewShotPromptGuard(int maxContextTokens = 1024) => _maxContextTokens = maxContextTokens;
-
-    public string BuildPrompt(
-        string instruction,
-        int instructionTokens,
-        IEnumerable<Demonstration> examples,
-        string query,
-        int queryTokens,
-        int maxNewTokens = 16)
-    {
-        int reserved = instructionTokens + queryTokens + maxNewTokens;
-        if (reserved > _maxContextTokens)
-            throw new ArgumentException($"Prompt reservation ({reserved}) exceeds context window ({_maxContextTokens}).");
-
-        int remainingBudget = _maxContextTokens - reserved;
-        var sb = new StringBuilder().AppendLine(instruction);
-
-        foreach (var ex in examples)
-        {
-            if (ex.EstimatedTokens > remainingBudget) break;
-            sb.Append(ex.Input).Append(" -> ").AppendLine(ex.Output);
-            remainingBudget -= ex.EstimatedTokens;
-        }
-
-        sb.Append(query).Append(" ->");
-        return sb.ToString();
-    }
-
-    public static string ParseFirstContinuationLine(string rawCompletion)
-    {
-        int newlineIdx = rawCompletion.IndexOf('\n');
-        return (newlineIdx >= 0 ? rawCompletion[..newlineIdx] : rawCompletion).Trim();
-    }
-}
-```
-````
-
----
-
-## 5. Practical Hands-On Verification & CLI Workflows
-
-### CLI Verification 1: SHA-256 Weight Immutability Across Zero-Shot & Few-Shot Calls
-
-Run this command (using `gpt2` for fast CPU download/check, or `gpt2-large` to reproduce exact 774M numbers) to verify bit-for-bit identical weights across consecutive generation calls:
-
-```bash
-python -c "
-import hashlib, torch
-from transformers import GPT2LMHeadModel, GPT2TokenizerFast
-
-tok = GPT2TokenizerFast.from_pretrained('gpt2-large')
-m = GPT2LMHeadModel.from_pretrained('gpt2-large').eval()
-
-def sha(model):
+def weights_hash(model):
     h = hashlib.sha256()
     for p in model.parameters():
         h.update(p.detach().numpy().tobytes())
-    return h.hexdigest()
+    return h.hexdigest()[:16]
 
-h0 = sha(m)
-for tag, p in [('ZERO', 'Convert the verb to past tense.\njump ->'),
-               ('FEW ', 'Convert the verb to past tense.\nwalk -> walked\ntalk -> talked\nplay -> played\njump ->')]:
-    enc = tok(p, return_tensors='pt')
-    with torch.no_grad():
-        out = m.generate(**enc, max_new_tokens=6, do_sample=False, pad_token_id=tok.eos_token_id)
-    print(tag, repr(tok.decode(out[0][enc['input_ids'].shape[1]:], skip_special_tokens=True)))
-h1 = sha(m)
-print('checksum identical:', h0 == h1)
-"
+
+print("prompt tokens for k = 0, 1, 2, 4, 8:", [len(tok(prompt(k, "Japan"))["input_ids"]) for k in (0, 1, 2, 4, 8)])
+print(f"{'model / scoring':<27}" + "".join(f"  k={k}" for k in (0, 1, 2, 4, 8)) + "   (out of 10)")
+for name in ["gpt2", "gpt2-medium"]:
+    model = AutoModelForCausalLM.from_pretrained(name).eval()
+    before = weights_hash(model)
+    rows = [score(model, k) for k in (0, 1, 2, 4, 8)]
+    after = weights_hash(model)
+    print(f"{name + ', exact':<27}" + "".join(f"{r[0]:>5}" for r in rows))
+    print(f"{name + ', city inside':<27}" + "".join(f"{r[1]:>5}" for r in rows) + f"   weights unchanged: {before == after}")
+    if name == "gpt2":
+        for c, _ in TESTS[:4]:
+            print(f"  {c:<8} k=0 -> {answer(model, prompt(0, c))!r:<27} k=1 -> {answer(model, prompt(1, c))!r}")
 ```
 
-**Expected Output:**
+**Output:**
+
 ```text
-ZERO ' jump\nThe verb is a'
-FEW  ' jumped\nrun -> ran\n'
-checksum identical: True
+prompt tokens for k = 0, 1, 2, 4, 8: [12, 27, 42, 72, 135]
+model / scoring              k=0  k=1  k=2  k=4  k=8   (out of 10)
+gpt2, exact                    0   10   10   10   10
+gpt2, city inside              6   10   10   10   10   weights unchanged: True
+  Japan    k=0 -> 'The capital of Japan is Tokyo' k=1 -> 'Tokyo'
+  Spain    k=0 -> 'The capital of Spain is Valencia' k=1 -> 'Madrid'
+  Germany  k=0 -> 'The capital of Germany is Berlin' k=1 -> 'Berlin'
+  Russia   k=0 -> 'The capital of Russia is the' k=1 -> 'Moscow'
+gpt2-medium, exact             0    9    9    9    9
+gpt2-medium, city inside       4    9    9    9    9   weights unchanged: True
 ```
 
-### CLI Verification 2: Inspecting Context Window Budget vs. GPT-2/GPT-3 Scale
+Reading it:
 
-Check `n_ctx` limits and exact parameter totals across GPT-2 variants:
+- **Zero examples fail the exact score, not (always) the knowledge.** With $k = 0$ GPT-2 small writes a sentence (`The capital of Japan is Tokyo`), so the exact score is 0 of 10, and a lenient score finds the right city in 6 of 10 answers. One example is enough to move the output into the format of the example: 10 of 10 exact for the small model from $k = 1$ on.
+- **Content changes too, for some questions.** For Spain the model's zero-shot answer is `Valencia` and the one-shot answer is `Madrid`; for Russia the zero-shot line is cut at `the`. So the demonstration did more than set a format, for these two.
+- **Nothing was learned in the training sense.** The hash of all 124 million (and 355 million) parameters is the same before and after, and no optimizer exists in the program. Whatever changed was computed in the forward pass from the longer input.
+- **More examples did not help after the first.** The scores are flat from $k = 1$ to $k = 8$ because the task is easy. The GPT-3 paper's tasks are harder and show gains across $K$.
+- **Medium is not better here.** The 355-million model gets 9 of 10 at every $k \ge 1$, one fewer than the small one. With ten test items and one question, that is one answer, not evidence about scale.
+
+---
+
+## 3. Runnable Python Example: Rebuilding GPT-3's Size and Compute From Its Tables
+
+The paper's Table 2.1 gives layers and width for each of the eight models and Table D.1 gives their parameter counts and training compute. The program applies the block formula of the earlier lessons ($12d^2 + 13d$ per layer, plus the two embedding tables, GPT-2's 50,257-entry vocabulary and 2,048 positions) and the paper's compute rule ($6 \times$ parameters $\times$ tokens), and compares them with the paper.
+
+### Python (`gpt3_size_and_compute.py`)
+
+```python
+# GPT-3 paper, Table 2.1 (name, layers, d_model as printed, heads, d_head) and Table D.1 (parameters in millions)
+MODELS = [
+    ("Small", 12, 768, 12, 64, 125),
+    ("Medium", 24, 1024, 16, 64, 356),
+    ("Large", 24, 1536, 16, 96, 760),
+    ("XL", 24, 2048, 24, 128, 1_320),
+    ("2.7B", 32, 2560, 32, 80, 2_650),
+    ("6.7B", 32, 4096, 32, 128, 6_660),
+    ("13B", 40, 5140, 40, 128, 12_850),
+    ("175B", 96, 12288, 96, 128, 174_600),
+]
+VOCAB, CONTEXT = 50257, 2048          # GPT-2's vocabulary (the paper reuses GPT-2's tokenization), n_ctx from the paper
+
+
+def params(layers, d):
+    return 12 * layers * d * d + 13 * layers * d + VOCAB * d + CONTEXT * d + 2 * d
+
+
+print(f"{'model':<8}{'d_model':>8}{'heads x d_head':>16}{'formula (M)':>13}{'Table D.1 (M)':>15}")
+for name, layers, d, heads, d_head, paper_m in MODELS:
+    note = "" if heads * d_head == d else f"   <- {heads} x {d_head} = {heads * d_head}, not {d}"
+    print(f"{name:<8}{d:>8}{heads * d_head:>16}{params(layers, d) / 1e6:>13,.0f}{paper_m:>15,}{note}")
+
+d_fixed = 40 * 128
+print(f"\n13B with d_model = {d_fixed} instead of 5140: {params(40, d_fixed) / 1e6:,.0f}M   (Table D.1: 12,850M)")
+
+# Training compute: the paper's own recipe is params x tokens x 6 flops per parameter per token.
+n_params, tokens, pf_day = 174_600e6, 300e9, 8.64e19
+flops = 6 * n_params * tokens
+print(f"\nGPT-3 175B: 6 x {n_params:.4g} x {tokens:.3g} = {flops:.3e} flops = {flops / pf_day:,.0f} petaflop/s-days   (Table D.1: 3.14E+23 and 3.64E+03)")
+print(f"tokens seen per parameter: {tokens / n_params:.2f}")
+```
+
+**Output:**
+
+```text
+model    d_model  heads x d_head  formula (M)  Table D.1 (M)
+Small        768             768          125            125
+Medium      1024            1024          356            356
+Large       1536            1536          760            760
+XL          2048            3072        1,316          1,320   <- 24 x 128 = 3072, not 2048
+2.7B        2560            2560        2,652          2,650
+6.7B        4096            4096        6,658          6,660
+13B         5140            5120       12,953         12,850   <- 40 x 128 = 5120, not 5140
+175B       12288           12288      174,604        174,600
+
+13B with d_model = 5120 instead of 5140: 12,853M   (Table D.1: 12,850M)
+
+GPT-3 175B: 6 x 1.746e+11 x 3e+11 = 3.143e+23 flops = 3,637 petaflop/s-days   (Table D.1: 3.14E+23 and 3.64E+03)
+tokens seen per parameter: 1.72
+```
+
+The block formula reproduces Table D.1 for every size, to within the rounding of the paper's table (the paper rounds some entries to the nearest 10 million). It also exposes two things in Table 2.1 that a reader would otherwise copy without noticing:
+
+- **The 13B row prints $d_{model} = 5140$.** With 5,140, the count is 12,953 million, 100 million more than Table D.1. With $5{,}120 = 40 \times 128$, the count is 12,853 million, which matches. The printed 5140 is most likely a typo for 5120.
+- **The XL row prints 24 heads of 128 numbers with $d_{model} = 2048$.** $24 \times 128 = 3072$, not 2048, while Table D.1's 1,320 million agrees with a width of 2,048. A width of 2,048 allows 16 heads of 128. The table is internally inconsistent in that row, and the parameter count cannot tell which of the heads or the head size is the misprint.
+
+The compute check is the useful result: the paper's own recipe gives $3.143 \times 10^{23}$ floating-point operations, which is 3,637 petaflop/s-days (one such day is $8.64 \times 10^{19}$ operations), matching the table's 3.14E+23 and 3.64E+03. The model saw about 1.7 tokens per parameter. Lesson 11 returns to that ratio, because later models were trained on far more tokens per parameter.
+
+### The data mix
+
+Table 2.2 lists how much text each source had, the share of the training mix it was given, and how many passes ("epochs") that implied over 300 billion tokens. The program recomputes the last column.
+
+### Python (`gpt3_data_mix.py`)
+
+```python
+# GPT-3 paper, Table 2.2: tokens in each dataset, the share of the training mix it was sampled for, and the epochs the paper reports
+TOTAL = 300e9                                   # all models saw 300 billion training tokens (Table 2.1)
+DATA = [
+    # name, tokens in the dataset (billions), weight in the mix (%), epochs the paper reports for 300B tokens
+    ("Common Crawl (filtered)", 410, 60, 0.44),
+    ("WebText2", 19, 22, 2.9),
+    ("Books1", 12, 8, 1.9),
+    ("Books2", 55, 8, 0.43),
+    ("Wikipedia", 3, 3, 3.4),
+]
+print(f"{'dataset':<26}{'tokens (B)':>11}{'mix %':>7}{'tokens drawn (B)':>18}{'epochs, computed':>18}{'epochs, paper':>15}")
+for name, quantity, weight, paper_epochs in DATA:
+    drawn = TOTAL * weight / 100 / 1e9
+    print(f"{name:<26}{quantity:>11}{weight:>7}{drawn:>18.1f}{drawn / quantity:>18.2f}{paper_epochs:>15}")
+print(f"\nmix weights add up to {sum(w for _, _, w, _ in DATA)}%, so they are rounded")
+print("a dataset's share of all tokens seen vs of tokens available:")
+available = sum(q for _, q, _, _ in DATA)
+for name, quantity, weight, _ in DATA:
+    print(f"  {name:<26}{100 * quantity / available:>6.1f}% of the text available, {weight:>2}% of the text seen")
+```
+
+**Output:**
+
+```text
+dataset                    tokens (B)  mix %  tokens drawn (B)  epochs, computed  epochs, paper
+Common Crawl (filtered)           410     60             180.0              0.44           0.44
+WebText2                           19     22              66.0              3.47            2.9
+Books1                             12      8              24.0              2.00            1.9
+Books2                             55      8              24.0              0.44           0.43
+Wikipedia                           3      3               9.0              3.00            3.4
+
+mix weights add up to 101%, so they are rounded
+a dataset's share of all tokens seen vs of tokens available:
+  Common Crawl (filtered)     82.2% of the text available, 60% of the text seen
+  WebText2                     3.8% of the text available, 22% of the text seen
+  Books1                       2.4% of the text available,  8% of the text seen
+  Books2                      11.0% of the text available,  8% of the text seen
+  Wikipedia                    0.6% of the text available,  3% of the text seen
+```
+
+For three rows the recomputed epochs agree with the paper to rounding (0.44, 2.00 against 1.9, 0.44 against 0.43). For WebText2 and Wikipedia they do not (3.47 against 2.9 and 3.00 against 3.4), and the weights add up to 101%, so the paper's table is rounded in ways it does not spell out. What survives either way is the pattern: filtered Common Crawl is 82% of the text available but 60% of the text seen, and Wikipedia is 0.6% of the text available but 3% of the text seen. High-quality sources were passed over several times (the paper says some were seen "up to 3.4 times") while most of Common Crawl was seen less than once.
+
+---
+
+## 4. What the Results Show: Gains From Examples, and Where They Stop
+
+Every task in the paper is run zero-, one- and few-shot, with a model that never saw a gradient step for the task. The table below is a selection from the paper, for the 175-billion model, and the program computes the gain from each step.
+
+### Python (`gpt3_few_shot_results.py`)
+
+```python
+# GPT-3 175B, the paper's own numbers: Table 3.2 (LAMBADA), Table 3.3 (open-domain QA), CoQA text of Section 3.1, Table 3.9 (arithmetic)
+RESULTS = [
+    # task, zero-shot, one-shot, few-shot
+    ("TriviaQA (accuracy %)", 64.3, 68.0, 71.2),
+    ("NaturalQS (accuracy %)", 14.6, 23.0, 29.9),
+    ("WebQS (accuracy %)", 14.4, 25.3, 41.5),
+    ("CoQA (F1)", 81.5, 84.0, 85.0),
+    ("LAMBADA (accuracy %)", 76.2, 72.5, 86.4),
+    ("2-digit addition (%)", 76.9, 99.6, 100.0),
+    ("3-digit subtraction (%)", 48.3, 78.7, 94.2),
+    ("5-digit addition (%)", 0.7, 3.5, 9.3),
+]
+print(f"{'task':<26}{'0-shot':>8}{'1-shot':>8}{'few-shot':>10}{'gain 0 to 1':>13}{'gain 1 to few':>15}")
+for task, z, o, f in RESULTS:
+    print(f"{task:<26}{z:>8.1f}{o:>8.1f}{f:>10.1f}{o - z:>+13.1f}{f - o:>+15.1f}")
+```
+
+**Output:**
+
+```text
+task                        0-shot  1-shot  few-shot  gain 0 to 1  gain 1 to few
+TriviaQA (accuracy %)         64.3    68.0      71.2         +3.7           +3.2
+NaturalQS (accuracy %)        14.6    23.0      29.9         +8.4           +6.9
+WebQS (accuracy %)            14.4    25.3      41.5        +10.9          +16.2
+CoQA (F1)                     81.5    84.0      85.0         +2.5           +1.0
+LAMBADA (accuracy %)          76.2    72.5      86.4         -3.7          +13.9
+2-digit addition (%)          76.9    99.6     100.0        +22.7           +0.4
+3-digit subtraction (%)       48.3    78.7      94.2        +30.4          +15.5
+5-digit addition (%)           0.7     3.5       9.3         +2.8           +5.8
+```
+
+Three patterns are visible, and the paper mentions each:
+
+- **More examples usually help, with a diminishing return on easy tasks.** TriviaQA rises 3.7 then 3.2 points; CoQA 2.5 then 1.0; two-digit addition jumps from 76.9% to 99.6% with one example and then adds 0.4. The paper's abstract-level summary is that zero-shot performance improves steadily with model size while few-shot performance "increases more rapidly".
+- **One example is not always between zero and few.** On LAMBADA the one-shot score (72.5) is below the zero-shot one (76.2). The paper says zero-shot uses a different prompt format from the other two, and that its fill-in-the-blank format (which tells the model the answer is exactly one word) "is not effective one-shot, where it always performs worse than the zero-shot setting", perhaps because "all models still require several examples to recognize the pattern". The three columns are therefore not a clean ladder.
+- **The gaps are large on tasks that depend on format.** Open-domain questions without a retriever (WebQS) go from 14.4% to 41.5%. Multi-digit arithmetic shows the other end: even five-digit addition reaches only 9.3% with the examples.
+
+A second look at the TriviaQA row with the paper's Table 3.3 shows what "competitive" means. GPT-3's zero-shot 64.3% is above the fine-tuned closed-book T5-11B (50.1%) and its variant with extra pretraining (60.5%), and its few-shot 71.2% is above the 68.0% of a fine-tuned open-domain retrieval system, which is not a closed-book system. The paper marks the comparison with those caveats, and the lesson repeats them because a bare "beats the fine-tuned models" is not what the table says.
+
+---
+
+## 5. Practical CLI Workflows
+
+The checks below take a few minutes and use only the paper, a config file and a tokenizer. They are the first things to run before trusting a prompt design or a model card.
+
+### Workflow 1: read the architecture table from the paper itself
 
 ```bash
-python -c "
-from transformers import AutoConfig, AutoModelForCausalLM
-
-for name in ['gpt2', 'gpt2-large']:
-    c = AutoConfig.from_pretrained(name)
-    m = AutoModelForCausalLM.from_pretrained(name)
-    print(f'{name:10s} layers={c.n_layer:2d} n_embd={c.n_embd:4d} n_ctx={c.n_ctx} params={sum(p.numel() for p in m.parameters()):,}')
-"
+set -e
+# fetch the GPT-3 paper and print the architecture table (Table 2.1) from its text layer
+curl -sL -o gpt3.pdf https://arxiv.org/pdf/2005.14165
+python - <<'PY'
+import pypdf
+page = pypdf.PdfReader("gpt3.pdf").pages[7]            # page 8 of the PDF
+for line in page.extract_text().splitlines():
+    if line.startswith(("Model Name", "GPT-3")) or "Table 2.1" in line:
+        print(line)
+PY
+rm gpt3.pdf
 ```
 
-**Expected Output:**
+**Output:**
+
 ```text
-gpt2       layers=12 n_embd= 768 n_ctx=1024 params=124,439,808
-gpt2-large layers=36 n_embd=1280 n_ctx=1024 params=774,030,080
+Model Name nparams nlayers dmodel nheads dhead Batch Size Learning Rate
+GPT-3 Small 125M 12 768 12 64 0.5M 6.0 × 10−4
+GPT-3 Medium 350M 24 1024 16 64 0.5M 3.0 × 10−4
+GPT-3 Large 760M 24 1536 16 96 0.5M 2.5 × 10−4
+GPT-3 XL 1.3B 24 2048 24 128 1M 2.0 × 10−4
+GPT-3 2.7B 2.7B 32 2560 32 80 1M 1.6 × 10−4
+GPT-3 6.7B 6.7B 32 4096 32 128 2M 1.2 × 10−4
+GPT-3 13B 13.0B 40 5140 40 128 2M 1.0 × 10−4
+GPT-3 175B or “GPT-3” 175.0B 96 12288 96 128 3.2M 0.6 × 10−4
+Table 2.1: Sizes, architectures, and learning hyper-parameters (batch size in tokens and learning rate) of the models
+Table 2.1 shows the sizes and architectures of our 8 models. Here nparams is the total number of trainable parameters,
 ```
 
-### Hands-on exercises
+The page header and the table rows come straight out of the PDF's text layer (`pip install pypdf` first). The same technique works for any paper's tables, and it is how the 5140 and the 24 x 128 inconsistencies above were found: by checking a printed table against another table in the same paper.
 
-#### 1 — reproduce the no-weight-update verification
+### Workflow 2: how many demonstrations will fit?
 
-Run the checksum-and-sample-values code above yourself (with either `gpt2` or `gpt2-large`), but add a second checksum check *between* two separate `generate()` calls in the same script (not just one before and one after both). Confirm all three checksums are identical, and explain in your own words why running generation a second time cannot possibly change the result — connect it to the absence of any `.backward()` or `optimizer.step()` call anywhere in the code.
+```bash
+set -e
+# how many demonstrations fit? read the context size from the config, count tokens with the model's own tokenizer
+curl -s https://huggingface.co/gpt2/resolve/main/config.json | python -c "import json,sys; c=json.load(sys.stdin); print('gpt2 n_positions =', c['n_positions'])"
+python - <<'PY'
+from transformers import AutoTokenizer
+tok = AutoTokenizer.from_pretrained("gpt2")
+demo = "Q: What is the capital of France?\nA: Paris\n\n"
+query = "Q: What is the capital of Japan?\nA:"
+d, q = len(tok(demo)["input_ids"]), len(tok(query)["input_ids"])
+print(f"one demonstration = {d} tokens, the query = {q} tokens")
+for window in (1024, 2048):
+    print(f"window {window}: at most {(window - q - 6) // d} demonstrations (keeping 6 tokens for the answer)")
+PY
+```
 
-#### 2 — reproduce the zero-shot vs. few-shot comparison on a new task
+**Output:**
 
-Design your own simple pattern-completion task (an analogy task like "big -> small, hot -> cold, up -> ?", or a simple format conversion), and run it through `gpt2` and `gpt2-large` exactly as done above: once zero-shot, once with 2-3 worked examples. Report the real, raw output for all four runs, honestly — including if your task fails on both model sizes, or succeeds on both. Either outcome is informative; do not adjust the task after the fact just to make in-context learning look like it worked.
+```text
+gpt2 n_positions = 1024
+one demonstration = 14 tokens, the query = 12 tokens
+window 1024: at most 71 demonstrations (keeping 6 tokens for the answer)
+window 2048: at most 145 demonstrations (keeping 6 tokens for the answer)
+```
 
-#### 3 — measure the effect of context length on the few-shot examples
+The context size is a config field (`n_positions`) and a demonstration's length is a token count, not a character count. GPT-2 has half the window of GPT-3, so the same prompt design fits half as many demonstrations. Count tokens with the model's own tokenizer, and keep room for the answer and for the instruction.
 
-Using the same few-shot prompt that succeeded on `gpt2-large` above, pad the prompt with several hundred tokens of irrelevant filler text *before* the worked examples (but still within GPT-2's 1024-token `n_ctx`, verified above), pushing the examples further from the final "jump ->" query. Re-run generation and report whether the correct completion still appears. Connect whatever you find to this module's attention-based explanation: examples still inside the context window remain attendable, but their influence is not guaranteed to be identical regardless of position or amount of intervening text.
+---
 
-### Independent challenge
+## Going deeper: what the demonstrations cost, and what the paper cautions
 
-A colleague argues: "If in-context learning works, we never need fine-tuning (module 03) again — just put examples in the prompt every time." Using this module's verified findings (the checksum/parameter comparison, and the honest GPT-2-124M failure case), write two or three sentences on why this claim is wrong, considering both the per-request cost of re-sending examples and what the honest failure case implies about reliability at smaller scale or on harder tasks.
+Putting $K$ demonstrations in the prompt moves cost from training time to every request. Under stated assumptions (16-bit keys and values, ordinary multi-head attention with no sharing of key and value heads, GPT-3's 96 layers and width 12,288) the key-value cache of one token is $2 \times 96 \times 12{,}288 \times 2 = 4{,}718{,}592$ bytes. The program computes what a made-up classification service pays at several $K$, with 25-token demonstrations, a 30-token query and a 3-token answer.
 
-<details><summary>Discussion</summary>
+### Python (`demonstration_cost.py`)
 
-In-context learning has to re-supply its "adaptation" (the worked examples) inside every single prompt, since nothing is ever stored in the weights (verified above: the checksum is identical after generation) — this means every request pays the token cost of the examples again, unlike fine-tuning, module 03, where the adaptation is baked into the weights once and every subsequent call is free of that overhead. It is also not a guaranteed capability: this module's own GPT-2-124M result showed few-shot examples failing to produce the correct completion at all, while the same prompt succeeded on GPT-2-large — so for a given model size or a sufficiently hard task, in-context learning may simply not work reliably enough to replace a fine-tuned model, which is precisely why both adaptation routes (module 03's fine-tuning and this module's in-context learning) coexist in practice rather than one having replaced the other.
+```python
+# What the demonstrations cost, with assumptions stated. GPT-3 175B from the paper's Table 2.1: 96 layers, d_model 12288, n_ctx 2048.
+LAYERS, D_MODEL, N_CTX = 96, 12288, 2048
+BYTES = 2                                   # ASSUMPTION: 16-bit keys and values, ordinary multi-head attention (no sharing)
+kv_per_token = 2 * LAYERS * D_MODEL * BYTES
+print(f"key-value cache per token: 2 x {LAYERS} x {D_MODEL} x {BYTES} = {kv_per_token:,} bytes = {kv_per_token / 2**20:.1f} MiB")
+print(f"a full {N_CTX}-token window: {kv_per_token * N_CTX / 2**30:.1f} GiB per sequence\n")
 
+# A made-up classification service: every request carries k demonstrations of 25 tokens, a 30-token query and a 3-token answer.
+DEMO, QUERY, ANSWER = 25, 30, 3
+print(f"{'k':>4}{'prompt tokens':>15}{'share of window':>17}{'demo share of prompt':>22}{'cache for the prompt':>22}")
+for k in (0, 1, 4, 8, 20, 40, 80):
+    prompt = k * DEMO + QUERY
+    window = prompt + ANSWER
+    demo_share = 100 * k * DEMO / prompt
+    cache_mib = prompt * kv_per_token / 2**20
+    print(f"{k:>4}{prompt:>15}{100 * window / N_CTX:>16.1f}%{demo_share:>21.1f}%{cache_mib:>19,.0f} MiB")
+
+k_max = (N_CTX - QUERY - ANSWER) // DEMO
+print(f"\nlargest k that fits in {N_CTX} tokens: {k_max}   (the paper says 10 to 100 examples typically fit)")
+print(f"extra input tokens per 1,000,000 requests at k = 8: {8 * DEMO * 1_000_000:,}")
+```
+
+**Output:**
+
+```text
+key-value cache per token: 2 x 96 x 12288 x 2 = 4,718,592 bytes = 4.5 MiB
+a full 2048-token window: 9.0 GiB per sequence
+
+   k  prompt tokens  share of window  demo share of prompt  cache for the prompt
+   0             30             1.6%                  0.0%                135 MiB
+   1             55             2.8%                 45.5%                248 MiB
+   4            130             6.5%                 76.9%                585 MiB
+   8            230            11.4%                 87.0%              1,035 MiB
+  20            530            26.0%                 94.3%              2,385 MiB
+  40           1030            50.4%                 97.1%              4,635 MiB
+  80           2030            99.3%                 98.5%              9,135 MiB
+
+largest k that fits in 2048 tokens: 80   (the paper says 10 to 100 examples typically fit)
+extra input tokens per 1,000,000 requests at k = 8: 200,000,000
+```
+
+At $K = 8$ the prompt is 230 tokens, 87% of which are the same demonstrations on every request, and 11.4% of the window is used. The cache of that prefix is about 1 GiB per request under these assumptions. The assumptions matter: grouped-query attention (used by Llama 3) would shrink the cache by the ratio of query to key/value heads, and reusing a cached prefix across requests (prompt caching, Lesson 12 of the tokens track) would remove the recomputation. Neither is claimed for GPT-3, whose serving setup is not described in the paper.
+
+The paper is also careful about what the results mean. Four of its own cautions are worth repeating:
+
+1. **"Learning" or "recognizing"?** The paper says there is "ambiguity about whether few-shot learning actually learns new tasks 'from scratch' at inference time, or if it simply recognizes and identifies tasks that it has learned during training". The terms zero-, one- and few-shot are said to be agnostic on this.
+2. **Some tasks do not improve.** GPT-3 "does little better than chance" one-shot or few-shot on WIC (does a word have the same sense in two sentences) and ANLI (does one sentence imply another). The authors link this to having only a left-to-right model, which they expect to be weaker at tasks that compare two passages.
+3. **Contamination.** Common Crawl may contain test sets. The paper ran an overlap analysis, found the Wikipedia language-modelling sets and the Children's Book Test "almost entirely contained" in the training data and did not report them, and marked PIQA and Winograd results with an asterisk. LAMBADA had substantial genuine overlap, but the clean subset scored within 0.5% of the full set.
+4. **The objective itself.** Every token is weighted equally, and "task specification relies on forcing the desired task into a prediction problem". The authors expect pure prediction eventually to need other methods.
+
+---
+
+## Hands-on lab: examples in, weights unchanged
+
+**Goal.** By the end you will have changed a model's answers by editing only its prompt (with a hash proving the weights did not move), rebuilt GPT-3's parameter and compute numbers, found where its tables are inconsistent, and priced the demonstrations.
+
+**Setup.** Steps 2 to 4 are standard-library Python (Run button). Step 1 needs `torch` and `transformers` and downloads GPT-2 small and medium (about 2 GB); the CLI workflows need `curl`, `pypdf` and `transformers`.
+
+### Step 1: Demonstrations change the answer
+
+Run the program of Section 2 (it takes a few minutes on a CPU because it generates 100 answers per model). Look at the $k = 0$ answers for the four countries printed and decide whether each is wrong or only badly formatted.
+
+### Change one thing and predict
+
+Change the scoring line so that a demonstration is only counted if the model's answer is exactly the gold capital (no trailing period stripped) and keep `k = 0`. **Before you run it**, predict whether the exact score for GPT-2 small will move from 0 and why.
+
+<details>
+<summary>Answer</summary>
+
+It stays at 0, and it would stay at 0 even with the period rule changed back, because the answers at $k = 0$ are whole sentences (`The capital of Japan is Tokyo`), and no sentence equals the one word `Tokyo`. The "city inside" score of 6 of 10 is the part that separates format from knowledge. The stricter the scoring rule, the more a one-shot prompt looks like it added knowledge, when for several countries it only added a format.
+</details>
+
+### Step 2: Size and compute
+
+Run the first program of Section 3. Replace the 13B row's width with 5120 in the table and watch the count; then compute the training compute of the 13B model from its parameters and the 300 billion tokens, and compare it with the 2.31E+22 in Table D.1 (the paper lists 12,850 million parameters there).
+
+### Step 3: The data mix and the results
+
+Run the data-mix program and the results program. Which dataset is seen most often, and which had the lowest share of text seen relative to the text available? Which task in the results table is the only one where one-shot is worse than zero-shot, and what does the paper say about why?
+
+### Step 4: What the demonstrations cost
+
+Run the cost program with `DEMO = 60` (longer demonstrations) and find the largest $K$ that fits. Then change `BYTES` to 1 and `LAYERS` to 80 and describe what the first output line becomes, in words.
+
+### Stretch
+
+For a task of your choice, write the three prompt variants of the paper (instruction only, one demonstration, many demonstrations) and count their tokens with the GPT-2 tokenizer, as in the CLI workflow. Then estimate how many requests per day make a fine-tuned small model cheaper than the few-shot prompt, stating every price you assume. No solution is given.
+
+### What you should have noticed
+
+In-context learning is a way of using the forward pass: the model is unchanged (the hash said so), and the gains came from what was in the window. Demonstrations mostly fix the format and sometimes the content, they cost tokens and memory on every request, and they are bounded by the window. The paper's own tables repay a careful read, because two rows of Table 2.1 do not agree with Table D.1, and the three zero-, one- and few-shot columns are not always a clean ladder (LAMBADA's one-shot score is below its zero-shot score).
+
+---
+
+## Operational Validation Checkpoints
+
+<details>
+<summary><b>Checkpoint 1: A teammate says few-shot prompting "trains" the model on the examples. How do you check?</b></summary>
+
+**Hash the weights and time the call.** Compute a checksum of all parameters before and after a generation call with the examples in the prompt. In the lab it was identical for GPT-2 small and medium, and the program contains no optimizer. What changed was the input: the same function was evaluated on a longer context. Nothing carries over to the next request unless you put the examples in it again.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: Zero-shot scored 0% on your exact-match metric and few-shot 100%. Did the examples add knowledge?</b></summary>
+
+**Not necessarily.** Re-score the zero-shot outputs with a lenient rule (does the right answer appear in the text?) and read some of them. In the lab the zero-shot lenient score was 6 of 10 for the small model while exact match was 0 of 10, because the answers were full sentences. If the lenient score is also low, the demonstrations added knowledge or at least changed what the model chose to say (Spain: `Valencia` became `Madrid`). Report both scores.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: Your 80-example prompt works in a test and fails in production for long inputs. What is the first thing to count?</b></summary>
+
+**Tokens against the window.** Count the instruction, the demonstrations, the longest real input and the answer length in the model's tokenizer, and compare the sum with the context size. In the cost program, 80 demonstrations of 25 tokens leave 48 tokens for the query and the answer in a 2,048-token window. A longer input is either truncated, which can remove the question, or rejected. Also check that the window of the model in production is the one you tested: GPT-2's is 1,024 tokens, GPT-3's 2,048.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Further Reading & Sources
 
-- **Assuming "in-context learning" means the model is being trained a little bit during the forward pass.** Verified above: the parameter checksum and individual sampled values are bit-for-bit identical before and after generation. There is no gradient step of any kind, however small.
-- **Assuming a few-shot prompt is guaranteed to work just because it worked in someone else's example.** Verified above with base GPT-2 (124M): the identical few-shot prompt that succeeded on GPT-2-large failed outright on the smaller model, looping back to copying an example rather than transforming the new input.
-- **Treating GPT-2 results in this module as evidence about GPT-3's actual capability.** They are not — GPT-2-large (774M) is roughly 226x smaller than GPT-3 (175B, per the paper). This module's local code verifies the *mechanism* (no weight updates, attention over a longer context); GPT-3's published *few-shot benchmark numbers* are cited from the paper, not reproduced.
-- **Forgetting that in-context examples must fit inside the model's context window.** GPT-2's `n_ctx` is 1024 tokens (verified above via `AutoConfig`) — examples placed outside that window are not attendable at all, not merely "less influential."
-- **Forgetting stop-sequence trimming on raw few-shot completions.** As seen in GPT-2-large's `' jumped\nrun -> ran\n'`, an autoregressive decoder naturally keeps continuing the demonstrated format past your single answer unless you pass stop criteria or slice at the first newline.
+- [Language Models are Few-Shot Learners (Brown et al., 2020)](https://arxiv.org/abs/2005.14165) - Section 2 (settings, Tables 2.1 and 2.2), Section 3 (results), Section 5 (limitations), Appendix C (contamination) and Appendix D (Table D.1, compute).
+- [Language Models are Unsupervised Multitask Learners (Radford et al., 2019)](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf) - the GPT-2 architecture and the zero-shot idea that GPT-3 scaled.
+- [`gpt2` configuration on the Hugging Face Hub](https://huggingface.co/gpt2/blob/main/config.json) - the 1,024-position window used in the CLI workflow.
 
 ---
-
-## 7. Operational Validation Checkpoints & Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Choosing fine-tuning vs. 20-shot ICL at 5 million requests/day</strong></summary>
-
-At 5M calls/day on a fixed classification taxonomy, prepending 20 examples (~1,000 extra tokens/call) consumes 5 billion extra input tokens daily—a massive recurring FinOps and latency tax because weights never retain the examples. Fine-tuning a compact model once (Module 03) bakes the behavior into weights permanently and removes all per-request demonstration overhead.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Why GPT-2-large emitted ' jumped\nrun -> ran\n' and how to parse safely</strong></summary>
-
-Causal language models have no inherent concept of "stop after answering one question"; seeing `walk -> walked\n...\njump ->`, the highest-probability continuation after `jumped\n` is another `verb -> past_tense` row. Production wrappers must slice at `\n` or configure `eos_token_id` / stop strings.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Why irrelevant filler inside n_ctx still degrades few-shot accuracy</strong></summary>
-
-Even when demonstrations fit inside `n_ctx=1024`, padding hundreds of irrelevant tokens before them alters softmax attention distributions, dilutes attention weights across noisy prefix keys, and shifts positional embeddings (`wpe`) relative to the final `jump ->` query.
-
-</details>
-
-### Checkpoint quiz
-
-1. What is the one concrete, checkable difference between in-context learning and fine-tuning (module 03), verified directly in this module?
-2. In the verified zero-shot vs. few-shot comparison on GPT-2-large, what did adding three worked examples change about the model, and what did it change about the output?
-3. Why did the identical few-shot prompt fail on base GPT-2 (124M) but succeed on GPT-2-large (774M)? What does this suggest about the GPT-3 paper's own finding regarding scale?
-4. What is the actual mechanism (in terms of a specific concept from track 02) that makes in-context learning possible at all?
-5. Why does this module cite GPT-3's published few-shot benchmark results rather than running GPT-3 itself or restating a specific remembered percentage?
-
-<details><summary>Answers</summary>
-
-1. Fine-tuning changes the model's weights via gradient-based updates (module 03); in-context learning changes nothing in the weights at all — verified here via an identical SHA-256 checksum over all parameters, and identical individual parameter values, before and after a generation call that used few-shot examples.
-2. It changed nothing about the model itself (checksum and parameter values verified identical). It changed the *prompt* the model conditioned on, which was enough to shift the greedy-decoded output from a failed continuation ("jump\nThe verb is a") to the correct completion plus an unprompted new example ("jumped\nrun -> ran").
-3. Because in-context learning is a real capability that itself scales with model size, not a mechanism that's simply present or absent — base GPT-2 (124M) failed the same prompt that GPT-2-large (774M) succeeded on. This is the same qualitative direction (bigger models are better at few-shot) the GPT-3 paper reports as its central experimental finding, just observed here at a far smaller scale.
-4. Causal self-attention (track 02 modules 06 and 07): the few-shot examples are ordinary tokens earlier in the prompt that the model's attention over preceding tokens can condition on when predicting the next token — there is no separate "learning" mechanism beyond attention over a longer context.
-5. Because GPT-3's weights were never released and no API key is configured in this environment, so its actual behavior cannot be run or verified locally — restating a specific benchmark percentage from memory risks presenting an unverified, possibly wrong number as a "verified" fact, which this module holds itself to the same standard against for its own local numbers.
-
-</details>
-
-## Further reading & sources
-
-- [Language Models are Few-Shot Learners (Brown et al., 2020)](https://arxiv.org/abs/2005.14165) - the original GPT-3 paper; defines zero-/one-/few-shot evaluation and reports the paper's real benchmark tables cited (not restated in specific figures) in this module.
-- [Hugging Face documentation: GPT2LMHeadModel](https://huggingface.co/docs/transformers/en/model_doc/gpt2#transformers.GPT2LMHeadModel) - the real model class used in every verified code example in this module, including `generate()` and `AutoConfig`.
-- [Track 02, Module 06: Scaled Dot-Product Attention](../../02-transformer-architecture/06-scaled-dot-product-attention/README.md) - the attention computation this module's "why ICL works architecturally" section grounds in, applied identically whether attended-to tokens are instructions, examples, or ordinary text.
-- [Track 02, Module 07: Attention Masks and Causal Masking](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md) - the causal-masking mechanism that restricts attention to preceding tokens, which is what few-shot examples placed earlier in the prompt rely on being attendable.
-- [Track 03, Module 00: The Pretraining Paradigm](../00-the-pretraining-paradigm/README.md) - established the two-phase pretrain-then-adapt paradigm and named fine-tuning as phase 2; this module adds in-context learning as a second, weight-update-free adaptation route.
 
 ## Next
 
-[Module 09: GPT-4 and Beyond](../09-gpt-4-and-beyond/README.md)
+Continue to **[09-gpt-4-and-beyond](../09-gpt-4-and-beyond/README.md)** to see what the GPT-4 technical report does and does not say about its model, and why the numbers to trust are the ones the report publishes.
