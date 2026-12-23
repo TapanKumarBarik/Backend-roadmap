@@ -196167,6 +196167,528 @@
     }
    ]
   },
+  "genai-tokens-03-byte-pair-encoding-explained": {
+   "title": "GenAI Tokens 03: Byte-pair encoding",
+   "topic": "genai",
+   "difficulty": "advanced",
+   "module": "genai/01-tokens-and-language-modeling/03-byte-pair-encoding-explained/README.md",
+   "description": "Merge rules and their order, tie-breaks, greedy encoding and its limit, the cl100k_base merge list, and what the lab's runs show.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In which setting was byte-pair encoding first described, and who adapted it for neural models?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Gage published it in 1994 as a compression method; Sennrich, Haddow and Birch used it for subwords in 2015"
+      },
+      {
+       "id": "b",
+       "text": "Sennrich published it in 1994 as a hashing method; Gage later used it for translation models"
+      },
+      {
+       "id": "c",
+       "text": "OpenAI created it for GPT-2 in 2019 as a way to avoid unknown tokens in English text"
+      },
+      {
+       "id": "d",
+       "text": "Google created it for BERT in 2018 as a way to split words into subword pieces"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Gage (1994) published it as data compression; the 2015 paper by Sennrich, Haddow and Birch (arXiv 1508.07909) applied it to subword units for neural machine translation. GPT-2 popularised the byte-level variant, but did not invent BPE."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why is merge order called 'deterministic law' for a BPE tokenizer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Merges are applied to the training corpus in any order, since all give the same result"
+      },
+      {
+       "id": "b",
+       "text": "Encoding must replay the merges in the order they were learned, or token boundaries change"
+      },
+      {
+       "id": "c",
+       "text": "Merges are sorted alphabetically before use, so the order of learning is irrelevant"
+      },
+      {
+       "id": "d",
+       "text": "The vocabulary alone defines the tokenizer, so the order of the merges does not matter"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A BPE tokenizer is an ordered rule list. Applying the same rules in another order changes the pieces (in the lesson's toy, lowest becomes lo, w, es, t instead of low, est), so the IDs differ from the ones the model trained on."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In the walkthrough corpus (low 5, lower 2, newest 6, widest 3) how often does the pair (e, s) occur?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "11"
+      },
+      {
+       "id": "c",
+       "text": "9"
+      },
+      {
+       "id": "d",
+       "text": "16"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "(e, s) appears in newest (6) and widest (3): 6 + 3 = 9. The pairs (s, t) and (t, _) also appear 9 times, which is the three-way tie the lesson mentions."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Lab Step 1 logged '3 pair(s) tied' at rank 1. What does that mean for the tokenizer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Three merges happened at the same time, so the list has three entries at rank 1"
+      },
+      {
+       "id": "b",
+       "text": "Three words share a prefix, so the tokenizer produced a shared token for them"
+      },
+      {
+       "id": "c",
+       "text": "A tie-break rule had to choose, and a different rule gives a different list"
+      },
+      {
+       "id": "d",
+       "text": "The corpus is too small to train, so the algorithm picked at random"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Three pairs had the top count 9. The algorithm description does not say which wins, but every implementation must; the lab shows that 'largest' starts with t + _ instead of e + s and diverges."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In the lab, which rule gave 't + _' as the very first merge?",
+     "options": [
+      {
+       "id": "a",
+       "text": "first seen"
+      },
+      {
+       "id": "b",
+       "text": "largest"
+      },
+      {
+       "id": "c",
+       "text": "smallest"
+      },
+      {
+       "id": "d",
+       "text": "All three did"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Among the tied pairs (e,s), (s,t) and (t,_), the alphabetically largest is (t,_). 'first seen' and 'smallest' both pick (e,s). Same corpus, same counts, different tokenizer."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Encoding the unseen word lowly with the Step 1 merges gives low, l, y, _. Why are l and y left alone?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The tokenizer refuses to split a word that ends in the letter y"
+      },
+      {
+       "id": "b",
+       "text": "Words ending in y are special tokens that are never merged"
+      },
+      {
+       "id": "c",
+       "text": "The rules were applied in the wrong order, so the final merges did not fire"
+      },
+      {
+       "id": "d",
+       "text": "No rule joined l, y or y with the end marker; the corpus never showed those pairs"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Only low and est_ style rules were learned. Pieces with no matching rule stay as they are. A byte-level tokenizer behaves the same way at the byte level, which is why it never fails but can produce many tokens."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "The lab encodes newest as ne, w, est_. Why is ne a token there?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because ne is a morpheme of English that the algorithm discovered"
+      },
+      {
+       "id": "b",
+       "text": "Because the model asked the tokenizer to keep ne together"
+      },
+      {
+       "id": "c",
+       "text": "Because rank 6 happened to merge n and e: a frequency artefact, not a meaning"
+      },
+      {
+       "id": "d",
+       "text": "Because the end-of-word marker requires two-letter pieces"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Merges are chosen by pair frequency, so pieces can look like morphemes (est) or not (ne). The lesson says it plainly: meaningful pieces are a by-product of frequency, not a goal."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "In Lab Step 3, the corpus shrank from 534 tokens to 436 after 5 merges. How many tokens did those five merges remove?",
+     "options": [
+      {
+       "id": "a",
+       "text": "98"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "49"
+      },
+      {
+       "id": "d",
+       "text": "436"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "534 - 436 = 98 tokens in five merges (about 20 per merge), while the 40 merges between 80 and 120 removed only 40 in total (177 to 137, about one per merge). Early merges pay off much more."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Lab Step 3 ended with 155 merges, 102 tokens for 102 words and a vocabulary of 181 entries. What does it show?",
+     "options": [
+      {
+       "id": "a",
+       "text": "BPE always ends at exactly 181 entries, whatever the text"
+      },
+      {
+       "id": "b",
+       "text": "The text contained exactly 181 words, so each got a token"
+      },
+      {
+       "id": "c",
+       "text": "Trained far enough, the vocabulary becomes a word list: one token per word"
+      },
+      {
+       "id": "d",
+       "text": "Merges stop automatically once the corpus has 100 words"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "With no pairs left, each of the 52 distinct words is a single token and the vocabulary is 26 base symbols plus 155 merges. That is the word-level extreme, so the number of merges is a design choice (Lesson 08)."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which statement about decode(encode(text)) == text as a test for a tokenizer is correct?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It catches a wrong merge order, because the decoded text changes"
+      },
+      {
+       "id": "b",
+       "text": "It misses a wrong merge order, because decoding just joins the pieces back"
+      },
+      {
+       "id": "c",
+       "text": "It only works for ASCII text and fails on emoji"
+      },
+      {
+       "id": "d",
+       "text": "It is the only test a tokenizer needs before release"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The lesson's reversed-order run prints same text: True. The IDs are wrong but the joined text is identical, so you also need a golden file of (text, expected IDs) pairs."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Lab Step 4: the vocabulary has ab and bb, yet BPE splits abbb into a, bb, b. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rule 1 (b + b) fires first and uses the b that rule 2 (a + b) needed"
+      },
+      {
+       "id": "b",
+       "text": "The vocabulary is missing ab, so BPE has nothing to merge with"
+      },
+      {
+       "id": "c",
+       "text": "BPE only merges symbols at the start of a word"
+      },
+      {
+       "id": "d",
+       "text": "The word is too short for a second rule to apply"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Encoding replays the rules in rank order and never backtracks. After b + b, the remaining a is followed by bb, so (a, b) no longer matches. A search such as dynamic programming finds ab + bb in 2 tokens."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Is greedy rank-order encoding wrong, given that it is sometimes longer than the best split?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, it should be replaced before any model is trained on it"
+      },
+      {
+       "id": "b",
+       "text": "No, because greedy replay is always optimal"
+      },
+      {
+       "id": "c",
+       "text": "No: the model trained on exactly these splits, so replaying them is the contract"
+      },
+      {
+       "id": "d",
+       "text": "Yes, because greedy replay is much slower than a search"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Optimality is not the goal; consistency with training is. A tokenizer that picks shorter splits at inference would feed the model IDs it did not see in training. Unigram tokenization is built around a search instead."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is cl100k_base made of, according to the lesson's tiktoken check?",
+     "options": [
+      {
+       "id": "a",
+       "text": "100,000 whole words plus 256 single characters and 5 special tokens"
+      },
+      {
+       "id": "b",
+       "text": "256 single bytes plus 100,000 learned merges, plus 5 special tokens"
+      },
+      {
+       "id": "c",
+       "text": "100,256 learned merges and no single bytes at all"
+      },
+      {
+       "id": "d",
+       "text": "50,000 merges and 50,000 bytes, with the specials counted inside them"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Ordinary tokens are 100,256 = 256 + 100,000. n_vocab is 100,277 because the special tokens have high IDs (100257 to 100260 and 100276), leaving unused IDs between them."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Lab Step 5 printed rank 256 as two spaces and rank 99,000 as .MouseAdapter. What does that suggest?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rank is random: IDs were assigned in shuffled order"
+      },
+      {
+       "id": "b",
+       "text": "Late merges are always shorter than early merges"
+      },
+      {
+       "id": "c",
+       "text": "Early merges are common strings and late merges are rare ones"
+      },
+      {
+       "id": "d",
+       "text": "Spaces are always the last merge to be learned"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Rank is the order of learning, and BPE learns frequent pairs first. Early ranks are whitespace and common letter pairs (in, er, on, re); late ones are specific strings, many of them from code."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "The cl100k_base pre-tokenization regex groups digits into chunks of 1 to 3. How is 12345 split before BPE?",
+     "options": [
+      {
+       "id": "a",
+       "text": "123 and 45"
+      },
+      {
+       "id": "b",
+       "text": "12345"
+      },
+      {
+       "id": "c",
+       "text": "1, 2, 3, 4, 5"
+      },
+      {
+       "id": "d",
+       "text": "12 and 345"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The pattern \\p{N}{1,3} takes up to three digits greedily from the left, so 12345 becomes 123 and 45. A long number is therefore always cut in the same way, whatever follows it."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What does regex pre-tokenization prevent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Merges inside a word, which would make long words impossible"
+      },
+      {
+       "id": "b",
+       "text": "Training on code, which the regex was built to exclude"
+      },
+      {
+       "id": "c",
+       "text": "Use of the 256 base bytes, which the regex replaces"
+      },
+      {
+       "id": "d",
+       "text": "Merges across punctuation and whitespace boundaries, like word plus comma"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Without it, frequent pairs that straddle a word and its punctuation could merge, filling the vocabulary with near-duplicates: the same word with a comma, a full stop or an exclamation mark attached. The regex builds walls the merges cannot cross."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "A deployment replaces the vocabulary file but not the merge list of a byte-level BPE tokenizer. Which check catches it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Checking decode(encode(text)) == text on many random strings"
+      },
+      {
+       "id": "b",
+       "text": "Counting the number of tokens in the vocabulary file"
+      },
+      {
+       "id": "c",
+       "text": "Checking that the inference server starts without errors"
+      },
+      {
+       "id": "d",
+       "text": "A golden file of (text, expected token IDs) compared in CI"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Both files load without error and round-trips still pass, but the IDs differ from the reference. Compare IDs against a golden file, and ship vocabulary and merges as one hashed artifact such as tokenizer.json."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "In the lesson's program training stopped at 20 vocabulary entries and newer stayed as single characters. Where do 20 entries come from?",
+     "options": [
+      {
+       "id": "a",
+       "text": "20 merges and no base symbols"
+      },
+      {
+       "id": "b",
+       "text": "10 words and 10 merges"
+      },
+      {
+       "id": "c",
+       "text": "11 base symbols plus 9 merges"
+      },
+      {
+       "id": "d",
+       "text": "2 merges per word"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The limit counts the whole vocabulary: base characters (including the end marker) plus merges. With 11 base symbols there is room for 9 merges, and none of them was a rule for ne or new."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "Why does Sennrich-style BPE add an end-of-word marker, and what does byte-level BPE use instead?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To count the words in the corpus; byte-level BPE keeps a separate word counter"
+      },
+      {
+       "id": "b",
+       "text": "To tell the suffix est_ from the letters est inside a word; byte-level BPE keeps the space on the next word"
+      },
+      {
+       "id": "c",
+       "text": "To mark special tokens; byte-level BPE uses no markers at all and has no special tokens"
+      },
+      {
+       "id": "d",
+       "text": "To speed up encoding; byte-level BPE needs an end marker for the same reason"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Without a marker the suffix and an internal sequence look the same. GPT-2 style byte-level BPE keeps the space as the first byte of the next word (Lesson 00: ' apple' is its own token)."
+    }
+   ]
+  },
   "git-branching-merging-and-rebasing": {
    "title": "Git branching, merging and rebasing",
    "topic": "git",

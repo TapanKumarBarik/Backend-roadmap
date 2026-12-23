@@ -291,6 +291,384 @@ So `cl100k_base` is the 256 single bytes plus **100,000 learned merges** (each l
 
 ---
 
+## Going deeper: what training decides, what encoding replays, and where greedy BPE falls short
+
+BPE has two programs that share one data structure. **Training** looks at a corpus, counts adjacent pairs, merges the winner and repeats; its output is the ordered list of merges. **Encoding** never counts anything: it starts from the single bytes (or characters) of a new text and replays the merge list from rank 1 to the last rank, applying each rule wherever it fits. Two consequences follow, and the lab shows both.
+
+1. **Everything training decided is baked into the list.** That includes choices the algorithm's description does not mention. When two pairs have the same count (the lesson's walkthrough has a three-way tie at 9), *something* has to pick one, and a different rule produces a different merge list and therefore different tokens for the same text. A tokenizer is its merges plus its tie-break plus its pre-tokenization, not "the BPE algorithm".
+2. **Encoding is greedy in rank order, not optimal.** Replaying rule 1, then rule 2, and so on can consume a symbol in an early rule that a later rule would have needed. The result is a valid tokenization, but not always the one with the fewest tokens. The lab builds a four-word corpus where this happens.
+
+The honest scale note: the programs below train on a handful of words, so they show the mechanism, not the quality of a real vocabulary. Real tokenizers train on gigabytes of text and add the regex pre-tokenization of Section 3.
+
+---
+
+## Hands-on lab: train a BPE, replay it, break it, and read a real one
+
+**Goal.** By the end you will have trained BPE on the lesson's walkthrough corpus and seen a tie decide the merges, traced the encoding of three words rule by rule, plotted how fast the sequence shrinks as merges are added, found a word that greedy BPE splits into more tokens than necessary, and read the first and the last merges of `cl100k_base`.
+
+**Setup.** Steps 1 to 4 are standard-library Python (Run button). Step 5 needs `tiktoken` (`pip install tiktoken`, version 0.14.0 produced the output).
+
+### Step 1: Train on the walkthrough corpus
+
+This is the corpus of Section 2 with its real weights (`low` 5, `lower` 2, `newest` 6, `widest` 3). The program counts pairs weighted by word frequency, merges the winner, and reports how many pairs tied for first place.
+
+```python
+from collections import Counter
+
+WORDS = {"low": 5, "lower": 2, "newest": 6, "widest": 3}      # the lesson's walkthrough
+
+
+def pair_counts(corpus):
+    counts = Counter()
+    for symbols, freq in corpus:
+        for pair in zip(symbols, symbols[1:]):
+            counts[pair] += freq
+    return counts
+
+
+def merge(symbols, pair):
+    out, i = [], 0
+    while i < len(symbols):
+        if i < len(symbols) - 1 and (symbols[i], symbols[i + 1]) == pair:
+            out.append(symbols[i] + symbols[i + 1])
+            i += 2
+        else:
+            out.append(symbols[i])
+            i += 1
+    return out
+
+
+def train(words, n_merges, tie):
+    corpus = [(list(w) + ["_"], f) for w, f in words.items()]
+    merges, log = [], []
+    for _ in range(n_merges):
+        counts = pair_counts(corpus)
+        top = max(counts.values())
+        tied = [p for p, c in counts.items() if c == top]           # in order of first appearance
+        pick = {"first seen": tied[0], "smallest": min(tied), "largest": max(tied)}[tie]
+        merges.append(pick)
+        log.append((pick, top, len(tied)))
+        corpus = [(merge(s, pick), f) for s, f in corpus]
+    return merges, log
+
+
+TIES = ["first seen"]        # also available: "smallest", "largest"
+for tie in TIES:
+    merges, log = train(WORDS, 6, tie)
+    print(f"tie-break: {tie}")
+    for rank, (pair, count, n_tied) in enumerate(log, 1):
+        print(f"  rank {rank}: {pair[0]!r} + {pair[1]!r} (count {count}, {n_tied} pair(s) tied)")
+```
+
+**Output:**
+
+```text
+tie-break: first seen
+  rank 1: 'e' + 's' (count 9, 3 pair(s) tied)
+  rank 2: 'es' + 't' (count 9, 2 pair(s) tied)
+  rank 3: 'est' + '_' (count 9, 1 pair(s) tied)
+  rank 4: 'l' + 'o' (count 7, 2 pair(s) tied)
+  rank 5: 'lo' + 'w' (count 7, 1 pair(s) tied)
+  rank 6: 'n' + 'e' (count 6, 3 pair(s) tied)
+```
+
+The first three merges reproduce the lesson (`es`, `est`, `est_`), and the log shows what the lesson's remark on ties means in practice: at rank 1 three pairs tie at 9, at rank 6 three pairs tie at 6. This run took the tied pair that appeared first in the corpus.
+
+### Change one thing and predict
+
+Change the list on the `TIES` line to `["smallest", "largest"]`. These rules pick the alphabetically smallest or largest of the tied pairs. **Before you run it**, predict: does rank 1 stay `e + s` under each rule? Does the merge list after rank 5 stay the same?
+
+<details>
+<summary>Answer</summary>
+
+tie-break: smallest
+  rank 1: 'e' + 's' (count 9, 3 pair(s) tied)
+  rank 2: 'es' + 't' (count 9, 2 pair(s) tied)
+  rank 3: 'est' + '_' (count 9, 1 pair(s) tied)
+  rank 4: 'l' + 'o' (count 7, 2 pair(s) tied)
+  rank 5: 'lo' + 'w' (count 7, 1 pair(s) tied)
+  rank 6: 'e' + 'w' (count 6, 3 pair(s) tied)
+tie-break: largest
+  rank 1: 't' + '_' (count 9, 3 pair(s) tied)
+  rank 2: 's' + 't_' (count 9, 2 pair(s) tied)
+  rank 3: 'e' + 'st_' (count 9, 1 pair(s) tied)
+  rank 4: 'o' + 'w' (count 7, 2 pair(s) tied)
+  rank 5: 'l' + 'ow' (count 7, 1 pair(s) tied)
+  rank 6: 'w' + 'est_' (count 6, 3 pair(s) tied)
+
+`smallest` agrees with `first seen` for ranks 1 to 5 and then diverges at rank 6 (`e + w` instead of `n + e`). `largest` differs from rank 1: it merges `t + _` first, so `est_` is assembled as `t_`, then `st_`, then `est_`, and rank 4 onward is `o + w`, `l + ow`. The final token `est_` is the same, but the intermediate tokens, the ranks and the later merges are not. Any text that touches those intermediate tokens is encoded differently, so the tie-break rule is part of the tokenizer and has to ship with it.
+</details>
+
+### Step 2: Replay the merges on new words
+
+Encoding applies the list in rank order. This program prints the token list after every rule that changes it, for a word seen in training, one that shares its ending, and one that is mostly new.
+
+```python
+# The merge list learned in Step 1 (tie-break: first seen), in rank order.
+MERGES = [("e", "s"), ("es", "t"), ("est", "_"), ("l", "o"), ("lo", "w"), ("n", "e")]
+
+
+def encode_with_trace(word):
+    tokens = list(word) + ["_"]
+    print(f"{word!r}: start      {tokens}")
+    for rank, pair in enumerate(MERGES, 1):
+        out, i = [], 0
+        while i < len(tokens):
+            if i < len(tokens) - 1 and (tokens[i], tokens[i + 1]) == pair:
+                out.append(tokens[i] + tokens[i + 1])
+                i += 2
+            else:
+                out.append(tokens[i])
+                i += 1
+        if out != tokens:
+            print(f"   rank {rank} {pair[0]!r}+{pair[1]!r}: {out}")
+        tokens = out
+    return tokens
+
+
+for w in ["lowest", "newest", "lowly"]:
+    final = encode_with_trace(w)
+    print("   ->", final, "\n")
+```
+
+**Output:**
+
+```text
+'lowest': start      ['l', 'o', 'w', 'e', 's', 't', '_']
+   rank 1 'e'+'s': ['l', 'o', 'w', 'es', 't', '_']
+   rank 2 'es'+'t': ['l', 'o', 'w', 'est', '_']
+   rank 3 'est'+'_': ['l', 'o', 'w', 'est_']
+   rank 4 'l'+'o': ['lo', 'w', 'est_']
+   rank 5 'lo'+'w': ['low', 'est_']
+   -> ['low', 'est_'] 
+
+'newest': start      ['n', 'e', 'w', 'e', 's', 't', '_']
+   rank 1 'e'+'s': ['n', 'e', 'w', 'es', 't', '_']
+   rank 2 'es'+'t': ['n', 'e', 'w', 'est', '_']
+   rank 3 'est'+'_': ['n', 'e', 'w', 'est_']
+   rank 6 'n'+'e': ['ne', 'w', 'est_']
+   -> ['ne', 'w', 'est_'] 
+
+'lowly': start      ['l', 'o', 'w', 'l', 'y', '_']
+   rank 4 'l'+'o': ['lo', 'w', 'l', 'y', '_']
+   rank 5 'lo'+'w': ['low', 'l', 'y', '_']
+   -> ['low', 'l', 'y', '_'] 
+```
+
+`lowest` was never in the corpus, but `low` and `est_` were, so it is cut into two known pieces. `newest` ends in `ne`, `w`, `est_`: the piece `ne` is there because rank 6 happened to join `n` and `e`, not because it means anything. For `lowly` the rules for `ly` were never learned, so the end of the word stays in single characters: with few merges, an unfamiliar word falls back toward its smallest pieces, and a byte-level tokenizer falls back to bytes in the same way.
+
+### Step 3: How fast does the sequence shrink?
+
+Train on a 102-word paragraph and print the corpus size in tokens after 0, 5, 10, 20, 40, 80 and 120 merges.
+
+```python
+from collections import Counter
+
+TEXT = """
+the tokenizer reads the text and cuts the text into pieces and the pieces are the tokens
+a token is a piece of a word or a whole word and the model reads the tokens as numbers
+the most common pairs of letters are joined first and the joined pieces are joined again
+so the common words become one token and the rare words stay in smaller pieces
+a tokenizer that has learned more merges makes shorter sequences but needs a larger table
+the training of the tokenizer counts the pairs in the text and the pairs that occur most are merged
+"""
+
+
+def pair_counts(corpus):
+    counts = Counter()
+    for symbols, freq in corpus:
+        for pair in zip(symbols, symbols[1:]):
+            counts[pair] += freq
+    return counts
+
+
+def merge(symbols, pair):
+    out, i = [], 0
+    while i < len(symbols):
+        if i < len(symbols) - 1 and (symbols[i], symbols[i + 1]) == pair:
+            out.append(symbols[i] + symbols[i + 1])
+            i += 2
+        else:
+            out.append(symbols[i])
+            i += 1
+    return out
+
+
+words = Counter(TEXT.split())
+corpus = [(list(w) + ["_"], f) for w, f in words.items()]
+base = {c for s, _ in corpus for c in s}
+total_words = sum(words.values())
+print(f"{total_words} words, {len(words)} distinct")
+print(f"{'merges':>6} {'tokens':>7} {'tokens/word':>11}   last merge")
+
+merges = []
+for k in range(0, 1000):
+    if k > 0:
+        counts = pair_counts(corpus)
+        if not counts:
+            break
+        best = max(counts, key=lambda p: (counts[p], p))     # most frequent; ties by pair, so the run is reproducible
+        merges.append(best)
+        corpus = [(merge(s, best), f) for s, f in corpus]
+    if k in (0, 5, 10, 20, 40, 80, 120):
+        n_tokens = sum(len(s) * f for s, f in corpus)
+        last = "".join(merges[-1]) if merges else "-"
+        print(f"{k:>6} {n_tokens:>7} {n_tokens / total_words:>11.2f}   {last}")
+
+n_tokens = sum(len(s) * f for s, f in corpus)
+print(f"\nafter {len(merges)} merges nothing is left to merge: {n_tokens} tokens for {total_words} words, i.e. one token per word")
+print(f"vocabulary at that point: {len(base)} base symbols + {len(merges)} merges = {len(base) + len(merges)} entries")
+```
+
+**Output:**
+
+```text
+102 words, 52 distinct
+merges  tokens tokens/word   last merge
+     0     534        5.24   -
+     5     436        4.27   d_
+    10     392        3.84   ke
+    20     328        3.22   a_
+    40     253        2.48   om
+    80     177        1.74   umbers_
+   120     137        1.34   oc
+
+after 155 merges nothing is left to merge: 102 tokens for 102 words, i.e. one token per word
+vocabulary at that point: 26 base symbols + 155 merges = 181 entries
+```
+
+The first five merges remove 98 tokens (534 down to 436); the last 40 merges before 120 remove 40. Early merges join the pairs that occur everywhere, so they pay for themselves quickly; late merges serve a few words each. After 155 merges every word is a single token and the vocabulary (181 entries) is just a word list, which is where Lesson 08 picks up the question of how many merges to buy.
+
+### Step 4: Find a word that greedy BPE splits badly
+
+The corpus here is four words with no ties, so the training is unambiguous (the program asserts it). It then compares BPE's output with the shortest possible split into entries of the same vocabulary, found by dynamic programming.
+
+```python
+from collections import Counter
+
+
+def train(words, n_merges):
+    corpus = list(words)
+    merges = []
+    for _ in range(n_merges):
+        counts = Counter()
+        for w in corpus:
+            for pair in zip(w, w[1:]):
+                counts[pair] += 1
+        top = counts.most_common(2)
+        assert len(top) == 1 or top[0][1] > top[1][1], "a tie: pick a rule first"
+        merges.append(top[0][0])
+        new = []
+        for w in corpus:
+            out, i = [], 0
+            while i < len(w):
+                if i < len(w) - 1 and (w[i], w[i + 1]) == top[0][0]:
+                    out.append(w[i] + w[i + 1]); i += 2
+                else:
+                    out.append(w[i]); i += 1
+            new.append(out)
+        corpus = new
+    return merges
+
+
+def encode(text, merges):
+    t = list(text)
+    for pair in merges:                       # strictly in training order
+        out, i = [], 0
+        while i < len(t):
+            if i < len(t) - 1 and (t[i], t[i + 1]) == pair:
+                out.append(t[i] + t[i + 1]); i += 2
+            else:
+                out.append(t[i]); i += 1
+        t = out
+    return t
+
+
+def fewest_tokens(text, vocab):
+    """Dynamic programming: the shortest split of text into entries of vocab."""
+    best = [0] + [10**9] * len(text)
+    for end in range(1, len(text) + 1):
+        for start in range(end):
+            if text[start:end] in vocab:
+                best[end] = min(best[end], best[start] + 1)
+    return best[-1]
+
+
+words = [list(w) for w in ["bbbb", "bbc", "abc", "abd"]]
+merges = train(words, 2)
+vocab = set("abcd") | {a + b for a, b in merges}
+print("merges, in order:", merges)
+for word in ["abbb", "abb", "abc"]:
+    got = encode(word, merges)
+    print(f"{word!r}: BPE gives {got} ({len(got)} tokens); the shortest split with the same vocabulary has {fewest_tokens(word, vocab)}")
+```
+
+**Output:**
+
+```text
+merges, in order: [('b', 'b'), ('a', 'b')]
+'abbb': BPE gives ['a', 'bb', 'b'] (3 tokens); the shortest split with the same vocabulary has 2
+'abb': BPE gives ['a', 'bb'] (2 tokens); the shortest split with the same vocabulary has 2
+'abc': BPE gives ['ab', 'c'] (2 tokens); the shortest split with the same vocabulary has 2
+```
+
+For `abbb`, BPE yields three tokens although two would do (`ab` + `bb`): rule 1 (`b + b`) fires first and uses up the `b` that rule 2 (`a + b`) needed. The vocabulary contains both pieces; the encoder cannot use them together because it replays rules instead of searching. This is the limit named in Checkpoint 2, made concrete. It does not mean BPE is "wrong": the model is trained on exactly this tokenization, so the replayed order is the contract. Unigram tokenization (Lesson 06) chooses the best split with a search instead.
+
+### Step 5: Read a real merge list
+
+On your machine, with `tiktoken`: print the first merges of `cl100k_base` and some from later in its training.
+
+```python
+import tiktoken
+
+enc = tiktoken.get_encoding("cl100k_base")
+ranks = enc._mergeable_ranks                       # bytes -> rank; private attribute, may change
+by_rank = {r: b for b, r in ranks.items()}
+
+print("the first merges ever learned (rank = token ID):")
+for r in range(256, 266):
+    print(f"  {r}: {by_rank[r]!r}")
+print("a few from later in training:")
+for r in (1000, 10000, 50000, 99000, 100255):
+    print(f"  {r}: {by_rank[r]!r}")
+print("rank equals ID for every ordinary token:", all(enc.encode_single_token(b) == r for b, r in ranks.items()))
+```
+
+**Output:**
+
+```text
+the first merges ever learned (rank = token ID):
+  256: b'  '
+  257: b'    '
+  258: b'in'
+  259: b' t'
+  260: b'        '
+  261: b'er'
+  262: b'   '
+  263: b'on'
+  264: b' a'
+  265: b're'
+a few from later in training:
+  1000: b'indow'
+  10000: b'.grid'
+  50000: b'\tNS'
+  99000: b'.MouseAdapter'
+  100255: b' Conveyor'
+rank equals ID for every ordinary token: True
+```
+
+The first merges join whitespace and the most common English letter pairs (`in`, `er`, `on`, `re`, ` t`). Rank 10,000 is `.grid`, rank 99,000 is `.MouseAdapter`: late merges are rare strings, many of them code. Rank and ID are the same number for ordinary tokens, which is why "lower ID" means "learned earlier". (`_mergeable_ranks` is a private attribute of `tiktoken` and may change.)
+
+### Stretch
+
+Re-run Step 2 with the first six merges of the `"smallest"` rule (copy them from the answer above). Which of the three words is encoded differently, and why only that one? Then, in Step 3, make the training stop as soon as the best pair occurs fewer than 2 times (as the lesson's program does) and state what that does to the tokens-per-word column. No solution is given.
+
+### What you should have noticed
+
+A BPE tokenizer is a recorded history: the ordered merge list, plus the tie-break and pre-tokenization that produced it. Encoding replays that history, which is cheap and deterministic but not optimal, and the vocabulary alone cannot reproduce it. Early merges pay for themselves, late ones are specialist, and the order is the part you must ship and test.
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 Confirm your mastery of Byte-Pair Encoding algorithms.
@@ -322,6 +700,25 @@ What BPE gains in return is simplicity: encoding is just "apply the rules in ran
 - **Character BPE:** Base vocabulary consists of unique Unicode characters. If an unseen emoji or foreign character appears at inference time, it has no character entry in the base table and causes an `<UNK>` failure.
 - **Byte-Level BPE (BBPE):** Base vocabulary consists of the **256 fundamental bytes** ($0x00$ to $0xFF$). Characters are decoded into UTF-8 bytes first. Because every digital character is a sequence of bytes, BBPE has zero out-of-vocabulary failures.
 </details>
+
+---
+
+## Key takeaways
+
+- **What does BPE training produce?** An ordered list of merges: the lab's first three, `es`, `est`, `est_`, each merged the 9 times its pair occurred in the weighted corpus.
+- **Why does the tie-break rule belong to the tokenizer?** Because pairs tie (three at 9 at rank 1), and the `largest` rule gave `t + _` as rank 1 where `first seen` gave `e + s`, so the same corpus yields different tokens.
+- **How does encoding use the merge list?** It replays the rules from rank 1 upward on the characters of the new text, so `lowest` becomes `low`, `est_` and an unfamiliar word falls back toward single characters.
+- **How fast does a sequence shrink as merges are added?** On a 102-word paragraph the first 5 merges cut 534 tokens to 436, but the 40 merges from 80 to 120 removed only 40; all 102 words were single tokens after 155 merges.
+- **Is greedy BPE encoding optimal?** No: with merges `b+b` then `a+b`, the word `abbb` becomes 3 tokens (`a`, `bb`, `b`) although `ab` + `bb` needs 2.
+- **What is in `cl100k_base`?** 256 single bytes plus 100,000 learned merges, where the rank is the token ID: rank 256 is two spaces, rank 99,000 is `.MouseAdapter`.
+
+## Glossary: terms in one line
+
+- **merge rule**: a recorded instruction to join two adjacent tokens into one new token, such as `e` plus `s` into `es`.
+- **merge rank**: a rule's position in training order; lower ranks are applied first at encoding time.
+- **tie-break**: the rule that chooses between pairs with equal counts, which changes the merge list if it changes.
+- **greedy encoding**: applying merges in rank order without searching, which is fast but can leave a longer split than necessary.
+- **end-of-word marker**: a symbol such as `_` added in Sennrich-style BPE so a suffix like `est_` differs from the same letters inside a word.
 
 ---
 
