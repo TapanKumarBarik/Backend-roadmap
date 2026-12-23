@@ -1,0 +1,490 @@
+{
+  "title": "GenAI Tokens 00: What is a token",
+  "topic": "genai",
+  "difficulty": "beginner",
+  "module": "genai/01-tokens-and-language-modeling/00-what-is-a-token/README.md",
+  "description": "Token IDs, leading spaces, the Hindi token tax, why a stray space breaks a prompt cache, and what the lab's numbers show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "An LLM is asked to count the letter r in the bare word strawberry. What does the model actually receive in cl100k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ten separate letter symbols"
+        },
+        {
+          "id": "b",
+          "text": "One ID for the whole word"
+        },
+        {
+          "id": "c",
+          "text": "The word's spelling as a list of bytes"
+        },
+        {
+          "id": "d",
+          "text": "Three integer IDs (str, aw, berry)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The bare word is split into three subword tokens, IDs 496, 675 and 15717; the model never sees the ten letters, so spelling has to be inferred from training text. One ID is what you get for ' strawberry' with a leading space (73700), which is why the answer depends on the space."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many tokens does the text Hello world take in cl100k_base, and which IDs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 tokens: [9906, 1917]"
+        },
+        {
+          "id": "b",
+          "text": "11 tokens, one per character"
+        },
+        {
+          "id": "c",
+          "text": "3 tokens: Hello, a space, world"
+        },
+        {
+          "id": "d",
+          "text": "1 token: [9906]"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Hello is 9906 and ' world' (the space is part of the second token) is 1917. The tempting 3-token answer treats the space as its own token, but in BPE the space is fused to the front of the next word."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "True or false: in cl100k_base the strings apple and ' apple' (with a leading space) have the same token ID.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "They are 23182 and 24149. A space is fused into the beginning of the following word, so the two strings are different inputs with different embedding rows."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can the prompt 'Answer: ' (with a trailing space) behave differently from 'Answer:'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The extra character pushes the prompt over the context window limit"
+        },
+        {
+          "id": "b",
+          "text": "It adds a lone-space token (220) the model rarely saw at the end of text"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer strips or rejects trailing whitespace before the model sees it"
+        },
+        {
+          "id": "d",
+          "text": "The space merges into the colon, so the colon becomes a different token"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "'Answer:' is [16533, 25] and 'Answer: ' is [16533, 25, 220]. Text rarely ends in a bare space token, because a space normally binds to the next word, so the model continues from an unusual position."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A 12,000-token system prompt is cached, and cached tokens cost 10% of the normal rate. A stray space near the top makes almost nothing match. By what factor does the input cost of that prompt part rise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 2x"
+        },
+        {
+          "id": "b",
+          "text": "About 5x"
+        },
+        {
+          "id": "c",
+          "text": "About 10x"
+        },
+        {
+          "id": "d",
+          "text": "It does not change; only the output cost changes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Before: 12,000 x 0.10 = 1,200 full-rate-equivalent tokens. After: about 12,000 x 1.00 = 12,000. 12,000 / 1,200 = 10x. The answer text the user sees is unchanged, which is why nobody notices without watching the cached-token count."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Two prompts differ only by one stray space. In which position does the space cost the most cache reuse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At the very end of the prompt"
+        },
+        {
+          "id": "b",
+          "text": "It costs the same wherever it is"
+        },
+        {
+          "id": "c",
+          "text": "Only inside the user message"
+        },
+        {
+          "id": "d",
+          "text": "Near the top of the prompt"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Caches match the longest identical prefix, so everything after the first changed token is a miss. A change near the top invalidates almost everything; one at the very end invalidates nothing already cached."
+    },
+    {
+      "id": "q7",
+      "type": "multiple",
+      "text": "Which statements about cl100k_base are true? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has no unknown token, because all 256 single bytes are tokens"
+        },
+        {
+          "id": "b",
+          "text": "A single rare emoji can come out as several one-byte tokens"
+        },
+        {
+          "id": "c",
+          "text": "Every Unicode character has its own token"
+        },
+        {
+          "id": "d",
+          "text": "'strawberry' and ' strawberry' are the same token"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "Byte-level BPE can encode any byte sequence, and a character that has no merge falls back to its UTF-8 bytes. There is no token per Unicode character (that would be over a million), and the bare and spaced words have different IDs (three tokens versus 73700)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which approach makes the embedding table largest if the vocabulary is the only thing that changes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Word-level, with hundreds of thousands of entries"
+        },
+        {
+          "id": "b",
+          "text": "Character-level, with about 256 entries (one per byte value)"
+        },
+        {
+          "id": "c",
+          "text": "Subword BPE, with tens of thousands of entries"
+        },
+        {
+          "id": "d",
+          "text": "They are all the same size, because d_model alone sets the memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The embedding table has one row per vocabulary entry. The lesson's example: 500,000 words x 4,096 dimensions x 4 bytes is about 8.2 GB for that one matrix, and any typo outside the list still becomes an unknown token."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Characters are fed to attention instead of subwords, and the text becomes about 4x as many positions. Roughly how much more pairwise attention comparison work follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 4x"
+        },
+        {
+          "id": "b",
+          "text": "About 8x"
+        },
+        {
+          "id": "c",
+          "text": "About 16x"
+        },
+        {
+          "id": "d",
+          "text": "About 64x"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Self-attention compares every pair of positions, so cost grows with the square of the length: 4 squared is 16. That is the main reason character-level models are expensive on long text."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The Hindi phrase of 13 characters needs 13 tokens, while Hello world needs 2. What is the best reading of that result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hindi is inherently a longer language, so it needs more tokens per idea"
+        },
+        {
+          "id": "b",
+          "text": "Fewer merges exist for scripts that were rare in the training text, so words fall back to small pieces"
+        },
+        {
+          "id": "c",
+          "text": "tiktoken has a bug with non-ASCII text that splits characters needlessly"
+        },
+        {
+          "id": "d",
+          "text": "Every language costs exactly 6.5 times as much as English"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "BPE merges follow the training text. This is one sample, not a general rate (the 6.5x is for this one phrase), and OpenAI has not published the language mix, so no percentage should be quoted."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which statement about the 'about 4 characters per token' rule is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is exact for every language the tokenizer supports"
+        },
+        {
+          "id": "b",
+          "text": "It only holds for source code, not for ordinary prose"
+        },
+        {
+          "id": "c",
+          "text": "It is the length of the longest token in the vocabulary"
+        },
+        {
+          "id": "d",
+          "text": "It is an estimate for English; measure your own text with the real tokenizer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It is OpenAI's own rough rule for English prose. The lab sentence measured 4.76 characters per token, and code or non-Latin scripts differ a lot, so the habit is to count with the tokenizer."
+    },
+    {
+      "id": "q12",
+      "type": "multiple",
+      "text": "Which of these strings is a single token in cl100k_base? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "apple"
+        },
+        {
+          "id": "b",
+          "text": " apple"
+        },
+        {
+          "id": "c",
+          "text": "apple (with a trailing space)"
+        },
+        {
+          "id": "d",
+          "text": "APPLE"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "apple is 23182, ' apple' is 24149 and APPLE is 79099, each one token. 'apple ' is [23182, 220], two tokens, because the trailing space has no following word to fuse into."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Lab Step 1 measured 119 characters in 25 tokens, 4.76 characters per token. What does that justify?",
+      "options": [
+        {
+          "id": "a",
+          "text": "This sentence sits a little above the rule of thumb; one sample says little about other text"
+        },
+        {
+          "id": "b",
+          "text": "The rule of thumb of 4 is wrong and should be replaced by 4.76 everywhere"
+        },
+        {
+          "id": "c",
+          "text": "Tokens are always longer than 4 characters in English text"
+        },
+        {
+          "id": "d",
+          "text": "The tokenizer cannot be cl100k_base, because the ratio is off"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A single sample can sit above or below a rule of thumb. The correct reading is that the real ratio depends on the text, which is why you measure instead of dividing by four."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Lab Step 3: the prompt with a stray space after the first full stop has 17 tokens instead of 16. What caused the extra token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The new space became its own token while every other token stayed the same"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer added an end-of-text token to the changed prompt"
+        },
+        {
+          "id": "c",
+          "text": "A full stop plus newline was one token (627); now '.' (13) and ' \\n' (720) are separate, so later IDs shift"
+        },
+        {
+          "id": "d",
+          "text": "The space was split into two byte tokens by the byte-level fallback"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In the output the original has 627 (a full stop plus newline) at position 5, and the changed one has 13 then 720 (a space plus newline). A merge that used to apply cannot, so the IDs after it shift by one position. The first option sounds right but would leave position 5 unchanged."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Lab Step 4 printed 'tokens that still match from the start: 5 of 16'. If the same stray space is moved to the very end of the prompt, how many of the original 16 tokens match?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5 of 16"
+        },
+        {
+          "id": "b",
+          "text": "16 of 16"
+        },
+        {
+          "id": "c",
+          "text": "10 of 16"
+        },
+        {
+          "id": "d",
+          "text": "0 of 16"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Appending a space after the last token leaves the original as a complete prefix of the changed prompt: all 16 match (the changed prompt has one extra token). Putting it on line 2 gave 10 of 16 and on line 1 gave 5 of 16."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the lab, the cost after the change was 12.5 units against 1.6 before (7.8x). Which assumption produced the 0.10 factor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A measurement made by the tiktoken library on the prompt"
+        },
+        {
+          "id": "b",
+          "text": "The published price of cl100k_base on a pricing page"
+        },
+        {
+          "id": "c",
+          "text": "The ratio of characters to tokens in the prompt"
+        },
+        {
+          "id": "d",
+          "text": "The lesson's assumption that cached tokens cost 10% of the normal rate"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The factor is an input to the arithmetic: cached tokens at 10%, uncached at 100%, so 5 x 0.10 + 12 x 1.00 = 12.5 against 16 x 0.10 = 1.6. Check your provider's current multiplier before relying on it."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "After a template deploy your input bill rises sharply, the answers look the same, and the cached-token count in the usage field drops to zero. What do you check first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether the provider retrained or swapped the model"
+        },
+        {
+          "id": "b",
+          "text": "The output length limit and the max-tokens setting"
+        },
+        {
+          "id": "c",
+          "text": "Whether the rendered prompt prefix changed, even by an invisible character"
+        },
+        {
+          "id": "d",
+          "text": "The temperature setting used in the request"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A cache only reuses an identical token prefix, so an invisible change near the top (a trailing space, a different newline) misses everything after it. Hash the first N tokens of the rendered prompt in a test to catch it before deploy."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Why do larger models often answer the strawberry letter-count question correctly even though they receive three token IDs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They learn spelling facts from text about spelling, so it is inferred, not given"
+        },
+        {
+          "id": "b",
+          "text": "They are given the letters through a hidden side channel"
+        },
+        {
+          "id": "c",
+          "text": "Their tokenizers split every word into single letters"
+        },
+        {
+          "id": "d",
+          "text": "They count tokens, which happen to equal letters"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson's point is that spelling is not an input; it has to be inferred from patterns in training text. That makes letter-level questions unreliable rather than impossible."
+    }
+  ]
+}

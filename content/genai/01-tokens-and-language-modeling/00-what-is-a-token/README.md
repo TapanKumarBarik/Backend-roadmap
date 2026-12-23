@@ -222,6 +222,161 @@ Hindi               : 13 tokens -> [61196, 88344, 79468, 31584, 97, 35470, 15272
 
 ---
 
+## Hands-on lab: count tokens and watch one space break a cache
+
+**Goal.** By the end you will have measured the characters-per-token ratio of a sentence, seen six spellings of one word get six different IDs, and computed how much of a prompt a prompt cache can still reuse after a single stray space.
+
+**Setup.** Steps 1 to 3 need `tiktoken` (`pip install tiktoken`, version 0.14.0 produced the outputs below), so they are run on your machine. Step 4 is plain Python and has a Run button.
+
+### Step 1: Measure a sentence
+
+Save as `step1.py` and run it.
+
+```python
+import tiktoken
+
+enc = tiktoken.get_encoding("cl100k_base")
+
+text = ("The cache only helps if the start of the prompt never changes. "
+        "A stray space near the top changes every token after it.")
+
+ids = enc.encode(text)
+print("characters:", len(text))
+print("words     :", len(text.split()))
+print("tokens    :", len(ids))
+print("chars per token:", round(len(text) / len(ids), 2))
+print("tokens per word:", round(len(ids) / len(text.split()), 2))
+print([enc.decode([i]) for i in ids])
+```
+
+**Output:**
+
+```text
+characters: 119
+words     : 23
+tokens    : 25
+chars per token: 4.76
+tokens per word: 1.09
+['The', ' cache', ' only', ' helps', ' if', ' the', ' start', ' of', ' the', ' prompt', ' never', ' changes', '.', ' A', ' stray', ' space', ' near', ' the', ' top', ' changes', ' every', ' token', ' after', ' it', '.']
+```
+
+The ratio is a property of this sentence: 119 characters in 25 tokens is 4.76 characters per token, a little above the "about 4" rule of thumb. The tokens carry their leading space (`' cache'`, `' only'`), which is the idea of Section 3 in action.
+
+### Step 2: Spell one word six ways
+
+```python
+import tiktoken
+
+enc = tiktoken.get_encoding("cl100k_base")
+for s in ["apple", " apple", "apple ", "Apple", " Apple", "APPLE"]:
+    print(f"{s!r:10} -> {enc.encode(s)}")
+```
+
+**Output:**
+
+```text
+'apple'    -> [23182]
+' apple'   -> [24149]
+'apple '   -> [23182, 220]
+'Apple'    -> [27665]
+' Apple'   -> [8325]
+'APPLE'    -> [79099]
+```
+
+Every spelling has its own ID (so its own embedding row), and `'apple '` is the only one that is two tokens: the word, then a lone space (`220`).
+
+### Step 3: Add one stray space to a prompt
+
+A three-line system prompt, and the same prompt with one trailing space after the first full stop.
+
+```python
+import tiktoken
+
+enc = tiktoken.get_encoding("cl100k_base")
+system = "You are a careful assistant.\nAnswer in one sentence.\nCite the source."
+changed = system.replace("careful assistant.", "careful assistant. ", 1)   # one stray trailing space on line 1
+
+a, b = enc.encode(system), enc.encode(changed)
+print("original:", len(a), "tokens")
+print("changed :", len(b), "tokens")
+print("original ids:", a)
+print("changed  ids:", b)
+```
+
+**Output:**
+
+```text
+original: 16 tokens
+changed : 17 tokens
+original ids: [2675, 527, 264, 16994, 18328, 627, 16533, 304, 832, 11914, 627, 34, 635, 279, 2592, 13]
+changed  ids: [2675, 527, 264, 16994, 18328, 13, 720, 16533, 304, 832, 11914, 627, 34, 635, 279, 2592, 13]
+```
+
+The changed prompt has 17 tokens, not 16. Look at positions 5 to 6: the original has one token `627` for `.` followed by a newline, while the changed text has `13` (`.`) and `720` (a space followed by a newline). A merge that used to fire cannot fire any more, and every ID after that point shifts by one position.
+
+### Step 4: How much of the prefix is still cached?
+
+A prompt cache reuses the longest run of identical tokens from the start. This program is stdlib-only: press Run.
+
+```python
+# The two id lists are the output of Step 3.
+original = [2675, 527, 264, 16994, 18328, 627, 16533, 304, 832, 11914, 627, 34, 635, 279, 2592, 13]
+changed  = [2675, 527, 264, 16994, 18328, 13, 720, 16533, 304, 832, 11914, 627, 34, 635, 279, 2592, 13]
+
+def shared_prefix(a, b):
+    n = 0
+    while n < min(len(a), len(b)) and a[n] == b[n]:
+        n += 1
+    return n
+
+k = shared_prefix(original, changed)
+print("tokens that still match from the start:", k, "of", len(original))
+
+# Assumption from the lesson: cached tokens cost 10% of the normal rate.
+before = len(original) * 0.10
+after = k * 0.10 + (len(changed) - k) * 1.00
+print("input cost before:", round(before, 2), "units")
+print("input cost after :", round(after, 2), "units")
+print("ratio:", round(after / before, 1), "x")
+```
+
+**Output:**
+
+```text
+tokens that still match from the start: 5 of 16
+input cost before: 1.6 units
+input cost after : 12.5 units
+ratio: 7.8 x
+```
+
+Only 5 of the 16 tokens still match, so under the lesson's assumption (cached tokens cost 10% of the normal rate) the input cost of this toy prompt is 7.8 times higher, although the text looks the same to a person. A real system prompt is thousands of tokens long, so the loss is much larger in absolute terms; the toy prompt shows the shape, not the size.
+
+### Change one thing and predict
+
+In Step 3, move the stray space from the end of the first line to the end of the second line (`"sentence."` becomes `"sentence. "`). **Before you run it**, write down how many of the 16 tokens you expect to still match, and then what you expect if the space goes at the very end of the prompt.
+
+<details>
+<summary>Answer</summary>
+
+```text
+space at the end of line 1: 16 vs 17 tokens, first 5 identical -> 31% of the original prefix still matches
+space at the end of line 2: 16 vs 17 tokens, first 10 identical -> 62% of the original prefix still matches
+space at the very end     : 16 vs 17 tokens, first 16 identical -> 100% of the original prefix still matches
+```
+
+The later the change, the more of the prefix survives: 5 of 16 for a space on line 1, 10 of 16 on line 2, and all 16 when the space is appended at the end (the original is then a complete prefix of the changed prompt). A trailing space at the end of a prompt costs one extra token, while one near the top can cost almost the whole prefix. That is why the worked example in Section 4 put the stray space "near the top".
+</details>
+
+### Stretch
+
+Replace the space with other invisible differences: a tab, a non-breaking space (`"\u00a0"`), `"\r\n"` instead of `"\n"`. For each, report the token count and the length of the shared prefix. Which of them would a code review of a prompt template miss, and which would a unit test that compares token IDs catch?
+
+### What you should have noticed
+
+The model and the cache both work on token IDs, not on the text you see. Two strings that differ by one invisible character are different inputs: they can have different token counts, different IDs from the first change onward, and (for a cache) a different bill. Counting tokens with the real tokenizer, instead of dividing the character count by four, is the habit this lesson is trying to build.
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 Confirm your understanding of tokenization mechanics with these scenarios.
@@ -250,6 +405,25 @@ In **byte-level BPE** tokenizers such as `cl100k_base` (GPT-4) there is no unkno
 - If an unseen emoji or rare symbol appears, the tokenizer breaks the character into its UTF-8 bytes and emits one token per byte (or per byte group that has a merge).
 - Any byte sequence can therefore be encoded without an `<UNK>` token. (Other tokenizer families, such as WordPiece in BERT, do have an unknown token; Lesson 05 covers them.)
 </details>
+
+---
+
+## Key takeaways
+
+- **What does the model receive for `strawberry`?** Three integer IDs, `[496, 675, 15717]` in `cl100k_base`, not ten letters; with a leading space, ` strawberry` is a single token (`73700`).
+- **Is the word apple the same input with and without a leading space?** No: with a leading space it is ID `24149`, without it `23182`, and with a trailing space it is two tokens, `[23182, 220]`.
+- **How many tokens do `Hello world` and its Hindi translation take?** 2 against 13 in `cl100k_base`, because merges follow the training text, and scripts that are rare in it get fewer merges.
+- **Where does a stray space hurt a prompt cache most?** Near the top: in the lab 5 of 16 tokens still matched, against all 16 for a space at the very end, because a cache matches only a prefix.
+- **Does `cl100k_base` have an unknown token?** No: all 256 single-byte values are in its vocabulary, so any text can be encoded as bytes.
+- **Is "four characters per token" a law?** No, it is OpenAI's rule of thumb for English; the lab sentence measured 4.76 (119 characters, 25 tokens), so count with the real tokenizer.
+
+## Glossary: terms in one line
+
+- **token**: a piece of text, often a word fragment together with its leading space, that the model reads as one integer ID.
+- **vocabulary**: the fixed table of every token and its ID; `cl100k_base` has 100,256 ordinary tokens.
+- **token ID**: the integer that picks a token's row in the embedding matrix.
+- **byte-level BPE**: a tokenizer whose base alphabet is the 256 byte values, so it never needs an unknown token.
+- **prompt cache**: a provider feature that reuses work on an identical prompt prefix, so the first changed token ends the reuse.
 
 ---
 
