@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="150" viewBox="0 0 428 150" role="img">
+<title>Words as arrows between letters. Two separate loops, a to b to a and c to d to c, are balanced but are not one circle.</title>
+<rect x=".5" y=".5" width="427" height="149" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle">
+<path d="M73.6 64.8 Q105.0 41.0 135.6 64.1" fill="none" stroke="#087766" stroke-width="2.4"/>
+<path d="M138.0 66.0 L128.2 64.0 L133.5 57.1 Z" fill="#087766"/>
+<path d="M136.4 85.2 Q105.0 109.0 74.4 85.9" fill="none" stroke="#087766" stroke-width="2.4"/>
+<path d="M72.0 84.0 L81.8 86.0 L76.5 92.9 Z" fill="#087766"/>
+<path d="M293.6 64.8 Q325.0 41.0 355.6 64.1" fill="none" stroke="#61718b" stroke-width="2.4"/>
+<path d="M358.0 66.0 L348.2 64.0 L353.5 57.1 Z" fill="#61718b"/>
+<path d="M356.4 85.2 Q325.0 109.0 294.4 85.9" fill="none" stroke="#61718b" stroke-width="2.4"/>
+<path d="M292.0 84.0 L301.8 86.0 L296.5 92.9 Z" fill="#61718b"/>
+<circle cx="60" cy="75" r="16" fill="#087766" stroke="#64718b"/><text x="60" y="80" fill="white">a</text>
+<circle cx="150" cy="75" r="16" fill="#087766" stroke="#64718b"/><text x="150" y="80" fill="white">b</text>
+<circle cx="280" cy="75" r="16" fill="#61718b" stroke="#64718b"/><text x="280" y="80" fill="white">c</text>
+<circle cx="370" cy="75" r="16" fill="#61718b" stroke="#64718b"/><text x="370" y="80" fill="white">d</text>
+<text x="105" y="140" font-size="12" fill="#253656">ab, ba</text><text x="325" y="140" font-size="12" fill="#253656">cd, dc</text>
+</g>
+</svg>

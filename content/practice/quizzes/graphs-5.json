@@ -1,0 +1,377 @@
+{
+  "title": "Graphs 5",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+  "description": "Build cheapest networks with Kruskal and Prim, fill all-pairs distances with Floyd-Warshall and choose the tool for a rolling maze, a tree and a circle of words.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many cables does a spanning tree of 12 towns have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "13"
+        },
+        {
+          "id": "c",
+          "text": "11"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It joins n towns with no loop, which takes n - 1 cables."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Kruskal reaches a cable whose two towns are already in one group. What does it do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skips it, because it would close a loop"
+        },
+        {
+          "id": "b",
+          "text": "Takes it, to be safe"
+        },
+        {
+          "id": "c",
+          "text": "Removes the dearest cable of the loop"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both ends are already joined, so the cable adds only cost and a loop."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is the cheapest cable that leaves a group safe to take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is always the cheapest cable overall"
+        },
+        {
+          "id": "b",
+          "text": "A cheapest network that lacks it can swap it in for another leaving cable without costing more"
+        },
+        {
+          "id": "c",
+          "text": "Prices on a spanning tree are all different"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Adding it to such a network closes one loop through another leaving cable. Removing that cable gives a network that costs no more."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Two cables cost the same. The cheapest network is...",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always unique"
+        },
+        {
+          "id": "b",
+          "text": "Possibly not unique, but its total is the same"
+        },
+        {
+          "id": "c",
+          "text": "Impossible to find"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Different tie rules can pick different cables, and the total price stays the same."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A run of Kruskal on 5 towns takes only 3 cables and then runs out. What is the answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The total of the 3 cables"
+        },
+        {
+          "id": "b",
+          "text": "The total doubled"
+        },
+        {
+          "id": "c",
+          "text": "The towns are not all connected"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A spanning tree of 5 towns needs 4 cables. Fewer means some town cannot be reached."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does find(x) return in union-find?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The root of x's group"
+        },
+        {
+          "id": "b",
+          "text": "The size of x's group"
+        },
+        {
+          "id": "c",
+          "text": "The number of groups"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two towns are in one group exactly when their roots are equal."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Prim on a table of prices between every pair of n towns takes about",
+      "options": [
+        {
+          "id": "a",
+          "text": "n squared steps and no heap"
+        },
+        {
+          "id": "b",
+          "text": "n cubed steps"
+        },
+        {
+          "id": "c",
+          "text": "n steps"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each of n rounds scans the n towns twice: pick the smallest remembered price, then update the others."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a table of cable prices, a 0 between two different towns means",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cable is free"
+        },
+        {
+          "id": "b",
+          "text": "The cable already exists"
+        },
+        {
+          "id": "c",
+          "text": "No cable can be laid there"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Treating it as free builds a network out of cables that do not exist."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Floyd-Warshall, what does the table hold after round k?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cheapest route through town k only"
+        },
+        {
+          "id": "b",
+          "text": "The cheapest routes that use only towns 1 to k as stopovers"
+        },
+        {
+          "id": "c",
+          "text": "The k cheapest routes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Round k allows town k as one more stopover, on top of the towns before it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many steps does Floyd-Warshall take on 100 towns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10,000"
+        },
+        {
+          "id": "b",
+          "text": "100"
+        },
+        {
+          "id": "c",
+          "text": "1,000,000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Three nested loops of 100: 100 cubed."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which loop of Floyd-Warshall must be the outermost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The stopover town k"
+        },
+        {
+          "id": "b",
+          "text": "The start town i"
+        },
+        {
+          "id": "c",
+          "text": "The end town j"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With the stopover inside, a route that needs two stopovers in a row can be missed."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A map has 100,000 questions about distances between 100 towns. What is the best plan?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One search per question"
+        },
+        {
+          "id": "b",
+          "text": "One Floyd-Warshall table, then one look per question"
+        },
+        {
+          "id": "c",
+          "text": "Sort the questions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One table costs 1,000,000 steps and every question after it is a single look."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A ball rolls until it hits a wall. Why is a plain queue the wrong tool for the shortest distance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The edges cost different numbers of cells"
+        },
+        {
+          "id": "b",
+          "text": "A queue cannot hold coordinates"
+        },
+        {
+          "id": "c",
+          "text": "The maze has walls"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A queue finds the fewest rolls. A roll can cover one cell or twenty, so use a heap."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The ball rolls through the goal and stops at a wall behind it. Does that count as reaching the goal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "Only if it was the first roll"
+        },
+        {
+          "id": "c",
+          "text": "No, it has to rest on the goal"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The goal counts when the ball stops there."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The longest path of a tree bends at one node. What does the path use there?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The deepest branch only"
+        },
+        {
+          "id": "b",
+          "text": "The two deepest branches below the node"
+        },
+        {
+          "id": "c",
+          "text": "The parent and the root"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Its length is the sum of the two longest downward branches, taken over all nodes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Words are arrows from their first letter to their last. Which two conditions make a circle through all the words possible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every letter appears twice, and the words are sorted"
+        },
+        {
+          "id": "b",
+          "text": "There are as many words as letters"
+        },
+        {
+          "id": "c",
+          "text": "Every letter starts as many words as end there, and all used letters are in one group"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Balance alone accepts two separate loops, so the letters must also be connected."
+    }
+  ]
+}

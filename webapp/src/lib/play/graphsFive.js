@@ -56,6 +56,7 @@ function drawCables(svg, frame, prim) {
 export function mountMst(body) {
   const T = GRAPHS_FIVE.mst;
   let prim = false;
+  /** @type {any[]} */
   let frames = kruskalFrames();
   chooser(body, T, (i) => {
     prim = Boolean(i);

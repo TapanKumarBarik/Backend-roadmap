@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="198" viewBox="0 0 428 198" role="img">
+<title>A tree of eight nodes with a value in each. Level 0 holds 5, level 1 holds 9 and 4, level 2 holds 7, 2, 8 and 6, level 3 holds 3.</title>
+<rect x=".5" y=".5" width="427" height="197" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle">
+<line x1="214" y1="24" x2="130" y2="70" stroke="#61718b" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="214" y1="24" x2="298" y2="70" stroke="#61718b" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="130" y1="70" x2="88" y2="120" stroke="#61718b" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="130" y1="70" x2="172" y2="120" stroke="#61718b" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="298" y1="70" x2="256" y2="120" stroke="#61718b" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="298" y1="70" x2="340" y2="120" stroke="#61718b" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="88" y1="120" x2="88" y2="170" stroke="#61718b" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="214" cy="24" r="17" fill="#e2ebfa" stroke="#64718b"/><text x="214" y="29" fill="#253656">5</text>
+<circle cx="130" cy="70" r="17" fill="#e2ebfa" stroke="#64718b"/><text x="130" y="75" fill="#253656">9</text>
+<circle cx="298" cy="70" r="17" fill="#e2ebfa" stroke="#64718b"/><text x="298" y="75" fill="#253656">4</text>
+<circle cx="88" cy="120" r="17" fill="#fff0dd" stroke="#64718b"/><text x="88" y="125" fill="#253656">7</text>
+<circle cx="172" cy="120" r="17" fill="#fff0dd" stroke="#64718b"/><text x="172" y="125" fill="#253656">2</text>
+<circle cx="256" cy="120" r="17" fill="#fff0dd" stroke="#64718b"/><text x="256" y="125" fill="#253656">8</text>
+<circle cx="340" cy="120" r="17" fill="#fff0dd" stroke="#64718b"/><text x="340" y="125" fill="#253656">6</text>
+<circle cx="88" cy="170" r="17" fill="#e2ebfa" stroke="#64718b"/><text x="88" y="175" fill="#253656">3</text>
+<text x="22" y="29" font-size="12" fill="#61718b">level 0</text>
+<text x="22" y="75" font-size="12" fill="#61718b">level 1</text>
+<text x="22" y="125" font-size="12" fill="#61718b">level 2</text>
+<text x="22" y="175" font-size="12" fill="#61718b">level 3</text>
+</g>
+</svg>

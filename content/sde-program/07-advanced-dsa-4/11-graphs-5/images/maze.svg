@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="200" viewBox="0 0 428 200" role="img">
+<title>A maze of five rows and six columns. The ball starts at S in the top right and must stop on G. The shortest route is left, down, left, down for 6 cells.</title>
+<rect x=".5" y=".5" width="427" height="199" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle">
+<rect x="71" y="12" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="119" y="12" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="167" y="12" width="46" height="34" rx="5" fill="#61718b" opacity=".6"/>
+<rect x="215" y="12" width="46" height="34" rx="5" fill="#61718b" opacity=".6"/>
+<rect x="263" y="12" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="311" y="12" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="71" y="48" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="119" y="48" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="167" y="48" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="215" y="48" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="263" y="48" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="311" y="48" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="71" y="84" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="119" y="84" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="167" y="84" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="215" y="84" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="263" y="84" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="311" y="84" width="46" height="34" rx="5" fill="#61718b" opacity=".6"/>
+<rect x="71" y="120" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="119" y="120" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="167" y="120" width="46" height="34" rx="5" fill="#61718b" opacity=".6"/>
+<rect x="215" y="120" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="263" y="120" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="311" y="120" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="71" y="156" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="119" y="156" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="167" y="156" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="215" y="156" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<rect x="263" y="156" width="46" height="34" rx="5" fill="#61718b" opacity=".6"/>
+<rect x="311" y="156" width="46" height="34" rx="5" fill="#fff" stroke="#c9ced8"/>
+<polyline points="334.0,29.0 286.0,29.0 286.0,137.0 238.0,137.0 238.0,173.0" fill="none" stroke="#087766" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="334.0" cy="29.0" r="14" fill="#087766"/><text x="334.0" y="34.0" fill="white">S</text>
+<circle cx="238.0" cy="173.0" r="14" fill="#087766"/><text x="238.0" y="178.0" fill="white">G</text>
+</g>
+</svg>
