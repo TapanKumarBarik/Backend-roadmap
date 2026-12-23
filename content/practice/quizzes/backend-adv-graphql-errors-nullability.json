@@ -1,0 +1,213 @@
+{
+  "title": "GraphQL Errors, Nullability, and Partial Results",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/11-advanced-api-paradigms/06-graphql-errors-nullability-and-partial-results/README.md",
+  "description": "Null propagation bubbling, list nullability matrix, Result Unions vs. top-level errors[], error masking, and HTTP 200 observability.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In GraphQL, what happens when a resolver for a non-null field (`!`) throws an exception or returns `null`?",
+      "options": [
+        { "id": "a", "text": "The server automatically returns HTTP 500 with an empty body" },
+        { "id": "b", "text": "The `null` bubbles upward to the nearest nullable parent field, or sets top-level `data` to `null` if none exists" },
+        { "id": "c", "text": "GraphQL substitutes an empty string `\"\"` automatically" },
+        { "id": "d", "text": "Only that single field is omitted from JSON while keeping the parent intact" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because GraphQL cannot violate a non-null contract (`!`), a failure bubbles `null` upward until it hits a nullable boundary or nulls the entire `data` envelope."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where should fields be marked nullable vs. non-null (`!`) in a production GraphQL schema?",
+      "options": [
+        { "id": "a", "text": "Mark everything non-null (`!`) to maximize TypeScript strictness" },
+        { "id": "b", "text": "Mark local entity attributes non-null, but mark fields crossing remote network or third-party service boundaries nullable" },
+        { "id": "c", "text": "Mark remote microservice fields non-null and local IDs nullable" },
+        { "id": "d", "text": "Only use `!` on mutations, never on queries" }
+      ],
+      "answer": ["b"],
+      "explanation": "Making remote/enrichment fields nullable isolates partial failures so a recommendation timeout does not wipe out core checkout data."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the 'Black Friday Blackout' war story, why did a third-party recommendation timeout cause `data: null` for the entire checkout page?",
+      "options": [
+        { "id": "a", "text": "Both `Checkout.crossSellOffers: [Offer!]!` and `Query.checkout: Checkout!` were non-null, causing null bubbling to the root" },
+        { "id": "b", "text": "The recommendation service deleted the shopping cart database" },
+        { "id": "c", "text": "GraphQL does not support partial responses" },
+        { "id": "d", "text": "The browser rejected HTTP 200 responses containing an `errors` key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because `crossSellOffers` was non-null and its parent `Query.checkout` was also non-null, the timeout bubbled all the way up and destroyed `data`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If a list field is typed `[Post]!` and 1 out of 50 `Post` items fails to resolve, what does GraphQL return?",
+      "options": [
+        { "id": "a", "text": "The entire parent object becomes `null`" },
+        { "id": "b", "text": "The entire list becomes `null`" },
+        { "id": "c", "text": "A 50-element list with 49 valid `Post` objects and `null` at the failed item's index" },
+        { "id": "d", "text": "A 49-element list with the failed item silently removed" }
+      ],
+      "answer": ["c"],
+      "explanation": "`[Post]!` means the list itself cannot be `null`, but individual items inside the list can degrade to `null`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which list type causes 1 failed item out of 50 to discard the other 49 items (making the list `null`) while keeping the parent object alive?",
+      "options": [
+        { "id": "a", "text": "`[Post!]!`" },
+        { "id": "b", "text": "`[Post!]`" },
+        { "id": "c", "text": "`[Post]!`" },
+        { "id": "d", "text": "`[Post]`" }
+      ],
+      "answer": ["b"],
+      "explanation": "In `[Post!]`, items cannot be `null` (so 1 item failure fails the list), but the list itself is nullable (so the failure stops at the list and spares the parent)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should expected business outcomes like `CardDeclined`, `EmailTaken`, or `WeakPassword` be modeled in GraphQL?",
+      "options": [
+        { "id": "a", "text": "As top-level `errors[]` entries with HTTP 400" },
+        { "id": "b", "text": "As typed members of a Result Union in `data` (e.g., `union RegisterResult = User | EmailTaken | WeakPassword`)" },
+        { "id": "c", "text": "As unhandled server exceptions" },
+        { "id": "d", "text": "As HTTP response headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Result Unions make expected domain failures first-class, discoverable in SDL, and enforced by client type compilers without triggering null bubbling."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What kind of failures belong in GraphQL's top-level `errors[]` array?",
+      "options": [
+        { "id": "a", "text": "Form validation errors like password too short" },
+        { "id": "b", "text": "Unexpected infrastructure faults such as database timeouts, network partitions, or unhandled panics" },
+        { "id": "c", "text": "Every empty search result" },
+        { "id": "d", "text": "Successful mutation confirmations" }
+      ],
+      "answer": ["b"],
+      "explanation": "Top-level `errors[]` should be reserved for exceptional infrastructure/system faults, while domain outcomes live in typed Result Unions."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Typed Result Unions are discoverable directly in the GraphQL SDL and auto-generated into client SDK types.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unlike ad-hoc `errors[].extensions.code` strings, union member types are part of the schema contract and generate exhaustive client types."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the purpose of error masking (`formatError` / `SetErrorPresenter` / `IErrorFilter`) in a production GraphQL server?",
+      "options": [
+        { "id": "a", "text": "To hide all errors from server logs" },
+        { "id": "b", "text": "To strip internal stack traces, SQL errors, and cluster hostnames from client responses while attaching a correlation `ref` ID" },
+        { "id": "c", "text": "To convert HTTP 200 into HTTP 404" },
+        { "id": "d", "text": "To disable GraphQL query validation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Error masking prevents leaking internal infrastructure details to callers while preserving a `ref` UUID that engineers can look up in server logs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When a client queries a Result Union like `register(...)`, which GraphQL meta-field lets the client identify which concrete type was returned?",
+      "options": [
+        { "id": "a", "text": "`__schema`" },
+        { "id": "b", "text": "`__typename`" },
+        { "id": "c", "text": "`__directive`" },
+        { "id": "d", "text": "`__status`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Requesting `__typename` alongside inline fragments (`... on User`, `... on WeakPassword`) lets the client discriminate the returned union member."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why can an HTTP 5xx alarm on an API gateway fail to fire during a major GraphQL resolver outage?",
+      "options": [
+        { "id": "a", "text": "GraphQL servers return `HTTP 200 OK` even when resolvers throw exceptions and populate `errors[]`" },
+        { "id": "b", "text": "API gateways cannot log HTTP 5xx status codes" },
+        { "id": "c", "text": "GraphQL uses UDP instead of HTTP" },
+        { "id": "d", "text": "Load balancers rewrite 500 to 304" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per the GraphQL spec, execution errors after parsing/validation still return HTTP 200 OK with an `errors[]` array, masking outages from status-code-only alerts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should SREs monitor GraphQL service health given the HTTP 200 ambiguity problem?",
+      "options": [
+        { "id": "a", "text": "Only alert on HTTP 500 responses at the load balancer" },
+        { "id": "b", "text": "Export resolver/operation error metrics categorized by `extensions.code` and run synthetic end-to-end health queries" },
+        { "id": "c", "text": "Ping a static `/healthz` route that returns `\"ok\"` without touching the DB" },
+        { "id": "d", "text": "Disable the `errors[]` array in production" }
+      ],
+      "answer": ["b"],
+      "explanation": "Observability must track `graphql_resolver_errors_total` by `extensions.code` (especially `INTERNAL_SERVER_ERROR`) and verify real datastore queries."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the partial success `curl` example (`user { name profile { avatarUrl } }`), what happens when `profile` throws a DB exception and `profile` is nullable?",
+      "options": [
+        { "id": "a", "text": "`data` is completely `null`" },
+        { "id": "b", "text": "`data.user.name` is returned normally, `data.user.profile` is `null`, and `errors[]` contains a sanitized entry with `path: [\"user\", \"profile\"]`" },
+        { "id": "c", "text": "The HTTP status becomes 206 Partial Content" },
+        { "id": "d", "text": "`name` is also nulled out" }
+      ],
+      "answer": ["b"],
+      "explanation": "Nullable `profile` stops null bubbling, preserving `name` in `data` while reporting the masked fault in `errors[]`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If `User.profile` is non-null (`Profile!`) and `Query.user` is nullable (`User`), a failure in `User.profile` will null out `Query.user` but leave `data` non-null.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Null bubbling stops at the first nullable ancestor (`Query.user`), so `data` becomes `{ \"user\": null }` rather than `data: null`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which resilience pattern complements nullable third-party fields in a GraphQL resolver?",
+      "options": [
+        { "id": "a", "text": "Infinite retry loops without timeouts" },
+        { "id": "b", "text": "Circuit breakers with tight timeouts (e.g., 250 ms) that degrade gracefully" },
+        { "id": "c", "text": "Making the field `[Offer!]!` so failures are noticed faster" },
+        { "id": "d", "text": "Disabling connection pooling" }
+      ],
+      "answer": ["b"],
+      "explanation": "Wrapping remote calls in tight timeouts and circuit breakers prevents slow downstream dependencies from tying up gateway worker threads."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which list nullability syntax provides maximum resilience (both individual items and the whole list can be `null`)?",
+      "options": [
+        { "id": "a", "text": "`[Post!]!`" },
+        { "id": "b", "text": "`[Post!]`" },
+        { "id": "c", "text": "`[Post]!`" },
+        { "id": "d", "text": "`[Post]`" }
+      ],
+      "answer": ["d"],
+      "explanation": "`[Post]` allows both individual failing items and the entire list (if the backing service is down) to degrade to `null`."
+    }
+  ]
+}

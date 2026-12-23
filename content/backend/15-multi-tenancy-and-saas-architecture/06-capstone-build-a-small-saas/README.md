@@ -1,11 +1,34 @@
 # Module 06: Capstone — Build a Small SaaS
 
+<!-- hero: hld -->
+**Track 15: Multi-Tenancy & SaaS Architecture · Lesson 7 of 7** · Prerequisites: [00-tenancy-models-and-decision-framework](../00-tenancy-models-and-decision-framework/README.md), [01-tenant-identification-and-request-routing](../01-tenant-identification-and-request-routing/README.md), [02-auth-and-authorization-across-tenants](../02-auth-and-authorization-across-tenants/README.md), [03-provisioning-and-onboarding-automation](../03-provisioning-and-onboarding-automation/README.md), [04-billing-plans-and-usage-metering](../04-billing-plans-and-usage-metering/README.md), [05-scaling-and-noisy-neighbor-at-the-app-layer](../05-scaling-and-noisy-neighbor-at-the-app-layer/README.md)
+
+> [!sixty]
+> 1. **Multi-tenancy is an end-to-end pipeline, not a single middleware.** Every request traverses ingress routing, rate limiting, tenant-scoped JWT auth, atomic quota metering, and PostgreSQL RLS in strict sequence.
+> 2. **Always bind `SET LOCAL app.current_tenant` inside a transaction.** Unlike session-level `SET`, `SET LOCAL` automatically resets on `COMMIT`/`ROLLBACK`, preventing tenant leaks across pooled connections.
+> 3. **Never connect your application to PostgreSQL as a superuser.** Superusers and table owners bypass RLS by default; use a dedicated unprivileged `app_user` role (and `FORCE ROW LEVEL SECURITY` where needed).
+> 4. **Verify negative security invariants explicitly.** Confirm that cross-tenant JWT replay returns `403`, plan quota overruns return `402`, rate bursts return `429`, and raw `SELECT` without `SET LOCAL` returns zero rows.
+> 5. **Every HTTP status code maps to a distinct subsystem.** `400`/`404` = routing, `401`/`403` = auth/tenant scope, `402` = billing quota, `429` = rate governor—giving clients clear recovery paths.
+
 > **Prerequisites:** All prior modules in this track: [00-tenancy-models-and-decision-framework](../00-tenancy-models-and-decision-framework/README.md), [01-tenant-identification-and-request-routing](../01-tenant-identification-and-request-routing/README.md), [02-auth-and-authorization-across-tenants](../02-auth-and-authorization-across-tenants/README.md), [03-provisioning-and-onboarding-automation](../03-provisioning-and-onboarding-automation/README.md), [04-billing-plans-and-usage-metering](../04-billing-plans-and-usage-metering/README.md), and [05-scaling-and-noisy-neighbor-at-the-app-layer](../05-scaling-and-noisy-neighbor-at-the-app-layer/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** Full-stack engineers, backend developers, and systems architects building a production-grade, multi-tenant B2B SaaS platform from scratch.
 
 > [!TIP]
 > **The Golden Rule of SaaS Architecture:** Multi-tenancy is not a single feature; it is an end-to-end architectural contract. Every incoming request must establish a deterministic tenant context at the edge, verify cryptographic user identity against that specific tenant boundary, enforce plan quotas and rate limits before executing business logic, and bind the tenant context directly to database session variables (`SET LOCAL app.current_tenant`) to ensure database-level Row-Level Security guarantees total data isolation.
+
+## Roadmap
+
+This capstone brings all six pillars of Track 15 together into a single runnable, defense-in-depth B2B SaaS service—and puts every security, billing, and isolation boundary under live verification.
+
+After this lecture you will be able to:
+- Wire ingress subdomain routing, Redis/in-memory rate limiting, JWT tenant-scope matching, atomic quota metering, and PostgreSQL RLS into one cohesive request pipeline.
+- Prevent pooled-connection tenant leaks by using transaction-scoped `SET LOCAL app.current_tenant` with an unprivileged PostgreSQL role (`app_user`).
+- Map every multi-tenant failure mode to its exact HTTP status (`400`, `401`, `402`, `403`, `404`, `429`).
+- Verify end-to-end tenant isolation, cross-tenant token rejection, quota enforcement, and fail-closed RLS behavior via CLI and SQL tests.
+
+> [!key]
+> A production-ready SaaS enforces defense-in-depth at every layer: front-door routing (`400`/`404`), rate governor (`429`), tenant-bound JWT auth (`403`), atomic quota check (`402`), and transaction-scoped PostgreSQL RLS (`SET LOCAL`).
 
 ---
 
@@ -53,6 +76,12 @@ sequenceDiagram
         Quota-->>Auth: 201 Created
     end
 ```
+
+> [!model]
+> Think of the capstone SaaS request pipeline like a **five-gate airport security checkpoint**: Gate 1 checks your airline terminal (subdomain routing), Gate 2 paces the crowd (rate limiter), Gate 3 matches your boarding pass to that terminal (`token.tenant_id == request.tenant_id`), Gate 4 checks your baggage allowance (atomic quota), and Gate 5 unlocks only your locker (`SET LOCAL` + PostgreSQL RLS).
+
+> [!pitfall]
+> **Using session-level `SET` instead of `SET LOCAL`, or connecting as the PostgreSQL superuser.** Session-level `SET` persists on pooled connections across requests and leaks Tenant A's data to Tenant B, while connecting as `postgres` silently bypasses all RLS policies in production.
 
 ---
 
@@ -947,6 +976,80 @@ You have built and verified a complete, production-grade multi-tenant architectu
 - **Automated Provisioning:** Managing atomic, idempotent onboarding state machines.
 - **Billing & Quotas:** Concurrency-safe usage metering and asynchronous webhook synchronization.
 - **Noisy-Neighbor Mitigation:** Distributed rate limiting and tiered infrastructure bulkheads.
+
+---
+
+> [!cheatsheet] Capstone: Multi-Tenant SaaS — Master Cheat Sheet
+> ### 1. Five-Stage Request Pipeline
+> - **1. Routing MW:** Extract tenant from `Host`/`X-Tenant-ID` (`400`/`404`/`403` fail-closed).
+> - **2. Rate Governor:** Token bucket keyed by `tenant_id` (`429 Too Many Requests`).
+> - **3. Tenant Auth:** Verify JWT signature (`401`) and `token.tenant_id == request.tenant_id` (`403`).
+> - **4. Quota Engine:** Atomic `INSERT ... ON CONFLICT` upsert against plan limit (`402`).
+> - **5. Postgres RLS:** `BEGIN; SET LOCAL app.current_tenant = :tid;` via non-superuser `app_user`.
+>
+> ### 2. Production Launch Checklist
+> - [ ] App connects to PostgreSQL as unprivileged `app_user` (never `postgres` / `rds_superuser`)
+> - [ ] `SET LOCAL` (never session `SET`) binds `app.current_tenant` inside every DB transaction
+> - [ ] Cross-tenant JWT replay, unknown subdomain, and quota overrun tests all pass in CI
+> - [ ] `FORCE ROW LEVEL SECURITY` enabled on sensitive tenant tables
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Your unit tests for PostgreSQL RLS pass locally, but in production `SELECT * FROM projects` returns all tenants' rows. What happened?**  
+> Production is connecting to PostgreSQL as a superuser or table owner (e.g., `postgres` or `rds_superuser`), which bypasses RLS policies by default. Connect as a dedicated unprivileged role (`app_user`) and add `ALTER TABLE ... FORCE ROW LEVEL SECURITY;` as defense-in-depth.
+
+> [!interview]
+> **Why is `SET LOCAL app.current_tenant = :tid` non-negotiable behind PgBouncer or HikariCP?**  
+> Session-level `SET` persists on the underlying TCP connection after it is returned to the pool, so the next tenant's request can inherit the previous tenant's context. `SET LOCAL` scopes the variable strictly to the current transaction block and resets automatically on `COMMIT` or `ROLLBACK`.
+
+> [!interview]
+> **Walk through what happens when Alice (`acme.saas.local`) replays her valid JWT against `globex.saas.local`.**  
+> First, routing middleware resolves `globex.saas.local` to `t_globex`. Next, the auth dependency verifies Alice's JWT signature (valid), then checks `token_claims["tenant_id"] != request.state.tenant.id` (`t_acme != t_globex`) and immediately aborts with `403 Forbidden` before any quota check or database query executes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone SaaS Architecture Quiz](/practice/quiz/backend-saas-capstone/).
+
+<details>
+<summary><strong>1. In what order do the five stages of the capstone multi-tenant request pipeline execute?</strong></summary>
+
+1) Ingress tenant routing → 2) Per-tenant rate limiting → 3) JWT verification & tenant-scope match → 4) Atomic quota metering → 5) `SET LOCAL` + PostgreSQL RLS query execution.
+</details>
+
+<details>
+<summary><strong>2. Why does `SET app.current_tenant` (without `LOCAL`) cause data leaks in connection-pooled apps?</strong></summary>
+
+Because the session variable remains set on the pooled connection after the request finishes and is inherited by the next request that checks out that connection.
+</details>
+
+<details>
+<summary><strong>3. What happens if your application connects to PostgreSQL as the `postgres` superuser?</strong></summary>
+
+PostgreSQL superusers bypass all Row-Level Security policies by default, exposing every tenant's rows.
+</details>
+
+<details>
+<summary><strong>4. Which subsystem returns `402 Payment Required` in the capstone architecture?</strong></summary>
+
+The Entitlement / Quota Engine when a tenant attempts to exceed a commercial plan limit (e.g., creating a 4th project on a 3-project Free plan).
+</details>
+
+<details>
+<summary><strong>5. Which subsystem returns `403 Forbidden` when Alice sends an Acme JWT to `globex.saas.local`?</strong></summary>
+
+The Tenant-Scoped Auth Middleware, because `token.tenant_id` (`t_acme`) does not match `request.state.tenant.id` (`t_globex`).
+</details>
+
+<details>
+<summary><strong>6. What should `SELECT * FROM projects` return when executed as `app_user` without setting `app.current_tenant`?</strong></summary>
+
+Zero rows (`0 rows`), demonstrating fail-closed Row-Level Security isolation.
+</details>
 
 ---
 

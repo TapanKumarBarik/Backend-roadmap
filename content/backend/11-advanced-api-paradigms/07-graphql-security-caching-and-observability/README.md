@@ -1,8 +1,27 @@
 # Module 07: GraphQL Security, Caching, and Observability
 
-> **Prerequisites**: [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), [04-graphql-advanced-patterns](../04-graphql-advanced-patterns/README.md), and [06-graphql-errors-nullability-and-partial-results](../06-graphql-errors-nullability-and-partial-results/README.md).  
-> **Estimated Reading Time**: 32 minutes  
-> **Target Audience**: Senior Backend Engineers, Security Architects, and Platform Engineers operating high-scale GraphQL infrastructure in production.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 8 of 13** · Prerequisites: [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), [04-graphql-advanced-patterns](../04-graphql-advanced-patterns/README.md), [06-graphql-errors-nullability-and-partial-results](../06-graphql-errors-nullability-and-partial-results/README.md)
+
+> [!sixty]
+> 1. **Depth limits and request-count rate limits are easily bypassed.** Attackers use **alias amplification** (wide shallow queries) and **multiplicative pagination** (`first: 50` nested 3 levels = 125,000 entities) to exhaust databases in under 100 requests.
+> 2. **Score complexity multiplicatively before execution.** Multiply child field costs by pagination arguments (`first`/`last`), clamp maximum page sizes, and rate-limit clients by complexity points consumed.
+> 3. **APQ is bandwidth optimization, not security.** Standard Automatic Persisted Queries still accept arbitrary query text on cache misses; true allowlisting requires **Registry-Only / Safe-List Mode**.
+> 4. **Unlock CDN edge caching with Persisted Queries over `GET`.** Routing registered SHA-256 query hashes via HTTP `GET` with `Cache-Control` headers restores CDN caching.
+> 5. **Response caching follows "most restrictive wins."** Including one `maxAge: 10` or `scope: PRIVATE` field caps the entire response's `Cache-Control` header—split volatile fields into separate queries.
+
+## Roadmap
+
+A GraphQL endpoint with depth limits, static field-count limits, and 100 req/min IP rate limiting can still be brought to its knees by 94 completely valid queries.
+
+After this lecture you will be able to:
+- Defend GraphQL APIs against **alias bombs**, **multiplicative list bombs**, **batch floods**, and **introspection reconnaissance**.
+- Implement **multiplicative query complexity analysis**, alias limits, and pagination clamping in Go, TypeScript, Python, and C#.
+- Distinguish **Automatic Persisted Queries (APQ)** from **Registry-Only Safe-Lists** and route `GET` persisted queries through a CDN.
+- Design a **three-tier GraphQL caching strategy** (CDN edge, whole-response Redis, entity DataLoader/Redis) without falling into the most-restrictive-wins trap.
+
+> [!key]
+> Never protect GraphQL with static depth or request counts alone—enforce multiplicative complexity scoring, clamp pagination arguments, and run Persisted Queries in registry-only mode for both zero-trust security and HTTP `GET` CDN caching.
 
 ---
 
@@ -59,6 +78,12 @@ flowchart TD
     style NaiveScorer fill:#f8d7da,stroke:#dc3545,stroke-width:2px
     style MultiplicativeScorer fill:#d4edda,stroke:#28a745,stroke-width:2px
 ```
+
+> [!model]
+> Think of **GraphQL security** like **airport baggage screening**: checking only how many suitcases a passenger brings (request-count rate limiting) or how many nested pouches are inside (depth limiting) misses a single suitcase packed with 125,000 items (`first: 50` nested 3x)—you must weigh the total multiplicative cost *before* letting it onto the plane.
+
+> [!pitfall]
+> **Treating Automatic Persisted Queries (APQ) as a security allowlist or mixing `PRIVATE` fields into cached queries.** Default APQ lets attackers register any malicious query hash on a miss, and a single `scope: PRIVATE` or `maxAge: 10` field in a query forces the entire HTTP response to bypass CDN caching.
 
 ---
 
@@ -508,6 +533,80 @@ In GraphQL response caching, the cache policy calculation enforces **"most restr
 - If any single field in the selection set has `maxAge: 10`, the HTTP `Cache-Control` header for the entire response envelope is capped at `max-age=10`.
 - Furthermore, if any field specifies `scope: PRIVATE` (e.g., user-specific unread count), the entire HTTP response becomes `Cache-Control: private`, preventing all CDN edge caching.
 - **Architectural Redesign**: Separate volatile or personalized real-time attributes from static entity profiles. The client should issue two queries: a high-TTL query for static profile data (`maxAge: 3600`, cached at CDN edge), and a separate lightweight, un-cached query or WebSocket/SSE subscription for real-time notification counters.
+</details>
+
+---
+
+> [!cheatsheet] GraphQL Security, Caching & Observability — Master Cheat Sheet
+> ### 1. Defense-in-Depth Layers
+> - **Parser / HTTP Layer:** Cap max body size (e.g., 50 KB), cap batch array length (or disable batching).
+> - **AST Validation Layer:** Cap aliases (e.g., `<= 20`), total nodes, fragment depth, and disable introspection + field suggestions in prod.
+> - **Complexity & Rate Limiting:** Multiply child costs by `first`/`last`, clamp pagination (`<= 50`), and charge complexity points against a token bucket.
+> - **Caching:** Tier 1 (CDN via `GET` persisted queries), Tier 2 (Redis whole-response), Tier 3 (Redis + DataLoader entity cache).
+>
+> ### 2. Production Hardening Checklist
+> - [ ] Enforce multiplicative complexity scoring before execution
+> - [ ] Clamp all list pagination arguments (`first`/`last`) server-side
+> - [ ] Disable introspection and field suggestions on public production endpoints
+> - [ ] Use Registry-Only Persisted Queries (`GET` + `Cache-Control`) for public/CDN-cached reads
+> - [ ] Split volatile or `PRIVATE` fields out of high-TTL `PUBLIC` queries
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do depth limits and static field-count limits fail to protect a GraphQL server?**  
+> Depth limits ignore query width (**alias amplification**, repeating a field 1,000 times at depth 2), and static field counts ignore **multiplicative pagination** (`users(first: 50) { posts(first: 50) { comments(first: 50) } }` has depth 3 and 4 fields but resolves 125,000+ entities).
+
+> [!interview]
+> **Why is Automatic Persisted Queries (APQ) not a security boundary by itself?**  
+> APQ is a bandwidth optimization: when the server returns `PersistedQueryNotFound`, the client sends the full query string and its SHA-256 hash, and the server caches and executes it. Only **Registry-Only / Safe-List Mode** (rejecting unknown hashes) prevents arbitrary query execution.
+
+> [!interview]
+> **How do you achieve CDN edge caching for GraphQL, and what is the "most restrictive wins" rule?**  
+> Register queries as SHA-256 hashes and execute them via HTTP `GET /graphql?id=...` with `Cache-Control` headers. Because GraphQL computes response cacheability across all selected fields using the **most restrictive** `@cacheControl` directive (`min(maxAge)` and `PRIVATE` overrides `PUBLIC`), volatile or user-specific fields must be fetched in a separate query.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GraphQL Security, Caching, and Observability Quiz](/practice/quiz/backend-adv-graphql-security-caching/).
+
+<details>
+<summary><strong>1. How does an alias amplification attack bypass a GraphQL max-depth rule?</strong></summary>
+
+It repeats an expensive field horizontally at shallow depth using unique aliases (`a1:`, `a2:`, ..., `a500:`), staying within the depth limit while triggering hundreds of resolver executions.
+</details>
+
+<details>
+<summary><strong>2. In the "94-Request Collapse" war story, why did 94 requests saturate PostgreSQL?</strong></summary>
+
+Each query nested `first: 50` across three list levels ($50 \times 50 \times 50 = 125,000$ variants), hydrating 11.75M rows in 60 seconds while passing naive depth, static field-count, and request-count limits.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between standard APQ and Registry-Only Persisted Queries?</strong></summary>
+
+Standard APQ accepts and caches arbitrary query text on a hash miss; Registry-Only mode rejects any hash not pre-registered at build/deploy time.
+</details>
+
+<details>
+<summary><strong>4. Why must GraphQL persisted queries be sent over HTTP `GET` to leverage a CDN?</strong></summary>
+
+CDNs cache by URL and query string on `GET` requests, whereas standard GraphQL `POST` requests with JSON bodies bypass default CDN edge caches.
+</details>
+
+<details>
+<summary><strong>5. If a query selects `User.name` (`maxAge: 3600, PUBLIC`) and `User.unreadCount` (`maxAge: 10, PRIVATE`), what is the resulting response cache policy?</strong></summary>
+
+`Cache-Control: private, max-age=10` (or `no-store` at the CDN)—because the most restrictive field in the selection set governs the entire HTTP response.
+</details>
+
+<details>
+<summary><strong>6. Why should production public GraphQL APIs disable field suggestions ("Did you mean...") alongside introspection?</strong></summary>
+
+Even with `__schema` introspection disabled, field suggestion error messages leak valid type and field names to automated reconnaissance scanners.
 </details>
 
 ---

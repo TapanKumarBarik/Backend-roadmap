@@ -1,14 +1,31 @@
 # Module 00: Testing Fundamentals and the Test Pyramid
 
-> **Prerequisites**: Solid understanding of backend application architecture and service layers from [02-api-layer-and-request-handling](../../02-api-layer-and-request-handling/README.md).  
-> **Estimated Reading Time**: 30 minutes  
-> **Target Audience**: Backend Engineers, Platform Engineers, and Technical Leads building sustainable, rapid-feedback test automation suites for mission-critical systems.
+<!-- hero: hld -->
+**Track 12: Testing & Code Quality · Lesson 1 of 9** · Prerequisites: Backend application architecture and service layers ([02-api-layer-and-request-handling](../../02-api-layer-and-request-handling/README.md))
 
----
+> [!sixty]
+> 1. **Push verification down the pyramid.** Keep 70–80% of your suite as sub-5 ms unit tests, 15–25% as real-DB integration tests, and only 5–10% as E2E smoke journeys.
+> 2. **Avoid the inverted ice-cream cone.** Suites dominated by slow, flaky E2E browser tests stall hotfix deployments and hide root causes behind generic 500s.
+> 3. **Prefer state verification over interaction verification.** Assert on return values and in-memory Fake state rather than brittle method-call expectations so refactoring doesn't break tests.
+> 4. **Know the five test doubles.** Dummies satisfy signatures, Stubs return canned answers, Fakes provide working in-memory implementations, Spies record calls, and Mocks enforce mandatory call contracts.
+> 5. **Isolate non-determinism at the boundary.** Inject clocks, ID generators, and external gateways so unit tests never touch the network, disk, or system clock.
 
 > [!TIP]
 > **The Golden Rule of Test Suite Architecture**  
 > Push verification down to the lowest, fastest layer of the test pyramid that can definitively prove correctness. Unit tests must execute in single-digit milliseconds without touching the network, disk, or system clock. Prefer **State Verification** (using lightweight in-memory **Fakes** and **Stubs**) over fragile **Interaction Verification** (Mocks and Spies) whenever possible. Never let your test suite invert into an "ice-cream cone" where slow, flaky End-to-End (E2E) tests outnumber isolated unit tests.
+
+## Roadmap
+
+Every slow CI pipeline and brittle refactor traces back to putting tests at the wrong layer of the pyramid or choosing the wrong test double.
+
+After this lecture you will be able to:
+- Allocate automated tests across the Unit (70–80%), Integration (15–25%), and E2E (5–10%) layers based on speed, determinism, and root-cause precision.
+- Distinguish State Verification from Interaction Verification and select among Dummies, Stubs, Fakes, Spies, and Mocks.
+- Structure unit tests using the Arrange–Act–Assert (AAA) pattern with in-memory Fakes across Python, Go, TypeScript, and C#.
+- Diagnose and prevent inverted test pyramids ("ice-cream cones") that block emergency production hotfixes.
+
+> [!key]
+> A healthy test suite catches business-logic bugs in milliseconds at the unit layer, verifies real database and wire seams at the integration layer, and reserves E2E tests strictly for critical user journeys.
 
 ---
 
@@ -76,6 +93,12 @@ flowchart LR
 
     style InteractionVerify fill:#fff3cd,stroke:#856404,stroke-width:2px
 ```
+
+> [!model]
+> Think of the Test Pyramid like **airport security screening**: unit tests are fast, automated baggage X-rays that catch 80% of issues in seconds; integration tests are targeted swab checks at specific checkpoints; and E2E tests are full-dress emergency drills—essential in small numbers, disastrous if run for every passenger.
+
+> [!pitfall]
+> **Inverting the pyramid into an ice-cream cone or over-using Mocks.** Writing 600 slow E2E tests to cover edge cases turns CI into a 45-minute bottleneck, while asserting strict mock call sequences on internal repositories turns harmless refactors into mass test failures.
 
 ---
 
@@ -604,6 +627,85 @@ When the engineering team decides to replace raw SQL queries with a new ORM repo
 1. **Deferred Bug Discovery & TTR Escalation**: If integration tests (which verify database schema migrations, serialization, and SQL queries) only run on Sunday, a breaking change introduced on Tuesday will go unnoticed for 5 days. Identifying which of 200 merged commits caused the Sunday failure requires hours of Git bisecting.
 2. **Broken Mainline Branch**: The `main` branch will frequently enter broken, un-deployable states, blocking emergency production hotfixes.
 3. **The Sustainable Solution**: Retain fast unit tests (&le; 2 minutes) as a blocking PR check, run integration tests against ephemeral databases in parallel CI containers (&le; 5 minutes), and prune bloated, redundant E2E tests down to a focused synthetic smoke test suite (&le; 3 minutes).
+</details>
+
+---
+
+> [!cheatsheet] Testing Fundamentals & the Test Pyramid — Master Cheat Sheet
+> ### 1. The Test Pyramid Allocation
+> - **Unit Tests (70–80%, <5 ms):** Pure domain logic + in-memory Fakes/Stubs; zero network, disk, or clock calls.
+> - **Integration Tests (15–25%, 50 ms–2 s):** Real DB containers (Testcontainers), HTTP serialization, SQL constraints.
+> - **E2E Tests (5–10%, 5–60 s+):** Critical end-to-end revenue journeys over real sockets.
+>
+> ### 2. The Five Test Doubles
+> - **Dummy:** Fills required parameter (`logger`, `context`); never asserted.
+> - **Stub:** Returns canned data to drive SUT inputs.
+> - **Fake:** Working in-memory implementation (`FakeOrderRepo`) for **State Verification**.
+> - **Spy:** Records call arguments/counts for post-facto inspection.
+> - **Mock:** Pre-programmed expectations for mandatory external side effects (**Interaction Verification**).
+>
+> ### 3. Suite Health Checklist
+> - [ ] Every unit test follows Arrange–Act–Assert (AAA) and runs in <5 ms
+> - [ ] Repositories and caches use in-memory Fakes instead of SQL-level mocks
+> - [ ] Clocks and UUID generators are injected, never called directly via `datetime.now()`
+> - [ ] E2E suite is restricted to core critical journeys, not business-rule permutations
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you decide whether a new test should be a unit test, integration test, or E2E test?**  
+> Push verification as low on the pyramid as possible. If the behavior is pure business logic (pricing, permissions, state transitions), write a fast unit test with in-memory Fakes. If it depends on SQL dialect, schema constraints, or framework serialization, write an integration test against a real database container. Reserve E2E tests only for proving the fully assembled system works across critical user journeys.
+
+> [!interview]
+> **What is the difference between a Fake, a Stub, and a Mock, and why does it matter for refactoring?**  
+> A Stub returns hardcoded canned values, a Fake is a working lightweight implementation (like an in-memory map repository), and a Mock verifies strict interaction expectations (method X was called with args Y). Fakes and Stubs support **state verification**, which survives internal refactoring as long as observable behavior holds; Mocks enforce **interaction verification**, which breaks whenever internal collaborator calls change.
+
+> [!interview]
+> **Your team's CI pipeline takes 45 minutes because of 500 E2E tests, and flaky failures regularly block hotfixes. How do you fix this?**  
+> Audit the E2E suite and push business-rule permutations down into parametrized unit tests and in-process integration tests. Keep only 5–10 critical E2E smoke journeys, move heavy E2E runs to a nightly/post-merge lane if needed, and enforce a sub-5-minute fast gating PR lane of linters, unit tests, and containerized integration tests.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Testing Fundamentals & Test Pyramid Quiz](/practice/quiz/backend-test-fundamentals-test-pyramid/).
+
+<details>
+<summary><strong>1. What are the recommended proportions for Unit, Integration, and E2E tests in a healthy Test Pyramid?</strong></summary>
+
+Roughly 70–80% Unit tests, 15–25% Integration tests, and 5–10% E2E tests.
+</details>
+
+<details>
+<summary><strong>2. Which test double provides a working in-memory substitute for a database repository?</strong></summary>
+
+A **Fake** (e.g., `FakeOrderRepository` backed by a dictionary or map).
+</details>
+
+<details>
+<summary><strong>3. Why does State Verification survive refactoring better than Interaction Verification?</strong></summary>
+
+State verification asserts on return values and resulting state rather than internal method call sequences, so changing internal implementation details (e.g., raw SQL to an ORM) does not break tests.
+</details>
+
+<details>
+<summary><strong>4. What are the three phases of the AAA test structure?</strong></summary>
+
+**Arrange** (set up inputs and doubles), **Act** (invoke the single behavior under test), and **Assert** (verify the outcome or state change).
+</details>
+
+<details>
+<summary><strong>5. When is a strict Mock appropriate instead of a Fake?</strong></summary>
+
+When the external side effect itself is the mandatory contract—such as verifying `paymentGateway.charge()` was called exactly once or `assert_not_called()` on validation failure.
+</details>
+
+<details>
+<summary><strong>6. Why does calling <code>datetime.now()</code> directly inside a service cause flaky unit tests?</strong></summary>
+
+Microsecond delays between the service call and the test assertion cause timestamp mismatches; injecting a Clock abstraction makes time 100% deterministic.
 </details>
 
 ---

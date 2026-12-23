@@ -1,0 +1,211 @@
+{
+  "title": "GraphQL Schema Evolution and Deprecation",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/11-advanced-api-paradigms/05-graphql-schema-evolution-and-deprecation/README.md",
+  "description": "Field-level evolution, output vs. input nullability inversion, enum/union compatibility, field usage telemetry, and CI schema diffing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does GraphQL avoid URL versioning like /graphql/v1 and /graphql/v2?",
+      "options": [
+        { "id": "a", "text": "HTTP POST requests do not support URL path segments" },
+        { "id": "b", "text": "Clients declare exact selection sets, so adding new fields is invisible to existing callers" },
+        { "id": "c", "text": "GraphQL SDL forbids having more than one endpoint per server" },
+        { "id": "d", "text": "Introspection only works on the root /graphql path" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because clients explicitly request only the fields they need, new fields can be added to one continuous graph without affecting existing queries."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which change on a GraphQL output type (`type User`) is a BREAKING change?",
+      "options": [
+        { "id": "a", "text": "Adding a new optional field `nickname: String`" },
+        { "id": "b", "text": "Changing `email: String` (nullable) to `email: String!` (non-null)" },
+        { "id": "c", "text": "Changing `billingTier: BillingTier!` (non-null) to `billingTier: BillingTier` (nullable)" },
+        { "id": "d", "text": "Adding `@deprecated` to an unused field" }
+      ],
+      "answer": ["c"],
+      "explanation": "Weakening output nullability (`T!` -> `T`) breaks typed clients (Swift, Kotlin, TypeScript codegen) that expect a non-null value and crash when `null` arrives."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which change on a GraphQL input object (`input CreateOrderInput`) is SAFE and backward-compatible?",
+      "options": [
+        { "id": "a", "text": "Changing `notes: String!` to `notes: String` (relaxing an input demand)" },
+        { "id": "b", "text": "Changing `notes: String` to `notes: String!` (making an optional input required)" },
+        { "id": "c", "text": "Removing an existing input field `couponCode`" },
+        { "id": "d", "text": "Adding a new required argument `currency: String!` to `Query.products`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relaxing input nullability (`T!` -> `T`) allows new callers to omit the field while existing callers that pass it continue working."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Adding a new required argument (`String!`) without a default value to an existing GraphQL query field is backward-compatible.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Existing callers that omit the newly required argument immediately fail GraphQL document validation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the 'Nullability Panic' SEV-1 incident, what caused 4.1 million mobile sessions to crash on startup?",
+      "options": [
+        { "id": "a", "text": "The GraphQL server returned HTTP 500 on every request" },
+        { "id": "b", "text": "Output field `User.billingTier` was weakened from `BillingTier!` to `BillingTier`, causing Swift JSON decoding to throw `DecodingError.valueNotFound` on `null`" },
+        { "id": "c", "text": "An enum value was removed from the schema" },
+        { "id": "d", "text": "Introspection was disabled in production" }
+      ],
+      "answer": ["b"],
+      "explanation": "Generated Swift models treated `billingTier` as non-optional; receiving `null` for legacy free-tier users crashed the app at decode time."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can adding a new value to a GraphQL `enum` break compiled mobile clients even though it is valid SDL?",
+      "options": [
+        { "id": "a", "text": "GraphQL does not allow more than 10 values in an enum" },
+        { "id": "b", "text": "Clients with exhaustive `switch`/`when` statements lacking an `else` or `UNKNOWN__` branch crash on unrecognized variants" },
+        { "id": "c", "text": "Adding an enum value changes the HTTP method from POST to PUT" },
+        { "id": "d", "text": "It invalidates all JWT tokens" }
+      ],
+      "answer": ["b"],
+      "explanation": "Strongly typed clients (Kotlin `when`, Swift `switch`) throw exceptions or fail deserialization if they do not include an `else`/`@unknown default` fallback."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens when you add a new concrete type to a GraphQL `union`?",
+      "options": [
+        { "id": "a", "text": "Existing clients without a `... on NewType` fragment receive `__typename: \"NewType\"`, which may trigger unhandled UI states" },
+        { "id": "b", "text": "All existing queries fail SDL syntax validation" },
+        { "id": "c", "text": "Unions can also be used as GraphQL input types" },
+        { "id": "d", "text": "The server automatically converts the union into an interface" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding a union member is potentially breaking if existing clients do not gracefully handle unknown `__typename` values."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does standard GraphQL introspection treat a field annotated with `@deprecated(reason: \"...\")`?",
+      "options": [
+        { "id": "a", "text": "It is deleted from the schema immediately" },
+        { "id": "b", "text": "It is hidden from `__type { fields }` by default unless `includeDeprecated: true` is passed" },
+        { "id": "c", "text": "It returns HTTP 410 Gone when queried" },
+        { "id": "d", "text": "It is automatically renamed with a `_old` suffix" }
+      ],
+      "answer": ["b"],
+      "explanation": "Introspection hides deprecated fields by default (`includeDeprecated: false`), while still allowing existing runtime queries to resolve them."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which set of labels should field-usage telemetry record to safely decommission deprecated fields?",
+      "options": [
+        { "id": "a", "text": "Server CPU temperature and memory usage" },
+        { "id": "b", "text": "`parent_type`, `field_name`, and client identifier (e.g., `x-client-name`)" },
+        { "id": "c", "text": "HTTP status code and response content-length only" },
+        { "id": "d", "text": "Database table name and SQL row count" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tracking `(parent_type, field_name, client_name)` reveals both whether a field is still used and exactly which client or app version must upgrade."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In field-usage telemetry interceptors, introspection meta-fields starting with `__` (like `__schema` and `__type`) should typically be excluded from business field metrics.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Skipping `parentType.startsWith('__')` avoids polluting business field metrics with developer tooling and introspection queries."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the first step in the safe 4-phase GraphQL field deprecation lifecycle?",
+      "options": [
+        { "id": "a", "text": "Delete the old field and wait for bug reports" },
+        { "id": "b", "text": "Add the new replacement field additively and dual-serve both fields" },
+        { "id": "c", "text": "Change the old field from non-null to nullable" },
+        { "id": "d", "text": "Spin up a `/graphql/v2` endpoint" }
+      ],
+      "answer": ["b"],
+      "explanation": "You must introduce the replacement field additively and dual-serve both before marking the old field `@deprecated`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should a well-written `@deprecated` directive include?",
+      "options": [
+        { "id": "a", "text": "Only the word 'deprecated'" },
+        { "id": "b", "text": "The exact replacement field to use and a target removal date" },
+        { "id": "c", "text": "The database column's internal SQL type" },
+        { "id": "d", "text": "A link to the backend team's private Slack channel" }
+      ],
+      "answer": ["b"],
+      "explanation": "Actionable deprecation reasons tell client developers what field replaces the old one and when it is scheduled for removal."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why must native mobile APIs wait longer (often 6-9 months) after deprecating a field before deleting it?",
+      "options": [
+        { "id": "a", "text": "GraphQL servers cache schemas for 6 months" },
+        { "id": "b", "text": "Mobile users do not update apps instantaneously, so old app binaries keep querying the deprecated field" },
+        { "id": "c", "text": "App stores forbid updating GraphQL queries" },
+        { "id": "d", "text": "DNS TTLs for GraphQL take 6 months to expire" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unlike web SPAs that update on page refresh, native iOS/Android binaries remain in the wild for months until users upgrade."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `npx graphql-inspector diff base-schema.graphql pr-schema.graphql` catch in CI?",
+      "options": [
+        { "id": "a", "text": "SQL injection vulnerabilities in resolvers" },
+        { "id": "b", "text": "Breaking schema changes such as weakened output nullability, removed fields, or new required arguments" },
+        { "id": "c", "text": "High database CPU utilization" },
+        { "id": "d", "text": "Missing TLS certificates" }
+      ],
+      "answer": ["b"],
+      "explanation": "Schema diffing tools like GraphQL Inspector and Apollo Rover compare the PR SDL against the production schema and fail CI on breaking changes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the core rule of thumb for GraphQL nullability evolution?",
+      "options": [
+        { "id": "a", "text": "Strengthen input demands and relax output promises" },
+        { "id": "b", "text": "Strengthen output promises (`T` -> `T!`) and relax input demands (`T!` -> `T`)" },
+        { "id": "c", "text": "Make every field in the schema nullable forever" },
+        { "id": "d", "text": "Never use `!` anywhere in a GraphQL schema" }
+      ],
+      "answer": ["b"],
+      "explanation": "Outputs are guarantees to callers (you can promise more, not less); inputs are requirements on callers (you can require less, not more)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Hot Chocolate (C#), `ExecutionDiagnosticEventListener.ExecuteField` can be used to emit per-field usage telemetry.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Hot Chocolate's `ExecutionDiagnosticEventListener` hooks into field execution (`IMiddlewareContext`) to record `ObjectType.Name`, `Selection.Field.Name`, and client headers."
+    }
+  ]
+}

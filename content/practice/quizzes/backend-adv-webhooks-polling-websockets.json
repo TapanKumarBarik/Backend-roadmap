@@ -1,0 +1,213 @@
+{
+  "title": "Webhooks vs Polling vs WebSockets — Tradeoffs",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/11-advanced-api-paradigms/08-webhooks-vs-polling-vs-websockets-tradeoffs/README.md",
+  "description": "Real-time delivery decision tree, conditional ETag polling (304), Server-Sent Events (SSE), WebSockets, and at-least-once Webhooks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the first topological question in the real-time delivery decision tree?",
+      "options": [
+        { "id": "a", "text": "Does the client support HTTP/3?" },
+        { "id": "b", "text": "Can the consumer receive an inbound HTTP call?" },
+        { "id": "c", "text": "Is the payload JSON or XML?" },
+        { "id": "d", "text": "Does the database use PostgreSQL or MySQL?" }
+      ],
+      "answer": ["b"],
+      "explanation": "Server-to-server consumers with public HTTP endpoints can receive Webhooks; browsers and mobile apps behind NAT must initiate outbound connections (polling, SSE, or WebSockets)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which protocol should be your default starting point when updates only need 15s+ freshness?",
+      "options": [
+        { "id": "a", "text": "Full-duplex WebSockets with a Redis Pub/Sub cluster" },
+        { "id": "b", "text": "Conditional REST polling with `ETag` and `304 Not Modified`" },
+        { "id": "c", "text": "Long polling with held threads" },
+        { "id": "d", "text": "Raw UDP sockets" }
+      ],
+      "answer": ["b"],
+      "explanation": "Conditional REST polling is stateless, CDN/load-balancer friendly, and returns empty `304 Not Modified` responses when nothing has changed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When is Server-Sent Events (SSE) a better fit than WebSockets?",
+      "options": [
+        { "id": "a", "text": "For multiplayer games requiring sub-50ms client-to-server keystrokes" },
+        { "id": "b", "text": "For unidirectional server-to-browser live feeds (dashboards, notifications, score tickers) over standard HTTP" },
+        { "id": "c", "text": "For server-to-server B2B billing notifications" },
+        { "id": "d", "text": "When binary raw ArrayBuffer frames must be sent from browser to server" }
+      ],
+      "answer": ["b"],
+      "explanation": "SSE runs over standard HTTP (`text/event-stream`), passes through proxies easily, and includes native browser reconnection."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which HTTP header does a polling client send to check if a resource has changed since its last `ETag`?",
+      "options": [
+        { "id": "a", "text": "`Content-Type`" },
+        { "id": "b", "text": "`If-None-Match`" },
+        { "id": "c", "text": "`X-Forwarded-For`" },
+        { "id": "d", "text": "`Upgrade: websocket`" }
+      ],
+      "answer": ["b"],
+      "explanation": "If the client's `If-None-Match` matches the server's current `ETag`, the server responds with `304 Not Modified` and zero body bytes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the 'Status Page Stampede' SEV-1 war story, what caused 480,000 health checks/sec to crash 12 core microservices?",
+      "options": [
+        { "id": "a", "text": "40,000 users polled every 1 second, and the handler ran 12 synchronous inline DB probes per request without caching or `ETag`s" },
+        { "id": "b", "text": "The SSE stream sent too many `: heartbeat` comments" },
+        { "id": "c", "text": "A webhook receiver returned `202 Accepted`" },
+        { "id": "d", "text": "The Redis Pub/Sub cluster ran out of disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aggressive 1s polling combined with synchronous fan-out health probes on the request path exhausted all 12 database pools."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do WebSockets require a Redis Pub/Sub (or similar) backplane when horizontally scaled across multiple server instances?",
+      "options": [
+        { "id": "a", "text": "WebSockets cannot transmit JSON without Redis" },
+        { "id": "b", "text": "Persistent TCP sockets are pinned to individual server instances, so Instance A must publish events for Instance B to deliver to its connected clients" },
+        { "id": "c", "text": "Redis terminates TLS for WebSockets" },
+        { "id": "d", "text": "HTTP/2 requires Redis for HPACK compression" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because WebSocket connections are stateful, an event generated on one node must be fanned out via Pub/Sub to whichever node holds the target client's socket."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Webhook delivery in distributed systems is strictly at-least-once, never guaranteed exactly-once.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A network drop after the receiver commits but before the sender sees `200 OK` causes the sender to retry, so receivers must deduplicate by event ID."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should a webhook receiver prevent duplicate fulfillment shipments when the same `order.payment_succeeded` webhook arrives twice?",
+      "options": [
+        { "id": "a", "text": "Return HTTP 500 on every second request" },
+        { "id": "b", "text": "Record the immutable `event_id` in a unique-constrained DB table (idempotent processing) and return `200 OK` immediately on duplicates" },
+        { "id": "c", "text": "Disable retries on the sender" },
+        { "id": "d", "text": "Switch from HTTPS to HTTP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Idempotent consumer deduplication ensures retries are acknowledged cleanly with `200 OK` without repeating side effects."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should a webhook endpoint acknowledge (`200 OK` / `202 Accepted`) quickly (e.g., <= 2 seconds) and offload heavy work to a background queue?",
+      "options": [
+        { "id": "a", "text": "To prevent the sender's HTTP request from timing out and triggering unnecessary duplicate retries" },
+        { "id": "b", "text": "Because HTTP POST bodies are limited to 1 KB" },
+        { "id": "c", "text": "Because HMAC signatures expire after 2 seconds" },
+        { "id": "d", "text": "To force the sender to switch to WebSockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slow synchronous processing causes sender timeouts and retry storms; enqueueing the verified event and returning `200`/`202` fast keeps delivery clean."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do SSE implementations periodically write `: heartbeat\n\n` (or `: keepalive\n\n`)?",
+      "options": [
+        { "id": "a", "text": "To trigger `onmessage` events in the browser" },
+        { "id": "b", "text": "To keep intermediate NATs, firewalls, and reverse proxies from closing idle HTTP streams" },
+        { "id": "c", "text": "To compute the `ETag` header" },
+        { "id": "d", "text": "To upgrade the connection to WebSocket" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lines starting with `:` are SSE comments ignored by `EventSource` listeners, but they keep TCP/HTTP idle timers from expiring."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What `Content-Type` header is required for a Server-Sent Events (SSE) response?",
+      "options": [
+        { "id": "a", "text": "`application/json`" },
+        { "id": "b", "text": "`text/event-stream`" },
+        { "id": "c", "text": "`application/octet-stream`" },
+        { "id": "d", "text": "`multipart/form-data`" }
+      ],
+      "answer": ["b"],
+      "explanation": "SSE streams use `Content-Type: text/event-stream` along with `Cache-Control: no-cache`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is requiring third-party merchant backends to maintain 24/7 outbound WebSockets usually an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "WebSockets cannot carry JSON" },
+        { "id": "b", "text": "Serverless/auto-scaled merchant backends are not built for standing sockets, and brief deploy disconnects lose ephemeral in-flight events" },
+        { "id": "c", "text": "WebSockets do not work over TLS" },
+        { "id": "d", "text": "Merchants cannot use `curl` with Webhooks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Webhooks decouple sender and receiver via durable retry queues (e.g., 72h backoff), whereas WebSockets lose events during disconnects without complex replay."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `curl` flag disables output buffering so you can watch SSE events arrive in real time?",
+      "options": [
+        { "id": "a", "text": "`-s`" },
+        { "id": "b", "text": "`-N` (`--no-buffer`)" },
+        { "id": "c", "text": "`-I`" },
+        { "id": "d", "text": "`-L`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`curl -N -H \"Accept: text/event-stream\" ...` streams SSE frames immediately without waiting for buffer flushes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For a collaborative spreadsheet with live multi-user cursor presence and sub-100ms edits, which mechanism is best?",
+      "options": [
+        { "id": "a", "text": "Short polling every 30 seconds" },
+        { "id": "b", "text": "WebSockets (bidirectional full-duplex)" },
+        { "id": "c", "text": "Webhooks" },
+        { "id": "d", "text": "Static CDN caching" }
+      ],
+      "answer": ["b"],
+      "explanation": "Collaborative editing requires high-frequency, low-latency bidirectional communication between client and server."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Long polling holds an HTTP request open on the server until new data arrives or a timeout occurs, which holds a thread/socket per waiting client.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Long polling ties up server sockets/threads while waiting and is mainly used as a legacy fallback when SSE/WebSockets are blocked."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does a webhook sender prove payload authenticity to the receiver?",
+      "options": [
+        { "id": "a", "text": "By signing the payload with a shared secret using HMAC (e.g., HMAC-SHA256) in a signature header" },
+        { "id": "b", "text": "By sending the database password in the body" },
+        { "id": "c", "text": "By using HTTP `304 Not Modified`" },
+        { "id": "d", "text": "By disabling TLS verification" }
+      ],
+      "answer": ["a"],
+      "explanation": "HMAC-SHA256 signatures allow the receiver to verify both payload integrity and sender identity."
+    }
+  ]
+}

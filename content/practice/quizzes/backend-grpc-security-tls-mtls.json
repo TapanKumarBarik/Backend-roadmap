@@ -1,0 +1,211 @@
+{
+  "title": "gRPC Security: TLS, mTLS and Auth",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/16-grpc-deep-dive/01-security-tls-mtls-and-auth/README.md",
+  "description": "Channel vs Call Credentials, X.509 SANs vs deprecated CommonName, fail-closed auth interceptors, health-check exemptions, and gRPC security status codes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In gRPC security, what is the primary responsibility of Channel Credentials (TLS / mTLS)?",
+      "options": [
+        { "id": "a", "text": "Authenticating the end-user's RBAC role on each RPC" },
+        { "id": "b", "text": "Encrypting the transport pipe and verifying service peer identity at connection time" },
+        { "id": "c", "text": "Compressing Protobuf payloads" },
+        { "id": "d", "text": "Replacing HTTP/2 with UDP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Channel Credentials handle transport encryption and service-level X.509 peer authentication during the TLS/mTLS handshake."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the primary responsibility of Call Credentials in gRPC?",
+      "options": [
+        { "id": "a", "text": "Signing TCP SYN packets" },
+        { "id": "b", "text": "Authenticating the caller (e.g., end-user JWT or API key) per RPC via HTTP/2 metadata" },
+        { "id": "c", "text": "Validating DNS TTLs" },
+        { "id": "d", "text": "Configuring Kubernetes ClusterIP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Call Credentials attach per-RPC authentication tokens (such as `authorization: Bearer ...`) to HTTP/2 header frames."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "True or False: gRPC allows you to attach Call Credentials (like a Bearer JWT) to a `grpc.insecure_channel`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "gRPC blocks Call Credentials on plaintext `insecure_channel`s by default to prevent leaking sensitive bearer tokens over unencrypted HTTP/2."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must a global gRPC server auth interceptor explicitly exempt `/grpc.health.v1.Health/Check`?",
+      "options": [
+        { "id": "a", "text": "Health checks use UDP instead of HTTP/2" },
+        { "id": "b", "text": "Kubernetes kubelet and load balancer probes do not carry user JWTs; rejecting them with `UNAUTHENTICATED` causes cluster-wide pod eviction" },
+        { "id": "c", "text": "Health checks are encrypted with a different CA" },
+        { "id": "d", "text": "Protobuf cannot serialize `SERVING`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Infrastructure health probes lack end-user tokens; failing them triggers pod restarts and load balancer pool blackouts."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does `context.peer_identities()` return an empty list when an mTLS client certificate only contains a `CommonName` (CN)?",
+      "options": [
+        { "id": "a", "text": "gRPC only supports SHA-1 certificates" },
+        { "id": "b", "text": "`CommonName` is deprecated per RFC 6125; gRPC extracts peer identities exclusively from `subjectAltName` (SAN) DNS/URI extensions" },
+        { "id": "c", "text": "Python cannot parse X.509 certificates" },
+        { "id": "d", "text": "`peer_identities()` only works on insecure channels" }
+      ],
+      "answer": ["b"],
+      "explanation": "Modern TLS and gRPC require `subjectAltName` (SAN) entries (such as DNS names or SPIFFE URIs) and ignore legacy CN fields."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which gRPC status code and integer value correspond to missing, malformed, or expired credentials?",
+      "options": [
+        { "id": "a", "text": "`PERMISSION_DENIED` (7)" },
+        { "id": "b", "text": "`UNAUTHENTICATED` (16)" },
+        { "id": "c", "text": "`NOT_FOUND` (5)" },
+        { "id": "d", "text": "`UNAVAILABLE` (14)" }
+      ],
+      "answer": ["b"],
+      "explanation": "`UNAUTHENTICATED (16)` indicates the caller lacks valid authentication credentials."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which gRPC status code indicates that the caller has a valid identity, but lacks the required role or permission for the operation?",
+      "options": [
+        { "id": "a", "text": "`UNAUTHENTICATED` (16)" },
+        { "id": "b", "text": "`PERMISSION_DENIED` (7)" },
+        { "id": "c", "text": "`INVALID_ARGUMENT` (3)" },
+        { "id": "d", "text": "`DEADLINE_EXCEEDED` (4)" }
+      ],
+      "answer": ["b"],
+      "explanation": "`PERMISSION_DENIED (7)` means the caller is authenticated, but unauthorized to perform that action."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When should a gRPC handler return `NOT_FOUND (5)` instead of `PERMISSION_DENIED (7)`?",
+      "options": [
+        { "id": "a", "text": "Never" },
+        { "id": "b", "text": "When returning `PERMISSION_DENIED` would reveal to an unauthorized caller that a confidential resource ID exists" },
+        { "id": "c", "text": "When the Bearer token is missing" },
+        { "id": "d", "text": "When TLS handshake fails" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning `NOT_FOUND` prevents existence-enumeration leaks across tenants or private resources."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if an auth interceptor detects an invalid token and raises an uncaught generic Python exception instead of returning a `context.abort(StatusCode.UNAUTHENTICATED)` handler?",
+      "options": [
+        { "id": "a", "text": "gRPC automatically maps all Python exceptions to `UNAUTHENTICATED`" },
+        { "id": "b", "text": "The RPC terminates with `UNKNOWN` / `INTERNAL` instead of cleanly aborting with `UNAUTHENTICATED (16)`" },
+        { "id": "c", "text": "The request succeeds with `OK`" },
+        { "id": "d", "text": "The client automatically refreshes its mTLS cert" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning an explicit short-circuit RPC handler that calls `context.abort(StatusCode.UNAUTHENTICATED, ...)` guarantees the proper status code and trailers."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: In gRPC, metadata keys (such as `authorization`) must be lowercase because HTTP/2 requires lowercase header names.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "gRPC maps metadata directly onto HTTP/2 headers, which must be lowercase."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `grpcurl`, which flags are required to connect to a server enforcing Mutual TLS (mTLS)?",
+      "options": [
+        { "id": "a", "text": "`-plaintext` only" },
+        { "id": "b", "text": "`-cacert ca.crt -cert client.crt -key client.key`" },
+        { "id": "c", "text": "`-insecure` only" },
+        { "id": "d", "text": "`-H \"mTLS: true\"`" }
+      ],
+      "answer": ["b"],
+      "explanation": "mTLS requires the CA certificate to verify the server plus the client's certificate and private key to prove client identity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is an example of a SPIFFE URI identity stored in an mTLS certificate's SAN extension?",
+      "options": [
+        { "id": "a", "text": "`spiffe://cluster.local/ns/prod/sa/order-svc`" },
+        { "id": "b", "text": "`192.168.1.1`" },
+        { "id": "c", "text": "`Bearer eyJhbGciOi...`" },
+        { "id": "d", "text": "`CN=localhost`" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPIFFE IDs are URI SANs identifying a workload's trust domain, namespace, and service account."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does 'fail-closed' mean for a gRPC server auth interceptor?",
+      "options": [
+        { "id": "a", "text": "Allow requests if the JWT secret is missing" },
+        { "id": "b", "text": "Deny every non-exempt RPC by default unless valid credentials are explicitly verified" },
+        { "id": "c", "text": "Close the server socket on any 404" },
+        { "id": "d", "text": "Skip auth on `POST` methods" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fail-closed interceptors reject any missing, malformed, or unverified credentials before `continuation()` is ever invoked."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Having valid mTLS between Service A and Service B automatically proves which end-user (`sub: usr_4812`) triggered the request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "mTLS proves *service* identity (Service A), whereas per-RPC Call Credentials (JWT) prove *end-user/tenant* identity."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `grpc` Python function combines TLS/mTLS Channel Credentials with per-RPC Call Credentials?",
+      "options": [
+        { "id": "a", "text": "`grpc.composite_channel_credentials(channel_creds, call_creds)`" },
+        { "id": "b", "text": "`grpc.insecure_channel()`" },
+        { "id": "c", "text": "`grpc.merge_plaintext_tokens()`" },
+        { "id": "d", "text": "`grpc.http1_credentials()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`grpc.composite_channel_credentials` binds Call Credentials onto TLS-backed Channel Credentials."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which layer enforces TLS/mTLS Channel Credentials versus Call Credentials?",
+      "options": [
+        { "id": "a", "text": "Channel Credentials are enforced by the transport/socket engine; Call Credentials are enforced by gRPC Server Interceptors" },
+        { "id": "b", "text": "Both are enforced in the DNS resolver" },
+        { "id": "c", "text": "Both are enforced in SQL" },
+        { "id": "d", "text": "Call Credentials are enforced by the kernel TCP stack" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transport TLS/mTLS runs in the socket TLS engine (OpenSSL/C-Core/crypto/tls), while metadata token validation runs in server interceptors."
+    }
+  ]
+}

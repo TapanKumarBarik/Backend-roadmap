@@ -1,0 +1,213 @@
+{
+  "title": "Testing Fundamentals and the Test Pyramid",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/12-testing-and-code-quality/00-testing-fundamentals-and-the-test-pyramid/README.md",
+  "description": "Test pyramid proportions, inverted ice-cream cone failures, state vs interaction verification, and the five test doubles (Dummy, Stub, Fake, Spy, Mock).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended distribution of tests across an ideal backend Test Pyramid?",
+      "options": [
+        { "id": "a", "text": "70-80% E2E, 15-25% Integration, 5-10% Unit" },
+        { "id": "b", "text": "70-80% Unit, 15-25% Integration, 5-10% E2E" },
+        { "id": "c", "text": "50% E2E, 50% Unit, 0% Integration" },
+        { "id": "d", "text": "33% Unit, 33% Integration, 33% E2E" }
+      ],
+      "answer": ["b"],
+      "explanation": "A healthy test pyramid concentrates 70-80% of tests in fast, deterministic unit tests, 15-25% in integration tests, and 5-10% in E2E critical journeys."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the 'inverted ice-cream cone' anti-pattern in test automation?",
+      "options": [
+        { "id": "a", "text": "Writing unit tests before writing production code" },
+        { "id": "b", "text": "Having far more slow, flaky E2E UI/system tests than isolated unit tests" },
+        { "id": "c", "text": "Using in-memory Fakes instead of SQLite" },
+        { "id": "d", "text": "Running unit tests in parallel across CPU cores" }
+      ],
+      "answer": ["b"],
+      "explanation": "An inverted ice-cream cone has a bloated E2E layer and minimal unit coverage, leading to 45-minute CI runs, flaky failures, and vague 500 errors."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which test double is a working, lightweight in-memory implementation of an interface such as a repository?",
+      "options": [
+        { "id": "a", "text": "Dummy" },
+        { "id": "b", "text": "Stub" },
+        { "id": "c", "text": "Fake" },
+        { "id": "d", "text": "Spy" }
+      ],
+      "answer": ["c"],
+      "explanation": "A Fake (e.g., FakeOrderRepository backed by an in-memory map) implements real working behavior without hitting disk or network."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which test double exists solely to satisfy a required parameter signature and is never used or asserted against?",
+      "options": [
+        { "id": "a", "text": "Dummy" },
+        { "id": "b", "text": "Stub" },
+        { "id": "c", "text": "Fake" },
+        { "id": "d", "text": "Mock" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Dummy fills a required parameter slot (such as a logger or context object) that is irrelevant to the scenario under test."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the primary benefit of State Verification over Interaction Verification when refactoring internal code?",
+      "options": [
+        { "id": "a", "text": "State Verification skips assertions altogether" },
+        { "id": "b", "text": "State Verification asserts on return values and final state, so internal implementation changes do not break tests" },
+        { "id": "c", "text": "State Verification automatically spins up Docker containers" },
+        { "id": "d", "text": "State Verification enforces exact SQL query strings" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tests that assert on observable outputs and Fake state survive internal refactors (like switching from raw SQL to an ORM), whereas strict interaction mocks break."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which test double records calls made to it so the test can inspect call counts or arguments after the Act phase?",
+      "options": [
+        { "id": "a", "text": "Dummy" },
+        { "id": "b", "text": "Stub" },
+        { "id": "c", "text": "Spy" },
+        { "id": "d", "text": "Fake" }
+      ],
+      "answer": ["c"],
+      "explanation": "A Spy captures call metadata (such as arguments and call count) for post-facto assertions, useful for telemetry or optional notifications."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is a strict Mock most appropriate?",
+      "options": [
+        { "id": "a", "text": "When testing pure mathematical calculations" },
+        { "id": "b", "text": "When the external side effect itself is the contract, such as verifying a payment gateway is charged once" },
+        { "id": "c", "text": "When replacing every private helper method in a class" },
+        { "id": "d", "text": "When testing database schema migrations" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mocks enforce mandatory call contracts for critical external side effects where failing to call—or calling twice—constitutes a bug."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the expected execution latency of a well-written unit test?",
+      "options": [
+        { "id": "a", "text": "5 to 60 seconds" },
+        { "id": "b", "text": "500 ms to 2 seconds" },
+        { "id": "c", "text": "Under 1 to 5 milliseconds" },
+        { "id": "d", "text": "100 to 250 milliseconds" }
+      ],
+      "answer": ["c"],
+      "explanation": "Isolated unit tests execute entirely in memory with zero network, disk, or clock I/O, completing in single-digit milliseconds."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: A Stub returns hardcoded canned responses to feed inputs into the System Under Test.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Stubs provide canned answers to calls made during a test (for example, returning a fixed stock count of 10)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does calling `datetime.now()` directly inside a domain service cause flaky unit tests?",
+      "options": [
+        { "id": "a", "text": "Because `datetime.now()` requires an active internet connection" },
+        { "id": "b", "text": "Microsecond execution delays between the service call and test assertion cause timestamp mismatches" },
+        { "id": "c", "text": "Because `datetime.now()` mutates global database state" },
+        { "id": "d", "text": "Because test runners disable the OS clock" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reading the live system clock introduces non-determinism; injecting a Clock abstraction or freezing time guarantees identical timestamps."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the AAA (Arrange-Act-Assert) pattern, what happens in the 'Act' phase?",
+      "options": [
+        { "id": "a", "text": "In-memory fakes and test data are initialized" },
+        { "id": "b", "text": "The single target behavior or method under test is invoked" },
+        { "id": "c", "text": "Database containers are torn down" },
+        { "id": "d", "text": "Expected return values are compared against actual outputs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Arrange sets up preconditions, Act invokes the behavior under test, and Assert verifies the resulting output or state."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which test pyramid layer offers the highest root-cause precision when a test fails?",
+      "options": [
+        { "id": "a", "text": "End-to-End (E2E) tests" },
+        { "id": "b", "text": "Manual QA smoke tests" },
+        { "id": "c", "text": "Unit tests" },
+        { "id": "d", "text": "Load tests" }
+      ],
+      "answer": ["c"],
+      "explanation": "A failing unit test pinpoints the exact function and logic branch that broke, whereas an E2E failure often surfaces only as a generic 500 or timeout."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if an organization moves all integration and E2E tests out of PR CI and runs them only once a week on Sunday?",
+      "options": [
+        { "id": "a", "text": "All bugs are caught faster before merge" },
+        { "id": "b", "text": "Breaking changes accumulate for days, main becomes un-deployable, and debugging requires hours of git bisecting" },
+        { "id": "c", "text": "Unit tests automatically verify SQL dialect compatibility" },
+        { "id": "d", "text": "Deployment frequency increases safely" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deferring integration feedback for days hides schema and serialization bugs across hundreds of commits and breaks mainline deployability."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Unit tests should connect to a real staging PostgreSQL database over the network to maximize realism.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Real database verification belongs in the Integration layer; unit tests must stay in-memory and deterministic without touching network or disk."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the 45-Minute CI Freeze war story, why was a one-line billing hotfix blocked from deploying?",
+      "options": [
+        { "id": "a", "text": "Unit tests took 45 minutes to compile" },
+        { "id": "b", "text": "620 E2E browser tests took 45 minutes and 3 failed due to a transient third-party sandbox timeout" },
+        { "id": "c", "text": "GitHub Actions was down globally" },
+        { "id": "d", "text": "The linter rejected the one-line fix" }
+      ],
+      "answer": ["b"],
+      "explanation": "The inverted pyramid relied on 620 slow E2E tests against external sandboxes, causing unrelated network timeouts to block an urgent hotfix."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which pair of test doubles belongs to State Verification rather than Interaction Verification?",
+      "options": [
+        { "id": "a", "text": "Mock and Spy" },
+        { "id": "b", "text": "Stub and Fake" },
+        { "id": "c", "text": "Mock and Dummy" },
+        { "id": "d", "text": "Spy and Fake" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dummy, Stub, and Fake support State Verification (asserting on return values and state), while Spy and Mock perform Interaction Verification."
+    }
+  ]
+}

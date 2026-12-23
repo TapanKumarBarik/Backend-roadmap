@@ -1,0 +1,213 @@
+{
+  "title": "Capstone Project: Financial Ledger & Payment Processing",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/14-system-design-interview-practice/08-capstone-project/README.md",
+  "description": "Immutable double-entry bookkeeping, Idempotency-Key gates, optimistic/pessimistic locking, deterministic lock ordering, and the Transactional Outbox + CDC.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must a financial ledger use immutable double-entry bookkeeping instead of mutating a single balance column (`UPDATE accounts SET balance = balance - 100`)?",
+      "options": [
+        { "id": "a", "text": "SQL databases do not support subtraction" },
+        { "id": "b", "text": "A bare balance is a lossy snapshot; double-entry creates an immutable audit trail where sum(Debits) + sum(Credits) = 0" },
+        { "id": "c", "text": "Double-entry runs 100x faster than single-row updates" },
+        { "id": "d", "text": "It eliminates the need for primary keys" }
+      ],
+      "answer": ["b"],
+      "explanation": "Double-entry records every movement as paired balanced legs, allowing full auditability and balance reconstruction."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How should monetary amounts be stored in a payment ledger database?",
+      "options": [
+        { "id": "a", "text": "As 64-bit IEEE-754 floats" },
+        { "id": "b", "text": "As 64-bit integers (BIGINT) in minor units such as cents" },
+        { "id": "c", "text": "As base64 strings" },
+        { "id": "d", "text": "As booleans" }
+      ],
+      "answer": ["b"],
+      "explanation": "Floating-point numbers cannot represent base-10 decimals like 0.10 exactly; storing integer cents avoids rounding drift."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does an Idempotency Key Gate protect `POST /api/v1/transfers` against network retries?",
+      "options": [
+        { "id": "a", "text": "It rejects every second request with 500 Internal Server Error" },
+        { "id": "b", "text": "It persists the idempotency key inside the ACID transaction and returns the cached COMPLETED response on duplicate retries" },
+        { "id": "c", "text": "It disables HTTP timeouts" },
+        { "id": "d", "text": "It runs transfers twice and refunds one" }
+      ],
+      "answer": ["b"],
+      "explanation": "Storing the idempotency key atomically with the ledger transaction ensures retried calls never execute a second transfer."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Optimistic Concurrency Control (OCC), how does Postgres stop Thread B ($70) from overdrawing a $100 account after Thread A ($80) commits?",
+      "options": [
+        { "id": "a", "text": "Thread B's `UPDATE ... WHERE version = 4` updates 0 rows because Thread A incremented version to 5, forcing a rollback and 409 Conflict" },
+        { "id": "b", "text": "Thread B waits 60 seconds and overwrites Thread A" },
+        { "id": "c", "text": "Postgres allows the balance to become -$50" },
+        { "id": "d", "text": "Kafka locks the browser tab" }
+      ],
+      "answer": ["a"],
+      "explanation": "Version-checked updates detect concurrent modifications without holding long row locks and cleanly abort the conflicting transaction."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the Dual-Write Problem in a payment service?",
+      "options": [
+        { "id": "a", "text": "Writing both a debit and a credit row" },
+        { "id": "b", "text": "Writing to PostgreSQL and publishing to Kafka in two separate non-atomic steps, risking divergence if one fails" },
+        { "id": "c", "text": "Using two read replicas" },
+        { "id": "d", "text": "Supporting both REST and gRPC" }
+      ],
+      "answer": ["b"],
+      "explanation": "If the DB commit succeeds and the Kafka publish fails (or vice versa), financial state and downstream webhooks diverge."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does the Transactional Outbox Pattern solve the Dual-Write Problem without distributed 2PC?",
+      "options": [
+        { "id": "a", "text": "Write the event into a `transactional_outbox` table inside the same local Postgres ACID transaction, then tail the WAL via CDC to Kafka" },
+        { "id": "b", "text": "Publish to Kafka first and ignore DB errors" },
+        { "id": "c", "text": "Store Kafka topics inside Redis" },
+        { "id": "d", "text": "Retry HTTP webhooks in a tight infinite loop on the API thread" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local ACID atomicity guarantees the outbox row commits if and only if the ledger entries commit, and CDC relays it reliably."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Two concurrent transactions transfer A -> B and B -> A using `SELECT ... FOR UPDATE`. How do you eliminate deadlocks?",
+      "options": [
+        { "id": "a", "text": "Always lock accounts in deterministic lexicographical order: min(A, B) first, then max(A, B)" },
+        { "id": "b", "text": "Use random sleep timers before each query" },
+        { "id": "c", "text": "Disable all database locks" },
+        { "id": "d", "text": "Lock A -> B in one thread and B -> A in the other" }
+      ],
+      "answer": ["a"],
+      "explanation": "A global lock acquisition order makes circular wait-for cycles mathematically impossible."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which HTTP status code is appropriate when an Optimistic Locking conflict occurs and the client/worker should retry or abort?",
+      "options": [
+        { "id": "a", "text": "201 Created" },
+        { "id": "b", "text": "409 Conflict" },
+        { "id": "c", "text": "302 Found" },
+        { "id": "d", "text": "204 No Content" }
+      ],
+      "answer": ["b"],
+      "explanation": "409 Conflict signals a state/version conflict on the target resource."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must downstream Kafka and webhook consumers also be idempotent even when using the Transactional Outbox?",
+      "options": [
+        { "id": "a", "text": "CDC relays provide at-least-once delivery, so a crash after publishing to Kafka can replay the same event_id" },
+        { "id": "b", "text": "Kafka deletes every message after 1 ms" },
+        { "id": "c", "text": "PostgreSQL WAL only logs odd-numbered rows" },
+        { "id": "d", "text": "Webhooks always use UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "At-least-once delivery means duplicates can happen on relay restarts; consumers deduplicate using event_id."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What invariant equation must hold across all rows of a valid double-entry ledger transaction?",
+      "options": [
+        { "id": "a", "text": "sum(Debits) + sum(Credits) = 0" },
+        { "id": "b", "text": "sum(Debits) = 2 * sum(Credits)" },
+        { "id": "c", "text": "sum(Credits) > sum(Debits)" },
+        { "id": "d", "text": "sum(Debits) * sum(Credits) = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every dollar debited from one account must be credited to another, keeping the ledger zero-sum."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In a double-entry ledger, an account's true balance at any instant can be reconstructed by summing all its historical ledger entries.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Nightly reconciliation jobs verify cached account balances against SUM(ledger_entries.amount) for compliance and integrity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Between Optimistic Locking (OCC) and Pessimistic Locking (`SELECT FOR UPDATE`), when is Pessimistic Locking preferred?",
+      "options": [
+        { "id": "a", "text": "When contention on the same hot account (e.g., a platform settlement account) is very high and OCC retries would thrash" },
+        { "id": "b", "text": "When zero concurrent writes ever occur" },
+        { "id": "c", "text": "For static HTML caching" },
+        { "id": "d", "text": "When using eventual consistency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under heavy contention on a hot account, OCC suffers high abort/retry rates, whereas pessimistic row locks serialize cleanly."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What database isolation/constraint enforces that an `idempotency_key` cannot be processed twice concurrently?",
+      "options": [
+        { "id": "a", "text": "A UNIQUE constraint on `(idempotency_key, endpoint)` checked inside the ACID transaction" },
+        { "id": "b", "text": "A CSS class name" },
+        { "id": "c", "text": "An HTTP User-Agent header" },
+        { "id": "d", "text": "A DNS TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "A unique index on idempotency_key prevents race conditions when two identical requests arrive at the exact same millisecond."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does a CDC worker (like Debezium) read new rows from `transactional_outbox` with minimal load on PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "By tailing PostgreSQL's Write-Ahead Log (WAL) replication stream rather than polling `SELECT *` every 10 ms" },
+        { "id": "b", "text": "By running full table scans every second" },
+        { "id": "c", "text": "By restarting PostgreSQL on every transaction" },
+        { "id": "d", "text": "By reading browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Log-based CDC streams committed changes directly from the WAL with near-zero query overhead on OLTP tables."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Allowing negative or zero transfer amounts in `POST /transfers` without validation can let attackers reverse transfers and steal funds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Strict boundary validation must reject amount_cents <= 0 and source_account == target_account."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is eventual consistency (e.g., Cassandra W=1, R=1) unsuitable as the primary balance store for a payment ledger?",
+      "options": [
+        { "id": "a", "text": "Stale reads allow double-spending the same balance across concurrent requests" },
+        { "id": "b", "text": "Cassandra cannot store integers" },
+        { "id": "c", "text": "Cassandra only runs on Windows" },
+        { "id": "d", "text": "Eventual consistency is only for video files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Financial ledgers require strict ACID/serializable guarantees so two concurrent debits cannot both observe sufficient funds."
+    }
+  ]
+}

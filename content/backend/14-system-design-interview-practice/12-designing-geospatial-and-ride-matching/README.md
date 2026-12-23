@@ -1,15 +1,31 @@
 # Module 12: Designing a Geospatial Ride-Matching Service (Uber/Lyft)
 
-> **Status:** Production Standard  
-> **Difficulty:** Advanced  
-> **Estimated Time:** 3–4 Hours  
-> **Prerequisites:** Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Module 04 (Distributed Cache and Key-Value Store), Module 06 (Chat and Notification System, for real-time WebSocket connection handling)
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 13 of 13** · Prerequisites: Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Module 04 (Distributed Cache and Key-Value Store), Module 06 (Chat and Notification System, for real-time WebSocket connection handling)
 
----
+> [!sixty]
+> 1. **Never query live driver GPS pings with SQL `ST_DWithin`.** At $1.25\text{M}$ location writes/sec, B-tree/disk databases collapse; keep live driver state in an in-memory spatial index.
+> 2. **Index locations with hexagonal H3 cells instead of square Geohashes.** H3's 6 neighbors are equidistant from the center cell, making concentric $k$-ring radius expansion uniform.
+> 3. **Prevent double-booking with atomic Redis driver leases (`SET ... NX EX 15`).** Only one dispatch worker can hold a driver's 15-second offer lock at a time, and release must use Lua `GET == rider_id` check-and-delete.
+> 4. **Shard by coarse metro/H3 Res-5 parent cells, not fine Res-8 cells.** Fine-grained sharding turns stadium concert exits into single-shard CPU meltdowns; coarse sharding + read replicas + 500 ms micro-batching absorbs spikes.
+> 5. **Apply hysteresis filtering on cell boundaries and Gaussian smoothing on surge.** Require 3 consecutive pings before moving a driver across cell borders, and smooth surge multipliers across adjacent hexagons.
 
 > [!TIP]
 > **The Golden Rule of Real-Time Geospatial Systems**  
 > Never run SQL bounding-box distance queries (`ST_DWithin` or Pythagorean math) against raw latitude/longitude columns in your primary transactional database during high-frequency real-time matching. Instead, map continuous spherical coordinates into **discrete spatial indexing tokens** (such as Uber's hexagonal **H3** or Google's **S2**) and maintain driver locations in **in-memory spatial indexes** partitioned by geographic cell. When searching for drivers, expand concentric $k$-rings in $O(1)$ constant time.
+
+## Roadmap
+
+Global ride-matching combines $1.25\text{M}$ ephemeral GPS writes per second with sub-second spatial radius lookups and strict atomic exclusivity so two riders never get offered the same driver.
+
+After this lecture you will be able to:
+- Size global driver-ping ingestion QPS, ingress bandwidth, and in-memory spatial index footprint ($640\text{ MB}$ for $5\text{M}$ drivers).
+- Compare hexagonal H3 vs. square Geohash/S2 grids and explain why $k$-ring neighbor expansion avoids boundary distortion.
+- Implement atomic 15-second driver dispatch leases in Redis with Lua check-and-delete (`GET == rider_id`) to prevent stale-worker lock theft.
+- Mitigate stadium-exit hot-cell spikes, GPS boundary jitter, and abrupt block-to-block surge pricing cliffs.
+
+> [!key]
+> Real-time ride-matching separates **high-velocity in-memory H3 location ingestion** from **atomic Redis driver-lease dispatch**, sharded by coarse metro cells with micro-batched surge matching.
 
 ---
 
@@ -90,6 +106,12 @@ flowchart TD
     class IDX,REDIS fast;
     class DISP dist;
 ```
+
+> [!model]
+> Think of H3 Spatial Ride-Matching like **a honeycomb dispatch board on a city wall**: every driver drops their magnetic pin into one hexagon every 4 seconds (RAM), and when a rider calls, the dispatcher checks the rider's hexagon and its 6 equidistant neighbors ($k$-ring), slaps a 15-second "Reserved" sticker (`NX EX 15`) on the closest driver, and only writes to the permanent ledger once the ride is accepted.
+
+> [!pitfall]
+> **Using bare `DEL` to release a Redis driver lock or sharding by fine H3 Resolution-8 cells.** A stalled worker waking up after the 15s TTL expires will `DEL` another rider's active lock with bare `DEL`, while fine-grained Res-8 sharding routes all 14,000 stadium concert requests to a single RAM shard.
 
 ### Components
 
@@ -253,3 +275,87 @@ When an 80,000-person stadium concert ended at 11:15 PM, 14,000 riders opened th
    <details><summary>Show Answer</summary>If Dispatch Worker A stalls for 16 seconds, Driver D1's 15-second lease expires and Rider B acquires it. A bare `DEL` from Worker A would accidentally delete Rider B's active lease!</details>
 3. **Why shouldn't 1.25M driver pings/sec hit PostgreSQL directly?**
    <details><summary>Show Answer</summary>1.25M writes/sec would saturate B-Tree index locks, WAL disk IOPS, and MVCC vacuuming immediately. Keep live ephemeral coordinates in RAM/Redis/H3 and stream asynchronously to Kafka for cold trip archives.</details>
+
+---
+
+> [!cheatsheet] Geospatial & Ride-Matching — Master Cheat Sheet
+> ### 1. Spatial Indexing & Ingestion
+> - **Scale:** $5\text{M}$ drivers $\div 4\text{ s} = 1.25\text{M pings/sec}$ ($640\text{ Mbps}$ ingress; $\sim 640\text{ MB}$ live RAM)
+> - **Grid Choice:** **H3 Hexagons** (6 equidistant neighbors, clean $k$-ring expansion) over square Geohashes ($\sqrt{2}$ diagonal skew)
+> - **Storage Split:** Ephemeral RAM/Redis spatial index for live matching + async Kafka $\to$ S3/Cassandra for trip history
+>
+> ### 2. Atomic Dispatch & Surge
+> - **Driver Lease:** `SET lock:driver:{id} {rider_id} NX EX 15` (15s offer window)
+> - **Safe Release:** Lua script checking `GET == rider_id` before `DEL` (prevents stale worker lock theft)
+> - **Surge Pricing:** Demand/Supply ratio over 5-min window + Gaussian spatial smoothing across neighbors
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Shard spatial index by coarse metro / H3 Res-5 parent cell (not fine Res-8)
+> - [ ] Apply 3-ping hysteresis before migrating a driver across cell boundaries
+> - [ ] Micro-batch surge-zone dispatch (e.g., 500 ms) during stadium/concert spikes
+> - [ ] Reconstitute failed spatial shards from the Kafka driver-location heartbeat stream
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Uber's hexagonal H3 grid outperform square Geohashes for concentric radius searches?**  
+> In square grids (Geohash/S2), diagonal neighbors are $\sqrt{2} \approx 1.414\times$ farther from the center than orthogonal neighbors, creating uneven search circles and edge distortions. In a hexagonal H3 grid, all 6 adjacent cells share identical centroid-to-centroid distances, making $k$-ring expansion radially uniform.
+
+> [!interview]
+> **How do you guarantee two nearby riders never get offered the exact same driver concurrently, and why is bare Redis `DEL` dangerous on release?**  
+> Acquire an atomic lease with `SET lock:driver:{id} {rider_id} NX EX 15` before pushing the 15-second offer to the driver. On rejection or timeout, release the lock with a Lua script that checks `GET == rider_id` before `DEL`—if Worker A stalled past 15s and Worker B already acquired the lock for a new rider, a bare `DEL` from Worker A would delete Worker B's active lease.
+
+> [!interview]
+> **What caused the Stadium Concert Spatial-Shard Collapse, and how do you architect against hot-cell spikes?**  
+> Sharding the spatial index by fine-grained H3 Res-8 cells routed all 14,000 post-concert requests into a single RAM shard, pegging its CPU at $100\%$. Fix it by sharding at a coarser metro/Res-5 parent level with read replicas, and micro-batching surge-zone match requests (e.g., every 500 ms) to solve bipartite matching instead of firing 14,000 greedy broadcasts.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Geospatial & Ride-Matching Quiz](/practice/quiz/backend-sdi-geospatial-ride-matching/).
+
+<details>
+<summary><strong>1. At 5 million active drivers pinging every 4 seconds, what is the write QPS and live RAM footprint (at 128 B/driver)?</strong></summary>
+
+$5\text{M} / 4 = 1.25\text{M writes/sec}$, and $5\text{M} \times 128\text{ B} \approx 640\text{ MB}$ of live RAM.
+</details>
+
+<details>
+<summary><strong>2. Why is H3 preferred over Geohash for nearest-driver $k$-ring queries?</strong></summary>
+
+Every H3 hexagon has 6 equidistant neighbors, avoiding the $\sqrt{2}$ diagonal distance skew of square grids.
+</details>
+
+<details>
+<summary><strong>3. What Redis command atomically reserves a driver for 15 seconds during dispatch?</strong></summary>
+
+`SET lock:driver:{driver_id} {rider_id} NX EX 15`.
+</details>
+
+<details>
+<summary><strong>4. Why must releasing a driver lease check <code>GET == rider_id</code> inside a Lua script?</strong></summary>
+
+So a stalled dispatch worker waking up after the 15s TTL cannot accidentally delete a newer rider's active lease.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a parked driver on a cell border from bouncing between two H3 buckets on GPS noise?</strong></summary>
+
+Apply **hysteresis filtering**: require 3 consecutive pings in the new cell before migrating the driver's spatial bucket.
+</details>
+
+<details>
+<summary><strong>6. Why is Gaussian spatial smoothing applied to dynamic surge multipliers?</strong></summary>
+
+To prevent abrupt price cliffs (e.g., $1.2\times$ on one street corner and $3.5\times$ across the street) by blending surge across adjacent H3 neighbors.
+</details>
+
+---
+
+## Curriculum Navigation
+
+- [← Back to Module 11: Designing a Leaderboard](../11-designing-a-leaderboard/README.md)
+- [Back to System Design Track Overview](../README.md)

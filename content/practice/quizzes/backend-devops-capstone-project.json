@@ -1,0 +1,213 @@
+{
+  "title": "Capstone Project: Production DevOps Pipeline",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/13-devops-for-backend-engineers/08-capstone-project/README.md",
+  "description": "End-to-end synthesis: multi-stage non-root containers, dual-lane CI, pre-deploy Expand migrations, SIGTERM readiness draining, flaky test quarantine, and 02:00 AM runbooks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happened in the Capstone SEV-1 post-mortem when `CMD alembic upgrade head && uvicorn app.main:app` ran `ALTER TABLE accounts RENAME COLUMN account_number TO iban;` during a rolling update?",
+      "options": [
+        { "id": "a", "text": "Kubernetes automatically renamed the column back on rollback" },
+        { "id": "b", "text": "The 9 remaining old pods crashed on `SELECT account_number`, and rolling back to the old image also crashed because `account_number` no longer existed" },
+        { "id": "c", "text": "Only the new pod crashed while old pods stayed healthy" },
+        { "id": "d", "text": "Alembic skipped the rename automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Coupling a destructive rename into app startup broke all running v1 pods and made emergency image rollback impossible."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Capstone architecture, how must database migrations be executed relative to application pod rollouts?",
+      "options": [
+        { "id": "a", "text": "Inside every application container's `CMD` on startup" },
+        { "id": "b", "text": "As a standalone one-off pre-deployment `Job` running additive Expand migrations before `kubectl set image` rolls out new pods" },
+        { "id": "c", "text": "Manually after all new pods are serving traffic" },
+        { "id": "d", "text": "Inside the `/livez` endpoint" }
+      ],
+      "answer": ["b"],
+      "explanation": "Running an additive Expand migration once in a dedicated pre-deployment Job avoids multi-pod lock races and keeps old pods compatible."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Even with exec-form `CMD [\"uvicorn\", \"app.main:app\", \"--host\", \"0.0.0.0\"]`, rolling updates dropped 38 requests with `502 Bad Gateway`. Which two things were missing?",
+      "options": [
+        { "id": "a", "text": "A `:latest` tag and `maxSurge: 0`" },
+        { "id": "b", "text": "Flipping `/readyz` to HTTP 503 in the `SIGTERM` hook and sleeping ~2s for Ingress endpoint propagation before draining/closing" },
+        { "id": "c", "text": "Running as `USER root` and binding to `127.0.0.1`" },
+        { "id": "d", "text": "Putting `SELECT 1` in `/livez`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without flipping `/readyz` to 503 and waiting for Ingress/EndpointSlice propagation, load balancers keep routing new requests to the terminating pod."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A concurrent wallet-withdrawal integration test fails 1 out of 25 CI runs. Why does the Capstone blueprint forbid fixing this with `pytest --reruns 3`?",
+      "options": [
+        { "id": "a", "text": "pytest does not support plugins" },
+        { "id": "b", "text": "Blanket retries mask real concurrency/race-condition defects (like missing `SELECT ... FOR UPDATE` locks), letting double-spend bugs reach production" },
+        { "id": "c", "text": "`--reruns 3` disables Trivy scanning" },
+        { "id": "d", "text": "It forces Docker to rebuild from scratch" }
+      ],
+      "answer": ["b"],
+      "explanation": "Flaky concurrency tests must be quarantined (`@pytest.mark.flaky_quarantine`), reproduced in a 50x diagnostic job, fixed at the root lock level, and restored."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Capstone Deployment Runbook, why can `kubectl rollout undo deployment/order-service` restore service in under 60 seconds without rolling back the database?",
+      "options": [
+        { "id": "a", "text": "Because the pre-deployment migration was strictly additive (Expand phase) and the prior image is immutably tagged by `:git-<SHA>`" },
+        { "id": "b", "text": "Because `kubectl rollout undo` automatically drops new database columns" },
+        { "id": "c", "text": "Because the runbook uses `:latest` tags" },
+        { "id": "d", "text": "Because PostgreSQL ignores old pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Additive Expand schemas remain backward-compatible with the prior `:git-<SHA>` image, making instant code rollback safe."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What image size and user constraints are required by the Capstone Deliverable 1 acceptance checklist?",
+      "options": [
+        { "id": "a", "text": "Under 1.5 GB, running as `root` with `bash` and `gcc` installed" },
+        { "id": "b", "text": "Strictly under 180 MB, non-root user (`USER appuser`), `0.0.0.0` binding, exec-form `CMD`, and `.dockerignore` hygiene" },
+        { "id": "c", "text": "Single-stage build with `.env` baked in" },
+        { "id": "d", "text": "Shell-form `CMD` on `127.0.0.1`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Minimal multi-stage non-root images (<180 MB) pull fast during autoscaling and minimize RCE attack surface."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In the Capstone server implementation, `/livez` checks PostgreSQL with `SELECT 1` while `/readyz` returns `{\"status\":\"alive\"}` with zero dependencies.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "It is the opposite: `/livez` has zero external dependencies (process health only), while `/readyz` checks `isDraining` and shallow DB connectivity (`SELECT 1`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the Capstone Deployment Runbook run `SELECT pid, query, state, age(clock_timestamp(), query_start) FROM pg_stat_activity WHERE state != 'idle';` after the Expand migration Job?",
+      "options": [
+        { "id": "a", "text": "To delete idle user sessions" },
+        { "id": "b", "text": "To verify that zero long-running queries or stuck DDL locks remain open before rolling out app pods" },
+        { "id": "c", "text": "To tag the Docker image" },
+        { "id": "d", "text": "To trigger Prometheus scraping" }
+      ],
+      "answer": ["b"],
+      "explanation": "Checking `pg_stat_activity` confirms the migration left no lingering locks or blocked queries before traffic shifts."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the Capstone Dual-Lane CI Pipeline checklist, what three security/quality gates must pass before publishing `:git-${GITHUB_SHA}`?",
+      "options": [
+        { "id": "a", "text": "Fast PR gating (<4 min with lint/type/tests), Gitleaks secret scan (0 leaks), and Trivy scan (0 CRITICAL CVEs)" },
+        { "id": "b", "text": "Manual QA sign-off only, `:latest` tag, and `pytest --reruns 3`" },
+        { "id": "c", "text": "SSH deploy, root user check, and sticky sessions" },
+        { "id": "d", "text": "Disabling type checks and skipping DB integration tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fail-fast PR checks, Gitleaks history scanning, and Trivy `CRITICAL=0` gating protect every published `:git-<SHA>` artifact."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What Kubernetes rolling update settings are specified in the Capstone Deployment Runbook for zero-downtime capacity?",
+      "options": [
+        { "id": "a", "text": "`maxSurge: 0`, `maxUnavailable: 2`" },
+        { "id": "b", "text": "`maxSurge: 1`, `maxUnavailable: 0`" },
+        { "id": "c", "text": "`strategy: Recreate`" },
+        { "id": "d", "text": "`replicas: 1`, `maxUnavailable: 1`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`maxSurge: 1` and `maxUnavailable: 0` provision and verify each new pod's `/readyz` probe before terminating an old pod."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Capstone Python `Settings` loader, what happens if `DATABASE_URL` or `STRIPE_API_KEY` is missing at container startup?",
+      "options": [
+        { "id": "a", "text": "The app starts with empty strings and serves 200 OK" },
+        { "id": "b", "text": "The app writes a fatal error to `stderr` and exits immediately with `sys.exit(1)`" },
+        { "id": "c", "text": "The app reads `.env` from `/tmp`" },
+        { "id": "d", "text": "The app logs the plaintext `STRIPE_API_KEY` to `stdout`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fail-fast config validation crashes immediately with exit code 1 so orchestrators halt bad deployments before routing traffic."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What Prometheus metric does the Capstone middleware export on `/metrics` for HPA/KEDA autoscaling?",
+      "options": [
+        { "id": "a", "text": "`docker_image_size_bytes`" },
+        { "id": "b", "text": "`http_in_flight_requests`" },
+        { "id": "c", "text": "`alembic_migration_count`" },
+        { "id": "d", "text": "`git_commit_age_seconds`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`http_in_flight_requests` tracks active concurrent requests so I/O-bound APIs scale out before queues back up."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In the Capstone runbook, an emergency rollback is triggered if 5xx error rate spikes above 1% or p99 latency exceeds 2.5s.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Explicit numeric rollback thresholds (>1% 5xx or >2.5s p99) remove guesswork for on-call engineers at 02:00 AM."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does the Capstone acceptance checklist ensure staging cannot wipe production data?",
+      "options": [
+        { "id": "a", "text": "By naming staging secrets `/staging/` in the same IAM wildcard role" },
+        { "id": "b", "text": "By using scoped secret vaults where staging lacks physical IAM read access to production secret vaults" },
+        { "id": "c", "text": "By running `TRUNCATE` only on Fridays" },
+        { "id": "d", "text": "By disabling `DATABASE_URL` validation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Physical/IAM account boundaries ensure staging workloads cannot read production credentials even if a config file has a typo."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Go, TypeScript, Python, and C# Capstone servers, what is the purpose of the 2-second sleep after setting `isDraining = true`?",
+      "options": [
+        { "id": "a", "text": "To artificially inflate p99 latency" },
+        { "id": "b", "text": "To give Kubernetes Ingress / EndpointSlices time to propagate the `/readyz` 503 removal before closing the listening socket" },
+        { "id": "c", "text": "To wait for Trivy to scan the running container" },
+        { "id": "d", "text": "To flush `/tmp` files to S3" }
+      ],
+      "answer": ["b"],
+      "explanation": "The 2-second propagation window closes the race between `SIGTERM` delivery and load-balancer endpoint removal."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which 12-Factor principle guarantees that scaling the Capstone service to multiple replicas does not lose user shopping carts or uploaded files?",
+      "options": [
+        { "id": "a", "text": "Factor VI (Stateless Processes), storing sessions in Redis and files in S3/GCS instead of container memory or disk" },
+        { "id": "b", "text": "Factor I (Codebase)" },
+        { "id": "c", "text": "Factor V (Build, Release, Run) using `:latest` tags" },
+        { "id": "d", "text": "Sticky sessions on the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Externalizing all mutable state to Redis, Postgres, and S3/GCS keeps every container replica interchangeable and disposable."
+    }
+  ]
+}

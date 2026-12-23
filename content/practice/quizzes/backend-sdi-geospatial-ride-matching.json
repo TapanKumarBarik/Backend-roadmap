@@ -1,0 +1,213 @@
+{
+  "title": "Designing a Geospatial and Ride-Matching Service",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/14-system-design-interview-practice/12-designing-geospatial-and-ride-matching/README.md",
+  "description": "H3 hexagonal spatial indexing vs Geohash, 1.25M/s location ingestion, atomic Redis driver leases, coarse metro sharding, hysteresis, and surge smoothing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "At 5 million active drivers each sending a GPS ping every 4 seconds, what is the location ingestion write QPS?",
+      "options": [
+        { "id": "a", "text": "125,000 writes/sec" },
+        { "id": "b", "text": "1,250,000 writes/sec" },
+        { "id": "c", "text": "5,000,000 writes/sec" },
+        { "id": "d", "text": "20,000,000 writes/sec" }
+      ],
+      "answer": ["b"],
+      "explanation": "5,000,000 drivers / 4 seconds = 1,250,000 writes/sec."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why shouldn't 1.25M driver location pings/sec be written directly to PostgreSQL with `ST_DWithin`?",
+      "options": [
+        { "id": "a", "text": "1.25M writes/sec saturates B-tree locks, WAL disk IOPS, and MVCC vacuuming; live state belongs in an in-memory spatial index" },
+        { "id": "b", "text": "PostgreSQL cannot store floating-point latitudes" },
+        { "id": "c", "text": "ST_DWithin only works in the Southern Hemisphere" },
+        { "id": "d", "text": "SQL cannot filter by driver status" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ephemeral live coordinates should update an in-memory spatial index (RAM/Redis/H3) and stream to Kafka for cold archives."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does Uber's hexagonal H3 grid outperform square Geohash/S2 grids for concentric $k$-ring radius searches?",
+      "options": [
+        { "id": "a", "text": "All 6 neighbors of an H3 hexagon have identical centroid distances, whereas square grids have sqrt(2) diagonal skew" },
+        { "id": "b", "text": "Hexagons use 0 bytes of memory" },
+        { "id": "c", "text": "Geohashes cannot represent cities" },
+        { "id": "d", "text": "H3 eliminates the need for GPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Equidistant 6-neighbor geometry makes concentric k-ring expansion radially uniform."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How much live RAM is needed to hold 5 million active drivers' current spatial state at 128 bytes per driver?",
+      "options": [
+        { "id": "a", "text": "~640 MB" },
+        { "id": "b", "text": "~640 GB" },
+        { "id": "c", "text": "~6.4 TB" },
+        { "id": "d", "text": "~64 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "5,000,000 * 128 bytes = 640,000,000 bytes (~640 MB), which is tiny in RAM and sharded for HA and dispatch compute."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Redis command atomically acquires an exclusive 15-second dispatch offer lease on Driver D1 for Rider 123?",
+      "options": [
+        { "id": "a", "text": "SET lock:driver:D1 rider_123 NX EX 15" },
+        { "id": "b", "text": "GET lock:driver:D1" },
+        { "id": "c", "text": "DEL lock:driver:D1" },
+        { "id": "d", "text": "INCR lock:driver:D1" }
+      ],
+      "answer": ["a"],
+      "explanation": "NX (set only if not exists) + EX 15 (15-second TTL) guarantees only one dispatch worker can reserve Driver D1."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must releasing a driver lease use a Lua script checking `GET == rider_id` before `DEL` instead of a bare `DEL`?",
+      "options": [
+        { "id": "a", "text": "If Worker A stalls past the 15s TTL and Worker B acquires the lock for a new rider, bare DEL from Worker A would delete Worker B's active lease" },
+        { "id": "b", "text": "Redis does not support DEL from Python" },
+        { "id": "c", "text": "Bare DEL takes 15 seconds to execute" },
+        { "id": "d", "text": "Lua scripts compress the lock key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Token-checked Lua release ensures a worker can only delete a lock it still owns."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What caused the Stadium Concert Spatial-Shard Collapse in the war story?",
+      "options": [
+        { "id": "a", "text": "Sharding by fine H3 Resolution-8 cells routed all 14,000 concert requests to a single RAM shard, pegging its CPU at 100%" },
+        { "id": "b", "text": "Drivers turned off their phones simultaneously" },
+        { "id": "c", "text": "PostgreSQL ran out of UUIDs" },
+        { "id": "d", "text": "H3 hexagons rotated 90 degrees" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fine-grained spatial sharding turns localized real-world events into extreme single-shard hot-spots."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you fix hot-cell spatial shard collapses during concerts or sports events?",
+      "options": [
+        { "id": "a", "text": "Shard by coarse metro / H3 Res-5 parent cells with read replicas, and micro-batch surge offers (e.g., 500 ms)" },
+        { "id": "b", "text": "Shard by 1-meter cells" },
+        { "id": "c", "text": "Disable ride requests near stadiums" },
+        { "id": "d", "text": "Move all spatial queries to SQLite" }
+      ],
+      "answer": ["a"],
+      "explanation": "Coarse sharding + read replicas + micro-batched bipartite matching absorb localized spikes cleanly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you prevent a driver parked on the border between two H3 cells from bouncing back and forth due to GPS noise?",
+      "options": [
+        { "id": "a", "text": "Apply hysteresis filtering (require 3 consecutive pings in the new cell before migrating spatial buckets)" },
+        { "id": "b", "text": "Increase GPS ping rate to 100 times per second" },
+        { "id": "c", "text": "Delete the driver from the index on border crossings" },
+        { "id": "d", "text": "Use square Geohashes instead" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hysteresis prevents thrashing index buckets on minor GPS jitter."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is Gaussian spatial smoothing applied to dynamic surge pricing across H3 cells?",
+      "options": [
+        { "id": "a", "text": "To avoid abrupt price cliffs (e.g., $15 on one corner and $45 across the street) by blending adjacent hexagons" },
+        { "id": "b", "text": "To guarantee surge is always 1.0x" },
+        { "id": "c", "text": "To hide driver locations from riders" },
+        { "id": "d", "text": "To reduce Kafka partition count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spatial smoothing creates gradual, fair surge gradients across neighboring city blocks."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If an in-memory spatial index shard crashes, how is the live driver state recovered?",
+      "options": [
+        { "id": "a", "text": "Adjacent replicas reconstitute the active driver list from the Kafka driver-location heartbeat stream within seconds" },
+        { "id": "b", "text": "Restore from a 24-hour-old nightly SQL backup" },
+        { "id": "c", "text": "Ask riders to enter driver coordinates manually" },
+        { "id": "d", "text": "Wait 1 hour for drivers to re-register" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because drivers ping every 4 seconds via Kafka, replacement/replica nodes rebuild fresh live state in seconds."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In ride-matching, once Driver D1 accepts the 15-second offer, the trip state transitions durably to `ACCEPTED` in PostgreSQL.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "High-frequency pings stay in RAM/H3, while durable business state transitions (trip ACCEPTED/COMPLETED) persist in PostgreSQL."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "At 1.25M pings/sec and 64 bytes per location payload, what is the approximate ingress bandwidth?",
+      "options": [
+        { "id": "a", "text": "~80 MB/s (~640 Mbps)" },
+        { "id": "b", "text": "~80 KB/s" },
+        { "id": "c", "text": "~80 GB/s" },
+        { "id": "d", "text": "~6.4 Mbps" }
+      ],
+      "answer": ["a"],
+      "explanation": "1,250,000 * 64 B = 80,000,000 B/s = 80 MB/s * 8 = 640 Mbps."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens in the dispatch flow if Driver D1 rejects the offer or lets the 15-second timer expire?",
+      "options": [
+        { "id": "a", "text": "The lease is safely released via Lua (or expires) and Dispatch immediately offers the ride to candidate D2" },
+        { "id": "b", "text": "The rider's account is suspended" },
+        { "id": "c", "text": "D1 is permanently locked for 24 hours" },
+        { "id": "d", "text": "The search restarts from 100 km away" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential candidate fallback keeps dispatch latency low while preventing double-booking."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Dynamic surge multipliers are computed from the rolling ratio of rider demand to available driver supply in a spatial cell.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Aggregating demand vs. supply over a rolling 5-minute window per H3 cell drives local surge multipliers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which components are best kept OUT OF SCOPE (delegated to specialized systems) in a 45-minute ride-matching interview?",
+      "options": [
+        { "id": "a", "text": "Turn-by-turn map routing (OSRM), credit card payment processing, and driver background checks" },
+        { "id": "b", "text": "Driver location ingestion and spatial indexing" },
+        { "id": "c", "text": "Atomic driver dispatch locking" },
+        { "id": "d", "text": "Surge pricing aggregation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scoping out OSRM turn-by-turn routing, card processing, and onboarding keeps focus on core geospatial matching."
+    }
+  ]
+}

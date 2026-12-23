@@ -1,0 +1,213 @@
+{
+  "title": "Designing a Rate Limiter",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/14-system-design-interview-practice/03-designing-a-rate-limiter/README.md",
+  "description": "Token Bucket vs. Leaky Bucket vs. Sliding Window algorithms, atomic Redis Lua EVALSHA scripts, IETF 429 headers, and fail-open/closed policies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does implementing a distributed rate limiter with separate Redis GET and SET commands fail under concurrent traffic?",
+      "options": [
+        { "id": "a", "text": "Redis does not support string keys" },
+        { "id": "b", "text": "Read-modify-write race conditions allow multiple concurrent requests to read the same stale count and bypass the limit" },
+        { "id": "c", "text": "GET commands are slower than disk seeks" },
+        { "id": "d", "text": "SET automatically deletes keys after 1 ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without atomicity, concurrent workers read the same remaining token count before any decrements are written back."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you make a Token Bucket check-and-decrement operation atomic in Redis?",
+      "options": [
+        { "id": "a", "text": "Execute the refill and decrement logic inside a single Redis Lua script (EVALSHA)" },
+        { "id": "b", "text": "Add a 100 ms sleep between GET and SET" },
+        { "id": "c", "text": "Run rate limiting inside client-side JavaScript" },
+        { "id": "d", "text": "Use HTTP 301 redirects" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis executes Lua scripts atomically on its single-threaded event loop, eliminating read-modify-write races."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which rate-limiting algorithm is the industry default for general REST APIs because it handles short bursts smoothly in O(1) space?",
+      "options": [
+        { "id": "a", "text": "Fixed Window Counter" },
+        { "id": "b", "text": "Sliding Window Log" },
+        { "id": "c", "text": "Token Bucket" },
+        { "id": "d", "text": "Bubble Sort Queue" }
+      ],
+      "answer": ["c"],
+      "explanation": "Token Bucket stores only 2 numbers (tokens + timestamp) and allows bursts up to capacity B while enforcing average rate r."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the main flaw of the Fixed Window Counter algorithm?",
+      "options": [
+        { "id": "a", "text": "It requires O(N) memory per user" },
+        { "id": "b", "text": "It allows up to 2x the configured limit in a 2-second span across a window boundary" },
+        { "id": "c", "text": "It cannot count integers" },
+        { "id": "d", "text": "It always rejects the first request" }
+      ],
+      "answer": ["b"],
+      "explanation": "A caller can send N requests at 12:00:59 and N more at 12:01:00, doubling the intended rate across the boundary."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is Sliding Window Log (storing every request timestamp in a Redis ZSET) rarely used for high-volume public APIs?",
+      "options": [
+        { "id": "a", "text": "It is inaccurate at boundaries" },
+        { "id": "b", "text": "It consumes O(N) memory per active caller, which explodes at millions of users" },
+        { "id": "c", "text": "Redis ZSETs cannot store timestamps" },
+        { "id": "d", "text": "It cannot return HTTP 429" }
+      ],
+      "answer": ["b"],
+      "explanation": "Storing every timestamp per caller gives 100% accuracy but requires O(N) RAM proportional to request volume."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a Leaky Bucket differ from a Token Bucket for interactive web APIs?",
+      "options": [
+        { "id": "a", "text": "Leaky Bucket smooths outflow to a strictly constant rate via a FIFO queue, adding queuing latency to bursts" },
+        { "id": "b", "text": "Leaky Bucket allows unlimited bursts with zero delay" },
+        { "id": "c", "text": "Token Bucket drops all burst traffic" },
+        { "id": "d", "text": "Leaky Bucket uses zero memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaky Bucket shapes traffic into a constant outflow rate, which is great for outbound webhooks/workers but adds latency to interactive API bursts."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which HTTP status code and headers should a rate limiter return when rejecting an over-quota request?",
+      "options": [
+        { "id": "a", "text": "404 Not Found with X-Not-Found" },
+        { "id": "b", "text": "429 Too Many Requests with RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, and Retry-After" },
+        { "id": "c", "text": "500 Internal Server Error with no headers" },
+        { "id": "d", "text": "200 OK with empty body" }
+      ],
+      "answer": ["b"],
+      "explanation": "HTTP 429 with standard RateLimit-* and Retry-After headers tells clients exactly when to retry."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When should an API Gateway configure its rate limiter to fail CLOSED if Redis becomes unreachable?",
+      "options": [
+        { "id": "a", "text": "Public marketing landing pages" },
+        { "id": "b", "text": "Authentication (/login, /otp) and payment/checkout endpoints" },
+        { "id": "c", "text": "Static CSS/image endpoints" },
+        { "id": "d", "text": "Health check endpoints" }
+      ],
+      "answer": ["b"],
+      "explanation": "Failing open on auth or payment routes exposes them to credential stuffing or financial abuse during a Redis outage."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When should an API Gateway configure its rate limiter to fail OPEN if Redis becomes unreachable?",
+      "options": [
+        { "id": "a", "text": "Public, non-sensitive read endpoints where availability matters more than strict quota enforcement" },
+        { "id": "b", "text": "Password reset OTP endpoints" },
+        { "id": "c", "text": "Admin account deletion endpoints" },
+        { "id": "d", "text": "Credit card charge endpoints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing open prevents a Redis outage from taking down public read traffic across the entire platform."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should you handle rate limiting across multiple global regions (US-East, EU-Central, AP-South) without adding 150 ms cross-WAN latency?",
+      "options": [
+        { "id": "a", "text": "Run synchronous cross-region Raft consensus on every API request" },
+        { "id": "b", "text": "Partition global quotas per region or use local Redis counters with asynchronous 1–5s batch sync" },
+        { "id": "c", "text": "Route all global users to a single US-East Redis node" },
+        { "id": "d", "text": "Disable rate limiting outside US-East" }
+      ],
+      "answer": ["b"],
+      "explanation": "Local regional enforcement with quota slicing or async gossip keeps edge latency sub-millisecond."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is keying a rate limiter solely by client IP address problematic for authenticated B2B or mobile APIs?",
+      "options": [
+        { "id": "a", "text": "IP addresses cannot be hashed" },
+        { "id": "b", "text": "Thousands of legitimate users behind a corporate NAT or carrier-grade NAT share one public IP" },
+        { "id": "c", "text": "IPv4 addresses change on every TCP packet" },
+        { "id": "d", "text": "Redis keys cannot contain dots or colons" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shared NAT IPs cause innocent users to be throttled by another user's burst; key authenticated routes by user_id or API key."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Every Redis rate-limit key should have a TTL (EXPIRE) so inactive callers do not leak memory indefinitely.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Setting a TTL (e.g., time to full bucket refill) automatically reclaims memory for idle keys."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does the Sliding Window Counter algorithm store per key?",
+      "options": [
+        { "id": "a", "text": "Every individual request UUID" },
+        { "id": "b", "text": "Two integer counters (previous window and current window) combined via weighted overlap (~99% accuracy in O(1) space)" },
+        { "id": "c", "text": "A full copy of the HTTP request body" },
+        { "id": "d", "text": "A binary search tree of IP addresses" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sliding Window Counter approximates a rolling window using weighted counts of the current and previous fixed windows in O(1) memory."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where in the request path should a distributed rate limiter ideally live?",
+      "options": [
+        { "id": "a", "text": "Inside the PostgreSQL trigger layer" },
+        { "id": "b", "text": "At the API Gateway / Edge proxy before requests consume downstream service threads or DB connections" },
+        { "id": "c", "text": "Inside the browser's CSS parser" },
+        { "id": "d", "text": "In an offline nightly batch job" }
+      ],
+      "answer": ["b"],
+      "explanation": "Enforcing limits at the API Gateway sheds abusive load before it reaches application workers or databases."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In a lazy-refill Token Bucket, a background cron job must wake up every millisecond to add tokens to every user's Redis key.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Lazy refill computes elapsed_seconds * refill_rate on demand when a request arrives, requiring zero background timers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a Token Bucket has capacity B = 10 and refill rate r = 2 tokens/sec, and an idle user sends 12 requests in 100 ms, how many succeed?",
+      "options": [
+        { "id": "a", "text": "2 requests (200 OK), 10 rejected (429)" },
+        { "id": "b", "text": "10 requests (200 OK), 2 rejected (429)" },
+        { "id": "c", "text": "All 12 requests succeed" },
+        { "id": "d", "text": "0 requests succeed" }
+      ],
+      "answer": ["b"],
+      "explanation": "A full bucket holds B = 10 tokens, allowing an immediate burst of 10 requests and rejecting the remaining 2 with HTTP 429."
+    }
+  ]
+}

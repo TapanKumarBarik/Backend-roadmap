@@ -1,0 +1,213 @@
+{
+  "title": "Designing a Web Crawler",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/14-system-design-interview-practice/09-designing-a-web-crawler/README.md",
+  "description": "Polite URL frontiers (per-host queues + ready-time heap), RFC 9309 robots.txt rules, URL-seen vs Content-seen deduplication, Bloom filters, DNS caching, and crawler traps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a web crawler keep one queue per host plus a ready-time heap instead of a single global FIFO queue?",
+      "options": [
+        { "id": "a", "text": "To enforce politeness (at most one request per gap per host) even when a page links to thousands of URLs on the same domain" },
+        { "id": "b", "text": "Because FIFO queues cannot store strings" },
+        { "id": "c", "text": "To crawl a single website as fast as possible with 1,000 parallel connections" },
+        { "id": "d", "text": "To avoid parsing HTML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-host back-queues paired with a next-allowed-time heap guarantee politeness while keeping overall throughput high across many hosts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Under RFC 9309, what must a crawler do when fetching `robots.txt` returns HTTP 404 vs. HTTP 503?",
+      "options": [
+        { "id": "a", "text": "404 = allow crawling; 503 = assume complete disallow" },
+        { "id": "b", "text": "404 = disallow all; 503 = allow all" },
+        { "id": "c", "text": "Both 404 and 503 allow crawling" },
+        { "id": "d", "text": "Both 404 and 503 permanently ban the domain" }
+      ],
+      "answer": ["a"],
+      "explanation": "404 means no robots.txt rules exist (allowed); 503 means the server is unreachable/overloaded so the crawler must back off completely."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the difference between the URL-seen test and the Content-seen test?",
+      "options": [
+        { "id": "a", "text": "URL-seen checks canonical URLs before fetching; Content-seen checks page text fingerprints after fetching" },
+        { "id": "b", "text": "URL-seen runs after downloading; Content-seen runs before DNS" },
+        { "id": "c", "text": "They are identical" },
+        { "id": "d", "text": "Content-seen only checks image dimensions" }
+      ],
+      "answer": ["a"],
+      "explanation": "URL-seen avoids re-fetching known URLs; Content-seen detects duplicate content served under different URLs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which deduplication test catches `/item/1` and `/item/1?ref=home` serving the exact same HTML?",
+      "options": [
+        { "id": "a", "text": "The URL-seen test" },
+        { "id": "b", "text": "The Content-seen test" },
+        { "id": "c", "text": "The DNS TTL test" },
+        { "id": "d", "text": "The TCP 3-way handshake" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the two URLs differ, URL-seen passes both, and Content-seen catches the identical page fingerprint after fetch."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If a Bloom filter is used for the URL-seen set, what error can it make and what is its impact?",
+      "options": [
+        { "id": "a", "text": "False negative: it re-crawls the same URL forever" },
+        { "id": "b", "text": "False positive: it thinks an unseen URL was already seen and skips crawling that page" },
+        { "id": "c", "text": "It corrupts HTML files" },
+        { "id": "d", "text": "It crashes the DNS resolver" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bloom filters never have false negatives, only tunable false positives that silently skip a tiny fraction of unseen URLs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "At a target rate of 1,769 pages/sec and a politeness limit of 1 request/sec per host, what is the minimum number of active hosts needed at every moment?",
+      "options": [
+        { "id": "a", "text": "10 hosts" },
+        { "id": "b", "text": "100 hosts" },
+        { "id": "c", "text": "At least 1,769 distinct hosts with a queued URL" },
+        { "id": "d", "text": "1,000,000 hosts" }
+      ],
+      "answer": ["c"],
+      "explanation": "A fast crawl must be wide: each host can supply at most 1 page/sec, so 1,769 pages/sec requires >= 1,769 ready hosts."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "By Little's Law, if a crawler fetches 1,769 pages/sec and each fetch takes 0.5 seconds, roughly how many connections are open concurrently?",
+      "options": [
+        { "id": "a", "text": "~885 connections" },
+        { "id": "b", "text": "~50 connections" },
+        { "id": "c", "text": "~17,690 connections" },
+        { "id": "d", "text": "1 connection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Little's Law: L = lambda * W = 1,769 * 0.5s ≈ 885 concurrent open connections."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does a crawler frontier prevent URLs from being permanently lost if a fetcher worker crashes mid-download?",
+      "options": [
+        { "id": "a", "text": "Workers lease URLs with an expiration timeout; if not marked done, the lease expires and the URL returns to its host queue" },
+        { "id": "b", "text": "Restart the entire 2-week crawl from seed URLs" },
+        { "id": "c", "text": "Store all URLs in client-side cookies" },
+        { "id": "d", "text": "Ignore crashed workers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expiring leases combined with periodic frontier checkpoints ensure crashed workers only cause at-worst a few re-fetches."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should a distributed crawler shard its frontier and `robots.txt` cache across multiple machines?",
+      "options": [
+        { "id": "a", "text": "Shard by hash(host) so one machine owns all politeness state and robots rules for a given domain" },
+        { "id": "b", "text": "Shard randomly by URL length" },
+        { "id": "c", "text": "Let every worker crawl every host without coordination" },
+        { "id": "d", "text": "Shard by HTTP status code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding by host keeps per-host politeness queues, ready times, and robots.txt caches local to one owner."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do large-scale crawlers maintain a dedicated local DNS cache instead of calling standard OS blocking DNS on every URL?",
+      "options": [
+        { "id": "a", "text": "Synchronous OS DNS lookups block fetcher threads and overwhelm upstream resolvers" },
+        { "id": "b", "text": "OS DNS cannot resolve .com domains" },
+        { "id": "c", "text": "DNS returns HTML instead of IP addresses" },
+        { "id": "d", "text": "Local DNS bypasses robots.txt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Heydon and Najork showed DNS resolution can dominate crawl latency without a local asynchronous DNS cache."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a 'crawler trap' and how do you defend against it?",
+      "options": [
+        { "id": "a", "text": "Infinite URL generators (e.g., calendars, session IDs); defend with URL length/depth caps and per-host page budgets" },
+        { "id": "b", "text": "A 404 page; defend by retrying 1,000 times" },
+        { "id": "c", "text": "A valid sitemap.xml file" },
+        { "id": "d", "text": "An HTTPS redirect" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dynamic infinite paths waste crawl budget forever unless bounded by depth, URL length, and per-host quotas."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "When a target server returns HTTP 429 or 5xx or exhibits rising latency, a polite crawler should adaptively increase the delay between requests to that host.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Adaptive backoff prevents the crawler from taking down struggling origin servers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How much memory does a seen-set of 10 billion URLs require if stored as 8-byte fingerprints?",
+      "options": [
+        { "id": "a", "text": "~75 GiB" },
+        { "id": "b", "text": "~75 MB" },
+        { "id": "c", "text": "~75 TB" },
+        { "id": "d", "text": "~8 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "10^10 * 8 bytes = 80 x 10^9 bytes ≈ 74.5 GiB, which is sharded across host partitions in practice."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Mercator / IR-book URL Frontier design, what is the role of the Front Queues?",
+      "options": [
+        { "id": "a", "text": "Assigning crawl priority (e.g., high-PageRank or fast-changing pages) before URLs enter per-host Back Queues" },
+        { "id": "b", "text": "Compressing HTML into ZIP files" },
+        { "id": "c", "text": "Serving live user search queries" },
+        { "id": "d", "text": "Storing TLS certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Front queues handle prioritization while back queues enforce per-host politeness."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A crawl restricted to 5 huge websites can easily sustain 2,000 pages/sec while obeying a 1 request/sec/host politeness rule.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "With 5 hosts at 1 req/sec/host, the maximum polite crawl rate is 5 pages/sec."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How can a crawler reduce bandwidth when recrawling unchanged pages?",
+      "options": [
+        { "id": "a", "text": "Send conditional GET headers (`If-None-Match` / `If-Modified-Since`) so unchanged pages return `304 Not Modified`" },
+        { "id": "b", "text": "Download the full page twice and compare" },
+        { "id": "c", "text": "Skip DNS resolution" },
+        { "id": "d", "text": "Use HTTP POST instead of GET" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conditional requests let origin servers reply with a tiny 304 Not Modified when content hasn't changed."
+    }
+  ]
+}

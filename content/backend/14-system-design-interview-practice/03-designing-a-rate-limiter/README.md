@@ -1,15 +1,33 @@
 # Module 03: Designing a Rate Limiter
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate to Advanced  
-> **Estimated Time:** 2–3 Hours  
-> **Prerequisites:** Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Distributed Caching & Atomicity
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 4 of 13** · Prerequisites: Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Distributed Caching & Atomicity
 
----
+> [!sixty]
+> 1. **Rate limiting is an atomic invariant problem, not a `GET`/`SET` counter.** Separate client-side reads and writes race under concurrency; execute every check-and-update inside a single Redis Lua script (`EVALSHA`).
+> 2. **Token Bucket is the industry default for REST APIs.** It allows natural client bursts up to bucket capacity $B$ while enforcing a steady long-term refill rate $r$ in $O(1)$ space.
+> 3. **Fixed Window Counters suffer $2\times$ boundary bursts.** A caller can send $N$ requests at `12:00:59` and $N$ more at `12:01:01`, doubling the intended limit in 2 seconds.
+> 4. **Always return standard rate-limit headers on `429 Too Many Requests`.** Emit `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, and `Retry-After` so clients back off cleanly.
+> 5. **Decide fail-open vs. fail-closed per endpoint criticality.** Fail open on public read APIs to protect availability if Redis blips; fail closed on auth, OTP, or payment endpoints to block abuse.
 
 > [!TIP]
 > **The Golden Rule of Distributed Rate Limiting**  
 > Rate limiting is an atomic invariant enforcement problem, not a simple counter update. Never implement rate limiting using separate client-side `GET` then `SET` operations, which introduce catastrophic read-modify-write race conditions under concurrent load. Every state transition—whether refilling a **Token Bucket** or trimming a **Sliding Window Log**—must execute as a single **Atomic Redis Lua Script (`EVALSHA`)** directly in the datastore engine. Always return standard IETF headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, `Retry-After`) on HTTP 429 rejections, and explicitly configure whether your ingress fails **open** (protecting availability for public reads) or fails **closed** (protecting financial or authentication backends).
+
+## Roadmap
+
+Without an edge rate limiter, a single misconfigured retry loop or credential-stuffing bot can exhaust your database connection pool in seconds—yet naive in-memory or `GET`/`SET` limiters fail silently in a multi-node fleet.
+
+After this lecture you will be able to:
+- Compare Fixed Window, Sliding Window Log, Sliding Window Counter, Token Bucket, and Leaky Bucket by memory, burst tolerance, and accuracy.
+- Implement an atomic Token Bucket in Redis using `EVALSHA` Lua scripting with zero read-modify-write race conditions.
+- Configure fail-open vs. fail-closed policies and multi-region quota partitioning without adding cross-WAN latency.
+- Emit standard `429 Too Many Requests` headers (`RateLimit-*`, `Retry-After`) and verify behavior with load tests.
+
+> [!key]
+> Distributed rate limiting requires **centralized atomic state transitions** (Redis Lua `EVALSHA` or local-quota slicing) paired with explicit **fail-open/fail-closed** rules at the API Gateway.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -59,6 +77,12 @@ sequenceDiagram
         GW-->>Client: 429 Too Many Requests
     end
 ```
+
+> [!model]
+> Think of a Token Bucket like **a subway turnstile that holds up to $B$ tokens and mints $r$ new tokens per second**: a family of 5 arriving together can walk straight through if 5 tokens are in the bucket (burst tolerance), while sustained traffic above $r$/sec is smoothly turned away at the gate.
+
+> [!pitfall]
+> **Using separate `GET` and `SET` calls in Redis for rate limiting.** Under 100 concurrent requests for the same API key, 20 threads can all read `remaining = 1` simultaneously and all pass—completely bypassing your quota under race conditions.
 
 ---
 
@@ -473,9 +497,88 @@ Retry-After: 3
 
 ---
 
+> [!cheatsheet] Designing a Rate Limiter — Master Cheat Sheet
+> ### 1. Algorithm Selection Guide
+> - **Token Bucket:** $O(1)$ memory (`tokens + last_refill_ts`), allows bursts up to $B$ — **Default for REST APIs**
+> - **Leaky Bucket:** FIFO queue, constant outflow — **Best for outbound webhooks / queue smoothing**
+> - **Sliding Window Counter:** $O(1)$ memory (2 counters), $\sim 99\%$ accurate — **Edge / CDN filtering**
+> - **Sliding Window Log:** Redis `ZSET` timestamps, $O(N)$ memory, $100\%$ exact — **Low-volume high-stakes limits**
+> - **Fixed Window:** $O(1)$ memory, $2\times$ boundary burst bug — **Coarse daily quotas only**
+>
+> ### 2. Distributed Enforcement Rules
+> - **Atomicity:** Single Redis Lua script (`EVALSHA`) — never `GET` then `SET`
+> - **Multi-Region:** Partition global quota per region or sync local edge counters asynchronously every $1\text{–}5\text{ s}$
+> - **HTTP 429 Headers:** `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, `Retry-After`
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Set `EXPIRE` / TTL on every Redis rate-limit key so idle callers do not leak RAM
+> - [ ] Configure **fail-open** for public reads and **fail-closed** for login/OTP/payments
+> - [ ] Key by `user_id` or `API_key` for authenticated routes (not shared corporate NAT IP)
+> - [ ] Place rate-limit rules in dynamic config (etcd/Consul) for instant emergency throttling
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does a Token Bucket implemented with Redis `GET` followed by `SET` fail under high concurrency?**  
+> Two concurrent gateway workers can both `GET` the same token count (`1` remaining), both decide the request is allowed, and both `SET` it to `0`, letting twice the allowed traffic through. Running the refill calculation and decrement inside a single Redis Lua script (`EVALSHA`) executes atomically on Redis's single-threaded event loop.
+
+> [!interview]
+> **How do you rate limit globally across US-East, EU-Central, and AP-South without adding 150 ms WAN latency per request?**  
+> Never make synchronous cross-region consensus calls on the request path. Either slice the global quota across regions (e.g., 100 req/min each for a 300 req/min global limit) or enforce against local regional Redis nodes and asynchronously gossip batch deltas every 1–5 seconds, trading slight temporary over-admission for sub-millisecond latency.
+
+> [!interview]
+> **What happens if the Redis rate-limiter cluster becomes unreachable during a traffic spike?**  
+> The gateway must apply an explicit fallback policy per route: **fail-open** (bypass limiting, log a warning, add `X-RateLimit-Fallback: fail-open`) on public read endpoints so Redis doesn't become a total outage SPoF, and **fail-closed** (return `503`/`429` or fall back to strict local in-memory limits) on sensitive endpoints like `/login`, `/otp`, or `/checkout`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Rate Limiter Quiz](/practice/quiz/backend-sdi-rate-limiter/).
+
+<details>
+<summary><strong>1. Why does a Fixed Window Counter allow up to 2x the configured limit in 2 seconds?</strong></summary>
+
+A caller can exhaust the full quota in the last second of window $T$ (`12:00:59`) and immediately exhaust the next full quota in the first second of window $T+1$ (`12:01:00`).
+</details>
+
+<details>
+<summary><strong>2. What two fields does a lazy-refill Token Bucket store per caller in Redis?</strong></summary>
+
+The current `tokens` count and the `last_refill_timestamp` (16 bytes total), computing newly earned tokens on demand when the next request arrives.
+</details>
+
+<details>
+<summary><strong>3. Why is Sliding Window Log (Redis ZSET) unsuitable for 10M users at 1,000 req/min each?</strong></summary>
+
+It stores every request timestamp in memory ($O(N)$ per caller), which explodes RAM usage when limits or user counts are large.
+</details>
+
+<details>
+<summary><strong>4. Which HTTP status code and key header tell well-behaved clients when they may retry?</strong></summary>
+
+`429 Too Many Requests` paired with the `Retry-After` header (in seconds or HTTP-date).
+</details>
+
+<details>
+<summary><strong>5. Why should rate limiting sit at the API Gateway / Edge rather than inside individual microservices?</strong></summary>
+
+Rejecting abusive traffic at the edge protects downstream service CPU, threads, and database connection pools before expensive work begins.
+</details>
+
+<details>
+<summary><strong>6. When should a rate limiter fail closed instead of fail open if Redis is down?</strong></summary>
+
+On security- or cost-critical endpoints such as login/password-reset (brute-force protection), SMS/OTP sending, or payment processing.
+</details>
+
+---
+
 ## 7. Free PDF Notes & Printables
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-013: Distributed Rate Limiting](https://backendroadmap.com/notes/system-design/SD-C-013.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-013: Distributed Rate Limiting](/notes/system-design/SD-C-013.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

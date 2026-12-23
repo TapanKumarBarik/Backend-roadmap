@@ -1,14 +1,31 @@
 # Module 03: Integration Testing
 
-> **Prerequisites**: [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md) and [01-unit-testing-in-depth](../01-unit-testing-in-depth/README.md).  
-> **Estimated Reading Time**: 32 minutes  
-> **Target Audience**: Backend Engineers, Systems Architects, and Reliability Engineers designing high-fidelity tests across databases, web frameworks, and service boundaries.
+<!-- hero: hld -->
+**Track 12: Testing & Code Quality · Lesson 4 of 9** · Prerequisites: [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md), [01-unit-testing-in-depth](../01-unit-testing-in-depth/README.md)
 
----
+> [!sixty]
+> 1. **Test against your real database engine.** Never substitute in-memory SQLite for PostgreSQL or MySQL; dialect gaps (`JSONB`, `@>`, FK cascades, MVCC locks) turn SQLite into a false oracle.
+> 2. **Run HTTP integration tests in-process.** Use ASGI `TestClient`, Supertest, or ASP.NET `WebApplicationFactory` to verify routing, middleware, and validation in 15–50 ms without socket port collisions.
+> 3. **Isolate 90% of tests with transaction rollbacks.** Start an outer `BEGIN` per test (with `SAVEPOINT` if app code calls `commit()`) and `ROLLBACK` in teardown for <2 ms isolation.
+> 4. **Use `TRUNCATE` only for multi-transaction flows.** Reserve table truncation for background workers or sagas that genuinely span multiple committed transactions.
+> 5. **Give parallel workers isolated schemas or DBs.** Under `pytest -n auto`, each `worker_id` needs its own database or schema so parallel tests never collide on rows.
 
 > [!TIP]
 > **The Golden Rule of Integration Testing**  
 > Never test against an in-memory database engine (such as SQLite) if your production workload runs on PostgreSQL or MySQL. Subtle dialect differences, JSONB operator parsing, transaction isolation semantics, and foreign-key cascade behaviors make in-memory SQLite a false oracle. Run integration tests against **real, containerized database instances (via Testcontainers)** using **transaction-rollback per test** for lightning-fast isolation, reserving table truncation only for tests that explicitly verify multi-transaction commit semantics.
+
+## Roadmap
+
+Unit tests prove your domain math, but only integration tests prove your SQL queries, schema constraints, and HTTP serialization actually work against real infrastructure.
+
+After this lecture you will be able to:
+- Choose between **In-Process `TestClient`** testing and out-of-process socket testing for HTTP APIs.
+- Spin up ephemeral **PostgreSQL Testcontainers** once per test session and isolate individual tests with **transaction rollbacks** or savepoints.
+- Decide which behaviors belong in **Integration Tests** (SQL dialect operators, constraints, wire serialization) versus **Unit Tests**.
+- Prevent parallel test race conditions (`UniqueViolation`) across `pytest -n auto` workers.
+
+> [!key]
+> High-fidelity integration tests pair a session-scoped real database container with per-test transaction rollbacks—giving you production SQL accuracy at near-unit-test speed.
 
 ---
 
@@ -64,6 +81,12 @@ sequenceDiagram
     Fixture->>DB: ROLLBACK outer_transaction
     Note over DB: Pristine! Zero rows persisted.
 ```
+
+> [!model]
+> Think of **Testcontainers + Transaction Rollback** like a **film set with a reset button**: you build the real city block once at the start of the shoot (`session`-scoped container + schema migrations), and after each scene (`function`-scoped test), you rewind the tape (`ROLLBACK`) in 1 millisecond instead of demolishing and rebuilding the set.
+
+> [!pitfall]
+> **Using SQLite as a "fast" stand-in for PostgreSQL or letting app `db.commit()` break rollback isolation.** SQLite silently skips PostgreSQL `JSONB` operators, strict enum/type checks, and MVCC locking—while an un-wrapped `db.commit()` inside a route handler commits the outer test transaction unless you bind a nested `SAVEPOINT`.
 
 ---
 
@@ -551,6 +574,82 @@ When running the integration test suite, tests begin failing with duplicate key 
 1. **Schema Migration & Mapping Desynchronization**: A unit test with mocks cannot verify whether the SQLAlchemy/Entity Framework column mappings match the real PostgreSQL column names, types, or nullability constraints.
 2. **SQL Constraint Violations**: Uncaught foreign-key violations (`FOREIGN KEY constraint failed`), unique index collisions, and check constraints (`CHECK (age >= 18)`) are enforced strictly by the database engine and remain completely invisible to unit mocks.
 3. **Session Lifecycle & Transaction Commits**: A unit test cannot prove that the HTTP request handler properly acquired, committed, and closed the database connection session without leaking connections in the connection pool.
+</details>
+
+---
+
+> [!cheatsheet] Integration Testing — Master Cheat Sheet
+> ### 1. Execution & Database Fidelity
+> - **In-Process (`TestClient` / Supertest / `WebApplicationFactory`):** 15–50 ms, tests real router, middleware, and validation without TCP port conflicts.
+> - **Real Engine (Testcontainers):** Always match production DB engine (Postgres/MySQL/Redis), never SQLite.
+>
+> ### 2. Per-Test Isolation Strategies
+> - **Transaction Rollback (<2 ms):** Default for 90% of repository/API tests; use `join_transaction_mode="create_savepoint"` when handlers call `db.commit()`.
+> - **Table Truncation (20–80 ms):** Use for multi-transaction background workers or sagas.
+> - **Worker Isolation:** Assign per-worker DBs (`test_db_{worker_id}`) when running parallel `pytest -n auto`.
+>
+> ### 3. Integration Testing Checklist
+> - [ ] Testcontainer starts once per `session` and runs Alembic/Flyway migrations once
+> - [ ] Every test runs inside an isolated transaction/savepoint or truncates cleanly
+> - [ ] Postgres-specific queries (`JSONB`, `GIN`, `SELECT ... FOR UPDATE`, FK cascades) have real DB tests
+> - [ ] Markers (`-m integration`) separate fast unit tests from containerized integration tests
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is testing against in-memory SQLite dangerous when production runs PostgreSQL?**  
+> SQLite has a different SQL dialect, type affinity system, and locking model. It lacks PostgreSQL-specific operators (`JSONB @>`, array types, `ILIKE` nuances), often ignores foreign-key or strict type constraints by default, and serializes writes instead of using MVCC—allowing broken queries and race conditions to pass CI and crash in production.
+
+> [!interview]
+> **How do you keep an integration suite of 300+ database tests running in a few seconds instead of minutes?**  
+> Boot the PostgreSQL Testcontainer and run migrations once at `session` scope, execute HTTP requests in-process via `TestClient` (avoiding socket overhead), and wrap each `function`-scoped test in an outer transaction (with `SAVEPOINT` support if the app calls `commit()`), rolling back in teardown in under 2 ms.
+
+> [!interview]
+> **What failure modes can an integration test catch that 100% unit-tested mocks will always miss?**  
+> ORM-to-schema column/type desynchronization, real database constraint violations (foreign keys, unique indexes, check constraints), SQL syntax or dialect errors, HTTP request/response serialization mismatches (`422` validation), and connection pool or transaction lifecycle leaks.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Integration Testing Quiz](/practice/quiz/backend-test-integration-testing/).
+
+<details>
+<summary><strong>1. Why is in-process `TestClient` preferred over out-of-process `localhost` socket testing for most API integration tests?</strong></summary>
+
+It executes the real router, middleware, and serialization in 15–50 ms with zero TCP port binding collisions or network socket flakiness.
+</details>
+
+<details>
+<summary><strong>2. What happens when route code calls `db.commit()` inside a standard transaction-rollback fixture?</strong></summary>
+
+The commit finalizes the outer transaction so the teardown `rollback()` cannot undo the rows; using nested `SAVEPOINT`s (or `TRUNCATE`) solves this.
+</details>
+
+<details>
+<summary><strong>3. Which fixture scope should own starting a PostgreSQL Testcontainer and running schema migrations?</strong></summary>
+
+`session` scope, so the container boots and migrates once per test run rather than before every test.
+</details>
+
+<details>
+<summary><strong>4. When should you choose Table Truncation (`TRUNCATE ... CASCADE`) instead of Transaction Rollback?</strong></summary>
+
+When testing background workers, Celery tasks, or multi-transaction sagas that must genuinely commit across separate connections.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent `UniqueViolation` races when running integration tests in parallel (`pytest -n auto`)?</strong></summary>
+
+Give each worker process its own isolated database or schema (keyed by `worker_id`) and generate unique IDs/emails per test.
+</details>
+
+<details>
+<summary><strong>6. Should complex discount arithmetic (e.g., 15% off orders over $100) be tested in an Integration Test or a Unit Test?</strong></summary>
+
+In a **Unit Test**—it is pure business logic, and routing it through a database adds latency without testing any new integration seam.
 </details>
 
 ---

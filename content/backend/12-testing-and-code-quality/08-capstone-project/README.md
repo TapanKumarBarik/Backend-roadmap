@@ -1,11 +1,30 @@
 # Module 08: Capstone Project: Production-Grade Test Suite & Quality Gate
 
-> **Prerequisites:** Complete mastery of Modules 00 through 07 in Track 12, covering test pyramid design, unit testing, TDD, database integration testing, mocking/fakes, contract/e2e testing, static quality gates, and CI staging.  
-> **Estimated Project Time:** 4 to 8 hours  
-> **Target Audience:** Backend engineers ready to apply comprehensive testing and quality assurance patterns to an end-to-end production backend service.
+<!-- hero: hld -->
+**Track 12: Testing & Code Quality · Lesson 9 of 9** · Prerequisites: Complete mastery of Modules 00 through 07 in Track 12
+
+> [!sixty]
+> 1. **Refactor boundaries surgically, never rewrite from scratch.** Push external gateways and repositories behind injected interfaces so unit tests run in <2 seconds with zero network or disk I/O.
+> 2. **Enforce Tier 0 as a hard static floor.** Require zero Ruff/ESLint warnings, strict `mypy`/`tsc` nullability, and McCabe complexity `C901 <= 10` before any test runs.
+> 3. **Never substitute SQLite for PostgreSQL in Tier 2.** Run real PostgreSQL Testcontainers with per-test transaction rollbacks and `worker_id` isolation so `JSONB`, constraints, and MVCC match production.
+> 4. **Keep Tier 3 razor-thin and deterministic.** Combine OpenAPI contract verification (Schemathesis) with a single readiness-polled E2E smoke journey—zero `time.sleep()` calls.
+> 5. **Wire all tiers into a <5-minute `fast-gate` CI workflow.** Block `main` merges on Tiers 0–2 while running heavier E2E/contract fuzzing in `nightly-e2e`.
 
 > [!TIP]
 > **Golden Rule of the Capstone:** Real engineering competence is measured by what you do when facing an untested legacy codebase. Never rewrite the application to fit the tests—refactor boundaries surgically for testability, push external dependencies behind injected interfaces, isolate database state per test, and prove every layer with deterministic, non-flaky verification.
+
+## Roadmap
+
+In this capstone, you bring every principle from Track 12 together to transform a tightly coupled, untested backend service into a production-grade, multi-tier test and quality-gate ecosystem.
+
+After this lecture you will be able to:
+- Architect and verify a complete **4-Tier Test & Quality Gate** (Static Floor, Unit Base, Postgres Integration, E2E/Contract Tip).
+- Map every production defect seam (domain math, external side effects, DB constraints, HTTP serialization, schema drift, race conditions) to the exact pyramid layer that guards it.
+- Execute the end-to-end verification pipeline locally and in staged GitHub Actions (`fast-gate` vs `nightly-e2e`).
+- Diagnose and resolve real-world testability traps across fakes vs mocks, parallel DB isolation, and exponential-backoff E2E polling.
+
+> [!key]
+> A production-grade test suite proves every seam at its fastest possible layer—catching syntax and nullability statically, domain bugs in milliseconds, SQL bugs in real Postgres containers, and wire drift via OpenAPI contracts.
 
 ---
 
@@ -31,6 +50,12 @@ flowchart TD
     Tier3["Tier 3: Tip (<30s, Non-Gating)<br/>1 E2E Journey + Schemathesis Contract"] --> Tier2["Tier 2: Integration (<15s)<br/>TestClient + Dependency Overrides"]
     Tier2 --> DB["Real Postgres (Testcontainers + Rollback)"]
 ```
+
+> [!model]
+> Think of the **4-Tier Capstone Architecture** like a **multi-stage water filtration plant**: Tier 0 (static floor) catches coarse debris before power is turned on; Tier 1 (unit base) filters domain logic in milliseconds; Tier 2 (Postgres integration) tests real plumbing pressure and seals; and Tier 3 (E2E/contract tip) samples the final tap water for end-to-end purity.
+
+> [!pitfall]
+> **Using SQLite in CI to speed up Tier 2 or using `time.sleep(5)` in Tier 3.** Testing Postgres `JSONB` queries and MVCC transactions against SQLite ships broken SQL straight to production, while fixed sleeps in E2E tests guarantee intermittent CI failures under load.
 
 ---
 
@@ -615,6 +640,84 @@ def wait_for_export_ready(
     )
 ```
 This approach succeeds as fast as the system completes (often in <100ms) while providing a generous safety timeout for congested CI environments.
+</details>
+
+---
+
+> [!cheatsheet] Capstone Test & Quality Gate — Master Cheat Sheet
+> ### 1. The 4-Tier Verification Stack
+> - **Tier 0 (Static Floor, <3 s):** `ruff format --check`, `ruff check`, `mypy --strict`, `C901 <= 10`.
+> - **Tier 1 (Unit Base, <2 s):** Parametrized domain tests + `FakeRepository` + `Mock(spec=Gateway)`.
+> - **Tier 2 (Integration, <15 s):** `TestClient` + real PostgreSQL Testcontainer + per-test rollback.
+> - **Tier 3 (Tip, <30 s):** Schemathesis OpenAPI contract check + 1 readiness-polled E2E journey.
+>
+> ### 2. Defect Seam Coverage Map
+> - **Domain Math ->** Unit Base | **Double-Charge Risk ->** `spec=` Mock (`assert_called_once`)
+> - **SQL / FK / MVCC ->** Integration Tier | **422 Validation ->** `TestClient` Integration
+> - **API Field Drift ->** Schemathesis Contract | **Async Race / Timeout ->** Exponential-Backoff Polling
+>
+> ### 3. Capstone Acceptance Checklist
+> - [ ] Zero lint errors, strict type check passes, and all functions have McCabe `<= 10`
+> - [ ] Unit tests run in `<2 s` with zero network, disk, or clock dependencies
+> - [ ] Integration tests run against real PostgreSQL with clean per-test transaction isolation
+> - [ ] OpenAPI contract test + 1 deterministic E2E smoke journey pass without `time.sleep()`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Walk me through how you would add a production-grade test suite to a coupled legacy backend service with zero tests.**  
+> First, establish Tier 0 (formatter, linter, strict type checking, `C901 <= 10`) as a static floor without changing behavior. Next, surgically introduce interfaces at external boundaries (repositories, payment gateways, clocks) so you can inject in-memory Fakes and write fast Tier 1 unit tests for core business rules. Then add Tier 2 integration tests using `TestClient` and a real PostgreSQL Testcontainer with transaction rollbacks to guard SQL queries and constraints, and finish with an OpenAPI contract check plus one readiness-polled E2E smoke journey wired into a <5-minute `fast-gate` CI workflow.
+
+> [!interview]
+> **In your capstone, why do you use a Fake for the repository but a `spec=` Mock for the payment gateway?**  
+> The repository's contract is stateful storage and retrieval, which an in-memory `FakeRepository` models cleanly for state verification without coupling tests to SQL queries. The payment gateway's critical contract is an external side effect—proving `charge()` was called exactly once with the right amount (or `assert_not_called()` on error)—where a `Mock(spec=PaymentGateway)` verifies the exact interaction safely.
+
+> [!interview]
+> **How do you guarantee Tier 2 integration tests stay fast and never collide when run with `pytest -n auto`?**  
+> Start the PostgreSQL Testcontainer and apply migrations once per `session` (or per `worker_id` database for parallel workers), wrap each test in an atomic transaction rollback (or savepoint), and generate unique UUIDs for test records so parallel workers never hit `UniqueViolation` errors.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Project Quiz](/practice/quiz/backend-test-capstone-project/).
+
+<details>
+<summary><strong>1. In the Capstone 4-Tier Architecture, what is the target runtime budget for Tier 0 (Static) and Tier 1 (Unit)?</strong></summary>
+
+Tier 0 (Static Floor) runs in **< 3 seconds** and Tier 1 (Unit Base) runs in **< 2 seconds** (< 5 ms per test).
+</details>
+
+<details>
+<summary><strong>2. Which defect seam is guarded by Schemathesis in Tier 3?</strong></summary>
+
+**API Interface / Schema Drift**—catching renamed fields, missing properties, or wrong serialization types against the OpenAPI specification.
+</details>
+
+<details>
+<summary><strong>3. Why did the "SQLite in CI, Postgres in Production" incident cause a checkout outage?</strong></summary>
+
+SQLite lacked PostgreSQL's `JSONB @>` operator and MVCC locking semantics, so broken queries and concurrency issues passed CI and crashed in production.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent `UniqueViolation` errors when running Tier 2 integration tests in parallel with `pytest -n auto`?</strong></summary>
+
+Use per-test transaction rollbacks, generate dynamic UUIDs for unique columns, and isolate databases/schemas per `worker_id`.
+</details>
+
+<details>
+<summary><strong>5. How should Tier 3 E2E tests wait for an asynchronous export job without `time.sleep(5)`?</strong></summary>
+
+Use **condition-based polling with exponential backoff** (e.g., 50 ms up to 500 ms) and a strict `time.monotonic()` deadline timeout.
+</details>
+
+<details>
+<summary><strong>6. Which tiers belong in the PR-blocking `fast-gate` CI workflow?</strong></summary>
+
+**Tier 0 (Static Floor)**, **Tier 1 (Unit Base)**, and **Tier 2 (Integration Tier)**, targeting under 5 minutes total.
 </details>
 
 ---

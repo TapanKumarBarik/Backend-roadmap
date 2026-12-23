@@ -1,11 +1,30 @@
 # Module 06: Code Quality and Static Analysis
 
-> **Prerequisites:** [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md), [01-unit-testing-in-depth](../01-unit-testing-in-depth/README.md), basic static typing annotations, and Git command-line basics.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend engineers, platform architects, and engineering leads designing automated quality gates and shift-left static analysis pipelines.
+<!-- hero: hld -->
+**Track 12: Testing & Code Quality · Lesson 7 of 9** · Prerequisites: [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md), [01-unit-testing-in-depth](../01-unit-testing-in-depth/README.md), basic static typing and Git CLI
+
+> [!sixty]
+> 1. **Static analysis inspects 100% of files without running them.** Unlike tests, which only verify inputs you remembered to supply, AST linters and type checkers inspect every branch and union type.
+> 2. **Strict nullability stops production crashes before merge.** Enabling `mypy --strict`, TypeScript `strictNullChecks`, or C# `#nullable enable` catches `None`/`nil` dereferences even when test fixtures always populate objects.
+> 3. **Cap McCabe cyclomatic complexity at <= 10.** High complexity scores mean combinatorial branch explosions; decompose monster functions into pure helpers or table-driven dispatch.
+> 4. **Shift quality left with pre-commit hooks.** Catching formatting and lint errors in <500 ms locally eliminates 8-minute CI context switches and "fix lint" commit spam.
+> 5. **Automate the mechanical floor so humans review architecture.** Formatters and linters end style debates, freeing PR reviewers to focus on domain logic and invariants.
 
 > [!TIP]
 > **Golden Rule of Code Quality:** Treat static analysis as the immutable mechanical floor, not the aspirational ceiling. Linters, type checkers, and complexity metrics eliminate stylistic bike-shedding, unhandled nullable dereferences, and combinatorial path explosions before tests or human reviewers execute a single line.
+
+## Roadmap
+
+A codebase can pass 100% of its unit tests and still crash on its first guest checkout because no test fixture ever passed `None` for an optional field.
+
+After this lecture you will be able to:
+- Combine **formatters**, **linters**, **strict static type checkers**, **McCabe complexity bounds (`C901 <= 10`)**, and **SAST scanners** into an automated quality floor.
+- Explain why **100% test coverage** still misses nullable dereference crashes and how strict typing eliminates them at AST/compile time.
+- Refactor high-complexity nested conditionals into clean helper pipelines and dictionary/table dispatch.
+- Configure **local pre-commit hooks** backed by an authoritative CI merge gate across Python, Go, TypeScript, and C#.
+
+> [!key]
+> Static analysis is your zero-runtime safety net: it enforces null safety, bounds cyclomatic complexity, and removes mechanical style noise across 100% of your code before a single test executes.
 
 ---
 
@@ -34,6 +53,12 @@ flowchart TD
     Int -->|Pass| Prod["Safe Merge to main"]
     Int -->|Fail| Block["Merge Blocked"]
 ```
+
+> [!model]
+> Think of **static analysis vs dynamic testing** like **building-code structural inspection vs a fire drill**: the fire drill (tests) proves people can exit under the scenarios you rehearsed, while the structural inspector (type checker & complexity gate) checks every beam and load limit across 100% of the blueprint before anyone steps inside.
+
+> [!pitfall]
+> **Raising the McCabe complexity limit or deleting pre-commit hooks for "speed."** Bumping `max-complexity` from 10 to 25 normalizes untestable 19-branch functions, while removing local pre-commit hooks trades a 500 ms local check for an 8-minute CI failure and broken focus.
 
 ---
 
@@ -498,6 +523,80 @@ The proper resolution is to decompose the function into independent, modular cal
 2. Each helper function maintains a cyclomatic complexity $\le 4$, making each independently testable with targeted unit tests.
 3. Replace nested conditionals with **table-driven lookups / dictionary dispatch** or a **rules pipeline pattern** (a list of pure functions executed sequentially: `functools.reduce`).
 4. Keep the orchestration function linear and flat, reducing its McCabe score to $\le 3$, and retain the strict `max-complexity = 10` ceiling in the linter configuration.
+</details>
+
+---
+
+> [!cheatsheet] Code Quality & Static Analysis — Master Cheat Sheet
+> ### 1. The Five Static Analysis Layers
+> - **Formatter (<500 ms):** `ruff format`, `prettier`, `gofumpt`, `dotnet format` — zero style debates.
+> - **Linter (<2 s):** `ruff check`, `eslint`, `golangci-lint` — catches mutable defaults, dead code, unused imports.
+> - **Strict Type Checker (2–10 s):** `mypy --strict`, `tsc --noEmit`, `#nullable enable` — eliminates `None`/`nil` dereferences.
+> - **Complexity Budget (<1 s):** McCabe `C901 <= 10` (`gocyclo`, ESLint `complexity`) — prevents untestable branch explosions.
+> - **SAST Scanner (5–30 s):** Bandit, Semgrep, CodeQL — flags hardcoded secrets and SQL injection.
+>
+> ### 2. Shift-Left & Refactoring Checklist
+> - [ ] Pre-commit hooks run formatter, linter, and type checks in <2 s before `git commit`
+> - [ ] Strict nullability (`strict = true` / `strictNullChecks`) is enabled in CI
+> - [ ] Functions exceeding McCabe complexity 10 are decomposed into pure helpers or table dispatch
+> - [ ] CI runs the exact same static gate as local pre-commit as a tamper-proof backstop
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How can a checkout service have 100% unit test coverage and still crash in production with an `AttributeError` / `NullReferenceException`?**  
+> Test coverage only measures which lines executed with the test fixtures you wrote. If every fixture populates `billing_address` with a dummy object, `order.billing_address.country_code` executes cleanly in tests even though `billing_address` is `None` for guest checkouts. A strict static type checker (`mypy --strict`, TypeScript `strictNullChecks`, C# `#nullable enable`) inspects the `Address | None` union across 100% of paths and fails the build until an explicit `None` guard is added.
+
+> [!interview]
+> **A teammate wants to delete local pre-commit hooks because CI already runs Ruff and MyPy. How do you argue against it?**  
+> Pre-commit catches formatting, lint, and type issues in <500 ms on the developer's machine before they switch contexts. Relying solely on CI adds a 3–10 minute feedback delay, forces expensive context switches, litters git history with "fix lint" commits, and wastes shared CI runner concurrency on trivially broken builds.
+
+> [!interview]
+> **A function has a McCabe cyclomatic complexity of 19 (`C901 > 10`). Should you raise the linter threshold or refactor, and how?**  
+> Never raise the threshold—a complexity of 19 means at least 19 independent execution branches that must all be tested. Decompose the logic into small, pure helper functions (each <= 4 complexity) or replace nested `if/elif` chains with dictionary/table-driven dispatch and a flat rules pipeline.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Code Quality & Static Analysis Quiz](/practice/quiz/backend-test-code-quality-static-analysis/).
+
+<details>
+<summary><strong>1. What is the key difference between what static analysis verifies and what dynamic tests verify?</strong></summary>
+
+Dynamic tests verify runtime behavior on selected inputs, whereas static analysis inspects AST structure and type contracts across 100% of source files without executing them.
+</details>
+
+<details>
+<summary><strong>2. What does McCabe cyclomatic complexity (`C901`) measure?</strong></summary>
+
+The number of linearly independent execution paths through a function—directly indicating the minimum number of test cases needed for branch coverage.
+</details>
+
+<details>
+<summary><strong>3. Which static check catches `order.billing_address.country_code` when `billing_address` can be `None`?</strong></summary>
+
+Strict static type checking with nullability enforcement (`mypy --strict`, Pyright, TypeScript `strictNullChecks`, or C# `#nullable enable`).
+</details>
+
+<details>
+<summary><strong>4. Why should pre-commit hooks complement—not replace—CI static checks?</strong></summary>
+
+Pre-commit gives <2 s local feedback before context switching, while CI acts as the tamper-proof merge gate in case a developer skips hooks (`--no-verify`).
+</details>
+
+<details>
+<summary><strong>5. How should you fix a `C901: function is too complex (19 > 10)` violation?</strong></summary>
+
+Extract independent domain rules into small pure helper functions or replace nested `if/elif` trees with table-driven dispatch—never by raising `max-complexity`.
+</details>
+
+<details>
+<summary><strong>6. What category of static analysis detects hardcoded secrets and SQL injection patterns?</strong></summary>
+
+**SAST (Static Application Security Testing)** scanners such as Bandit, Semgrep, or CodeQL.
 </details>
 
 ---

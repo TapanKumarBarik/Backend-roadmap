@@ -1,0 +1,213 @@
+{
+  "title": "Capacity Estimation and Back-of-the-Envelope Math",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/14-system-design-interview-practice/00-capacity-estimation-and-back-of-envelope-math/README.md",
+  "description": "Back-of-the-envelope QPS, peak multipliers, bandwidth, storage replication overhead, Pareto cache sizing, and N+2 fleet math.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In system design interviews, what value is used to approximate the number of seconds in a day for fast mental QPS division?",
+      "options": [
+        { "id": "a", "text": "36,000 seconds" },
+        { "id": "b", "text": "100,000 (10^5) seconds" },
+        { "id": "c", "text": "1,000,000 (10^6) seconds" },
+        { "id": "d", "text": "60,000 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rounding 86,400 seconds/day to 10^5 stays within ~15% of the exact average while making mental division trivial."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A service has 50 million DAU and each user performs 10 actions per day. What is the estimated average QPS using the 10^5 s/day rule?",
+      "options": [
+        { "id": "a", "text": "500 QPS" },
+        { "id": "b", "text": "5,000 QPS" },
+        { "id": "c", "text": "50,000 QPS" },
+        { "id": "d", "text": "500,000 QPS" }
+      ],
+      "answer": ["b"],
+      "explanation": "50M * 10 = 500M daily actions. Dividing 500,000,000 by 100,000 seconds gives 5,000 average QPS."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If average QPS is 5,000 and you apply a standard 3x peak burst multiplier, what is the peak QPS?",
+      "options": [
+        { "id": "a", "text": "8,000 QPS" },
+        { "id": "b", "text": "10,000 QPS" },
+        { "id": "c", "text": "15,000 QPS" },
+        { "id": "d", "text": "25,000 QPS" }
+      ],
+      "answer": ["c"],
+      "explanation": "Peak QPS = Avg QPS * Peak Multiplier = 5,000 * 3 = 15,000 QPS."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At 15,000 peak QPS with an average payload of 2 KB (~2,000 bytes), what is the approximate peak network bandwidth in Mbps?",
+      "options": [
+        { "id": "a", "text": "~24 Mbps" },
+        { "id": "b", "text": "~30 Mbps" },
+        { "id": "c", "text": "~240 Mbps" },
+        { "id": "d", "text": "~2,400 Mbps" }
+      ],
+      "answer": ["c"],
+      "explanation": "15,000 * 2,000 bytes/s = 30 MB/s. Multiplying by 8 bits/byte yields 240 Mbps (~245.76 Mbps using 2,048 bytes)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "On the Latency Ladder, approximately how long does a random read from main memory (RAM) take compared to an NVMe SSD?",
+      "options": [
+        { "id": "a", "text": "RAM ~100 ns vs. NVMe SSD ~100 us (about 1,000x faster)" },
+        { "id": "b", "text": "RAM ~10 ms vs. NVMe SSD ~100 ms (about 10x faster)" },
+        { "id": "c", "text": "RAM ~1 us vs. NVMe SSD ~10 us (about 10x faster)" },
+        { "id": "d", "text": "RAM ~0.5 ns vs. NVMe SSD ~10 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Main memory access is ~100 nanoseconds, whereas NVMe SSD access is ~100 microseconds (100,000 ns), roughly 1,000x slower."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the standard approximation for 2^10, 2^20, and 2^30 bytes in capacity estimation?",
+      "options": [
+        { "id": "a", "text": "10^2, 10^4, 10^6" },
+        { "id": "b", "text": "10^3 (KB), 10^6 (MB), 10^9 (GB)" },
+        { "id": "c", "text": "10^4, 10^8, 10^12" },
+        { "id": "d", "text": "10^3 (MB), 10^6 (GB), 10^9 (TB)" }
+      ],
+      "answer": ["b"],
+      "explanation": "2^10 = 1,024 (~10^3 KB), 2^20 (~10^6 MB), 2^30 (~10^9 GB), 2^40 (~10^12 TB), and 2^50 (~10^15 PB)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did provisioning 250 GB of database storage for 100 GB of raw Black Friday order JSON payloads still cause an ENOSPC outage?",
+      "options": [
+        { "id": "a", "text": "JSON files compress to larger sizes on SSDs" },
+        { "id": "b", "text": "B-tree indexes, row headers, WAL logs, and 3x replication multiply raw payload size well beyond 2.5x" },
+        { "id": "c", "text": "Network bandwidth limits force disks to duplicate every packet" },
+        { "id": "d", "text": "CPUs reserve 80% of SSD capacity for L1 cache" }
+      ],
+      "answer": ["b"],
+      "explanation": "Raw payload size omits secondary index overhead (~1.4x), WAL/undo logs, and replication (3x), requiring ~4.2x+ raw volume."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Using the 80/20 Pareto Principle, how much Redis RAM is needed for the hot working set if daily read volume is 500 GB?",
+      "options": [
+        { "id": "a", "text": "25 GB" },
+        { "id": "b", "text": "100 GB" },
+        { "id": "c", "text": "250 GB" },
+        { "id": "d", "text": "500 GB" }
+      ],
+      "answer": ["b"],
+      "explanation": "20% of daily read volume drives 80% of reads: 500 GB * 0.20 = 100 GB hot working set."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the safe sustained write throughput range for a single PostgreSQL/MySQL primary node before disk fsync and lock contention dominate?",
+      "options": [
+        { "id": "a", "text": "50 - 100 writes/sec" },
+        { "id": "b", "text": "1,000 - 4,000 writes/sec" },
+        { "id": "c", "text": "100,000 - 200,000 writes/sec" },
+        { "id": "d", "text": "1,000,000 writes/sec" }
+      ],
+      "answer": ["b"],
+      "explanation": "A typical relational primary sustains ~1,000–4,000 writes/sec due to WAL fsync and B-tree/row-lock contention."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What sustained QPS can a single healthy in-memory Redis node typically serve before its single-threaded event loop saturates?",
+      "options": [
+        { "id": "a", "text": "500 - 1,000 QPS" },
+        { "id": "b", "text": "2,000 - 4,000 QPS" },
+        { "id": "c", "text": "50,000 - 100,000 QPS" },
+        { "id": "d", "text": "5,000,000 QPS" }
+      ],
+      "answer": ["c"],
+      "explanation": "A single Redis instance routinely serves 50,000–100,000 QPS for simple key-value operations."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should server fleets be sized for ~60% peak CPU utilization rather than 90%–95%?",
+      "options": [
+        { "id": "a", "text": "Linux kernels panic above 70% CPU" },
+        { "id": "b", "text": "By Kingman's queuing formula, tail latency explodes nonlinearly above ~70% utilization" },
+        { "id": "c", "text": "Cloud providers charge 10x more per vCPU above 60%" },
+        { "id": "d", "text": "TCP connections drop automatically at 75% CPU" }
+      ],
+      "answer": ["b"],
+      "explanation": "Queuing wait time scales with rho / (1 - rho); above 70% utilization, small traffic bursts cause p99 latency to spike dramatically."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the N+2 redundancy rule for compute fleet sizing, what does the '+2' provide?",
+      "options": [
+        { "id": "a", "text": "Two extra database shards for backups" },
+        { "id": "b", "text": "Tolerance for one unexpected node failure plus one node undergoing rolling deployment/maintenance" },
+        { "id": "c", "text": "Two extra CDN edge locations" },
+        { "id": "d", "text": "Double the RAM on every node" }
+      ],
+      "answer": ["b"],
+      "explanation": "+1 covers an unplanned node crash, and +2 ensures capacity stays above N even while another node is drained for a rolling deploy."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a stateless 4-vCPU API node handles 2,000 RPS at 100% CPU, how many nodes are needed for 12,000 peak RPS at 60% target CPU using N+2?",
+      "options": [
+        { "id": "a", "text": "6 nodes" },
+        { "id": "b", "text": "8 nodes" },
+        { "id": "c", "text": "12 nodes" },
+        { "id": "d", "text": "20 nodes" }
+      ],
+      "answer": ["c"],
+      "explanation": "At 60% target CPU, each node safely serves 2,000 * 0.6 = 1,200 RPS. N = 12,000 / 1,200 = 10 nodes; N+2 = 12 nodes."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A single cross-continent WAN round trip (e.g., US to EU) takes roughly 100–150 milliseconds, which is over a million times slower than a RAM lookup.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "150 ms = 150,000,000 ns compared to ~100 ns for main memory—roughly 1.5 million times slower."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How many seconds are approximated in one month (30 days) for back-of-the-envelope calculations?",
+      "options": [
+        { "id": "a", "text": "2.5 x 10^5 seconds" },
+        { "id": "b", "text": "2.5 x 10^6 seconds" },
+        { "id": "c", "text": "2.5 x 10^7 seconds" },
+        { "id": "d", "text": "8.6 x 10^4 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "30 * 86,400 = 2,592,000 seconds, approximated cleanly as 2.5 x 10^6 seconds."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Back-of-the-envelope calculations in system design interviews should be computed to four decimal places to prove precision.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "BOE estimation is about establishing orders of magnitude (10^2 vs 10^5) to drive architectural choices, not false precision."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Designing a News Feed or Social Timeline",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/14-system-design-interview-practice/05-designing-a-news-feed-or-social-timeline/README.md",
+  "description": "Hybrid Push-Pull fan-out, celebrity threshold routing, Redis ZSET ID timelines, MGET hydration, and active-user bitsets.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a pure Fan-Out-on-Write (Push) architecture collapse when a celebrity with 50M followers publishes a post?",
+      "options": [
+        { "id": "a", "text": "It triggers 50M asynchronous timeline writes, saturating worker queues and delaying feed updates" },
+        { "id": "b", "text": "Celebrities cannot use HTTPS" },
+        { "id": "c", "text": "Redis ZSETs only hold 10 items globally" },
+        { "id": "d", "text": "Read latency drops to 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-fan-out accounts cause massive write amplification and queue backlogs under pure push."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does a pure Fan-Out-on-Read (Pull) architecture fail at social-network scale?",
+      "options": [
+        { "id": "a", "text": "Every feed read must scatter-gather across all F followed accounts in the database, collapsing under a 100:1 read/write ratio" },
+        { "id": "b", "text": "Posts cannot be stored in a database" },
+        { "id": "c", "text": "It wastes too much RAM on inactive users" },
+        { "id": "d", "text": "It cannot display chronological order" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pulling from hundreds of followed accounts on every timeline load creates unbearable read amplification."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does the Hybrid Push-Pull architecture route posts?",
+      "options": [
+        { "id": "a", "text": "Push all posts to all followers, pull nothing" },
+        { "id": "b", "text": "Fan-Out-on-Write for regular users (<50K followers) into Redis ZSETs; Fan-Out-on-Read for celebrities merged at query time" },
+        { "id": "c", "text": "Store celebrity posts in browser cookies" },
+        { "id": "d", "text": "Disable feeds for users with >1,000 followers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bifurcating at a follower threshold gives O(1) reads for the 99.9% regular graph while eliminating celebrity write storms."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should Redis timeline caches store only 64-bit Post IDs instead of full 2 KB post JSON payloads?",
+      "options": [
+        { "id": "a", "text": "Redis cannot store JSON strings" },
+        { "id": "b", "text": "Storing 8-byte IDs cuts Redis RAM by >95% and makes post edits/deletions instant via MGET hydration" },
+        { "id": "c", "text": "64-bit IDs automatically encrypt user passwords" },
+        { "id": "d", "text": "JSON payloads cannot be sorted by timestamp" }
+      ],
+      "answer": ["b"],
+      "explanation": "Full JSON across 200M DAU x 800 items would need ~320 TB of RAM vs ~1.28 TB for 8-byte IDs, and edits only touch 1 post record."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Redis data structure and command fetch a user's precomputed chronological feed IDs?",
+      "options": [
+        { "id": "a", "text": "Redis Hash with HGETALL" },
+        { "id": "b", "text": "Redis Sorted Set (ZSET) with ZREVRANGEBYSCORE" },
+        { "id": "c", "text": "Redis HyperLogLog with PFCOUNT" },
+        { "id": "d", "text": "Redis Pub/Sub with SUBSCRIBE" }
+      ],
+      "answer": ["b"],
+      "explanation": "A ZSET scored by creation timestamp or Snowflake Post ID supports fast O(log N) reverse chronological range reads."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "After retrieving candidate Post IDs from the user's ZSET and followed celebrities' lists, how does the Feed Aggregator build the final response?",
+      "options": [
+        { "id": "a", "text": "K-Way Merge Sort to pick the top 20 IDs, followed by a batched MGET to hydrate full post payloads" },
+        { "id": "b", "text": "Return raw integer IDs to the mobile app" },
+        { "id": "c", "text": "Run 20 sequential SQL JOINs per post" },
+        { "id": "d", "text": "Shuffle the posts randomly" }
+      ],
+      "answer": ["a"],
+      "explanation": "K-way merge selects the global top-K IDs in memory, and MGET hydrates only those winning posts in one batch."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do fan-out workers avoid wasting Redis RAM on dormant/zombie accounts that haven't logged in for months?",
+      "options": [
+        { "id": "a", "text": "Delete dormant users' accounts permanently" },
+        { "id": "b", "text": "Cross-check followers against an Active Users Bitset/Bloom filter and skip fan-out for inactive users" },
+        { "id": "c", "text": "Store inactive users' feeds on tape" },
+        { "id": "d", "text": "Limit every user to 1 follower" }
+      ],
+      "answer": ["b"],
+      "explanation": "Skipping inactive users saves massive Redis memory; if they return, a cold pull rebuilds their ZSET on demand."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens in the Hybrid model when a user follows a new celebrity?",
+      "options": [
+        { "id": "a", "text": "A background job must backfill 10,000 old posts into the user's Redis ZSET" },
+        { "id": "b", "text": "A single edge is added to followed_celebrities and the next /feed request merges their posts dynamically with zero backfill" },
+        { "id": "c", "text": "All existing posts in the user's feed are deleted" },
+        { "id": "d", "text": "The celebrity's follower cache is flushed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because celebrity posts are pulled at read time, following a celebrity takes effect immediately without backfill writes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is each user's Redis ZSET timeline capped (e.g., to ~800 most recent Post IDs)?",
+      "options": [
+        { "id": "a", "text": "Redis ZSETs crash at 1,000 items" },
+        { "id": "b", "text": "Users rarely scroll past a few hundred items, so capping bounds Redis RAM predictably; deeper history falls back to DB" },
+        { "id": "c", "text": "Kafka only delivers 800 messages per day" },
+        { "id": "d", "text": "Mobile screens can only render 800 pixels" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bounding timeline length keeps Redis memory constant per active user while older history is served from DB."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which component decouples post creation latency from asynchronous fan-out workers?",
+      "options": [
+        { "id": "a", "text": "A message queue/log such as Kafka (post_created topic)" },
+        { "id": "b", "text": "DNS TTL caching" },
+        { "id": "c", "text": "Synchronous 2PC across all followers" },
+        { "id": "d", "text": "Browser localStorage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Publishing post_created to Kafka lets the Post Service return 201 Created immediately while workers fan out asynchronously."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If a user edits or deletes a post in a Post-ID-only timeline architecture, MGET hydration ensures followers immediately see the updated or filtered state without rewriting millions of ZSETs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Canonical post content lives in one place (Post Cache/DB), so updating or removing it affects all subsequent MGET hydrations."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What pagination mechanism should GET /api/v1/feed use to prevent duplicates as new posts arrive?",
+      "options": [
+        { "id": "a", "text": "SQL OFFSET/LIMIT" },
+        { "id": "b", "text": "Cursor-based pagination using the last seen post_id / score" },
+        { "id": "c", "text": "Random sampling" },
+        { "id": "d", "text": "Page numbers stored in URL fragments" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cursor pagination anchored on the last score/Post ID avoids shifting-window duplicates when new posts are prepended."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Celebrity Cache List (`celeb:posts:{id}`), which Redis structure is commonly used to store the celebrity's recent post IDs?",
+      "options": [
+        { "id": "a", "text": "A bounded Redis List (`LRANGE 0 10`) or ZSET" },
+        { "id": "b", "text": "A Redis Bitmap of ASCII characters" },
+        { "id": "c", "text": "A local CSV file on each API server" },
+        { "id": "d", "text": "A DNS TXT record" }
+      ],
+      "answer": ["a"],
+      "explanation": "A bounded Redis List or ZSET per celebrity lets Feed Aggregators fetch recent celebrity Post IDs in O(1)/O(log N)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens when a dormant user who was skipped during fan-out logs back in after 6 months?",
+      "options": [
+        { "id": "a", "text": "They see an error 404 permanently" },
+        { "id": "b", "text": "Their timeline cache miss triggers a cold-pull of recent posts from followed accounts to repopulate their ZSET with a TTL" },
+        { "id": "c", "text": "They only see posts from 6 months ago" },
+        { "id": "d", "text": "All their followers are removed" }
+      ],
+      "answer": ["b"],
+      "explanation": "On-demand cold backfill restores a returning user's feed seamlessly without wasting RAM while they were away."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In a hybrid timeline, the write path for a regular user with 200 followers is synchronous before returning HTTP 201 Created to the author.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The Post Service persists the post and emits an event to Kafka; fan-out to followers happens asynchronously."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the target p99 read latency for hydrating and returning a hybrid timeline in production?",
+      "options": [
+        { "id": "a", "text": "Under ~50 ms" },
+        { "id": "b", "text": "5–10 seconds" },
+        { "id": "c", "text": "1–2 minutes" },
+        { "id": "d", "text": "24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reading ZSET + celebrity caches + batched MGET hydration in memory keeps feed reads under ~50 ms."
+    }
+  ]
+}

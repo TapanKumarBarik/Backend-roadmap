@@ -1,15 +1,31 @@
 # Module 05: Designing a News Feed or Social Timeline
 
-> **Status:** Production Standard  
-> **Difficulty:** Advanced  
-> **Estimated Time:** 3–4 Hours  
-> **Prerequisites:** Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Module 04 (Distributed Caching & Sharding)
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 6 of 13** · Prerequisites: Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Module 04 (Distributed Caching & Sharding)
 
----
+> [!sixty]
+> 1. **Neither pure Push nor pure Pull scales alone.** Pure Fan-Out-on-Write chokes on celebrities with $50\text{M}$ followers, while pure Fan-Out-on-Read collapses under $100:1$ read-heavy timeline loads.
+> 2. **Use Hybrid Push-Pull bifurcated by follower threshold.** Fan out asynchronously via Kafka to Redis `ZSET`s for regular users ($<50\text{K}$ followers), and pull-merge celebrity posts dynamically at read time.
+> 3. **Store only 64-bit Post IDs in feed timelines, never full JSON.** Storing IDs cuts Redis RAM by $>95\%$ and makes post edits or deletions instant via `MGET` hydration.
+> 4. **Skip inactive/zombie accounts during fan-out.** Check an Active Users Bitset or Bloom filter before writing to Redis, and cold-pull feeds on demand if a dormant user returns.
+> 5. **Cap precomputed timelines and paginate with cursors.** Bounding each user's Redis `ZSET` to ~800 recent Post IDs keeps memory predictable and supports $O(\log N)$ cursor pagination.
 
 > [!TIP]
 > **The Golden Rule of Social Timeline Systems**  
 > Never adopt a pure Fan-Out-on-Write (Push) or pure Fan-Out-on-Read (Pull) strategy in a production feed system. Pure push collapses under the **Celebrity / High-Fan-Out Problem** (a user with $50\text{M}$ followers posting once triggers $50\text{M}$ asynchronous write operations, causing multi-hour queue backlogs), while pure pull destroys database read performance across a $100:1$ read-to-write ratio. Instead, build a **Hybrid Architecture**: execute asynchronous **Fan-Out-on-Write for regular accounts** ($<50,000$ followers) storing compact 64-bit post IDs in in-memory Redis Sorted Sets (`ZSET`), and execute **Fan-Out-on-Read for celebrity accounts**, dynamically merging the two streams and hydrating post contents at read time in under $50\text{ ms}$.
+
+## Roadmap
+
+Social feeds sit at the intersection of extreme read skew ($100:1$+) and extreme graph skew (some users have 50 followers, others have 50 million).
+
+After this lecture you will be able to:
+- Compare Fan-Out-on-Write, Fan-Out-on-Read, and Hybrid Push-Pull architectures across latency, write amplification, and memory.
+- Design a Redis `ZSET` timeline store holding compact 64-bit Post IDs with `MGET` post hydration and K-way merge.
+- Eliminate wasted fan-out writes on dormant accounts using active-user bitsets and cold-start backfill.
+- Handle celebrity follows/unfollows cleanly without expensive background timeline backfills.
+
+> [!key]
+> Production social timelines combine **precomputed Redis `ZSET` ID lists for regular authors** with **read-time K-way merging for high-fan-out celebrities** and **`MGET` hydration**.
 
 ---
 
@@ -61,6 +77,12 @@ sequenceDiagram
     Store-->>Feed: Full JSON post payloads
     Feed-->>Client: 200 OK [Hydrated Posts]
 ```
+
+> [!model]
+> Think of a Hybrid News Feed like **morning newspaper delivery combined with breaking-news billboards**: local neighborhood writers have their articles dropped into subscribers' mailboxes overnight (Fan-Out-on-Write), while global celebrities post on a central billboard that readers glance at on their way out the door (Fan-Out-on-Read).
+
+> [!pitfall]
+> **Storing full JSON post objects inside every follower's Redis timeline.** Duplicating $2\text{ KB}$ payloads across 800 items for $200\text{M}$ users balloons RAM to $\sim 320\text{ TB}$ and turns every post edit or deletion into an $O(F)$ distributed update nightmare.
 
 ---
 
@@ -395,6 +417,83 @@ Write-Host "Feed Fetch Latency: $($timing.TotalMilliseconds) ms"
 > **Root Cause Analysis:**  
 > In the hybrid model, celebrity accounts use Fan-Out-on-Read (Pull).  
 > Because celebrity posts are pulled dynamically on demand, following a new celebrity simply inserts a single edge into the user's `followed_celebrities` set in the social graph. The very next time the user requests `/feed`, the Feed Service automatically queries the newly followed celebrity's recent post list and merges it into the response. **Zero background backfill writes are required.**
+</details>
+
+---
+
+> [!cheatsheet] Designing a News Feed / Social Timeline — Master Cheat Sheet
+> ### 1. Hybrid Push-Pull Routing
+> - **Regular Authors ($<50\text{K}$ followers):** Async Fan-Out-on-Write via Kafka $\to$ Redis `ZSET` (`user:feed:{id}`)
+> - **Celebrities ($\ge 50\text{K}$ followers):** Fan-Out-on-Read (`celeb:posts:{id}`) merged at query time
+> - **Read Path:** `ZREVRANGEBYSCORE` + Celebrity `LRANGE` $\to$ K-Way Merge Top-20 $\to$ `MGET` Post Hydration
+>
+> ### 2. Storage & Memory Optimization
+> - **Store 64-bit Post IDs (8 B)** in timelines, not 2 KB JSON (saves $>95\%$ Redis RAM)
+> - **Cap `ZSET` length** (e.g., `ZREMRANGEBYRANK` to keep top 800 items per active user)
+> - **Skip Dormant Users:** Filter followers via Active Users Bitset / Bloom filter before fan-out
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Decouple post creation from fan-out via Kafka (`post_created` topic)
+> - [ ] Use cursor pagination (`max_post_id` / `last_score`) instead of `OFFSET`
+> - [ ] Handle deleted/muted posts cleanly during `MGET` hydration (filter missing/blocked IDs)
+> - [ ] Cold-backfill timelines lazily when an inactive user logs back in
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you solve the Celebrity / High-Fan-Out problem in a Twitter-scale news feed?**  
+> Bifurcate by follower threshold (e.g., 50,000 followers). Regular authors fan out asynchronously via Kafka workers into followers' Redis `ZSET`s, keeping reads $O(1)$. Celebrity posts skip fan-out completely and are written once to a celebrity post cache; on read, the Feed Aggregator fetches the user's precomputed `ZSET` plus the recent lists of followed celebrities and performs an in-memory K-way merge.
+
+> [!interview]
+> **Why store only Post IDs in timeline caches instead of full post JSON?**  
+> First, memory: 64-bit IDs ($8\text{ B}$) vs. $2\text{ KB}$ JSON cuts Redis RAM by over $95\%$ ($1.28\text{ TB}$ vs. $320\text{ TB}$ at 200M DAU). Second, mutability: edits, likes, and deletions update the canonical post store once, and `MGET` hydration automatically serves fresh content without updating millions of timelines.
+
+> [!interview]
+> **What happens when a user follows or unfollows a celebrity, or when a dormant user returns after 6 months?**  
+> Following/unfollowing a celebrity only adds/removes an edge in `followed_celebrities`—no timeline backfill is needed because celebrity posts are merged at read time. For dormant users, fan-out workers skip them using an Active Users Bitset; when they return and hit a cache miss, a cold-pull populates their `ZSET` on demand with a 7-day TTL.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question News Feed & Social Timeline Quiz](/practice/quiz/backend-sdi-news-feed-timeline/).
+
+<details>
+<summary><strong>1. Why does pure Fan-Out-on-Write (Push) fail when a celebrity with 50M followers posts?</strong></summary>
+
+A single post triggers 50M asynchronous Redis writes, creating massive queue lag and write amplification that delays feed updates for everyone.
+</details>
+
+<details>
+<summary><strong>2. Why does pure Fan-Out-on-Read (Pull) fail at scale?</strong></summary>
+
+Every feed load must scatter-gather across all $F$ followed accounts in the database, collapsing under a $100:1$ read-to-write ratio.
+</details>
+
+<details>
+<summary><strong>3. Which Redis data structure stores each user's precomputed timeline of Post IDs, and what is the score?</strong></summary>
+
+A Redis Sorted Set (`ZSET`) keyed by `user:feed:{user_id}`, scored by creation timestamp or Snowflake Post ID for $O(\log N)$ chronological range queries.
+</details>
+
+<details>
+<summary><strong>4. How does the Feed Aggregator turn a list of merged Post IDs into full feed items?</strong></summary>
+
+It issues a batched `MGET` against the Post Cache (falling back to the Posts DB on misses) to hydrate the winning Top-20 IDs in one round trip.
+</details>
+
+<details>
+<summary><strong>5. How do fan-out workers avoid wasting Redis RAM on users who haven't logged in for months?</strong></summary>
+
+They filter the follower list through an Active Users Bitset or Bloom filter and skip fan-out writes for inactive accounts.
+</details>
+
+<details>
+<summary><strong>6. Does following a new celebrity require backfilling their old posts into your Redis ZSET?</strong></summary>
+
+No—because celebrity posts are pulled at read time, adding the celebrity edge immediately includes their recent posts on the next `/feed` request.
 </details>
 
 ---

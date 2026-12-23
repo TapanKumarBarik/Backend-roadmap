@@ -1,8 +1,27 @@
 # Module 06: GraphQL Errors, Nullability, and Partial Results
 
-> **Prerequisites**: [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), [04-graphql-advanced-patterns](../04-graphql-advanced-patterns/README.md), and [05-graphql-schema-evolution-and-deprecation](../05-graphql-schema-evolution-and-deprecation/README.md).  
-> **Estimated Reading Time**: 30 minutes  
-> **Target Audience**: Backend Engineers, API Designers, and Reliability Engineers designing resilient distributed systems and robust client-facing GraphQL contracts.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 7 of 13** · Prerequisites: [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), [04-graphql-advanced-patterns](../04-graphql-advanced-patterns/README.md), [05-graphql-schema-evolution-and-deprecation](../05-graphql-schema-evolution-and-deprecation/README.md)
+
+> [!sixty]
+> 1. **Nullability (`!`) defines your error blast radius.** When a non-null field fails or returns `null`, GraphQL bubbles the `null` upward until it hits a nullable parent—or wipes out the entire `data` object.
+> 2. **Keep `!` local and make remote boundaries nullable.** Mark in-memory/local entity attributes non-null, but make fields backed by external microservices or enrichment APIs nullable so partial results survive outages.
+> 3. **Model expected domain failures as Result Unions.** Outcomes like `CardDeclined`, `EmailTaken`, or `OutOfStock` belong in `data` via typed unions, not hidden in top-level `errors[]`.
+> 4. **Reserve `errors[]` for unexpected infrastructure faults.** Scrub stack traces and internal hostnames in `formatError`/error filters, returning a generic message with `extensions.code` and a correlation `ref`.
+> 5. **GraphQL returns `HTTP 200 OK` even when resolvers fail.** Monitoring and alerting must inspect GraphQL error metrics and `extensions.code`, not just HTTP 5xx status codes.
+
+## Roadmap
+
+An optional third-party recommendation widget timing out during Black Friday can wipe out the entire `Checkout` response if a single `!` sits in the wrong place.
+
+After this lecture you will be able to:
+- Trace **null propagation bubbling** across objects and lists (`[Post!]!`, `[Post!]`, `[Post]!`, `[Post]`).
+- Separate **expected domain failures** (Result Unions) from **unexpected infrastructure faults** (`errors[]`).
+- Implement **error masking** with correlation IDs (`ref`) and machine-readable `extensions.code` in Go, TypeScript, Python, and C#.
+- Configure **payload-aware GraphQL observability** that catches `200 OK` partial failures.
+
+> [!key]
+> In GraphQL, `!` is an error-propagation boundary, not just a type hint—model expected business failures as typed Result Unions in `data`, make cross-service fields nullable, and mask infrastructure faults behind correlation IDs.
 
 ---
 
@@ -44,6 +63,12 @@ flowchart TD
     style SuccessEnvelope fill:#d4edda,stroke:#28a745,stroke-width:2px
     style ErrorEnvelope fill:#f8d7da,stroke:#dc3545,stroke-width:2px
 ```
+
+> [!model]
+> Think of **GraphQL nullability (`!`)** like **watertight bulkheads on a ship**: a nullable field is a sealed bulkhead that contains a leak to one compartment (`crossSellOffers: null`) while the rest of the ship stays afloat (`items` and `totalAmount` still render); making every field non-null removes the bulkheads so one small leak sinks the entire `data` payload.
+
+> [!pitfall]
+> **Relying on HTTP 5xx alerts to monitor GraphQL health or leaking raw exceptions in `errors[].message`.** GraphQL execution errors still return `HTTP 200 OK`, leaving 5xx dashboards green during outages, while unmasked exceptions expose internal SQL errors and cluster hostnames to attackers.
 
 ---
 
@@ -580,6 +605,79 @@ To properly monitor GraphQL service health:
 1. Observability agents and gateways must inspect the response payload body (or rely on custom response headers like `X-GraphQL-Error-Count`) to track error rates.
 2. The GraphQL server should export Prometheus metrics (`graphql_resolver_errors_total` and `graphql_operation_errors_total`) categorized by `extensions.code` (`INTERNAL_SERVER_ERROR` vs domain codes).
 3. Synthetic health check endpoints (`/healthz`) must execute end-to-end read queries against backing datastores rather than hitting static ping routes.
+</details>
+
+---
+
+> [!cheatsheet] GraphQL Errors, Nullability & Partial Results — Master Cheat Sheet
+> ### 1. List Nullability Matrix
+> - **`[Post!]!`:** 1 failed item destroys the list and bubbles up to the parent.
+> - **`[Post!]`:** 1 failed item turns the whole list `null`, but the parent survives.
+> - **`[Post]!`:** Failed item becomes `null` in-place; the other items survive.
+> - **`[Post]`:** Both individual items and the entire list can degrade to `null`.
+>
+> ### 2. Production Error Handling Checklist
+> - [ ] Make fields crossing remote microservice or third-party boundaries nullable
+> - [ ] Model expected business outcomes (`CardDeclined`, `EmailTaken`) as typed `union` Result types
+> - [ ] Mask unhandled exceptions in `formatError` / `IErrorFilter` with a generic message + `ref` UUID
+> - [ ] Alert on `graphql_resolver_errors_total` by `extensions.code` instead of HTTP 5xx alone
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What happens when a resolver for a non-null (`!`) field throws an error in GraphQL?**  
+> Because GraphQL cannot return `null` for a non-null field, it bubbles the `null` upward to the parent object. If the parent field is also non-null, bubbling continues all the way up until it reaches a nullable field—or sets the entire top-level `data` key to `null`.
+
+> [!interview]
+> **When should you use a GraphQL Result Union instead of the top-level `errors[]` array?**  
+> Use a **Result Union** (e.g., `union CheckoutResult = OrderConfirmation | CardDeclined | OutOfStock`) for expected, recoverable business outcomes so they are discoverable in the SDL and enforced by client type compilers. Reserve `errors[]` for unexpected infrastructure failures like database timeouts or unhandled panics.
+
+> [!interview]
+> **Why do standard API gateway 5xx alerts miss GraphQL production outages?**  
+> Per the GraphQL specification, queries that pass parsing and validation but fail during resolver execution still return **HTTP 200 OK** with a populated `errors[]` array. Monitoring must export server metrics (`graphql_resolver_errors_total` tagged by `extensions.code`) or inspect response payloads.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GraphQL Errors, Nullability, and Partial Results Quiz](/practice/quiz/backend-adv-graphql-errors-nullability/).
+
+<details>
+<summary><strong>1. Why should fields backed by non-critical remote microservices be marked nullable?</strong></summary>
+
+So a timeout or failure in that remote service degrades only that field to `null` instead of bubbling upward and destroying healthy sibling fields in `data`.
+</details>
+
+<details>
+<summary><strong>2. In `[Post]!`, what happens if 1 out of 20 `Post` items fails to resolve?</strong></summary>
+
+The list still returns 20 elements: 19 valid `Post` objects and `null` at the index of the failed item, without nulling the parent object.
+</details>
+
+<details>
+<summary><strong>3. What is the main advantage of Result Unions over `errors[]` for domain validation failures?</strong></summary>
+
+Result Unions make failure states first-class, strongly typed, and self-documenting in the SDL, forcing client codegen and `switch` statements to handle each case explicitly.
+</details>
+
+<details>
+<summary><strong>4. What should an error-masking filter attach when hiding an internal exception?</strong></summary>
+
+A sanitized message (`"Internal server error"`), a standard `extensions.code` (`"INTERNAL_SERVER_ERROR"`), and a unique correlation ID (`ref`) logged server-side for debugging.
+</details>
+
+<details>
+<summary><strong>5. Under what circumstances does a GraphQL server typically return HTTP 4xx instead of HTTP 200 OK?</strong></summary>
+
+When the request fails **before execution**—such as malformed JSON, syntax errors, or schema validation failures (or HTTP-level auth/rate-limit rejections).
+</details>
+
+<details>
+<summary><strong>6. How can an API gateway or observability stack detect resolver failures if the HTTP status is 200 OK?</strong></summary>
+
+By instrumenting the GraphQL server to emit error metrics categorized by `extensions.code`, inspecting the `errors[]` array in responses, and running synthetic end-to-end health queries.
 </details>
 
 ---

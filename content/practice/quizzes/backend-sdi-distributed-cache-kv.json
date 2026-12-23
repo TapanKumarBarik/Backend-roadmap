@@ -1,0 +1,213 @@
+{
+  "title": "Designing a Distributed Cache and Key-Value Store",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/14-system-design-interview-practice/04-designing-a-distributed-cache-and-key-value-store/README.md",
+  "description": "Consistent hashing with virtual nodes, Dynamo-style tunable quorums (W+R>N), LRU/LFU/ARC eviction, and defenses against Stampede, Penetration, and Avalanche.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "If a 10-node cache cluster uses naive modulo hashing (hash(key) % N) and you add 1 node (N=11), roughly what percentage of keys are remapped?",
+      "options": [
+        { "id": "a", "text": "~9.1%" },
+        { "id": "b", "text": "~25%" },
+        { "id": "c", "text": "~50%" },
+        { "id": "d", "text": "~91%" }
+      ],
+      "answer": ["d"],
+      "explanation": "Changing the divisor from 10 to 11 remaps N/(N+1) = 10/11 (~91%) of all keys, causing a massive cache miss storm."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Under Consistent Hashing, roughly what fraction of keys migrate when adding 1 node to a 10-node cluster?",
+      "options": [
+        { "id": "a", "text": "~1/11 (~9.1%)" },
+        { "id": "b", "text": "~50%" },
+        { "id": "c", "text": "~91%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent hashing restricts key movement to 1/(N+1), preserving over 90% of existing cache hits."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do production consistent hash rings assign 100–250 virtual nodes (vnodes) per physical server?",
+      "options": [
+        { "id": "a", "text": "To reduce key distribution skew and spread a failed node's load evenly across many surviving hosts" },
+        { "id": "b", "text": "To allow each server to store 250 copies of every key" },
+        { "id": "c", "text": "To replace TCP with UDP" },
+        { "id": "d", "text": "To avoid hashing keys altogether" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without vnodes, few physical nodes create uneven ring arcs and overload a single clockwise neighbor upon node failure."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a Dynamo-style distributed KV store with replication factor N=3, which quorum configuration guarantees strong read-after-write consistency?",
+      "options": [
+        { "id": "a", "text": "W=1, R=1" },
+        { "id": "b", "text": "W=1, R=2" },
+        { "id": "c", "text": "W=2, R=2" },
+        { "id": "d", "text": "W=0, R=3" }
+      ],
+      "answer": ["c"],
+      "explanation": "Strong consistency requires W + R > N. With N=3, W=2 and R=2 (W+R=4 > 3) guarantee at least one overlapping up-to-date replica."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does a coordinator do during Read Repair when R=2 returns version v2 from Replica A and stale version v1 from Replica B?",
+      "options": [
+        { "id": "a", "text": "Returns v1 to the client and deletes v2" },
+        { "id": "b", "text": "Returns v2 to the client and asynchronously writes v2 to Replica B" },
+        { "id": "c", "text": "Fails the read with HTTP 500" },
+        { "id": "d", "text": "Restarts Replica B" }
+      ],
+      "answer": ["b"],
+      "explanation": "Read Repair returns the newest version (v2) immediately and brings lagging replicas up to date asynchronously."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which two data structures combine to implement an O(1) Least Recently Used (LRU) cache?",
+      "options": [
+        { "id": "a", "text": "Binary Search Tree and Stack" },
+        { "id": "b", "text": "Hash Map + Doubly-Linked List" },
+        { "id": "c", "text": "Min-Heap + Bloom Filter" },
+        { "id": "d", "text": "Trie + B-Tree" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Hash Map provides O(1) lookups while the Doubly-Linked List provides O(1) promotion to head and eviction from tail."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a Cache Stampede (Thundering Herd)?",
+      "options": [
+        { "id": "a", "text": "When a hot cached key expires and thousands of concurrent requests miss and hit the database simultaneously" },
+        { "id": "b", "text": "When clients query random nonexistent IDs" },
+        { "id": "c", "text": "When a Redis node runs out of disk space for AOF" },
+        { "id": "d", "text": "When two clients write to different keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "A popular key expiring under high concurrency causes all waiting threads to slam the origin database at once."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Singleflight (request coalescing) prevent a Cache Stampede?",
+      "options": [
+        { "id": "a", "text": "It drops 99% of incoming user requests with HTTP 429" },
+        { "id": "b", "text": "It deduplicates concurrent in-flight misses for the same key so only 1 DB query executes and shares the result with all waiters" },
+        { "id": "c", "text": "It disables cache expiration completely" },
+        { "id": "d", "text": "It moves the cache into browser localStorage" }
+      ],
+      "answer": ["b"],
+      "explanation": "Singleflight tracks in-flight key fetches so concurrent callers wait on the first caller's result instead of issuing redundant DB queries."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which defense specifically mitigates Cache Penetration (floods of requests for nonexistent keys like id=-99999)?",
+      "options": [
+        { "id": "a", "text": "Increasing TTL jitter" },
+        { "id": "b", "text": "Bloom filters in front of the cache or short-TTL negative caching (storing a NULL sentinel)" },
+        { "id": "c", "text": "Switching from LRU to FIFO" },
+        { "id": "d", "text": "Setting W=1, R=1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bloom filters reject definitely-absent keys in O(1) RAM, and negative caching prevents repeated DB lookups for missing IDs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent a Cache Avalanche when warming 1 million keys at startup?",
+      "options": [
+        { "id": "a", "text": "Give all 1 million keys the exact same 3600s TTL" },
+        { "id": "b", "text": "Add randomized TTL jitter (e.g., +/- 15%) so expirations are spread smoothly over time" },
+        { "id": "c", "text": "Set TTL to 1 second" },
+        { "id": "d", "text": "Store all keys on a single physical shard" }
+      ],
+      "answer": ["b"],
+      "explanation": "Uniform TTLs cause synchronized mass expiration; +/- 15% jitter staggers expirations and protects the database."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is LFU (Least Frequently Used) preferred over LRU?",
+      "options": [
+        { "id": "a", "text": "When a sudden scan of 1-time items should not evict long-term popular catalog/DNS items" },
+        { "id": "b", "text": "When only the most recent 10 seconds of data matter" },
+        { "id": "c", "text": "When you need zero metadata overhead" },
+        { "id": "d", "text": "When keys are never read more than once" }
+      ],
+      "answer": ["a"],
+      "explanation": "LFU protects consistently high-frequency keys from being evicted by one-off sequential scans."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Configuring N=3, W=1, R=1 in a Dynamo-style store maximizes availability and throughput but only provides eventual consistency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because W + R = 2 <= 3, a read with R=1 can hit a replica that has not yet received the latest write."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a consistent hash ring, how does a coordinator locate the node responsible for a given key?",
+      "options": [
+        { "id": "a", "text": "Hash the key onto the 2^32-1 ring and walk clockwise to the first virtual node" },
+        { "id": "b", "text": "Broadcast the GET to every node in the cluster" },
+        { "id": "c", "text": "Compute hash(key) % N" },
+        { "id": "d", "text": "Sort all values alphabetically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binary search (O(log V)) on the sorted ring of virtual node positions finds the first clockwise vnode."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What advantage does ARC (Adaptive Replacement Cache) have over static LRU or LFU?",
+      "options": [
+        { "id": "a", "text": "It dynamically balances recency and frequency based on workload shifts" },
+        { "id": "b", "text": "It requires 0 bytes of RAM" },
+        { "id": "c", "text": "It never evicts any key" },
+        { "id": "d", "text": "It only works with FIFO queues" }
+      ],
+      "answer": ["a"],
+      "explanation": "ARC maintains ghost lists for both recency and frequency, self-tuning between LRU-like and LFU-like behavior."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If N=3, W=3, R=1, writes succeed even if 1 of the 3 replicas is completely offline.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "W=3 requires acknowledgments from all 3 replicas, so if 1 replica is down, writes will fail."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the purpose of a Bloom filter placed in front of a key-value store?",
+      "options": [
+        { "id": "a", "text": "To compress JSON values by 90%" },
+        { "id": "b", "text": "To quickly test whether a key definitely does NOT exist without hitting the database" },
+        { "id": "c", "text": "To encrypt TLS traffic" },
+        { "id": "d", "text": "To sort keys in lexicographical order" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Bloom filter has zero false negatives: if it says a key is absent, the key is guaranteed not to exist in the DB."
+    }
+  ]
+}

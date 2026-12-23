@@ -1,15 +1,31 @@
 # Module 08: Capstone Project — Production Financial Ledger & Payment Processing System
 
-> **Status:** Production Capstone  
-> **Difficulty:** Advanced Distributed Systems & Concurrency  
-> **Estimated Time:** 4–6 Hours  
-> **Prerequisites:** All prior modules (00 through 07), Distributed Transactions, Idempotency, and ACID Concurrency Controls
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 9 of 13** · Prerequisites: All prior modules (00 through 07), Distributed Transactions, Idempotency, and ACID Concurrency Controls
 
----
+> [!sixty]
+> 1. **Never mutate bare account balances (`balance = balance - 100`).** Record every movement as an Immutable Double-Entry Ledger ($\sum \text{Debits} + \sum \text{Credits} = 0$) inside an ACID transaction.
+> 2. **Gate every write with an `Idempotency-Key`.** Network retries must return the cached `COMPLETED` response rather than double-charging or double-transferring funds.
+> 3. **Serialize concurrent balance updates with OCC or pessimistic row locks.** Optimistic Locking (`WHERE version = v`) or `SELECT ... FOR UPDATE` prevents double-spend races.
+> 4. **Sort account IDs before acquiring multi-row locks.** Locking `min(A, B)` then `max(A, B)` eliminates cyclic lock deadlocks on concurrent $A \leftrightarrow B$ transfers.
+> 5. **Solve the Dual-Write Problem with the Transactional Outbox.** Write `payment_events` into `transactional_outbox` inside the same DB transaction and tail the WAL via CDC to Kafka.
 
 > [!TIP]
 > **The Golden Rule of Financial Ledger Systems**  
 > In financial accounting systems, throughput is secondary to mathematical correctness. Never represent balances as bare mutable numbers in a database (`UPDATE accounts SET balance = balance - 100`). Money must never be created or destroyed out of thin air. Every financial transaction must be recorded as an **Immutable Double-Entry Ledger Transaction** consisting of paired entries ($\sum \text{Debits} + \sum \text{Credits} = 0$) executed within strict database ACID isolation. Guard every write at the perimeter with an **Idempotency Key Gate**, serialize balance mutations via **Optimistic Locking (`version` column)** or **Pessimistic Row Locks (`SELECT FOR UPDATE`)**, and publish downstream side effects exclusively through the **Transactional Outbox Pattern**.
+
+## Roadmap
+
+In a payment or ledger interview, speed without correctness is a failure: a single race condition or lost webhook can create unrecoverable financial discrepancies.
+
+After this lecture you will be able to:
+- Model financial transfers as immutable Double-Entry Ledger transactions where debits and credits always sum to zero.
+- Prevent double-spends and retries using an Idempotency Key Gate paired with Optimistic (`version`) or Pessimistic (`FOR UPDATE`) locking.
+- Eliminate circular deadlocks on bidirectional transfers using deterministic lexicographical lock ordering.
+- Guarantee reliable downstream webhook/Kafka publishing without distributed 2PC using the Transactional Outbox + CDC.
+
+> [!key]
+> A production financial ledger guarantees **zero lost or duplicated money** by combining **idempotent ingress**, **ACID double-entry writes**, **deterministic lock ordering**, and the **Transactional Outbox**.
 
 ---
 
@@ -58,6 +74,12 @@ sequenceDiagram
     DB-->>ThreadB: 0 rows (OCC conflict!)
     ThreadB->>DB: ROLLBACK -> 409 Conflict
 ```
+
+> [!model]
+> Think of a Double-Entry Ledger with a Transactional Outbox like **writing a check in a bound carbon-copy checkbook**: every debit has a matching credit on the same page (zero-sum), the tear-out receipt goes into the outbox tray in the same pen stroke, and a mail clerk (CDC) delivers the receipt to Kafka without ever tearing the ledger.
+
+> [!pitfall]
+> **Dual-writing to PostgreSQL and Kafka in application code.** If the DB commit succeeds and the Kafka publish fails (or the pod crashes between them), money moves with zero downstream notification or webhook—breaking partner reconciliation.
 
 ---
 
@@ -526,6 +548,83 @@ Execution 2 Response: {"transaction_id": "9b12a81f-4f21-4820-912a-89a12c41901a",
 > tx.Query("SELECT ... WHERE id = $2 FOR UPDATE", secondLock)
 > ```
 > Because every concurrent worker acquires locks in the exact same global order ($A$ before $B$), circular wait conditions are mathematically impossible, completely eliminating deadlocks.
+</details>
+
+---
+
+> [!cheatsheet] Financial Ledger & Payment System — Master Cheat Sheet
+> ### 1. Correctness & Accounting Invariants
+> - **Double-Entry:** Every transfer creates balanced Debit + Credit rows ($\sum \text{Debits} + \sum \text{Credits} = 0$)
+> - **Integer Cents:** Store monetary values in `BIGINT` minor units (cents), never IEEE-754 floats
+> - **Idempotency Gate:** Persist `idempotency_key` inside the ACID transaction; return cached result on retry
+>
+> ### 2. Concurrency & Reliable Events
+> - **Double-Spend Guard:** Optimistic Locking (`WHERE version = v`) or Pessimistic (`SELECT ... FOR UPDATE`)
+> - **Deadlock Prevention:** Always lock `min(acctA, acctB)` before `max(acctA, acctB)`
+> - **Dual-Write Fix:** Write `transactional_outbox` in the same DB transaction $\to$ CDC tails WAL $\to$ Kafka
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Reject negative or zero transfer amounts and self-transfers at the API boundary
+> - [ ] Enforce unique constraint on `(idempotency_key, endpoint)`
+> - [ ] Make downstream Kafka/webhook consumers idempotent using `event_id`
+> - [ ] Run nightly reconciliation comparing `accounts.balance` against `SUM(ledger_entries.amount)`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must a payment system use an immutable double-entry ledger instead of simply running `UPDATE accounts SET balance = balance - 100`?**  
+> A mutable balance column is a lossy snapshot that destroys audit history and makes bug recovery impossible. Double-entry bookkeeping records every transfer as paired debit and credit entries summing to zero, creating an immutable audit trail where any account's true balance can be mathematically recomputed and verified at any point in time.
+
+> [!interview]
+> **How do you solve the Dual-Write Problem between PostgreSQL and Kafka without slow distributed Two-Phase Commit (2PC)?**  
+> Use the **Transactional Outbox Pattern**: insert the domain event into a `transactional_outbox` table inside the exact same local PostgreSQL ACID transaction as the ledger entries. A CDC relay (e.g., Debezium) tails the Postgres Write-Ahead Log (WAL) and publishes events to Kafka with at-least-once delivery, while consumers deduplicate by `event_id`.
+
+> [!interview]
+> **Two threads concurrently transfer $A \to B$ and $B \to A$ using `SELECT ... FOR UPDATE`. How do you prevent database deadlocks?**  
+> Enforce **deterministic resource lock ordering**: sort the account IDs lexicographically (`first = min(A, B)`, `second = max(A, B)`) before issuing `SELECT ... FOR UPDATE`. Because every transaction acquires locks in the exact same global order, cyclic wait-for graphs cannot form.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Financial Ledger & Payment Capstone Quiz](/practice/quiz/backend-sdi-capstone-project/).
+
+<details>
+<summary><strong>1. What fundamental equation must every double-entry ledger transaction satisfy?</strong></summary>
+
+$\sum \text{Debits} + \sum \text{Credits} = 0$ (every outflow is balanced by an equal and opposite inflow).
+</details>
+
+<details>
+<summary><strong>2. Why should monetary amounts be stored as 64-bit integers (cents) rather than floating-point numbers?</strong></summary>
+
+Binary floating-point (`float`/`double`) cannot represent base-10 fractions like `0.10` exactly, causing rounding drift across millions of transactions.
+</details>
+
+<details>
+<summary><strong>3. How does Optimistic Concurrency Control (OCC) stop two concurrent $80 and $70 withdrawals from overdrawing a $100 account?</strong></summary>
+
+Both read `version = 4`, but only the first `UPDATE ... SET version = 5 WHERE version = 4` matches 1 row; the second matches 0 rows, rolls back, and returns `409 Conflict`.
+</details>
+
+<details>
+<summary><strong>4. What happens if a payment client retries a timed-out `POST /transfers` with the same `Idempotency-Key`?</strong></summary>
+
+The gateway/ledger detects the existing key in `idempotency_keys` and returns the stored `COMPLETED` response without executing a second transfer.
+</details>
+
+<details>
+<summary><strong>5. Why does the Transactional Outbox write events to the same PostgreSQL database instead of publishing directly to Kafka?</strong></summary>
+
+Writing to the same database makes the ledger write and event recording atomic under one local ACID transaction, eliminating dual-write divergence.
+</details>
+
+<details>
+<summary><strong>6. How does sorting account IDs before `SELECT ... FOR UPDATE` prevent deadlocks?</strong></summary>
+
+A global lock acquisition order makes circular dependencies (`T1 holds A waits for B`, `T2 holds B waits for A`) impossible.
 </details>
 
 ---

@@ -1,0 +1,213 @@
+{
+  "title": "CI Pipelines for Backend Code",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/13-devops-for-backend-engineers/02-ci-pipelines-for-backend-code/README.md",
+  "description": "Fail-fast CI stage ordering, lockfile enforcement, containerized DB integration tests, Git history secret scanning, Trivy CVE gates, and immutable Git SHA tagging.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary goal of a backend CI pipeline's artifact publication lane on merges to `main`?",
+      "options": [
+        { "id": "a", "text": "Push a mutable `:latest` image directly to production servers" },
+        { "id": "b", "text": "Produce a tested, CVE-scanned, immutable container image tagged with its Git commit SHA" },
+        { "id": "c", "text": "Run manual SSH commands on production VMs" },
+        { "id": "d", "text": "Skip unit tests to save runner minutes" }
+      ],
+      "answer": ["b"],
+      "explanation": "CI's mission ends when a verified, scanned, and immutable container artifact—tagged with `:git-<sha>`—is published to the OCI registry."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which CI stage ordering best follows fail-fast failure economics?",
+      "options": [
+        { "id": "a", "text": "Docker build -> E2E browser tests -> Unit tests -> Linter" },
+        { "id": "b", "text": "Lint & type-check -> Secret scan -> Unit tests -> DB integration tests -> Docker build -> Trivy scan -> Push" },
+        { "id": "c", "text": "Push image -> Trivy scan -> Lint -> Unit tests" },
+        { "id": "d", "text": "DB integration tests -> Linter -> Secret scan" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ordering stages from cheapest/fastest (seconds) to most expensive (minutes) catches trivial errors immediately without wasting compute."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did `kubectl rollout undo deployment/payment-service` fail to recover from a broken deploy when the manifest used `image: payment-service:latest`?",
+      "options": [
+        { "id": "a", "text": "Kubernetes does not support rolling back Deployments" },
+        { "id": "b", "text": "CI had overwritten the mutable `:latest` tag with the broken image, so the rollback pulled the exact same broken image" },
+        { "id": "c", "text": "The `:latest` tag automatically deletes Kubernetes Pods" },
+        { "id": "d", "text": "ECR registries block `kubectl rollout undo`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`:latest` is mutable and gets overwritten on every push. Rolling back a Deployment referencing `:latest` pulls the newly overwritten broken image."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which container image tagging strategy provides strict immutability and 100% traceability back to the exact source code state?",
+      "options": [
+        { "id": "a", "text": "`:latest`" },
+        { "id": "b", "text": "`:dev`" },
+        { "id": "c", "text": "`:git-${GITHUB_SHA}`" },
+        { "id": "d", "text": "`:stable`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Tagging with the Git commit SHA uniquely and immutably identifies the exact code state, enabling deterministic rollbacks."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A developer submits a documentation-only PR, and CI fails during `pip install -r requirements.txt` because an unpinned package released a breaking update. What best prevents this?",
+      "options": [
+        { "id": "a", "text": "Disabling CI on documentation PRs" },
+        { "id": "b", "text": "Enforcing a committed lockfile with exact versions/hashes (`npm ci`, `requirements.lock`)" },
+        { "id": "c", "text": "Running `pip install --upgrade` on every CI step" },
+        { "id": "d", "text": "Removing requirements.txt from Git" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lockfiles guarantee deterministic dependency resolution in CI so upstream releases cannot silently break unrelated PRs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An engineer commits a live Stripe key (`sk_live_...`) to a feature branch, then deletes it in a second commit before pushing. What will Gitleaks do in CI?",
+      "options": [
+        { "id": "a", "text": "Pass the PR because the working tree no longer contains the key" },
+        { "id": "b", "text": "Fail the PR because secret scanners inspect the entire Git commit DAG and diff history" },
+        { "id": "c", "text": "Automatically rotate the Stripe key" },
+        { "id": "d", "text": "Ignore commits older than HEAD" }
+      ],
+      "answer": ["b"],
+      "explanation": "Gitleaks and TruffleHog scan the full Git commit history; the key remains in the parent commit object and must be revoked and purged from history."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Deleting a leaked secret in a new commit is sufficient remediation, so you do not need to revoke or rotate the exposed credential.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Once pushed, a secret in Git history is considered compromised. It must be revoked/rotated immediately and scrubbed from Git history."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should backend CI integration tests run against a containerized PostgreSQL service container instead of mocking SQL or swapping in SQLite?",
+      "options": [
+        { "id": "a", "text": "SQLite requires a paid GitHub Actions license" },
+        { "id": "b", "text": "Real Postgres containers catch dialect differences, constraint violations, and broken migrations before production" },
+        { "id": "c", "text": "Postgres containers run inside the browser" },
+        { "id": "d", "text": "Mocks always take longer than Docker containers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Testing against a real `postgres:16-alpine` service container verifies actual SQL dialect, indexes, constraints, and migrations."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a GitHub Actions workflow with a `postgres` service container, what is the purpose of `--health-cmd pg_isready`?",
+      "options": [
+        { "id": "a", "text": "It deletes old database tables after tests finish" },
+        { "id": "b", "text": "It ensures the test runner waits until Postgres is accepting connections before executing integration tests" },
+        { "id": "c", "text": "It scans the Postgres image for CVEs" },
+        { "id": "d", "text": "It exports the database password as a public artifact" }
+      ],
+      "answer": ["b"],
+      "explanation": "Healthcheck options prevent race conditions where the test suite tries to connect before PostgreSQL finishes booting."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `trivy image --severity CRITICAL --exit-code 1 myapp:git-7f8a1bc` do?",
+      "options": [
+        { "id": "a", "text": "Rebuilds the Docker image without layer caching" },
+        { "id": "b", "text": "Scans the container image and fails the CI job if any CRITICAL CVEs are detected" },
+        { "id": "c", "text": "Pushes the image to GHCR even if vulnerabilities exist" },
+        { "id": "d", "text": "Runs Python mypy type checking inside the container" }
+      ],
+      "answer": ["b"],
+      "explanation": "Trivy inspects OS packages and application dependencies inside the OCI image and exits with code 1 to block publication when CRITICAL CVEs are found."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is running a 12-minute browser E2E suite in parallel with a 30-second linter on every PR push an economic anti-pattern?",
+      "options": [
+        { "id": "a", "text": "GitHub Actions forbids parallel jobs" },
+        { "id": "b", "text": "It wastes runner minutes and starves runner queues on PRs that a 2-second linter would have immediately rejected" },
+        { "id": "c", "text": "Linters cannot run unless E2E tests pass first" },
+        { "id": "d", "text": "Browser tests automatically overwrite `:latest` tags" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cheap static checks should gate expensive suites so trivial lint or type errors fail fast without consuming slow E2E runners."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Python CI workflow, which tool enforces strict static type checking before tests run?",
+      "options": [
+        { "id": "a", "text": "Gitleaks" },
+        { "id": "b", "text": "mypy --strict" },
+        { "id": "c", "text": "Trivy" },
+        { "id": "d", "text": "pg_isready" }
+      ],
+      "answer": ["b"],
+      "explanation": "`mypy --strict app/` catches type mismatches and unhandled `None` values statically before unit or integration tests execute."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "The artifact build, Trivy scan, and registry push job in CI should typically run on merges to `main` (via `needs: verify` and `if: github.ref == 'refs/heads/main'`) rather than on every unreviewed PR push.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Gating the publish job on `verify` and `main` keeps PR feedback fast (<5 min) and ensures only reviewed, passing code is published to the registry."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Go CI workflow, what does the `-race` flag in `go test -v -race -short ./...` enable?",
+      "options": [
+        { "id": "a", "text": "Skipping all unit tests" },
+        { "id": "b", "text": "Go's built-in data race detector to catch concurrent memory access bugs" },
+        { "id": "c", "text": "Automatic Docker image tagging" },
+        { "id": "d", "text": "Static binary stripping" }
+      ],
+      "answer": ["b"],
+      "explanation": "`go test -race` instruments memory accesses to detect data races during unit test execution."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the .NET CI workflow, what does `dotnet format --verify-no-changes` paired with `dotnet build -c Release -warnaserror` enforce?",
+      "options": [
+        { "id": "a", "text": "Zero formatting drift and failing the build on any compiler or Roslyn analyzer warning" },
+        { "id": "b", "text": "Automatic NuGet package publishing" },
+        { "id": "c", "text": "Disabling all unit tests" },
+        { "id": "d", "text": "Running PostgreSQL migrations in production" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--verify-no-changes` fails if formatting drifts, and `-warnaserror` turns compiler/analyzer warnings into build-blocking errors."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does `--password-stdin` in `echo \"${{ secrets.REGISTRY_TOKEN }}\" | docker login ... --password-stdin` improve CI security?",
+      "options": [
+        { "id": "a", "text": "It skips authentication completely" },
+        { "id": "b", "text": "It avoids exposing the registry token in process lists (`ps`) and shell command logs" },
+        { "id": "c", "text": "It encrypts the Dockerfile" },
+        { "id": "d", "text": "It automatically tags the image as `:latest`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Passing secrets via `-p <token>` on the CLI can leak them in process tables or logs; `--password-stdin` reads the credential safely from standard input."
+    }
+  ]
+}

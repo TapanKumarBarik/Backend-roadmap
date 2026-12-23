@@ -1,14 +1,31 @@
 # Module 05: E2E and Contract Testing
 
-> **Prerequisites**: [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md), [03-integration-testing](../03-integration-testing/README.md), and [04-mocking-and-dependency-injection-for-testability](../04-mocking-and-dependency-injection-for-testability/README.md).  
-> **Estimated Reading Time**: 32 minutes  
-> **Target Audience**: Backend Engineers, QA Automation Architects, and Platform Engineers building resilient full-system smoke tests and contract verification gates.
+<!-- hero: hld -->
+**Track 12: Testing & Code Quality · Lesson 6 of 9** · Prerequisites: [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md), [03-integration-testing](../03-integration-testing/README.md), [04-mocking-and-dependency-injection-for-testability](../04-mocking-and-dependency-injection-for-testability/README.md)
 
----
+> [!sixty]
+> 1. **Keep the E2E tip razor-thin.** Verify only a handful of critical revenue journeys across real sockets—never test 25 coupon or validation permutations in E2E.
+> 2. **Never use fixed `time.sleep()` in E2E tests.** Arbitrary sleeps waste time locally and flake on throttled CI runners; always poll `/healthz` or job status with a bounded deadline.
+> 3. **Seed unique dynamic data per test.** Use `uuid4()` emails and ephemeral OS ports (`:0`) so parallel E2E runs never collide on shared state.
+> 4. **Use OpenAPI Contract Testing to catch schema drift.** Tools like Schemathesis fuzz your live API against its OpenAPI 3.1 spec to catch renamed fields or wrong date formats automatically.
+> 5. **Pair E2E smoke tests with Consumer-Driven Contracts.** When backend and mobile teams update unit tests together after renaming `order_id` to `id`, only contract tests catch the breaking wire change.
 
 > [!TIP]
 > **The Golden Rule of E2E and Contract Testing**  
 > Keep the tip of your test pyramid narrow: End-to-End (E2E) tests must verify only a handful of **critical user revenue journeys** across real network sockets, never granular business-rule permutations. To eliminate the #1 cause of E2E test flakiness, **always poll for explicit readiness conditions with bounded timeouts—never rely on arbitrary `sleep()` durations**. Furthermore, complement E2E tests with **OpenAPI Contract Testing (via Schemathesis or Pact)** to mathematically prove that your runtime API implementation never drifts from its published schema specification.
+
+## Roadmap
+
+A service can pass 100% of its unit and integration tests and still break mobile clients in production if an API response field is renamed or an async worker races a fixed sleep.
+
+After this lecture you will be able to:
+- Scope End-to-End (E2E) tests to critical cross-process journeys while pushing edge-case permutations down the pyramid.
+- Eliminate E2E flakiness using **readiness polling**, **condition polling**, **dynamic UUID test data**, and **ephemeral ports**.
+- Run property-based **OpenAPI Contract Testing** (Schemathesis, kin-openapi, Jest-OpenAPI) to detect schema drift before merge.
+- Distinguish when to use E2E tests, in-process integration tests, and consumer-driven contracts (Pact).
+
+> [!key]
+> E2E tests prove the assembled system works end-to-end across real sockets, while Contract Tests mathematically guarantee your wire payloads never drift from your published API schema.
 
 ---
 
@@ -44,6 +61,12 @@ flowchart TD
     style Engine fill:#fff3cd,stroke:#856404,stroke-width:2px
     style Fail fill:#f8d7da,stroke:#dc3545,stroke-width:2px
 ```
+
+> [!model]
+> Think of **E2E vs Contract Testing** like **test-driving a car vs inspecting its electrical connector pinout**: the E2E test takes one finished car around the track to prove engine, transmission, and brakes work together; the Contract Test checks every plug against the blueprint so a renamed pin never fries the dashboard.
+
+> [!pitfall]
+> **Using `time.sleep()` for async readiness or testing business-rule permutations in E2E.** Fixed sleeps pass on a fast laptop and flake 20% of the time on throttled CI runners, while adding 25 browser E2E tests for coupon rules recreates the inverted ice-cream cone.
 
 ---
 
@@ -474,6 +497,82 @@ This test passes locally on an M3 MacBook, but fails 20% of the time in GitHub A
       format: date-time
     ```
   - When the backend serializes an integer instead of an ISO string, the contract test fails immediately with: `SchemaValidationError: 1794228748 is not of type 'string' (format: 'date-time')`.
+</details>
+
+---
+
+> [!cheatsheet] E2E & Contract Testing — Master Cheat Sheet
+> ### 1. E2E Scope & Anti-Flakiness
+> - **Scope (<=5% of suite):** Critical multi-step user/revenue journeys only; push rule permutations to unit tests.
+> - **Readiness & Condition Polling:** Poll `/healthz` or job status in short intervals up to an explicit `deadline`—never `time.sleep(5)`.
+> - **Isolation:** Generate unique `uuid4()` user/order data and bind ephemeral port `0`.
+>
+> ### 2. Contract Testing
+> - **OpenAPI Fuzzing (Schemathesis / kin-openapi):** Validates status codes, types, and formats (e.g., ISO 8601 `date-time`) against the live API.
+> - **Consumer-Driven Contracts (Pact):** Verifies provider responses satisfy every consumer's expectations independently.
+>
+> ### 3. E2E & Contract Checklist
+> - [ ] Zero fixed `time.sleep(N)` waits in any E2E test; all async waits use bounded polling
+> - [ ] Every E2E test seeds unique `uuid4()` entities to stay parallel-safe
+> - [ ] OpenAPI contract checks run in CI to catch renamed fields or type serialization drift
+> - [ ] Business-rule edge cases live in unit tests, leaving only critical smoke journeys at the E2E tip
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did unit and E2E tests both pass when a backend team renamed `order_id` to `id`, yet mobile apps broke in production?**  
+> Because the team updated their own unit and integration tests alongside the code change, and E2E tests only checked `200 OK` or unrelated fields. Neither verified the published API wire contract. An automated OpenAPI contract test (Schemathesis) or consumer-driven contract (Pact) catches the breaking schema drift before merge.
+
+> [!interview]
+> **An E2E test for an async PDF export passes locally but fails 20% of the time in CI with `404 Not Found`. How do you diagnose and fix it?**  
+> The test almost certainly uses a fixed `time.sleep(N)` after triggering the async job, and throttled CI runners occasionally take slightly longer than `N` seconds. Replace the fixed sleep with a bounded condition-polling loop (e.g., polling `/status/{job_id}` every 200 ms up to a 15 s deadline) and fail with a clear timeout message if the deadline expires.
+
+> [!interview]
+> **A PM asks for 25 E2E browser tests covering every coupon discount rule. How do you respond?**  
+> Push back and explain the Test Pyramid: 25 browser E2E tests add minutes of CI latency and 25 new network/driver flake points. Instead, test all 25 coupon rules in a sub-5 ms parametrized unit test in the Functional Core, and keep a single E2E smoke test proving a valid coupon updates checkout end-to-end.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question E2E & Contract Testing Quiz](/practice/quiz/backend-test-e2e-and-contract-testing/).
+
+<details>
+<summary><strong>1. What is the #1 cause of flakiness in E2E tests that wait on server boot or background workers?</strong></summary>
+
+Using arbitrary fixed `time.sleep()` durations instead of readiness/condition polling with a bounded timeout.
+</details>
+
+<details>
+<summary><strong>2. What does Schemathesis use as its test oracle to detect schema drift?</strong></summary>
+
+The API's published **OpenAPI** specification, generating property-based requests and validating every response status code and payload schema against it.
+</details>
+
+<details>
+<summary><strong>3. How should E2E tests avoid data collisions when running concurrently or repeatedly against a shared environment?</strong></summary>
+
+Seed dynamic unique data per test (e.g., `f"user_{uuid4()}@test.com"`) and allocate ephemeral OS ports (`port 0`) instead of hardcoded constants.
+</details>
+
+<details>
+<summary><strong>4. Why are E2E tests kept at <= 5% of the test suite?</strong></summary>
+
+They are slow (seconds to minutes per test), expensive to maintain, and prone to network/infrastructure flakiness, so they should cover only critical end-to-end journeys.
+</details>
+
+<details>
+<summary><strong>5. What type of bug does Contract Testing catch that `assert "created_at" in payload` in an E2E test misses?</strong></summary>
+
+Type and format drift—for example, serializing `created_at` as a Unix integer timestamp when the OpenAPI contract specifies an ISO 8601 `date-time` string.
+</details>
+
+<details>
+<summary><strong>6. Where should 25 permutations of a coupon discount rule be tested instead of E2E?</strong></summary>
+
+In a fast, table-driven **unit test** against the Functional Core, leaving at most 1 E2E smoke journey for checkout with a coupon.
 </details>
 
 ---

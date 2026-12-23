@@ -1,8 +1,27 @@
 # Module 08: Webhooks vs Polling vs WebSockets — Tradeoffs
 
-> **Prerequisites**: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md), [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), and [04-graphql-advanced-patterns](../04-graphql-advanced-patterns/README.md).  
-> **Estimated Reading Time**: 28 minutes  
-> **Target Audience**: Backend Engineers, Distributed Systems Designers, and Solutions Architects designing server-initiated, real-time, or event-driven communication protocols.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 9 of 13** · Prerequisites: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md), [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), [04-graphql-advanced-patterns](../04-graphql-advanced-patterns/README.md)
+
+> [!sixty]
+> 1. **Start with conditional REST polling (`ETag` / `304 Not Modified`).** It requires zero standing sockets, scales behind any stateless load balancer, and costs nearly zero bandwidth when nothing changed.
+> 2. **Ask one topological question first: can the consumer receive inbound HTTP?** Server-to-server consumers with public URLs use **Webhooks**; browsers and mobile apps behind NAT must poll, stream via **SSE**, or upgrade to **WebSockets**.
+> 3. **Use Server-Sent Events (SSE) for one-way live feeds.** SSE runs over standard HTTP with automatic browser reconnection and far simpler proxy compatibility than WebSockets.
+> 4. **Reserve WebSockets for true bidirectional, sub-second interactivity.** Standing WebSocket connections require stateful memory per client and a Redis Pub/Sub backplane for horizontal scaling.
+> 5. **Webhooks are strictly at-least-once.** Senders must sign payloads (HMAC-SHA256) and retry with exponential backoff; receivers must acknowledge quickly (`200`/`202`) and deduplicate by event ID.
+
+## Roadmap
+
+Setting a frontend SPA to poll an uncached status endpoint every 1 second can turn 40,000 idle viewers into a 480,000-query/sec database stampede.
+
+After this lecture you will be able to:
+- Walk a **real-time delivery decision tree** across Short/Long Polling, Webhooks, SSE, and WebSockets.
+- Implement **conditional polling (`ETag` / `If-None-Match` -> `304`)** and **SSE streams with heartbeats** in Go, TypeScript, Python, and C#.
+- Architect **at-least-once Webhook delivery** with HMAC signatures, fast `202` ACKs, and idempotent consumer deduplication.
+- Avoid **polling tightening traps** and unnecessary stateful WebSocket clusters.
+
+> [!key]
+> Default to conditional `ETag` polling until latency or directionality forces a push protocol—choose Webhooks for addressable servers, SSE for one-way client streams, and WebSockets only for high-frequency bidirectional communication.
 
 ---
 
@@ -45,6 +64,12 @@ sequenceDiagram
     Server->>Partner: 3. Webhook: POST /webhook (HMAC-SHA256)
     Partner-->>Server: 202 Accepted
 ```
+
+> [!model]
+> Think of **real-time delivery** like **getting packages or updates**: **conditional polling** is checking your mailbox with a quick glance (`304` if empty), **SSE** is subscribing to a live radio broadcast (one-way stream over standard channels), **WebSockets** is an open phone call (both sides talk anytime, tying up a line), and **Webhooks** is a courier ringing your partner's office doorbell (only works if they have a public street address).
+
+> [!pitfall]
+> **Using WebSockets for server-to-server notifications or polling uncached endpoints every second.** Serverless/auto-scaling partner backends cannot reliably hold 24/7 outbound WebSockets without dropping events during deploys, while tight 1-second polling without `ETag`s or background caching turns viewers into a self-inflicted DDoS.
 
 ---
 
@@ -452,6 +477,79 @@ In distributed systems, webhook delivery is **strictly at-least-once, never exac
   1. The webhook payload must include a globally unique, immutable event ID (e.g., `evt_01J8Y...`) or deterministic idempotency key.
   2. The merchant receiver must implement **idempotent processing**: store processed event IDs in an atomic database table with a unique constraint. If a duplicate event ID arrives, the merchant must acknowledge with HTTP `200 OK` immediately without repeating the fulfillment action.
   3. The merchant endpoint must acknowledge (`200 OK`) quickly (&le; 2 seconds) and offload the actual fulfillment work to a background worker.
+</details>
+
+---
+
+> [!cheatsheet] Webhooks vs. Polling vs. WebSockets — Master Cheat Sheet
+> ### 1. Protocol Selection Matrix
+> - **Conditional Polling (`ETag` / `304`):** Tolerates 5–60s freshness; stateless, CDN/LB-friendly.
+> - **Webhooks (`POST` + HMAC):** Server-to-server discrete events; requires public receiver URL + idempotency.
+> - **Server-Sent Events (SSE):** Unidirectional server-to-browser push; HTTP-native, auto-reconnects.
+> - **WebSockets (`wss://`):** Bidirectional, sub-100ms full-duplex (chat, multiplayer, trading, collaborative editing).
+>
+> ### 2. Production Reliability Checklist
+> - [ ] Never run live DB/downstream probes synchronously inside a high-frequency polling handler
+> - [ ] Return `ETag` and honor `If-None-Match` with `304 Not Modified` on polling endpoints
+> - [ ] Send periodic `: heartbeat` comments on SSE streams to keep NAT/proxy connections alive
+> - [ ] Include immutable event IDs + HMAC-SHA256 signatures on webhooks; deduplicate on the receiver
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the single most important question to ask before choosing between Webhooks and SSE/WebSockets?**  
+> **"Can the consumer receive an inbound HTTP call?"** Dedicated partner backends with public URLs can receive **Webhooks** (`POST`), whereas browsers and mobile apps sit behind NAT/firewalls and must initiate outbound connections via **polling**, **SSE**, or **WebSockets**.
+
+> [!interview]
+> **When should you prefer Server-Sent Events (SSE) over WebSockets?**  
+> Whenever updates flow **only from server to client** (dashboards, notifications, stock tickers, LLM token streaming). SSE uses standard HTTP, passes cleanly through corporate proxies, and includes built-in browser `EventSource` reconnection without requiring bidirectional framing.
+
+> [!interview]
+> **Why are Webhooks strictly "at-least-once" delivery, and how must receivers handle them?**  
+> A receiver may process a webhook and commit to its DB, but a network drop before its `200 OK` reaches the sender forces a retry. Receivers must store the unique `event_id` in a unique-constrained table (idempotency), return `200`/`202` within ~2 seconds, and offload heavy work to a queue.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Webhooks vs Polling vs WebSockets Quiz](/practice/quiz/backend-adv-webhooks-polling-websockets/).
+
+<details>
+<summary><strong>1. How does conditional polling with `ETag` and `If-None-Match` reduce server and network load?</strong></summary>
+
+When the resource has not changed, the server returns `304 Not Modified` with an empty body, avoiding JSON serialization and payload transfer.
+</details>
+
+<details>
+<summary><strong>2. Why do WebSockets require a Redis Pub/Sub (or similar) backplane when scaled horizontally?</strong></summary>
+
+Because client connections are stateful and pinned to different server instances; an event produced on Instance A must be broadcast via Pub/Sub so Instance B can push it over its local socket.
+</details>
+
+<details>
+<summary><strong>3. What caused the "Status Page Stampede" SEV-1 outage?</strong></summary>
+
+40,000 clients polled `GET /api/v1/system-status` every 1 second, and the handler ran 12 synchronous inline DB/service health probes per request without caching or `ETag`s.
+</details>
+
+<details>
+<summary><strong>4. Why do SSE handlers send periodic `: heartbeat` comment frames?</strong></summary>
+
+To prevent intermediate NAT gateways, load balancers, and reverse proxies from closing idle long-lived HTTP streams due to idle timeouts.
+</details>
+
+<details>
+<summary><strong>5. Why is requiring third-party merchant servers to hold persistent WebSockets usually an anti-pattern?</strong></summary>
+
+Serverless or auto-scaled merchant backends are not built to maintain 24/7 outbound sockets, and brief disconnects during deploys drop in-flight events unless a complex replay log is built.
+</details>
+
+<details>
+<summary><strong>6. What two safeguards must a webhook receiver implement?</strong></summary>
+
+Verify the sender's **HMAC cryptographic signature** and enforce **idempotent deduplication** using the webhook's unique event ID before triggering side effects.
 </details>
 
 ---

@@ -1,0 +1,211 @@
+{
+  "title": "E2E and Contract Testing",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/12-testing-and-code-quality/05-e2e-and-contract-testing/README.md",
+  "description": "Narrow E2E critical journeys, eliminating sleep() flakiness with readiness and condition polling, OpenAPI contract testing (Schemathesis/Pact), and schema drift prevention.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should End-to-End (E2E) tests verify at the top of the Test Pyramid?",
+      "options": [
+        { "id": "a", "text": "Every permutation of coupon discount math and validation errors" },
+        { "id": "b", "text": "A narrow set of critical multi-step user/revenue journeys across the fully assembled system over real sockets" },
+        { "id": "c", "text": "Private helper functions in isolation" },
+        { "id": "d", "text": "70-80% of total test count" }
+      ],
+      "answer": ["b"],
+      "explanation": "E2E tests are slow and expensive, so they should stay <=5% of the suite and focus strictly on critical end-to-end journeys."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the #1 cause of flakiness in E2E tests that interact with newly booted servers or async background workers?",
+      "options": [
+        { "id": "a", "text": "Using `uuid4()` for test emails" },
+        { "id": "b", "text": "Relying on arbitrary fixed `time.sleep()` calls instead of readiness or condition polling" },
+        { "id": "c", "text": "Running OpenAPI schema checks" },
+        { "id": "d", "text": "Using ephemeral OS ports" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fixed sleeps waste time when things finish early and fail intermittently on slower, CPU-throttled CI runners."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How should an E2E test wait for an asynchronous PDF export job to finish before downloading?",
+      "options": [
+        { "id": "a", "text": "Call `time.sleep(3)` and assume it finished" },
+        { "id": "b", "text": "Poll the status endpoint in short intervals until `status == \"READY\"` or a strict deadline timeout expires" },
+        { "id": "c", "text": "Configure CI to retry the test 5 times" },
+        { "id": "d", "text": "Disable the background worker" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bounded condition polling succeeds immediately when ready and tolerates CI jitter up to the explicit deadline."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent port binding conflicts and shared user data collisions in E2E tests?",
+      "options": [
+        { "id": "a", "text": "Hardcode `localhost:8080` and `test@example.com` everywhere" },
+        { "id": "b", "text": "Bind to ephemeral port `0` (OS-assigned) and seed unique `uuid4()` identifiers per test" },
+        { "id": "c", "text": "Run E2E tests only once a year" },
+        { "id": "d", "text": "Disable authentication in production" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ephemeral port allocation (`:0`) and dynamic UUID test data keep E2E tests parallel-safe and repeatable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does Schemathesis use to automatically fuzz endpoints and detect API schema drift?",
+      "options": [
+        { "id": "a", "text": "Browser DOM snapshots" },
+        { "id": "b", "text": "The service's OpenAPI specification as an executable contract oracle" },
+        { "id": "c", "text": "Hardcoded SQLite fixtures" },
+        { "id": "d", "text": "Manual QA checklists" }
+      ],
+      "answer": ["b"],
+      "explanation": "Schemathesis generates property-based test cases from the OpenAPI spec and verifies that status codes and response payloads conform."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the 'Silent Schema Drift' war story, why did unit and integration tests stay green while mobile checkout broke in production?",
+      "options": [
+        { "id": "a", "text": "The team renamed `order_id` to `id` in the Pydantic model and updated their own tests to match, without any contract test checking the published API schema" },
+        { "id": "b", "text": "PostgreSQL crashed" },
+        { "id": "c", "text": "The mobile app had no internet" },
+        { "id": "d", "text": "Docker failed to build" }
+      ],
+      "answer": ["a"],
+      "explanation": "Internal tests and code can drift together; contract tests verify that the API still honors its published external contract."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or False: An E2E test that only checks `status_code == 200` and `\"created_at\" in payload` will catch a bug where `created_at` changed from an ISO 8601 string to a Unix integer timestamp.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Membership checks miss type and format drift; OpenAPI contract validation checks `type: string` and `format: date-time`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A product manager asks for 25 browser E2E tests covering 25 coupon discount combinations. What is the right architectural response?",
+      "options": [
+        { "id": "a", "text": "Write all 25 browser E2E tests immediately" },
+        { "id": "b", "text": "Test all 25 coupon rules in a <5 ms parametrized unit test and keep 1 E2E smoke test proving a coupon updates checkout" },
+        { "id": "c", "text": "Skip testing coupons altogether" },
+        { "id": "d", "text": "Move all unit tests to Playwright" }
+      ],
+      "answer": ["b"],
+      "explanation": "Push combinatorial business rules down to unit tests to avoid recreating an inverted ice-cream cone."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is Pact used for in microservice architectures?",
+      "options": [
+        { "id": "a", "text": "Database schema migrations" },
+        { "id": "b", "text": "Consumer-driven contract testing between API consumers and providers" },
+        { "id": "c", "text": "Container image compression" },
+        { "id": "d", "text": "Python code formatting" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pact captures consumer expectations as a contract file and verifies the provider satisfies them without needing a live multi-service E2E environment."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should an E2E test runner verify that a newly started containerized web server is ready to accept requests?",
+      "options": [
+        { "id": "a", "text": "Wait 10 seconds with `sleep(10)`" },
+        { "id": "b", "text": "Poll `/healthz` every ~200 ms until it returns 200 OK or a bounded timeout expires" },
+        { "id": "c", "text": "Send the checkout POST immediately and ignore the first failure" },
+        { "id": "d", "text": "Check CPU usage on the host" }
+      ],
+      "answer": ["b"],
+      "explanation": "Readiness polling against `/healthz` eliminates startup race conditions while avoiding wasted fixed delays."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or False: Contract tests using OpenAPI specs have very low flakiness risk compared to full-stack browser E2E tests.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Contract tests evaluate deterministic schema rules against endpoints in 50-200 ms without browser drivers or external UI timing."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Go library validates HTTP requests and responses against an OpenAPI specification?",
+      "options": [
+        { "id": "a", "text": "`kin-openapi`" },
+        { "id": "b", "text": "`freezegun`" },
+        { "id": "c", "text": "`pytest-xdist`" },
+        { "id": "d", "text": "`gofumpt`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`kin-openapi` provides OpenAPI 3 parsing and `openapi3filter` request/response validation in Go."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the typical execution speed of a full-stack E2E journey test?",
+      "options": [
+        { "id": "a", "text": "Under 1 millisecond" },
+        { "id": "b", "text": "2 to 30+ seconds per journey" },
+        { "id": "c", "text": "5 to 10 microseconds" },
+        { "id": "d", "text": "Always under 15 ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "Driving real sockets, reverse proxies, databases, and background workers takes seconds per journey."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Node.js / TypeScript ecosystem, which package validates Supertest HTTP responses against an OpenAPI spec?",
+      "options": [
+        { "id": "a", "text": "`jest-openapi`" },
+        { "id": "b", "text": "`prettier`" },
+        { "id": "c", "text": "`nodemon`" },
+        { "id": "d", "text": "`ts-prune`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`jest-openapi` extends Jest/Vitest with `expect(res).toSatisfyApiSpec()` for OpenAPI contract validation."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: In-process integration tests are sufficient on their own to detect OpenAPI schema drift when developers update both code and integration tests together.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Developers often update integration test assertions alongside breaking model changes; only an external contract check catches the drift."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens in a bounded condition-polling loop if the target state is never reached before `deadline`?",
+      "options": [
+        { "id": "a", "text": "The loop runs forever until CI kills the runner after 6 hours" },
+        { "id": "b", "text": "The test fails immediately and explicitly with a clear timeout diagnostic message" },
+        { "id": "c", "text": "The test passes silently" },
+        { "id": "d", "text": "It skips the assertion" }
+      ],
+      "answer": ["b"],
+      "explanation": "A strict deadline guarantees the test fails fast with an actionable timeout error rather than hanging indefinitely."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Auth and Authorization Across Tenants",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/15-multi-tenancy-and-saas-architecture/02-auth-and-authorization-across-tenants/README.md",
+  "description": "Tenant-scoped JWT claims, blocking cross-tenant token replay, multi-org consultant identity modeling, and scoping password resets and invites.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is verifying a JWT's cryptographic signature and expiration insufficient for multi-tenant authorization?",
+      "options": [
+        { "id": "a", "text": "JWT signatures do not expire" },
+        { "id": "b", "text": "A valid signature proves who the user is, not that their token belongs to the request's resolved tenant" },
+        { "id": "c", "text": "HS256 cannot encode UUID strings" },
+        { "id": "d", "text": "Browsers strip JWT signatures on HTTPS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Any user on Tenant Attacker holds a validly signed JWT; without checking `token.tenant_id == request.state.tenant.id`, they can replay it against Tenant Acme."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What HTTP status code should the auth layer return when `token.tenant_id` does not match `request.state.tenant.id`?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["b"],
+      "explanation": "The token is cryptographically valid (authenticated), but the caller is forbidden from operating within the target tenant boundary (`403 Forbidden`)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the correct execution order for multi-tenant authorization checks?",
+      "options": [
+        { "id": "a", "text": "Evaluate RBAC role -> Resolve tenant -> Match token `tenant_id`" },
+        { "id": "b", "text": "Resolve tenant -> Verify JWT & match `token.tenant_id == request.tenant_id` -> Evaluate RBAC role" },
+        { "id": "c", "text": "Run SQL query -> Verify JWT -> Check role" },
+        { "id": "d", "text": "Check `X-Tenant-ID` header -> Skip JWT verification" }
+      ],
+      "answer": ["b"],
+      "explanation": "You must first establish the tenant boundary, verify the token belongs to that boundary, and only then check in-tenant RBAC roles."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An external auditor (`carol@auditing.com`) is an `auditor` in Acme and an `admin` in Globex. How should her identity be modeled?",
+      "options": [
+        { "id": "a", "text": "One global user row with `role = 'admin'` shared across both tenants" },
+        { "id": "b", "text": "Two separate tenant-scoped user/membership records (`UNIQUE (tenant_id, email)`) and separate tenant-bound JWTs" },
+        { "id": "c", "text": "Disable RBAC for external consultants" },
+        { "id": "d", "text": "Store her role only in a client-side cookie" }
+      ],
+      "answer": ["b"],
+      "explanation": "Separate tenant-scoped records and tenant-bound JWTs ensure Carol's `admin` role in Globex never bleeds into Acme where she is only an `auditor`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which JWT claim serves as the mandatory tenant boundary anchor?",
+      "options": [
+        { "id": "a", "text": "`org_slug`" },
+        { "id": "b", "text": "`tenant_id`" },
+        { "id": "c", "text": "`iat`" },
+        { "id": "d", "text": "`iss`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`tenant_id` (an immutable UUID/ID) is the authoritative tenant boundary anchor; `org_slug` is only informational."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: An unsigned `X-Tenant-ID` header sent by a client should take precedence over the `tenant_id` claim inside a signed JWT.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Unsigned headers are trivially spoofed by clients; signed JWT claims must never be overridden by unverified client headers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How can a password reset token be exploited in a multi-tenant SaaS if it only encodes `user_id` or `email` without `tenant_id`?",
+      "options": [
+        { "id": "a", "text": "It cannot be exploited" },
+        { "id": "b", "text": "A user in Tenant A and Tenant B could replay a reset token generated on Tenant A against Tenant B" },
+        { "id": "c", "text": "It deletes the PostgreSQL database" },
+        { "id": "d", "text": "It converts HS256 to RS256" }
+      ],
+      "answer": ["b"],
+      "explanation": "Binding `tenant_id` inside password reset and invite tokens ensures a token issued for Acme can only be redeemed on Acme."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should `/forgot-password` return when an email does not exist under the target tenant?",
+      "options": [
+        { "id": "a", "text": "`404 User not found in this organization`" },
+        { "id": "b", "text": "A generic message: 'If an account exists under this organization, a reset link has been dispatched.'" },
+        { "id": "c", "text": "A list of other tenants where the email exists" },
+        { "id": "d", "text": "`403 Forbidden`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Generic non-enumerating responses prevent attackers from probing whether specific corporate emails belong to a competitor's tenant."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should `org_slug` in a JWT not be used as the primary key for database queries?",
+      "options": [
+        { "id": "a", "text": "Strings cannot be indexed in PostgreSQL" },
+        { "id": "b", "text": "Organization slugs can be renamed by admins, whereas `tenant_id` UUIDs are immutable" },
+        { "id": "c", "text": "JWTs cannot contain strings" },
+        { "id": "d", "text": "`org_slug` is always null" }
+      ],
+      "answer": ["b"],
+      "explanation": "Using immutable `tenant_id` UUIDs avoids broken references and stale claims if an organization renames its subdomain slug."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the recommended lifetime (`exp`) range for short-lived multi-tenant access JWTs?",
+      "options": [
+        { "id": "a", "text": "15 to 60 minutes" },
+        { "id": "b", "text": "30 days" },
+        { "id": "c", "text": "1 year" },
+        { "id": "d", "text": "No expiration (`exp` omitted)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short lifetimes (15–60 minutes) limit the window of exposure if a token is leaked or a user is removed from a tenant."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or False: In a B2B SaaS, Broken Object Level Authorization (BOLA / IDOR) across tenants occurs when an endpoint checks authentication but fails to verify tenant ownership.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "BOLA happens when an authenticated caller accesses or mutates an object belonging to another tenant or user due to missing ownership/tenant checks."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the SEV-1 post-mortem, an attacker registered a free account on `attacker.saasplatform.com` and ran `DELETE https://acme.saasplatform.com/api/projects/proj_101`. Why did it succeed?",
+      "options": [
+        { "id": "a", "text": "The attacker guessed the server's HMAC secret key" },
+        { "id": "b", "text": "`get_current_user` verified the JWT signature but never checked `payload['tenant_id'] == request.state.tenant.id`" },
+        { "id": "c", "text": "HTTPS was disabled on Acme's subdomain" },
+        { "id": "d", "text": "PostgreSQL had too many indexes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the token was signed by the platform's own key, signature verification passed, and the missing `tenant_id` check let the attacker delete Acme's project."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if an API evaluates `token.role == 'admin'` *before* checking `token.tenant_id == request.tenant_id`?",
+      "options": [
+        { "id": "a", "text": "Nothing bad happens" },
+        { "id": "b", "text": "An admin of Tenant X could execute admin operations on Tenant Y if the tenant match step is skipped or bypassed" },
+        { "id": "c", "text": "The JWT automatically refreshes" },
+        { "id": "d", "text": "PostgreSQL RLS disables itself" }
+      ],
+      "answer": ["b"],
+      "explanation": "Roles are only meaningful inside a verified tenant boundary; evaluating roles before matching `tenant_id` risks cross-tenant privilege escalation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When a user is removed from Tenant A, why is checking `token.tenant_id` necessary alongside short token TTLs or revocation?",
+      "options": [
+        { "id": "a", "text": "`token.tenant_id` blocks cross-tenant replay immediately, while short TTLs/revocation limit stale access within Tenant A" },
+        { "id": "b", "text": "`token.tenant_id` automatically deletes the user's browser cookies" },
+        { "id": "c", "text": "JWTs cannot be revoked" },
+        { "id": "d", "text": "Short TTLs disable signature verification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tenant binding and short TTLs/revocation solve complementary problems: tenant boundary enforcement vs. membership revocation latency."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Using `UNIQUE (tenant_id, email)` lets the same email address hold `auditor` in Acme and `admin` in Globex.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Composite uniqueness allows separate user/membership rows per tenant, each with its own independent role and lifecycle."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which HTTP status code indicates missing, expired, or invalidly signed credentials, as opposed to a valid token for the wrong tenant?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "429 Too Many Requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "`401 Unauthorized` means authentication failed (missing/invalid/expired token); `403 Forbidden` means the caller is authenticated but not permitted in this tenant."
+    }
+  ]
+}

@@ -1,15 +1,31 @@
 # Module 07: Designing a Video Streaming or Large-Scale Search System
 
-> **Status:** Production Standard  
-> **Difficulty:** Advanced Distributed Systems  
-> **Estimated Time:** 3–4 Hours  
-> **Prerequisites:** Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Blob Storage & Inverted Index Fundamentals
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 8 of 13** · Prerequisites: Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Blob Storage & Inverted Index Fundamentals
 
----
+> [!sixty]
+> 1. **Never stream monolithic MP4s from origin databases.** Transcode uploads asynchronously into $2\text{–}6\text{ s}$ multi-bitrate chunks (HLS/DASH) and offload $>95\%$ of egress to Tier-1 Edge CDNs.
+> 2. **Adaptive Bitrate (ABR) adapts mid-playback.** Short immutable segments let players switch between 1080p and 360p seamlessly on cellular drops while caching segments at the edge for 1 year.
+> 3. **Partition search indexes by Document ID, not Dictionary Term.** Document partitioning lets writes hit one shard atomically, avoiding distributed 2PC transactions across term shards.
+> 4. **Execute search via Two-Phase Scatter-Gather.** Phase 1 broadcasts BM25 queries and collects `[DocID, Score]` Top-$K$ per shard; Phase 2 `MGET`s full JSON only for the global Top-$K$ winners.
+> 5. **Defend deep pagination with `search_after` cursors.** Deep `from=100000` forces every shard to rank $100,020$ docs in heap; `search_after` seeks directly in $O(1)$ per shard.
 
 > [!TIP]
 > **The Golden Rule of Media Streaming & Distributed Search**  
 > Never stream high-bandwidth binary payloads or execute full-text scans from monolithic database origins. For video architectures, decouple ingestion from playback via **Asynchronous Transcoding Pipelines** that slice video into $2\text{–}6\text{ second}$ chunks across multiple bitrates (HLS/DASH) and offload $>95\%$ of egress directly to **Tier-1 Edge CDNs**. For search architectures, decouple write ingestion from query evaluation using an **Inverted Index partitioned by Document ID**, executing searches via a **Two-Phase Scatter-Gather Coordinator** with local **BM25 scoring** and bounded Top-$K$ min-heap aggregation. Always defend deep pagination against memory exhaustion using cursor-based `search_after` rather than offset skipping.
+
+## Roadmap
+
+Video streaming and distributed full-text search are the two classic heavy-payload, high-fan-out system design problems: one optimizes global binary egress, the other sub-50 ms multi-shard relevance ranking.
+
+After this lecture you will be able to:
+- Architect an asynchronous video transcoding DAG (S3/GCS $\to$ Queue $\to$ GPU FFmpeg workers) producing HLS/DASH adaptive bitrate chunks.
+- Compare HLS, MPEG-DASH, LL-HLS, and WebRTC by latency, segment size, and transport.
+- Explain why Document-Partitioned inverted indexes beat Term-Partitioned indexes and trace Two-Phase Scatter-Gather with BM25.
+- Replace memory-exploding `from/size` deep pagination with `search_after` cursor seeking.
+
+> [!key]
+> High-scale media and search share one core principle: **decouple heavy ingestion/indexing pipelines from low-latency edge or scatter-gather read paths**.
 
 ---
 
@@ -57,6 +73,12 @@ sequenceDiagram
     Shards-->>Coord: JSON documents
     Coord-->>Client: 200 OK [Global Top-10]
 ```
+
+> [!model]
+> Think of Video ABR like **buying a book chapter-by-chapter in paperback or hardcover depending on your current internet speed**, and Two-Phase Search like **asking 10 librarians to each hand you their top 10 index cards (Phase 1), then fetching only the 10 winning books from the shelves (Phase 2)**.
+
+> [!pitfall]
+> **Term-partitioning a search index or using `from=100000` offset pagination.** Term partitioning requires distributed 2PC on every document write, while `from=100000` forces every shard to allocate and sort $100,000+$ documents per query, triggering coordinator OOMs.
 
 ---
 
@@ -494,6 +516,83 @@ curl.exe -s http://localhost:8000/videos/vid_981/master.m3u8
 > Using traditional `from=100000&size=20`, each shard must find and rank $100,020$ records, serializing millions of results across the network to the coordinator.  
 > With `search_after: [last_score, last_doc_id]`:
 > Shards utilize their internal sorted DocValues or B-Tree indexes to seek directly to the offset matching `(score < last_score)`. Each shard computes and returns **only the exact 20 records immediately following the cursor**. Coordinator memory stays constant at $O(\text{Size} \times \text{Shards})$ rather than $O(\text{From} \times \text{Shards})$, eliminating coordinator heap spikes.
+</details>
+
+---
+
+> [!cheatsheet] Video Streaming & Distributed Search — Master Cheat Sheet
+> ### 1. Video Streaming (YouTube / Netflix)
+> - **Ingestion:** Multipart upload to S3/GCS $\to$ Queue $\to$ GPU FFmpeg DAG transcodes $2\text{–}6\text{ s}$ chunks
+> - **Playback:** HLS (`.m3u8` + `.ts`) / MPEG-DASH (`.mpd`) for VoD; WebRTC (UDP) for $<500\text{ ms}$ live calls
+> - **CDN Offload:** Immutable chunks cached at edge (`Cache-Control: max-age=31536000`), absorbing $>95\%$ egress
+>
+> ### 2. Distributed Search (Elasticsearch / Lucene)
+> - **Sharding:** Document-Partitioned (`doc_id % N`) — single-shard atomic writes, parallel scatter-gather reads
+> - **Querying:** Phase 1 Scatter (`[DocID, BM25 Score]` Top-$K$) $\to$ Min-Heap Merge $\to$ Phase 2 `MGET` Fetch
+> - **Pagination:** `search_after: [last_score, last_doc_id]` ($O(\text{Size} \times \text{Shards})$ memory)
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Use pre-signed S3/GCS URLs for direct client uploads (never proxy multi-GB video through API servers)
+> - [ ] Deduplicate identical chunk uploads and parallelize GOP-split transcoding across workers
+> - [ ] Enforce global IDF/BM25 awareness or uniform document distribution across shards
+> - [ ] Reject or cap deep `from + size` offsets in favor of `search_after`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does HLS/DASH slice video into 2–6 second segments instead of serving one progressive MP4?**  
+> Small segments enable Adaptive Bitrate (ABR) switching mid-stream when cellular bandwidth fluctuates, deliver sub-second startup latency by fetching only the first chunk, and turn every segment into an immutable static blob that CDNs cache for up to a year.
+
+> [!interview]
+> **Why do Elasticsearch and Solr partition by Document ID rather than by Dictionary Term?**  
+> With Term Partitioning, indexing one document requires updating dozens of shards via fragile distributed transactions. With Document Partitioning, each shard owns a complete subset of documents in a local inverted index, making writes single-shard atomic while reads scatter-gather in parallel across cores.
+
+> [!interview]
+> **Explain the Two-Phase Scatter-Gather search flow and how `search_after` prevents OOMs.**  
+> In Phase 1, the coordinator broadcasts the query and each shard returns only its local Top-$K$ `(doc_id, bm25_score)` pairs; the coordinator merges them with a min-heap and in Phase 2 fetches full JSON documents only for the global Top-$K$ winners. For deep pages, `search_after: [last_score, last_doc_id]` seeks directly past the cursor on each shard instead of sorting `from + size` results in memory.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Video Streaming & Distributed Search Quiz](/practice/quiz/backend-sdi-video-streaming-search/).
+
+<details>
+<summary><strong>1. Why should clients upload raw multi-GB video files using pre-signed S3/GCS URLs?</strong></summary>
+
+Direct-to-object-store uploads bypass API server memory, bandwidth, and timeout limits while enabling resumable multipart transfers.
+</details>
+
+<details>
+<summary><strong>2. Which streaming protocol is best suited for sub-500 ms two-way video conferencing?</strong></summary>
+
+**WebRTC** (over UDP/SRTP), whereas HLS and MPEG-DASH target 2–6 second buffered VoD/broadcast playback over HTTP.
+</details>
+
+<details>
+<summary><strong>3. What does the <code>master.m3u8</code> HLS playlist contain?</strong></summary>
+
+A list of available bitrate/resolution variants (e.g., 1080p, 720p, 360p) and pointers to their respective segment playlists (`index.m3u8`).
+</details>
+
+<details>
+<summary><strong>4. Why does Two-Phase Scatter-Gather return only <code>[DocID, Score]</code> in Phase 1?</strong></summary>
+
+Returning full JSON documents for $K$ candidates from every shard wastes network bandwidth and coordinator memory; only the global Top-$K$ winners are hydrated in Phase 2.
+</details>
+
+<details>
+<summary><strong>5. Why does <code>from=100000&size=20</code> degrade search cluster memory?</strong></summary>
+
+Every shard must score, sort, and return $100,020$ hits to the coordinator so it can discard the first $100,000$ globally.
+</details>
+
+<details>
+<summary><strong>6. What two metrics does BM25 combine to rank document relevance?</strong></summary>
+
+Term Frequency (TF, with saturation) and Inverse Document Frequency (IDF), normalized by document length.
 </details>
 
 ---

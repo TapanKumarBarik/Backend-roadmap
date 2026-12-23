@@ -1,15 +1,31 @@
 # Module 02: Designing a URL Shortener
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate  
-> **Estimated Time:** 2–3 Hours  
-> **Prerequisites:** Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Caching Fundamentals
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 3 of 13** · Prerequisites: Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Caching Fundamentals
 
----
+> [!sixty]
+> 1. **URL shorteners are $100:1$ read-heavy systems.** Separate the write path (ID minting + primary DB write) from the high-velocity redirect path (Redis Cache-Aside + DB read replicas).
+> 2. **A 7-character Base62 code yields $3.52$ trillion URLs.** Using `[0-9, a-z, A-Z]` gives $\sim 96$ years of capacity at $100\text{M}$ new links/day without bloating mobile SMS URLs.
+> 3. **Use a Range-Leased ID Allocator instead of DB auto-increment or raw hashes.** Workers lease blocks of $1,000$–$10,000$ sequential integers and Base62-encode in memory with zero collisions and zero lock contention.
+> 4. **Return HTTP `302 Found` when click analytics matter.** `301 Moved Permanently` is cached by browsers and bypasses your servers, whereas `302` routes clicks through your edge for telemetry.
+> 5. **Shard storage by `hash(short_code)` and decouple analytics via Kafka.** Consistent hashing on `short_code` routes every point read to a single shard without scatter-gather.
 
 > [!TIP]
 > **The Golden Rule of URL Shortener Design**  
 > Never generate short codes using database auto-increments or uncoordinated cryptographic hashes. Auto-increments create a centralized single point of failure (SPoF) and leak sequential business metrics, while truncated hashes suffer probabilistic collisions that require expensive database read checks. Instead, decouple generation using a **Range-Leased ID Allocator** (workers lease blocks of $1,000–10,000$ sequential integers via atomic operations and encode them locally into **Base62 strings**), shard storage deterministically by `hash(short_code)`, and isolate the $100:1$ read-to-write ratio using a **Cache-Aside Redis tier with HTTP 302 redirects** to protect analytics telemetry.
+
+## Roadmap
+
+Designing TinyURL or Bitly looks deceptively simple until you have to mint collision-free short codes across dozens of stateless API workers while serving $100,000+\text{ redirects/sec}$ at sub-10 ms p99 latency.
+
+After this lecture you will be able to:
+- Size a Base62 namespace ($62^7 \approx 3.52\text{T}$) and compare hashing, UUID, Snowflake, and Range-Leased ID generation.
+- Design a lock-free Range-Leased ID Allocator and explain why skipped IDs on worker crashes are harmless.
+- Choose between HTTP `301` and `302` redirects based on browser caching vs. click-analytics requirements.
+- Shard the link database by `hash(short_code)` and isolate custom aliases using conditional `Put-If-Absent`.
+
+> [!key]
+> A production URL shortener is won at the **ID generation and read-path boundary**: lock-free range leasing eliminates write bottlenecks, while Redis Cache-Aside absorbs the $100:1$ redirect skew.
 
 ---
 
@@ -61,6 +77,12 @@ sequenceDiagram
     Note over App: Pointer hits 50,000
     App->>Alloc: INCRBY range_counter 1000
 ```
+
+> [!model]
+> Think of a Range-Leased ID Allocator like **handing each ticket booth a pre-numbered roll of 1,000 raffle tickets**: booths never call headquarters for individual tickets (zero contention), no two booths ever issue the same number (zero collisions), and if a booth closes early with unused tickets, the remaining numbers are simply skipped.
+
+> [!pitfall]
+> **Using HTTP `301 Moved Permanently` on a link-analytics product.** Browsers cache `301` responses aggressively, so repeat clicks never hit your servers—silently breaking click-through analytics, A/B destination updates, and link expiration enforcement.
 
 ---
 
@@ -529,6 +551,83 @@ HTTP_STATUS: 302 | REDIRECT_URL: https://cloud.google.com/architecture | TIME_TO
 > 1. When a user requests a custom alias, issue an atomic **Conditional Put-If-Absent** (or SQL `INSERT ... ON CONFLICT DO NOTHING`) against the primary data tier on the key `custom_alias`.
 > 2. If the row insertion fails due to a unique key constraint violation, return `409 Conflict: Alias already claimed`.
 > 3. If insertion succeeds, populate Redis and return `201 Created`. This completely isolates custom alias reservations from the high-throughput range allocator.
+</details>
+
+---
+
+> [!cheatsheet] Designing a URL Shortener — Master Cheat Sheet
+> ### 1. Capacity & Encoding
+> - **Base62 Alphabet:** `[0-9, a-z, A-Z]` ($62^7 = 3.52\text{ Trillion}$ codes $\approx 96\text{ yrs}$ at $100\text{M/day}$)
+> - **Read:Write Ratio:** Typically $100:1$ (optimize redirect path with Redis Cache-Aside)
+>
+> ### 2. Architecture & Tradeoffs
+> - **ID Minting:** Range-Leased Allocator (`INCRBY 1000` in ZooKeeper/etcd/Redis) $\to$ local `atomic.AddInt64` + Base62
+> - **Redirects:** `302 Found` (preserves analytics & expiration) vs. `301 Moved Permanently` (CDN/browser cached, zero analytics)
+> - **Sharding Key:** `MurmurHash3(short_code) % N` for $O(1)$ single-shard point lookups
+> - **Analytics:** Emit click events asynchronously to Kafka $\to$ ClickHouse (never block redirect)
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Handle custom aliases via atomic `INSERT ... ON CONFLICT DO NOTHING` (`409 Conflict` on duplicate)
+> - [ ] Guard against cache penetration on nonexistent codes (Bloom filter or short negative TTL)
+> - [ ] Enforce URL validation and malware/phishing blocklist on `POST /api/v1/links`
+> - [ ] Set `Cache-Control: private, max-age=90` on `302` responses if balancing server load and telemetry
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why choose a Range-Leased ID Allocator + Base62 over MD5/SHA-256 truncation for short-code generation?**  
+> Truncating a hash to 7 characters creates birthday-paradox collisions, forcing a database read-before-write check and retry loop on every link creation. Range leasing gives each worker a disjoint block of 1,000–10,000 integers via a single atomic `INCRBY`, guaranteeing zero collisions and local in-memory encoding at $100,000+\text{ IDs/sec}$.
+
+> [!interview]
+> **How do you prevent sequential Base62 IDs from leaking your daily link creation volume to competitors?**  
+> Either XOR/Feistel-permute the integer ID with a secret 42-bit key before Base62 encoding (preserving bijection and zero collisions), or randomize the step/prefix per range shard while keeping monotonicity inside the allocator.
+
+> [!interview]
+> **What happens if a viral link gets 50,000 clicks/sec and its Redis key expires or lives on a single hot shard?**  
+> A single Redis shard can saturate on one hot key. Mitigate by caching hot redirects in local L1 in-memory LRU caches on the API servers (with a short 30–60s TTL), using CDN edge caching where analytics allow, and applying singleflight coalescing on cache misses so only one DB query fires per expired key.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question URL Shortener Quiz](/practice/quiz/backend-sdi-url-shortener/).
+
+<details>
+<summary><strong>1. How many unique codes does a 7-character Base62 string support?</strong></summary>
+
+$62^7 \approx 3.52\text{ trillion}$ unique codes, enough for $\sim 96\text{ years}$ at $100\text{ million}$ new URLs per day.
+</details>
+
+<details>
+<summary><strong>2. Why is HTTP <code>302 Found</code> usually preferred over <code>301 Moved Permanently</code> in URL shorteners?</strong></summary>
+
+`302` ensures the browser sends redirect requests back to your server, enabling click analytics, fraud checks, and dynamic destination updates or expirations.
+</details>
+
+<details>
+<summary><strong>3. What happens to unused IDs when an API worker crashes mid-lease?</strong></summary>
+
+Those unused integers in the leased block are skipped permanently—which is completely harmless given the $3.52\text{ trillion}$ namespace.
+</details>
+
+<details>
+<summary><strong>4. Why should the URL database be sharded by <code>short_code</code> rather than <code>user_id</code>?</strong></summary>
+
+$99\%$ of traffic is `GET /{short_code}` point lookups. Sharding by `short_code` routes every redirect to a single shard without scatter-gather across all nodes.
+</details>
+
+<details>
+<summary><strong>5. How should custom user-defined aliases (e.g., <code>sho.rt/launch</code>) be allocated?</strong></summary>
+
+Bypass the range allocator and use an atomic conditional insert (`INSERT ... ON CONFLICT DO NOTHING` / `Put-If-Absent`), returning `409 Conflict` if already taken.
+</details>
+
+<details>
+<summary><strong>6. Why should click-tracking writes never happen synchronously on the redirect critical path?</strong></summary>
+
+Synchronous analytics DB writes add latency and couple redirect availability to the analytics store; instead, emit click events asynchronously to Kafka.
 </details>
 
 ---

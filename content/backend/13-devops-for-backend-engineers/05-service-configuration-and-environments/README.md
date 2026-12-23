@@ -1,11 +1,30 @@
 # Module 05: Service Configuration and Environments
 
-> **Prerequisites:** [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md), [01-the-12-factor-app-in-a-container](../01-the-12-factor-app-in-a-container/README.md), and [Config Management Fundamentals](../../08-observability-and-operational-readiness/02-config-management-fundamentals/README.md).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Backend engineers and cloud infrastructure architects managing multi-environment configurations, zero-trust secrets injection, and runtime feature toggling.
+<!-- hero: hld -->
+**Track 13: DevOps for Backend Engineers · Lesson 6 of 9** · Prerequisites: [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md), [01-the-12-factor-app-in-a-container](../01-the-12-factor-app-in-a-container/README.md), and [Config Management Fundamentals](../../08-observability-and-operational-readiness/02-config-management-fundamentals/README.md)
+
+> [!sixty]
+> 1. **One immutable image serves dev, staging, and prod.** Never rebuild per environment; inject all differences at runtime via `ConfigMap`s, secret vaults, and feature flags.
+> 2. **Validate config fail-fast on boot and guard against cross-env targeting.** Crash with exit code 1 on missing/invalid settings, and explicitly verify that non-prod `APP_ENV` values never point to a `prod` database URL.
+> 3. **Isolate environments by physical/IAM account boundaries, not naming conventions.** A shared Secrets Manager account with broad IAM wildcards lets a staging typo wipe a production database.
+> 4. **Wrap credentials in `SecretStr` / `SecretString` types.** Typed secret wrappers automatically redact values to `**********` in logs, crash dumps, and debuggers.
+> 5. **Parameterize behavior, never branch on `if APP_ENV == "prod"`.** Environment-name branches leave production code untested in staging; use explicit config flags and retire temporary release toggles within 14 days of 100% rollout.
 
 > [!TIP]
 > **Golden Rule of Service Configuration:** An immutable container image must run identically in development, staging, and production without rebuilding. Differences across environments must exist exclusively in injected runtime configuration, secrets must be typed to prevent log leakage and strictly isolated by environment scopes, and feature flags should decouple code deployment from feature release.
+
+## Roadmap
+
+A single copy-pasted secret path or an unvalidated `.env` assumption can connect a staging test runner straight to your production database.
+
+After this lecture you will be able to:
+- Classify configuration into static constants, non-sensitive env config, dynamic feature flags, and confidential secrets.
+- Implement fail-fast startup config validators (Pydantic `BaseSettings`, Zod, Go, C#) with `SecretStr` log redaction and staging/prod parity guards.
+- Enforce physical/account-level secret isolation and least-privilege DB roles so non-prod environments cannot access or truncate prod data.
+- Manage feature flag lifecycles (release toggles vs. operational kill-switches) and avoid combinatorial flag debt.
+
+> [!key]
+> Environment parity means identical binaries everywhere, fail-fast typed configuration at boot, and cryptographic/account isolation between non-production and production secrets.
 
 ---
 
@@ -14,6 +33,12 @@
 ### The Secure Configuration & Feature Flag Lifecycle
 
 To achieve true dev/prod parity, runtime configuration is externalized from container images. Non-sensitive settings are injected via environment descriptors (ConfigMaps), while sensitive credentials are dynamically pulled from cryptographically isolated secret vaults.
+
+> [!model]
+> Think of service configuration like **a universal power adapter with keyed voltage plugs**: the appliance (your container image) is identical everywhere, while each outlet (dev, staging, prod) supplies its own keyed ConfigMap/Vault credentials—and a fuse (fail-fast validator) trips immediately if a 240V prod plug is wired into a staging socket.
+
+> [!pitfall]
+> **Sharing one Secrets Manager account across staging and prod, or branching on `if APP_ENV == "prod"`.** Broad cross-env IAM permissions let a staging typo read prod secrets, while `APP_ENV == "prod"` branches guarantee code paths remain untested until they hit real users.
 
 ```mermaid
 flowchart TD
@@ -393,6 +418,78 @@ While environment variables satisfy Factor III, they have **severe leak paths in
 4. **`docker inspect` Exposure:** Anyone with read permissions to the Docker daemon can execute `docker inspect <container>` and view all `-e` parameters in cleartext.
 
 **Mounting via In-Memory Files (`tmpfs`):** Mounting secrets to `/run/secrets/` keeps data in RAM, avoids disk persistence, does not leak into `/proc/environ` or `docker inspect`, and enables automatic, zero-restart secret rotation when the vault updates the secret file.
+</details>
+
+---
+
+> [!cheatsheet] Service Configuration & Environments — Master Cheat Sheet
+> ### 1. Configuration Tiers
+> - **Non-Sensitive Env Config (`LOG_LEVEL`, `PORT`):** Kubernetes `ConfigMap` / `envFrom`.
+> - **Confidential Secrets (`DATABASE_URL`, API keys):** Isolated per-account Vault + `tmpfs` `/run/secrets/` mounts; wrap in `SecretStr`.
+> - **Feature Flags:** Release toggles (retire within ~14 days) vs. Operational kill-switches (permanent, real-time).
+>
+> ### 2. Security & Parity Checklist
+> - [ ] Disable `.env` file loading in production containers (`env_file=None`)
+> - [ ] Validate all required config at boot; crash with `exit 1` on missing/invalid values
+> - [ ] Add a parity guard rejecting non-prod `APP_ENV` paired with a `prod` database URL
+> - [ ] Separate staging and prod into distinct cloud accounts with zero cross-account IAM secret access
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How can a staging CI test suite accidentally wipe a production database, and what three layers prevent it?**  
+> If staging and production share a cloud account/vault with wildcard IAM permissions (`GetSecretValue` on `*`), a copy-paste error in staging values can pull `/backend/prod/DATABASE_URL`. Prevent it with: 1) separate cloud accounts per environment, 2) least-privilege DB roles without `TRUNCATE`/`DROP` for app pools, and 3) a boot-time parity guard that crashes if `APP_ENV != "prod"` while `DATABASE_URL` contains `prod`.
+
+> [!interview]
+> **Why is `if config.APP_ENV == "prod": enable_fraud_check()` an anti-pattern?**  
+> It breaks Factor X (Dev/Prod Parity) by creating code paths that never execute in dev, CI, or staging. Any bug or misconfigured API key stays hidden until production. Parameterize behavior with an explicit boolean config (`ENABLE_FRAUD_CHECKS=true`) so staging tests the exact same code path.
+
+> [!interview]
+> **Why is mounting secrets as in-memory `tmpfs` files (`/run/secrets/db_password`) often safer than passing `-e DB_PASSWORD=...`?**  
+> Environment variables are inherited by child processes, readable via `/proc/<PID>/environ`, exposed in `docker inspect`, and often dumped into crash reports (Sentry/Datadog). Mounting secrets in `tmpfs` keeps them in RAM only, avoids process/inspect exposure, and supports zero-restart rotation.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Service Configuration & Environments Quiz](/practice/quiz/backend-devops-service-config-envs/).
+
+<details>
+<summary><strong>1. Why should a production container image never contain a baked-in <code>.env</code> file?</strong></summary>
+
+Baking `.env` into the image violates Factor III (Config) and image immutability: it leaks credentials into image layers and prevents the same image from running across dev, staging, and prod.
+</details>
+
+<details>
+<summary><strong>2. What is the purpose of wrapping credentials in <code>SecretStr</code> (Python) or <code>SecretString</code> (Go/TS/C#)?</strong></summary>
+
+It overrides string formatting (`__str__`/`toString()`) to return `**********`, preventing accidental plaintext credential leakage in structured logs and exception tracebacks.
+</details>
+
+<details>
+<summary><strong>3. What should happen when a containerized service boots with a missing or malformed <code>DATABASE_URL</code>?</strong></summary>
+
+It should fail fast—printing a clear validation error to `stderr` and exiting with status code `1`—so orchestrators halt the rollout immediately instead of serving broken traffic.
+</details>
+
+<details>
+<summary><strong>4. What is the difference between a Release Toggle and an Operational Kill-Switch?</strong></summary>
+
+A Release Toggle is temporary (1–4 weeks) to decouple deploy from release and must be deleted after 100% rollout; an Operational Kill-Switch is permanent so on-call can instantly disable a degraded non-critical dependency.
+</details>
+
+<details>
+<summary><strong>5. Why do stale feature flags create exponential testing risk?</strong></summary>
+
+$N$ independent boolean flags create $2^N$ possible runtime code-path combinations; 48 stale flags yield trillions of states that automated tests can never cover.
+</details>
+
+<details>
+<summary><strong>6. Why should staging and production use separate cloud accounts for Secrets Manager/Vault?</strong></summary>
+
+Naming conventions (`/prod/` vs `/staging/`) are fragile; separate cloud accounts enforce cryptographic and IAM boundaries so staging physically cannot read production secrets.
 </details>
 
 ---

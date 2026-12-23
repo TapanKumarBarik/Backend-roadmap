@@ -1,0 +1,211 @@
+{
+  "title": "Capstone: Build a Small SaaS",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/15-multi-tenancy-and-saas-architecture/06-capstone-build-a-small-saas/README.md",
+  "description": "End-to-end multi-tenant SaaS pipeline integrating subdomain routing, rate limiting, tenant-scoped JWT auth, atomic quota metering, and transaction-scoped PostgreSQL RLS.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the capstone's five-stage request lifecycle, what is the correct order of enforcement?",
+      "options": [
+        { "id": "a", "text": "Postgres RLS -> Quota check -> Tenant routing -> JWT auth" },
+        { "id": "b", "text": "Tenant routing -> Rate limiter -> JWT & `tenant_id` match -> Atomic quota check -> `SET LOCAL` + Postgres RLS" },
+        { "id": "c", "text": "JWT auth -> Postgres RLS -> Rate limiter -> Tenant routing" },
+        { "id": "d", "text": "Atomic quota check -> Tenant routing -> Rate limiter" }
+      ],
+      "answer": ["b"],
+      "explanation": "Requests are first bound to a tenant, throttled, authenticated against that tenant, metered against plan quotas, and finally executed under `SET LOCAL` RLS."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Your RLS unit tests pass locally, but in production `SELECT * FROM projects` returns every tenant's rows. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "The production app is connecting as a PostgreSQL superuser or table owner, which bypasses RLS by default" },
+        { "id": "b", "text": "PostgreSQL disables RLS when TLS is enabled" },
+        { "id": "c", "text": "UUIDs are not supported by RLS" },
+        { "id": "d", "text": "The `Host` header was lowercase" }
+      ],
+      "answer": ["a"],
+      "explanation": "Superusers (`postgres`, `rds_superuser`) and table owners bypass RLS by default; production apps must connect as an unprivileged `app_user` role."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `SET LOCAL app.current_tenant = :tid` mandatory instead of `SET app.current_tenant = :tid` behind PgBouncer or HikariCP?",
+      "options": [
+        { "id": "a", "text": "`SET LOCAL` is faster to parse" },
+        { "id": "b", "text": "Session-level `SET` persists on pooled connections after checkout, leaking Tenant A's context to the next request, whereas `SET LOCAL` resets automatically at transaction end" },
+        { "id": "c", "text": "`SET` only works for integer values" },
+        { "id": "d", "text": "`SET LOCAL` disables connection pooling" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SET LOCAL` is strictly transaction-scoped and automatically resets when `COMMIT` or `ROLLBACK` runs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Alice holds a valid JWT for `acme.saas.local` and sends it to `https://globex.saas.local/api/v1/projects`. Which status code must the capstone return?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "401 Unauthorized" },
+        { "id": "c", "text": "403 Forbidden" },
+        { "id": "d", "text": "404 Not Found" }
+      ],
+      "answer": ["c"],
+      "explanation": "The JWT signature is valid, but `token_claims['tenant_id'] != request.state.tenant.id`, so the auth layer rejects it with `403 Forbidden`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which subsystem in the capstone emits `402 Payment Required`?",
+      "options": [
+        { "id": "a", "text": "Routing Middleware" },
+        { "id": "b", "text": "Rate Limiter Governor" },
+        { "id": "c", "text": "Entitlement / Quota Metering Engine when a plan limit (e.g., max 3 projects) is reached" },
+        { "id": "d", "text": "PostgreSQL RLS policy" }
+      ],
+      "answer": ["c"],
+      "explanation": "Exceeding a commercial plan allocation returns `402 Payment Required`."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Executing `SELECT * FROM projects` as `app_user` without running `SET LOCAL app.current_tenant` should return 0 rows.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A fail-closed RLS policy evaluates `NULLIF(current_setting('app.current_tenant', true), '')::uuid` to `NULL` and returns zero rows."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which subsystem emits `429 Too Many Requests` in the capstone?",
+      "options": [
+        { "id": "a", "text": "Rate Limiter Governor when burst traffic exceeds `plan.rate_limit_per_min`" },
+        { "id": "b", "text": "JWT signature decoder" },
+        { "id": "c", "text": "Subdomain parser" },
+        { "id": "d", "text": "Provisioning worker" }
+      ],
+      "answer": ["a"],
+      "explanation": "The rate governor enforces per-tenant velocity limits and returns `429` with `Retry-After`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What SQL command adds an extra layer of defense so even the table owner cannot bypass RLS on `projects`?",
+      "options": [
+        { "id": "a", "text": "`ALTER TABLE projects DISABLE ROW LEVEL SECURITY;`" },
+        { "id": "b", "text": "`ALTER TABLE projects FORCE ROW LEVEL SECURITY;`" },
+        { "id": "c", "text": "`GRANT ALL ON projects TO PUBLIC;`" },
+        { "id": "d", "text": "`CREATE INDEX ON projects (id);`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`FORCE ROW LEVEL SECURITY` applies RLS policies even to the table owner (though superusers still bypass)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If a request arrives with `Host: nonexistent.saas.local`, which subsystem handles it and what status code is returned?",
+      "options": [
+        { "id": "a", "text": "Auth Middleware -> `401 Unauthorized`" },
+        { "id": "b", "text": "Ingress Routing Middleware -> `404 Not Found`" },
+        { "id": "c", "text": "Billing Engine -> `402 Payment Required`" },
+        { "id": "d", "text": "Postgres RLS -> `200 OK` with empty list" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unknown tenant subdomains are rejected fail-closed at the routing middleware with `404 Not Found`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if an attacker attempts to register `admin.saas.local` during signup?",
+      "options": [
+        { "id": "a", "text": "They gain access to the platform admin dashboard" },
+        { "id": "b", "text": "Routing/ingress validation rejects the reserved slug with `400 Bad Request` (or `422`)" },
+        { "id": "c", "text": "Stripe upgrades them to Pro" },
+        { "id": "d", "text": "PostgreSQL renames the slug to `admin-2`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reserved infrastructure slugs (`admin`, `api`, `auth`, `www`) are blocked at ingress and database layers."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or False: In the capstone, `401 Unauthorized` means the JWT is missing, expired, or has an invalid signature, whereas `403 Forbidden` means a valid JWT was used against the wrong tenant or lacks permissions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`401` covers authentication failures; `403` covers tenant mismatch and RBAC authorization failures."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does the capstone verify that `SET LOCAL` inside `BEGIN ... COMMIT` does not leak across pooled connections?",
+      "options": [
+        { "id": "a", "text": "By restarting PostgreSQL after every query" },
+        { "id": "b", "text": "Once the transaction commits or rolls back, `current_setting('app.current_tenant', true)` automatically reverts to empty/unset for the next transaction" },
+        { "id": "c", "text": "By disabling transactions" },
+        { "id": "d", "text": "By storing `tenant_id` in `Host` headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "PostgreSQL automatically resets `SET LOCAL` GUC variables at transaction boundaries."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a SQL injection or missing `WHERE` clause occurs in a handler inside the capstone, what still prevents Tenant B from reading Tenant A's rows?",
+      "options": [
+        { "id": "a", "text": "The frontend CSS" },
+        { "id": "b", "text": "PostgreSQL Row-Level Security bound to `app.current_tenant`" },
+        { "id": "c", "text": "The `Retry-After` header" },
+        { "id": "d", "text": "The `202 Accepted` status code" }
+      ],
+      "answer": ["b"],
+      "explanation": "Database-enforced RLS acts as the final defense-in-depth safety net even if application SQL omits a `WHERE tenant_id = ...` filter."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which module's pattern ensures the capstone's `POST /signup` flow handles retries without creating duplicate tenants?",
+      "options": [
+        { "id": "a", "text": "Module 03: Idempotent asynchronous provisioning state machine" },
+        { "id": "b", "text": "Module 05: Leaky bucket" },
+        { "id": "c", "text": "Module 01: Vanity CNAME" },
+        { "id": "d", "text": "Module 04: Soft storage reconciliation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Module 03's idempotent async provisioning pattern prevents duplicate tenant rows and partial zombie states."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: In a multi-tenant SaaS, defense-in-depth means relying on a single layer (such as RLS) is enough, so middleware tenant matching can be skipped.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Defense-in-depth requires every layer—routing, rate limiting, JWT tenant matching, quota metering, and RLS—to enforce its boundary independently."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What invariant assertion verifies that Ingress Resolution ran before any tenant-scoped route handler?",
+      "options": [
+        { "id": "a", "text": "`request.state.tenant != null`" },
+        { "id": "b", "text": "`response.status_code == 200`" },
+        { "id": "c", "text": "`len(projects) > 0`" },
+        { "id": "d", "text": "`token.exp > 0`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Asserting `request.state.tenant != null` (and failing with `500` if missing) guarantees no handler ever runs without resolved tenant context."
+    }
+  ]
+}

@@ -1,15 +1,33 @@
 # Module 04: Designing a Distributed Cache and Key-Value Store
 
-> **Status:** Production Standard  
-> **Difficulty:** Advanced Distributed Systems  
-> **Estimated Time:** 3–4 Hours  
-> **Prerequisites:** Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Distributed Hash Tables & CAP Theorem
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 5 of 13** · Prerequisites: Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Distributed Hash Tables & CAP Theorem
 
----
+> [!sixty]
+> 1. **Never partition cache keys with `hash(key) % N`.** Adding or removing one node remaps $\sim 90\%+$ of keys, triggering a massive cache miss storm against the database.
+> 2. **Use a Consistent Hash Ring with 100–250 virtual nodes per host.** Scaling a cluster only migrates $\sim 1/N$ of keys while keeping key distribution uniform across physical servers.
+> 3. **Configure Tunable Quorums ($W + R > N$) for strong consistency.** With $N=3, W=2, R=2$, read and write quorums intersect on at least one up-to-date replica without distributed two-phase commits.
+> 4. **Defend against Stampede, Penetration, and Avalanche.** Use Singleflight request coalescing for hot expired keys, Bloom filters or negative caching for missing keys, and $\pm 15\%$ TTL jitter to stagger expirations.
+> 5. **Match eviction policy to workload locality.** LRU excels for temporal recency (sessions, profiles), LFU protects static hot items (catalogs), and ARC adapts dynamically to shifting patterns.
 
 > [!TIP]
 > **The Golden Rule of Distributed Storage & Caching**  
 > Never partition state across a distributed cluster using naive modular arithmetic (`hash(key) % N`). When the node count $N$ changes during scaling or hardware failures, naive hashing remaps $(N-1)/N \approx 99\%$ of all keys, triggering catastrophic network reshuffling and database melt-down. Instead, map keys and nodes onto a **Consistent Hash Ring with Virtual Nodes (100–250 vnodes per physical host)** so that adding or removing a node migrates only $1/N$ of keys. Guarantee data freshness and partition tolerance via **Tunable Quorums ($W + R > N$)**, and defend the system against the three classic cache disasters: **Stampede** (use Singleflight request coalescing), **Penetration** (use Bloom filters or negative caching), and **Avalanche** (use randomized TTL jitter $\pm 15\%$).
+
+## Roadmap
+
+When a single Redis node hits its $100\text{K QPS}$ or $64\text{ GB}$ RAM ceiling, partitioning across a cluster introduces three hard distributed problems: key rebalancing on node churn, replica consistency, and coordinated miss storms.
+
+After this lecture you will be able to:
+- Design a Consistent Hash Ring with virtual nodes that limits key migration to $\sim 1/N$ during cluster scaling.
+- Tune Dynamo-style quorum parameters ($N, W, R$) to trade off read/write latency against strong read-after-write consistency.
+- Compare LRU, LFU, FIFO, and ARC eviction policies and choose the right data structures ($O(1)$ hash map + doubly-linked list).
+- Mitigate Cache Stampede, Cache Penetration, and Cache Avalanche using Singleflight, Bloom filters, and TTL jitter.
+
+> [!key]
+> Distributed caching succeeds when **key placement is stable under churn** (consistent hashing + vnodes) and **origin databases are shielded from coordinated misses** (Singleflight + Bloom filters + TTL jitter).
+
+<!-- play: cache-eviction-lab -->
 
 ---
 
@@ -65,6 +83,12 @@ sequenceDiagram
     Coord-->>Client: 200 OK (v2)
     Coord->>Replicas: Async repair N3
 ```
+
+> [!model]
+> Think of Consistent Hashing with Virtual Nodes like **placing 150 numbered mailboxes for each post office branch around a circular city boulevard**: keys walk clockwise to the next mailbox, so opening or closing one branch only moves the mail between its mailboxes and their immediate neighbors ($\sim 1/N$).
+
+> [!pitfall]
+> **Running `hash(key) % N` in a growing cache cluster or setting uniform fixed TTLs at boot.** Modulo hashing orphans $\sim 91\%$ of keys when scaling from 10 to 11 nodes, while uniform 1-hour TTLs cause every cached item warmed at startup to expire simultaneously in a thundering Cache Avalanche.
 
 ---
 
@@ -465,6 +489,84 @@ Theoretical Ideal : ~25.0% (1/N)
 > When a cache key expires under heavy read traffic, 10,000 concurrent requests arrive on an application server.  
 > **Singleflight Mechanism:**  
 > The application maintains an in-memory map of `key -> *call` protected by a mutex. When request 1 arrives and detects a cache miss, it creates a `call` struct, registers it, and initiates the database query. Requests 2 through 10,000 see that a query for `key` is already in flight; instead of hitting the database, they subscribe to the broadcast channel of request 1. When request 1 receives the DB result, it populates the cache and delivers the identical result to all 9,999 waiting requests simultaneously. Exactly 1 database query is executed instead of 10,000.
+</details>
+
+---
+
+> [!cheatsheet] Distributed Cache & KV Store — Master Cheat Sheet
+> ### 1. Partitioning & Consistency
+> - **Consistent Hashing:** $2^{32}-1$ ring + **100–250 vnodes/host** $\implies$ only $\sim 1/N$ keys migrate on scale
+> - **Quorum Invariant:** $W + R > N$ guarantees strong consistency (e.g., $N=3, W=2, R=2$); $W=1, R=1$ gives eventual consistency
+> - **Read Repair:** Coordinator compares versions on read and asynchronously repairs stale replicas
+>
+> ### 2. Eviction & Failure Defenses
+> - **Eviction:** `LRU` (recency, $O(1)$ map + DLL) · `LFU` (frequency) · `ARC` (adaptive)
+> - **Cache Stampede:** Singleflight request coalescing (1 DB query per expired hot key)
+> - **Cache Penetration:** Bloom filter or short-TTL negative caching (`NULL` sentinel)
+> - **Cache Avalanche:** Randomized TTL jitter ($\text{TTL} \pm 15\%$) + multi-AZ failover
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Never use `hash(key) % N` for stateful cache sharding
+> - [ ] Add $\pm 15\%$ TTL jitter to all batch-warmed or uniform-TTL keys
+> - [ ] Wrap hot-key miss paths with Singleflight coalescing
+> - [ ] Size `maxmemory` and eviction policy (`allkeys-lru` / `allkeys-lfu`) explicitly in Redis
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does adding 1 node to a 10-node `hash(key) % N` cache cluster cause a catastrophic database spike, and how do virtual nodes fix it?**  
+> Changing the divisor from 10 to 11 changes the remainder for $\sim 10/11 \approx 91\%$ of keys, causing an instant $91\%$ cache miss storm. Consistent hashing restricts migration to $1/(N+1) \approx 9.1\%$, and adding 100–250 virtual nodes per physical host prevents uneven ring arcs or cascading overload when a single physical node fails.
+
+> [!interview]
+> **In a Dynamo-style KV store with $N=3$, how do you choose between $(W=2, R=2)$ and $(W=3, R=1)$?**  
+> Both satisfy $W + R > N$ for strong consistency. Choose $(W=2, R=2)$ for balanced read/write workloads that tolerate 1 replica being down for both reads and writes. Choose $(W=3, R=1)$ only for extreme read-heavy workloads where single-replica read latency is critical, accepting that writes fail if any of the 3 replicas is unreachable.
+
+> [!interview]
+> **How do you defend against Cache Stampede, Penetration, and Avalanche together?**  
+> Use **Singleflight** in the application tier so 10,000 concurrent misses on one expired key collapse into a single DB query (Stampede); place a **Bloom filter** or short-TTL negative cache in front of missing keys so bogus IDs never reach the DB (Penetration); and apply **$\pm 15\%$ TTL jitter** so keys never expire in synchronized waves (Avalanche).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Cache & Key-Value Store Quiz](/practice/quiz/backend-sdi-distributed-cache-kv/).
+
+<details>
+<summary><strong>1. Roughly what percentage of keys are remapped when scaling from 10 to 11 nodes under <code>hash(key) % N</code> vs. consistent hashing?</strong></summary>
+
+$\sim 91\%$ under `hash(key) % N` vs. only $\sim 9.1\%$ ($1/11$) under consistent hashing.
+</details>
+
+<details>
+<summary><strong>2. Why do production consistent hash rings assign 100–250 virtual nodes per physical server?</strong></summary>
+
+Virtual nodes smooth out key-space variance across servers and spread a failed node's load evenly across many surviving hosts instead of overloading a single neighbor.
+</details>
+
+<details>
+<summary><strong>3. What condition must $W$, $R$, and $N$ satisfy to guarantee strong read-after-write consistency?</strong></summary>
+
+$W + R > N$, ensuring the write quorum and read quorum overlap on at least one up-to-date replica.
+</details>
+
+<details>
+<summary><strong>4. Which two data structures combine to implement an $O(1)$ LRU cache?</strong></summary>
+
+A **Hash Map** (for $O(1)$ key lookup) pointing to nodes in a **Doubly-Linked List** (for $O(1)$ move-to-front and tail eviction).
+</details>
+
+<details>
+<summary><strong>5. What is the difference between Cache Stampede and Cache Penetration?</strong></summary>
+
+**Stampede** occurs when a valid hot key expires and thousands of concurrent requests hit the DB simultaneously; **Penetration** occurs when requests query nonexistent keys that bypass the cache on every call.
+</details>
+
+<details>
+<summary><strong>6. How does adding $\pm 15\%$ TTL jitter prevent a Cache Avalanche?</strong></summary>
+
+It desynchronizes expiration timestamps across keys so cached items expire gradually rather than collapsing onto the database in one synchronized wave.
 </details>
 
 ---

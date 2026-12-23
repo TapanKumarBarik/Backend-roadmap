@@ -1,8 +1,27 @@
 # Module 10: API Design Tradeoffs in Practice
 
-> **Prerequisites**: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md), [01-grpc-fundamentals](../01-grpc-fundamentals/README.md), [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), and [09-api-gateways-and-bff](../09-api-gateways-and-bff/README.md).  
-> **Estimated Reading Time**: 35 minutes  
-> **Target Audience**: Staff Software Engineers, Systems Architects, and Technical Leads operating unified, multi-paradigm enterprise architectures.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 11 of 13** · Prerequisites: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md), [01-grpc-fundamentals](../01-grpc-fundamentals/README.md), [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), [09-api-gateways-and-bff](../09-api-gateways-and-bff/README.md)
+
+> [!sixty]
+> 1. **Enforce "One Domain, Many Edges."** Keep business validation and invariants in a single protocol-agnostic domain layer; REST controllers, gRPC servicers, and GraphQL resolvers are thin ports/adapters.
+> 2. **Never mix versioning rules across paradigms.** Version REST via coarse URLs (`/v1`, `/v2`), Protobuf via **immutable field tag numbers** (`reserved` when retired), and GraphQL via **additive evolution + `@deprecated`**.
+> 3. **Renumbering a Protobuf tag is a silent, catastrophic bug.** Because Protobuf transmits tag numbers—not names—over the wire, swapping tags transposes values silently without raising deserialization errors.
+> 4. **Never leak internal gRPC models directly through a GraphQL BFF.** Always map internal Protobuf DTOs to dedicated GraphQL types so internal refactors cannot break mobile clients.
+> 5. **Gate contract changes in CI for every protocol.** Use `buf breaking` for `.proto`, OpenAPI diffs for REST, and `graphql-inspector` / Rover for GraphQL.
+
+## Roadmap
+
+Alphabetizing two fields in a `.proto` file can silently transpose a risk tier and a credit limit—issuing \$4.8M in fraudulent overdrafts without a single compiler or runtime error.
+
+After this lecture you will be able to:
+- Architect a **Hexagonal (Ports and Adapters)** backend where one domain core serves REST, gRPC, and GraphQL without duplicating rules.
+- Apply each paradigm's native **backward-compatibility and deprecation mechanics** without cross-protocol mistakes.
+- Prevent **leaky internal models** and **forked business logic** across multi-edge teams.
+- Complete the **Track 11 Cumulative Review** synthesizing paradigm selection, streaming, GraphQL, real-time delivery, and edge gateways.
+
+> [!key]
+> Put business rules once in a protocol-agnostic domain core, adapt them at thin REST/gRPC/GraphQL edges, and enforce each protocol's native evolution rules (`buf breaking`, OpenAPI diff, GraphQL schema checks) in CI.
 
 ---
 
@@ -43,6 +62,12 @@ flowchart LR
     P1["Proto: id=1, total=2"] -->|Add| P2["+ currency=3, reserved 4..10"]
     G1["GQL: id, total"] -->|Add| G2["+ currency, @deprecated"]
 ```
+
+> [!model]
+> Think of **One Domain, Many Edges** like a **restaurant kitchen with three ordering windows**: the chef (domain layer) cooks every dish using one recipe book regardless of whether the order came from the dine-in counter (GraphQL BFF), the drive-thru (REST partner API), or the internal catering belt (gRPC).
+
+> [!pitfall]
+> **Renumbering Protobuf tags, returning raw Protobuf structs from GraphQL resolvers, or duplicating validation in controllers.** Swapping Protobuf tag numbers silently corrupts wire data, returning raw Protobuf types couples mobile apps to internal refactors, and putting business rules in REST/GraphQL handlers causes compliance rules to fork.
 
 ---
 
@@ -538,6 +563,78 @@ Closed-book. Don't reopen modules 00–07 while attempting these — this is the
 7. **Client (mobile) → API gateway → BFF → services → data.** Client → gateway: over the public edge (HTTPS); the **gateway** terminates auth, enforces the **rate limit**, and routes. Gateway → **BFF** (GraphQL): the BFF aggregates and **resolves the over-/under-fetch**, shaping one screen response. BFF → **services** over **gRPC** (typed, fast, same datacenter); services own domain logic. Services → **data** (DB/cache). The **BFF** resolves over-/under-fetch; the **gateway** enforces the rate limit; the **services** own the domain.
 8. With one client and a CRUD app there's **no concrete pain** any of the three solves: gRPC's typing/throughput matters between *chatty internal services* they don't have; a GraphQL BFF's field-picking matters for *rich/multiple clients* they don't have; a gateway's centralized edge policy matters across *many services/partners* they don't have — each would add ops burden, a hop/SPOF, or a learning curve for a benefit that isn't yet needed (module 00). Later triggers: add **gRPC** when internal service-to-service traffic becomes a measured JSON/HTTP tax; add a **GraphQL BFF** when a rich or second client suffers over-/under-fetch; add a **gateway** when edge policy is duplicated across enough services or a partner program needs central key/quota management.
 
+</details>
+
+---
+
+> [!cheatsheet] Multi-Paradigm API Design Tradeoffs — Master Cheat Sheet
+> ### 1. Evolution Rules by Paradigm
+> - **REST:** Explicit `/v1/` -> `/v2/`, additive optional fields, `Deprecation` + `Sunset` headers.
+> - **gRPC (Protobuf):** Never renumber/reuse tags; add new tag numbers; mark retired tags/names `reserved`.
+> - **GraphQL:** Single graph; additive fields + `@deprecated`; never weaken output `T!` -> `T`.
+>
+> ### 2. Ports & Adapters Checklist
+> - [ ] Keep all domain validation and invariants in a single protocol-agnostic domain service
+> - [ ] Translate domain errors idiomatically per edge (HTTP 422, gRPC `INVALID_ARGUMENT`, GraphQL Result Union)
+> - [ ] Map internal gRPC DTOs to separate GraphQL BFF types (never leak `.proto` types to clients)
+> - [ ] Run `buf breaking` and GraphQL schema checks in CI on every PR
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is renumbering a Protobuf field tag more dangerous than renaming a REST JSON field?**  
+> REST/JSON transmits field names as text, so a rename surfaces immediately as a missing field. Protobuf transmits **only integer field tag numbers and wire types**; swapping tags 2 and 3 silently transposes values on the wire if producers and consumers deploy out of sync.
+
+> [!interview]
+> **How does the Ports and Adapters (Hexagonal) pattern prevent business logic from forking across REST, gRPC, and GraphQL?**  
+> All domain rules (e.g., quantity checks, compliance thresholds) live in one pure domain function. REST routes, gRPC servicers, and GraphQL resolvers act strictly as thin adapters that unmarshal input, invoke the domain function, and translate outcomes to HTTP status codes, gRPC codes, or GraphQL Result Unions.
+
+> [!interview]
+> **Why should a GraphQL BFF never return auto-generated internal Protobuf objects directly?**  
+> Internal gRPC schemas evolve rapidly for service-to-service needs, whereas client-facing GraphQL schemas must preserve strict backward compatibility. An explicit DTO mapping layer inside the BFF isolates external clients from internal `.proto` refactors.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Design Tradeoffs in Practice Quiz](/practice/quiz/backend-adv-api-design-tradeoffs/).
+
+<details>
+<summary><strong>1. In Hexagonal ("One Domain, Many Edges") architecture, where do business validation rules live?</strong></summary>
+
+Inside a single, protocol-agnostic **domain layer**, while REST, gRPC, and GraphQL handlers act only as thin transport adapters.
+</details>
+
+<details>
+<summary><strong>2. What caused the \$4.8M "Silent Protobuf Tag Swap" SEV-1 incident?</strong></summary>
+
+An engineer swapped Protobuf tag numbers `2` and `3` while alphabetizing fields; an older consumer decoded `risk_tier` as `credit_limit_cents` and vice versa with zero runtime errors.
+</details>
+
+<details>
+<summary><strong>3. How must you retire an unused field in a `.proto` file safely?</strong></summary>
+
+Remove the field and add `reserved <tag>;` and `reserved "<field_name>";` so no future developer can accidentally reuse that wire tag or name.
+</details>
+
+<details>
+<summary><strong>4. How does the same domain validation error (`qty <= 0`) map across REST, gRPC, and GraphQL?</strong></summary>
+
+REST returns `HTTP 422 Unprocessable Entity` (or `400`), gRPC returns `codes.InvalidArgument`, and GraphQL returns a typed Result Union member (e.g., `InvalidQtyResult`) under `data`.
+</details>
+
+<details>
+<summary><strong>5. Why is exposing internal Protobuf types directly in a GraphQL BFF an anti-pattern?</strong></summary>
+
+Any internal `.proto` field rename immediately breaks external GraphQL queries and mobile clients; the BFF must act as an anti-corruption translation seam.
+</details>
+
+<details>
+<summary><strong>6. Which CI tool prevents accidental Protobuf wire-breaking changes?</strong></summary>
+
+`buf breaking --against '.git#branch=main'`, which rejects PRs that renumber, retype, or reuse existing Protobuf tags.
 </details>
 
 ---

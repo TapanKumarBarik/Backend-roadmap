@@ -1,8 +1,27 @@
 # Module 12: Capstone Project — Multi-Paradigm Catalog Mesh
 
-> **Prerequisites**: Complete mastery of [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md) through [11-edge-computing-and-webassembly](../11-edge-computing-and-webassembly/README.md).  
-> **Estimated Project Time**: 4 hours  
-> **Target Audience**: Senior Backend Engineers, Distributed Systems Architects, and Technical Leads building real-world enterprise multi-paradigm systems.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 13 of 13** · Prerequisites: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md) through [11-edge-computing-and-webassembly](../11-edge-computing-and-webassembly/README.md)
+
+> [!sixty]
+> 1. **Use GraphQL outside and gRPC inside.** The GraphQL BFF gives web/mobile clients single-round-trip field selection, while internal gRPC microservices deliver binary Protobuf speed and strict `.proto` contracts.
+> 2. **Eliminate the internal gRPC N+1 cascade with per-request DataLoaders.** Coalesce child entity IDs across a page of $N$ items into a single `BatchGet*` gRPC call so a query takes 2 RPCs instead of $N+1$.
+> 3. **Never share a DataLoader as a global singleton.** Global DataLoaders leak memory (OOM) and bypass per-user authorization by serving User A's cached entities to User B.
+> 4. **Keep the BFF an anti-corruption translation seam.** Map internal `.proto` messages to dedicated GraphQL types, translate gRPC `NOT_FOUND` cleanly, and mask `INTERNAL` errors.
+> 5. **Clamp pagination on both sides of the seam.** Enforce `first <= 50` in the GraphQL BFF and `page_size <= 50` in the gRPC servicer to bound blast radius.
+
+## Roadmap
+
+Calling an internal gRPC `GetSupplier` unary RPC inside a GraphQL field resolver turns 15,000 concurrent catalog queries into 750,000 internal RPCs in 3 seconds—melting the mesh.
+
+After this lecture you will be able to:
+- Build an end-to-end **GraphQL BFF + gRPC Microservice** catalog mesh across Python, Go, TypeScript, and C#.
+- Eliminate **internal gRPC N+1 cascades** using per-request **DataLoaders** paired with bulk `BatchGetSuppliers` `.proto` RPCs.
+- Enforce **anti-corruption boundaries**: DTO mapping, gRPC-to-GraphQL error translation, and server-side pagination clamping.
+- Verify single-round-trip client queries and **2-RPC backend execution** from the terminal.
+
+> [!key]
+> Pair a client-facing GraphQL BFF with internal gRPC batch RPCs wrapped in per-request DataLoaders—keeping `.proto` contracts decoupled from GraphQL SDL and clamping pagination at every tier.
 
 ---
 
@@ -28,6 +47,12 @@ flowchart TD
     style BFF fill:#cce5ff,stroke:#004085,stroke-width:2px
     style Catalog fill:#d4edda,stroke:#28a745,stroke-width:2px
 ```
+
+> [!model]
+> Think of the **Multi-Paradigm BFF Seam** like a **wholesale restaurant buyer**: diners (mobile/web clients) order custom-plated meals from a flexible menu (GraphQL), while the buyer consolidates all ingredient requests for the table into one bulk pallet order (`BatchGetSuppliers` via gRPC) from the warehouse instead of driving a truck back and forth for every single tomato.
+
+> [!pitfall]
+> **Calling unary gRPC RPCs inside per-item GraphQL resolvers or instantiating DataLoaders globally.** Unbatched resolvers trigger $N+1$ internal RPC storms under concurrency, while a global `DataLoader` singleton causes unbounded memory growth and cross-user authorization leaks.
 
 ---
 
@@ -622,6 +647,82 @@ Because the GraphQL BFF acts as an **explicit translation seam**:
 - Public clients depend strictly on the GraphQL Schema Definition Language (`schema.graphql`), which exposes `Product.supplier: Supplier`.
 - The GraphQL resolver extracts `res.vendor_identifier` from the updated gRPC message and passes it to the `DataLoader`.
 - The external client contract remains 100% unchanged. Because internal protobuf types were never leaked directly to external clients, internal service mesh refactorings have a blast radius of zero outside the BFF boundary.
+</details>
+
+---
+
+</details>
+
+---
+
+> [!cheatsheet] Multi-Paradigm Catalog Mesh Capstone — Master Cheat Sheet
+> ### 1. End-to-End Seam Architecture
+> - **Client -> BFF:** `POST /graphql` (GraphQL SDL, field selection, 1 HTTP round trip).
+> - **BFF -> Catalog Service:** HTTP/2 gRPC (`ListProducts` + `BatchGetSuppliers` via per-request `DataLoader`).
+> - **Error Mapping:** `NOT_FOUND` -> `null` / `NOT_FOUND` code; `INTERNAL` -> masked message + `ref` UUID.
+>
+> ### 2. Capstone Production Checklist
+> - [ ] Instantiate `DataLoader` freshly inside `get_context` per HTTP request (never globally)
+> - [ ] Expose `BatchGet*` bulk RPCs in `.proto` for every 1-to-many or many-to-1 GraphQL relation
+> - [ ] Clamp `first` / `page_size` (`<= 50`) in both the GraphQL BFF and gRPC service
+> - [ ] Map Protobuf messages to dedicated GraphQL types so `.proto` refactors have zero client impact
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you prevent N+1 gRPC calls when a GraphQL BFF resolves nested fields from an internal microservice?**  
+> Add a bulk RPC (e.g., `BatchGetSuppliers(repeated string ids)`) to the `.proto` contract and wrap it in a **per-request `DataLoader`** in the GraphQL context. All `supplier_id`s for a page of $N$ products coalesce into 1 batch RPC, reducing $N+1$ RPCs to 2.
+
+> [!interview]
+> **Why must a `DataLoader` in a GraphQL BFF be scoped strictly per-request rather than as a global singleton?**  
+> A global `DataLoader` never evicts its cache (causing memory leaks/OOM) and shares cached objects across users—meaning User B could receive a private entity cached during User A's request, bypassing authorization.
+
+> [!interview]
+> **How should a GraphQL BFF handle `grpc.StatusCode.NOT_FOUND` vs. `grpc.StatusCode.INTERNAL` from a downstream gRPC service?**  
+> Act as an anti-corruption layer: map `NOT_FOUND` to `null` (on a nullable field) or a clean `NOT_FOUND` extension/Result Union, and mask `INTERNAL`/`UNAVAILABLE` behind a generic `"Internal server error"` with a correlation `ref` so internal cluster DNS names and stack traces never leak.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Project — Multi-Paradigm Catalog Mesh Quiz](/practice/quiz/backend-adv-capstone-project/).
+
+<details>
+<summary><strong>1. In the Capstone architecture, which protocol faces external clients and which runs between the BFF and Catalog service?</strong></summary>
+
+**GraphQL over HTTP** faces external web/mobile clients, while **gRPC over HTTP/2** runs internally between the BFF and the Catalog microservice.
+</details>
+
+<details>
+<summary><strong>2. With a per-request DataLoader, how many total gRPC calls execute for `products(first: 20) { id supplier { name } }`?</strong></summary>
+
+Exactly **2 RPCs**: `1 ListProducts` call and `1 BatchGetSuppliers` call (instead of 21).
+</details>
+
+<details>
+<summary><strong>3. What two bugs occur if you declare `DataLoader` as a global singleton across all requests?</strong></summary>
+
+An unbounded **memory leak** (OOM) and **cross-user data/permission leakage** when one user hits another user's cached entities.
+</details>
+
+<details>
+<summary><strong>4. Why should the GraphQL BFF never connect directly to the Catalog service's database?</strong></summary>
+
+Connecting directly bypasses domain invariants, pagination clamping, and service ownership—turning the BFF into a coupled monolith over a shared DB.
+</details>
+
+<details>
+<summary><strong>5. Why does renaming `supplier_id` to `vendor_identifier` in `catalog.proto` require zero mobile client changes?</strong></summary>
+
+Because the GraphQL BFF translates internal Protobuf DTOs into a stable GraphQL SDL (`Product.supplier`), isolating clients from internal `.proto` refactors.
+</details>
+
+<details>
+<summary><strong>6. Where should pagination limits (`first <= 50`) be enforced?</strong></summary>
+
+In **both** the GraphQL BFF and the internal gRPC service, providing defense-in-depth against oversized queries.
 </details>
 
 ---

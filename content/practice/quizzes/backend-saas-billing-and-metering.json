@@ -1,0 +1,211 @@
+{
+  "title": "Billing, Plans, and Usage Metering",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/15-multi-tenancy-and-saas-architecture/04-billing-plans-and-usage-metering/README.md",
+  "description": "Atomic quota enforcement with PostgreSQL ON CONFLICT, distinguishing 402/403/429 responses, idempotent HMAC-verified billing webhooks, and hard vs soft quotas.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does `SELECT count` followed by `if count < limit: UPDATE usage SET count = count + 1` fail under concurrent traffic?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL refuses `UPDATE` after `SELECT`" },
+        { "id": "b", "text": "A TOCTOU race condition lets multiple concurrent threads read the same pre-increment count and exceed the quota" },
+        { "id": "c", "text": "`UPDATE` statements are always asynchronous" },
+        { "id": "d", "text": "Integer columns overflow at 10" }
+      ],
+      "answer": ["b"],
+      "explanation": "Concurrent requests can all read `count = 9 < 10` before any writes occur, causing all of them to increment past the limit."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which SQL pattern enforces usage counters atomically without manual table locks?",
+      "options": [
+        { "id": "a", "text": "`SELECT * FROM usage_counters` in a Python loop" },
+        { "id": "b", "text": "`INSERT INTO usage_counters ... ON CONFLICT (tenant_id, metric, period_start) DO UPDATE SET count = usage_counters.count + 1 RETURNING count`" },
+        { "id": "c", "text": "`TRUNCATE TABLE usage_counters`" },
+        { "id": "d", "text": "Storing counts in browser `localStorage`" }
+      ],
+      "answer": ["b"],
+      "explanation": "PostgreSQL's single-statement upsert takes an exclusive row-level write lock on the target index tuple, serializing concurrent increments atomically."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which HTTP status code indicates that a tenant has reached a commercial plan quota (e.g., max projects on the Free tier)?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "402 Payment Required" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "500 Internal Server Error" }
+      ],
+      "answer": ["b"],
+      "explanation": "`402 Payment Required` signals commercial quota exhaustion so the client can prompt an upgrade or billing checkout."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which HTTP status code should be returned when a `member` role attempts an `admin`-only operation or accesses a feature excluded from their plan?",
+      "options": [
+        { "id": "a", "text": "402 Payment Required" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "429 Too Many Requests" },
+        { "id": "d", "text": "202 Accepted" }
+      ],
+      "answer": ["b"],
+      "explanation": "`403 Forbidden` represents an authorization or feature-entitlement denial rather than a rate burst (`429`) or metered quota (`402`)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which HTTP status code indicates that a tenant is bursting requests faster than its per-second rate limit?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request" },
+        { "id": "b", "text": "402 Payment Required" },
+        { "id": "c", "text": "429 Too Many Requests" },
+        { "id": "d", "text": "403 Forbidden" }
+      ],
+      "answer": ["c"],
+      "explanation": "`429 Too Many Requests` signals transient velocity throttling and is typically paired with a `Retry-After` header."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: When a user clicks 'Upgrade to Enterprise' in the UI, the backend should immediately set `plan_id = 'enterprise'` before redirecting to Stripe Checkout.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If the user closes Stripe Checkout or their card declines, they would keep Enterprise features for free. Only update `plan_id` after verifying a Stripe webhook."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the first thing a `/webhooks/stripe` ingress handler must verify before trusting or processing the JSON payload?",
+      "options": [
+        { "id": "a", "text": "The `User-Agent` header" },
+        { "id": "b", "text": "The cryptographic HMAC-SHA256 `Stripe-Signature` header" },
+        { "id": "c", "text": "The tenant's subdomain cookie" },
+        { "id": "d", "text": "The client's IP geolocation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Verifying the HMAC-SHA256 signature ensures the webhook genuinely originated from Stripe and was not forged or tampered with."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you make Stripe webhook processing idempotent when Stripe retries the same `event_id`?",
+      "options": [
+        { "id": "a", "text": "Return `500` on every second delivery" },
+        { "id": "b", "text": "Insert `event_id` into `processed_webhooks` inside the same DB transaction as the plan update, and return `200 OK` as a no-op if it already exists" },
+        { "id": "c", "text": "Disable retries in Stripe" },
+        { "id": "d", "text": "Store `event_id` only in a local Python list" }
+      ],
+      "answer": ["b"],
+      "explanation": "Recording `event_id` atomically in `processed_webhooks` prevents duplicate side effects while returning `200 OK` stops unnecessary retries."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After committing a `customer.subscription.updated` webhook that upgrades a tenant's `plan_id`, what cache action is required?",
+      "options": [
+        { "id": "a", "text": "Flush the entire PostgreSQL database" },
+        { "id": "b", "text": "Invalidate or update the tenant's cached plan/entitlements in Redis immediately" },
+        { "id": "c", "text": "Restart all Kubernetes nodes" },
+        { "id": "d", "text": "Wait 24 hours for DNS TTL to expire" }
+      ],
+      "answer": ["b"],
+      "explanation": "Clearing the tenant's Redis entitlement cache ensures the upgraded limits take effect immediately on the next API call."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Stripe webhook event typically transitions a tenant from `active` to `past_due`?",
+      "options": [
+        { "id": "a", "text": "`customer.subscription.created`" },
+        { "id": "b", "text": "`invoice.payment_failed`" },
+        { "id": "c", "text": "`customer.created`" },
+        { "id": "d", "text": "`charge.refunded`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`invoice.payment_failed` indicates a recurring charge was declined and triggers `past_due` grace-period handling."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why are team seats typically enforced with a hard atomic DB lock, whereas multi-GB object storage is enforced via soft reconciliation?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL cannot store integers larger than 100" },
+        { "id": "b", "text": "Seat invites are fast (<2 ms) metadata writes, while holding DB locks across minutes-long chunked file uploads causes severe lock contention" },
+        { "id": "c", "text": "Object storage is always free" },
+        { "id": "d", "text": "S3 buckets do not support HTTPS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Soft asynchronous reconciliation avoids locking DB rows during long multipart uploads and prevents dropping in-flight 2 GB transfers mid-stream."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: Plans, entitlements, and quota thresholds should be modeled as database configuration rather than hardcoded `if plan == 'pro'` branches.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Data-driven plan configuration lets you adjust limits, grandfather legacy plans, and launch new tiers without redeploying code."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the atomic quota flow, what should the middleware do if `INSERT ... ON CONFLICT DO UPDATE ... RETURNING count` returns `count = 6` when the plan limit is `5`?",
+      "options": [
+        { "id": "a", "text": "Allow the request anyway" },
+        { "id": "b", "text": "Roll back / decrement `-1` and return `402 Payment Required`" },
+        { "id": "c", "text": "Delete the tenant" },
+        { "id": "d", "text": "Return `201 Created`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rolling back the transaction (or decrementing) and returning `402 Payment Required` ensures the counter never stays over the hard limit."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens when `customer.subscription.deleted` fires after a tenant cancels or exhausts their `past_due` grace period?",
+      "options": [
+        { "id": "a", "text": "The tenant is downgraded to `free` or transitioned to `suspended`" },
+        { "id": "b", "text": "The tenant is upgraded to `enterprise`" },
+        { "id": "c", "text": "All other tenants' subscriptions are canceled" },
+        { "id": "d", "text": "The webhook returns `404`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subscription deletion triggers a deterministic state transition down to `free` or `suspended`."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: If an incoming Stripe webhook has an invalid HMAC signature, the server should return `400 Bad Request` and not mutate any tenant state.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unverified webhook payloads may be spoofed by attackers attempting to grant themselves paid plans."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which quota category is best implemented with an in-memory/Redis token bucket rather than a monthly billing counter?",
+      "options": [
+        { "id": "a", "text": "Hard allocation quota (max seats)" },
+        { "id": "b", "text": "Transient rate limit (requests per second/minute)" },
+        { "id": "c", "text": "Storage quota (GB)" },
+        { "id": "d", "text": "Feature flag (SSO enabled)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Transient per-second/minute velocity limits belong in fast Redis token buckets, returning `429 Too Many Requests`."
+    }
+  ]
+}

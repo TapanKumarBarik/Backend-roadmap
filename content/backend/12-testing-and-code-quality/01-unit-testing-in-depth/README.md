@@ -1,14 +1,31 @@
 # Module 01: Unit Testing in Depth
 
-> **Prerequisites**: [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md).  
-> **Estimated Reading Time**: 30 minutes  
-> **Target Audience**: Backend Software Engineers, Test Automation Specialists, and Technical Leads building robust, maintainable, and high-velocity unit test suites.
+<!-- hero: hld -->
+**Track 12: Testing & Code Quality · Lesson 2 of 9** · Prerequisites: [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md)
 
----
+> [!sixty]
+> 1. **Separate decisions from I/O.** Put complex business rules in a pure **Functional Core** with zero network or DB calls, and keep side effects in a thin **Imperative Shell**.
+> 2. **Scope fixtures for isolation first.** Default to `function` scope for mutable state and transactions; reserve `module` and `session` scopes strictly for immutable or shared read-only resources like DB engines.
+> 3. **Use table-driven parametrization for boundaries.** Express valid cases, edge thresholds, and exception paths as clean data tables instead of copy-pasting test functions.
+> 4. **Mandate Branch Coverage over Line Coverage.** Line coverage misses un-executed `else` paths and compound booleans, while Branch Coverage proves both `true` and `false` outcomes ran.
+> 5. **Coverage without assertions is a lie.** 100% line and branch coverage proves only execution, not correctness—mutation testing (`mutmut`, Stryker) exposes assertion-free tests.
 
 > [!TIP]
 > **The Golden Rule of Unit Testing Depth**  
 > Architect software around the **Functional Core, Imperative Shell** pattern: isolate complex business decisions into pure, stateless domain functions that can be tested exhaustively via table-driven parametrization without mocks, and relegate I/O and state mutations to a thin outer shell. Treat code coverage as a **map of untested vulnerabilities**, never as a gamified vanity metric. Mandate **Branch Coverage** over Line Coverage, and remember that 100% line execution without rigorous assertions provides zero safety.
+
+## Roadmap
+
+Writing unit tests that are both fast and trustworthy requires separating pure logic from side effects and measuring coverage honestly.
+
+After this lecture you will be able to:
+- Refactor coupled handlers into a **Functional Core** (pure functions) and **Imperative Shell** (I/O orchestration).
+- Design fixture dependency graphs using `function`, `class`, `module`, and `session` scopes without leaking mutable state across parallel workers.
+- Write table-driven parametrized tests and exception assertions across Python (`pytest`), Go, TypeScript, and C#.
+- Distinguish Line Coverage, Branch Coverage, and Mutation Testing to catch assertion-free "100% covered" blind spots.
+
+> [!key]
+> Pure business functions tested with table-driven boundary cases and strict assertions eliminate mocks, run in microseconds, and turn coverage metrics into a real safety net.
 
 ---
 
@@ -51,6 +68,12 @@ sequenceDiagram
     Runner->>Fix: Teardown (after yield)
     Note over Fix: Rollback tx! Engine reused.
 ```
+
+> [!model]
+> Think of **Functional Core, Imperative Shell** like a **calculator inside a post office**: the calculator (Functional Core) takes numbers and returns exact totals without knowing anything about envelopes or mail trucks; the clerk (Imperative Shell) reads the incoming letter, hands numbers to the calculator, and mails the result.
+
+> [!pitfall]
+> **Chasing 100% Line Coverage or mutating `session`-scoped fixtures.** Tests that execute every line without asserting exact outputs create a 100%-covered illusion, while mutating a `session`-scoped fixture causes order-dependent flakes under parallel `pytest -n auto` runs.
 
 ---
 
@@ -525,6 +548,82 @@ Refactor the function by separating the pure decision logic from the network sid
            email_client.send(order.customer_email, body)
    ```
    *Only a single interaction test is needed to verify that `email_client.send` is invoked when `body` is present.*
+</details>
+
+---
+
+> [!cheatsheet] Unit Testing in Depth — Master Cheat Sheet
+> ### 1. Functional Core, Imperative Shell
+> - **Functional Core:** Pure functions, zero I/O, deterministic outputs, tested with table-driven parametrization.
+> - **Imperative Shell:** Thin controller/service layer that fetches data, calls the core, and persists/emits side effects.
+>
+> ### 2. Fixture Scopes & Coverage
+> - **`function` (default):** Per-test isolation; safe for mutable objects and DB rollbacks.
+> - **`session` / `module`:** Read-only singletons only (DB engines, compiled schemas).
+> - **Line < Branch < Mutation:** Always enable `--cov-branch`; use mutation testing on critical financial/auth paths.
+>
+> ### 3. Unit Test Quality Checklist
+> - [ ] Pure domain rules are extracted from HTTP/DB handlers into testable functions
+> - [ ] Boundary values (`<=`, `>=`, `0`, `None`, empty) are parametrized in data tables
+> - [ ] Every test asserts exact return values or specific exception types/messages
+> - [ ] No mutable state is shared across `session` or `module` fixtures
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does the Functional Core, Imperative Shell pattern simplify unit testing?**  
+> By moving all conditional branching, math, and validation into pure functions that accept values and return values (Functional Core), you eliminate database, network, and clock dependencies from 80%+ of your logic. Those functions can be exhaustively tested with fast table-driven tests and zero mocks, leaving only thin I/O wiring in the Imperative Shell.
+
+> [!interview]
+> **A module has 100% line coverage, yet a bug in a compound `if` condition slipped into production. How did that happen?**  
+> Line coverage only checks whether a line was executed at least once—it doesn't verify that every boolean sub-condition (`true` and `false`) was exercised, nor does it check whether the test actually asserted the return value. Enabling Branch Coverage (`--cov-branch`) exposes untested decision paths, and Mutation Testing exposes weak or missing assertions.
+
+> [!interview]
+> **When should a `pytest` fixture use `session` scope versus `function` scope, and what goes wrong if you mix them up?**  
+> Use `session` scope only for expensive, immutable/read-only resources like spinning up a database engine or Testcontainer. Use `function` scope for per-test state like transaction rollbacks or in-memory Fakes. Putting mutable state in a `session` fixture leaks data between tests and causes intermittent failures under parallel execution.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Unit Testing in Depth Quiz](/practice/quiz/backend-test-unit-testing-in-depth/).
+
+<details>
+<summary><strong>1. In the Functional Core, Imperative Shell pattern, where should complex discount and tax calculations live?</strong></summary>
+
+In the **Functional Core** as pure, stateless functions with zero I/O or database calls.
+</details>
+
+<details>
+<summary><strong>2. Why is `function` scope the safest default for test fixtures?</strong></summary>
+
+It creates and tears down a fresh instance for every test function, guaranteeing zero state leakage between tests even when run in parallel.
+</details>
+
+<details>
+<summary><strong>3. What does Branch Coverage verify that Line Coverage misses?</strong></summary>
+
+Branch Coverage verifies that both the `true` and `false` outcomes of every conditional branch (including implicit `else` paths) were traversed.
+</details>
+
+<details>
+<summary><strong>4. What is Mutation Testing (e.g., `mutmut`, Stryker) designed to detect?</strong></summary>
+
+Weak or missing assertions: it mutates operators (`+` to `-`, `<` to `<=`) in source code and checks whether your tests fail ("kill the mutant").
+</details>
+
+<details>
+<summary><strong>5. What is the main advantage of table-driven parametrization (`@pytest.mark.parametrize`, Go subtests, xUnit `[Theory]`)?</strong></summary>
+
+It eliminates copy-pasted test boilerplate, makes boundary conditions easy to scan, and reports each input case as an independent test result.
+</details>
+
+<details>
+<summary><strong>6. Why is storing a mutable list or seeded user in a `session`-scoped fixture dangerous?</strong></summary>
+
+Tests share the exact same object across the entire run, causing order-dependent failures and race conditions under parallel runners like `pytest -n auto`.
 </details>
 
 ---

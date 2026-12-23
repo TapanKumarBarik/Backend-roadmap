@@ -1,0 +1,213 @@
+{
+  "title": "Health Checks, Readiness, and Scaling Signals",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/13-devops-for-backend-engineers/06-health-checks-readiness-and-scaling-signals/README.md",
+  "description": "Decoupled /startupz, /livez, and /readyz probes, preventing CrashLoopBackOff restart storms, third-party dependency isolation, and concurrency/queue-depth autoscaling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What question does a Kubernetes Liveness probe (`/livez`) answer, and what happens when it fails?",
+      "options": [
+        { "id": "a", "text": "Is PostgreSQL reachable? Failure removes the pod from the load balancer without restarting" },
+        { "id": "b", "text": "Is the application process deadlocked or fatally broken? Failure kills and restarts the container" },
+        { "id": "c", "text": "Is Stripe's external API online? Failure scales out 10 more pods" },
+        { "id": "d", "text": "Are there 50 in-flight requests? Failure triggers KEDA" }
+      ],
+      "answer": ["b"],
+      "explanation": "Liveness probes test only in-process responsiveness; repeated failures trigger a container restart (`SIGKILL`)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What question does a Readiness probe (`/readyz`) answer, and what action does the orchestrator take on failure?",
+      "options": [
+        { "id": "a", "text": "Can this replica accept traffic right now? Failure removes the pod from the load balancer pool without restarting it" },
+        { "id": "b", "text": "Is the container deadlocked? Failure immediately deletes the Deployment" },
+        { "id": "c", "text": "Has the container finished booting? Failure triggers `SIGKILL`" },
+        { "id": "d", "text": "Is CPU above 80%? Failure scales in replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Readiness controls load-balancer endpoint membership so unready or draining pods stop receiving new traffic without being killed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the SEV-1 post-mortem, why did a 4-second PostgreSQL network blip cause a 38-minute fleet-wide `CrashLoopBackOff` outage across 50 pods?",
+      "options": [
+        { "id": "a", "text": "The pods had no `/metrics` endpoint" },
+        { "id": "b", "text": "The same `/health` endpoint checking Postgres was used for `livenessProbe`, causing Kubernetes to kill all 50 pods at once and trigger a connection-pool thundering herd" },
+        { "id": "c", "text": "PostgreSQL deleted the Kubernetes Ingress" },
+        { "id": "d", "text": "The HPA scaled down to 0 replicas" }
+      ],
+      "answer": ["b"],
+      "explanation": "Putting a DB check in `livenessProbe` turns a brief DB hiccup into simultaneous pod restarts that exhaust `max_connections` on boot."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A liveness probe (`/livez`) should check zero external dependencies (no PostgreSQL, Redis, or external HTTP calls).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`/livez` must only verify that the process/event loop is alive and responsive so transient dependency blips never trigger restart storms."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if an engineer adds a check for `https://api.stripe.com/health` inside `/readyz`?",
+      "options": [
+        { "id": "a", "text": "Only checkout requests pause during a Stripe outage" },
+        { "id": "b", "text": "During a Stripe outage, every pod fails `/readyz`, removing the entire backend fleet from the load balancer and taking down unrelated login/read endpoints" },
+        { "id": "c", "text": "Kubernetes automatically retries Stripe payments" },
+        { "id": "d", "text": "Stripe caches your `/readyz` response" }
+      ],
+      "answer": ["b"],
+      "explanation": "External third-party APIs belong behind in-app circuit breakers and timeouts—never in `/readyz`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An ML inference service takes 45 seconds to load model weights on startup, but `livenessProbe` (`initialDelaySeconds: 10, periodSeconds: 5, failureThreshold: 3`) kills it at 25 seconds. What fixes this?",
+      "options": [
+        { "id": "a", "text": "Removing `livenessProbe` completely" },
+        { "id": "b", "text": "Adding a `startupProbe` (e.g., `failureThreshold: 30, periodSeconds: 2`) to hold off liveness/readiness until boot completes" },
+        { "id": "c", "text": "Setting `maxUnavailable: 100%`" },
+        { "id": "d", "text": "Pinging PostgreSQL inside `/livez`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`startupProbe` suppresses liveness and readiness checks during slow initialization while keeping fast liveness detection in steady state."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "During a flash sale, an e-commerce API's p99 latency jumps from 50 ms to 9,000 ms, yet CPU HPA (`target: 75%`) never scales out because CPU sits at 24%. Why?",
+      "options": [
+        { "id": "a", "text": "Prometheus is broken" },
+        { "id": "b", "text": "The service is I/O-bound (waiting on DB/network sockets), so CPU remains idle while request queues overflow" },
+        { "id": "c", "text": "HPA only scales down, never up" },
+        { "id": "d", "text": "Readiness probes block CPU usage" }
+      ],
+      "answer": ["b"],
+      "explanation": "I/O-bound APIs spend most of their time in `epoll_wait`/socket I/O, so CPU utilization lags behind request queuing and tail latency."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Prometheus metric is the best immediate autoscaling signal for I/O-bound HTTP web APIs?",
+      "options": [
+        { "id": "a", "text": "Container disk space used" },
+        { "id": "b", "text": "In-flight concurrent requests (`http_in_flight_requests`)" },
+        { "id": "c", "text": "CPU temperature" },
+        { "id": "d", "text": "Image layer count" }
+      ],
+      "answer": ["b"],
+      "explanation": "In-flight request concurrency spikes immediately (<5s) when downstream I/O slows down, triggering timely HPA/KEDA scale-out."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which autoscaling signal is the gold standard for asynchronous background workers consuming from RabbitMQ, Kafka, or SQS?",
+      "options": [
+        { "id": "a", "text": "Memory working set" },
+        { "id": "b", "text": "Queue depth / consumer lag (via KEDA)" },
+        { "id": "c", "text": "HTTP `/livez` latency" },
+        { "id": "d", "text": "Pod uptime in hours" }
+      ],
+      "answer": ["b"],
+      "explanation": "Queue depth / consumer lag directly measures pending work and scales workers up or down within seconds via KEDA."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should `/readyz` return immediately when the application receives `SIGTERM` and sets `isDraining = true`?",
+      "options": [
+        { "id": "a", "text": "HTTP 200 OK until the process exits" },
+        { "id": "b", "text": "HTTP 503 Service Unavailable (`{\"status\":\"draining\"}`) so load balancers stop sending new requests" },
+        { "id": "c", "text": "HTTP 404 Not Found" },
+        { "id": "d", "text": "HTTP 301 Moved Permanently" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning 503 on `/readyz` during shutdown drain tells Kubernetes/load balancers to remove the pod IP from endpoints."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should the shallow database check (`SELECT 1`) inside `/readyz` enforce a tight timeout such as 1 second?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL rejects queries longer than 1 second" },
+        { "id": "b", "text": "To prevent readiness probe calls from hanging indefinitely and exhausting connection pools or probe timeouts during a DB stall" },
+        { "id": "c", "text": "To force Kubernetes to restart the pod" },
+        { "id": "d", "text": "To bypass TLS" }
+      ],
+      "answer": ["b"],
+      "explanation": "A short 1s timeout ensures `/readyz` fails fast to 503 within the Kubelet's probe budget without piling up hung connections."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Memory Working Set is a fast, responsive autoscaling signal for scaling pods down immediately after a traffic burst ends.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Language runtimes and caches rarely release allocated memory back to the OS immediately after a burst, causing delayed scale-in."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the CLI verification workflow, you stop the local `postgres-db` container while the app is running. What should `curl -i http://localhost:8000/livez` and `/readyz` return?",
+      "options": [
+        { "id": "a", "text": "Both return 503" },
+        { "id": "b", "text": "`/livez` returns 200 OK (no restart); `/readyz` returns 503 Service Unavailable (traffic routed around)" },
+        { "id": "c", "text": "`/livez` returns 503; `/readyz` returns 200 OK" },
+        { "id": "d", "text": "Both return 404" }
+      ],
+      "answer": ["b"],
+      "explanation": "Decoupled probes keep `/livez` at 200 OK so the pod stays alive, while `/readyz` flips to 503 until Postgres comes back."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Go, TypeScript, and Python `/metrics` instrumentation, why is `inFlightGauge.dec()` placed in a `defer` / `res.on(\"finish\")` / `finally` block?",
+      "options": [
+        { "id": "a", "text": "To ensure the gauge is always decremented even if a handler panics or returns an error, preventing permanent metric drift" },
+        { "id": "b", "text": "To double-count every request" },
+        { "id": "c", "text": "To block `/livez` during requests" },
+        { "id": "d", "text": "To reset Prometheus every minute" }
+      ],
+      "answer": ["a"],
+      "explanation": "Guaranteeing decrement on completion/error prevents the in-flight gauge from leaking upward and triggering false scale-outs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do P95/P99 latency autoscaling triggers require smoothed sliding-window averages?",
+      "options": [
+        { "id": "a", "text": "Tail latency is prone to noisy transient spikes that can cause HPA thrashing if not smoothed" },
+        { "id": "b", "text": "Prometheus cannot store floats" },
+        { "id": "c", "text": "Kubernetes only reads P99 once per day" },
+        { "id": "d", "text": "Sliding windows disable TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raw P99 latency can spike from a single GC pause or slow query; smoothing prevents unnecessary scale-out/scale-in oscillation."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In ASP.NET Core, how are `/livez` and `/readyz` cleanly separated using `AddHealthChecks()`?",
+      "options": [
+        { "id": "a", "text": "By tagging checks (`\"live\"` vs `\"ready\"`) and filtering with `Predicate = check => check.Tags.Contains(...)` in `MapHealthChecks`" },
+        { "id": "b", "text": "By running two separate Dockerfiles" },
+        { "id": "c", "text": "By disabling `MapHealthChecks` in production" },
+        { "id": "d", "text": "By putting `SELECT 1` inside the `\"live\"` tag" }
+      ],
+      "answer": ["a"],
+      "explanation": "HealthCheck tags let `/livez` run only the in-process `\"live\"` check while `/readyz` runs the `\"ready\"` checks (like `AddNpgSql`)."
+    }
+  ]
+}

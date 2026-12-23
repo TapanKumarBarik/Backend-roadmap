@@ -1,8 +1,31 @@
 # Module 01: Security — TLS, mTLS and Auth
 
+<!-- hero: hld -->
+**Track 16: gRPC Deep Dive · Lesson 2 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [TLS & HTTPS](../../01-request-response-fundamentals/09-tls-https-and-certificates/README.md), [Authentication and Authorization](../../03-authentication-and-authorization/README.md)
+
+> [!sixty]
+> 1. **Separate Channel Credentials from Call Credentials.** TLS/mTLS (Channel Credentials) authenticates the *service peer* at TCP/TLS connect time; metadata tokens/JWTs (Call Credentials) authenticate the *end-user or tenant* per RPC.
+> 2. **gRPC refuses to send Call Credentials over an `insecure_channel`.** Composite credentials require TLS so bearer tokens are never leaked over plaintext HTTP/2.
+> 3. **Always exempt `/grpc.health.v1.Health/Check` in auth interceptors.** Kubernetes kubelet and load balancer health probes do not carry user JWTs; rejecting them with `UNAUTHENTICATED` causes cluster-wide pod eviction blackouts.
+> 4. **Use SANs (`subjectAltName`), not legacy `CommonName` (CN), for mTLS identity.** Modern TLS/gRPC engines deprecate CN and extract `context.peer_identities()` strictly from X.509 SAN DNS/URI entries.
+> 5. **Map violations to exact gRPC codes (`UNAUTHENTICATED` = 16, `PERMISSION_DENIED` = 7, `NOT_FOUND` = 5).** Fail closed in interceptors with explicit `context.abort(...)` handlers rather than uncaught exceptions.
+
 > [!TIP]
 > **The Golden Rule of gRPC Security:**
 > Channel credentials verify the transport pipe and peer identity at connection time via TLS/mTLS; call credentials authenticate the caller per-RPC via metadata. Never conflate the two: mTLS proves which *service* is talking, while a signed JWT in metadata proves which *end-user* they are acting on behalf of. Always fail closed in auth interceptors and exempt `/grpc.health.v1.Health/Check` to prevent cluster-wide health probe blackouts.
+
+## Roadmap
+
+In microservice meshes, encrypting the wire is only half the story: you must authenticate *which service* opened the HTTP/2 channel, verify *which user* invoked each RPC, and fail closed without accidentally locking out Kubernetes health probes.
+
+After this lecture you will be able to:
+- Compose TLS/mTLS Channel Credentials with per-RPC metadata Call Credentials safely.
+- Build fail-closed gRPC server auth interceptors that exempt `/grpc.health.v1.Health/Check` and abort invalid requests cleanly.
+- Extract X.509 Subject Alternative Name (SAN) service identities via `context.peer_identities()` and understand why `CommonName` is ignored.
+- Distinguish `UNAUTHENTICATED (16)`, `PERMISSION_DENIED (7)`, and `NOT_FOUND (5)` in gRPC security responses.
+
+> [!key]
+> Authenticate the *service* once at the socket with mTLS (SANs), authenticate the *caller* on every RPC via lowercase metadata tokens over TLS, and exempt `/grpc.health.v1.Health/Check` in your fail-closed interceptor.
 
 #### Step 1: Channel Credentials (mTLS Handshake)
 
@@ -59,6 +82,12 @@ flowchart TD
     ChannelSecurity -->|Composite Channel| CallSecurity
     CallSecurity -->|Auth Interceptor| Handler["Business Logic Servicer"]
 ```
+
+> [!model]
+> Think of gRPC composite credentials like an **armored courier entering a bank vault**: **mTLS (Channel Credentials)** is the armored truck proving its license plate and security clearance at the loading dock gate, while the **Bearer JWT (Call Credentials)** is the signed withdrawal slip inside each envelope proving which customer authorized that specific transaction.
+
+> [!pitfall]
+> **Enforcing JWT auth on `/grpc.health.v1.Health/Check` or relying on X.509 `CommonName` (CN).** Blocking health probes with `UNAUTHENTICATED (16)` triggers rolling kubelet restarts across the entire cluster, and certificates with only a `CN` (missing `subjectAltName` SANs) cause `context.peer_identities()` to return an empty list.
 
 ### Credential Taxonomy & Comparison
 
@@ -435,4 +464,76 @@ In gRPC server architectures, calling `continuation(handler_call_details)` deleg
 
 **Fail-Closed Credential Leak Prevention:**
 Call credentials typically encapsulate long-lived or sensitive bearer tokens (JWTs, OAuth2 access tokens). If gRPC permitted these to be appended to an unencrypted plaintext HTTP/2 channel, any intermediate network proxy, packet sniffer, or rogue actor on the local network could harvest those credentials. gRPC mandates that composite channel credentials can only be attached to channels backed by valid TLS credentials.
+</details>
+
+---
+
+> [!cheatsheet] gRPC Security: TLS, mTLS & Auth — Master Cheat Sheet
+> ### 1. Credential Layers & Status Codes
+> - **Channel Credentials (TLS/mTLS):** X.509 certs + SANs verify service peer identity at handshake.
+> - **Call Credentials (Metadata):** Lowercase `authorization: Bearer <token>` verifies user/tenant per RPC.
+> - **Status Codes:** `UNAUTHENTICATED (16)` = bad/missing token; `PERMISSION_DENIED (7)` = valid token, lacking role; `NOT_FOUND (5)` = hide resource existence.
+>
+> ### 2. gRPC Auth Hardening Checklist
+> - [ ] Never attach Call Credentials to an `insecure_channel` (always compose with TLS/mTLS)
+> - [ ] Exempt `/grpc.health.v1.Health/Check` in global auth interceptors
+> - [ ] Issue X.509 certs with `subjectAltName` (SAN) DNS/URI entries, not just `CommonName`
+> - [ ] Short-circuit invalid tokens with an explicit `context.abort(StatusCode.UNAUTHENTICATED, ...)` handler
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between Channel Credentials and Call Credentials in gRPC, and why can't you attach Call Credentials to an `insecure_channel`?**  
+> Channel Credentials (TLS/mTLS) secure the transport pipe and verify the service peer once during the TLS handshake. Call Credentials (e.g., JWTs in HTTP/2 metadata) authenticate the caller on each RPC. gRPC blocks Call Credentials on `insecure_channel` because sending bearer tokens over plaintext HTTP/2 exposes them to any network sniffer or proxy.
+
+> [!interview]
+> **You deploy a fail-closed auth interceptor to production and Kubernetes immediately restarts every pod in a CrashLoop. What happened?**  
+> The auth interceptor rejected `/grpc.health.v1.Health/Check` probes because kubelet/LB health checks don't send user JWTs. Always explicitly exempt `/grpc.health.v1.Health/Check` at the top of global auth interceptors.
+
+> [!interview]
+> **Why does `context.peer_identities()` return an empty list even when mTLS succeeds?**  
+> Per RFC 6125 and TLS 1.3, `CommonName` (CN) is deprecated for identity verification. gRPC extracts peer identities exclusively from X.509 `subjectAltName` (SAN) DNS or URI extensions (e.g., SPIFFE IDs), so certs containing only a CN yield an empty identity list.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question gRPC Security (TLS, mTLS & Auth) Quiz](/practice/quiz/backend-grpc-security-tls-mtls/).
+
+<details>
+<summary><strong>1. Which gRPC status code should an auth interceptor return when a Bearer JWT is missing or expired?</strong></summary>
+
+`UNAUTHENTICATED` (enum integer `16`).
+</details>
+
+<details>
+<summary><strong>2. Which gRPC method must be exempted at the top of a global server auth interceptor?</strong></summary>
+
+`/grpc.health.v1.Health/Check` so Kubernetes and load balancer readiness/liveness probes succeed without user tokens.
+</details>
+
+<details>
+<summary><strong>3. Where does gRPC extract `context.peer_identities()` from in an mTLS client certificate?</strong></summary>
+
+From the X.509 Subject Alternative Name (`subjectAltName` / SAN) DNS or URI extensions—not the legacy `CommonName` (CN).
+</details>
+
+<details>
+<summary><strong>4. Why must gRPC metadata keys like `authorization` be lowercase?</strong></summary>
+
+HTTP/2 HPACK headers require lowercase header names; gRPC enforces lowercase metadata keys at runtime.
+</details>
+
+<details>
+<summary><strong>5. When should you return `NOT_FOUND (5)` instead of `PERMISSION_DENIED (7)`?</strong></summary>
+
+When returning `PERMISSION_DENIED` would confirm that a confidential resource ID exists to an unauthorized caller.
+</details>
+
+<details>
+<summary><strong>6. What happens if an auth interceptor raises an unhandled Python exception instead of calling `context.abort()`?</strong></summary>
+
+The RPC fails with `UNKNOWN` / `INTERNAL` instead of cleanly short-circuiting with `UNAUTHENTICATED (16)`.
 </details>

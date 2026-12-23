@@ -1,0 +1,213 @@
+{
+  "title": "Containerizing a Backend App",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/13-devops-for-backend-engineers/00-containerizing-a-backend-app/README.md",
+  "description": "Multi-stage Docker builds, layer caching discipline, base image selection, .dockerignore hygiene, non-root users, 0.0.0.0 binding, and exec-form CMD.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Dockerfile instruction order maximizes Docker BuildKit layer cache reuse across typical source-code commits?",
+      "options": [
+        { "id": "a", "text": "COPY . . -> RUN pip install -r requirements.txt -> FROM python:3.12-slim" },
+        { "id": "b", "text": "FROM python:3.12-slim -> COPY requirements.txt . -> RUN pip install -r requirements.txt -> COPY . ." },
+        { "id": "c", "text": "FROM python:3.12-slim -> COPY . . -> RUN pip install -r requirements.txt" },
+        { "id": "d", "text": "RUN pip install -r requirements.txt -> COPY requirements.txt . -> COPY . ." }
+      ],
+      "answer": ["b"],
+      "explanation": "Docker invalidates all subsequent layers whenever an earlier layer changes. Copying only requirements.txt and installing dependencies before COPY . . keeps the dependency layer cached when only source code changes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is a multi-stage Dockerfile used for production backend services?",
+      "options": [
+        { "id": "a", "text": "To allow multiple containers to share the same PID 1 process" },
+        { "id": "b", "text": "To isolate compilers, SDKs, and devDependencies in a discarded builder stage while shipping only minimal runtime artifacts" },
+        { "id": "c", "text": "To bypass the need for a .dockerignore file" },
+        { "id": "d", "text": "To automatically publish the image to Docker Hub after building" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multi-stage builds keep build-time tools like gcc, git, and devDependencies out of the final runtime image, shrinking image size and reducing attack surface."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which base image is the recommended default for most Python and Node.js backend services that may rely on native C-extension wheels?",
+      "options": [
+        { "id": "a", "text": "Full Debian (e.g., python:3.12)" },
+        { "id": "b", "text": "Slim Debian (e.g., python:3.12-slim / node:20-slim)" },
+        { "id": "c", "text": "Alpine (musl libc)" },
+        { "id": "d", "text": "scratch" }
+      ],
+      "answer": ["b"],
+      "explanation": "Slim images use GNU glibc, ensuring 100% compatibility with prebuilt manylinux/native wheels while staying around 120-150 MB without bloated dev toolchains."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can python:3.12-alpine cause slow builds or runtime issues for Python backends with C extensions?",
+      "options": [
+        { "id": "a", "text": "Alpine does not support TCP networking" },
+        { "id": "b", "text": "Alpine uses musl libc instead of GNU glibc, often forcing slow source compilation of C extensions" },
+        { "id": "c", "text": "Alpine requires root privileges for all Python imports" },
+        { "id": "d", "text": "Alpine ignores EXPOSE directives" }
+      ],
+      "answer": ["b"],
+      "explanation": "Most prebuilt Python wheels target glibc (manylinux). On Alpine's musl libc, pip often falls back to compiling C extensions from source."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Your FastAPI container logs 'Uvicorn running on http://127.0.0.1:8000', but `curl http://localhost:8000` from the host fails with Connection refused despite `-p 8000:8000`. Why?",
+      "options": [
+        { "id": "a", "text": "Uvicorn is running as a non-root user" },
+        { "id": "b", "text": "127.0.0.1 binds only to the container's internal loopback, rejecting traffic forwarded to eth0" },
+        { "id": "c", "text": "EXPOSE 8000 blocks external traffic" },
+        { "id": "d", "text": "Docker requires port 80 for HTTP traffic" }
+      ],
+      "answer": ["b"],
+      "explanation": "Port-published traffic enters the container via its virtual ethernet interface (eth0). Servers inside containers must bind to 0.0.0.0 to accept traffic on eth0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens when a Dockerfile uses shell-form `CMD uvicorn app.main:app --port 8000` during a Kubernetes pod termination?",
+      "options": [
+        { "id": "a", "text": "Uvicorn runs as PID 1 and immediately drains connections" },
+        { "id": "b", "text": "/bin/sh runs as PID 1 and swallows SIGTERM, causing the app to miss graceful shutdown and get killed by SIGKILL" },
+        { "id": "c", "text": "Docker refuses to build the image" },
+        { "id": "d", "text": "The container automatically restarts with root privileges" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shell-form CMD wraps the command in `/bin/sh -c`, making `/bin/sh` PID 1. Standard shells do not forward SIGTERM to child processes, preventing graceful shutdown."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Using `CMD [\"uvicorn\", \"app.main:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]` (exec form) runs uvicorn directly as PID 1 so it receives SIGTERM.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Exec form invokes the executable directly without a `/bin/sh -c` wrapper, ensuring PID 1 is your application (or an explicit init like dumb-init)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What security vulnerability is created by omitting a `.dockerignore` file before running `COPY . .`?",
+      "options": [
+        { "id": "a", "text": "The container automatically binds to 0.0.0.0" },
+        { "id": "b", "text": "Local `.env` secrets, `.git/` history, and credentials can be baked into image layers" },
+        { "id": "c", "text": "Multi-stage builds are disabled" },
+        { "id": "d", "text": "The container cannot resolve DNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without `.dockerignore`, `COPY . .` sends the entire workspace—including `.env*` and `.git/`—into the build context and image layers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should `apt-get update`, `apt-get install`, and `rm -rf /var/lib/apt/lists/*` be chained in a single `RUN` instruction?",
+      "options": [
+        { "id": "a", "text": "Dockerfile syntax forbids multiple RUN instructions" },
+        { "id": "b", "text": "Docker layers are additive; deleting apt caches in a later RUN instruction does not shrink the previous layer" },
+        { "id": "c", "text": "It forces Docker to run the container as non-root" },
+        { "id": "d", "text": "It automatically enables BuildKit" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each RUN creates a persistent layer. Cleaning up caches in the same RUN step prevents those temporary bytes from being committed to the layer."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a Go multi-stage build, why is `CGO_ENABLED=0` used when targeting `gcr.io/distroless/static-debian12:nonroot`?",
+      "options": [
+        { "id": "a", "text": "To enable interactive bash debugging in distroless" },
+        { "id": "b", "text": "To compile a statically linked binary that requires no external libc shared libraries at runtime" },
+        { "id": "c", "text": "To force Go to run as UID 0" },
+        { "id": "d", "text": "To disable TLS certificate verification" }
+      ],
+      "answer": ["b"],
+      "explanation": "Distroless static images contain no glibc or shell. `CGO_ENABLED=0` produces a self-contained static binary that runs cleanly in ~20 MB distroless images."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is `FROM python:latest` considered an anti-pattern in production Dockerfiles?",
+      "options": [
+        { "id": "a", "text": "The `:latest` tag does not work with BuildKit" },
+        { "id": "b", "text": "`:latest` is mutable and can silently pull a different major version, breaking reproducibility" },
+        { "id": "c", "text": "`:latest` always disables layer caching" },
+        { "id": "d", "text": "`:latest` forces shell-form CMD" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mutable tags like `:latest` change over time, making builds non-deterministic. Pin explicit semantic versions or SHA256 digests."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command lets you inspect the per-layer size contribution of a built Docker image to diagnose image bloat?",
+      "options": [
+        { "id": "a", "text": "docker ps -a" },
+        { "id": "b", "text": "docker history <image>" },
+        { "id": "c", "text": "docker exec <container> id" },
+        { "id": "d", "text": "docker network inspect" }
+      ],
+      "answer": ["b"],
+      "explanation": "`docker history <image>` lists every layer and its size, making it easy to spot bloated package caches or accidentally copied artifacts."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Running a container process as a non-root user (e.g., `USER appuser` or `USER 1001`) reduces the blast radius if an attacker achieves remote code execution inside the container.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Running as an unprivileged UID prevents the process from modifying root-owned system files or easily escalating privileges within the container namespace."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Node.js multi-stage Dockerfile, what is the role of `dumb-init` in `ENTRYPOINT [\"/usr/bin/dumb-init\", \"--\"]`?",
+      "options": [
+        { "id": "a", "text": "It compiles TypeScript to JavaScript at container startup" },
+        { "id": "b", "text": "It acts as a lightweight PID 1 that forwards POSIX signals like SIGTERM to Node and reaps zombie processes" },
+        { "id": "c", "text": "It automatically installs devDependencies in production" },
+        { "id": "d", "text": "It replaces the need for EXPOSE 3000" }
+      ],
+      "answer": ["b"],
+      "explanation": "Node.js was not designed to act as a full Linux PID 1 init system. `dumb-init` safely handles signal forwarding and zombie process reaping."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a .NET multi-stage Dockerfile using `mcr.microsoft.com/dotnet/aspnet:8.0-chiseled`, what user does `USER $APP_UID` run the process as?",
+      "options": [
+        { "id": "a", "text": "root (UID 0)" },
+        { "id": "b", "text": "An unprivileged non-root UID (1654) built into the chiseled image" },
+        { "id": "c", "text": "The host machine's Administrator account" },
+        { "id": "d", "text": "A random UID generated on every HTTP request" }
+      ],
+      "answer": ["b"],
+      "explanation": ".NET Chiseled images provide `$APP_UID` (UID 1654) so ASP.NET Core services run non-root in a minimal runtime footprint."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "During an autoscaling spike, Kubernetes nodes hit ImagePullBackOff after an 8-minute pull timeout. Which Dockerfile change directly prevents this?",
+      "options": [
+        { "id": "a", "text": "Switching from python:3.12-slim to python:3.12 full Debian" },
+        { "id": "b", "text": "Using multi-stage builds and .dockerignore to shrink the image from >1 GB down to ~130 MB" },
+        { "id": "c", "text": "Adding more ENV variables to the Dockerfile" },
+        { "id": "d", "text": "Removing EXPOSE from the Dockerfile" }
+      ],
+      "answer": ["b"],
+      "explanation": "Smaller runtime images pull dramatically faster during scale-out events, preventing node disk pressure and ImagePullBackOff timeouts."
+    }
+  ]
+}

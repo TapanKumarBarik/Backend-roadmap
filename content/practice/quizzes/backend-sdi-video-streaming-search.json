@@ -1,0 +1,213 @@
+{
+  "title": "Designing a Video Streaming or Large-Scale Search System",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/14-system-design-interview-practice/07-designing-a-video-streaming-or-large-scale-search-system/README.md",
+  "description": "Asynchronous video transcoding, HLS/DASH Adaptive Bitrate chunks, Edge CDN egress, Document-partitioned inverted indexes, Two-Phase Scatter-Gather, and search_after cursors.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do video streaming platforms like YouTube and Netflix slice videos into 2–6 second segments instead of serving one giant MP4 file?",
+      "options": [
+        { "id": "a", "text": "To enable Adaptive Bitrate (ABR) switching mid-playback, fast startup, and immutable Edge CDN caching" },
+        { "id": "b", "text": "Because browsers cannot download files larger than 1 MB" },
+        { "id": "c", "text": "To force users to re-authenticate every 4 seconds" },
+        { "id": "d", "text": "To avoid using HTTPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short segments let players adapt bitrates to bandwidth changes, start playback immediately, and cache chunks at CDNs for 1 year."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How should creators upload multi-gigabyte raw video files without overwhelming backend API servers?",
+      "options": [
+        { "id": "a", "text": "Base64-encode the video inside a single JSON POST body" },
+        { "id": "b", "text": "Upload directly to object storage (S3/GCS) via pre-signed multipart upload URLs" },
+        { "id": "c", "text": "Send the video over WebSockets" },
+        { "id": "d", "text": "Store the raw video in Redis" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pre-signed URLs offload heavy binary ingress directly to S3/GCS with resumable multipart uploads."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What role does the `master.m3u8` file play in HLS (HTTP Live Streaming)?",
+      "options": [
+        { "id": "a", "text": "It is the raw H.264 video stream" },
+        { "id": "b", "text": "It is the manifest listing available bitrates/resolutions (1080p, 720p, 360p) and their segment playlists" },
+        { "id": "c", "text": "It stores user billing records" },
+        { "id": "d", "text": "It encrypts the CDN edge nodes" }
+      ],
+      "answer": ["b"],
+      "explanation": "The player fetches master.m3u8 first to discover available ABR quality tiers before requesting .ts segments."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which streaming protocol is designed for sub-500 ms two-way interactive video calls rather than buffered VoD?",
+      "options": [
+        { "id": "a", "text": "HLS" },
+        { "id": "b", "text": "MPEG-DASH" },
+        { "id": "c", "text": "WebRTC (UDP/SRTP)" },
+        { "id": "d", "text": "FTP" }
+      ],
+      "answer": ["c"],
+      "explanation": "WebRTC uses UDP/SRTP for continuous low-latency (<500 ms) bidirectional media frames."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do production search engines (Elasticsearch, Lucene, Solr) partition indexes by Document ID rather than Dictionary Term?",
+      "options": [
+        { "id": "a", "text": "Document partitioning lets each document write touch only 1 shard atomically, avoiding distributed 2PC across term shards" },
+        { "id": "b", "text": "Term partitioning cannot support alphabetical queries" },
+        { "id": "c", "text": "Document partitioning eliminates the need for inverted indexes" },
+        { "id": "d", "text": "Lucene only supports 1 term per shard" }
+      ],
+      "answer": ["a"],
+      "explanation": "Term partitioning splits a single document's terms across dozens of shards on write; document partitioning keeps writes local to one shard."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Two-Phase Scatter-Gather search, what do shards return to the Search Coordinator during Phase 1?",
+      "options": [
+        { "id": "a", "text": "Every matching document's full JSON payload" },
+        { "id": "b", "text": "Only each shard's local Top-K [DocID, BM25 Score] pairs" },
+        { "id": "c", "text": "The entire inverted index file" },
+        { "id": "d", "text": "Only the total count of documents" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning lightweight [DocID, Score] pairs lets the coordinator merge a global Top-K with minimal bandwidth before Phase 2 MGET hydration."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which data structure does the Search Coordinator use to merge local Top-K lists from N shards into a global Top-K?",
+      "options": [
+        { "id": "a", "text": "A bounded Min-Heap of size K" },
+        { "id": "b", "text": "A Doubly-Linked List" },
+        { "id": "c", "text": "A Bloom Filter" },
+        { "id": "d", "text": "A Hash Ring" }
+      ],
+      "answer": ["a"],
+      "explanation": "A size-K min-heap tracks the top K highest-scoring documents across all shards in O(N*K log K) time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does deep offset pagination (`from=100000&size=20`) cause OutOfMemory (OOM) spikes in distributed search?",
+      "options": [
+        { "id": "a", "text": "Every shard must score, sort, and serialize 100,020 results to the coordinator just to discard the first 100,000" },
+        { "id": "b", "text": "JSON cannot encode numbers above 100,000" },
+        { "id": "c", "text": "CDNs reject queries with size=20" },
+        { "id": "d", "text": "BM25 scores become negative past 10,000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deep offsets multiply memory and network cost linearly with `from * shards`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does cursor-based `search_after` solve deep search pagination?",
+      "options": [
+        { "id": "a", "text": "Each shard uses its sorted index to seek directly past [last_score, last_doc_id] and returns only `size` records" },
+        { "id": "b", "text": "It caches every possible page in browser cookies" },
+        { "id": "c", "text": "It disables relevance scoring" },
+        { "id": "d", "text": "It routes all queries to shard 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "search_after keeps coordinator memory constant at O(Size * Shards) regardless of how deep the user pages."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What percentage of video playback egress should a Tier-1 Edge CDN absorb so origin object storage stays protected?",
+      "options": [
+        { "id": "a", "text": "~10%" },
+        { "id": "b", "text": "~50%" },
+        { "id": "c", "text": ">95%" },
+        { "id": "d", "text": "0%" }
+      ],
+      "answer": ["c"],
+      "explanation": "Immutable ABR video segments cached at edge PoPs offload >95% of bandwidth from origin buckets."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Video transcoding (e.g., FFmpeg encoding into 1080p, 720p, 480p, 360p) should run synchronously during the creator's upload HTTP request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Transcoding is CPU/GPU-intensive and takes minutes; it must run asynchronously via a job queue after raw upload completes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In BM25 full-text relevance scoring, what does IDF (Inverse Document Frequency) measure?",
+      "options": [
+        { "id": "a", "text": "How rare a term is across the entire corpus (common stop words like 'the' get lower weight)" },
+        { "id": "b", "text": "How many bytes the document uses on disk" },
+        { "id": "c", "text": "The number of shards in the cluster" },
+        { "id": "d", "text": "The upload bitrate of a video" }
+      ],
+      "answer": ["a"],
+      "explanation": "IDF boosts rare, discriminative query terms and downweights ubiquitous words."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why are processed HLS/DASH video segments safe to cache at CDNs with `Cache-Control: max-age=31536000` (1 year)?",
+      "options": [
+        { "id": "a", "text": "Segment files are immutable content-addressed or versioned blobs that never change once transcoded" },
+        { "id": "b", "text": "CDNs ignore Cache-Control headers" },
+        { "id": "c", "text": "Video segments expire in 5 seconds" },
+        { "id": "d", "text": "Because TCP connections stay open for 1 year" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutable segments never need invalidation; if a video is re-encoded, a new version path/manifest is published."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Phase 2 of Two-Phase Scatter-Gather search, what does the coordinator do?",
+      "options": [
+        { "id": "a", "text": "Fetches full JSON documents (MGET) only for the global Top-K winning DocIDs" },
+        { "id": "b", "text": "Re-indexes all documents" },
+        { "id": "c", "text": "Transcodes video segments" },
+        { "id": "d", "text": "Deletes non-matching shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Phase 2 hydrates only the final K winning documents from their owning shards."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "An inverted index maps each normalized term (token) to a postings list of Document IDs (and positions/frequencies) containing that term.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Inverted indexes enable O(1) term lookup to candidate document lists instead of O(N) full-table scans."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How can a transcoding pipeline speed up encoding a 2-hour 4K movie?",
+      "options": [
+        { "id": "a", "text": "Split the raw video at Group-of-Pictures (GOP) boundaries and transcode chunks in parallel across a GPU worker fleet" },
+        { "id": "b", "text": "Run FFmpeg on a single CPU thread" },
+        { "id": "c", "text": "Skip 1080p and 720p renditions" },
+        { "id": "d", "text": "Transcode inside the user's browser on upload" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel GOP-split transcoding turns a 2-hour single-machine job into a few minutes across distributed workers."
+    }
+  ]
+}

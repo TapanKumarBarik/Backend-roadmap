@@ -1,0 +1,213 @@
+{
+  "title": "Service Configuration and Environments",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/13-devops-for-backend-engineers/05-service-configuration-and-environments/README.md",
+  "description": "Immutable multi-environment images, fail-fast typed config validation, SecretStr redaction, cloud account secret isolation, tmpfs secret mounts, and feature flag hygiene.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Golden Rule of Service Configuration across dev, staging, and production?",
+      "options": [
+        { "id": "a", "text": "Build a separate Docker image for each environment with its `.env` baked inside" },
+        { "id": "b", "text": "Run the exact same immutable container image everywhere, injecting all environment differences at runtime" },
+        { "id": "c", "text": "Store production database passwords in Git so staging and prod stay in sync" },
+        { "id": "d", "text": "Use `if APP_ENV == 'prod'` branches for all business logic" }
+      ],
+      "answer": ["b"],
+      "explanation": "One immutable image must run across all environments; differences belong exclusively in injected runtime config and secrets."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How did a staging CI integration test accidentally truncate 850,000 production customer records in the SEV-1 post-mortem?",
+      "options": [
+        { "id": "a", "text": "Docker Hub pushed the staging image to production" },
+        { "id": "b", "text": "Staging and prod shared one AWS Secrets Manager account with wildcard IAM permissions, and a copy-pasted `/backend/prod/DATABASE_URL` secret path let staging connect to prod DB" },
+        { "id": "c", "text": "Pydantic SecretStr decrypted the database" },
+        { "id": "d", "text": "Feature flags were disabled in staging" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sharing a secret vault across environments with broad IAM permissions meant a single Helm typo gave staging the prod DB connection string."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which three architectural controls together prevent a non-production environment from wiping a production database?",
+      "options": [
+        { "id": "a", "text": "Longer passwords, `.env` files in Git, and `:latest` tags" },
+        { "id": "b", "text": "Separate cloud accounts/IAM boundaries per env, least-privilege DB roles without TRUNCATE/DROP, and a boot-time parity guard" },
+        { "id": "c", "text": "Running containers as root, sticky sessions, and shell-form CMD" },
+        { "id": "d", "text": "Disabling TLS in staging" }
+      ],
+      "answer": ["b"],
+      "explanation": "Physical/IAM account isolation, least-privilege DB permissions, and an application boot-time parity check provide defense in depth."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does wrapping a credential in `SecretStr` (Python) or `SecretString` (Go/TS/C#) accomplish?",
+      "options": [
+        { "id": "a", "text": "It encrypts the PostgreSQL wire protocol" },
+        { "id": "b", "text": "It masks the credential as `**********` when converted to string or logged, preventing accidental plaintext leaks" },
+        { "id": "c", "text": "It automatically rotates the secret every 30 days" },
+        { "id": "d", "text": "It stores the secret inside the Docker image" }
+      ],
+      "answer": ["b"],
+      "explanation": "Typed secret wrappers override string/log representations so credentials aren't printed in plaintext in logs or error traces."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should a backend service do at startup if a required environment variable like `DATABASE_URL` is missing or fails validation?",
+      "options": [
+        { "id": "a", "text": "Fall back to an in-memory SQLite database silently" },
+        { "id": "b", "text": "Log a clear fatal error to stderr and exit immediately with code 1 (fail-fast)" },
+        { "id": "c", "text": "Start serving HTTP 200 on `/readyz` anyway" },
+        { "id": "d", "text": "Prompt for interactive terminal input" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fail-fast startup validation prevents broken deployments from passing readiness probes and serving traffic with invalid config."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is `if config.APP_ENV == \"prod\": enable_fraud_check()` a dangerous anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Python does not support string equality on enums" },
+        { "id": "b", "text": "It creates untested-until-production code paths that never run in dev, CI, or staging, violating Dev/Prod Parity" },
+        { "id": "c", "text": "It makes Docker images 500 MB larger" },
+        { "id": "d", "text": "It prevents `SIGTERM` handling" }
+      ],
+      "answer": ["b"],
+      "explanation": "Instead of branching on environment names, parameterize behavior with explicit feature config (e.g., `ENABLE_FRAUD_CHECKS=true`) so staging tests the real code path."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Setting `env_file=None` in production Pydantic `BaseSettings` ensures the container relies strictly on runtime-injected config rather than accidentally reading a local `.env` file.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Production containers should never depend on `.env` files; `env_file=None` enforces pure runtime environment/secret injection."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is mounting secrets as in-memory files under `/run/secrets/` (`tmpfs`) often more secure than passing `-e DB_PASSWORD=...`?",
+      "options": [
+        { "id": "a", "text": "Environment variables are inherited by child processes, visible in `/proc/<PID>/environ`, shown in `docker inspect`, and often dumped in crash reports" },
+        { "id": "b", "text": "Environment variables cannot hold strings longer than 16 characters" },
+        { "id": "c", "text": "`tmpfs` files are automatically committed to Git" },
+        { "id": "d", "text": "Environment variables are disabled in Kubernetes" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-memory `tmpfs` secret mounts avoid child-process inheritance, `/proc/environ`, and `docker inspect` exposure, and support live rotation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the configuration classification matrix, which tier belongs in a Kubernetes `ConfigMap` rather than a Secret Vault?",
+      "options": [
+        { "id": "a", "text": "`STRIPE_API_KEY`" },
+        { "id": "b", "text": "`DATABASE_URL` with password" },
+        { "id": "c", "text": "Non-sensitive env config like `LOG_LEVEL`, `PORT`, and `MAX_POOL_SIZE`" },
+        { "id": "d", "text": "JWT private signing keys" }
+      ],
+      "answer": ["c"],
+      "explanation": "ConfigMaps are for non-sensitive operational settings; confidential credentials belong in a dedicated secret vault or K8s Secret/CSI mount."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the recommended cleanup SLA for a temporary **Release Toggle** feature flag after 100% rollout?",
+      "options": [
+        { "id": "a", "text": "Keep it permanently in the codebase forever" },
+        { "id": "b", "text": "Retire and delete the conditional and config key shortly after 100% rollout (e.g., within ~14 days)" },
+        { "id": "c", "text": "Only remove it during a major database rewrite" },
+        { "id": "d", "text": "Convert it into an `APP_ENV == 'prod'` check" }
+      ],
+      "answer": ["b"],
+      "explanation": "Release toggles are temporary. Retiring them promptly prevents exponential $2^N$ combinatorial flag debt."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which feature flag category is intentionally permanent and requires sub-second real-time toggling?",
+      "options": [
+        { "id": "a", "text": "Release Toggle" },
+        { "id": "b", "text": "A/B Experimentation Flag" },
+        { "id": "c", "text": "Operational Kill-Switch (e.g., disabling a degraded recommendations engine)" },
+        { "id": "d", "text": "Build-time compiler flag" }
+      ],
+      "answer": ["c"],
+      "explanation": "Operational kill-switches stay in the system permanently so on-call engineers can shed non-critical load instantly during incidents."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do 48 accumulated stale feature flags make a backend system fragile?",
+      "options": [
+        { "id": "a", "text": "Each boolean flag doubles the theoretical runtime state combinations ($2^N$), creating trillions of untested interactions" },
+        { "id": "b", "text": "Kubernetes limits pods to 10 environment variables" },
+        { "id": "c", "text": "Feature flags disable HTTP Keep-Alive" },
+        { "id": "d", "text": "PostgreSQL rejects queries when feature flags exist" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combinatorial explosion ($2^{48}$) makes it impossible for automated test suites to validate all flag interactions."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A parity guard that crashes the app on boot if `APP_ENV != \"prod\"` and `DATABASE_URL` contains `\"prod\"` is a helpful defense-in-depth safeguard.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "While account-level IAM isolation is the primary boundary, a boot-time parity guard catches misconfigured staging/dev connection strings immediately."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the TypeScript Zod config example, what does `z.coerce.number().default(3000)` handle for `PORT`?",
+      "options": [
+        { "id": "a", "text": "It encrypts the port number" },
+        { "id": "b", "text": "It converts the string environment variable from `process.env.PORT` into a typed number, defaulting to 3000 if unset" },
+        { "id": "c", "text": "It binds the server to 127.0.0.1" },
+        { "id": "d", "text": "It ignores invalid non-numeric ports silently" }
+      ],
+      "answer": ["b"],
+      "explanation": "Environment variables are always strings in `process.env`; `z.coerce.number()` safely parses and validates numeric types."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do feature flags decouple **deployment** from **release**?",
+      "options": [
+        { "id": "a", "text": "They allow shipping dark code to production behind a disabled toggle and enabling it later via config without redeploying" },
+        { "id": "b", "text": "They skip CI tests completely" },
+        { "id": "c", "text": "They automatically run database migrations" },
+        { "id": "d", "text": "They replace Docker registries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deploying code to production with a feature flag off lets you verify stability before exposing the feature to users."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the primary purpose of `Extra=\"ignore\"` (Pydantic) or validating only known keys in runtime config loaders?",
+      "options": [
+        { "id": "a", "text": "It ignores missing required secrets" },
+        { "id": "b", "text": "It allows unrelated OS/Kubernetes/runtime environment variables (like `PATH`, `HOSTNAME`, `KUBERNETES_SERVICE_HOST`) to coexist without crashing config parsing" },
+        { "id": "c", "text": "It disables type checking" },
+        { "id": "d", "text": "It logs all environment variables at startup" }
+      ],
+      "answer": ["b"],
+      "explanation": "Containers always inherit OS and orchestrator env vars; `extra=\"ignore\"` ignores unrelated variables while still strictly validating required app settings."
+    }
+  ]
+}

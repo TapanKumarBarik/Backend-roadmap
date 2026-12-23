@@ -1,15 +1,31 @@
 # Module 06: Designing a Chat and Notification System
 
-> **Status:** Production Standard  
-> **Difficulty:** Advanced Distributed Systems  
-> **Estimated Time:** 3–4 Hours  
-> **Prerequisites:** Module 00 (Capacity Estimation), Module 01 (Framework), Module 04 (Distributed Caching & Sharding), WebSockets & Real-Time Fundamentals
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 7 of 13** · Prerequisites: Module 00 (Capacity Estimation), Module 01 (Framework), Module 04 (Distributed Caching & Sharding), WebSockets & Real-Time Fundamentals
 
----
+> [!sixty]
+> 1. **Follow Persist-First Store-and-Forward.** Synchronously persist every message to storage and assign a per-conversation sequence ID before routing over WebSockets or Push.
+> 2. **Partition chat history by `(conversation_id, sequence_id DESC)`.** All messages in a thread live contiguously on one shard, turning "last 50 messages" into a fast sequential disk read.
+> 3. **Never rely on wall-clock timestamps for message ordering.** NTP clock drift across servers flips reply order; use per-conversation sequence counters or Snowflake IDs.
+> 4. **Use Redis Presence + Pub/Sub to bridge stateful WebSocket gateways.** Track `user_id -> ws_gateway_ip` via 30s heartbeats, and fall back to APNs/FCM push when offline.
+> 5. **Deliver large groups via Hierarchical Gateway Fan-Out.** Publish once per WebSocket gateway holding active members instead of $100,000$ cross-cluster messages.
 
 > [!TIP]
 > **The Golden Rule of Real-Time Messaging Systems**  
 > In real-time chat architectures, never couple message delivery directly to live socket connections without persistent storage. Always follow the **Persist-First Store-and-Forward Pattern**: synchronously persist the message to a horizontally partitioned wide-column store (e.g. ScyllaDB/Cassandra partitioned by `conversation_id`), assign a strictly monotonic per-conversation sequence ID, acknowledge receipt to the sender (`status: SENT`), and *only then* route the message through a distributed **Presence & Connection Registry (Redis Pub/Sub)**. If the recipient is disconnected, route asynchronously to third-party Mobile Push Gateways (APNs/FCM); upon reconnecting, the client catches up deterministically via incremental sequence sync: `SELECT * WHERE conversation_id = ? AND sequence_id > last_seen`.
+
+## Roadmap
+
+Real-time chat combines stateful long-lived WebSocket connections with strict durability, causal message ordering, and instant offline-to-online catch-up.
+
+After this lecture you will be able to:
+- Compare HTTP Short Polling, Long Polling, SSE, and WebSockets across framing overhead, battery life, and directionality.
+- Design a wide-column message schema partitioned by `conversation_id` and clustered by `sequence_id DESC`.
+- Build a Presence & Connection Registry using Redis heartbeats, Pub/Sub gateway routing, and APNs/FCM offline push.
+- Scale large group channels ($100\text{K}+$ members) using Hierarchical Gateway Fan-Out and deterministic reconnect sync.
+
+> [!key]
+> Reliable chat systems separate **stateful WebSocket gateways** from **durable `conversation_id`-partitioned storage**, using sequence IDs for ordering and Redis Pub/Sub for real-time dispatch.
 
 ---
 
@@ -55,6 +71,12 @@ stateDiagram-v2
     DELIVERED --> READ : Viewport opened (✓✓ blue)
     READ --> [*]
 ```
+
+> [!model]
+> Think of Persist-First Chat like **a certified post office with live intercoms**: every letter is stamped with a sequence number and locked into the recipient's mailbox first (`SENT`), then the clerk checks if the recipient is in the building to buzz their intercom (`DELIVERED`), or leaves a phone alert if they stepped out (`APNs/FCM`).
+
+> [!pitfall]
+> **Ordering messages by server `time.Now()` or partitioning by `user_id`.** Server clock drift causes replies to render above questions, while partitioning by `user_id` forces scatter-gather across shards just to load one 1:1 conversation.
 
 ---
 
@@ -496,6 +518,84 @@ Received: {"conversation_id":"conv_101","sender_id":"user_a","recipient_id":"use
 > 1. When a message is sent to `@large-channel`, the backend identifies which *gateway servers* hold at least one active channel member (typically 20–50 nodes across the cluster).
 > 2. The backend publishes the message **once per gateway server** over Redis Pub/Sub or Kafka (`channel_id`).
 > 3. Each gateway server receives the single message broadcast and writes it down the sockets of its locally connected members in memory. This collapses 100,000 cross-cluster network hops into 50, avoiding network switch saturation.
+</details>
+
+---
+
+> [!cheatsheet] Designing a Chat & Notification System — Master Cheat Sheet
+> ### 1. Core Messaging Pipeline
+> - **Transport:** WebSockets (`RFC 6455`, $2\text{–}10\text{ B}$ framing) for bidirectional chat; SSE for one-way streams
+> - **Pattern:** Persist-First Store-and-Forward (`DB Persist + SeqID` $\to$ `SENT ACK` $\to$ `Pub/Sub` or `APNs/FCM`)
+> - **Delivery States:** `DRAFT` $\to$ `SENT` $\to$ `DELIVERED` ($\checkmark\checkmark$ gray) $\to$ `READ` ($\checkmark\checkmark$ blue)
+>
+> ### 2. Storage, Ordering & Presence
+> - **ScyllaDB/Cassandra Key:** `PRIMARY KEY ((conversation_id), sequence_id) WITH CLUSTERING ORDER BY (sequence_id DESC)`
+> - **Ordering:** Per-conversation monotonic `sequence_id` or Snowflake IDs (never raw `time.Now()`)
+> - **Presence:** `user_id -> ws_gateway_ip` in Redis with ~30s heartbeat TTL (debounce offline flaps)
+> - **Large Groups:** Hierarchical Gateway Fan-Out (1 publish per gateway holding active members)
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Support deterministic reconnect sync via `sequence_id > last_seen`
+> - [ ] Deduplicate retries using client-generated `client_msg_id` (idempotency)
+> - [ ] Debounce presence transitions (wait 10–15s before broadcasting "offline" on mobile flaps)
+> - [ ] Route offline notifications asynchronously via Kafka to APNs/FCM workers
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why partition chat messages by `conversation_id` instead of `user_id`?**  
+> Over $99\%$ of chat queries fetch the latest $N$ messages of a specific thread. Partitioning by `conversation_id` with clustering key `sequence_id DESC` co-locates the entire conversation on one storage partition, turning history loads into a single sequential disk read instead of a multi-shard scatter-gather.
+
+> [!interview]
+> **How do you guarantee deterministic message ordering and prevent duplicates when mobile clients reconnect on flaky networks?**  
+> Assign each message a strictly monotonic per-conversation `sequence_id` (or Snowflake ID) on the server rather than relying on wall-clock timestamps. Clients include a `client_msg_id` for idempotent retries on send, and on reconnect query `WHERE conversation_id = ? AND sequence_id > last_seen` to fill any missed gap.
+
+> [!interview]
+> **How do you scale a group channel with 100,000 online members without saturating internal network links?**  
+> Use **Hierarchical Gateway Fan-Out**: instead of sending 100,000 individual messages from the Chat Service, publish the message once per WebSocket Gateway server that hosts at least one active member of that channel (typically 20–50 nodes), and let each gateway write to its local sockets in memory.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Chat & Notification System Quiz](/practice/quiz/backend-sdi-chat-and-notification/).
+
+<details>
+<summary><strong>1. Why is WebSockets preferred over HTTP Short Polling for mobile chat?</strong></summary>
+
+Short polling repeatedly opens TCP/TLS connections and sends ~1 KB HTTP headers, draining mobile battery; WebSockets keep one persistent connection with 2–10 byte framing overhead.
+</details>
+
+<details>
+<summary><strong>2. In the Persist-First Store-and-Forward pattern, when does the server send the <code>SENT</code> acknowledgment?</strong></summary>
+
+Right after the message is durably persisted to the message store with its assigned `sequence_id`, before attempting real-time socket delivery.
+</details>
+
+<details>
+<summary><strong>3. Why are server wall-clock timestamps unsafe for ordering chat messages?</strong></summary>
+
+NTP clock drift between distributed servers can assign an earlier timestamp to a reply than to the message it answered.
+</details>
+
+<details>
+<summary><strong>4. How does a client catch up on missed messages after losing cellular connectivity for 5 minutes?</strong></summary>
+
+It sends its `last_seen` sequence ID per conversation and queries `WHERE conversation_id = ? AND sequence_id > last_seen`.
+</details>
+
+<details>
+<summary><strong>5. What is the role of Redis in the Presence & Connection Registry?</strong></summary>
+
+It maps `user_id -> ws_gateway_ip` with TTL-backed heartbeats and provides Pub/Sub channels so Chat Services can route messages to the exact gateway holding the recipient's socket.
+</details>
+
+<details>
+<summary><strong>6. How does Hierarchical Gateway Fan-Out optimize 100,000-member group broadcasts?</strong></summary>
+
+It sends one message per WebSocket gateway hosting active channel members (e.g., 50 hops) instead of 100,000 cross-cluster messages.
 </details>
 
 ---

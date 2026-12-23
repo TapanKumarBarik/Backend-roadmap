@@ -1,11 +1,34 @@
 # Module 02: Auth and Authorization Across Tenants
 
+<!-- hero: hld -->
+**Track 15: Multi-Tenancy & SaaS Architecture · Lesson 3 of 7** · Prerequisites: [00-tenancy-models-and-decision-framework](../00-tenancy-models-and-decision-framework/README.md), [01-tenant-identification-and-request-routing](../01-tenant-identification-and-request-routing/README.md), [Authentication and Authorization](../../03-authentication-and-authorization/README.md)
+
+> [!sixty]
+> 1. **Cryptographic signature validity is not tenant authorization.** A valid JWT signed by your server only proves *who* the user is, not *which tenant* they may act inside; always verify `token.tenant_id == request.state.tenant.id`.
+> 2. **Sequence multi-tenant auth in three strict layers.** First resolve the tenant at the front door, next match the token's `tenant_id` claim against that resolved tenant (`403` on mismatch), and only then evaluate RBAC roles (`admin`, `member`).
+> 3. **Model multi-org users as separate tenant-scoped memberships.** External consultants belonging to Acme and Globex receive distinct user/membership records and separate JWTs so `admin` in Globex never bleeds into Acme.
+> 4. **Scope password resets and invites to a tenant.** Bind `tenant_id` inside reset/invite tokens and return generic non-enumerating responses so attackers cannot probe corporate rosters across subdomains.
+> 5. **Never trust unsigned client headers over signed JWT claims.** An `X-Tenant-ID` header can be forged by any client; the signed token payload is the authoritative identity boundary.
+
 > **Prerequisites:** [00-tenancy-models-and-decision-framework](../00-tenancy-models-and-decision-framework/README.md), [01-tenant-identification-and-request-routing](../01-tenant-identification-and-request-routing/README.md), and [Authentication and Authorization](../../03-authentication-and-authorization/README.md).  
 > **Estimated Reading Time:** 28 minutes  
 > **Target Audience:** Backend engineers and security architects implementing multi-tenant identity, tenant-scoped JWT claims, and cross-tenant access control policies.
 
 > [!TIP]
 > **Golden Rule of Multi-Tenant Authorization:** Cryptographic signature validity alone is not authorization. A user identity is strictly scoped to a tenant boundary: always bind `tenant_id` inside the signed token payload, and verify that the token's `tenant_id` claim matches the request's independently resolved tenant context before evaluating roles or executing business logic.
+
+## Roadmap
+
+Once your middleware knows which tenant a request targets, your authentication layer must prove that the caller's credentials actually belong to *that* tenant—not just any tenant on your platform.
+
+After this lecture you will be able to:
+- Design multi-tenant JWT payloads with `sub`, `tenant_id`, `role`, and short `exp` lifetimes.
+- Enforce the three-step authorization chain (Resolve Tenant → Match Token `tenant_id` → Evaluate RBAC Role) to block cross-tenant token replay.
+- Model users who belong to multiple organizations without permission bleeding using `UNIQUE (tenant_id, email)` and tenant-scoped tokens.
+- Harden password reset and invitation flows against cross-tenant replay and email enumeration attacks.
+
+> [!key]
+> A valid JWT signature only proves identity—multi-tenant authorization requires asserting `token.tenant_id == request.state.tenant.id` before checking any role or permission.
 
 ---
 
@@ -29,6 +52,12 @@ sequenceDiagram
     Auth->>Auth: token.tenant_id == 't_globex'?
     Auth-->>Alice: 403 Forbidden: Tenant mismatch
 ```
+
+> [!model]
+> Think of a multi-tenant JWT like a **corporate office building badge**: the badge is genuinely issued by the property management company (valid cryptographic signature), but it only grants entry to **Suite 400 (Acme)**. If you swipe that valid badge at **Suite 900 (Globex)**, the door reader must still reject you (`403 Forbidden`).
+
+> [!pitfall]
+> **Checking JWT signature and `role` without checking `token.tenant_id`.** If an attacker signs up for a free account on `attacker.saas.com`, they hold a 100% legitimately signed JWT with `role: "admin"`. Without `token.tenant_id == request.state.tenant.id`, they can replay that token against `acme.saas.com` and exercise admin privileges on Acme's data.
 
 ---
 
@@ -448,6 +477,78 @@ Carol must be modeled as **two completely distinct user records in the database,
 2. **Zero Account Enumeration across Tenants:**
    - The response to the "Forgot Password" submission must return a generic message: `"If an account exists under this organization, a reset link has been dispatched."`
    - The API must never disclose whether `dan@example.com` exists under Acme, Globex, or both, preventing external threat actors from enumerating corporate employee rosters across competitor subdomains.
+</details>
+
+---
+
+> [!cheatsheet] Auth & Authorization Across Tenants — Master Cheat Sheet
+> ### 1. Three-Layer Auth Chain
+> - **Layer 1 (Routing):** Resolve `request.state.tenant` from subdomain/header (`400`/`404`/`403`).
+> - **Layer 2 (Tenant Scope):** Verify JWT signature & expiry (`401`), then assert `token.tenant_id == request.state.tenant.id` (`403`).
+> - **Layer 3 (In-Tenant RBAC):** Evaluate `token.role` (`admin`, `member`, `auditor`) only after Layer 2 passes.
+>
+> ### 2. Multi-Tenant Identity Hardening Checklist
+> - [ ] Embed `tenant_id` in every signed JWT and password-reset/invite token
+> - [ ] Return `403 Forbidden` when `token.tenant_id != request.state.tenant.id`
+> - [ ] Model multi-org consultants with separate tenant-scoped user/membership records (`UNIQUE (tenant_id, email)`)
+> - [ ] Return generic responses on `/forgot-password` to prevent cross-tenant email enumeration
+
+---
+
+## Interview questions
+
+> [!interview]
+> **An attacker creates a free tenant on your SaaS, gets a valid JWT, and replays it against `acme.saas.com`. Why does signature verification alone fail to stop them?**  
+> Signature verification only proves the token was minted by your auth server and wasn't tampered with—it does not verify *which tenant* the token is scoped to. The auth dependency must compare `token.tenant_id == request.state.tenant.id` and abort with `403 Forbidden` on mismatch before evaluating roles or running the handler.
+
+> [!interview]
+> **A consultant (`carol@auditing.com`) is an `auditor` in Acme Corp and an `admin` in Globex Corp. How do you model this without permission bleeding?**  
+> Store separate tenant-scoped user/membership records (`UNIQUE (tenant_id, email)`) with distinct roles per tenant, and issue separate tenant-bound JWTs when Carol logs into `acme.saas.com` versus `globex.saas.com`. Because each token carries only one `tenant_id` and `role`, her Globex `admin` token is rejected with `403` on Acme.
+
+> [!interview]
+> **What security invariants must a multi-tenant "Forgot Password" flow enforce?**  
+> First, cryptographically bind `tenant_id` (alongside `user_id`) into the reset token and verify it matches the resolved host tenant when redeeming the link, preventing cross-tenant reset replay. Second, always return a generic `"If an account exists under this organization..."` response so attackers cannot enumerate whether an email belongs to competing tenants.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Auth & Authorization Across Tenants Quiz](/practice/quiz/backend-saas-auth-across-tenants/).
+
+<details>
+<summary><strong>1. Which HTTP status code should be returned when a cryptographically valid JWT for Tenant A is replayed against Tenant B's subdomain?</strong></summary>
+
+`403 Forbidden` — the token's signature is valid (so it is not `401`), but the caller is forbidden from acting inside Tenant B's boundary.
+</details>
+
+<details>
+<summary><strong>2. In what order must multi-tenant authorization checks execute?</strong></summary>
+
+1) Resolve request tenant → 2) Verify JWT signature/expiry and assert `token.tenant_id == request.tenant_id` → 3) Evaluate in-tenant RBAC role.
+</details>
+
+<details>
+<summary><strong>3. Why should `org_slug` in a JWT be treated as informational rather than the primary database isolation key?</strong></summary>
+
+Slugs can be renamed by admins; immutable UUIDs (`tenant_id`) are stable and prevent broken references or slug-collision bugs.
+</details>
+
+<details>
+<summary><strong>4. Why must password reset tokens encode `tenant_id`?</strong></summary>
+
+If a user belongs to both Acme and Globex with the same email, a reset token generated on Acme must not be replayable against Globex's reset endpoint.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent email enumeration across tenants on the `/forgot-password` endpoint?</strong></summary>
+
+Always return the same generic `200`/`202` message regardless of whether the email exists in that tenant.
+</details>
+
+<details>
+<summary><strong>6. What happens if a client sends a valid JWT for Tenant A alongside an unsigned `X-Tenant-ID: tenant-b` header?</strong></summary>
+
+The request must be rejected (`400` or `403`); unsigned client headers must never override signed JWT claims or resolved tenant context.
 </details>
 
 ---

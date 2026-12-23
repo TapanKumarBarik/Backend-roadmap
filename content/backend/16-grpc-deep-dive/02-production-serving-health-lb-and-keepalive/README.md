@@ -1,8 +1,31 @@
 # Module 02: Production Serving — Health, Load Balancing and Keepalive
 
+<!-- hero: hld -->
+**Track 16: gRPC Deep Dive · Lesson 3 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [01-security-tls-mtls-and-auth](../01-security-tls-mtls-and-auth/README.md), [Load Balancing & Reverse Proxies](../../01-request-response-fundamentals/08-load-balancers-and-reverse-proxies/README.md)
+
+> [!sixty]
+> 1. **L4 load balancers pin all gRPC traffic to one pod.** Because gRPC multiplexes thousands of HTTP/2 streams over a single long-lived TCP connection, L4 balancers (NLB, `kube-proxy` ClusterIP) route only at TCP connect time—leaving other replicas idle.
+> 2. **Use L7 per-stream proxies (Envoy/Istio) or client-side `round_robin` with Headless Services.** L7 proxies balance individual HTTP/2 streams; client-side `round_robin` requires `clusterIP: None` so DNS returns all pod IPs.
+> 3. **Execute a phased graceful shutdown on `SIGTERM`.** First set `grpc.health.v1.Health` to `NOT_SERVING`, sleep 5–10s for LB/EndpointSlice propagation, and only then call `server.GracefulStop(grace=30s)` to send `GOAWAY` and drain in-flight RPCs.
+> 4. **Align client and server keepalive timers to avoid `ENHANCE_YOUR_CALM`.** If a client sends HTTP/2 `PING` frames faster than the server's `min_ping_interval_without_data_ms` (default 5m), the server disconnects with `GOAWAY ENHANCE_YOUR_CALM`.
+> 5. **Raise `max_receive_message_length` symmetrically when needed.** The default 4 MB limit is enforced independently on client and server; larger payloads trigger `RESOURCE_EXHAUSTED`.
+
 > [!TIP]
 > **The Golden Rule of Production gRPC Serving:**
 > gRPC multiplexes all RPCs over long-lived HTTP/2 TCP connections. L4 load balancers make routing decisions per-connection, resulting in 100% of traffic pinning to a single backend replica while other pods idle. To serve gRPC reliably in production, you must enforce L7 per-stream load balancing (or client-side DNS round-robin across headless services), implement the standard `grpc.health.v1.Health` protocol, and execute phased graceful shutdowns that allow load balancers to deregister the pod before closing sockets.
+
+## Roadmap
+
+HTTP/2 connection multiplexing makes gRPC blazingly fast—but it breaks almost every assumption that traditional HTTP/1.1 load balancers, Kubernetes `ClusterIP` services, and container shutdown hooks rely on.
+
+After this lecture you will be able to:
+- Explain why Layer 4 TCP load balancers pin gRPC traffic to a single pod and how L7 proxies (Envoy/Istio) or Headless Services (`clusterIP: None` + `round_robin`) distribute streams evenly.
+- Implement `grpc.health.v1.Health` and Server Reflection for zero-downtime Kubernetes readiness probes and `grpcurl` discovery.
+- Choreograph a phased `SIGTERM` shutdown (`NOT_SERVING` → propagation sleep → `GracefulStop` + `GOAWAY`) that prevents deploy-time `UNAVAILABLE`/`502` spikes.
+- Tune `keepalive_time_ms`, `min_ping_interval_without_data_ms`, `max_connection_age_ms`, and `max_receive_message_length` without triggering `ENHANCE_YOUR_CALM`.
+
+> [!key]
+> Because gRPC multiplexes streams over persistent HTTP/2 connections, production serving requires L7 per-stream balancing (or headless client-side `round_robin`), aligned keepalive timers, and phased `NOT_SERVING` → sleep → `GracefulStop` shutdowns.
 
 #### Phase 1: Fail Readiness & Evict Pod
 
@@ -63,6 +86,12 @@ flowchart TD
     L7 -->|Stream 2| B2["Pod 2 (33%)"]
     L7 -->|Stream 3| B3["Pod 3 (33%)"]
 ```
+
+> [!model]
+> Think of L4 vs. L7 gRPC load balancing like **highway tollbooths vs. airport baggage sorters**: an L4 balancer only assigns a lane when a freight train (TCP connection) first arrives, so all 1,000 cargo containers (HTTP/2 streams) on that train go to one warehouse. An L7 proxy opens the train cars and routes each container individually across every warehouse.
+
+> [!pitfall]
+> **Calling `server.stop(0)` immediately on `SIGTERM` or setting aggressive client keepalive pings without tuning the server.** Immediate shutdowns sever in-flight RPCs before EndpointSlice/LB deregistration propagates, while client `PING`s faster than the server's `min_ping_interval_without_data_ms` trigger `GOAWAY ENHANCE_YOUR_CALM` disconnects.
 
 ### Load Balancing Architecture Comparison
 
@@ -444,4 +473,76 @@ HTTP/2 servers protect themselves from Denial of Service (DoS) attacks caused by
 
 **Asynchronous Network Propagation Delay:**
 In Kubernetes and cloud environments, health check polling runs periodically (e.g., every 2–10 seconds), and iptables/EndpointSlice propagation to ingress controllers or Envoy sidecars takes several hundred milliseconds to a few seconds. If a server stops immediately, incoming traffic already in-flight through the network fabric will reach closed ports, generating `ECONNREFUSED` or 502 Bad Gateway errors. The sleep window ensures that upstream proxies stop routing new traffic to the pod *before* the pod stops listening.
+</details>
+
+---
+
+> [!cheatsheet] Production gRPC Serving — Master Cheat Sheet
+> ### 1. Load Balancing & Keepalive Reference
+> - **L7 Proxy (Envoy/Istio):** Per-stream HTTP/2 balancing with zero client config changes.
+> - **Headless Service (`clusterIP: None`):** DNS returns all pod IPs for client-side `round_robin`.
+> - **Keepalive Alignment:** Match server `grpc.http2.min_ping_interval_without_data_ms` (e.g., `10000`) to client `grpc.keepalive_time_ms` (`30000`) to avoid `ENHANCE_YOUR_CALM`.
+>
+> ### 2. Zero-Downtime Deployment Checklist
+> - [ ] Implement `grpc.health.v1.Health` and expose it to Kubernetes readiness probes
+> - [ ] On `SIGTERM`: set health to `NOT_SERVING` → sleep 5–10s → call `GracefulStop(grace=30s)`
+> - [ ] Avoid L4 `ClusterIP` for gRPC unless paired with an L7 proxy or `MAX_CONNECTION_AGE` mitigation
+> - [ ] Set `grpc.max_receive_message_length` identically on both client and server if > 4 MB
+
+---
+
+## Interview questions
+
+> [!interview]
+> **You scale a gRPC service from 1 to 5 pods behind a Kubernetes `ClusterIP` Service, yet Pod 1 is at 100% CPU while Pods 2–5 sit at 0%. Why?**  
+> Kubernetes `ClusterIP` (`kube-proxy`) operates at Layer 4 (TCP). A gRPC client opens one persistent HTTP/2 TCP connection and multiplexes all RPCs over it, so `kube-proxy` pins 100% of those streams to the single pod chosen at TCP connect time. Fix this with an L7 proxy (Envoy/Istio) or a Headless Service (`clusterIP: None`) + client-side `round_robin`.
+
+> [!interview]
+> **Walk through the exact `SIGTERM` graceful shutdown sequence for a production gRPC server.**  
+> 1) Catch `SIGTERM` and immediately set `grpc.health.v1.Health` status to `NOT_SERVING`. 2) Sleep 5–10 seconds so Kubernetes EndpointSlice/iptables and upstream L7 proxies observe the failure and remove the pod from their pools. 3) Call `server.GracefulStop(grace=30s)`, which emits HTTP/2 `GOAWAY` frames and waits for in-flight RPCs to complete before exiting `0`.
+
+> [!interview]
+> **What causes a gRPC server to abruptly close a client connection with `ENHANCE_YOUR_CALM`?**  
+> The client is sending HTTP/2 keepalive `PING` frames more frequently than the server's `grpc.http2.min_ping_interval_without_data_ms` (which defaults to 5 minutes). After exceeding `max_ping_strikes` (default 2), the server sends `GOAWAY` with `ENHANCE_YOUR_CALM` and drops the socket. Lower the server's `min_ping_interval_without_data_ms` (e.g., to `10000` ms) to match your client keepalive settings.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Production gRPC Serving Quiz](/practice/quiz/backend-grpc-production-serving/).
+
+<details>
+<summary><strong>1. Why does a standard L4 load balancer fail to distribute gRPC RPCs across multiple backend pods?</strong></summary>
+
+L4 load balancers route at the TCP connection level, and gRPC multiplexes all RPCs as HTTP/2 streams over a single persistent TCP connection.
+</details>
+
+<details>
+<summary><strong>2. What Kubernetes Service setting is required for client-side `round_robin` DNS load balancing?</strong></summary>
+
+A Headless Service (`spec.clusterIP: None`) so DNS lookups return every backend pod's individual IP address.
+</details>
+
+<details>
+<summary><strong>3. What happens during `SIGTERM` if you call `server.GracefulStop()` immediately without sleeping after setting `NOT_SERVING`?</strong></summary>
+
+In-flight requests routed by proxies before health-check/EndpointSlice propagation completes hit a closing server, causing `UNAVAILABLE` or `502` spikes.
+</details>
+
+<details>
+<summary><strong>4. What triggers an HTTP/2 `GOAWAY` with error code `ENHANCE_YOUR_CALM`?</strong></summary>
+
+A client sending keepalive `PING` frames faster than the server's `grpc.http2.min_ping_interval_without_data_ms` threshold.
+</details>
+
+<details>
+<summary><strong>5. How does `grpc.max_connection_age_ms` help when you are stuck behind an L4 load balancer?</strong></summary>
+
+It forces the server to periodically emit `GOAWAY`, prompting clients to open new TCP connections that the L4 balancer can place on newer pods (a mitigation, not a true per-stream fix).
+</details>
+
+<details>
+<summary><strong>6. What is the default `grpc.max_receive_message_length`, and what error occurs when it is exceeded?</strong></summary>
+
+4 MB (`4194304` bytes); exceeding it fails the RPC with `RESOURCE_EXHAUSTED`.
 </details>

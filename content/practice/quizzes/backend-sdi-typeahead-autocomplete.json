@@ -1,0 +1,213 @@
+{
+  "title": "Designing Typeahead and Autocomplete",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/14-system-design-interview-practice/10-designing-typeahead-and-autocomplete/README.md",
+  "description": "Precomputed Trie Top-K nodes, 100 ms latency budget, prefix skew and CDN edge caching, offline snapshots + online delta, and blocklist buffering.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is Typeahead best modeled as a precomputation problem rather than running a full-text search on every keystroke?",
+      "options": [
+        { "id": "a", "text": "Walking one prefix path in an in-memory Trie and copying a precomputed Top-K list takes microseconds, independent of log size" },
+        { "id": "b", "text": "Full-text search cannot match prefixes" },
+        { "id": "c", "text": "HTTP GET does not support query parameters" },
+        { "id": "d", "text": "Tries automatically render HTML dropdowns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Precomputing the top suggestions at every Trie node avoids scanning subtrees at read time and meets the <100 ms budget."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the human perceptual latency budget for an autocomplete dropdown to feel instantaneous?",
+      "options": [
+        { "id": "a", "text": "~100 ms (0.1 seconds) end-to-end" },
+        { "id": "b", "text": "~1.5 seconds" },
+        { "id": "c", "text": "~5 seconds" },
+        { "id": "d", "text": "~10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Nielsen/Miller/Card research establishes 0.1 s (100 ms) as the threshold for feeling instantaneous."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the module's query log analysis, roughly what percentage of all autocomplete requests were answered by just the top 100 prefixes?",
+      "options": [
+        { "id": "a", "text": "~1%" },
+        { "id": "b", "text": "~20.4%" },
+        { "id": "c", "text": "~99%" },
+        { "id": "d", "text": "~0.01%" }
+      ],
+      "answer": ["b"],
+      "explanation": "100 prefixes answered 20.4% (and 10,000 answered 61.0%), making CDN edge caching of short prefixes hugely effective."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should `GET /suggest?q=app%20&lang=en&k=5` preserve the trailing space in `q=app%20`?",
+      "options": [
+        { "id": "a", "text": "A trailing space means the user finished the word 'app' and wants next-word suggestions, not 'apple'" },
+        { "id": "b", "text": "CDNs reject URLs without %20" },
+        { "id": "c", "text": "Tries cannot store letters without spaces" },
+        { "id": "d", "text": "It doubles the TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Trimming the trailing space would return single-word completions for 'app' instead of two-word phrases starting with 'app '."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should each Trie node store more entries (e.g., 10) than the UI displays (e.g., 5)?",
+      "options": [
+        { "id": "a", "text": "So that if read-time blocklist filtering removes 1–3 entries, the response still has 5 full suggestions" },
+        { "id": "b", "text": "Because browsers drop the first 5 JSON items" },
+        { "id": "c", "text": "To waste extra RAM" },
+        { "id": "d", "text": "Because Trie nodes must be powers of 10" }
+      ],
+      "answer": ["a"],
+      "explanation": "A buffer above K ensures policy removals at read time don't leave a sparse or empty dropdown."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you remove a harmful suggestion within minutes if offline Trie snapshots are only rebuilt daily?",
+      "options": [
+        { "id": "a", "text": "Apply a read-time blocklist filter on suggest servers and purge affected prefixes at the CDN edge" },
+        { "id": "b", "text": "Wait 24 hours for the next batch job" },
+        { "id": "c", "text": "Shut down the search box globally" },
+        { "id": "d", "text": "Delete all user accounts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-time blocklist filtering + edge purge takes effect in minutes, and the next snapshot build permanently excludes it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you surface a sudden breaking/viral trend within minutes without rebuilding the entire Trie?",
+      "options": [
+        { "id": "a", "text": "Compute recent query increments in a stream job (online delta) and merge them with the Trie node's list at read time" },
+        { "id": "b", "text": "Manually edit every server's RAM via SSH" },
+        { "id": "c", "text": "Disable Trie caching" },
+        { "id": "d", "text": "Ask users to refresh the page 10 times" }
+      ],
+      "answer": ["a"],
+      "explanation": "An online delta stream handles rising trends in minutes, while periodic offline builds handle decay and full re-ranking."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why are offline Trie rebuilds still necessary even if you have an online delta stream?",
+      "options": [
+        { "id": "a", "text": "Online increments handle growth well, but decay, deletions, and exact global re-ranking require an offline rebuild" },
+        { "id": "b", "text": "Online deltas cannot count integers" },
+        { "id": "c", "text": "Offline rebuilds encrypt the Trie" },
+        { "id": "d", "text": "HTTP requires daily restarts" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-place decrements/removals in a Top-K Trie are hard because the replacement entry lives somewhere deeper in the subtree."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do suggest servers load a newly built Trie snapshot without dropping live requests?",
+      "options": [
+        { "id": "a", "text": "Load the new versioned snapshot into memory alongside the old one, then perform an atomic pointer swap" },
+        { "id": "b", "text": "Delete the old Trie first and take 10 minutes of downtime" },
+        { "id": "c", "text": "Mutate nodes one-by-one while readers lock the root" },
+        { "id": "d", "text": "Store the Trie in browser localStorage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic pointer swap on immutable versioned snapshots gives lock-free, zero-downtime updates."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does frequency pruning (dropping queries searched fewer than N times) dramatically reduce Trie memory?",
+      "options": [
+        { "id": "a", "text": "Most distinct search queries are rare one-off long-tail typos that will never rank in any Top-5 list" },
+        { "id": "b", "text": "Pruning converts strings into booleans" },
+        { "id": "c", "text": "CDNs compress pruned Tries to 0 bytes" },
+        { "id": "d", "text": "Users only type 1-character queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pruning rare long-tail queries removes the vast majority of nodes without affecting Top-K quality."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "On the client side, debouncing keystrokes and discarding stale out-of-order responses prevents slow older requests from overwriting newer suggestions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If the user types 'a' then 'ap', and 'a' returns after 'ap', the client must discard the stale 'a' response."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When scaling Typeahead servers, what should you do BEFORE sharding the Trie by prefix?",
+      "options": [
+        { "id": "a", "text": "Replicate the read-only Trie across stateless servers behind CDN edge caching" },
+        { "id": "b", "text": "Shard by individual character into 26 databases" },
+        { "id": "c", "text": "Move the Trie into a relational SQL table" },
+        { "id": "d", "text": "Disable HTTPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the pruned Trie fits in RAM (~GBs), replication + CDN caching scales reads trivially without sharding complexity."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a Trie grows too large for one machine's RAM, how should it be sharded?",
+      "options": [
+        { "id": "a", "text": "By prefix range (e.g., a-f, g-m, n-z) using a shard map on the first 1–2 characters" },
+        { "id": "b", "text": "By random user IP" },
+        { "id": "c", "text": "By HTTP response code" },
+        { "id": "d", "text": "By timestamp" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefix-range sharding routes any query `q` to a single shard based on its leading characters."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why are selected suggestions (impressions and clicks) logged back to analytics?",
+      "options": [
+        { "id": "a", "text": "Click-through rate (CTR) and position metrics measure whether the ranking is actually useful" },
+        { "id": "b", "text": "To slow down the next keystroke" },
+        { "id": "c", "text": "Because Trie nodes require click counts to allocate pointers" },
+        { "id": "d", "text": "To replace the blocklist" }
+      ],
+      "answer": ["a"],
+      "explanation": "CTR and empty-result rates are the primary online quality signals for autocomplete."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Because autocomplete suggestions are non-critical enhancements, the search UI should degrade gracefully if the suggest service is unavailable.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If suggestions fail or time out, the user can still type and submit their search query normally."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why can CDN edge caches serve `GET /suggest?q=app&lang=en&k=5` directly for generic autocomplete?",
+      "options": [
+        { "id": "a", "text": "The response depends only on (prefix, lang, region), not per-user state, so `Cache-Control: public, max-age=60` works cleanly" },
+        { "id": "b", "text": "CDNs run Python Trie builders on every PoP" },
+        { "id": "c", "text": "Autocomplete responses never change" },
+        { "id": "d", "text": "Browsers forbid caching JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-personalized suggestions are cacheable by `(q, lang, region)` at edge PoPs, cutting latency and origin QPS."
+    }
+  ]
+}

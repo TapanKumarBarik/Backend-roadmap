@@ -1,0 +1,211 @@
+{
+  "title": "gRPC Observability and Testing",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/16-grpc-deep-dive/03-observability-and-testing/README.md",
+  "description": "Prometheus Golden Four gRPC metrics, try/finally status recording, wrapping streaming generators, W3C traceparent propagation, and ephemeral localhost:0 testing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Because gRPC has no REST URL paths, what is the primary grouping key for logs, Prometheus metrics, and distributed traces?",
+      "options": [
+        { "id": "a", "text": "`request.query_params`" },
+        { "id": "b", "text": "`handler_call_details.method` (e.g., `/shop.v1.OrderService/GetOrder`)" },
+        { "id": "c", "text": "`user_agent`" },
+        { "id": "d", "text": "`client_ip`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`handler_call_details.method` uniquely identifies the package, service, and RPC method for every call."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 'False-Green Dashboard Disaster' post-mortem, why did Prometheus show a 0% error rate during a 100% checkout outage?",
+      "options": [
+        { "id": "a", "text": "Prometheus was turned off" },
+        { "id": "b", "text": "The interceptor incremented `grpc_server_handled_total` only *after* `handler()` returned, so `context.abort()` exceptions skipped the metric entirely" },
+        { "id": "c", "text": "gRPC does not support `RESOURCE_EXHAUSTED`" },
+        { "id": "d", "text": "The client retried until it succeeded" }
+      ],
+      "answer": ["b"],
+      "explanation": "Calling `context.abort()` raises an internal exception; metrics must be recorded inside a `finally` block using dynamic `context.code()`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does timing a `unary_stream` handler before returning show ~0.1 ms even when the stream takes 5 seconds to complete?",
+      "options": [
+        { "id": "a", "text": "Streaming RPCs bypass the network" },
+        { "id": "b", "text": "Calling a generator handler returns an un-evaluated generator object immediately; actual work happens as the response stream is iterated" },
+        { "id": "c", "text": "Prometheus rounds all latencies down to 0" },
+        { "id": "d", "text": "HTTP/2 compresses time" }
+      ],
+      "answer": ["b"],
+      "explanation": "The interceptor must wrap the returned generator in an iterator and record duration and status in its `finally` block when iteration ends."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which set of Prometheus label dimensions is safe for `grpc_server_handled_total` without causing cardinality explosions?",
+      "options": [
+        { "id": "a", "text": "`method`, `code`, `order_id`, `user_id`" },
+        { "id": "b", "text": "`method` and `code`" },
+        { "id": "c", "text": "`method`, `ip_address`, `request_uuid`" },
+        { "id": "d", "text": "`traceparent` and `jwt_token`" }
+      ],
+      "answer": ["b"],
+      "explanation": "High-cardinality labels like `order_id`, `user_id`, or `ip_address` create unbounded time series that exhaust Prometheus memory."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if a gRPC interceptor rebuilds a handler (`grpc.unary_unary_rpc_method_handler`) without passing `request_deserializer` and `response_serializer`?",
+      "options": [
+        { "id": "a", "text": "gRPC automatically infers them from Python type hints" },
+        { "id": "b", "text": "Handlers receive raw `bytes` instead of deserialized protobuf objects, causing immediate attribute errors" },
+        { "id": "c", "text": "The RPC converts to REST JSON" },
+        { "id": "d", "text": "Nothing changes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Preserving `behavior.request_deserializer` and `behavior.response_serializer` is required for protobuf marshalling."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Unit-testing a gRPC service by calling `servicer.GetOrder(req, mock_context)` directly gives full confidence in interceptors, deadlines, and protobuf serialization.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Direct method calls bypass protobuf wire marshalling, interceptors, deadlines, HTTP/2 framing, and status trailers; always test against a real in-process server."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should integration tests bind an in-process gRPC server to `localhost:0`?",
+      "options": [
+        { "id": "a", "text": "Port `0` disables TLS" },
+        { "id": "b", "text": "The OS kernel assigns a unique free ephemeral port per test, enabling conflict-free parallel execution (e.g., `pytest -n 4`)" },
+        { "id": "c", "text": "Port `0` is the official IANA port for gRPC" },
+        { "id": "d", "text": "It skips protobuf compilation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ephemeral `localhost:0` binding eliminates port-in-use collisions when running tests in parallel."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Golden Four Prometheus metric is a Histogram?",
+      "options": [
+        { "id": "a", "text": "`grpc_server_started_total`" },
+        { "id": "b", "text": "`grpc_server_handled_total`" },
+        { "id": "c", "text": "`grpc_server_handling_seconds`" },
+        { "id": "d", "text": "`grpc_server_msg_sent_total`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`grpc_server_handling_seconds` is a Histogram tracking RPC execution latency buckets."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Golden Four metric tracks individual protobuf messages yielded across streaming responses?",
+      "options": [
+        { "id": "a", "text": "`grpc_server_started_total`" },
+        { "id": "b", "text": "`grpc_server_msg_sent_total`" },
+        { "id": "c", "text": "`grpc_server_handling_seconds`" },
+        { "id": "d", "text": "`grpc_server_handled_total`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`grpc_server_msg_sent_total` counts each discrete message yielded by server-streaming or bidirectional-streaming RPCs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How is W3C Trace Context (`traceparent`) propagated across microservices in gRPC?",
+      "options": [
+        { "id": "a", "text": "Inside URL query strings" },
+        { "id": "b", "text": "Inside gRPC invocation metadata (HTTP/2 headers) extracted on ingress and forwarded on downstream client calls" },
+        { "id": "c", "text": "Inside PostgreSQL comments" },
+        { "id": "d", "text": "Via DNS TXT records" }
+      ],
+      "answer": ["b"],
+      "explanation": "gRPC metadata carries `traceparent` so downstream services link their child spans to the upstream TraceID."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or False: A naive interceptor that only handles `unary_unary` RPCs will silently miss metrics and traces for `unary_stream`, `stream_unary`, and `stream_stream` RPCs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "gRPC has four distinct RPC modalities; an interceptor must inspect `behavior` and wrap all four."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What PromQL expression calculates the 5-minute gRPC server error rate across all methods?",
+      "options": [
+        { "id": "a", "text": "`sum(rate(grpc_server_handled_total{code!=\"OK\"}[5m])) / sum(rate(grpc_server_handled_total[5m]))`" },
+        { "id": "b", "text": "`count(grpc_server_started_total)`" },
+        { "id": "c", "text": "`avg(grpc_server_msg_sent_total)`" },
+        { "id": "d", "text": "`sum(grpc_server_handling_seconds)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dividing the rate of non-`OK` handled RPCs by the total rate of handled RPCs yields the exact error ratio."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In an observability interceptor, if an unhandled Python exception escapes the handler before `context.code()` is set, what status code should be recorded?",
+      "options": [
+        { "id": "a", "text": "`OK`" },
+        { "id": "b", "text": "`UNKNOWN` (mapped from unhandled exception)" },
+        { "id": "c", "text": "`SERVING`" },
+        { "id": "d", "text": "Skip recording the metric" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unhandled exceptions map to `codes.UNKNOWN` in gRPC, ensuring the error rate reflects crashes accurately."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: High-cardinality labels like `user_id` on `grpc_server_handled_total` can cause Prometheus OOM crashes and scrape timeouts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each unique label combination creates a separate time series in Prometheus memory."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens to a distributed trace graph if Service B receives `traceparent` in incoming gRPC metadata but calls Service C without forwarding it?",
+      "options": [
+        { "id": "a", "text": "Nothing; gRPC forwards metadata automatically across servers" },
+        { "id": "b", "text": "The trace is severed—Service C starts a disconnected root span instead of linking to Service A/B's TraceID" },
+        { "id": "c", "text": "Service C returns `UNAUTHENTICATED`" },
+        { "id": "d", "text": "Prometheus deletes the metric" }
+      ],
+      "answer": ["b"],
+      "explanation": "gRPC does not automatically copy incoming server metadata to outgoing client stubs; OpenTelemetry/context propagation must inject `traceparent` into downstream calls."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `pytest` plugin pairs with `localhost:0` ephemeral gRPC test servers to run integration tests concurrently across multiple CPU workers?",
+      "options": [
+        { "id": "a", "text": "`pytest-xdist` (`pytest -n 4`)" },
+        { "id": "b", "text": "`pytest-sleep`" },
+        { "id": "c", "text": "`buf-lint`" },
+        { "id": "d", "text": "`grpcurl`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pytest-xdist` (`-n 4`) spawns parallel worker processes, each safely binding its own ephemeral `localhost:0` gRPC test server."
+    }
+  ]
+}

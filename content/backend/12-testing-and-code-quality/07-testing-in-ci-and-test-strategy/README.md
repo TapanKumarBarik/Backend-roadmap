@@ -1,11 +1,30 @@
 # Module 07: Testing in CI and Test Strategy
 
-> **Prerequisites:** [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md) through [06-code-quality-and-static-analysis](../06-code-quality-and-static-analysis/README.md), familiarity with Git workflows, and basic containerization concepts.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Senior backend engineers, DevOps/platform engineers, and engineering managers designing resilient CI verification pipelines and long-term testing strategies.
+<!-- hero: hld -->
+**Track 12: Testing & Code Quality · Lesson 8 of 9** · Prerequisites: [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md) through [06-code-quality-and-static-analysis](../06-code-quality-and-static-analysis/README.md), Git workflows, basic containers
+
+> [!sixty]
+> 1. **Split CI into Fast Gating (<5 min) and Informing Nightly lanes.** Block PR merges on fast static checks, parallel unit tests, and rollback integration tests; run slow E2E and chaos suites asynchronously.
+> 2. **Never mask intermittent failures with blanket `--reruns`.** An intermittent CI failure can be a real production concurrency race condition; retrying it hides data-corrupting bugs.
+> 3. **Quarantine flaky tests visibly and triage their root cause.** Every flake traces to timing/asynchrony, shared state leakage, nondeterministic inputs (clock/random), or external dependencies.
+> 4. **Enforce Branch Protection with required status checks.** Without required status checks and admin-inclusive rules, CI is merely advisory and red PRs get merged under pressure.
+> 5. **Use `--durations` and stress runs to keep the suite fast.** Profile your slowest tests regularly and stress-test suspected flakes 30+ times in random order before un-quarantining.
 
 > [!TIP]
 > **Golden Rule of CI Test Strategy:** A test suite is a living production system with finite latency and trust budgets. Never mask non-deterministic failures with blanket automatic test retries—quarantine flaky tests visibly, isolate their root causes, and enforce fast, fail-fast gating lanes on every pull request while reserving slow end-to-end journeys for asynchronous scheduled pipelines.
+
+## Roadmap
+
+Even a well-written test suite loses the team's trust if PR checks take 40 minutes, intermittent race conditions get hidden by auto-retries, or red builds can still be merged.
+
+After this lecture you will be able to:
+- Design a **Staged CI Pipeline** separating **Fast Gating PR Lanes** (<5 min) from **Nightly / Informing Lanes** and **Quarantine Lanes**.
+- Diagnose and eliminate the **4 Root Causes of Flaky Tests** (timing/asynchrony, shared state, nondeterministic inputs, external dependencies).
+- Explain why blanket CI test retries (`--reruns 3`) hide real production race conditions and how to run a structured quarantine workflow instead.
+- Enforce **Branch Protection Rules** so failing quality gates physically block broken merges.
+
+> [!key]
+> Fast, deterministic gating lanes protect developer velocity and `main` stability simultaneously—while visible quarantine and zero-retry discipline preserve your suite's ability to catch real concurrency bugs.
 
 ---
 
@@ -35,6 +54,12 @@ flowchart LR
     E2E -->|Fail| Pager["Alert"]
     Contract -->|Drift| Pager
 ```
+
+> [!model]
+> Think of **Staged CI Lanes** like **airport TSA vs customs freight inspection**: every traveler (PR) goes through a fast <5-minute security gate (static checks, unit tests, rollback integration tests) before boarding `main`, while heavy cargo scans (full E2E journeys, contract fuzzing, quarantine diagnostics) run on a separate scheduled track so the terminal never gridlocks.
+
+> [!pitfall]
+> **Enabling global `--reruns 3` on CI failures or leaving Branch Protection off.** Blanket retries let a 3%-failure concurrency race condition slip into production and cause double-spend payouts, while advisory-only CI lets urgent "hotfixes" merge on red builds.
 
 ---
 
@@ -427,6 +452,85 @@ The repository is missing **enforced Branch Protection Rules**:
 1. **Red:** Write a failing test `test_order_discount_applied_above_threshold()` expecting a 10% discount on an order of $150. Run test; assert that it fails because the discount logic or function does not exist.
 2. **Green:** Implement the simplest possible production code to make the test pass (e.g., `if order.subtotal > 100: return order.subtotal * 0.10; return 0`). Run tests; verify green.
 3. **Refactor:** Parameterize the test using `@pytest.mark.parametrize` to cover boundary conditions ($99.99, $100.00, $100.01), extract magic numbers into domain constants, and ensure cyclomatic complexity remains low. All tests remain green throughout.
+</details>
+
+---
+
+> [!cheatsheet] Testing in CI & Test Strategy — Master Cheat Sheet
+> ### 1. Staged CI Pipeline Lanes
+> - **Local Pre-Commit (<2 s):** Formatting, linting, fast type checks.
+> - **Fast Gating PR Lane (<5 min, Merge Blocker):** Static floor + parallel unit tests + rollback integration tests.
+> - **Nightly / Scheduled (30–60 min, Informing):** Full E2E journeys, contract fuzzing, chaos tests -> PagerDuty/Slack alert on failure.
+> - **Quarantine Lane (Diagnostic):** Isolates `@flaky_quarantine` tests without hiding them or blocking unrelated PRs.
+>
+> ### 2. The 4 Root Causes of Flaky Tests
+> - **Timing / Asynchrony:** Replace `sleep()` with bounded condition polling.
+> - **Shared State:** Use per-test rollbacks, unique UUIDs, and per-worker DBs.
+> - **Nondeterminism:** Inject clocks, seed `random()`, use stable sorts.
+> - **External Deps:** Use Fakes or WireMock/Prism stubs.
+>
+> ### 3. CI Strategy Checklist
+> - [ ] Zero global `--reruns` flags; intermittent failures are triaged as potential race conditions
+> - [ ] Branch protection requires `fast-gate` status check + up-to-date branch before merge
+> - [ ] Slowest tests are audited regularly via `--durations=10`
+> - [ ] Fixed flakes pass 30+ randomized stress runs (`--count=30 --random-order`) before leaving quarantine
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is adding `pytest --reruns 3` to a CI pipeline one of the most dangerous things a team can do?**  
+> An intermittent failure in CI is often a real concurrency race condition (such as missing `SELECT ... FOR UPDATE` row locking) that triggers 3% of the time under thread interleaving. Retrying the test 3 times drops the probability of catching the bug from 3% to `0.03^4` (~0.00008%), turning your CI pipeline into a green rubber stamp that ships data-corrupting race conditions to production.
+
+> [!interview]
+> **Your PR CI pipeline takes 40 minutes because it runs 15 full-cloud E2E tests on every push. How do you redesign it?**  
+> Split the pipeline into a **Fast Gating PR Lane** (<5 minutes: static checks, parallel unit tests with fakes, and rollback integration tests) and an **Informing Nightly/Post-Merge Lane** for heavy E2E and fuzzing suites. Then audit the 15 E2E tests, push business-rule permutations down to unit/integration tests, and keep only 1–2 critical E2E smoke journeys.
+
+> [!interview]
+> **How do you handle a genuinely flaky test without either blocking every developer's PR or deleting the test?**  
+> Move it to a visible **Quarantine Lane** (e.g., `@pytest.mark.flaky_quarantine`) with a linked ticket and SLA, while excluding it from the fast PR gate. Diagnose which of the 4 root causes applies (timing, shared state, nondeterministic inputs, or external dependency), fix the root cause, and prove stability with 30+ randomized stress runs before restoring it to the gating lane.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Testing in CI & Test Strategy Quiz](/practice/quiz/backend-test-testing-in-ci/).
+
+<details>
+<summary><strong>1. What is the target maximum latency for a Fast Gating PR Lane?</strong></summary>
+
+Under **5 minutes**, running static checks, parallel unit tests, and fast rollback-isolated integration tests.
+</details>
+
+<details>
+<summary><strong>2. Why did `pytest --reruns 3` hide a $1.24M double-spend bug in the war story?</strong></summary>
+
+The 3% intermittent failure was a real missing-lock concurrency race condition; auto-retrying masked the 3% failure until a sequential execution passed.
+</details>
+
+<details>
+<summary><strong>3. What are the 4 root cause categories of flaky tests?</strong></summary>
+
+1) Timing & Asynchrony, 2) Shared State & Leakage, 3) Nondeterministic Inputs (clock, random, map order), and 4) External Dependencies.
+</details>
+
+<details>
+<summary><strong>4. What GitHub/GitLab setting turns CI from an advisory reporter into an authoritative merge gate?</strong></summary>
+
+**Branch Protection Rules** with "Require status checks to pass before merging" (and "Do not allow bypassing") enabled on `main`.
+</details>
+
+<details>
+<summary><strong>5. How do you stress-test a fixed flaky test before removing its quarantine marker?</strong></summary>
+
+Run it repeatedly in randomized order (e.g., 30+ iterations with `pytest --count=30 --random-order`) to verify zero intermittent failures.
+</details>
+
+<details>
+<summary><strong>6. Which CI lane should host 45-minute full-stack E2E and contract fuzzing suites?</strong></summary>
+
+The asynchronous **Nightly / Scheduled Informing Lane**, alerting on-call on failure without blocking every PR author's iteration loop.
 </details>
 
 ---

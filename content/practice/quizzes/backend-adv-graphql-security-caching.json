@@ -1,0 +1,213 @@
+{
+  "title": "GraphQL Security, Caching, and Observability",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/11-advanced-api-paradigms/07-graphql-security-caching-and-observability/README.md",
+  "description": "Alias amplification, multiplicative complexity scoring, pagination clamping, Registry-Only Persisted Queries, and three-tier GraphQL caching.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does an alias amplification attack bypass a GraphQL max-depth limit?",
+      "options": [
+        { "id": "a", "text": "By using HTTP PUT instead of POST" },
+        { "id": "b", "text": "By repeating an expensive field thousands of times horizontally at shallow depth using unique aliases (`a1:`, `a2:`, ...)" },
+        { "id": "c", "text": "By sending binary Protobuf payloads" },
+        { "id": "d", "text": "By disabling TLS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Depth limits only measure vertical nesting; an attacker can place 1,000 aliased fields at depth 1 or 2 to trigger massive backend work."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In `categories(first: 50) { products(first: 50) { variants(first: 50) { id } } }`, how many `variants` entities can a single query hydrate?",
+      "options": [
+        { "id": "a", "text": "150" },
+        { "id": "b", "text": "2,500" },
+        { "id": "c", "text": "125,000" },
+        { "id": "d", "text": "50" }
+      ],
+      "answer": ["c"],
+      "explanation": "Nested list pagination multiplies: 50 × 50 × 50 = 125,000 variants from a query of depth 4 and only 4 field names."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the '94-Request Collapse' SEV-1 incident, why did all 94 scraping queries pass the gateway's defenses?",
+      "options": [
+        { "id": "a", "text": "Depth was 4 (< 8), static field count was 7 (< 1,000), and volume was 94 req/min (< 100 req/min)" },
+        { "id": "b", "text": "The WAF was turned off" },
+        { "id": "c", "text": "The scraper used an admin JWT" },
+        { "id": "d", "text": "The queries were sent via WebSockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Naive depth, static field-count, and request-count limits ignore `first: 50` multipliers, letting 94 requests hydrate 11.75M rows."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the primary defense against multiplicative list bombs in GraphQL?",
+      "options": [
+        { "id": "a", "text": "Disabling HTTP/2" },
+        { "id": "b", "text": "Multiplicative complexity scoring before execution, server-side clamping of `first`/`last`, and cost-based rate limiting" },
+        { "id": "c", "text": "Only limiting query depth to 10" },
+        { "id": "d", "text": "Enabling Automatic Persisted Queries (APQ)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multiplying child costs by pagination arguments (`first`/`last`), capping max page size (e.g., 50), and charging complexity points to a token bucket stops list bombs before execution."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Enabling default Automatic Persisted Queries (APQ) prevents attackers from executing arbitrary malicious GraphQL queries.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Default APQ is a bandwidth optimization: on `PersistedQueryNotFound`, the client sends the full query text and SHA-256 hash, and the server registers and executes it."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you turn Persisted Queries into a strict zero-trust security boundary?",
+      "options": [
+        { "id": "a", "text": "Use MD5 instead of SHA-256" },
+        { "id": "b", "text": "Run in Registry-Only / Safe-List Mode so any unregistered query hash is rejected and arbitrary query text is never accepted" },
+        { "id": "c", "text": "Increase the APQ cache TTL to 24 hours" },
+        { "id": "d", "text": "Allow batching of up to 5,000 queries" }
+      ],
+      "answer": ["b"],
+      "explanation": "Registry-Only mode pre-registers approved queries at build/deploy time and rejects any unknown hash or raw query string."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How can a GraphQL API unlock Tier 1 HTTP/CDN edge caching (Cloudflare, Fastly, CloudFront)?",
+      "options": [
+        { "id": "a", "text": "Send all queries as HTTP POST with large JSON bodies" },
+        { "id": "b", "text": "Execute Persisted Queries over HTTP `GET` (`/graphql?id=sha256:...`) with explicit `Cache-Control` headers" },
+        { "id": "c", "text": "Switch GraphQL to WebSockets" },
+        { "id": "d", "text": "Disable `ETag` headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "CDNs natively cache `GET` URLs + query parameters; persisted query hashes over `GET` with `Cache-Control` allow edge cache hits."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Under GraphQL's 'most restrictive wins' `@cacheControl` rule, what happens if a query selects `User.name` (`maxAge: 3600, PUBLIC`) and `User.unreadCount` (`maxAge: 10, PRIVATE`)?",
+      "options": [
+        { "id": "a", "text": "The CDN caches `name` for 1 hour and `unreadCount` for 10 seconds" },
+        { "id": "b", "text": "The entire HTTP response becomes `private, max-age=10`, bypassing shared CDN edge caching" },
+        { "id": "c", "text": "The server throws a validation error" },
+        { "id": "d", "text": "The response defaults to `maxAge: 3600, PUBLIC`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The lowest `maxAge` and `PRIVATE` scope across all selected fields govern the entire response's `Cache-Control` header."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you architect queries when a screen needs both high-TTL public catalog data and volatile per-user notification counts?",
+      "options": [
+        { "id": "a", "text": "Combine both into one query and set `maxAge: 3600` at the root" },
+        { "id": "b", "text": "Split them into two queries: a CDN-cacheable `PUBLIC` query for static data and a separate uncached query or SSE/subscription for volatile user data" },
+        { "id": "c", "text": "Disable caching globally" },
+        { "id": "d", "text": "Store `unreadCount` in the URL hash" }
+      ],
+      "answer": ["b"],
+      "explanation": "Separating volatile/private fields preserves high CDN hit ratios on the static public query."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should public production GraphQL APIs disable field suggestions ('Did you mean...') in addition to `__schema` introspection?",
+      "options": [
+        { "id": "a", "text": "Field suggestions double JSON payload size" },
+        { "id": "b", "text": "Field suggestions leak valid type and field names in error messages even when introspection is off" },
+        { "id": "c", "text": "Field suggestions break HTTP/2 multiplexing" },
+        { "id": "d", "text": "Field suggestions disable DataLoader batching" }
+      ],
+      "answer": ["b"],
+      "explanation": "Attackers can brute-force field names and read 'Did you mean secretField?' suggestions to reconstruct a hidden schema."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a GraphQL Batching Array Flood attack?",
+      "options": [
+        { "id": "a", "text": "Sending a JSON array of thousands of query operations in a single HTTP `POST` to bypass per-request rate limits" },
+        { "id": "b", "text": "Using DataLoader to batch SQL queries" },
+        { "id": "c", "text": "Sending multiple `GET` requests over HTTP/2" },
+        { "id": "d", "text": "Using fragments inside a single query" }
+      ],
+      "answer": ["a"],
+      "explanation": "A request-count rate limiter counts 1 HTTP POST while the server executes 5,000 queries; you must cap batch length or sum complexity across the batch."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Three-Tier Caching Hierarchy, what does Tier 3 (Object / Entity Cache with Redis + DataLoader) key on?",
+      "options": [
+        { "id": "a", "text": "Client IP address" },
+        { "id": "b", "text": "Entity typename and primary key (e.g., `User:usr_99`)" },
+        { "id": "c", "text": "The raw GraphQL query string" },
+        { "id": "d", "text": "The HTTP `User-Agent` header" }
+      ],
+      "answer": ["b"],
+      "explanation": "Entity caching stores domain objects by `Typename:ID`, accelerating authenticated queries across different query shapes."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Enforcing a max request body size (e.g., 50 KB) and max fragment spread depth helps prevent parser-level Denial of Service.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Limiting document size and fragment depth stops attackers from exhausting CPU/RAM during lexing and parsing before execution."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Hot Chocolate (C#), which methods enforce depth, total node (alias) limits, and cost analysis?",
+      "options": [
+        { "id": "a", "text": "`AddMaxExecutionDepthRule`, `AddMaxExecutionNodesRule`, and `AddCostAnalysis`" },
+        { "id": "b", "text": "`AddSwaggerGen` and `AddCors`" },
+        { "id": "c", "text": "`UseHttpsRedirection`" },
+        { "id": "d", "text": "`AddGrpcReflection`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hot Chocolate provides built-in `AddMaxExecutionDepthRule`, `AddMaxExecutionNodesRule`, and `AddCostAnalysis` with `[Cost(Multipliers = ...)]`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a query has `departments(first: 20) { teams(first: 20) { engineers(first: 20) { id email } } }`, what is its query depth?",
+      "options": [
+        { "id": "a", "text": "4" },
+        { "id": "b", "text": "20" },
+        { "id": "c", "text": "8,000" },
+        { "id": "d", "text": "16,821" }
+      ],
+      "answer": ["a"],
+      "explanation": "Its depth is only 4 (`departments` -> `teams` -> `engineers` -> `id`/`email`), illustrating why depth limits alone fail."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In cost-based rate limiting, what unit does the Redis token bucket deduct per GraphQL request?",
+      "options": [
+        { "id": "a", "text": "1 token per HTTP connection" },
+        { "id": "b", "text": "The query's computed multiplicative complexity points" },
+        { "id": "c", "text": "The number of HTTP headers" },
+        { "id": "d", "text": "The response JSON byte count only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Charging complexity points ensures a heavy nested query costs far more budget than `{ me { id } }`."
+    }
+  ]
+}

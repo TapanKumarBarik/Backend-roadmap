@@ -1,0 +1,213 @@
+{
+  "title": "The System Design Interview Framework",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/14-system-design-interview-practice/01-the-system-design-interview-framework/README.md",
+  "description": "45-minute interview pacing, FR/NFR scoping, evolutionary architecture, API contracts, data modeling, and failure-mode analysis.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a standard 45-minute system design interview, what should you do in the first 5 minutes?",
+      "options": [
+        { "id": "a", "text": "Draw a multi-region Kafka and Cassandra architecture" },
+        { "id": "b", "text": "Clarify 2-4 Functional Requirements, 3 Non-Functional Requirements, and explicit Out-of-Scope limits" },
+        { "id": "c", "text": "Write complete SQL DDL migrations for all tables" },
+        { "id": "d", "text": "Benchmark Redis vs. Memcached latency" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bounding the problem with FRs, NFRs (latency, consistency, availability), and out-of-scope limits prevents solving the wrong problem."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When is the best time to introduce sharded databases, caches, and async message queues on the whiteboard?",
+      "options": [
+        { "id": "a", "text": "At minute 1 before any requirements are gathered" },
+        { "id": "b", "text": "Incrementally, only after capacity math or bottlenecks justify each component" },
+        { "id": "c", "text": "Only if the interviewer mentions Kafka first" },
+        { "id": "d", "text": "Never; monoliths handle all scale" }
+      ],
+      "answer": ["b"],
+      "explanation": "Evolutionary progression—monolith -> read scaling -> write scaling/async—proves you understand why each distributed component exists."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What was the root cause of the 'Buzzword Trap' failure in the 15 QPS financial audit ledger war story?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL could not handle 15 QPS" },
+        { "id": "b", "text": "The team chose multi-region Cassandra and Kafka for a tiny workload that legally required strong read-after-write consistency" },
+        { "id": "c", "text": "Kafka dropped all messages over 1 KB" },
+        { "id": "d", "text": "Auditors refused to use HTTPS" }
+      ],
+      "answer": ["b"],
+      "explanation": "A 15 QPS workload needing ACID/strong consistency belongs on PostgreSQL, not an eventually consistent Cassandra + Kafka cluster costing $38k/month."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which header should be included on mutating POST endpoints (e.g., payments or link creation) to make client retries safe?",
+      "options": [
+        { "id": "a", "text": "Cache-Control: public" },
+        { "id": "b", "text": "Idempotency-Key" },
+        { "id": "c", "text": "X-Powered-By" },
+        { "id": "d", "text": "Accept-Encoding" }
+      ],
+      "answer": ["b"],
+      "explanation": "An Idempotency-Key lets the server deduplicate retried requests after network timeouts so resources are not created twice."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is cursor-based pagination preferred over OFFSET/LIMIT for large, rapidly changing feeds?",
+      "options": [
+        { "id": "a", "text": "OFFSET/LIMIT requires NoSQL" },
+        { "id": "b", "text": "Large OFFSET scans O(N) discarded rows and causes duplicate/skipped items when new rows arrive" },
+        { "id": "c", "text": "Cursor pagination eliminates all database indexes" },
+        { "id": "d", "text": "HTTP GET does not support numeric query parameters" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cursor pagination seeks directly to an indexed key in O(1) and remains stable even as new records are inserted."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the 'Premature Optimization Rabbit Hole' during the High-Level Design phase?",
+      "options": [
+        { "id": "a", "text": "Asking the interviewer clarifying questions" },
+        { "id": "b", "text": "Getting bogged down in low-level internals (e.g., Raft leader election) before drawing the end-to-end happy path" },
+        { "id": "c", "text": "Writing down HTTP status codes on API endpoints" },
+        { "id": "d", "text": "Estimating 5-year storage growth" }
+      ],
+      "answer": ["b"],
+      "explanation": "Always sketch the complete end-to-end flow (Client -> LB -> App -> Cache -> DB) first before diving into deep-dive internals."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should you justify every architectural choice in a system design interview?",
+      "options": [
+        { "id": "a", "text": "By naming the newest open-source framework" },
+        { "id": "b", "text": "By stating: 'We choose X over Y because requirement Z demands A at the cost of B'" },
+        { "id": "c", "text": "By claiming the chosen system has zero tradeoffs" },
+        { "id": "d", "text": "By copying the architecture of a different product verbatim" }
+      ],
+      "answer": ["b"],
+      "explanation": "Explicitly tying choices to requirements and acknowledging the cost/tradeoff is the hallmark of senior engineering judgment."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which HTTP status code should a URL shortener return on redirect when it needs to track click analytics on every visit?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "301 Moved Permanently" },
+        { "id": "c", "text": "302 Found" },
+        { "id": "d", "text": "204 No Content" }
+      ],
+      "answer": ["c"],
+      "explanation": "301 is permanently cached by browsers, bypassing your servers on repeat clicks; 302 forces clicks through your service for analytics."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "During the final 5 minutes (Failure Modes & Bottlenecks), how can an API mitigate write downtime during a 30-second primary DB failover?",
+      "options": [
+        { "id": "a", "text": "Delete all incoming requests silently with 200 OK" },
+        { "id": "b", "text": "Buffer incoming writes in a durable queue (Kafka/SQS) and return 202 Accepted" },
+        { "id": "c", "text": "Reboot all stateless API servers" },
+        { "id": "d", "text": "Disable TLS on the load balancer" }
+      ],
+      "answer": ["b"],
+      "explanation": "Buffering writes into a durable message queue with 202 Accepted preserves write durability while the standby replica promotes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the primary goal when selecting a partition/shard key in Phase 4 (Data Model)?",
+      "options": [
+        { "id": "a", "text": "Ensuring all writes land on shard 0 for simplicity" },
+        { "id": "b", "text": "Matching primary query access patterns while distributing load evenly to avoid hotspots" },
+        { "id": "c", "text": "Using a monotonically increasing timestamp as the partition key" },
+        { "id": "d", "text": "Avoiding any primary keys" }
+      ],
+      "answer": ["b"],
+      "explanation": "Good shard keys support single-shard lookups for dominant queries and spread traffic evenly across partitions."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the 45-minute time budget, roughly how much time is allocated to the Deep-Dive phase on 1–2 critical bottlenecks?",
+      "options": [
+        { "id": "a", "text": "2 minutes" },
+        { "id": "b", "text": "10 minutes (minutes 30–40)" },
+        { "id": "c", "text": "30 minutes" },
+        { "id": "d", "text": "45 minutes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Allocating minutes 30–40 for 1–2 deep dives ensures you have already finished the HLD and still leave 5 minutes for failure modes."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Claiming that your architecture is '100% fault-proof and cannot fail' is a strong positive signal in a senior system design interview.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every distributed system has failure modes. Proactively identifying SPoFs, blast radius, and graceful degradation is a strong pass signal."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When scaling a read-heavy monolith (Stage 1 -> Stage 2), what two components are typically added first?",
+      "options": [
+        { "id": "a", "text": "A blockchain ledger and GraphQL federation" },
+        { "id": "b", "text": "An in-memory cache (Redis) and asynchronous database read replicas" },
+        { "id": "c", "text": "Multi-master cross-region DNS" },
+        { "id": "d", "text": "A batch Hadoop cluster" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding Redis caching and DB read replicas absorbs read bottlenecks without immediately introducing write-sharding complexity."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should you do if you notice you are at minute 28 and still haven't drawn the High-Level Design?",
+      "options": [
+        { "id": "a", "text": "Keep refining the database schema for 10 more minutes" },
+        { "id": "b", "text": "Immediately transition to drawing the end-to-end happy path so the HLD is complete" },
+        { "id": "c", "text": "Start over from requirements" },
+        { "id": "d", "text": "Ask the interviewer to end the session early" }
+      ],
+      "answer": ["b"],
+      "explanation": "A complete end-to-end HLD is mandatory before deep dives; time-boxing keeps you from running out of time."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In the API Design phase, specifying exact error codes (e.g., 400, 409, 429) and authentication context improves interview signal.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Clear error semantics, status codes, and auth/idempotency headers show production API maturity."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which signal is part of the High-Availability (HA) triage sequence when a primary database fails?",
+      "options": [
+        { "id": "a", "text": "Manually SSHing into the server 2 hours later" },
+        { "id": "b", "text": "Health check detection (<3s), automatic standby promotion, connection pooler rerouting, and read/write degradation" },
+        { "id": "c", "text": "Deleting the database volume" },
+        { "id": "d", "text": "Returning 200 OK with empty JSON arrays for all writes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fast health detection, automated failover, pooler rerouting, and graceful degradation minimize blast radius."
+    }
+  ]
+}

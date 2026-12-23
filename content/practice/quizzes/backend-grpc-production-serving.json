@@ -1,0 +1,211 @@
+{
+  "title": "Production Serving: Health, Load Balancing and Keepalive",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/16-grpc-deep-dive/02-production-serving-health-lb-and-keepalive/README.md",
+  "description": "L4 vs L7 gRPC load balancing, Kubernetes Headless Services with round_robin, grpc.health.v1.Health, phased SIGTERM graceful shutdowns, and HTTP/2 keepalive tuning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a standard L4 load balancer (e.g., AWS NLB or Kubernetes `ClusterIP`) pin all gRPC traffic to a single backend pod?",
+      "options": [
+        { "id": "a", "text": "gRPC uses UDP broadcasts" },
+        { "id": "b", "text": "gRPC multiplexes thousands of HTTP/2 streams over one persistent TCP connection, and L4 balancers only route at TCP handshake time" },
+        { "id": "c", "text": "Kubernetes `ClusterIP` only supports 1 pod" },
+        { "id": "d", "text": "Protobuf disables DNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "L4 balancers make a single routing decision per TCP connection; because HTTP/2 reuses one connection for all RPCs, all load lands on one pod."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does an L7 proxy (Envoy / Istio) solve gRPC load balancing?",
+      "options": [
+        { "id": "a", "text": "It terminates HTTP/2, parses individual frames, and balances each RPC stream across backend pods" },
+        { "id": "b", "text": "It downgrades gRPC to HTTP/1.0" },
+        { "id": "c", "text": "It restarts pods every 5 seconds" },
+        { "id": "d", "text": "It disables TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "L7 proxies understand HTTP/2 streams and distribute each stream independently across healthy backend replicas."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What Kubernetes Service configuration is required for client-side `round_robin` gRPC load balancing without a proxy?",
+      "options": [
+        { "id": "a", "text": "A standard `ClusterIP` Service" },
+        { "id": "b", "text": "A Headless Service (`spec.clusterIP: None`) so DNS returns all backend pod IPs" },
+        { "id": "c", "text": "A `NodePort` Service on port 80" },
+        { "id": "d", "text": "An `ExternalName` pointing to `localhost`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Headless Services return individual pod A-records in DNS, allowing the gRPC client's `round_robin` policy to connect to every pod and balance streams."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the correct phased `SIGTERM` graceful shutdown sequence for a production gRPC server?",
+      "options": [
+        { "id": "a", "text": "Call `server.stop(0)` immediately" },
+        { "id": "b", "text": "Set `grpc.health.v1.Health` to `NOT_SERVING` -> sleep 5–10s for LB propagation -> call `server.GracefulStop(grace=30s)`" },
+        { "id": "c", "text": "Close the socket before setting `NOT_SERVING`" },
+        { "id": "d", "text": "Delete the Kubernetes Service" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting `NOT_SERVING` and sleeping lets upstream LBs/EndpointSlices evict the pod before `GracefulStop` sends `GOAWAY` and drains active RPCs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is a 5–10 second sleep needed between setting `NOT_SERVING` and calling `server.GracefulStop()`?",
+      "options": [
+        { "id": "a", "text": "To let Python garbage collect" },
+        { "id": "b", "text": "Because health polling and Kubernetes EndpointSlice/iptables propagation are asynchronous; without waiting, in-flight requests hit a closed port" },
+        { "id": "c", "text": "Because `GOAWAY` takes 5 seconds to serialize" },
+        { "id": "d", "text": "To flush DNS TTLs on the client" }
+      ],
+      "answer": ["b"],
+      "explanation": "Upstream proxies need a few seconds to observe the `NOT_SERVING` probe and update routing tables before the pod stops accepting new streams."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What causes a gRPC server to disconnect a client with `GOAWAY ENHANCE_YOUR_CALM`?",
+      "options": [
+        { "id": "a", "text": "The client's payload exceeded 4 MB" },
+        { "id": "b", "text": "The client sent keepalive `PING` frames more frequently than the server's `grpc.http2.min_ping_interval_without_data_ms`" },
+        { "id": "c", "text": "The server's TLS certificate expired" },
+        { "id": "d", "text": "The client used `round_robin`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Servers protect against ping-flood DoS by counting strikes when `PING`s arrive faster than `min_ping_interval_without_data_ms` (default 5m) and severing the socket."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the purpose of `grpc.keepalive_time_ms` (e.g., `30000` ms)?",
+      "options": [
+        { "id": "a", "text": "To emit periodic HTTP/2 `PING` frames so NATs and firewalls do not silently drop idle connections" },
+        { "id": "b", "text": "To limit maximum RPC payload size" },
+        { "id": "c", "text": "To cache DNS records" },
+        { "id": "d", "text": "To disable `GOAWAY`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Periodic `PING` frames keep long-lived idle HTTP/2 connections alive across stateful NATs and cloud firewalls."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the default `grpc.max_receive_message_length` in gRPC, and which status code is returned if a message exceeds it?",
+      "options": [
+        { "id": "a", "text": "1 MB / `INVALID_ARGUMENT`" },
+        { "id": "b", "text": "4 MB (`4194304` bytes) / `RESOURCE_EXHAUSTED`" },
+        { "id": "c", "text": "64 KB / `UNAVAILABLE`" },
+        { "id": "d", "text": "Unlimited / `OK`" }
+      ],
+      "answer": ["b"],
+      "explanation": "gRPC defaults to a 4 MB receive limit on both client and server independently, returning `RESOURCE_EXHAUSTED` when exceeded."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does `grpc.max_connection_age_ms` help mitigate pinning behind an L4 load balancer?",
+      "options": [
+        { "id": "a", "text": "It converts TCP to UDP" },
+        { "id": "b", "text": "The server periodically sends `GOAWAY`, forcing clients to reconnect so the L4 balancer can spread connections across new pods" },
+        { "id": "c", "text": "It disables HTTP/2 multiplexing" },
+        { "id": "d", "text": "It upgrades `ClusterIP` to Envoy" }
+      ],
+      "answer": ["b"],
+      "explanation": "`max_connection_age_ms` is a pragmatic mitigation for L4 balancers, though it trades periodic TCP/TLS reconnection bursts for better balance."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: `grpc.health.v1.Health` is the standard gRPC health-checking protocol supported by Kubernetes (`grpc` readinessProbe) and `grpcurl`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Kubernetes natively supports `grpc` probes targeting the standard `grpc.health.v1.Health/Check` service."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does enabling `grpc.reflection.v1alpha.ServerReflection` allow `grpcurl` to do?",
+      "options": [
+        { "id": "a", "text": "Bypass mTLS authentication" },
+        { "id": "b", "text": "Dynamically list and describe RPC services and message schemas without needing local `.proto` files" },
+        { "id": "c", "text": "Balance traffic across L4 balancers" },
+        { "id": "d", "text": "Disable keepalive pings" }
+      ],
+      "answer": ["b"],
+      "explanation": "Server Reflection exposes service descriptors at runtime so tools like `grpcurl list` and `grpcurl describe` work without local `.proto` files."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which HTTP/2 frame does `server.GracefulStop()` send to tell clients to stop opening new streams on the connection while allowing in-flight streams to finish?",
+      "options": [
+        { "id": "a", "text": "`RST_STREAM`" },
+        { "id": "b", "text": "`GOAWAY`" },
+        { "id": "c", "text": "`SYN-ACK`" },
+        { "id": "d", "text": "`404`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`GOAWAY` signals graceful connection draining so clients open new streams elsewhere while existing RPCs complete."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Increasing `grpc.max_receive_message_length` only on the server is sufficient if the client also receives large responses.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`max_receive_message_length` is enforced independently on both client and server; both must be raised if large payloads flow in both directions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `grpc.service_config` JSON enables client-side round-robin balancing across resolved pod IPs?",
+      "options": [
+        { "id": "a", "text": "`{\"loadBalancingConfig\": [{\"round_robin\": {}}]}`" },
+        { "id": "b", "text": "`{\"healthCheck\": \"disabled\"}`" },
+        { "id": "c", "text": "`{\"httpVersion\": \"1.1\"}`" },
+        { "id": "d", "text": "`{\"maxAge\": 0}`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing `loadBalancingConfig: [{\"round_robin\": {}}]` with a `dns:///...` target distributes streams round-robin across all resolved endpoints."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the main trade-off of using an L7 proxy (Envoy/Istio) compared to client-side `round_robin`?",
+      "options": [
+        { "id": "a", "text": "L7 proxies cannot balance HTTP/2" },
+        { "id": "b", "text": "L7 proxies require zero client code changes and add circuit breaking, at the cost of an extra network hop (~0.5 ms) and proxy infrastructure" },
+        { "id": "c", "text": "Client-side `round_robin` adds 100 ms per hop" },
+        { "id": "d", "text": "L7 proxies only work with XML" }
+      ],
+      "answer": ["b"],
+      "explanation": "L7 proxies centralize traffic management without touching client binaries, trading a tiny proxy hop and infra footprint for operational simplicity."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Default `grpc.http2.min_ping_interval_without_data_ms` on many gRPC servers is 5 minutes (`300000` ms), so lowering client `keepalive_time_ms` to 30 seconds without updating the server can trigger `ENHANCE_YOUR_CALM`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Client and server keepalive policies must be tuned together so the server permits the client's 30-second `PING` cadence."
+    }
+  ]
+}

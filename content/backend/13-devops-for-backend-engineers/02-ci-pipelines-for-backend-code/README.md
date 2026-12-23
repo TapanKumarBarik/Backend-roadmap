@@ -1,11 +1,30 @@
 # Module 02: CI Pipelines for Backend Code
 
-> **Prerequisites:** [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md), [01-the-12-factor-app-in-a-container](../01-the-12-factor-app-in-a-container/README.md), and [Testing in CI and Test Strategy](../../12-testing-and-code-quality/07-testing-in-ci-and-test-strategy/README.md).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Backend engineers and DevOps specialists building automated, secure CI pipelines that produce verified, immutable container artifacts.
+<!-- hero: hld -->
+**Track 13: DevOps for Backend Engineers · Lesson 3 of 9** · Prerequisites: [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md), [01-the-12-factor-app-in-a-container](../01-the-12-factor-app-in-a-container/README.md), and [Testing in CI and Test Strategy](../../12-testing-and-code-quality/07-testing-in-ci-and-test-strategy/README.md)
+
+> [!sixty]
+> 1. **Order CI stages from cheapest to most expensive.** Run linters, type checks, and secret scans (seconds) before unit tests, DB integration tests, Docker builds, and Trivy scans (minutes) so broken PRs fail fast.
+> 2. **Always enforce cryptographic lockfiles.** Unpinned `pip install` or `npm install` resolves floating upstream releases, breaking unrelated PRs; use `npm ci` or pinned hash lockfiles.
+> 3. **Test against real containerized databases in CI.** Ephemeral CI service containers (`postgres:16-alpine` with `pg_isready` healthchecks) catch migration, dialect, and constraint bugs that SQLite or mocks hide.
+> 4. **Secret scanners inspect the entire Git commit DAG.** Deleting a leaked key in a follow-up commit does not pass Gitleaks/TruffleHog; compromised secrets must be revoked and purged from history.
+> 5. **Never deploy mutable tags like `:latest`.** Tag every release image with its immutable Git commit SHA (`:git-<sha>`) so `kubectl rollout undo` or GitOps rollbacks always restore the exact prior artifact.
 
 > [!TIP]
 > **Golden Rule of Backend CI Pipelines:** CI's mission ends when a clean, tested, scanned, and immutable container image—tagged by its unique git commit SHA—is published to the registry. Always order stages from cheapest to most expensive (lint $\rightarrow$ type-check $\rightarrow$ unit $\rightarrow$ integration $\rightarrow$ security scan $\rightarrow$ build), and never overwrite mutable tags like `:latest` as your primary release identifier.
+
+## Roadmap
+
+A slow, flaky, or poorly ordered CI pipeline wastes developer hours—and a mutable `:latest` tag can turn a routine rollback into a multi-hour outage.
+
+After this lecture you will be able to:
+- Structure a dual-lane CI pipeline with a fast PR gating lane (<5 min) and a post-merge artifact publication lane.
+- Order pipeline stages by failure economics (lint → type-check → secret scan → unit → DB integration → build → CVE scan → push).
+- Configure real PostgreSQL service containers with healthchecks in GitHub Actions for integration testing.
+- Enforce immutable Git SHA container tagging (`:git-${GITHUB_SHA}`) and Trivy `CRITICAL` CVE gates before pushing to a registry.
+
+> [!key]
+> Fast fail-fast feedback on pull requests paired with immutable, CVE-scanned `:git-<sha>` artifacts on `main` is the backbone of reliable backend delivery.
 
 ---
 
@@ -14,6 +33,12 @@
 ### The End-to-End Backend CI Pipeline Lifecycle
 
 Modern continuous integration pipelines enforce a dual-lane architecture: a **fast gating lane** on every pull request to catch defects in minutes, and an **artifact publication lane** on merges to `main` that scans vulnerabilities and pushes the immutable release image.
+
+> [!model]
+> Think of a backend CI pipeline like **an airport security & assembly line**: cheap scanners (metal detector = linter/type-check/Gitleaks) catch obvious issues in seconds at the front of the queue, while heavy baggage X-rays (DB integration tests, Docker build, Trivy CVE scan) only run on items that cleared the fast gates.
+
+> [!pitfall]
+> **Deploying `:latest` and running 12-minute E2E tests before linters.** Deploying `:latest` destroys deterministic rollbacks when a broken build overwrites the tag, and running slow suites in parallel with cheap checks burns runner minutes on trivial syntax typos.
 
 #### Pull Request Gating Lane (Target < 5 mins)
 
@@ -510,6 +535,77 @@ A production-grade secret scanner (such as **Gitleaks** or **TruffleHog**) will 
 **Remediation:**
 1. The secret is now considered **compromised** and must be immediately revoked and rotated in the Stripe dashboard.
 2. The Git branch history must be rewritten (e.g., `git rebase -i` or `git filter-repo`) to completely erase the commit containing the key before force-pushing to the PR.
+</details>
+
+---
+
+> [!cheatsheet] CI Pipelines for Backend Code — Master Cheat Sheet
+> ### 1. Fail-Fast Pipeline Ordering
+> - **PR Gating Lane (<5 min):** Checkout + lockfile cache → Secret scan (`gitleaks`) → Lint (`ruff`/`eslint`/`golangci-lint`) → Type check (`mypy`/`tsc`) → Unit tests → DB integration tests (Postgres service container).
+> - **Main Merge Lane:** Build multi-stage OCI image → Vulnerability scan (`trivy --severity CRITICAL --exit-code 1`) → Push immutable `:git-${GITHUB_SHA}` tag.
+>
+> ### 2. CI Integrity & Security Checklist
+> - [ ] Enforce lockfiles (`npm ci`, `go mod verify`, pinned `requirements.lock`) — never floating versions
+> - [ ] Attach healthchecked Postgres/Redis service containers (`pg_isready`) for integration tests
+> - [ ] Fail builds on `CRITICAL` CVEs and leaked secrets in Git commit history
+> - [ ] Tag every published image with `:git-<sha>` (never deploy `:latest`)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did `kubectl rollout undo` fail to recover a service whose Deployment referenced `myapp:latest`?**  
+> `:latest` is a mutable pointer. When CI pushed the broken build as `:latest`, it overwrote the previous good image reference. Rolling back the Deployment spec still pointed to `image: myapp:latest`, so Kubernetes pulled the exact same broken image again. Tagging images with immutable Git SHAs (`:git-a4f912e`) guarantees rollbacks always pull the exact prior artifact.
+
+> [!interview]
+> **An engineer accidentally commits an API key, then deletes it in a second commit on the same PR. Will Gitleaks pass or fail?**  
+> It will fail. Secret scanners inspect the entire Git commit DAG and diff history, not just the working tree of the latest commit. The leaked key must be revoked/rotated immediately and the commit scrubbed from branch history (`git filter-repo` or interactive rebase).
+
+> [!interview]
+> **How do you keep a backend CI pipeline under 5 minutes while still testing real SQL queries and migrations?**  
+> Order stages by failure economics (lint/type-check/secret-scan first, unit tests second), cache dependencies via lockfiles, and run integration tests against an ephemeral `postgres:16-alpine` CI service container with `--health-cmd pg_isready`. Move slow browser E2E tests out of the PR gating path into post-merge or scheduled runs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CI Pipelines for Backend Code Quiz](/practice/quiz/backend-devops-ci-pipelines/).
+
+<details>
+<summary><strong>1. Why should linters, type checkers, and secret scanners run before unit tests and Docker builds in CI?</strong></summary>
+
+They execute in seconds and catch trivial syntax, type, or security errors immediately, avoiding wasted compute minutes and runner queue starvation on expensive builds or test suites.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between <code>npm install</code> and <code>npm ci</code> in a CI workflow?</strong></summary>
+
+`npm ci` installs exact versions strictly from `package-lock.json` and fails if `package.json` and the lockfile are out of sync, whereas `npm install` may resolve newer floating versions and mutate the lockfile.
+</details>
+
+<details>
+<summary><strong>3. Why do CI workflows configure <code>--health-cmd pg_isready</code> on a Postgres service container?</strong></summary>
+
+It prevents the test job from starting and failing with `Connection refused` before PostgreSQL has finished initializing and accepting TCP connections.
+</details>
+
+<details>
+<summary><strong>4. What does <code>trivy image --severity CRITICAL --exit-code 1</code> do in the artifact lane?</strong></summary>
+
+It scans the built container image for known OS and dependency vulnerabilities and exits with code `1` (failing the pipeline) if any `CRITICAL` CVEs are found, blocking publication.
+</details>
+
+<details>
+<summary><strong>5. Why is <code>:git-${GITHUB_SHA}</code> preferred over <code>:build-412</code> for container image tags?</strong></summary>
+
+A Git commit SHA provides direct, 100% traceable linkage to the exact source code state without needing to cross-reference CI build logs, and is strictly immutable.
+</details>
+
+<details>
+<summary><strong>6. Why should container image build and push run only on merges to <code>main</code> (or release tags) rather than every PR commit?</strong></summary>
+
+Pull requests only need fast verification feedback; building and pushing release artifacts on `main` avoids polluting the registry with unreviewed PR images and keeps PR feedback under 5 minutes.
 </details>
 
 ---

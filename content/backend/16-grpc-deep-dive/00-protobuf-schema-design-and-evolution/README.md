@@ -1,8 +1,31 @@
 # Module 00: Protobuf Schema Design and Evolution
 
+<!-- hero: hld -->
+**Track 16: gRPC Deep Dive · Lesson 1 of 7** · Prerequisites: [API Design & Contracts](../../02-api-layer-and-request-handling/README.md), [gRPC Basics](../../02-api-layer-and-request-handling/02-rest-graphql-grpc/README.md)
+
+> [!sixty]
+> 1. **The wire format transmits field numbers and wire types—never field names.** Tag bytes encode `(field_number << 3) | wire_type`, so renaming a field is wire-safe while reusing or retyping a field number causes silent corruption.
+> 2. **Reserve field numbers 1–15 for your hottest fields.** Because 3 bits are used for wire type, numbers 1–15 fit in a single-byte tag, while 16–2047 take two bytes.
+> 3. **Never change `int32` to `sint32` or `float` to `double` in place.** `sint32` uses ZigZag encoding (turning `-50` into `+99` for old `int32` readers), and `float` (32-bit) vs `double` (64-bit) misaligns byte boundaries across the rest of the message.
+> 4. **Always `reserved` both deleted field numbers AND field names.** Reserving numbers prevents binary wire collisions; reserving names prevents protobuf-JSON and reflection bugs.
+> 5. **Reserve enum `0` for `_UNSPECIFIED` and gate changes with `buf breaking`.** Unset proto3 scalars default to `0`, and `buf breaking --against ".git#branch=main"` catches wire-breaking edits in CI before merge.
+
 > [!TIP]
 > **The Golden Rule of Protocol Buffers:**
 > The wire format transmits field numbers and wire types—never field names. Renaming a field is wire-compatible, but reusing or altering a field number is a catastrophic silent data corruption bug. Always reserve deleted field numbers and names, enforce explicit presence with `optional`, and version your packages (`v1`, `v2`) to prevent runtime disasters.
+
+## Roadmap
+
+Protocol Buffers give gRPC compact binary payloads and strict contracts—but because old clients and new servers coexist during rolling deploys, a single careless `.proto` edit can silently corrupt production data without throwing a single parse error.
+
+After this lecture you will be able to:
+- Decode how Protobuf packs `(field_number << 3) | wire_type` into binary tags and why field numbers 1–15 save a byte per field.
+- Classify `.proto` schema changes into wire-compatible (`rename`, `int32 -> int64`, `optional`) vs. wire-breaking (`int32 -> sint32`, `float -> double`, number reuse).
+- Protect partial updates and default values using `optional` explicit presence, `FieldMask`, and `_UNSPECIFIED = 0` enum sentinels.
+- Enforce backward compatibility automatically in CI using `buf breaking`.
+
+> [!key]
+> Treat `.proto` field numbers and wire types as immutable append-only contracts—reserve every retired number and name, and gate every PR with `buf breaking`.
 
 ```mermaid
 sequenceDiagram
@@ -37,6 +60,12 @@ flowchart TD
     end
     BinaryTag -->|"(field_num << 3) | wire_type"| WireValue
 ```
+
+> [!model]
+> Think of a Protobuf message like **numbered shipping crates with size-stamped barcodes**: the receiver doesn't read the crate's English label (`field_name`), it reads Crate `#2` (`field_number`) and expects a `4-byte` box (`wire_type`). If you secretly swap Crate `#2` to an `8-byte` box (`float` → `double`), the receiver slices 4 bytes out of Crate `#3` and corrupts the rest of the shipment.
+
+> [!pitfall]
+> **Changing `int32` to `sint32` or deleting a field without `reserved`.** Because `int32` and `sint32` share Wire Type `0` (Varint), no parse error is raised—instead, negative numbers decode as positive ZigZag integers (`-50` becomes `+99`). Likewise, deleting a field without `reserved` invites a future engineer to reuse that number and decode legacy bytes into the wrong field.
 
 ### The Tag Bitmask Formula
 
@@ -359,4 +388,77 @@ proto/shop/v1/user.proto:19:1:Previously present field "5" with name "legacy_tok
 
 **Semantic Safety:**
 In proto3, scalar fields have implicit presence by default and decode to `0` when absent on the wire. If value `0` represents a valid state (e.g., `ORDER_STATUS_PENDING`), an application cannot determine whether the sender explicitly asserted that the order is pending or simply neglected to set the field. Reserving `0` as `ORDER_STATUS_UNSPECIFIED` guarantees that an uninitialized enum is immediately identifiable.
+</details>
+
+---
+
+> [!cheatsheet] Protobuf Schema Design & Evolution — Master Cheat Sheet
+> ### 1. Wire Format & Compatibility Rules
+> - **Tag Formula:** `(field_number << 3) | wire_type` (fields `1–15` = 1-byte tag; `16–2047` = 2-byte tag).
+> - **Safe Changes:** Add `optional` field, rename field (wire-safe, breaks JSON/SDK), `int32 -> int64`, add enum value `>= 1`.
+> - **Breaking Changes:** Reuse field number, `int32 -> sint32` (ZigZag mismatch), `float -> double` (Wire Type 5 vs 1).
+>
+> ### 2. `.proto` Evolution Checklist
+> - [ ] Reserve field numbers `1–15` for the highest-frequency fields
+> - [ ] Always add `reserved <num>;` AND `reserved "<name>";` when retiring a field
+> - [ ] Set enum value `0` to `<ENUM>_UNSPECIFIED`
+> - [ ] Use `optional` or `google.protobuf.FieldMask` for partial update RPCs
+> - [ ] Run `buf breaking --against ".git#branch=main"` in CI on every `.proto` change
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does changing a `.proto` field from `int32` to `sint32` cause silent data corruption even though both use Wire Type 0 (Varint)?**  
+> Standard `int32` encodes negative numbers using 10-byte two's-complement varints, whereas `sint32` uses ZigZag encoding (`(n << 1) ^ (n >> 31)`). An old `int32` reader decoding a `sint32` value of `-50` sees the raw ZigZag varint `99` and decodes it as `+99` with zero parse errors. Always add a new field number instead of mutating `int32` to `sint32`.
+
+> [!interview]
+> **When retiring a field in `.proto`, why must you reserve both its field number and its field name?**  
+> Reserving the number (`reserved 4;`) stops future developers from reusing that wire tag and misinterpreting old clients' binary payloads. Reserving the name (`reserved "tax_code";`) prevents protobuf-JSON mappings and dynamic reflection clients from matching a new field to the legacy JSON key name.
+
+> [!interview]
+> **How do you support partial updates (e.g., clearing `bio` to `""` vs. leaving `bio` untouched) in proto3?**  
+> Because proto3 scalar fields have implicit presence by default (an unset string and `""` both serialize identically), use explicit `optional` fields (`has_bio()`) or pass a `google.protobuf.FieldMask` (`update_mask.paths`) telling the server exactly which fields the caller intends to update.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Protobuf Schema Design & Evolution Quiz](/practice/quiz/backend-grpc-protobuf-schema-design/).
+
+<details>
+<summary><strong>1. Why do Protobuf field numbers 1 through 15 encode more compactly than 16 and above?</strong></summary>
+
+Because the tag reserves 3 bits for the wire type, leaving 4 payload bits in a single-byte varint (`1..15`), so numbers `16..2047` require a 2-byte tag.
+</details>
+
+<details>
+<summary><strong>2. Is renaming a field in a `.proto` file wire-compatible for binary gRPC clients?</strong></summary>
+
+Yes—binary Protobuf only transmits field numbers and wire types, never field names (though renaming breaks compile-time SDK code and protobuf-JSON keys).
+</details>
+
+<details>
+<summary><strong>3. What happens when a `float` (Wire Type 5) field is changed to `double` (Wire Type 1) in-place?</strong></summary>
+
+The newer `double` decoder reads 8 bytes instead of 4, consuming the 4-byte `float` plus 4 bytes of the following field's tag/value and corrupting the rest of the message.
+</details>
+
+<details>
+<summary><strong>4. Why should every proto3 enum assign value `0` to `*_UNSPECIFIED`?</strong></summary>
+
+Absent scalar/enum fields in proto3 default to `0`, so reserving `0` for `UNSPECIFIED` distinguishes an uninitialized field from an intentional business state.
+</details>
+
+<details>
+<summary><strong>5. Is changing `int32` to `int64` wire-compatible in Protobuf?</strong></summary>
+
+Yes—both use Wire Type 0 (Varint) and standard two's-complement encoding (old `int32` readers simply truncate values exceeding 32 bits).
+</details>
+
+<details>
+<summary><strong>6. Which CLI command detects wire-breaking `.proto` edits against `main` in CI?</strong></summary>
+
+`buf breaking --against ".git#branch=main"`.
 </details>

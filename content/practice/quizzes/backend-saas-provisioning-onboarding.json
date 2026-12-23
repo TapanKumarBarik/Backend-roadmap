@@ -1,0 +1,211 @@
+{
+  "title": "Provisioning and Onboarding Automation",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/15-multi-tenancy-and-saas-architecture/03-provisioning-and-onboarding-automation/README.md",
+  "description": "Asynchronous idempotent tenant onboarding state machines, transaction vs post-commit side-effect boundaries, compensating rollbacks, and reserved-slug protection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should a self-serve `POST /signup` endpoint enqueue a background provisioning job and return `202 Accepted` instead of provisioning synchronously?",
+      "options": [
+        { "id": "a", "text": "HTTP `POST` requests cannot return `201 Created`" },
+        { "id": "b", "text": "Provisioning takes seconds (hashing, migrations, seeds); async queues keep ingress latency <50 ms and enable safe retries" },
+        { "id": "c", "text": "PostgreSQL does not allow `INSERT` inside HTTP handlers" },
+        { "id": "d", "text": "Background workers bypass database constraints" }
+      ],
+      "answer": ["b"],
+      "explanation": "Decoupling ingress from provisioning prevents HTTP worker starvation and 504 timeouts while allowing idempotent worker retries."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What goes wrong if `await email_service.send_welcome_email()` is called inside `async with db.transaction():` during provisioning?",
+      "options": [
+        { "id": "a", "text": "The email is sent twice" },
+        { "id": "b", "text": "An SMTP/SendGrid timeout holds the DB connection open and rolls back the newly created tenant and admin user" },
+        { "id": "c", "text": "PostgreSQL automatically commits the transaction early" },
+        { "id": "d", "text": "The email bypasses TLS" }
+      ],
+      "answer": ["b"],
+      "explanation": "External network calls inside DB transactions exhaust connection pools and cause non-critical email failures to destroy valid tenant state."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which operations MUST be enclosed together inside the provisioning worker's single atomic database transaction?",
+      "options": [
+        { "id": "a", "text": "Sending the welcome email and calling Stripe's API" },
+        { "id": "b", "text": "Inserting the tenant row, initial admin user, default seed data, and marking `provisioning_jobs.status = 'completed'`" },
+        { "id": "c", "text": "Configuring external DNS records" },
+        { "id": "d", "text": "Generating marketing analytics" }
+      ],
+      "answer": ["b"],
+      "explanation": "All internal relational state transitions—including the idempotency job completion marker—must commit or roll back atomically together."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a provisioning worker handle a duplicate queue message delivery for an already-completed `job_id`?",
+      "options": [
+        { "id": "a", "text": "Throw a 500 error and crash the worker" },
+        { "id": "b", "text": "Check `provisioning_jobs.status == 'completed'`, acknowledge the message, and exit as a no-op" },
+        { "id": "c", "text": "Delete the existing tenant and recreate it" },
+        { "id": "d", "text": "Create a second tenant with `-2` appended" }
+      ],
+      "answer": ["b"],
+      "explanation": "Checking the idempotency marker turns duplicate deliveries or retries into safe no-ops without duplicate-key crashes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a Schema-per-Tenant architecture, migration 15 of 20 fails while provisioning `tenant_acme`. What compensating action should the worker execute?",
+      "options": [
+        { "id": "a", "text": "Leave the 14 partial tables in `tenant_acme` and mark the tenant active" },
+        { "id": "b", "text": "Run `DROP SCHEMA IF EXISTS tenant_acme CASCADE`, mark the job `failed`, and log the error" },
+        { "id": "c", "text": "Drop the entire `public` schema" },
+        { "id": "d", "text": "Ignore the error and skip migrations 15–20" }
+      ],
+      "answer": ["b"],
+      "explanation": "An explicit compensating rollback cleans up partial DDL state so subsequent retries start cleanly from zero."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: If a welcome email fails to send after the tenant DB transaction has committed, you should roll back the tenant creation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Welcome email dispatch is a non-atomic external side effect; log the failure and enqueue a dedicated email retry instead of destroying the provisioned tenant."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why must slugs like `api`, `admin`, `auth`, and `www` be blocked on tenant signup?",
+      "options": [
+        { "id": "a", "text": "They are invalid ASCII characters" },
+        { "id": "b", "text": "They allow routing interception, phishing, and parent-domain cookie/session hijacking on platform infrastructure subdomains" },
+        { "id": "c", "text": "PostgreSQL reserves those words for column names" },
+        { "id": "d", "text": "TLS certificates cannot sign 3-letter subdomains" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reserving infrastructure slugs prevents attackers from hijacking platform endpoints like `api.saasplatform.com` or `auth.saasplatform.com`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "At which architectural layers should the reserved-slug denylist be enforced?",
+      "options": [
+        { "id": "a", "text": "Only in frontend React form validation" },
+        { "id": "b", "text": "At both Ingress API validation (fast 400/422 rejection) and Database constraint/table guard" },
+        { "id": "c", "text": "Only in the welcome email template" },
+        { "id": "d", "text": "Only in DNS TTL settings" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dual-layer enforcement rejects bad slugs immediately at the API edge while preventing internal scripts or admin APIs from bypassing the rule."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What should the ingress API do if a user double-clicks `POST /signup` with the same idempotency key?",
+      "options": [
+        { "id": "a", "text": "Enqueue two separate provisioning jobs" },
+        { "id": "b", "text": "Return the existing `job_id` with `200 OK` or `202 Accepted` without re-enqueuing" },
+        { "id": "c", "text": "Return `500 Internal Server Error`" },
+        { "id": "d", "text": "Suspend the tenant" }
+      ],
+      "answer": ["b"],
+      "explanation": "Synchronous idempotency registration deduplicates double-clicks at the ingress layer by returning the existing `job_id`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the post-provisioning tenant lifecycle state machine, what happens after a tenant is `Suspended` for 90 days without payment?",
+      "options": [
+        { "id": "a", "text": "It automatically upgrades to Enterprise" },
+        { "id": "b", "text": "It transitions to `Marked for Deletion`, followed by a `Hard Purge`" },
+        { "id": "c", "text": "It becomes `Active` again" },
+        { "id": "d", "text": "Its slug is reassigned to a random user immediately" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lifecycle state machines separate reversible suspension from soft-deletion grace periods and final irreversible hard purges."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or False: In a Shared-Schema RLS model, onboarding a new tenant requires running `CREATE SCHEMA` and `ALTER TABLE` migrations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In Shared-Schema RLS, all tenants share existing tables; onboarding simply inserts rows into `tenants`, `users`, and seed tables."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What HTTP status code should ingress return when a submitted tenant slug is malformed or collides with a reserved keyword?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request or 422 Unprocessable Entity" },
+        { "id": "b", "text": "202 Accepted" },
+        { "id": "c", "text": "504 Gateway Timeout" },
+        { "id": "d", "text": "304 Not Modified" }
+      ],
+      "answer": ["a"],
+      "explanation": "Syntax and reserved-slug validation happens synchronously at ingress and rejects invalid payloads with `400` or `422`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If Stripe billing setup fails or is pending during onboarding, how should the tenant state be handled?",
+      "options": [
+        { "id": "a", "text": "Roll back the entire database and delete the user" },
+        { "id": "b", "text": "Set tenant `status` to `'trialing'` or `'suspended'` and reconcile via billing webhooks" },
+        { "id": "c", "text": "Grant unlimited Enterprise access permanently" },
+        { "id": "d", "text": "Ignore billing forever" }
+      ],
+      "answer": ["b"],
+      "explanation": "Treating billing state as an explicit status (`trialing`/`suspended`) reconciled via webhooks keeps onboarding decoupled from transient payment gateway issues."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does synchronous provisioning fail badly during traffic spikes (e.g., Product Hunt launch)?",
+      "options": [
+        { "id": "a", "text": "Browsers block `201 Created` responses" },
+        { "id": "b", "text": "Long-running signup requests saturate web server worker threads and trigger `504 Gateway Timeout` errors" },
+        { "id": "c", "text": "UUIDs collide under high concurrency" },
+        { "id": "d", "text": "DNS stops resolving" }
+      ],
+      "answer": ["b"],
+      "explanation": "Blocking web workers for several seconds per signup quickly exhausts ingress concurrency, whereas async queues smooth out spikes."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Marking `provisioning_jobs.status = 'completed'` inside the same transaction as creating the tenant ensures the job status and tenant state never diverge.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Updating the job record in the same ACID transaction guarantees that either both the tenant and completion marker commit, or neither does."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the primary purpose of default seed data (e.g., a starter project or default roles) during tenant provisioning?",
+      "options": [
+        { "id": "a", "text": "To inflate database disk usage" },
+        { "id": "b", "text": "To ensure the tenant lands in a functional, ready-to-use workspace immediately upon first login" },
+        { "id": "c", "text": "To bypass authentication" },
+        { "id": "d", "text": "To disable Row-Level Security" }
+      ],
+      "answer": ["b"],
+      "explanation": "Atomic seed data ensures new workspaces have required defaults (roles, starter project, settings) from moment one."
+    }
+  ]
+}

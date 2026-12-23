@@ -1,0 +1,213 @@
+{
+  "title": "Edge Computing and WebAssembly (Wasm)",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/11-advanced-api-paradigms/11-edge-computing-and-webassembly/README.md",
+  "description": "V8 Isolates and Wasm sandboxes, sub-5ms cold starts, edge vs. origin workload placement, and avoiding fragmented in-memory edge state.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do V8 Isolates and WebAssembly edge functions achieve cold starts under 5 milliseconds compared to 250ms–5s for containers?",
+      "options": [
+        { "id": "a", "text": "Edge PoPs run without any CPU or memory" },
+        { "id": "b", "text": "They run inside an already-warm host process (`workerd`), allocating only a fresh isolated memory sandbox for pre-compiled bytecode without booting an OS or container" },
+        { "id": "c", "text": "They skip TCP handshakes" },
+        { "id": "d", "text": "They compile Python at runtime on every request" }
+      ],
+      "answer": ["b"],
+      "explanation": "Skipping Linux cgroup/namespace boot, runtime startup, and VPC ENI attachment reduces cold starts from hundreds of milliseconds to single-digit milliseconds."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 'Phantom Rate Limiter' SEV-1 war story, why did an in-memory `Map` enforcing 60 req/min per IP allow 98.2% of botnet traffic through?",
+      "options": [
+        { "id": "a", "text": "JavaScript `Map` has a bug above 60 keys" },
+        { "id": "b", "text": "Requests hit 300+ global PoPs and multiple recycled isolates, each with its own fresh `Map`, allowing up to 60 × 300 = 18,000 req/min" },
+        { "id": "c", "text": "The `cf-connecting-ip` header is always empty" },
+        { "id": "d", "text": "HTTP 429 is not supported in Cloudflare Workers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Edge workers do not share a global singleton heap across PoPs or isolates; in-memory counters fracture across the global network."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which storage primitive provides strongly consistent, coordinated state at the edge (e.g., for distributed rate limiting) by routing all requests for a key to one actor?",
+      "options": [
+        { "id": "a", "text": "A global JavaScript `Map` variable" },
+        { "id": "b", "text": "Cloudflare Durable Objects (or an external atomic Redis store)" },
+        { "id": "c", "text": "Local `/tmp` files inside the isolate" },
+        { "id": "d", "text": "Browser `localStorage`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Durable Objects guarantee single-instance coordination per key globally, avoiding the fragmented state of isolate RAM."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which of the following workloads is BEST suited to run at the Edge?",
+      "options": [
+        { "id": "a", "text": "Video transcoding with FFmpeg" },
+        { "id": "b", "text": "Multi-table ACID relational database transactions" },
+        { "id": "c", "text": "JWT / API-key rejection, geo-IP routing, A/B flag assignment, and security header injection" },
+        { "id": "d", "text": "Large ML model training" }
+      ],
+      "answer": ["c"],
+      "explanation": "The edge excels at fast, I/O-bound request steering, auth interception, and header normalization in single-digit milliseconds."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must you veto running video transcoding or headless-Chromium PDF generation inside an edge Wasm/V8 worker?",
+      "options": [
+        { "id": "a", "text": "Edge workers enforce strict CPU time quotas (10–50 ms), tight RAM caps (128–256 MB), and lack native POSIX OS binaries" },
+        { "id": "b", "text": "Edge workers cannot return HTTP 200" },
+        { "id": "c", "text": "WebAssembly cannot process strings" },
+        { "id": "d", "text": "CDNs block binary responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long-running, memory-heavy jobs are terminated for exceeding edge CPU/RAM limits and require origin compute (Kubernetes/VMs/queues)."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Edge functions have full POSIX filesystem access and can spawn arbitrary Linux subprocesses.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Edge Wasm/V8 isolates are strictly sandboxed with no OS syscalls or POSIX filesystem, exposing only Host Web APIs such as `fetch`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the typical per-request active CPU time quota on edge compute platforms?",
+      "options": [
+        { "id": "a", "text": "10ms to 50ms" },
+        { "id": "b", "text": "15 minutes" },
+        { "id": "c", "text": "1 hour" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edge isolates enforce tight CPU budgets (typically 10–50 ms per invocation) to keep PoPs multi-tenant and responsive."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does validating an API key or JWT at the edge PoP protect your origin cluster?",
+      "options": [
+        { "id": "a", "text": "It encrypts the PostgreSQL disk" },
+        { "id": "b", "text": "It rejects unauthenticated or bot requests at the closest PoP, saving origin bandwidth, gateway sockets, and backend CPU" },
+        { "id": "c", "text": "It increases cold-start latency to 500 ms" },
+        { "id": "d", "text": "It disables HTTPS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dropping bad traffic at the edge stops abusive requests before they ever cross the WAN to your origin region."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the Rust `wasm32-wasi` Fastly Compute example, what does the edge function do after verifying `X-API-Key`?",
+      "options": [
+        { "id": "a", "text": "Leaves `X-API-Key` in place and returns 403" },
+        { "id": "b", "text": "Strips `X-API-Key`, sets `X-Edge-Authorized: true`, and forwards the request to `origin_cluster`" },
+        { "id": "c", "text": "Opens a direct SQL connection to Postgres" },
+        { "id": "d", "text": "Stores the user's cart in a global Rust `HashMap`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Stripping raw credentials and injecting verified edge headers before forwarding to origin is a standard edge security pattern."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does a user in Tokyo hitting an edge PoP experience ~3–8 ms latency for an edge-handled redirect or auth rejection compared to ~180 ms to a US-Virginia origin?",
+      "options": [
+        { "id": "a", "text": "Edge PoPs are physically located in local telecom exchanges worldwide, avoiding trans-oceanic round trips" },
+        { "id": "b", "text": "Edge PoPs use faster speed-of-light fiber" },
+        { "id": "c", "text": "Origin servers sleep for 150 ms by default" },
+        { "id": "d", "text": "DNS is bypassed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Executing logic at 250–350+ global PoPs eliminates the physical speed-of-light WAN transit to a centralized cloud region."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you store a user's shopping cart in `const carts = new Map()` inside an edge worker?",
+      "options": [
+        { "id": "a", "text": "It replicates automatically to all 300 PoPs" },
+        { "id": "b", "text": "The cart disappears whenever the user's next request hits a different PoP or a recycled isolate" },
+        { "id": "c", "text": "It persists forever in browser cookies" },
+        { "id": "d", "text": "It speeds up ACID transactions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Edge isolates are ephemeral and geographically isolated; mutable business state must live in Durable Objects, KV, or origin databases."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A single host process like `workerd` can safely run thousands of untrusted tenant workloads side-by-side using V8 isolate or WebAssembly linear memory sandboxing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "V8 heap isolation and WebAssembly linear memory sandboxing provide strong memory isolation without per-tenant OS containers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which edge metadata property lets a worker route EU users to a GDPR-compliant endpoint in single-digit milliseconds?",
+      "options": [
+        { "id": "a", "text": "Geo-IP country metadata (e.g., `request.cf.country` or `req.geo.country_code`)" },
+        { "id": "b", "text": "`Content-Length`" },
+        { "id": "c", "text": "`ETag`" },
+        { "id": "d", "text": "`If-None-Match`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edge runtimes attach geo-location metadata to the incoming request at the PoP, enabling instant regional routing or redirects."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which tool runs Cloudflare Workers locally in the `workerd` V8 isolate runtime for verification?",
+      "options": [
+        { "id": "a", "text": "`wrangler dev`" },
+        { "id": "b", "text": "`grpcurl`" },
+        { "id": "c", "text": "`buf breaking`" },
+        { "id": "d", "text": "`protoc`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`wrangler dev` launches a local `workerd` sandbox so you can test edge handlers with `curl`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do global billing or usage counters belong at Origin (or Durable Objects) rather than in Edge isolate memory?",
+      "options": [
+        { "id": "a", "text": "Isolate memory is fragmented across 300+ PoPs and provides no ACID or global atomic guarantees" },
+        { "id": "b", "text": "Edge isolates cannot add integers" },
+        { "id": "c", "text": "Origin servers have no network latency" },
+        { "id": "d", "text": "Billing counters require FFmpeg" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accurate global counters require single-writer or ACID coordination, not per-isolate local RAM."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the role of WebAssembly (`wasm32-wasi`) in edge computing?",
+      "options": [
+        { "id": "a", "text": "Replacing HTTP with FTP" },
+        { "id": "b", "text": "Compiling languages like Rust or TinyGo into a portable, memory-sandboxed binary bytecode format with near-instant startup at the edge" },
+        { "id": "c", "text": "Running full Linux Docker images inside browsers" },
+        { "id": "d", "text": "Eliminating the need for TLS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Wasm lets systems languages run safely inside lightweight, fast-starting sandboxes across global edge PoPs."
+    }
+  ]
+}

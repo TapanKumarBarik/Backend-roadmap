@@ -1,11 +1,30 @@
 # Module 07: Choosing Your Deployment Target
 
-> **Prerequisites:** [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md) through [06-health-checks-readiness-and-scaling-signals](../06-health-checks-readiness-and-scaling-signals/README.md).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Engineering leads, systems architects, and backend engineers deciding on production hosting platforms and balancing operational overhead against system control.
+<!-- hero: hld -->
+**Track 13: DevOps for Backend Engineers · Lesson 8 of 9** · Prerequisites: [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md) through [06-health-checks-readiness-and-scaling-signals](../06-health-checks-readiness-and-scaling-signals/README.md)
+
+> [!sixty]
+> 1. **Default to the most managed platform that fits your constraints.** Managed Container PaaS (Azure Container Apps, Cloud Run, App Runner) handles TLS, scaling, and OS patching for standard APIs without cluster toil.
+> 2. **Kubernetes only earns its complexity at scale.** Move to Managed Kubernetes (AKS/EKS/GKE) when you have 15+ interdependent services, service mesh/mTLS needs, or a dedicated platform/SRE team—never for a single API at a 5-person startup.
+> 3. **Avoid self-managed Kubernetes on raw VMs unless forced.** Managing etcd quorum, control-plane TLS certs, and CNI upgrades without dedicated SREs invites catastrophic outages.
+> 4. **Keep `minReplicas >= 2` on latency-critical synchronous APIs.** Serverless functions and scale-to-zero containers incur 1.5–4s cold starts that break sub-150ms SLAs.
+> 5. **Avoid the "100% Cloud-Agnostic Portability Trap."** Keep your *container* portable via 12-Factor env vars and standard protocols (HTTP/gRPC/SQL), while freely using managed DBs, queues, and secret vaults.
 
 > [!TIP]
 > **Golden Rule of Deployment Targets:** Always default to the most managed platform that accommodates your workload's architectural constraints. Move left along the spectrum toward orchestrator control (Kubernetes/IaaS) only when forced by specific compliance, networking, or multi-service mesh requirements, because operational burden is an ongoing tax paid in team focus and reliability toil.
+
+## Roadmap
+
+Choosing self-managed Kubernetes for a single API is like buying a commercial cargo ship to commute across a river—you spend all your time maintaining the engine instead of shipping features.
+
+After this lecture you will be able to:
+- Evaluate deployment targets (Serverless, Managed Container PaaS, Managed K8s, Self-Managed K8s, IaaS VMs) across 5 architectural dimensions.
+- Identify when Managed Kubernetes (AKS/EKS) earns its operational tax versus when Managed PaaS (ACA/Cloud Run) is superior.
+- Prevent serverless cold-start SLA violations using warm replica pools (`minReplicas >= 2`).
+- Balance container portability (12-Factor) against managed cloud services without falling into the premature decoupling trap.
+
+> [!key]
+> Operational burden is a permanent reliability tax: pick the simplest managed runtime that meets your workload shape, service count, and team capacity.
 
 ---
 
@@ -14,6 +33,12 @@
 ### The Deployment Target Decision Framework
 
 Selecting a hosting destination is an ordered evaluation of architectural constraints. By working top-down through workload characteristics, team capacity, and concurrency needs, you systematically identify the optimal operational tier.
+
+> [!model]
+> Think of deployment targets like **housing options**: Serverless Functions are hotel rooms (pay per stay, cold-start check-in), Managed Container PaaS is a serviced apartment (zero plumbing/roof maintenance), Managed K8s is owning a condo in a managed building, and Self-Managed K8s on EC2 is building your own off-grid power plant—only justified when standard utilities cannot meet your requirements.
+
+> [!pitfall]
+> **Résumé-driven self-managed Kubernetes and the "100% cloud-agnostic" trap.** Running raw EC2 Kubernetes or self-hosted RabbitMQ/Cassandra/Vault for a small team burns engineering bandwidth on etcd quorum, cert expirations, and patching instead of product delivery.
 
 #### Step 1: Workload & Team Capacity
 
@@ -410,6 +435,79 @@ Building packages frequently requires compilers (`gcc`, `make`), headers (`libpq
 <summary><strong>4. Decoupling Health Probes:</strong> Why must a database check NEVER be included in a Kubernetes liveness probe?</summary>
 
 Liveness probe failures trigger an automatic container restart. If the database experiences a transient network hiccup, all pods fail liveness simultaneously. Kubernetes kills the entire fleet at once, creating a cascading restart storm and taking down the service. Database checks belong exclusively in **readiness probes** to route traffic around pods without restarting them.
+</details>
+
+---
+
+> [!cheatsheet] Choosing Your Deployment Target — Master Cheat Sheet
+> ### 1. Target Selection Spectrum
+> - **Serverless Functions:** Event glue, webhooks, cron jobs (watch 1–5s cold starts).
+> - **Managed Container PaaS (ACA / Cloud Run):** Default for 1–8 APIs/microservices with <10 engineers and no dedicated SREs.
+> - **Managed K8s (AKS / EKS / GKE):** 15+ interdependent services, service mesh (mTLS), custom networking, dedicated platform team.
+> - **Self-Managed K8s / VMs:** Air-gapped on-prem or strict legacy OS constraints only.
+>
+> ### 2. Architecture & Portability Checklist
+> - [ ] Set `minReplicas >= 1` (or `2` for HA) on latency-critical synchronous APIs to eliminate cold starts
+> - [ ] Keep app containers portable via 12-Factor env vars (`DATABASE_URL`) and standard protocols
+> - [ ] Prefer managed DBs, queues, and secret vaults over self-hosting stateful clusters
+> - [ ] Re-evaluate Kubernetes only when multi-service sprawl or custom CNI/mesh needs justify the tax
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A 5-person startup with 1 FastAPI service and 1 Postgres DB wants to run self-managed Kubernetes on EC2 to "avoid vendor lock-in." How do you advise them?**  
+> Strongly advise against it. Self-managed Kubernetes imposes maximum operational burden (etcd quorum, control-plane TLS rotation, CNI networking, OS upgrades) with zero product benefit for a single service. Use a Managed Container PaaS (Cloud Run, Azure Container Apps, App Runner) where the exact same 12-Factor container runs with zero cluster maintenance.
+
+> [!interview]
+> **When does Managed Kubernetes (AKS/EKS) actually earn its operational complexity?**  
+> When an organization operates a large fleet (15+ interdependent microservices) across multiple teams with dedicated platform/SRE capacity, needing uniform GitOps declarative control, private intra-cluster networking without cloud egress fees, service-mesh mTLS, or custom DaemonSets/CNI policies.
+
+> [!interview]
+> **A core payment authorization API moved to serverless functions and now periodically hits 2,800 ms latency against a 150 ms SLA. Why, and what is the fix?**  
+> Scale-to-zero serverless functions suffer 1.5–4s cold starts (microVM boot, runtime init, TLS DB pool setup) after idle lulls. Fix: run the latency-critical API on a Managed Container PaaS or Kubernetes with `minReplicas: 2` so warm pre-initialized containers are always ready.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Choosing Your Deployment Target Quiz](/practice/quiz/backend-devops-choosing-deployment-target/).
+
+<details>
+<summary><strong>1. Which deployment target is the recommended default for a team of &lt;10 engineers running 1–8 standard web APIs with no dedicated SREs?</strong></summary>
+
+Managed Container PaaS (such as Azure Container Apps, Google Cloud Run, or AWS App Runner), which eliminates cluster control-plane maintenance while running standard OCI containers.
+</details>
+
+<details>
+<summary><strong>2. What caused the 14-hour outage in the self-managed Kubernetes SEV-1 post-mortem?</strong></summary>
+
+Expired internal control-plane mTLS certificates broke Kubelet-to-API-server communication, and forced node restarts without quorum caused an etcd split-brain state corruption.
+</details>
+
+<details>
+<summary><strong>3. Why does a 12-Factor container image make migrating between PaaS and Kubernetes straightforward?</strong></summary>
+
+Because the container binds to `0.0.0.0:$PORT`, reads config/backing-service URLs from runtime env vars, and exposes `/livez`/`/readyz`—requiring zero application code changes across platforms.
+</details>
+
+<details>
+<summary><strong>4. What is "The Portability Trap" in cloud architecture?</strong></summary>
+
+Refusing managed cloud services (SQS, Key Vault, RDS) in favor of self-hosting RabbitMQ, Vault, and Cassandra on VMs to stay "100% cloud-agnostic," paying massive daily operational toil for a migration that rarely ever happens.
+</details>
+
+<details>
+<summary><strong>5. Which workload shape is ideal for Serverless Functions (AWS Lambda / Azure Functions)?</strong></summary>
+
+Bursty, asynchronous event glue—such as webhooks, scheduled cron triggers, or lightweight queue consumers—where occasional 1–5s cold starts are acceptable.
+</details>
+
+<details>
+<summary><strong>6. How do you eliminate cold-start latency on a Managed Container PaaS for a synchronous SLA-critical API?</strong></summary>
+
+Configure `minReplicas: 1` (or `2` for high availability) so warm, pre-initialized container instances remain running 24/7.
 </details>
 
 ---

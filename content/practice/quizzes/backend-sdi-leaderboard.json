@@ -1,0 +1,213 @@
+{
+  "title": "Designing a Leaderboard",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/14-system-design-interview-practice/11-designing-a-leaderboard/README.md",
+  "description": "Order-statistic data structures (Redis ZSET skip lists), SQL COUNT(*) scaling limits, 53-bit IEEE-754 tie-breaking, window keys, and sharded rank estimation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is a relational query like `SELECT 1 + COUNT(*) WHERE score > mine` unsuitable for real-time rank lookups at 100M players?",
+      "options": [
+        { "id": "a", "text": "A B-tree index orders rows but does not store subtree counts, so rank grows linearly O(N) (~300 ms at 100M rows)" },
+        { "id": "b", "text": "SQL does not support the > operator" },
+        { "id": "c", "text": "PostgreSQL cannot store more than 1 million rows" },
+        { "id": "d", "text": "COUNT(*) returns a string" }
+      ],
+      "answer": ["a"],
+      "explanation": "Counting all higher-scoring rows scales linearly with table size, whereas a skip-list ZSET tracks span counts for O(log N) rank."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What underlying data structure gives Redis Sorted Sets (`ZSET`) O(log N) rank and range queries?",
+      "options": [
+        { "id": "a", "text": "A Skip List paired with a Hash Table" },
+        { "id": "b", "text": "A FIFO Ring Buffer" },
+        { "id": "c", "text": "A Bloom Filter" },
+        { "id": "d", "text": "An unsorted array" }
+      ],
+      "answer": ["a"],
+      "explanation": "The skip list maintains sorted order and level spans for O(log N) `ZREVRANK`, while the hash table gives O(1) score lookup."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Roughly how much Redis memory did a `ZSET` consume per player at 1 million players (14-char IDs) in the module's measurement?",
+      "options": [
+        { "id": "a", "text": "~94 bytes per player (~9 GiB for 100M players)" },
+        { "id": "b", "text": "~10 KB per player" },
+        { "id": "c", "text": "~1 MB per player" },
+        { "id": "d", "text": "4 bytes per player" }
+      ],
+      "answer": ["a"],
+      "explanation": "Measured overhead was ~94 bytes/player at 1M players, meaning 100M players fits in ~9 GiB of RAM."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "By default, how does Redis break ties when two players have the exact same numeric score?",
+      "options": [
+        { "id": "a", "text": "By whichever player scored first" },
+        { "id": "b", "text": "Lexicographically by member string (so ZREVRANK puts the alphabetically later name higher)" },
+        { "id": "c", "text": "Randomly on every query" },
+        { "id": "d", "text": "It rejects duplicate scores" }
+      ],
+      "answer": ["b"],
+      "explanation": "Equal scores are ordered lexicographically by member key, which is reversed under ZREVRANGE/ZREVRANK."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does a composite tie-break score like `points * 2^21 + (2^21 - 1 - seconds)` fail once `points` becomes very large?",
+      "options": [
+        { "id": "a", "text": "Redis stores scores as 64-bit IEEE-754 floats with only 53 bits of exact integer precision, so values > 2^53 lose low tie-break bits" },
+        { "id": "b", "text": "Redis rejects numbers over 1,000,000" },
+        { "id": "c", "text": "Addition is not supported in Redis" },
+        { "id": "d", "text": "2^21 is negative" }
+      ],
+      "answer": ["a"],
+      "explanation": "Beyond 2^53, IEEE-754 doubles cannot represent every integer, collapsing distinct timestamps to the same float."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should `POST /scores` include a `match_id`?",
+      "options": [
+        { "id": "a", "text": "To make score updates idempotent so retried or replayed match events never add points twice" },
+        { "id": "b", "text": "To let players pick their own score" },
+        { "id": "c", "text": "To bypass authentication" },
+        { "id": "d", "text": "To sort players alphabetically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recording match_id in the database guarantees each verified match result is applied at most once."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If Redis restarts and loses the last 5 minutes of `ZSET` updates, how should the leaderboard be recovered?",
+      "options": [
+        { "id": "a", "text": "Replay the verified match results for that period from the durable database (the source of truth)" },
+        { "id": "b", "text": "Ask players to self-report their scores" },
+        { "id": "c", "text": "Reset everyone's score to 0" },
+        { "id": "d", "text": "Read the Top-N cache from a CDN" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Redis ZSET is derived index data; the relational/durable match log is the source of truth."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is encoding the time window in the Redis key name (e.g., `lb:weekly:2026-W47`) better than deleting rows from one global key?",
+      "options": [
+        { "id": "a", "text": "A new week starts empty with zero mass deletes, and old keys can archive to DB and expire via TTL" },
+        { "id": "b", "text": "Redis keys cannot be updated after 7 days" },
+        { "id": "c", "text": "It reduces score precision to 8 bits" },
+        { "id": "d", "text": "It eliminates the need for match_id" }
+      ],
+      "answer": ["a"],
+      "explanation": "Key-per-window makes weekly/daily rollovers instantaneous and avoids blocking Redis with mass ZREM calls."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should player display names and avatars NOT be stored inside the `ZSET` member string?",
+      "options": [
+        { "id": "a", "text": "It bloats ZSET memory and breaks lookups when a player renames; store `player_id` in ZSET and join profiles from a Profile Cache" },
+        { "id": "b", "text": "Redis ZSETs only allow numeric member IDs" },
+        { "id": "c", "text": "Avatars must be stored in DNS" },
+        { "id": "d", "text": "ZREVRANK strips spaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping ZSET members as compact player IDs saves RAM and avoids stale/broken keys on profile edits."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the difference between ordinal ranking and competition ranking for three players tied at 70 points behind 4th place?",
+      "options": [
+        { "id": "a", "text": "Ordinal assigns 5, 6, 7; competition assigns 5, 5, 5 (and the next player is rank 8)" },
+        { "id": "b", "text": "Ordinal assigns 5, 5, 5; competition assigns 5, 6, 7" },
+        { "id": "c", "text": "Both assign 1, 2, 3" },
+        { "id": "d", "text": "Competition ranking removes tied players" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ordinal ranking gives every position a unique rank; standard competition ranking ('1224') shares the top tied rank."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you compute a player's exact rank if the leaderboard is sharded by `hash(player_id)` across K Redis instances?",
+      "options": [
+        { "id": "a", "text": "Sum `ZCOUNT shard_i (player_score, +inf)` across all K shards and add 1" },
+        { "id": "b", "text": "Call ZREVRANK on shard 0 only" },
+        { "id": "c", "text": "Average the ranks from 2 shards" },
+        { "id": "d", "text": "Download all K shards to the mobile client" }
+      ],
+      "answer": ["a"],
+      "explanation": "Summing how many players have a strictly higher score on each shard gives the exact global rank."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "The Top-N leaderboard (`GET /leaderboard?limit=100`) is identical for all users and can be cached for 1–2 seconds to absorb heavy read traffic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Caching the shared Top-N response shields Redis from millions of identical dashboard reads."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can a leaderboard prevent clients from submitting fake high scores?",
+      "options": [
+        { "id": "a", "text": "Make score ingestion server-authoritative (game servers/match validators submit signed/verified results, never client apps)" },
+        { "id": "b", "text": "Obfuscate the JSON field names in the mobile app" },
+        { "id": "c", "text": "Use HTTP GET instead of POST" },
+        { "id": "d", "text": "Cap all scores at 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never trust client-submitted scores; compute or verify match outcomes on authoritative backend servers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When a leaderboard scales to hundreds of millions of players, why is score-band sharding (exact top band + histogram buckets below) often used?",
+      "options": [
+        { "id": "a", "text": "Only top players care about exact positions (e.g., #42 vs #43); players at rank #4,512,000 only need an approximate rank or percentile" },
+        { "id": "b", "text": "Redis cannot store scores below 100" },
+        { "id": "c", "text": "Histograms use more RAM than ZSETs" },
+        { "id": "d", "text": "It disables Top-N caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Approximating deep tail ranks with score buckets avoids cross-shard ZCOUNT scatter-gather for the vast majority of players."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A player's `around=5` neighbor query (`ZREVRANGE` around `ZREVRANK`) runs in O(log N + M) time in a Redis ZSET.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "ZREVRANK finds the player's 0-based index in O(log N), and ZREVRANGE returns the 2*around+1 slice in O(log N + M)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A player reports their rank dropped 40 places overnight despite playing zero matches. Which is NOT a valid cause?",
+      "options": [
+        { "id": "a", "text": "Other players scored higher or a cheater/voided match shifted ranks" },
+        { "id": "b", "text": "A weekly window rolled over to a new empty key" },
+        { "id": "c", "text": "A composite tie-break score overflowed 53 bits" },
+        { "id": "d", "text": "Redis ZSETs randomly shuffle ranks every midnight" }
+      ],
+      "answer": ["d"],
+      "explanation": "ZSETs are deterministically ordered; rank shifts come from other players' updates, window rollovers, corrections, or tie-break bugs."
+    }
+  ]
+}

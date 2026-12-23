@@ -1,11 +1,30 @@
 # Module 00: Containerizing a Backend App
 
-> **Prerequisites:** Basic command-line familiarity, HTTP backend fundamentals, and basic concepts of operating system processes and dependencies.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend engineers, software architects, and platform developers containerizing microservices for modern container runtimes and Kubernetes.
+<!-- hero: hld -->
+**Track 13: DevOps for Backend Engineers · Lesson 1 of 9** · Prerequisites: Basic command-line familiarity, HTTP backend fundamentals, and OS process/dependency basics
+
+> [!sixty]
+> 1. **Container images are immutable, layered binary artifacts.** Each `Dockerfile` instruction creates a content-addressed layer; changing one layer invalidates every subsequent layer's cache.
+> 2. **Order instructions from least- to most-frequently changed.** Copy dependency manifests (`requirements.txt`, `package*.json`, `go.mod`) and install packages *before* `COPY . .` so code edits never trigger full dependency reinstalls.
+> 3. **Multi-stage builds separate compile-time from runtime.** Compilers (`gcc`, SDKs, `devDependencies`) belong in a disposable builder stage; ship only compiled artifacts in a slim or distroless runtime image.
+> 4. **Always run as non-root and bind `0.0.0.0`.** Defaulting to `root` (UID 0) expands container-escape blast radius, while binding `127.0.0.1` rejects host and load-balancer traffic arriving on `eth0`.
+> 5. **Use exec-form `CMD` so your app is PID 1.** Shell-form `CMD` spawns `/bin/sh -c`, which swallows `SIGTERM` during rolling deploys and causes `SIGKILL` connection drops.
 
 > [!TIP]
 > **Golden Rule of Containerization:** A container image is an immutable, environment-agnostic binary artifact. Order your `Dockerfile` instructions from least-frequently changed (system dependencies and package manifests) to most-frequently changed (application source code), compile in a disposable builder stage, and run as an unprivileged non-root user.
+
+## Roadmap
+
+A single misordered `Dockerfile` line can turn a 10-second CI build into a 5-minute dependency reinstall, and a single `root` or `127.0.0.1` mistake can turn a minor bug into a production outage.
+
+After this lecture you will be able to:
+- Design multi-stage `Dockerfile`s for Go, Node.js/TypeScript, Python, and C# that shrink image size by 5–10x.
+- Order `COPY` and `RUN` directives to maximize Docker BuildKit layer caching across commits.
+- Harden container images using `.dockerignore`, pinned base tags, and non-root `USER` directives.
+- Configure exec-form `ENTRYPOINT`/`CMD` and `0.0.0.0` socket binding for clean orchestrator networking and `SIGTERM` delivery.
+
+> [!key]
+> A production-ready container image is minimal, deterministic, non-root, and cache-ordered—never a bloated local dev environment with `.env` files baked in.
 
 ---
 
@@ -14,6 +33,12 @@
 ### Multi-Stage Build Architecture and Layer Caching
 
 A Docker image is built as a stack of immutable, content-addressed filesystem layers. By splitting the build into a **builder stage** (containing compilers, build tools, and package caches) and a **runtime stage** (containing only the minimal OS and compiled artifacts), you drastically reduce image size and attack surface.
+
+> [!model]
+> Think of a multi-stage `Dockerfile` like **a commercial kitchen vs. a plated dish**: the builder stage has the stoves, knives, and raw ingredients (`gcc`, `npm ci`, SDKs), while the runtime stage is the clean plate sent to the dining room—carrying only the finished artifact, no kitchen tools, and no `.env` recipes left on the counter.
+
+> [!pitfall]
+> **Copying source code before package manifests (`COPY . .` at line 2).** Because Docker invalidates every downstream layer whenever an earlier layer's content hash changes, editing one line of application code forces `pip install` or `npm ci` to re-run from scratch on every build.
 
 #### Stage 1: Ephemeral Builder Stage (Discarded)
 
@@ -401,6 +426,78 @@ When using the shell form, the container runtime executes `/bin/sh -c "command..
 **The Fix:** Always use the JSON array **exec form**:
 `CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`.
 This ensures `uvicorn` runs as PID 1 and directly receives `SIGTERM` to execute its draining logic.
+</details>
+
+---
+
+> [!cheatsheet] Containerizing a Backend App — Master Cheat Sheet
+> ### 1. Layer Caching & Multi-Stage Structure
+> - **Least- to most-changed:** `FROM` (pinned tag) → OS runtime deps → `COPY` lockfile/manifest → `RUN` install → `COPY` source → `USER` non-root → `CMD` exec form.
+> - **Builder vs. Runtime:** Keep `gcc`, `git`, `devDependencies`, and `.NET SDK` in `AS builder`; `COPY --from=builder` only the compiled binary, virtualenv, or `dist/` into `slim` or `distroless`.
+>
+> ### 2. Security & Runtime Hardening Checklist
+> - [ ] Add `.dockerignore` excluding `.git/`, `.env*`, `tests/`, `__pycache__/`, and `node_modules/`
+> - [ ] Pin explicit base image versions (`python:3.12-slim`, `node:20-slim`, `gcr.io/distroless/static-debian12:nonroot`) — never `:latest`
+> - [ ] Create and switch to a non-root user (`USER appuser` / `USER node` / `USER nonroot:nonroot`)
+> - [ ] Bind server to `0.0.0.0` (never `127.0.0.1`) so container port mapping works
+> - [ ] Use JSON exec-form `CMD ["app", ...]` or `dumb-init` so PID 1 receives `SIGTERM`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `COPY . .` before `RUN pip install -r requirements.txt` slow down CI builds, and how do you fix it?**  
+> Docker caches each `Dockerfile` layer by the hash of its inputs and all preceding layers. Copying the entire workspace first means any edit to application source code changes the `COPY . .` layer hash and invalidates the `RUN pip install` cache downstream. Copying only `requirements.txt` first, running `pip install`, and then `COPY . .` keeps the dependency layer cached across code-only commits.
+
+> [!interview]
+> **Your container starts cleanly locally (`Uvicorn running on http://127.0.0.1:8000`), but `curl http://localhost:8000` from the host fails with `Connection refused`. Why?**  
+> `127.0.0.1` binds only to the container's internal loopback interface, which is unreachable from the container's virtual ethernet interface (`eth0`) where Docker's `-p 8000:8000` port forwarding delivers host traffic. Binding the server to `0.0.0.0` listens on all interfaces inside the container namespace.
+
+> [!interview]
+> **What is the difference between shell-form `CMD python app.py` and exec-form `CMD ["python", "app.py"]` during a Kubernetes rollout?**  
+> Shell-form wraps the command in `/bin/sh -c`, making `/bin/sh` PID 1. Standard shells do not forward `SIGTERM` to child processes, so the app never runs its graceful shutdown handler and gets killed by `SIGKILL` after the grace period. Exec-form runs the app directly as PID 1 so it receives `SIGTERM` immediately.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Containerizing a Backend App Quiz](/practice/quiz/backend-devops-containerizing-backend-app/).
+
+<details>
+<summary><strong>1. Why should a production Python backend generally prefer <code>python:3.12-slim</code> over <code>python:3.12-alpine</code>?</strong></summary>
+
+`python:3.12-slim` uses GNU `glibc`, so prebuilt `manylinux` wheels install in seconds without compiling C extensions from source. Alpine uses `musl` libc, which often forces slow source builds and subtle compatibility issues.
+</details>
+
+<details>
+<summary><strong>2. What two security risks does a missing <code>.dockerignore</code> file introduce?</strong></summary>
+
+1) Sensitive local files like `.env`, `.git/` history, and private keys can be baked into image layers via `COPY . .`. 2) Large local folders (`node_modules`, `.venv`, test fixtures) bloat the build context and slow down builds.
+</details>
+
+<details>
+<summary><strong>3. In a multi-stage Go build, what is the purpose of <code>CGO_ENABLED=0</code> and <code>gcr.io/distroless/static-debian12:nonroot</code>?</strong></summary>
+
+`CGO_ENABLED=0` produces a statically linked binary with no external C library dependencies, allowing it to run inside a ~20 MB distroless image with no shell, no package manager, and a built-in non-root user (`65532`).
+</details>
+
+<details>
+<summary><strong>4. Why does <code>RUN apt-get update && apt-get install -y ... && rm -rf /var/lib/apt/lists/*</code> belong in a single <code>RUN</code> instruction?</strong></summary>
+
+Because Docker layers are additive and immutable: deleting `/var/lib/apt/lists/*` in a *separate* `RUN` instruction only hides the files in the new layer while leaving their bytes in the previous layer.
+</details>
+
+<details>
+<summary><strong>5. Why should you never use <code>FROM python:latest</code> in a production <code>Dockerfile</code>?</strong></summary>
+
+`:latest` is a mutable tag that silently changes over time, making builds non-reproducible and risking unexpected major runtime or OS upgrades. Pin an explicit version or SHA256 digest instead.
+</details>
+
+<details>
+<summary><strong>6. What problem does <code>dumb-init</code> (or <code>tini</code>) solve in Node.js containers?</strong></summary>
+
+It acts as PID 1 to properly forward `SIGTERM`/`SIGINT` to the `node` process and reap orphaned zombie child processes.
 </details>
 
 ---

@@ -1,0 +1,213 @@
+{
+  "title": "Choosing Your Deployment Target",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/13-devops-for-backend-engineers/07-choosing-your-deployment-target/README.md",
+  "description": "Evaluating Serverless, Managed Container PaaS, Managed Kubernetes, Self-Managed K8s, and IaaS VMs; cold starts, operational tax, and avoiding the cloud-agnostic portability trap.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Golden Rule when choosing a production deployment target for a backend service?",
+      "options": [
+        { "id": "a", "text": "Always start with self-managed Kubernetes on raw VMs for maximum flexibility" },
+        { "id": "b", "text": "Default to the most managed platform that satisfies your workload constraints; move toward Kubernetes/IaaS only when forced by scale, mesh, or compliance needs" },
+        { "id": "c", "text": "Deploy every synchronous low-latency API on scale-to-zero Lambda functions" },
+        { "id": "d", "text": "Never use managed cloud databases or secret vaults" }
+      ],
+      "answer": ["b"],
+      "explanation": "Operational burden is an ongoing reliability tax; defaulting to Managed Container PaaS maximizes team focus until scale or custom networking justifies Kubernetes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A 5-person startup with 1 FastAPI service and 1 PostgreSQL database is deciding where to host production. Which target is the best fit?",
+      "options": [
+        { "id": "a", "text": "Self-Managed Kubernetes on EC2" },
+        { "id": "b", "text": "Managed Container PaaS (e.g., Azure Container Apps, Google Cloud Run, AWS App Runner)" },
+        { "id": "c", "text": "Air-gapped bare-metal OpenStack" },
+        { "id": "d", "text": "Manual SSH into 10 raw VMs" }
+      ],
+      "answer": ["b"],
+      "explanation": "With <10 engineers, no dedicated SREs, and 1 service, Managed Container PaaS provides TLS, autoscaling, and rolling deploys with zero cluster maintenance."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the SEV-1 post-mortem, what caused a 14-hour outage for a 5-person startup running self-managed Kubernetes on EC2?",
+      "options": [
+        { "id": "a", "text": "FastAPI could not bind to port 8000" },
+        { "id": "b", "text": "Internal control-plane mTLS certs expired at 03:00 UTC, and forced node restarts without quorum caused etcd split-brain corruption" },
+        { "id": "c", "text": "Docker Hub rate-limited their pulls" },
+        { "id": "d", "text": "Azure Container Apps deleted their cluster" }
+      ],
+      "answer": ["b"],
+      "explanation": "Running self-managed Kubernetes without a dedicated platform team exposed them to control-plane cert expiration and etcd quorum corruption."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When does Managed Kubernetes (AKS / EKS / GKE) earn its operational complexity?",
+      "options": [
+        { "id": "a", "text": "For a single hobby CRUD API" },
+        { "id": "b", "text": "When operating 15+ interdependent services across multiple teams with dedicated SREs, needing service meshes (mTLS), custom CNI/DaemonSets, or private intra-cluster routing" },
+        { "id": "c", "text": "Whenever a developer wants to learn YAML" },
+        { "id": "d", "text": "Only for static HTML websites" }
+      ],
+      "answer": ["b"],
+      "explanation": "At 15+ services with dedicated platform/SRE capacity, Kubernetes consolidates monitoring, GitOps, mTLS service meshes, and private VPC networking."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A fintech moves its synchronous credit-card authorization API (150 ms SLA) to AWS Lambda / Azure Functions and sees periodic 2,800 ms spikes. What is occurring?",
+      "options": [
+        { "id": "a", "text": "DNS TTL expiration" },
+        { "id": "b", "text": "Serverless Cold Starts (microVM boot, runtime init, and TLS DB pool setup after idle scale-to-zero)" },
+        { "id": "c", "text": "Kubernetes `maxSurge` throttling" },
+        { "id": "d", "text": "PostgreSQL `ACCESS EXCLUSIVE` locking" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scale-to-zero serverless functions pay a 1.5–4s cold-start initialization penalty on traffic lulls, violating tight synchronous SLAs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you fix cold-start SLA violations for a latency-critical synchronous API on a Managed Container PaaS or Kubernetes?",
+      "options": [
+        { "id": "a", "text": "Switch to shell-form `CMD`" },
+        { "id": "b", "text": "Configure a warm pool with `minReplicas: 2` (or >= 1) so pre-initialized containers stay running 24/7" },
+        { "id": "c", "text": "Set `minReplicas: 0` and increase `maxReplicas: 100`" },
+        { "id": "d", "text": "Disable `/readyz` probes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keeping `minReplicas >= 2` ensures warm, pre-initialized replicas with active DB pools are always ready to serve immediately."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is \"The Portability Trap\" in cloud architecture?",
+      "options": [
+        { "id": "a", "text": "Using Docker containers instead of raw ZIP archives" },
+        { "id": "b", "text": "Refusing managed cloud services (SQS, Key Vault, RDS) and self-hosting RabbitMQ, Vault, and Cassandra on VMs to stay '100% cloud-agnostic'" },
+        { "id": "c", "text": "Injecting `DATABASE_URL` via environment variables" },
+        { "id": "d", "text": "Using standard HTTP and SQL protocols" }
+      ],
+      "answer": ["b"],
+      "explanation": "Self-hosting complex stateful infrastructure burns massive daily engineering time for a hypothetical cloud migration that rarely happens."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A 12-Factor container image can move from Managed Container PaaS (Cloud Run / Azure Container Apps) to Managed Kubernetes (AKS / EKS) without changing application source code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because the container reads config from env vars, binds to `0.0.0.0:$PORT`, and exposes `/livez`/`/readyz`, only the deployment manifest changes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which workloads are the best fit for Serverless Functions (AWS Lambda / Azure Functions)?",
+      "options": [
+        { "id": "a", "text": "Sub-50ms high-frequency trading APIs" },
+        { "id": "b", "text": "Bursty webhooks, scheduled cron jobs, and asynchronous event glue where occasional cold starts are acceptable" },
+        { "id": "c", "text": "Long-running stateful WebSocket game servers" },
+        { "id": "d", "text": "24/7 high-throughput database clusters" }
+      ],
+      "answer": ["b"],
+      "explanation": "Serverless functions shine for event-driven, intermittent workloads with pay-per-millisecond billing."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the Deployment Target Comparison Matrix, which option has the *highest* operational burden?",
+      "options": [
+        { "id": "a", "text": "Serverless Functions" },
+        { "id": "b", "text": "Managed Container PaaS (ACA / Cloud Run)" },
+        { "id": "c", "text": "Self-Managed Kubernetes (etcd, control plane, CNI, upgrades)" },
+        { "id": "d", "text": "Managed Kubernetes (AKS / EKS)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Self-managed Kubernetes puts etcd quorum, control-plane upgrades, certificates, and worker OS patching entirely on your team."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does Managed Container PaaS (ACA / Cloud Run) compare to IaaS VMs for intermittent traffic with overnight idle windows?",
+      "options": [
+        { "id": "a", "text": "IaaS VMs are cheaper because they auto-scale in 100ms" },
+        { "id": "b", "text": "Managed Container PaaS offers consumption-based billing with scale-to-zero or low minReplicas, whereas VMs incur fixed hourly costs" },
+        { "id": "c", "text": "IaaS VMs require zero OS patching" },
+        { "id": "d", "text": "Managed PaaS cannot run Python or Go" }
+      ],
+      "answer": ["b"],
+      "explanation": "Consumption-based PaaS avoids paying for idle overnight compute and scales HTTP containers rapidly."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do multi-service fleets (>15 services) often see lower networking egress costs inside Kubernetes compared to 24 separate PaaS web apps?",
+      "options": [
+        { "id": "a", "text": "Kubernetes compresses all JSON into binary automatically" },
+        { "id": "b", "text": "Inter-service calls stay on the private cluster network (`svc.cluster.local`) with optional mTLS rather than crossing public/NAT egress gateways" },
+        { "id": "c", "text": "Kubernetes disables DNS lookups" },
+        { "id": "d", "text": "Cloud providers waive all compute charges for Kubernetes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cluster-internal service-to-service traffic avoids public ingress/egress hops and can use Istio/Linkerd mTLS."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Keeping your application container portable (12-Factor + standard HTTP/gRPC/SQL protocols) while using managed cloud DBs and vaults gives you pragmatic portability without self-hosting toil.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If you ever migrate clouds, only Terraform/infra and connection strings change while your containerized app code stays untouched."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which indicator in the Decision Framework favors Managed Container PaaS over Kubernetes?",
+      "options": [
+        { "id": "a", "text": "Dedicated platform engineering team with 25 interdependent services" },
+        { "id": "b", "text": "1 to 8 decoupled microservices, <10 engineers, standard HTTP/TLS ingress" },
+        { "id": "c", "text": "Requirement for custom eBPF CNI plugins and DaemonSets" },
+        { "id": "d", "text": "Air-gapped on-premise data center deployment" }
+      ],
+      "answer": ["b"],
+      "explanation": "Small teams with 1–8 services and standard HTTP ingress get maximum velocity on Managed Container PaaS."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is IaaS Virtual Machines (or Self-Managed K8s) genuinely justified over Managed PaaS/Managed K8s?",
+      "options": [
+        { "id": "a", "text": "When a developer prefers SSH over CI/CD" },
+        { "id": "b", "text": "When strict regulatory air-gapped on-prem environments or legacy non-containerizable OS kernel dependencies require it" },
+        { "id": "c", "text": "When you want faster autoscaling than PaaS" },
+        { "id": "d", "text": "When you want to avoid writing a Dockerfile" }
+      ],
+      "answer": ["b"],
+      "explanation": "Air-gapped on-prem constraints or legacy OS dependencies are valid reasons to move left toward self-managed infrastructure."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the Bicep Managed PaaS example (`Microsoft.App/containerApps`), what does `http: { metadata: { concurrentRequests: '50' } }` configure?",
+      "options": [
+        { "id": "a", "text": "It caps total database connections to 50" },
+        { "id": "b", "text": "It scales container replicas out when concurrent HTTP requests per replica exceed 50" },
+        { "id": "c", "text": "It blocks the 51st user with HTTP 404" },
+        { "id": "d", "text": "It sets the liveness probe timeout to 50s" }
+      ],
+      "answer": ["b"],
+      "explanation": "HTTP concurrency scaling rules automatically add replicas when active concurrent requests per instance pass the configured threshold."
+    }
+  ]
+}

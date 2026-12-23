@@ -1,0 +1,213 @@
+{
+  "title": "Designing a URL Shortener",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/14-system-design-interview-practice/02-designing-a-url-shortener/README.md",
+  "description": "Base62 namespace math, Range-Leased ID allocators, 301 vs 302 redirects, consistent hash sharding, and async click analytics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many unique short codes does a 7-character Base62 ([0-9, a-z, A-Z]) namespace provide?",
+      "options": [
+        { "id": "a", "text": "~56.8 billion" },
+        { "id": "b", "text": "~3.52 trillion" },
+        { "id": "c", "text": "~916 million" },
+        { "id": "d", "text": "~218 trillion" }
+      ],
+      "answer": ["b"],
+      "explanation": "62^7 = 3,521,614,606,208 (~3.52 trillion), lasting ~96 years at 100M new URLs/day."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is a Range-Leased ID Allocator preferred over truncated MD5/SHA-256 hashes for generating short codes?",
+      "options": [
+        { "id": "a", "text": "Hashes cannot be stored in SQL databases" },
+        { "id": "b", "text": "Truncated hashes risk collisions requiring DB read-before-write checks, whereas range leasing guarantees zero collisions in memory" },
+        { "id": "c", "text": "Range leasing produces shorter 2-character URLs" },
+        { "id": "d", "text": "MD5 cannot be computed in Go or Python" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each worker leases a disjoint block of integers (e.g., 1,000 IDs) and Base62-encodes locally with zero collision checks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if a URL shortener worker crashes after using only 42 out of its 1,000 leased integer IDs?",
+      "options": [
+        { "id": "a", "text": "The entire database corrupts" },
+        { "id": "b", "text": "The remaining 958 IDs in that block are skipped, which is harmless given the 3.52 trillion namespace" },
+        { "id": "c", "text": "Existing short links stop redirecting" },
+        { "id": "d", "text": "A two-phase commit must roll back the 42 created links" }
+      ],
+      "answer": ["b"],
+      "explanation": "Gaps in integer sequences are completely harmless in a 3.52T namespace and avoid expensive distributed transactions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the key behavioral difference between HTTP 301 and HTTP 302 for a URL shortener?",
+      "options": [
+        { "id": "a", "text": "301 is encrypted; 302 is plaintext" },
+        { "id": "b", "text": "301 is permanently cached by browsers (bypassing your servers), while 302 routes repeat clicks through your service for analytics" },
+        { "id": "c", "text": "302 only works on mobile devices" },
+        { "id": "d", "text": "301 returns a JSON body instead of a Location header" }
+      ],
+      "answer": ["b"],
+      "explanation": "If click analytics, expiration, or dynamic destination updates are required, HTTP 302 Found is necessary."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should the primary URL mapping table be sharded by hash(short_code) rather than user_id or created_at?",
+      "options": [
+        { "id": "a", "text": "99% of traffic is GET /{short_code} point lookups, so sharding by short_code routes directly to a single shard" },
+        { "id": "b", "text": "user_id cannot be indexed in SQL" },
+        { "id": "c", "text": "created_at spreads writes evenly across all shards" },
+        { "id": "d", "text": "MurmurHash3 only accepts strings of length 7" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding by short_code eliminates scatter-gather queries across all shards on every redirect."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should custom user-defined aliases (e.g., sho.rt/blackfriday) be created without breaking the range allocator?",
+      "options": [
+        { "id": "a", "text": "Increment the global range counter until it spells 'blackfriday'" },
+        { "id": "b", "text": "Bypass the range allocator and use an atomic conditional Put-If-Absent (INSERT ... ON CONFLICT DO NOTHING), returning 409 on conflict" },
+        { "id": "c", "text": "Store custom aliases only in browser cookies" },
+        { "id": "d", "text": "Allow multiple users to overwrite the same alias" }
+      ],
+      "answer": ["b"],
+      "explanation": "Atomic Put-If-Absent enforces uniqueness for custom aliases and returns 409 Conflict if already claimed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the typical read-to-write ratio in a large-scale URL shortener like Bitly or TinyURL?",
+      "options": [
+        { "id": "a", "text": "1:1" },
+        { "id": "b", "text": "1:100 (write-heavy)" },
+        { "id": "c", "text": "100:1 (read-heavy)" },
+        { "id": "d", "text": "1,000,000:0" }
+      ],
+      "answer": ["c"],
+      "explanation": "URL shorteners are heavily read-skewed (~100:1 or higher), making Redis Cache-Aside essential."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should click-tracking analytics be recorded so they never slow down or break redirects?",
+      "options": [
+        { "id": "a", "text": "Synchronous multi-table SQL JOIN before returning 302" },
+        { "id": "b", "text": "Emit click events asynchronously to a message bus (Kafka) consumed by ClickHouse/analytics workers" },
+        { "id": "c", "text": "Write to a local CSV file on the load balancer" },
+        { "id": "d", "text": "Require the user to submit a second POST request after redirecting" }
+      ],
+      "answer": ["b"],
+      "explanation": "Decoupling analytics via Kafka keeps redirect p99 latency in single-digit milliseconds and isolates analytics DB failures."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is a single database AUTO_INCREMENT primary key an anti-pattern for distributed URL shorteners?",
+      "options": [
+        { "id": "a", "text": "It creates a single write bottleneck/SPoF and leaks sequential business volume" },
+        { "id": "b", "text": "Integers cannot be converted to Base62" },
+        { "id": "c", "text": "SQL databases do not support integers over 1 million" },
+        { "id": "d", "text": "It automatically returns HTTP 500" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single auto-increment column serializes writes through one node and exposes exact daily link counts."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if an attacker floods your redirect endpoint with millions of random nonexistent short codes (cache penetration)?",
+      "options": [
+        { "id": "a", "text": "Every miss hits the primary database unless mitigated with a Bloom filter or short-TTL negative caching" },
+        { "id": "b", "text": "Redis automatically creates valid URLs for them" },
+        { "id": "c", "text": "Base62 encoding stops working" },
+        { "id": "d", "text": "HTTP 302 turns into HTTP 201" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Bloom filter or caching negative 'not found' results with a short TTL prevents nonexistent-key floods from overwhelming DB replicas."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can you protect a Redis shard from saturating when one viral short link receives 50,000 clicks/sec?",
+      "options": [
+        { "id": "a", "text": "Disable Redis and query the DB directly" },
+        { "id": "b", "text": "Add a short-TTL L1 in-memory LRU cache on API servers and singleflight coalescing on misses" },
+        { "id": "c", "text": "Delete the viral link" },
+        { "id": "d", "text": "Switch from Base62 to Base10" }
+      ],
+      "answer": ["b"],
+      "explanation": "L1 local in-memory caching absorbs extreme hot-key skew before requests even cross the network to Redis."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If you use a Range-Leased ID Allocator, you can obfuscate sequential IDs by applying a bijective permutation (like a Feistel cipher or XOR) before Base62 encoding.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A bijective permutation preserves uniqueness (zero collisions) while hiding sequential creation order from external observers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which HTTP status code should POST /api/v1/links return when a new short link is successfully created?",
+      "options": [
+        { "id": "a", "text": "201 Created" },
+        { "id": "b", "text": "302 Found" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "429 Too Many Requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "201 Created (optionally with a Location header) is the standard REST response for resource creation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If a short code is only 5 characters in Base62 (~916M combinations) and your service creates 100M links/day, how long before the namespace is exhausted?",
+      "options": [
+        { "id": "a", "text": "~9 days" },
+        { "id": "b", "text": "~1.5 years" },
+        { "id": "c", "text": "~96 years" },
+        { "id": "d", "text": "~6,000 years" }
+      ],
+      "answer": ["a"],
+      "explanation": "62^5 = 916,132,832, which at 100M/day runs out in ~9.16 days."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In a Cache-Aside pattern for redirects, the application checks Redis first, falls back to the DB on a cache miss, and writes the fetched URL back to Redis.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cache-Aside (lazy loading) populates Redis on demand from DB misses and pairs well with LRU eviction."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What security check should run on POST /api/v1/links before persisting a destination URL?",
+      "options": [
+        { "id": "a", "text": "Validate URL scheme/format and check against malware/phishing blocklists to prevent open-redirect abuse" },
+        { "id": "b", "text": "Allow arbitrary javascript: and file:// URIs" },
+        { "id": "c", "text": "Store the user's plaintext password in the short code" },
+        { "id": "d", "text": "Skip all validation to save 1 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "URL shorteners are prime targets for phishing and XSS; validating http/https schemes and scanning blocklists is essential."
+    }
+  ]
+}

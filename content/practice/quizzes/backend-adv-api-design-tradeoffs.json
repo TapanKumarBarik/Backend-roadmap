@@ -1,0 +1,213 @@
+{
+  "title": "API Design Tradeoffs in Practice",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/11-advanced-api-paradigms/10-api-design-tradeoffs-in-practice/README.md",
+  "description": "One Domain Many Edges (Ports & Adapters), cross-paradigm evolution rules, Protobuf tag immutability, anti-corruption DTO mapping, and CI contract checks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the 'One Domain, Many Edges' (Ports and Adapters / Hexagonal) principle state?",
+      "options": [
+        { "id": "a", "text": "Each protocol (REST, gRPC, GraphQL) should maintain its own copy of business validation rules" },
+        { "id": "b", "text": "Business rules live once in a protocol-agnostic domain layer, while REST, gRPC, and GraphQL handlers act as thin transport adapters" },
+        { "id": "c", "text": "Only one protocol may exist in a company" },
+        { "id": "d", "text": "Database SQL queries belong inside GraphQL resolvers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keeping domain invariants in a single core function prevents compliance and validation rules from forking across REST, gRPC, and GraphQL."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 'Silent Protobuf Tag Swap' SEV-1 incident, why did swapping tags `2` and `3` in `CreditEvaluationResponse` cause $4.8M in fraudulent overdrafts without throwing any error?",
+      "options": [
+        { "id": "a", "text": "Protobuf transmits only integer field tag numbers and wire types—never field names—so old consumers decoded tag 2 (`risk_tier`) as `credit_limit_cents` and vice versa" },
+        { "id": "b", "text": "gRPC disables TLS when tags are reordered" },
+        { "id": "c", "text": "JSON parsers ignore integers" },
+        { "id": "d", "text": "HTTP/2 dropped the response headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Protobuf binary wire format identifies fields strictly by tag number, swapping tags between compatible integer types silently transposes data."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How must you safely retire a field and its tag number in a `.proto` file?",
+      "options": [
+        { "id": "a", "text": "Delete the line and reuse the tag number for a new field" },
+        { "id": "b", "text": "Remove the field and add `reserved <tag>;` and `reserved \"<field_name>\";` so the tag and name can never be reused" },
+        { "id": "c", "text": "Renumber all subsequent fields down by 1" },
+        { "id": "d", "text": "Change the field type to `string`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Marking retired tag numbers and field names as `reserved` prevents future engineers from accidentally reusing them and corrupting wire traffic."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Rank these three same-day changes from MOST dangerous (silent wire corruption) to LEAST dangerous: (1) Renaming a REST field in `/v1`, (2) Renumbering a Protobuf tag from 2 to 3, (3) Changing a GraphQL field from `Int` to `String`.",
+      "options": [
+        { "id": "a", "text": "REST rename -> GraphQL retype -> Protobuf tag renumber" },
+        { "id": "b", "text": "Protobuf tag renumber (silent corruption) -> GraphQL `Int` to `String` (loud client/type errors) -> REST rename (visibly absent field)" },
+        { "id": "c", "text": "GraphQL retype -> Protobuf tag renumber -> REST rename" },
+        { "id": "d", "text": "All three are completely safe" }
+      ],
+      "answer": ["b"],
+      "explanation": "Protobuf tag renumbering causes silent wire-level data transposition; GraphQL retyping breaks typed clients loudly; REST field renames are visibly absent."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which CI command detects breaking `.proto` changes such as renumbered or reused tags against `main`?",
+      "options": [
+        { "id": "a", "text": "`buf breaking --against '.git#branch=main'`" },
+        { "id": "b", "text": "`curl -I`" },
+        { "id": "c", "text": "`npm run preview`" },
+        { "id": "d", "text": "`dig +short`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`buf breaking` compares `.proto` contracts against the base branch and fails CI on wire-incompatible changes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should a GraphQL BFF NEVER return auto-generated internal Protobuf objects directly to clients?",
+      "options": [
+        { "id": "a", "text": "Protobuf objects cannot be serialized to JSON" },
+        { "id": "b", "text": "It leaks internal gRPC schema names and couples external mobile/web clients to fast-moving internal refactors" },
+        { "id": "c", "text": "GraphQL forbids nested objects" },
+        { "id": "d", "text": "gRPC stubs are read-only" }
+      ],
+      "answer": ["b"],
+      "explanation": "The BFF must act as an anti-corruption translation seam, mapping internal Protobuf DTOs to dedicated, stable GraphQL types."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the multi-language Ports & Adapters examples, how is `ErrInvalidQuantity` (`qty <= 0`) translated across REST, gRPC, and GraphQL?",
+      "options": [
+        { "id": "a", "text": "All three return HTTP 500" },
+        { "id": "b", "text": "REST returns `422 Unprocessable Entity`, gRPC returns `codes.InvalidArgument`, and GraphQL returns a Result Union member (`InvalidQtyResult`)" },
+        { "id": "c", "text": "REST returns 200 OK, gRPC returns `OK`, and GraphQL throws a panic" },
+        { "id": "d", "text": "All three return `304 Not Modified`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each thin adapter translates the same domain error into its protocol's idiomatic signaling mechanism."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In REST, deprecating `billing_zip_code` in `/v1/` while adding `billing_address` additively and returning `Deprecation` and `Sunset` headers is a backward-compatible migration path.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Additive fields in `/v1/` combined with `Deprecation`/`Sunset` headers give partners a migration window before `/v2/` removes the old field."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does authorization live on the route in REST, but on the field/resolver in GraphQL?",
+      "options": [
+        { "id": "a", "text": "GraphQL has only one endpoint (`POST /graphql`) and a single query can traverse from public fields into sensitive fields" },
+        { "id": "b", "text": "REST does not support JWTs" },
+        { "id": "c", "text": "GraphQL cannot read HTTP headers" },
+        { "id": "d", "text": "REST routes cannot have middleware" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because GraphQL exposes a single endpoint over an interconnected graph, authorization must be enforced per field/resolver using context."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a mature topology (`Client -> API Gateway -> GraphQL BFF -> gRPC Services -> DB`), which layer resolves over-/under-fetching and which enforces rate limits?",
+      "options": [
+        { "id": "a", "text": "The DB resolves over-fetching; gRPC services enforce public rate limits" },
+        { "id": "b", "text": "The GraphQL BFF resolves over-/under-fetching; the API Gateway enforces centralized rate limits and authN" },
+        { "id": "c", "text": "The API Gateway resolves GraphQL queries; the mobile client enforces rate limits" },
+        { "id": "d", "text": "The Service Mesh resolves over-fetching" }
+      ],
+      "answer": ["b"],
+      "explanation": "The API Gateway enforces edge authN and rate limits; the BFF shapes and aggregates data for the client; internal services own domain logic over gRPC."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What concrete pain justifies adding gRPC internally to a growing startup?",
+      "options": [
+        { "id": "a", "text": "Having a single monolith with one web client" },
+        { "id": "b", "text": "Measured JSON parsing CPU and HTTP/1.1 latency tax between chatty internal microservices" },
+        { "id": "c", "text": "Wanting third-party partners to use `curl` less" },
+        { "id": "d", "text": "Needing CDN edge caching" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adopt gRPC when internal service-to-service traffic becomes a measured JSON/HTTP performance bottleneck—not on day one for a 1-client CRUD app."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which protocol is the right choice for external B2B partner integrations in a multi-paradigm platform?",
+      "options": [
+        { "id": "a", "text": "Raw gRPC over HTTP/2" },
+        { "id": "b", "text": "REST over HTTP/JSON with OpenAPI 3.1 specs and `/v1/` versioning" },
+        { "id": "c", "text": "An open unauthenticated GraphQL endpoint" },
+        { "id": "d", "text": "WebSockets" }
+      ],
+      "answer": ["b"],
+      "explanation": "External partners need universal HTTP compatibility, `curl` debuggability, native caching, and explicit `/v1/` stability guarantees."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In the 'Forked Business Logic' scenario, putting the `>$10,000 compliance approval` check inside `OrderService.PlaceOrder(cmd)` ensures both REST and GraphQL edges enforce it identically.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Centralizing domain invariants in the shared domain layer makes it impossible for one transport adapter to forget a business rule."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you safely evolve a GraphQL schema when replacing `billingZipCode: String` with `billingAddress: Address!`?",
+      "options": [
+        { "id": "a", "text": "Delete `billingZipCode` immediately" },
+        { "id": "b", "text": "Add `billingAddress` additively, mark `billingZipCode` with `@deprecated`, and delete it only after telemetry shows 0% traffic" },
+        { "id": "c", "text": "Create `/graphql/v2`" },
+        { "id": "d", "text": "Change `billingZipCode` from `String` to `Address!`" }
+      ],
+      "answer": ["b"],
+      "explanation": "GraphQL evolves via additive fields, `@deprecated` annotations, and client field telemetry."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Contrast the GraphQL N+1 problem with a leaked gRPC server stream: what single discipline do both defenses share?",
+      "options": [
+        { "id": "a", "text": "Switching to UDP" },
+        { "id": "b", "text": "Bounding the work one request or connection can cause (batching N+1 with DataLoader, or exiting streams when `context.is_active()` is false)" },
+        { "id": "c", "text": "Disabling TLS" },
+        { "id": "d", "text": "Using global singletons" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both DataLoaders and cancellation checks bound the backend work a single client request or stream can trigger."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the canonical versioning unit in REST, gRPC, and GraphQL respectively?",
+      "options": [
+        { "id": "a", "text": "REST: field tag; gRPC: URL prefix; GraphQL: HTTP header" },
+        { "id": "b", "text": "REST: URL prefix (`/v1/`); gRPC: immutable Protobuf field tag number; GraphQL: individual field with `@deprecated`" },
+        { "id": "c", "text": "REST: `@deprecated`; gRPC: `/v1/`; GraphQL: field tag number" },
+        { "id": "d", "text": "All three use `/v1/` URL prefixes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each paradigm has its own native compatibility unit; never apply one paradigm's versioning rules to another."
+    }
+  ]
+}

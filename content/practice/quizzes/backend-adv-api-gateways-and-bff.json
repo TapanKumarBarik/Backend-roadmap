@@ -1,0 +1,213 @@
+{
+  "title": "API Gateways and Backend-for-Frontend (BFF)",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/11-advanced-api-paradigms/09-api-gateways-and-bff/README.md",
+  "description": "Edge policy vs. client shaping, Ingress vs. API Gateway vs. BFF vs. Service Mesh, premature gateway anti-patterns, and downstream trust boundaries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary responsibility split between an API Gateway and a Backend-for-Frontend (BFF)?",
+      "options": [
+        { "id": "a", "text": "The API Gateway owns UI-specific DTO shaping; the BFF terminates TLS" },
+        { "id": "b", "text": "The API Gateway enforces domain-agnostic edge policies (TLS, auth, rate limits, routing); the BFF aggregates and shapes domain data for one specific client type" },
+        { "id": "c", "text": "Both should duplicate JWT verification and GraphQL resolvers" },
+        { "id": "d", "text": "The API Gateway runs inside the browser" }
+      ],
+      "answer": ["b"],
+      "explanation": "Decoupling edge policy (API Gateway) from client shaping (BFF) prevents the gateway from becoming a domain-coupled bottleneck."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which networking layer handles east-west mTLS, internal retries, and circuit breaking between Kubernetes pods?",
+      "options": [
+        { "id": "a", "text": "Ingress Controller" },
+        { "id": "b", "text": "API Gateway" },
+        { "id": "c", "text": "Backend-for-Frontend (BFF)" },
+        { "id": "d", "text": "Service Mesh (e.g., Istio, Linkerd)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Ingress and API Gateways handle north-south traffic entering the cluster; a Service Mesh manages east-west service-to-service traffic."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the 'Drift of Six Gates' SEV-1 incident, what allowed attackers to leak 1.8M PII records and crash databases?",
+      "options": [
+        { "id": "a", "text": "Each of the 6 microservices had its own copy-pasted auth and rate-limit middleware, which drifted until `loans` accepted `\"alg\": \"none\"` JWTs and `cards` kept a 10k/min limit" },
+        { "id": "b", "text": "The central Envoy API Gateway had a typo in its YAML" },
+        { "id": "c", "text": "GraphQL introspection was enabled" },
+        { "id": "d", "text": "A BFF used DataLoader" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decentralized edge policy inevitably drifts across independent service deployments; centralizing auth and rate limits at an API Gateway eliminates drift."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the 'Bloated Smart Gateway' anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Using Envoy to terminate TLS" },
+        { "id": "b", "text": "Embedding domain-specific GraphQL stitching or UI business aggregation directly inside the central API Gateway" },
+        { "id": "c", "text": "Running a separate Mobile BFF behind the gateway" },
+        { "id": "d", "text": "Enforcing Redis token-bucket rate limits at the gateway" }
+      ],
+      "answer": ["b"],
+      "explanation": "Putting UI aggregation inside the central gateway couples edge deployments to product screens and creates a cross-team bottleneck."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is deploying an API Gateway and multiple BFFs considered premature?",
+      "options": [
+        { "id": "a", "text": "When you have 10 microservices and public partner API keys" },
+        { "id": "b", "text": "When a small team has a single monolith and a single web SPA" },
+        { "id": "c", "text": "When mobile and smart TV apps need drastically different data shapes" },
+        { "id": "d", "text": "When 4+ teams own disjoint GraphQL subgraphs" }
+      ],
+      "answer": ["b"],
+      "explanation": "A single monolith with one client can handle auth and rate limiting in-process without adding extra network hops and deployment pipelines."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should an API Gateway do with the external `Authorization` or `X-API-Key` header after validating it?",
+      "options": [
+        { "id": "a", "text": "Forward the raw secret unchanged and skip setting any identity header" },
+        { "id": "b", "text": "Strip the raw external credential and inject a trusted internal identity header such as `X-User-Id`" },
+        { "id": "c", "text": "Log the raw secret in plain text to public metrics" },
+        { "id": "d", "text": "Return the secret in the HTTP response body" }
+      ],
+      "answer": ["b"],
+      "explanation": "Terminating auth once at the edge, stripping raw credentials, and forwarding verified identity keeps downstream services simple and avoids leaking secrets."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If an API Gateway forwards `X-User-Id: usr_123` to internal services over HTTP, how do you prevent an attacker from spoofing `X-User-Id: usr_admin` directly against an internal service?",
+      "options": [
+        { "id": "a", "text": "Base64-encode `X-User-Id`" },
+        { "id": "b", "text": "Isolate internal services in private VPC subnets/NetworkPolicies allowing traffic only from the gateway, plus mTLS or signed internal tokens" },
+        { "id": "c", "text": "Rename the header to `X-Secret-User`" },
+        { "id": "d", "text": "Disable health checks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Network isolation (private subnets/NetworkPolicies), service-mesh mTLS, and cryptographic internal tokens ensure only the gateway can assert caller identity."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In a mature multi-client architecture, a Web BFF and a Mobile BFF are typically owned by their respective frontend/product teams rather than the central SRE team.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Frontend/product teams own their BFFs so they can iterate on screen-specific data shaping without waiting on central platform or backend teams."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When does GraphQL Federation earn its keep?",
+      "options": [
+        { "id": "a", "text": "When a single 3-person team owns the entire GraphQL API" },
+        { "id": "b", "text": "When 4+ separate engineering teams own disjoint business subgraphs that must compose into one unified schema" },
+        { "id": "c", "text": "For a trivial CRUD admin panel" },
+        { "id": "d", "text": "To replace TCP/IP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Federation adds router latency and schema composition pipelines, so it only pays off when multiple autonomous teams must compose separate subgraphs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the Layered Edge Topology, what protocol typically runs between a GraphQL BFF and internal domain microservices?",
+      "options": [
+        { "id": "a", "text": "gRPC over HTTP/2" },
+        { "id": "b", "text": "FTP" },
+        { "id": "c", "text": "SOAP/XML" },
+        { "id": "d", "text": "WebSockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "BFFs commonly speak GraphQL/REST externally and fan out over internal gRPC microservices for low-latency binary RPC."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which technology is a .NET reverse-proxy toolkit shown for building an API Gateway in C#?",
+      "options": [
+        { "id": "a", "text": "Strawberry" },
+        { "id": "b", "text": "YARP (Yet Another Reverse Proxy)" },
+        { "id": "c", "text": "gqlgen" },
+        { "id": "d", "text": "TinyGo" }
+      ],
+      "answer": ["b"],
+      "explanation": "YARP is Microsoft's high-performance ASP.NET Core reverse proxy with request transforms for auth and header injection."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the primary scope of a Kubernetes Ingress Controller compared to an API Gateway?",
+      "options": [
+        { "id": "a", "text": "L7 cluster entry point for host/path routing and TLS offload, with zero product/quota awareness" },
+        { "id": "b", "text": "Managing partner API key billing quotas" },
+        { "id": "c", "text": "Aggregating mobile UI DTOs" },
+        { "id": "d", "text": "Executing SQL migrations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ingress handles basic L7 cluster routing and TLS termination, whereas an API Gateway adds product-level auth, rate limiting, and quotas."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "An API Gateway should have deep knowledge of your business domain models (such as order line items and inventory rules).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An API Gateway must remain domain-agnostic; domain-aware shaping belongs in a BFF or domain microservice."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do mobile clients particularly benefit from a dedicated Mobile BFF?",
+      "options": [
+        { "id": "a", "text": "Mobile apps cannot make HTTPS requests" },
+        { "id": "b", "text": "It collapses multiple chattier service calls into one compact response, reducing round-trip latency and battery/data usage over cellular networks" },
+        { "id": "c", "text": "It eliminates the need for TLS" },
+        { "id": "d", "text": "It lets mobile apps query PostgreSQL directly" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cellular networks have higher RTT; a BFF performs multi-service fan-out inside the datacenter and returns one tailored payload."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Go `httputil.ReverseProxy` gateway example, what HTTP status code is returned when `limiter.Allow(apiKey)` returns false?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "429 Too Many Requests" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["c"],
+      "explanation": "Rate-limit rejections return `429 Too Many Requests` at the edge before touching downstream services."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens when an API Gateway strips `X-API-Key` and rejects missing/invalid keys with `401 Unauthorized` at the edge?",
+      "options": [
+        { "id": "a", "text": "Unauthenticated requests are dropped at the perimeter without consuming downstream service CPU or DB connections" },
+        { "id": "b", "text": "Downstream services must re-validate the API key anyway" },
+        { "id": "c", "text": "The request is retried 5 times against the order service" },
+        { "id": "d", "text": "Clients are redirected to `/healthz`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edge auth rejection protects downstream microservices from processing unauthenticated traffic."
+    }
+  ]
+}

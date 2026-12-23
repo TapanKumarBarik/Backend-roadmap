@@ -1,11 +1,34 @@
 # Module 01: Tenant Identification and Request Routing
 
+<!-- hero: hld -->
+**Track 15: Multi-Tenancy & SaaS Architecture · Lesson 2 of 7** · Prerequisites: [00-tenancy-models-and-decision-framework](../00-tenancy-models-and-decision-framework/README.md), [Middleware Fundamentals](../../02-api-layer-and-request-handling/03-middleware-fundamentals/README.md), [Authentication and Authorization](../../03-authentication-and-authorization/README.md)
+
+> [!sixty]
+> 1. **Resolve the tenant once at the front door.** A single mandatory middleware extracts, validates, and binds tenant context before any route handler executes.
+> 2. **Always fail closed—never fall back to a default tenant.** Unparseable hosts return `400`, unknown slugs return `404`, and suspended tenants return `403`; a "helpful" default fallback causes catastrophic data leaks.
+> 3. **Choose identification strategy by client topology.** Subdomains (`acme.saas.com`) fit B2B web apps, while headers (`X-Tenant-ID`) or path prefixes fit mobile apps and pure APIs that need static pinned origins.
+> 4. **Reject conflicting tenant signals immediately.** If a request supplies both a subdomain and an `X-Tenant-ID` header that disagree, fail closed with `400 Bad Request`.
+> 5. **Reset async `ContextVar` state in a `finally` block.** Coroutine worker threads are recycled; failing to reset context variables leaks Tenant A's context into subsequent requests.
+
 > **Prerequisites:** [00-tenancy-models-and-decision-framework](../00-tenancy-models-and-decision-framework/README.md), [Middleware Fundamentals](../../02-api-layer-and-request-handling/03-middleware-fundamentals/README.md), and [Authentication and Authorization](../../03-authentication-and-authorization/README.md).  
 > **Estimated Reading Time:** 28 minutes  
 > **Target Audience:** Backend engineers and API architects implementing front-door multi-tenant request resolution and context propagation pipelines.
 
 > [!TIP]
 > **Golden Rule of Tenant Resolution:** Resolve the tenant once, at the front door, in a single mandatory middleware pipeline before any route handler executes. Always fail closed—an unresolvable, unrecognized, or suspended tenant must be rejected immediately (HTTP 400/404/403) and must never, under any circumstances, fall back to a default tenant.
+
+## Roadmap
+
+Before your application can authorize a user or query a database, it must deterministically answer a simpler question: *which organization does this HTTP request belong to?*
+
+After this lecture you will be able to:
+- Compare subdomain, path-based, header-based (`X-Tenant-ID`), and custom vanity domain routing strategies across web and mobile clients.
+- Design a two-stage front-door middleware pipeline that handles allowlisted routes, extracts tenant identifiers, and checks tenant status.
+- Map tenant resolution failures to exact HTTP status codes (`400`, `403`, `404`, `500`) with fail-closed semantics.
+- Safely bind and clean up asynchronous `ContextVar` tenant state using `try ... finally` blocks.
+
+> [!key]
+> Tenant resolution belongs in a single fail-closed front-door middleware that rejects unknown, malformed, or suspended tenants before any business handler runs.
 
 ---
 
@@ -35,6 +58,12 @@ flowchart TD
     Lookup -- Active --> Bind["Bind tenant & Run"]
     Bind --> Reset["Finally: Reset ContextVar"]
 ```
+
+> [!model]
+> Think of front-door tenant middleware like **airport passport control before the terminal**: every passenger (request) must present a valid destination gate (`Host` / `X-Tenant-ID`) and active boarding status (`active`) before entering the concourse. If the gate doesn't exist, you don't "helpfully" route them onto a random VIP flight—you stop them at the door.
+
+> [!pitfall]
+> **Development fallback tenants and unreset `ContextVar`s.** Leaving a "convenience fallback" (`if tenant is None: tenant = acme`) in middleware exposes flagship customer data on any typoed subdomain, and forgetting `current_tenant_ctx.reset(token)` in a `finally` block leaks tenant context across recycled async worker tasks.
 
 ---
 
@@ -460,6 +489,79 @@ Dynamic subdomains (`acme.saas.com`) introduce **severe operational friction in 
 1. **Dynamic Network Base URLs:** Mobile app networking stacks (e.g. Retrofit, Alamofire) expect a static, pinned API base URL (`https://api.saasplatform.com`). Dynamically reconstructing base URLs per tenant requires complex app-level cache routing.
 2. **Wildcard TLS & Certificate Pinning:** Mobile enterprise apps frequently use TLS Certificate Pinning for security. Managing certificate pinning against dynamic wildcard subdomains across different CDN providers is notoriously error-prone.
 3. **Cookie and Storage Partitioning:** Native webviews isolate storage per domain. Using path-based or header-based routing allows mobile clients to target a single, unified API origin (`api.saasplatform.com`) while passing the tenant token cleanly via HTTP headers.
+</details>
+
+---
+
+> [!cheatsheet] Tenant Identification & Request Routing — Master Cheat Sheet
+> ### 1. Identification Strategies
+> - **Subdomain (`acme.saas.com`):** Best for B2B web apps; needs wildcard DNS & TLS.
+> - **Header (`X-Tenant-ID`) / Path (`/v1/{slug}/...`):** Best for mobile apps and APIs needing a single pinned origin.
+> - **Custom Vanity Domain (`app.acme.com`):** Enterprise add-on requiring CNAME verification and dynamic TLS certs.
+>
+> ### 2. Fail-Closed Middleware Checklist
+> - [ ] Bypass only explicit tenant-agnostic allowlisted paths (`/health`, `/metrics`, `/webhooks/stripe`)
+> - [ ] Return `400` on unparseable `Host` or conflicting subdomain vs `X-Tenant-ID` signals
+> - [ ] Return `404` on unknown tenant slugs (never fall back to a default/demo tenant)
+> - [ ] Return `403` on suspended or paused tenant accounts
+> - [ ] Wrap `ContextVar.set()` in `try ... finally: ctx.reset(token)`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do mobile apps and B2B APIs often prefer header-based (`X-Tenant-ID`) or path-based routing over dynamic subdomains?**  
+> Native mobile networking stacks and TLS certificate pinning expect a single, static API origin (`https://api.saas.com`). Dynamic subdomains (`acme.saas.com`) complicate certificate pinning, CDN caching, and cookie/webview storage partitioning, whereas headers or path prefixes keep the origin static.
+
+> [!interview]
+> **What happens if a request arrives with `Host: acme.api.com` and `X-Tenant-ID: globex`, and how should middleware handle it?**  
+> The middleware must fail closed immediately with `400 Bad Request`. Silently preferring one signal over the other creates an ambiguity vulnerability where an upstream proxy or logger sees one tenant while the application processes another.
+
+> [!interview]
+> **How can a tenant context leak in an async Python (FastAPI) service even if every request runs middleware?**  
+> If middleware calls `current_tenant_ctx.set(tenant.id)` without resetting the token in a `finally` block, the underlying worker thread or task context retains Tenant A's ID after the request finishes. A subsequent allowlisted request (like `/health`) or background task scheduled on that context can inherit Tenant A's stale tenant ID.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Tenant Identification & Request Routing Quiz](/practice/quiz/backend-saas-tenant-identification/).
+
+<details>
+<summary><strong>1. Which HTTP status code should tenant middleware return when a subdomain slug does not exist in the database?</strong></summary>
+
+`404 Not Found` — the request must fail closed rather than falling back to a default or demo tenant.
+</details>
+
+<details>
+<summary><strong>2. When should tenant middleware return <code>403 Forbidden</code> instead of <code>404 Not Found</code>?</strong></summary>
+
+When the tenant record exists in the database/cache, but its status is `suspended` or `paused` (e.g., due to non-payment or administrative hold).
+</details>
+
+<details>
+<summary><strong>3. What infrastructure is required to support subdomain-based tenant routing in production?</strong></summary>
+
+Wildcard DNS (`*.saasplatform.com`) and a matching wildcard TLS certificate (or dynamic per-host certificate issuance for custom vanity domains).
+</details>
+
+<details>
+<summary><strong>4. Why must <code>current_tenant_ctx.reset(token)</code> be placed inside a <code>finally</code> block?</strong></summary>
+
+So the `ContextVar` is guaranteed to revert to its prior state even if the route handler raises an unhandled exception, preventing context leakage on recycled async workers.
+</details>
+
+<details>
+<summary><strong>5. If a route handler is reached without tenant middleware having run, what should the dependency guard return?</strong></summary>
+
+`500 Internal Server Error` (`Tenant resolution did not run`), acting as a defense-in-depth safety catch for misconfigured routes.
+</details>
+
+<details>
+<summary><strong>6. What is the correct response if a request carries conflicting subdomain and <code>X-Tenant-ID</code> header values?</strong></summary>
+
+Fail closed immediately with `400 Bad Request` (`Conflicting tenant identification signals in request`).
 </details>
 
 ---

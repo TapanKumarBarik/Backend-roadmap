@@ -1,15 +1,31 @@
 # Module 10: Designing Typeahead and Autocomplete
 
-> **Status:** Production Standard  
-> **Difficulty:** Advanced  
-> **Estimated Time:** 3–4 Hours  
-> **Prerequisites:** Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Module 04 (Distributed Cache and Key-Value Store), Module 07 (Large-Scale Search)
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 11 of 13** · Prerequisites: Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Module 04 (Distributed Cache and Key-Value Store), Module 07 (Large-Scale Search)
 
----
+> [!sixty]
+> 1. **Typeahead is a precomputation problem, not a search-at-read-time problem.** Store the top-$K$ completions at every node of an in-memory trie so lookups walk one prefix path in microseconds.
+> 2. **Hit the 100 ms human "instantaneous" budget.** Since network RTT dominates, debounce short keystrokes, cancel stale responses, and edge-cache popular prefixes (`100` prefixes answer $\sim 20\%$ of traffic).
+> 3. **Keep trailing spaces in the prefix (`q=app%20`).** A trailing space signals "next word" and must not be trimmed to `app`.
+> 4. **Pair offline snapshot rebuilds with a small online delta.** Offline jobs handle decay and removals; a streaming delta merges sudden viral trends at read time.
+> 5. **Store more entries per node than you display.** If you show top 5, store top 8–10 so read-time blocklist filtering never leaves the dropdown short.
 
 > [!TIP]
 > **The Golden Rule of Typeahead**  
 > Typeahead is a **precomputation problem**. A suggestion must appear while the user is still typing, so a request may do almost nothing: walk one path in memory and copy a short list that was **computed beforehand**. Store the best few completions at **every node of a trie**, build them offline from the query logs, add a small stream of fresh increments for what is trending, filter a blocklist when you read, and cache the shortest prefixes, because they carry a large share of the traffic.
+
+## Roadmap
+
+Autocomplete must feel instantaneous—under $100\text{ ms}$ from keystroke to pixels—even when a user types at 5 characters per second across 100 million daily users.
+
+After this lecture you will be able to:
+- Budget typeahead latency ($<100\text{ ms}$ end-to-end) and quantify prefix skew (top 100 prefixes $\approx 20.4\%$ of traffic).
+- Design an in-memory Trie with precomputed Top-$K$ lists at every node and explain its memory and update tradeoffs.
+- Combine offline versioned trie snapshots (atomic pointer swap) with an online streaming delta for trending queries.
+- Enforce instant read-time blocklist filtering, CDN prefix caching, and client-side debouncing/stale-response cancellation.
+
+> [!key]
+> Instant autocomplete works by **moving all ranking work offline into precomputed Trie node lists**, leaving the hot read path as a single $O(P)$ memory walk plus edge caching.
 
 ---
 
@@ -63,6 +79,12 @@ The response depends only on the normalized prefix, the language and the region,
 | Blocklist | queries and patterns that must never be shown | the policy team | the builder and the suggest servers |
 
 Selected suggestions are logged too (what was shown, what was chosen, at which position), because the click-through rate is the metric that tells you whether the ranking is any good.
+
+> [!model]
+> Think of a precomputed Trie like **a dictionary where every page header already prints the 5 most popular words starting with those letters**: you don't scan the whole chapter on every keystroke—you just flip straight to `a-p-p` and read the pre-printed box.
+
+> [!pitfall]
+> **Trimming trailing spaces or storing only exact $K=5$ items per Trie node.** Trimming `app ` to `app` breaks next-word suggestions, while storing only 5 items means removing 1 blocked term at read time leaves the user with only 4 suggestions.
 
 ---
 
@@ -1003,6 +1025,84 @@ It only exists in the next snapshot. Add the online delta: a stream job counts r
 - Missing trend: the online delta merged at read time, fed by a stream job over the last minutes; the increment path works because counts only grow.
 - Why the offline rebuild still matters: decay, deletions and re-ranking cannot be done by increments alone.
 
+</details>
+
+---
+
+> [!cheatsheet] Designing Typeahead & Autocomplete — Master Cheat Sheet
+> ### 1. Data Structure & Lookup
+> - **Trie with Top-$K$ per Node:** Walk $P$ characters of prefix $\to$ copy precomputed list in $O(P)$
+> - **Memory Pruning:** Drop rare long-tail queries below minimum frequency threshold
+> - **Trailing Space:** Preserve `q=app%20` (signals "next word", distinct from `q=app`)
+>
+> ### 2. Freshness, Safety & Caching
+> - **Offline Builder:** Hourly/daily log aggregation $\to$ versioned trie snapshot $\to$ atomic swap in RAM
+> - **Online Delta:** Stream job tracks sudden viral increments; merged at read time
+> - **Blocklist Buffer:** Store $K+\text{buffer}$ (e.g., 10) per node so read-time filtering still returns 5
+> - **Edge Caching:** CDN caches shortest/hottest prefixes (`Cache-Control: public, max-age=60`)
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Debounce client keystrokes (e.g., min 2–3 chars or 50–100 ms) and discard out-of-order responses
+> - [ ] Replicate read-heavy trie servers before sharding by prefix range (`a-g`, `h-n`, ...)
+> - [ ] Degrade gracefully if suggest service fails (search box still works without dropdown)
+> - [ ] Log impressions and click-through rate (CTR) to evaluate ranking quality
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why store the top-$K$ suggestions at every node of a Trie instead of traversing the subtree at query time?**  
+> Traversing a subtree for short prefixes like `a` or `ap` visits hundreds of thousands of descendant nodes and blows the 100 ms budget. Precomputing the top list at each node makes lookup $O(P)$ (just the prefix length, ~microseconds), completely independent of total log size.
+
+> [!interview]
+> **How do you remove a harmful suggestion within minutes AND surface a brand-new viral trend without waiting for tomorrow's batch rebuild?**  
+> For instant removal, maintain a read-time blocklist checked on every response and purge affected prefixes from the CDN edge (storing extra buffer items per node so the list stays full). For viral trends, merge a streaming online delta of recent query counts at read time, while offline rebuilds handle decay and full re-ranking.
+
+> [!interview]
+> **How do you scale Typeahead when one server's RAM is not enough or traffic spikes?**  
+> First **replicate** the read-only trie snapshot across stateless suggest servers behind an edge CDN (since the top 10,000 prefixes serve $>60\%$ of traffic). If a single language/region trie still exceeds RAM after frequency pruning, **shard by prefix** (e.g., `a–f`, `g–m`, `n–z`) using consistent or range routing on the first 1–2 characters.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Typeahead & Autocomplete Quiz](/practice/quiz/backend-sdi-typeahead-autocomplete/).
+
+<details>
+<summary><strong>1. What is the end-to-end latency budget for autocomplete to feel instantaneous to a human user?</strong></summary>
+
+Roughly **100 ms** ($0.1\text{ s}$) from keystroke to rendered suggestions, including network round trip.
+</details>
+
+<details>
+<summary><strong>2. Why does storing precomputed top-K lists at each Trie node make deletions/decreases hard to apply in place?</strong></summary>
+
+If a top-5 entry is removed in place, the node doesn't know which 6th-best entry in its subtree should replace it without scanning descendants—so full removals/decay happen in the offline rebuild.
+</details>
+
+<details>
+<summary><strong>3. Why should each Trie node store more suggestions (e.g., 10) than the UI displays (e.g., 5)?</strong></summary>
+
+So that if read-time blocklist filtering removes 1–3 inappropriate entries, the API can still return a full list of 5 suggestions.
+</details>
+
+<details>
+<summary><strong>4. Why must <code>q=app%20</code> keep its trailing space instead of being trimmed to <code>app</code>?</strong></summary>
+
+A trailing space indicates the user completed the word `app` and wants next-word completions (e.g., `app store`), whereas `app` suggests single-word completions like `apple`.
+</details>
+
+<details>
+<summary><strong>5. Why is CDN caching especially effective for Typeahead?</strong></summary>
+
+Prefix popularity is heavily skewed: the top 100–10,000 short prefixes account for $20\%\text{–}61\%$ of all requests, and responses depend only on `(prefix, lang, region)`.
+</details>
+
+<details>
+<summary><strong>6. What happens to the search experience if the Typeahead service goes completely down?</strong></summary>
+
+It should degrade silently (return empty or timeout fast) so the user can still type and submit their search query normally.
 </details>
 
 ---

@@ -1,0 +1,213 @@
+{
+  "title": "Designing a Chat and Notification System",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/14-system-design-interview-practice/06-designing-a-chat-and-notification-system/README.md",
+  "description": "Persist-First Store-and-Forward messaging, WebSockets vs SSE/Polling, ScyllaDB conversation partitioning, sequence IDs, Redis Presence, and Hierarchical Gateway Fan-Out.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Persist-First Store-and-Forward pattern, what must happen BEFORE a chat message is pushed to the recipient's WebSocket?",
+      "options": [
+        { "id": "a", "text": "The recipient must open the chat viewport" },
+        { "id": "b", "text": "The message is durably persisted to the DB with a monotonic per-conversation sequence ID and acknowledged to the sender (SENT)" },
+        { "id": "c", "text": "An email notification must be sent" },
+        { "id": "d", "text": "The sender's WebSocket must be closed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Persisting first guarantees zero message loss even if the recipient's socket drops mid-flight."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should chat messages in ScyllaDB/Cassandra be partitioned by conversation_id rather than user_id?",
+      "options": [
+        { "id": "a", "text": "All messages for a thread live contiguously on one shard, making 'fetch last 50 messages' a fast sequential scan" },
+        { "id": "b", "text": "user_id cannot be stored as a UUID" },
+        { "id": "c", "text": "Cassandra only allows 100 users per cluster" },
+        { "id": "d", "text": "Partitioning by conversation_id eliminates all network traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partitioning by user_id would scatter a 1:1 thread across shards; partitioning by conversation_id co-locates the thread."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why are server wall-clock timestamps (time.Now()) unsafe as the sole ordering key for chat messages?",
+      "options": [
+        { "id": "a", "text": "NTP clock drift across servers can cause a reply to get an earlier timestamp than the original message" },
+        { "id": "b", "text": "Timestamps cannot be sorted in descending order" },
+        { "id": "c", "text": "WebSockets strip all numeric fields" },
+        { "id": "d", "text": "Clocks only advance once per minute" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clock skew of tens of milliseconds across chat servers can invert causal message order; use per-conversation sequence IDs or Snowflake IDs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which transport protocol is the production standard for bidirectional 1:1 and group chat?",
+      "options": [
+        { "id": "a", "text": "HTTP Short Polling" },
+        { "id": "b", "text": "WebSockets (RFC 6455)" },
+        { "id": "c", "text": "Server-Sent Events (SSE)" },
+        { "id": "d", "text": "FTP" }
+      ],
+      "answer": ["b"],
+      "explanation": "WebSockets provide full-duplex persistent connections with tiny 2–10 byte framing overhead, preserving mobile battery."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is Server-Sent Events (SSE) a strong alternative to WebSockets?",
+      "options": [
+        { "id": "a", "text": "For one-way server-to-client streams like stock tickers, live feeds, or LLM token streaming" },
+        { "id": "b", "text": "For peer-to-peer UDP voice calls" },
+        { "id": "c", "text": "When clients must stream binary audio frames upstream at 60 fps" },
+        { "id": "d", "text": "When HTTP is blocked" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSE works over standard HTTP for unidirectional server-to-client pushes with automatic browser reconnect."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a disconnected mobile client deterministically catch up on missed messages when it reconnects?",
+      "options": [
+        { "id": "a", "text": "Re-download the entire 10-year chat database" },
+        { "id": "b", "text": "Query incremental sync: SELECT * WHERE conversation_id = ? AND sequence_id > last_seen" },
+        { "id": "c", "text": "Ask the sender to re-type the messages" },
+        { "id": "d", "text": "Poll Redis Pub/Sub history" }
+      ],
+      "answer": ["b"],
+      "explanation": "Monotonic per-conversation sequence IDs make gap recovery exact and lightweight."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the Presence Service store in Redis for online users?",
+      "options": [
+        { "id": "a", "text": "The full message history of every user" },
+        { "id": "b", "text": "A TTL-backed mapping of user_id -> ws_gateway_ip refreshed by ~30s heartbeats" },
+        { "id": "c", "text": "The user's TLS private key" },
+        { "id": "d", "text": "Every user's contact list in a single string" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mapping user_id to their active WebSocket gateway lets the Chat Service route messages via Pub/Sub."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens when the Chat Service sees that User B has no active entry in the Redis Presence Registry?",
+      "options": [
+        { "id": "a", "text": "It deletes the message from ScyllaDB" },
+        { "id": "b", "text": "It routes a notification event asynchronously to Mobile Push Gateways (APNs/FCM)" },
+        { "id": "c", "text": "It blocks User A's socket until User B logs in" },
+        { "id": "d", "text": "It returns HTTP 404 to User A" }
+      ],
+      "answer": ["b"],
+      "explanation": "Offline recipients are notified via APNs/FCM while the persisted message awaits their reconnect sync."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Hierarchical Gateway Fan-Out deliver a message to a 100,000-member group channel without saturating cluster networking?",
+      "options": [
+        { "id": "a", "text": "The Chat Service sends 100,000 separate RPCs" },
+        { "id": "b", "text": "Publish the message once per WebSocket Gateway holding at least one active member, and each gateway writes to its local sockets" },
+        { "id": "c", "text": "Send 100,000 SMS texts" },
+        { "id": "d", "text": "Force all 100,000 users onto a single WebSocket server" }
+      ],
+      "answer": ["b"],
+      "explanation": "Collapsing 100,000 user hops into ~20–50 gateway broadcasts prevents internal network switch saturation."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the three-phase delivery state machine, what transitions a message from SENT to DELIVERED?",
+      "options": [
+        { "id": "a", "text": "User A hits the Send button" },
+        { "id": "b", "text": "The recipient's device receives the message and sends back a delivery ACK" },
+        { "id": "c", "text": "The recipient opens the app 3 days later and reads it" },
+        { "id": "d", "text": "Kafka commits the offset" }
+      ],
+      "answer": ["b"],
+      "explanation": "SENT means server persisted; DELIVERED (gray double-check) means recipient device ACKed receipt; READ (blue) means viewport opened."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should presence status transitions ('online' -> 'offline') be debounced for 10–15 seconds on mobile clients?",
+      "options": [
+        { "id": "a", "text": "To prevent flickering 'online/offline' presence storms when users switch Wi-Fi/cellular or enter elevators" },
+        { "id": "b", "text": "Because Redis cannot delete keys faster than 15 seconds" },
+        { "id": "c", "text": "To delay message persistence" },
+        { "id": "d", "text": "To save SQL disk space" }
+      ],
+      "answer": ["a"],
+      "explanation": "Debouncing avoids noisy presence broadcasts to hundreds of contacts during brief network handoffs."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Clustering messages by sequence_id DESC in ScyllaDB stores the newest messages physically adjacent on disk for fast pagination.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Descending clustering order matches the dominant 'load newest messages first' query pattern."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does a chat system prevent duplicate messages when a mobile client retries sending after a timeout?",
+      "options": [
+        { "id": "a", "text": "Attach a client-generated client_msg_id (UUID) for idempotent deduplication on the server" },
+        { "id": "b", "text": "Disable retries on mobile networks" },
+        { "id": "c", "text": "Compare message text strings globally" },
+        { "id": "d", "text": "Close the WebSocket after every message" }
+      ],
+      "answer": ["a"],
+      "explanation": "A unique client_msg_id lets the Chat Service deduplicate retried sends safely."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is HTTP Short Polling avoided in mobile chat applications?",
+      "options": [
+        { "id": "a", "text": "It cannot use HTTPS" },
+        { "id": "b", "text": "Repeatedly opening TCP/TLS connections and sending ~1 KB HTTP headers wastes bandwidth and drains mobile battery" },
+        { "id": "c", "text": "Browsers block HTTP GET requests" },
+        { "id": "d", "text": "It only works for group chats" }
+      ],
+      "answer": ["b"],
+      "explanation": "Continuous polling keeps the cellular radio active and incurs high framing overhead even when no messages arrive."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "WebSocket Gateway servers are stateful with respect to open TCP connections, so business logic and storage should be decoupled into stateless Chat Services behind them.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Keeping gateways thin and decoupling Chat Services + ScyllaDB lets each tier scale and deploy independently."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which components make up a 64-bit Snowflake ID for distributed message ordering?",
+      "options": [
+        { "id": "a", "text": "Timestamp bits + Machine/Shard ID bits + Per-millisecond Sequence bits" },
+        { "id": "b", "text": "User IP + Port + MAC Address" },
+        { "id": "c", "text": "MD5 hash of the message body" },
+        { "id": "d", "text": "Random floating-point number" }
+      ],
+      "answer": ["a"],
+      "explanation": "Snowflake IDs combine a 41-bit timestamp, 10-bit worker ID, and 12-bit sequence counter for roughly k-sorted unique 64-bit IDs."
+    }
+  ]
+}

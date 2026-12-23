@@ -1,14 +1,31 @@
 # Module 04: Mocking and Dependency Injection for Testability
 
-> **Prerequisites**: [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md), [01-unit-testing-in-depth](../01-unit-testing-in-depth/README.md), and [03-integration-testing](../03-integration-testing/README.md).  
-> **Estimated Reading Time**: 32 minutes  
-> **Target Audience**: Backend Engineers, Systems Architects, and Distributed Systems Developers seeking to decouple tests from third-party vendor APIs, eliminate test flakiness, and avoid the brittleness of over-mocking.
+<!-- hero: hld -->
+**Track 12: Testing & Code Quality · Lesson 5 of 9** · Prerequisites: [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md), [01-unit-testing-in-depth](../01-unit-testing-in-depth/README.md), [03-integration-testing](../03-integration-testing/README.md)
 
----
+> [!sixty]
+> 1. **Never mock what you don't own.** Wrap third-party SDKs (`stripe`, `boto3`) behind a thin domain interface (`PaymentGateway`, `BlobStorage`) so vendor API changes can't silently break production.
+> 2. **Use in-memory Fakes for 90% of doubles.** Fakes test real behavioral outcomes without brittle call-order assertions that shatter during refactoring.
+> 3. **Reserve strict Mocks for mandatory side effects.** Use `Mock(spec=Interface)` only where the call itself is the contract (e.g., charging a card once or `assert_not_called()` on failure).
+> 4. **Patch where imported, not where defined.** In Python, `mocker.patch("app.services.now")` intercepts the local binding, whereas patching the origin module misses already-imported references.
+> 5. **Always tear down global dependency overrides.** Manage `app.dependency_overrides` inside a `yield` fixture with `.clear()` so auth/user overrides never leak into later tests.
 
 > [!TIP]
 > **The Golden Rule of Mocking and Test Doubles**  
 > **Never mock what you do not own.** Never patch directly into third-party vendor SDK internals (such as `stripe.Charge.create`). Instead, wrap third-party APIs behind a thin domain interface (`PaymentGateway`) that you own and control, and inject lightweight, in-memory **Fakes** for 90% of your tests. Reserve **Interaction Mocks** strictly for cases where the side effect itself is the contract (e.g., verifying that a credit card is charged exactly once or that no email is dispatched upon failure). Always enforce strict interface specifications (`spec=` or typed interfaces) to prevent mocks from accepting invalid methods.
+
+## Roadmap
+
+Bad mocking turns a test suite into a fragile "change detector" that breaks on every refactor while still letting third-party SDK bugs slip into production.
+
+After this lecture you will be able to:
+- Wrap external vendor SDKs behind application-owned interfaces and inject in-memory **Fakes** via Dependency Injection.
+- Distinguish **over-mocked change-detector tests** from resilient **behavior tests**.
+- Choose the right boundary double among in-memory Fakes, `Mock(spec=...)`, HTTP transport interceptors (`respx`/WireMock), and clock freezers (`freezegun`).
+- Avoid Python import-lookup patching bugs and leaky FastAPI `dependency_overrides` state.
+
+> [!key]
+> Dependency Injection creates clean architectural seams: own the interface at every external boundary, fake state for speed, and mock interactions only when the side effect itself is the contract.
 
 ---
 
@@ -70,6 +87,12 @@ flowchart TD
     style HV_Test fill:#d1ecf1,stroke:#0c5460
     style SUT fill:#d1ecf1,stroke:#0c5460
 ```
+
+> [!model]
+> Think of **wrapping external SDKs behind a domain interface** like **using a universal power adapter**: your backend plugs into your own clean socket (`PaymentGateway`), so in production you snap in the Stripe adapter and in tests you snap in a safe battery-powered Fake—never rewiring the internal circuit board of the vendor's appliance.
+
+> [!pitfall]
+> **Mocking internal domain collaborators or patching where a symbol is defined.** Mocking `TaxRateTable` or `RoundingEngine` creates change-detector tests that break on every refactor, while `mocker.patch("datetime.datetime")` or forgetting `app.dependency_overrides.clear()` causes silent patch misses and cross-test privilege leaks.
 
 ---
 
@@ -628,6 +651,83 @@ When running the full test suite, subsequent unauthenticated tests begin failing
   1. Wrap the S3 upload behind a domain interface: `BlobStorageService.upload(filename, data)`.
   2. Implement an in-memory `FakeBlobStorageService` for unit tests.
   3. Write a small, dedicated **integration contract test** against LocalStack or a real test S3 bucket using Testcontainers to verify that the real `S3BlobStorageAdapter` correctly speaks to the real AWS SDK.
+</details>
+
+---
+
+> [!cheatsheet] Mocking & Dependency Injection — Master Cheat Sheet
+> ### 1. Boundary & Double Rules
+> - **Never mock what you don't own:** Wrap `stripe`/`boto3` in `PaymentGateway`/`BlobStorage`, then fake or contract-test the adapter.
+> - **90% Fakes, 10% `Mock(spec=...)`:** Use Fakes for state verification; use `spec=` Mocks only for mandatory external side effects.
+> - **Never mock internal domain logic:** Let pure collaborators (`TaxRateTable`, `RoundingEngine`) run for real.
+>
+> ### 2. Specialized Interceptors
+> - **`respx` / WireMock:** Intercept outbound HTTP (`httpx`, `requests`, `fetch`) at transport level.
+> - **`freezegun` / `time-machine`:** Freeze system clock deterministically for TTLs and expirations.
+> - **Python Patch Rule:** Patch where the symbol is **looked up / imported**, not where it was originally defined.
+>
+> ### 3. Testability Checklist
+> - [ ] All mocks specify `spec=Interface` (or typed interfaces) to reject typos and stale methods
+> - [ ] `app.dependency_overrides` are cleared in a `yield` fixture teardown
+> - [ ] Real third-party adapter classes have dedicated contract/LocalStack tests
+> - [ ] Zero mocks exist for pure internal value objects or calculation helpers
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What does "never mock what you don't own" mean, and what breaks when teams ignore it?**  
+> It means you should not monkeypatch third-party SDK internals like `boto3.client` or `stripe.Charge.create` directly in unit tests. When you do, your tests only verify your assumptions about the vendor SDK; if a SDK upgrade renames a parameter or deprecates a method, your mocked unit tests stay green while production crashes. Wrapping the SDK behind your own interface lets you use a Fake in unit tests and test the real adapter separately.
+
+> [!interview]
+> **How do you spot an over-mocked "change-detector" test, and how do you fix it?**  
+> A change-detector test spends 10+ lines configuring mock return values for internal domain helpers and asserts `assert_called_once()` on private steps rather than testing outcomes. Fix it by letting pure internal collaborators run for real, replacing repositories/gateways with in-memory Fakes, and asserting on return values and final Fake state.
+
+> [!interview]
+> **Why does `mocker.patch("module_a.now")` sometimes fail to intercept calls in Python, and how do you fix FastAPI `dependency_overrides` leaking across tests?**  
+> If `module_b.py` ran `from module_a import now`, `module_b` holds its own local reference to the function—so you must patch `"module_b.now"` (where it is looked up). For `app.dependency_overrides`, it is a global dict on the FastAPI app, so always set and `.clear()` it inside a `yield` fixture.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Mocking & Dependency Injection Quiz](/practice/quiz/backend-test-mocking-and-di/).
+
+<details>
+<summary><strong>1. Why should you wrap third-party SDKs like Stripe or Boto3 behind your own domain interface instead of patching them directly?</strong></summary>
+
+Because patching vendor internals couples tests to assumptions about the SDK; a vendor upgrade can break production while mocked unit tests still pass.
+</details>
+
+<details>
+<summary><strong>2. What does passing `spec=PaymentGateway` to `mocker.Mock` prevent?</strong></summary>
+
+It prevents the mock from silently accepting calls to non-existent or misspelled methods that do not exist on the real interface.
+</details>
+
+<details>
+<summary><strong>3. If `app/services.py` imports `from datetime import datetime`, where must `mocker.patch` target?</strong></summary>
+
+`"app.services.datetime"`—where the name is imported and looked up, not where it is defined.
+</details>
+
+<details>
+<summary><strong>4. Should you mock internal pure collaborators like `TaxRateTable` or `RoundingEngine` when testing `TaxCalculator`?</strong></summary>
+
+No—let internal domain collaborators run for real and assert on the final computed output.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent FastAPI `app.dependency_overrides` from leaking admin privileges into later tests?</strong></summary>
+
+Configure the override inside a `pytest` `yield` fixture and call `app.dependency_overrides.clear()` after `yield`.
+</details>
+
+<details>
+<summary><strong>6. Which tool intercepts outbound `httpx` requests at the transport layer without modifying application code?</strong></summary>
+
+**`respx`** (or WireMock for language-agnostic HTTP stubbing).
 </details>
 
 ---

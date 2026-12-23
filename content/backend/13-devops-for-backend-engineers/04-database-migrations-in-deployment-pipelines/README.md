@@ -1,11 +1,30 @@
 # Module 04: Database Migrations in Deployment Pipelines
 
-> **Prerequisites:** [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md), [03-deployment-strategies](../03-deployment-strategies/README.md), and [Databases and Data Layer](../../04-databases-and-data-layer/00-relational-vs-non-relational/README.md).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend engineers, data platform engineers, and site reliability engineers designing zero-downtime schema evolution and automated deployment migration workflows.
+<!-- hero: hld -->
+**Track 13: DevOps for Backend Engineers · Lesson 5 of 9** · Prerequisites: [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md), [03-deployment-strategies](../03-deployment-strategies/README.md), and [Databases and Data Layer](../../04-databases-and-data-layer/00-relational-vs-non-relational/README.md)
+
+> [!sixty]
+> 1. **Decompose breaking schema changes into Expand/Contract.** Never drop, rename, or alter column types in place; add nullable columns first, dual-write and backfill in batches, shift reads, and drop old columns in a later deploy.
+> 2. **Always set `lock_timeout` before DDL.** In PostgreSQL, an `ACCESS EXCLUSIVE` lock queues behind long queries and blocks all subsequent `SELECT`s behind it; `SET lock_timeout = '2s'` aborts safely instead of causing a pileup outage.
+> 3. **Never add `NOT NULL` without a constant default on large tables in one step.** Add the column as nullable, backfill in chunks using `FOR UPDATE SKIP LOCKED`, add a `CHECK (... IS NOT NULL) NOT VALID` constraint, then run `VALIDATE CONSTRAINT`.
+> 4. **Use `CREATE INDEX CONCURRENTLY` outside a transaction block.** Standard `CREATE INDEX` acquires a `SHARE` lock that blocks all writes; `CONCURRENTLY` avoids write locks but requires autocommit (`COMMIT;` in Alembic or `transaction: false` in Knex).
+> 5. **Run migrations as a single pre-deployment job (Factor XII).** Running `alembic upgrade` inside app container startup causes multi-replica DDL lock races and slows pod boot.
 
 > [!TIP]
 > **Golden Rule of Database Migrations in Pipelines:** Never perform in-place breaking schema changes in a live production environment. Decompose dangerous changes into the **Expand/Contract** pattern: add new schema elements additively *before* the application code deploys, backfill data in asynchronous idempotent batches, dual-write across both columns, and contract/drop obsolete structures in a separate deployment *after* all legacy replicas are decommissioned.
+
+## Roadmap
+
+A single unguarded `ALTER TABLE` on a 40-million-row table can freeze every `SELECT` and `INSERT` in your database within seconds.
+
+After this lecture you will be able to:
+- Execute the 5-phase Expand/Contract schema migration lifecycle across rolling or Blue/Green deployments.
+- Identify which PostgreSQL DDL operations acquire blocking `ACCESS EXCLUSIVE` or `SHARE` locks and replace them with lock-safe alternatives.
+- Write idempotent, throttled backfill workers using `LIMIT` + `FOR UPDATE SKIP LOCKED` and `lock_timeout = '2s'`.
+- Isolate migrations into a single pre-deployment Factor XII job instead of running them inside application startup.
+
+> [!key]
+> Safe production migrations treat DDL locks as scarce resources: fail fast with `lock_timeout`, index `CONCURRENTLY`, backfill in small batches, and never race migrations across app replicas.
 
 ---
 
@@ -14,6 +33,12 @@
 ### The Five-Phase Expand/Contract Schema Migration Lifecycle
 
 Because zero-downtime rolling deployments guarantee that two application versions run concurrently against a single shared database, every schema change must keep data structures valid for both versions at every instant.
+
+> [!model]
+> Think of Expand/Contract migrations like **rebuilding a highway bridge while traffic keeps flowing**: you build the new lanes alongside the old ones (`ADD COLUMN NULL`), gradually shift traffic onto them (dual-write + batched backfill + read switch), and only demolish the old lanes (`DROP COLUMN`) once zero cars remain on them.
+
+> [!pitfall]
+> **Running `ALTER TABLE ... ADD COLUMN ... NOT NULL` without a default, or running `alembic upgrade` inside container startup.** An un-defaulted `NOT NULL` column scans the entire table under `ACCESS EXCLUSIVE` and blocks all reads/writes, while startup migrations make every replica race for schema locks.
 
 ```mermaid
 flowchart TD
@@ -449,7 +474,81 @@ Executing migrations on application startup violates **Factor XII (Admin Process
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-E-028: Zero-Downtime Database Migrations](https://backendroadmap.com/notes/system-design/SD-E-028.pdf). Each section in one file: [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-E-028: Zero-Downtime Database Migrations](/notes/system-design/SD-E-028.pdf). Each section in one file: [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf).
+
+---
+
+> [!cheatsheet] Database Migrations in Deployment Pipelines — Master Cheat Sheet
+> ### 1. Five-Phase Expand/Contract Lifecycle
+> - **1. Expand:** Add nullable column (`ADD COLUMN ... NULL`).
+> - **2. Dual-Write & Backfill:** App writes both columns; background worker backfills in batches (`FOR UPDATE SKIP LOCKED` + backpressure sleep).
+> - **3. Shift Reads:** App reads from new column.
+> - **4. Cease Old Writes:** New app version stops writing old column.
+> - **5. Contract:** `DROP COLUMN` old column after all legacy pods are gone.
+>
+> ### 2. Lock-Safe DDL & Pipeline Checklist
+> - [ ] Set `SET lock_timeout = '2s'` on every migration to prevent lock-queue pileups
+> - [ ] Use `CREATE INDEX CONCURRENTLY` outside a transaction block (autocommit)
+> - [ ] Enforce `NOT NULL` on existing tables via `ADD CONSTRAINT ... NOT VALID` + `VALIDATE CONSTRAINT`
+> - [ ] Run migrations in a single pre-deployment Kubernetes `Job` / CI step — never in app `CMD`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did `ALTER TABLE orders ADD COLUMN currency VARCHAR(3) NOT NULL;` cause an 18-minute outage on a 42M-row PostgreSQL table, and how do you make it zero-downtime?**  
+> Without a constant default, `NOT NULL` forces PostgreSQL to scan all 42M rows under an `ACCESS EXCLUSIVE` lock, which blocks all concurrent `SELECT`s and `INSERT`s and causes incoming queries to pile up in the lock queue. Fix: set `lock_timeout = '2s'`, add the column as nullable (`<5ms` metadata update), backfill in throttled batches, and validate a `CHECK (currency IS NOT NULL) NOT VALID` constraint followed by `VALIDATE CONSTRAINT`.
+
+> [!interview]
+> **Why does `CREATE INDEX CONCURRENTLY` fail inside a standard Alembic or Knex migration, and how do you fix it?**  
+> `CREATE INDEX CONCURRENTLY` performs a two-phase table scan across separate transaction snapshots, so PostgreSQL forbids running it inside an open `BEGIN ... COMMIT` transaction block. Fix: run it in autocommit mode (`op.execute("COMMIT;")` or `autocommit_block()` in Alembic; `export const config = { transaction: false }` in Knex).
+
+> [!interview]
+> **Why is running `alembic upgrade head && uvicorn ...` in a container's `CMD` an anti-pattern?**  
+> It violates Factor XII (Admin Processes): all replicas boot simultaneously and race to acquire migration table locks, causing deadlocks, and slow migrations delay pod readiness probes. Run migrations once in a dedicated pre-deployment `Job` before rolling out app pods.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Database Migrations in Pipelines Quiz](/practice/quiz/backend-devops-db-migrations-pipelines/).
+
+<details>
+<summary><strong>1. Why must new columns always be added as nullable (or with a safe constant default in Postgres 11+) during Phase 1?</strong></summary>
+
+Old application replicas running concurrently during a rolling deploy do not know about the new column and omit it from `INSERT` statements; a `NOT NULL` column without a default would immediately reject those inserts with 500 errors.
+</details>
+
+<details>
+<summary><strong>2. What does <code>SET lock_timeout = '2s'</code> protect against in PostgreSQL?</strong></summary>
+
+If a DDL statement cannot acquire its lock within 2 seconds, it aborts immediately instead of sitting in the lock queue and blocking all subsequent `SELECT`/`INSERT` queries behind it.
+</details>
+
+<details>
+<summary><strong>3. Which PostgreSQL lock does <code>VALIDATE CONSTRAINT</code> acquire, and does it block normal traffic?</strong></summary>
+
+It acquires `SHARE UPDATE EXCLUSIVE`, which allows concurrent `SELECT`, `INSERT`, `UPDATE`, and `DELETE` traffic to continue without blocking.
+</details>
+
+<details>
+<summary><strong>4. Why do batched backfill workers use <code>FOR UPDATE SKIP LOCKED</code> and a short sleep between chunks?</strong></summary>
+
+`SKIP LOCKED` avoids blocking on rows currently locked by live OLTP transactions, and the sleep provides backpressure so the backfill does not saturate DB I/O or replication lag.
+</details>
+
+<details>
+<summary><strong>5. Why is <code>ALTER COLUMN TYPE</code> dangerous on a large live table?</strong></summary>
+
+It typically triggers a full table rewrite under an `ACCESS EXCLUSIVE` lock, blocking all reads and writes for the duration. Use Expand/Contract with a new column instead.
+</details>
+
+<details>
+<summary><strong>6. When is it safe to execute Phase 5 (<code>DROP COLUMN col_old</code>)?</strong></summary>
+
+Only after every old replica reading or writing `col_old` has been completely decommissioned and all reads/writes exclusively use `col_new`.
+</details>
 
 ---
 

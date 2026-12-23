@@ -1,0 +1,211 @@
+{
+  "title": "Capstone Project: Production-Grade Test Suite & Quality Gate",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/12-testing-and-code-quality/08-capstone-project/README.md",
+  "description": "End-to-end 4-tier verification architecture: static floor (Tier 0), unit base with Fakes/Mocks (Tier 1), Postgres Testcontainers integration (Tier 2), and contract/E2E tip (Tier 3).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When transforming an untested legacy backend service in the Capstone, what is the Golden Rule?",
+      "options": [
+        { "id": "a", "text": "Rewrite the entire application from scratch before writing any tests" },
+        { "id": "b", "text": "Refactor boundaries surgically for testability, push external dependencies behind injected interfaces, and prove every layer deterministically" },
+        { "id": "c", "text": "Write only E2E browser tests so no refactoring is needed" },
+        { "id": "d", "text": "Use SQLite in CI to avoid Docker" }
+      ],
+      "answer": ["b"],
+      "explanation": "Surgical boundary refactoring preserves production behavior while creating clean seams for Fakes, Mocks, and real DB integration tests."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Capstone 4-Tier Architecture, what is the target runtime budget for Tier 0 (Static Floor)?",
+      "options": [
+        { "id": "a", "text": "Under 3 seconds" },
+        { "id": "b", "text": "5 minutes" },
+        { "id": "c", "text": "30 minutes" },
+        { "id": "d", "text": "1 hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tier 0 runs formatting, linting, strict type checking, and `C901 <= 10` statically in under 3 seconds."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which test double strategy is used in Tier 1 (Unit Base) for the repository vs the external payment gateway?",
+      "options": [
+        { "id": "a", "text": "Real Postgres for both" },
+        { "id": "b", "text": "In-memory Fake repository for state verification, and a `spec=` Mock for the payment gateway to verify exact charge side effects" },
+        { "id": "c", "text": "SQLite for repository, live Stripe API for payment" },
+        { "id": "d", "text": "Mocks for internal domain math" }
+      ],
+      "answer": ["b"],
+      "explanation": "Repositories are stateful (best modeled by Fakes), whereas charging a credit card is a critical external side effect (verified with `Mock(spec=Gateway)`)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which defect seam is guarded specifically by Tier 3 Schemathesis property-based contract testing?",
+      "options": [
+        { "id": "a", "text": "Discount math on boundary values" },
+        { "id": "b", "text": "API interface drift (e.g., frontend expects `total_cents`, backend renamed to `total`)" },
+        { "id": "c", "text": "PostgreSQL foreign-key cascade behavior" },
+        { "id": "d", "text": "McCabe cyclomatic complexity > 10" }
+      ],
+      "answer": ["b"],
+      "explanation": "Schemathesis validates live HTTP responses against the published OpenAPI schema to catch field renames and type drift."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the 'SQLite in CI, Postgres in Production' war story, what caused 1,950 corrupted customer balance records?",
+      "options": [
+        { "id": "a", "text": "SQLite masked a broken PostgreSQL `JSONB @>` query and lacked PostgreSQL's MVCC concurrency semantics" },
+        { "id": "b", "text": "Unit tests ran too slowly" },
+        { "id": "c", "text": "Ruff formatted a file incorrectly" },
+        { "id": "d", "text": "Schemathesis failed in CI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Testing against SQLite instead of a real PostgreSQL Testcontainer hid dialect errors and concurrency differences until production."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Pyramid layer guards against double-spending race conditions caused by missing database row locking?",
+      "options": [
+        { "id": "a", "text": "Tier 0: Static Formatter" },
+        { "id": "b", "text": "Tier 2: Integration Tier (multi-threaded test client against real PostgreSQL transactions)" },
+        { "id": "c", "text": "Tier 1: In-memory Fake without locks" },
+        { "id": "d", "text": "Tier 3: OpenAPI schema linter" }
+      ],
+      "answer": ["b"],
+      "explanation": "Real PostgreSQL MVCC transaction and locking behavior can only be verified in the Integration Tier against a real Postgres instance."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you prevent `UniqueViolation` errors when running Tier 2 integration tests in parallel with `pytest -n auto`?",
+      "options": [
+        { "id": "a", "text": "Hardcode `id = 1` and `email = \"test@example.com\"` in every test" },
+        { "id": "b", "text": "Use per-test transaction rollbacks, generate dynamic UUIDs for unique columns, and isolate DBs/schemas per `worker_id`" },
+        { "id": "c", "text": "Enable `--reruns 5`" },
+        { "id": "d", "text": "Switch to SQLite" }
+      ],
+      "answer": ["b"],
+      "explanation": "Transaction rollbacks, dynamic UUIDs, and per-worker databases eliminate cross-worker row collisions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should the Tier 3 E2E smoke test wait for an asynchronous export job to become `READY`?",
+      "options": [
+        { "id": "a", "text": "`time.sleep(5)`" },
+        { "id": "b", "text": "Condition-based polling with exponential backoff (e.g., 50 ms up to 500 ms) and an explicit `time.monotonic()` deadline" },
+        { "id": "c", "text": "Infinite `while True:` loop with no timeout" },
+        { "id": "d", "text": "Skip asserting the export status" }
+      ],
+      "answer": ["b"],
+      "explanation": "Exponential-backoff polling with a strict deadline succeeds in milliseconds when ready and never flakes on loaded CI runners."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: In Tier 4 (CI Pipeline), the PR-blocking `fast-gate` workflow should run Tiers 0, 1, and 2 in under 5 minutes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Static checks, unit tests, and rollback-isolated Postgres integration tests form the <5 min merge-blocking PR gate."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What pass/fail criteria apply to Tier 0 (Static Floor) in the Capstone Acceptance Checklist?",
+      "options": [
+        { "id": "a", "text": "Zero lint errors, zero strict type mismatches (`mypy --strict` / `tsc`), and zero functions with McCabe complexity > 10" },
+        { "id": "b", "text": "At least 50% line coverage" },
+        { "id": "c", "text": "Zero E2E timeouts" },
+        { "id": "d", "text": "All SQL queries use SQLite" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tier 0 enforces clean formatting, zero lint errors, strict type safety, and `C901 <= 10` across 100% of files."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which target runtime budget is expected for Tier 1 (Unit Base) in the Capstone?",
+      "options": [
+        { "id": "a", "text": "Under 2 seconds (< 5 ms per test)" },
+        { "id": "b", "text": "15 to 30 seconds" },
+        { "id": "c", "text": "2 to 5 minutes" },
+        { "id": "d", "text": "45 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unit tests use in-memory Fakes and pure domain functions, completing the full tier in under 2 seconds."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: Tier 2 (Integration Tier) verifies HTTP `422 Unprocessable Entity` validation, real DB constraints, and pagination caps using `TestClient` and real PostgreSQL.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Tier 2 exercises the real web framework validation and real PostgreSQL constraints together."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the Capstone keep Tier 3 (E2E) to a single smoke journey plus Schemathesis contract checks?",
+      "options": [
+        { "id": "a", "text": "Because E2E tests are slow and fragile, so business-rule permutations belong in Tier 1 unit tests and wire schemas belong in contract tests" },
+        { "id": "b", "text": "Because E2E tests cannot test HTTP endpoints" },
+        { "id": "c", "text": "Because PostgreSQL does not support E2E tests" },
+        { "id": "d", "text": "Because `TestClient` runs in a browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping Tier 3 narrow preserves the Test Pyramid and prevents CI bottlenecks."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if an untested legacy service creates `StripeClient()` directly inside `OrderService.checkout()`?",
+      "options": [
+        { "id": "a", "text": "You cannot unit-test `OrderService` without patching vendor SDK internals; you should inject a `PaymentGateway` interface instead" },
+        { "id": "b", "text": "Unit tests automatically mock Stripe" },
+        { "id": "c", "text": "Testcontainers runs Stripe locally" },
+        { "id": "d", "text": "Ruff removes the Stripe call" }
+      ],
+      "answer": ["a"],
+      "explanation": "Injecting an owned `PaymentGateway` interface decouples domain logic from the third-party SDK."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Git pre-commit hooks should be verified as part of the Capstone Quality Gate so developers catch formatting and lint issues before pushing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Step 6 of the Capstone CLI workflow explicitly verifies Git pre-commit hook integration."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which track immediately follows Track 12's Capstone Project in the Backend Roadmap?",
+      "options": [
+        { "id": "a", "text": "Track 01: Request & Response Fundamentals" },
+        { "id": "b", "text": "Track 13: DevOps for Backend Engineers" },
+        { "id": "c", "text": "Track 05: Caching" },
+        { "id": "d", "text": "Track 02: API Layer" }
+      ],
+      "answer": ["b"],
+      "explanation": "Track 13 connects your automated test pipelines to Docker builds, Kubernetes, zero-downtime migrations, and production observability."
+    }
+  ]
+}

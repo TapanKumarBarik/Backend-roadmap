@@ -1,0 +1,213 @@
+{
+  "title": "Database Migrations in Deployment Pipelines",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/13-devops-for-backend-engineers/04-database-migrations-in-deployment-pipelines/README.md",
+  "description": "Expand/Contract schema evolution, PostgreSQL DDL lock levels, lock_timeout, CREATE INDEX CONCURRENTLY, NOT VALID constraints, batched backfills, and Factor XII migration jobs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct order of phases in the 5-phase Expand/Contract database migration lifecycle?",
+      "options": [
+        { "id": "a", "text": "Drop old column -> Add new column -> Backfill -> Dual-write" },
+        { "id": "b", "text": "Expand (ADD COLUMN nullable) -> Dual-write + Backfill -> Shift reads -> Cease old writes -> Contract (DROP COLUMN)" },
+        { "id": "c", "text": "Rename column in place -> Restart all pods -> Create index" },
+        { "id": "d", "text": "Lock table -> Alter column type -> Deploy code" }
+      ],
+      "answer": ["b"],
+      "explanation": "Expand/Contract keeps both old and new application versions compatible with the shared database at every step before contracting the obsolete column."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why did `ALTER TABLE orders ADD COLUMN currency VARCHAR(3) NOT NULL;` cause an 18-minute outage on a 42-million-row PostgreSQL table?",
+      "options": [
+        { "id": "a", "text": "VARCHAR(3) is not supported in PostgreSQL 16" },
+        { "id": "b", "text": "Adding a NOT NULL column without a default acquires an ACCESS EXCLUSIVE lock while scanning 42M rows, queuing and blocking all concurrent SELECTs and INSERTs" },
+        { "id": "c", "text": "PostgreSQL automatically deletes all rows when adding a column" },
+        { "id": "d", "text": "ALTER TABLE requires restarting the Kubernetes cluster" }
+      ],
+      "answer": ["b"],
+      "explanation": "ACCESS EXCLUSIVE conflicts with all locks including SELECT, and PostgreSQL's lock queue blocks subsequent queries behind the waiting DDL."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How long does `ALTER TABLE orders ADD COLUMN currency VARCHAR(3) NULL;` (nullable, no default) typically block traffic in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "18 minutes on a 42M-row table" },
+        { "id": "b", "text": "Under 5 milliseconds, because it is a pure catalog metadata update" },
+        { "id": "c", "text": "Until all rows are vacuumed" },
+        { "id": "d", "text": "30 seconds per million rows" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding a nullable column with no default only updates system catalog metadata without rewriting or scanning table rows."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you enforce a `NOT NULL` constraint on a large existing PostgreSQL table without blocking concurrent reads and writes?",
+      "options": [
+        { "id": "a", "text": "Run `ALTER TABLE ... ALTER COLUMN ... SET NOT NULL` directly during peak hours" },
+        { "id": "b", "text": "Backfill NULLs in batches, add `CHECK (col IS NOT NULL) NOT VALID`, then run `ALTER TABLE ... VALIDATE CONSTRAINT`" },
+        { "id": "c", "text": "Drop the table and recreate it" },
+        { "id": "d", "text": "Disable PostgreSQL locks globally" }
+      ],
+      "answer": ["b"],
+      "explanation": "`NOT VALID` adds the constraint metadata instantly, and `VALIDATE CONSTRAINT` acquires only a `SHARE UPDATE EXCLUSIVE` lock that does not block reads or writes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What lock does a standard `CREATE INDEX idx ON orders(reference_code);` acquire in PostgreSQL, and what does it block?",
+      "options": [
+        { "id": "a", "text": "No lock at all" },
+        { "id": "b", "text": "A SHARE lock, which allows reads (SELECT) but blocks all concurrent writes (INSERT, UPDATE, DELETE) for the entire index build" },
+        { "id": "c", "text": "It blocks SELECTs but allows INSERTs" },
+        { "id": "d", "text": "It only locks the first 1,000 rows" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standard `CREATE INDEX` blocks all writes until the index build finishes. Use `CREATE INDEX CONCURRENTLY` to avoid blocking writes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does PostgreSQL throw `ERROR: CREATE INDEX CONCURRENTLY cannot run inside a transaction block` in Alembic or Knex?",
+      "options": [
+        { "id": "a", "text": "Concurrent indexes are only supported in MySQL" },
+        { "id": "b", "text": "CREATE INDEX CONCURRENTLY uses a two-phase scan across separate transaction snapshots and must run in autocommit mode" },
+        { "id": "c", "text": "Alembic forbids creating indexes on tables with >1,000 rows" },
+        { "id": "d", "text": "You must run it as `DROP INDEX` first" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because it runs across multiple snapshots, migration runners must disable the transaction wrapper (`COMMIT;` / `autocommit_block()` in Alembic, `transaction: false` in Knex)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the purpose of executing `SET lock_timeout = '2s';` before running a DDL migration?",
+      "options": [
+        { "id": "a", "text": "It speeds up disk I/O by 2x" },
+        { "id": "b", "text": "It aborts the migration after 2 seconds if the lock cannot be acquired, preventing a lock-queue pileup outage" },
+        { "id": "c", "text": "It forces PostgreSQL to kill all active user sessions after 2 seconds" },
+        { "id": "d", "text": "It automatically retries the migration forever" }
+      ],
+      "answer": ["b"],
+      "explanation": "Failing fast on `lock_timeout` prevents a waiting DDL statement from blocking all subsequent OLTP reads and writes behind it in the lock queue."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In PostgreSQL 11+, `ADD COLUMN ... DEFAULT <constant>` is a fast constant-time metadata operation rather than a full table rewrite.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Since PostgreSQL 11, adding a column with a non-volatile constant default updates metadata in constant time without rewriting existing rows."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do batched backfill workers use `FOR UPDATE SKIP LOCKED` with a `LIMIT` and a short sleep between chunks?",
+      "options": [
+        { "id": "a", "text": "To lock the entire table at once" },
+        { "id": "b", "text": "To update rows in small idempotent chunks without blocking on rows locked by live OLTP traffic, while giving the DB breathing room" },
+        { "id": "c", "text": "To skip rows permanently so they never get backfilled" },
+        { "id": "d", "text": "To bypass PostgreSQL ACID guarantees" }
+      ],
+      "answer": ["b"],
+      "explanation": "`LIMIT` + `FOR UPDATE SKIP LOCKED` + backpressure sleep prevents long-running transactions, lock contention, and replication lag spikes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "During a rolling deployment, an engineer adds `plan_id INTEGER NOT NULL` (no default) *before* deploying the new app version. Why do user registrations immediately fail with 500s?",
+      "options": [
+        { "id": "a", "text": "The new app replicas cannot read INTEGER columns" },
+        { "id": "b", "text": "Old app replicas still running during the rollout omit `plan_id` from INSERTs, violating the NOT NULL constraint" },
+        { "id": "c", "text": "PostgreSQL deletes the `tenants` table" },
+        { "id": "d", "text": "Kubernetes blocks TCP port 5432" }
+      ],
+      "answer": ["b"],
+      "explanation": "Old replicas have no knowledge of `plan_id` and omit it from `INSERT`s, causing PostgreSQL to reject them until the column is nullable or defaulted."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is running `alembic upgrade head && uvicorn app.main:app` in the application container's `CMD` an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Uvicorn cannot run after Alembic" },
+        { "id": "b", "text": "All replicas race to acquire DDL locks simultaneously on startup, causing deadlocks and slowing pod boot past readiness timeouts" },
+        { "id": "c", "text": "Alembic only works inside Dockerfiles" },
+        { "id": "d", "text": "It exposes database passwords on port 8000" }
+      ],
+      "answer": ["b"],
+      "explanation": "Migrations are Factor XII one-off admin processes and must run once in a dedicated pre-deployment Job before app replicas start."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the recommended execution model for database migrations in a Kubernetes or CI/CD pipeline?",
+      "options": [
+        { "id": "a", "text": "Inside every pod's `CMD` entrypoint" },
+        { "id": "b", "text": "As a single isolated pre-deployment Job (or GitOps Sync Wave) that completes before app pods roll out" },
+        { "id": "c", "text": "Manually via SSH into a random pod after deploy" },
+        { "id": "d", "text": "Inside a browser E2E test" }
+      ],
+      "answer": ["b"],
+      "explanation": "A dedicated pre-deployment Job guarantees exactly one process executes the migration cleanly before new replicas receive traffic."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is `ALTER COLUMN amount TYPE NUMERIC(12,2)` dangerous on a large live production table?",
+      "options": [
+        { "id": "a", "text": "It acquires ACCESS EXCLUSIVE and performs a full table rewrite, causing a total read/write outage" },
+        { "id": "b", "text": "NUMERIC(12,2) is invalid SQL" },
+        { "id": "c", "text": "It only updates newly inserted rows" },
+        { "id": "d", "text": "It automatically drops all indexes permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Changing a column's type typically rewrites every row under an `ACCESS EXCLUSIVE` lock. Use Expand/Contract with a new column instead."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In the Expand/Contract lifecycle, `DROP COLUMN old_col` (Phase 5) is safe to run as soon as the new app image starts rolling out.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You must wait until 100% of old replicas are terminated and no rollback to old code is needed before dropping `old_col`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Before applying a `NOT NULL` constraint via `ADD CONSTRAINT ... NOT VALID` + `VALIDATE CONSTRAINT`, what check should you run?",
+      "options": [
+        { "id": "a", "text": "`SELECT COUNT(*) FROM table WHERE col IS NULL;` equals 0" },
+        { "id": "b", "text": "`DROP TABLE table;`" },
+        { "id": "c", "text": "`TRUNCATE TABLE table;`" },
+        { "id": "d", "text": "`SET lock_timeout = '0';`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`VALIDATE CONSTRAINT` will fail if any NULL rows remain, so verify zero NULLs exist after the batched backfill finishes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the Go, TypeScript, Python, and C# backfill workers, what stops the `while` loop cleanly?",
+      "options": [
+        { "id": "a", "text": "A hardcoded 10-second timer" },
+        { "id": "b", "text": "When `rowsAffected` / `rowcount` equals 0, meaning no NULL records remain" },
+        { "id": "c", "text": "When PostgreSQL throws a deadlock error" },
+        { "id": "d", "text": "After updating exactly 1,000 rows" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the query filters `WHERE col IS NULL`, it is idempotent and terminates cleanly as soon as a batch returns 0 updated rows."
+    }
+  ]
+}

@@ -1,11 +1,34 @@
 # Module 04: Billing, Plans, and Usage Metering
 
+<!-- hero: hld -->
+**Track 15: Multi-Tenancy & SaaS Architecture · Lesson 5 of 7** · Prerequisites: [00-tenancy-models-and-decision-framework](../00-tenancy-models-and-decision-framework/README.md), [01-tenant-identification-and-request-routing](../01-tenant-identification-and-request-routing/README.md), [02-auth-and-authorization-across-tenants](../02-auth-and-authorization-across-tenants/README.md), [03-provisioning-and-onboarding-automation](../03-provisioning-and-onboarding-automation/README.md)
+
+> [!sixty]
+> 1. **Enforce quotas atomically—never use `SELECT`-then-`UPDATE`.** A read-then-write check creates a TOCTOU race window under concurrent requests; use single-statement PostgreSQL `INSERT ... ON CONFLICT DO UPDATE ... RETURNING count` or atomic Redis Lua scripts.
+> 2. **Distinguish `402`, `403`, and `429` cleanly.** Return `402 Payment Required` for commercial plan/quota limits, `403 Forbidden` for RBAC/feature-permission denials, and `429 Too Many Requests` for per-second rate-limit bursts.
+> 3. **Treat Stripe (not your UI button) as the billing source of truth.** Never upgrade `tenants.plan_id` on a frontend click; transition plans only after verifying an authoritative, HMAC-signed billing webhook.
+> 4. **Process billing webhooks idempotently.** Store every `event_id` in `processed_webhooks` inside the same transaction that updates `plan_id` so duplicate webhook deliveries are safe no-ops.
+> 5. **Match hard vs. soft enforcement to the resource.** Enforce discrete metadata quotas (seats, projects) with hard atomic DB checks, and meter continuous high-volume resources (GBs of object storage) via asynchronous reconciliation.
+
 > **Prerequisites:** [00-tenancy-models-and-decision-framework](../00-tenancy-models-and-decision-framework/README.md), [01-tenant-identification-and-request-routing](../01-tenant-identification-and-request-routing/README.md), [02-auth-and-authorization-across-tenants](../02-auth-and-authorization-across-tenants/README.md), and [03-provisioning-and-onboarding-automation](../03-provisioning-and-onboarding-automation/README.md).  
 > **Estimated Reading Time:** 30 minutes  
 > **Target Audience:** Backend engineers and systems architects designing usage-based billing models, atomic quota enforcement engines, and resilient payment webhook reconcilers.
 
 > [!TIP]
 > **The Golden Rule of Multi-Tenant Billing:** Model plans, entitlements, and quotas as immutable database configuration, never hardcoded application logic. Enforce resource limits atomically at the database or distributed cache layer using single-statement compare-and-increment operations, and treat the external billing gateway (e.g., Stripe) as an asynchronous system of record synchronized via idempotent, signature-verified webhooks.
+
+## Roadmap
+
+Monetizing a multi-tenant SaaS requires translating commercial plan tiers into airtight runtime enforcement—without letting concurrent bursts bypass free-tier limits or letting webhook retries corrupt subscription state.
+
+After this lecture you will be able to:
+- Eliminate TOCTOU quota race conditions using atomic PostgreSQL `ON CONFLICT ... RETURNING` upserts and Redis Lua counters.
+- Return accurate, actionable HTTP status codes (`402 Payment Required`, `403 Forbidden`, `429 Too Many Requests`) for commercial, permission, and velocity limits.
+- Build an HMAC-verified, idempotent webhook reconciler that keeps `tenants.plan_id` synchronized with Stripe.
+- Choose between hard atomic locks (seats, projects) and asynchronous soft reconciliation (object storage, bandwidth).
+
+> [!key]
+> Never check-then-increment quotas in application code or trust unverified UI upgrade clicks—enforce limits atomically in the data store and transition plans solely from signature-verified, idempotent billing webhooks.
 
 ---
 
@@ -53,6 +76,12 @@ sequenceDiagram
         Ingress-->>Stripe: 200 OK (Processed)
     end
 ```
+
+> [!model]
+> Think of atomic quota metering like a **subway turnstile with a mechanical counter**: you don't ask an attendant to count the crowd and then wave 10 people through at once (`SELECT` then `UPDATE`). Each person must click the turnstile one at a time (`ON CONFLICT DO UPDATE`), and if the counter hits the car's capacity, the gate locks immediately.
+
+> [!pitfall]
+> **Upgrading `tenants.plan_id` before payment settlement or omitting webhook idempotency.** Updating a tenant's plan when the user clicks "Upgrade" lets anyone close Stripe Checkout and keep Enterprise features for free, while processing duplicate webhooks without a `processed_webhooks` table risks resetting or double-charging state.
 
 ---
 
@@ -907,9 +936,81 @@ The difference stems from transaction boundaries and observability:
 
 ---
 
+> [!cheatsheet] Billing, Plans & Usage Metering — Master Cheat Sheet
+> ### 1. Quota & Status Code Reference
+> - **`402 Payment Required`:** Commercial quota or plan limit reached (projects, seats, monthly API calls).
+> - **`403 Forbidden`:** User lacks RBAC role or plan feature entitlement (e.g., SSO).
+> - **`429 Too Many Requests`:** Short-term request velocity / rate limit exceeded (`Retry-After`).
+>
+> ### 2. Atomic Metering & Webhook Checklist
+> - [ ] Use single-statement `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` (or Redis Lua) instead of `SELECT`-then-`UPDATE`
+> - [ ] Verify Stripe `Stripe-Signature` HMAC-SHA256 header before parsing webhook payloads
+> - [ ] Record `event_id` in `processed_webhooks` inside the same transaction as `plan_id` updates
+> - [ ] Invalidate cached tenant plan/entitlements in Redis immediately after webhook commit
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `SELECT count` followed by `if count < limit: UPDATE` fail under concurrent traffic, and how do you fix it?**  
+> Under concurrent requests, multiple threads read `count = 9` (below a limit of 10) simultaneously before any thread writes, allowing all of them to increment and overrun the quota (TOCTOU race). Fix it with an atomic single-statement PostgreSQL upsert (`INSERT ... ON CONFLICT DO UPDATE SET count = count + 1 RETURNING count`) or an atomic Redis Lua script.
+
+> [!interview]
+> **How do you design a Stripe webhook handler so plan state never drifts or double-processes?**  
+> Verify the `Stripe-Signature` HMAC header first (reject invalid signatures with `400`), then open a DB transaction that inserts `event_id` into `processed_webhooks` (`ON CONFLICT DO NOTHING` or primary key check). If already processed, return `200 OK` as a no-op; otherwise update `tenants.plan_id`, commit, and invalidate the tenant's Redis entitlement cache.
+
+> [!interview]
+> **Why are active seats enforced with a hard atomic DB lock while object storage (GBs) is usually enforced via soft reconciliation?**  
+> Inviting a seat is a low-frequency metadata write (<2 ms DB check). By contrast, a 2 GB multipart upload streams chunks over minutes with unknown final compressed size; holding DB locks across uploads causes severe contention, so storage is metered asynchronously via bucket metrics and enforced softly.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Billing, Plans & Usage Metering Quiz](/practice/quiz/backend-saas-billing-and-metering/).
+
+<details>
+<summary><strong>1. Which HTTP status code best signals that a tenant has reached their Free-tier project limit?</strong></summary>
+
+`402 Payment Required` — it distinguishes commercial plan/quota limits from RBAC permission errors (`403`) and velocity rate limits (`429`).
+</details>
+
+<details>
+<summary><strong>2. What vulnerability affects a `SELECT count` -> `if count < limit` -> `UPDATE` quota check?</strong></summary>
+
+A Time-of-Check to Time-of-Use (TOCTOU) race condition where concurrent requests all read the same pre-increment count and overrun the limit.
+</details>
+
+<details>
+<summary><strong>3. When should `tenants.plan_id` transition from `free` to `pro`?</strong></summary>
+
+Only after receiving, HMAC-verifying, and deduplicating an authoritative billing webhook (e.g., `checkout.session.completed` or `customer.subscription.updated`).
+</details>
+
+<details>
+<summary><strong>4. Why must `processed_webhooks` be written inside the same DB transaction as `UPDATE tenants SET plan_id = ...`?</strong></summary>
+
+So that either both the plan update and the idempotency record commit together, or neither does—preventing partial state on crashes.
+</details>
+
+<details>
+<summary><strong>5. What should a webhook endpoint return when it receives a valid duplicate `event_id` that was already processed?</strong></summary>
+
+`200 OK` (no-op) so the billing gateway stops retrying the event without triggering error alerts.
+</details>
+
+<details>
+<summary><strong>6. Why is `statement_timeout` or soft reconciliation preferred over DB locks for multi-gigabyte file uploads?</strong></summary>
+
+Holding database row locks across long-running chunked uploads creates massive lock contention; asynchronous metering avoids dropping in-flight transfers.
+</details>
+
+---
+
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-014: Throttling vs Rate Limiting vs Quotas](https://backendroadmap.com/notes/system-design/SD-C-014.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-014: Throttling vs Rate Limiting vs Quotas](/notes/system-design/SD-C-014.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

@@ -1,14 +1,31 @@
 # Module 02: Test-Driven Development (TDD) in Practice
 
-> **Prerequisites**: [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md) and [01-unit-testing-in-depth](../01-unit-testing-in-depth/README.md).  
-> **Estimated Reading Time**: 32 minutes  
-> **Target Audience**: Software Engineers, Backend Developers, and Technical Architects seeking to master test-first engineering, interface design pressure, and rapid refactoring cycles.
+<!-- hero: hld -->
+**Track 12: Testing & Code Quality · Lesson 3 of 9** · Prerequisites: [00-testing-fundamentals-and-the-test-pyramid](../00-testing-fundamentals-and-the-test-pyramid/README.md), [01-unit-testing-in-depth](../01-unit-testing-in-depth/README.md)
 
----
+> [!sixty]
+> 1. **Never trust a test you haven't seen fail.** In the **Red** phase, run the test and verify it fails for the exact expected reason before writing production code.
+> 2. **Write the minimum code to pass (Green).** Resist speculative abstractions (YAGNI); hardcode or keep it simple until a new test forces generalization.
+> 3. **Use triangulation to earn abstractions.** Only generalize from a constant to a formula or lookup table when two or more distinct test assertions demand it.
+> 4. **Refactor strictly under a green suite.** Separate structural cleanup from new behavior so any test failure immediately pinpoints a regression.
+> 5. **Know when to spike instead of TDD.** Use strict TDD for business rules, parsers, and state machines, but spike without tests when exploring unfamiliar third-party SDKs.
 
 > [!TIP]
 > **The Golden Rule of Test-Driven Development**  
 > Never write a line of production code unless it is to make a **demonstrably failing test turn green**. A test you have not personally seen fail for the exact expected reason cannot be trusted. Write the **minimum code** necessary to pass the test—using **triangulation** to drive generalization only when forced by multiple distinct test assertions. Always execute the **Refactor** beat under a green suite, restructuring both implementation and test code without introducing new behavior.
+
+## Roadmap
+
+Test-Driven Development is not just a testing technique—it is a design discipline that keeps changes small, interfaces clean, and regressions impossible to miss.
+
+After this lecture you will be able to:
+- Execute the **Red–Green–Refactor** cycle with strict separation between adding behavior and restructuring code.
+- Apply **triangulation** to drive general implementations only when multiple test cases demand them (enforcing YAGNI).
+- Decide when strict TDD yields maximum leverage versus when to run an exploratory **spike** first.
+- Use tight test-runner feedback flags (`pytest --lf`, `vitest --watch`) to iterate in sub-second loops.
+
+> [!key]
+> TDD turns tests into an executable design specification—forcing ergonomic APIs from the caller's perspective and guaranteeing every line of production code is justified by a failing test.
 
 ---
 
@@ -46,6 +63,12 @@ flowchart TD
     style Step2 fill:#ffcccc,stroke:#cc0000,stroke-width:2px
     style Code2 fill:#d4edda,stroke:#28a745,stroke-width:3px
 ```
+
+> [!model]
+> Think of **Red–Green–Refactor** like **rock climbing with bolts**: Red sets the next anchor above you, Green pulls you up to clip in safely, and Refactor lets you rest and adjust your gear while securely anchored—never unclipping while moving upward.
+
+> [!pitfall]
+> **Mixing refactoring with new features or skipping the Red beat.** If you add new behavior while restructuring code and a test breaks, you cannot tell whether you broke existing behavior or botched the new feature; similarly, a test that passes on its first run may be asserting the wrong condition.
 
 ---
 
@@ -522,6 +545,82 @@ Before making this test pass, the developer designs a dynamic database-backed ru
 - **The Discipline**: Keep the beats strictly isolated:
   1. Complete the structural refactoring under green and commit.
   2. Enter a brand-new TDD cycle: write a failing test for currency conversion (RED), make it pass (GREEN), and refactor (REFACTOR).
+</details>
+
+---
+
+> [!cheatsheet] Test-Driven Development (TDD) — Master Cheat Sheet
+> ### 1. The Three Beats
+> - **Red:** Write one small failing test; run it and confirm it fails for the expected reason.
+> - **Green:** Write the simplest code that makes the test pass (YAGNI).
+> - **Refactor:** Clean up duplication and naming in both code and tests while keeping all tests green.
+>
+> ### 2. Triangulation & Spikes
+> - **Triangulation:** Add a second/third distinct assertion (`add(2, 2) == 4`, then `add(2, 3) == 5`) to force real generalization.
+> - **Spike First:** When exploring an unknown third-party SDK or protocol, prototype without tests, then discard or rewrite test-first once the shape is known.
+>
+> ### 3. TDD Discipline Checklist
+> - [ ] Every new test is observed failing (Red) before production code is written
+> - [ ] Zero speculative abstractions are added before tests demand them
+> - [ ] Structural refactors are committed separately from new feature behavior
+> - [ ] Fast feedback flags (`pytest --lf`, `vitest`) keep cycles under a few seconds
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is seeing a test fail in the Red phase so critical in TDD?**  
+> A test that passes on its first run provides no proof that it actually exercises the intended behavior—it might be hitting an unrelated error path, testing a stale mock, or asserting a tautology. Observing the exact expected failure message proves the test is wired correctly and actually detects the missing behavior.
+
+> [!interview]
+> **What is triangulation in TDD, and how does it prevent over-engineering?**  
+> Triangulation means writing a second or third test case with different inputs so a naive hardcoded implementation can no longer pass, forcing you to generalize the algorithm. It enforces YAGNI by ensuring you only introduce lookup tables, formulas, or abstractions when concrete test cases demand them.
+
+> [!interview]
+> **When would you intentionally skip strict TDD and write a spike instead?**  
+> When integrating an unfamiliar third-party SDK or exploring uncertain requirements where data shapes and APIs are unknown. Writing tests upfront for unknown interfaces creates throwaway churn; instead, you time-box an un-tested spike to learn the behavior, then implement the production solution cleanly with TDD.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question TDD in Practice Quiz](/practice/quiz/backend-test-tdd-in-practice/).
+
+<details>
+<summary><strong>1. What are the three sequential phases of the TDD cycle?</strong></summary>
+
+**Red** (write a failing test), **Green** (write the minimum code to pass), and **Refactor** (clean up structure without changing behavior).
+</details>
+
+<details>
+<summary><strong>2. What does "triangulation" mean in TDD?</strong></summary>
+
+Adding multiple distinct test assertions with different inputs to force an implementation to generalize beyond a hardcoded or naive solution.
+</details>
+
+<details>
+<summary><strong>3. Why should you never add new features during the Refactor phase?</strong></summary>
+
+Refactoring must preserve observable behavior; mixing new features with structural changes makes it impossible to isolate whether a test failure is a regression or a bug in the new logic.
+</details>
+
+<details>
+<summary><strong>4. Which problem domains benefit most from strict TDD?</strong></summary>
+
+Complex business rules/calculations, state machines and workflow transitions, and data parsers or formatters with clear input/output contracts.
+</details>
+
+<details>
+<summary><strong>5. What is a "spike" and when should you use it?</strong></summary>
+
+A short, time-boxed exploratory prototype written without tests to learn how an unfamiliar API or library behaves before building the real feature with TDD.
+</details>
+
+<details>
+<summary><strong>6. What does `pytest --lf` do during a TDD loop?</strong></summary>
+
+It re-runs only the **last failed** tests, keeping the Red–Green feedback loop instant even in large repositories.
 </details>
 
 ---

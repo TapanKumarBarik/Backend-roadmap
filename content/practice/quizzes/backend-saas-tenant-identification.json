@@ -1,0 +1,211 @@
+{
+  "title": "Tenant Identification and Request Routing",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/15-multi-tenancy-and-saas-architecture/01-tenant-identification-and-request-routing/README.md",
+  "description": "Front-door tenant resolution middleware, subdomain vs header vs path routing, fail-closed status codes, conflicting signal rejection, and async ContextVar hygiene.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where should tenant identification and lookup occur in a multi-tenant backend architecture?",
+      "options": [
+        { "id": "a", "text": "Inside each individual route handler as needed" },
+        { "id": "b", "text": "Once, at the front door, inside a single mandatory middleware pipeline" },
+        { "id": "c", "text": "Inside SQL triggers after the query runs" },
+        { "id": "d", "text": "Only in the frontend React router" }
+      ],
+      "answer": ["b"],
+      "explanation": "Resolving the tenant once in front-door middleware guarantees consistent enforcement and prevents individual handlers from forgetting tenant checks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What HTTP status code should tenant resolution middleware return when an unrecognized subdomain slug (e.g., `nosuchco.saas.com`) is requested?",
+      "options": [
+        { "id": "a", "text": "200 OK with a fallback to the demo tenant" },
+        { "id": "b", "text": "404 Not Found" },
+        { "id": "c", "text": "302 Redirect to the largest customer's dashboard" },
+        { "id": "d", "text": "204 No Content" }
+      ],
+      "answer": ["b"],
+      "explanation": "Middleware must fail closed with `404 Not Found` for unknown tenant slugs; falling back to a default tenant causes catastrophic cross-tenant data leaks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A tenant exists in the database, but its account is locked due to non-payment. What HTTP status code should the resolution middleware return?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "500 Internal Server Error" }
+      ],
+      "answer": ["b"],
+      "explanation": "A suspended or paused tenant is recognized (`404` would be misleading) but barred from access, so middleware returns `403 Forbidden`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which tenant identification strategy is generally the best fit for native iOS/Android mobile apps and pure B2B APIs?",
+      "options": [
+        { "id": "a", "text": "Dynamic subdomains (`{tenant}.api.com`) with wildcard TLS" },
+        { "id": "b", "text": "Header-based (`X-Tenant-ID`) or path-based routing against a single static API origin" },
+        { "id": "c", "text": "Client IP address mapping" },
+        { "id": "d", "text": "DNS TXT record lookups per request" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mobile networking stacks and TLS certificate pinning expect a static API origin (`api.saas.com`), making headers or path prefixes far more reliable than dynamic subdomains."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A request arrives with `Host: acme.api.com` AND header `X-Tenant-ID: globex`. How must the middleware respond?",
+      "options": [
+        { "id": "a", "text": "Prefer the `Host` subdomain and ignore the header" },
+        { "id": "b", "text": "Prefer `X-Tenant-ID` because headers are more specific" },
+        { "id": "c", "text": "Fail closed immediately with `400 Bad Request` due to conflicting tenant signals" },
+        { "id": "d", "text": "Merge results from both tenants" }
+      ],
+      "answer": ["c"],
+      "explanation": "Conflicting tenant signals indicate a misconfigured client or a spoofing probe; silently picking one creates an authorization ambiguity vulnerability."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Leaving a development fallback (`if tenant is None: tenant = default_tenant`) in middleware is safe as long as the main marketing domain is valid.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Any unrecognized or typoed subdomain will hit the fallback and expose the default/flagship tenant's data to external visitors."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In async Python (FastAPI), why must `current_tenant_ctx.reset(token)` be executed inside a `finally` block?",
+      "options": [
+        { "id": "a", "text": "To free GPU memory" },
+        { "id": "b", "text": "To prevent stale tenant context from leaking onto recycled worker threads/tasks if a handler finishes or raises an exception" },
+        { "id": "c", "text": "Because Python refuses to return HTTP 200 without resetting ContextVars" },
+        { "id": "d", "text": "To flush the Redis cache after every request" }
+      ],
+      "answer": ["b"],
+      "explanation": "Async worker threads/tasks are reused; without `finally: current_tenant_ctx.reset(token)`, Tenant A's ID can linger for subsequent requests or background tasks."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What infrastructure is required to support subdomain-based routing (`acme.saasplatform.com`) in production?",
+      "options": [
+        { "id": "a", "text": "Zero DNS or TLS configuration" },
+        { "id": "b", "text": "Wildcard DNS (`*.saasplatform.com`) and a wildcard TLS certificate" },
+        { "id": "c", "text": "A dedicated load balancer IP per tenant" },
+        { "id": "d", "text": "Disabling HTTPS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Subdomain routing requires wildcard DNS and TLS (or automated per-domain certificates for custom vanity domains)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If a route handler executes and `request.state.tenant` is missing (meaning middleware was bypassed), what HTTP status code should the safety guard return?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "404 Not Found" },
+        { "id": "c", "text": "500 Internal Server Error" },
+        { "id": "d", "text": "301 Moved Permanently" }
+      ],
+      "answer": ["c"],
+      "explanation": "Reaching a tenant-scoped handler without middleware having run is an internal server invariant violation (`500 Internal Server Error`)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which endpoints should typically be on the tenant middleware's explicit allowlist to bypass tenant resolution?",
+      "options": [
+        { "id": "a", "text": "`/api/v1/projects` and `/api/v1/invoices`" },
+        { "id": "b", "text": "Tenant-agnostic endpoints such as `/health`, `/metrics`, and `/webhooks/stripe`" },
+        { "id": "c", "text": "All `DELETE` endpoints" },
+        { "id": "d", "text": "All admin endpoints" }
+      ],
+      "answer": ["b"],
+      "explanation": "Platform health checks, Prometheus metrics, and global payment webhooks do not belong to a specific tenant subdomain and must be explicitly allowlisted."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What HTTP status code should middleware return when the `Host` header is missing or syntactically unparseable?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request" },
+        { "id": "b", "text": "401 Unauthorized" },
+        { "id": "c", "text": "429 Too Many Requests" },
+        { "id": "d", "text": "503 Service Unavailable" }
+      ],
+      "answer": ["a"],
+      "explanation": "An unparseable or missing `Host` header is a malformed client request and should be rejected with `400 Bad Request`."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: Custom vanity domains (`app.acmewidgets.com`) require CNAME verification and dynamic TLS certificate issuance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unlike wildcard subdomains under your own domain, customer-owned vanity domains require DNS CNAME verification and automated TLS provisioning (e.g., Let's Encrypt / ACM)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do B2B web SaaS platforms commonly choose subdomain-based routing over path-based routing?",
+      "options": [
+        { "id": "a", "text": "It requires zero DNS setup" },
+        { "id": "b", "text": "It provides strong customer branding (`acme.saas.com`) and natural origin/cookie isolation per tenant" },
+        { "id": "c", "text": "It works without TLS" },
+        { "id": "d", "text": "It eliminates the need for database indexes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Subdomains give enterprise customers a branded URL and isolate browser origins and cookies per tenant."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where should the tenant lookup (`slug -> tenant record`) check first to minimize database load on every HTTP request?",
+      "options": [
+        { "id": "a", "text": "A full table scan on PostgreSQL" },
+        { "id": "b", "text": "A fast cache layer (e.g., Redis) falling back to the database on cache miss" },
+        { "id": "c", "text": "S3 object storage" },
+        { "id": "d", "text": "An external webhook to Stripe" }
+      ],
+      "answer": ["b"],
+      "explanation": "Caching active tenant metadata in Redis avoids hitting PostgreSQL on every incoming API request while keeping status updates fast via cache invalidation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What type of automated integration tests best prevent 'helpful fallback' regressions in tenant middleware?",
+      "options": [
+        { "id": "a", "text": "Tests that only verify `200 OK` on valid tenants" },
+        { "id": "b", "text": "Negative security tests firing invalid, empty, suspended, and spoofed `Host` headers and asserting 400/403/404 responses" },
+        { "id": "c", "text": "CSS snapshot tests" },
+        { "id": "d", "text": "Database backup tests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Negative integration tests explicitly verify fail-closed behavior for unknown, malformed, conflicting, and suspended tenant requests."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Path-based tenant routing (`/api/v1/acme/projects`) works on `localhost` without wildcard DNS or `/etc/hosts` edits.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Path-based routing requires zero DNS or TLS setup, making it convenient for local development and internal tools."
+    }
+  ]
+}

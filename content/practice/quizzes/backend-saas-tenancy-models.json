@@ -1,0 +1,211 @@
+{
+  "title": "Tenancy Models and the Decision Framework",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/15-multi-tenancy-and-saas-architecture/00-tenancy-models-and-decision-framework/README.md",
+  "description": "Comparing Silo, Pool, Schema-per-Tenant, and Hybrid multi-tenancy models, PostgreSQL Row-Level Security (RLS), composite uniqueness, and full-stack tenant boundaries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which tenancy model provides the lowest compute cost per tenant and fastest (<500 ms) self-serve onboarding?",
+      "options": [
+        { "id": "a", "text": "Single-Tenant Silo (dedicated database and pods per tenant)" },
+        { "id": "b", "text": "Multi-Tenant Pool (shared schema with PostgreSQL Row-Level Security)" },
+        { "id": "c", "text": "Schema-per-Tenant with 40 migrations per signup" },
+        { "id": "d", "text": "Separate cloud accounts per SMB user" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Shared Schema Pool achieves maximum packing density and onboards a new tenant with a single row insert into the `tenants` table."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a multi-tenant B2B SaaS, a consultant uses the same corporate email to join both Tenant A and Tenant B. Which database constraint allows this?",
+      "options": [
+        { "id": "a", "text": "email TEXT UNIQUE" },
+        { "id": "b", "text": "PRIMARY KEY (email)" },
+        { "id": "c", "text": "UNIQUE (tenant_id, email)" },
+        { "id": "d", "text": "CHECK (email IS NOT NULL)" }
+      ],
+      "answer": ["c"],
+      "explanation": "A composite unique constraint `UNIQUE (tenant_id, email)` scopes email uniqueness to each tenant rather than globally across the platform."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does a Schema-per-Tenant PostgreSQL architecture degrade severely when scaling from 50 to 4,000 tenants?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL limits databases to 100 schemas total" },
+        { "id": "b", "text": "System catalogs (`pg_class`, `pg_attribute`) bloat across tens of thousands of relations, starving `relcache` and slowing DDL migrations" },
+        { "id": "c", "text": "SQL `JOIN` statements cannot reference tables in named schemas" },
+        { "id": "d", "text": "Row-Level Security automatically disables itself when more than 100 schemas exist" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multiplying tables by 4,000 schemas creates massive catalog bloat in `pg_class` and forces every migration to run 4,000 sequential DDL statements."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is relying solely on developers writing `WHERE tenant_id = :tid` in SQL queries considered an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "SQL `WHERE` clauses are slower than full table scans" },
+        { "id": "b", "text": "A single forgotten `WHERE` clause in a new endpoint creates a cross-tenant IDOR data leak" },
+        { "id": "c", "text": "PostgreSQL does not support UUIDs in `WHERE` clauses" },
+        { "id": "d", "text": "ORMs automatically strip `tenant_id` from `WHERE` clauses" }
+      ],
+      "answer": ["b"],
+      "explanation": "Isolation by developer discipline fails as soon as one handler omits the filter; PostgreSQL RLS enforces the tenant predicate at the database engine level."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `NULLIF(current_setting('app.current_tenant', true), '')::uuid` return when `app.current_tenant` has not been set in the transaction?",
+      "options": [
+        { "id": "a", "text": "The first tenant UUID in the `tenants` table" },
+        { "id": "b", "text": "`NULL`, causing the RLS predicate to fail closed and return 0 rows" },
+        { "id": "c", "text": "An all-zero UUID that matches all rows" },
+        { "id": "d", "text": "It disables RLS for that connection" }
+      ],
+      "answer": ["b"],
+      "explanation": "`current_setting(..., true)` returns `''` when unset, `NULLIF` converts `''` to `NULL`, and `tenant_id = NULL` evaluates to unknown/false, failing closed with 0 rows."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: In PostgreSQL, connecting as the database superuser (`postgres`) bypasses Row-Level Security policies by default.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Superusers and table owners bypass RLS by default in PostgreSQL; production applications must connect using an unprivileged application role."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which tenancy model best fits a SaaS with 5,000 low-ARPU SMBs and 15 Enterprise healthcare customers requiring physical HIPAA isolation?",
+      "options": [
+        { "id": "a", "text": "Single-Tenant Silo for all 5,015 customers" },
+        { "id": "b", "text": "Shared Pool for all 5,015 customers" },
+        { "id": "c", "text": "Hybrid Model: Shared Pool + RLS for SMBs and dedicated Silos for Enterprise accounts" },
+        { "id": "d", "text": "Schema-per-Tenant for all 5,015 customers" }
+      ],
+      "answer": ["c"],
+      "explanation": "The Hybrid model optimizes unit economics for high-volume SMBs while satisfying contractual/regulatory physical isolation for high-ARPU Enterprise accounts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Redis key pattern prevents cross-tenant cache collisions?",
+      "options": [
+        { "id": "a", "text": "`user:1042:profile`" },
+        { "id": "b", "text": "`tenant:{tenant_id}:user:1042:profile`" },
+        { "id": "c", "text": "`cache:profile:1042`" },
+        { "id": "d", "text": "`profile:latest`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Prefixing every Redis key with `tenant:{tenant_id}:` isolates cached entries per tenant and prevents ID collisions."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How can an S3/GCS bucket leak invoices across tenants even when PostgreSQL RLS is 100% enabled?",
+      "options": [
+        { "id": "a", "text": "RLS encrypts S3 buckets with the wrong key" },
+        { "id": "b", "text": "Using predictable flat keys like `invoices/invoice_1042.pdf` without tenant prefixes or authorization checks" },
+        { "id": "c", "text": "S3 automatically shares buckets across AWS accounts" },
+        { "id": "d", "text": "PostgreSQL deletes S3 objects when `SET LOCAL` runs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Object storage is outside PostgreSQL's RLS boundary; keys must be prefixed with `{tenant_id}/` and served via tenant-verified pre-signed URLs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should background jobs (Celery, SQS, BullMQ) always carry `tenant_id` in their message payload?",
+      "options": [
+        { "id": "a", "text": "To compress the JSON message size" },
+        { "id": "b", "text": "So the worker can re-establish tenant context and verify isolation before touching tenant data" },
+        { "id": "c", "text": "Because message queues reject payloads without UUIDs" },
+        { "id": "d", "text": "To bypass PostgreSQL transactions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Background workers execute outside the original HTTP request context and must restore `tenant_id` (e.g., via `SET LOCAL`) to avoid cross-tenant execution."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Five-Question Tenancy Decision Framework, what does a 'catastrophic' cost of cross-tenant leak (e.g., HIPAA, financial ledger) push you toward?",
+      "options": [
+        { "id": "a", "text": "No isolation at all" },
+        { "id": "b", "text": "Stronger isolation such as Silo or dedicated partitions" },
+        { "id": "c", "text": "Client-side localStorage filtering" },
+        { "id": "d", "text": "Disabling TLS internally" }
+      ],
+      "answer": ["b"],
+      "explanation": "When the blast radius and regulatory penalty of a single bug are catastrophic, physical isolation (Silo) reduces blast radius to a single tenant."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: In a Shared-Schema Pool model, a single database migration updates the schema for all tenants at once.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because all tenants share the same tables in a Pool model, one DDL migration applies uniformly across the entire tenant base."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is `SET LOCAL app.current_tenant = :tid` preferred over `SET app.current_tenant = :tid` in connection-pooled apps?",
+      "options": [
+        { "id": "a", "text": "`SET LOCAL` is scoped to the current transaction and automatically resets when the transaction ends" },
+        { "id": "b", "text": "`SET LOCAL` persists across all future pooled connections" },
+        { "id": "c", "text": "`SET LOCAL` disables PostgreSQL WAL logging" },
+        { "id": "d", "text": "`SET` is only valid for superusers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Session-level `SET` persists on pooled connections after checkout, risking tenant leaks to the next request; `SET LOCAL` resets automatically on `COMMIT`/`ROLLBACK`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which dimension is the biggest operational drawback of the Single-Tenant (Silo) model?",
+      "options": [
+        { "id": "a", "text": "High blast radius if one tenant's query fails" },
+        { "id": "b", "text": "Extreme operational overhead managing N deployment pipelines, N databases, and N migrations" },
+        { "id": "c", "text": "Inability to satisfy HIPAA compliance" },
+        { "id": "d", "text": "Global unique email collisions across tenants" }
+      ],
+      "answer": ["b"],
+      "explanation": "Silos isolate blast radius well, but managing, migrating, monitoring, and patching N separate databases and stacks creates heavy operational overhead."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When using `SET LOCAL app.current_tenant = :tid`, what must wrap the database queries?",
+      "options": [
+        { "id": "a", "text": "An explicit database transaction (`BEGIN ... COMMIT`)" },
+        { "id": "b", "text": "A Redis `MULTI/EXEC` block" },
+        { "id": "c", "text": "A DNS lookup" },
+        { "id": "d", "text": "A HTTP `OPTIONS` preflight" }
+      ],
+      "answer": ["a"],
+      "explanation": "`SET LOCAL` only applies for the duration of the current transaction block, so queries must run inside `BEGIN ... COMMIT`."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: A tenant in a multi-tenant SaaS is only a database concern and does not affect routing, authentication, or caching.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Tenancy is a full-stack architectural boundary spanning edge routing, JWT/session claims, RLS storage, Redis caches, object storage, and background queues."
+    }
+  ]
+}

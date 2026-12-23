@@ -1,15 +1,31 @@
 # Module 01: The System Design Interview Framework
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate to Advanced  
-> **Estimated Time:** 2–3 Hours  
-> **Prerequisites:** Module 00 (Capacity Estimation and Back-of-the-Envelope Math), Distributed Systems Fundamentals
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 2 of 13** · Prerequisites: Module 00 (Capacity Estimation and Back-of-the-Envelope Math), Distributed Systems Fundamentals
 
----
+> [!sixty]
+> 1. **Control the 45-minute clock explicitly.** Allocate 0–10m to requirements & math, 10–20m to APIs & data model, 20–30m to high-level design, and 30–45m to deep-dives & failure modes.
+> 2. **Never draw complex boxes on minute one.** Start with a simple working end-to-end path, then evolve it to read-scaling, write-sharding, and async queues only when numbers demand it.
+> 3. **Every choice needs a requirement-backed tradeoff.** Frame decisions as *"We choose X over Y because requirement Z demands A at the cost of B"*—never pick tools by buzzword popularity.
+> 4. **Define explicit API contracts and partition keys early.** Include idempotency keys, cursor pagination, HTTP status codes, and shard keys chosen to avoid hot partitions.
+> 5. **Proactively surface single points of failure.** Walk through health-check detection, replica failover, graceful degradation (`202 Accepted` buffering), and backpressure in the final 5 minutes.
 
 > [!TIP]
 > **The Golden Rule of the System Design Interview**  
 > A system design interview is not an academic knowledge quiz—it is an interactive simulation of technical leadership. Never write a single database name or draw an architectural box before establishing explicit boundaries. Drive the session collaboratively: **Scope & NFRs (5 min)** $\to$ **Capacity Math (5 min)** $\to$ **API & Data Model (5 min)** $\to$ **High-Level Design (10 min)** $\to$ **Deep-Dive on Critical Bottleneck (10 min)** $\to$ **Failure Modes & Tradeoffs (5 min)**. Anchor every design choice in the formula: *"We choose X over Y because requirement Z mandates high read throughput at the cost of eventual consistency."*
+
+## Roadmap
+
+Great engineers fail system design interviews not from lack of knowledge, but from poor pacing—spending 25 minutes on database schemas and running out of time before drawing the architecture.
+
+After this lecture you will be able to:
+- Structure a 45-minute system design interview across 7 repeatable phases without losing time control.
+- Evolve an architecture incrementally from a single-node monolith to read replicas, caches, and sharded async pipelines.
+- Specify clean REST/gRPC API contracts with idempotency keys, cursor pagination, and explicit data models.
+- Articulate concrete tradeoffs and failure-mode mitigations instead of buzzword-driven over-engineering.
+
+> [!key]
+> Seniority in system design is demonstrated by **justified simplicity and disciplined pacing**—earn every distributed component with a bottleneck calculation before adding it to the whiteboard.
 
 ---
 
@@ -52,6 +68,12 @@ flowchart TD
     AppC --> QueueC[(Kafka Stream)]
     QueueC --> WorkerC["Async Workers"] --> ShardedDB[(Sharded Data Tier)]
 ```
+
+> [!model]
+> Think of a system design interview like **an architectural blueprint review with a VP of Engineering**: you first agree on building occupancy and zoning laws (FRs/NFRs + Math), draw the structural frame (HLD), zoom into load-bearing beams (Deep-Dive), and inspect fire exits (Failure Modes) before picking interior paint colors.
+
+> [!pitfall]
+> **The Buzzword Trap & Premature Optimization.** Dropping Kafka, Flink, and multi-region Cassandra onto a $15\text{ QPS}$ audit workload—or diving into Raft consensus before finishing the basic end-to-end happy path—signals poor engineering judgment and burns the 45-minute clock.
 
 ---
 
@@ -341,9 +363,87 @@ curl.exe -i -X GET http://localhost:8000/spotify-arch
 
 ---
 
+> [!cheatsheet] System Design Interview Framework — Master Cheat Sheet
+> ### 1. 45-Minute Time Budget
+> - **0–5m:** Clarify 2–4 FRs, 3 NFRs (latency, consistency, availability), and out-of-scope items
+> - **5–10m:** Back-of-the-envelope QPS, bandwidth, storage, and cache RAM
+> - **10–20m:** REST/gRPC API contracts (`Idempotency-Key`, cursor pagination) + Data Model & Shard Key
+> - **20–30m:** End-to-end High-Level Design (happy path first, stateless compute, stateful stores)
+> - **30–40m:** Deep-dive into 1–2 bottlenecks (fan-out, ID minting, hot keys, concurrency)
+> - **40–45m:** SPoFs, failover, circuit breakers, and graceful degradation
+>
+> ### 2. Tradeoff Framing Formula
+> - *"We choose **X** over **Y** because requirement **Z** demands **A** at the cost of **B**."*
+>
+> ### 3. High-Signal Interview Checklist
+> - [ ] Ask clarifying questions before drawing a single box
+> - [ ] Justify every cache, queue, or shard with a number from step 2
+> - [ ] Sketch the full end-to-end path before zooming into any component
+> - [ ] Proactively call out your own design's biggest single point of failure
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you structure a 45-minute system design interview so you never run out of time?**  
+> Time-box strictly: 5 minutes for FRs/NFRs and scope, 5 minutes for back-of-the-envelope math, 10 minutes for APIs and data model, 10 minutes to complete the end-to-end high-level diagram, 10 minutes for 1–2 deep dives, and 5 minutes for failure modes and scaling bottlenecks. Checking in with the interviewer at minute 20 and minute 30 keeps the depth aligned with what they want to evaluate.
+
+> [!interview]
+> **When should you choose a single PostgreSQL primary + read replicas over a distributed NoSQL store like Cassandra?**  
+> Choose PostgreSQL when write QPS fits within a single primary ($\le 1,000\text{–}4,000\text{ writes/s}$), you need ACID transactions or strong read-after-write consistency, and read scaling can be offloaded to read replicas and Redis. Move to sharded NoSQL only when write throughput, dataset size, or multi-region active-active availability exceeds single-primary limits.
+
+> [!interview]
+> **What is your immediate response when an interviewer asks: "What happens if your primary database goes down?"**  
+> Walk through the HA sequence: health checks detect primary failure in $<3\text{ s}$, a synchronous/hot standby replica is promoted automatically and connection poolers (e.g., PgBouncer) reroute, incoming writes buffer in a durable queue (returning `202 Accepted`) during the ~30s failover window, and reads degrade gracefully to Redis cache or read replicas.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question System Design Interview Framework Quiz](/practice/quiz/backend-sdi-interview-framework/).
+
+<details>
+<summary><strong>1. Why should you spend the first 5 minutes clarifying FRs, NFRs, and out-of-scope items?</strong></summary>
+
+Because unstated assumptions around scale, consistency (strong vs. eventual), and latency SLAs completely change the architecture; scoping prevents solving the wrong problem.
+</details>
+
+<details>
+<summary><strong>2. What is the "Premature Optimization Rabbit Hole" in the HLD phase?</strong></summary>
+
+Diving into complex internals (like Raft consensus or CDC pipelines) before drawing a complete end-to-end happy path from client to database and back.
+</details>
+
+<details>
+<summary><strong>3. Why should mutating POST endpoints include an <code>Idempotency-Key</code> header?</strong></summary>
+
+So client retries after network timeouts do not create duplicate resources or double-charge users.
+</details>
+
+<details>
+<summary><strong>4. Why is cursor-based pagination preferred over <code>OFFSET</code>/<code>LIMIT</code> at scale?</strong></summary>
+
+Large `OFFSET` scans and discards skipped rows in $O(N)$ time and suffers duplicate/skipped items when new rows are inserted concurrently, whereas cursor pagination seeks in $O(1)$ via an indexed key.
+</details>
+
+<details>
+<summary><strong>5. What is wrong with saying "We will use Cassandra because it scales" in an interview?</strong></summary>
+
+It cites a buzzword without tying it to write QPS, partition-key access patterns, or the consistency tradeoff (eventual vs. strong consistency).
+</details>
+
+<details>
+<summary><strong>6. Name two ways a system can degrade gracefully during a 30-second primary database failover.</strong></summary>
+
+Buffer incoming writes in a durable queue (e.g., Kafka/SQS) with `202 Accepted`, and serve reads from Redis cache or read replicas in eventual-consistency mode.
+</details>
+
+---
+
 ## 7. Free PDF Notes & Printables
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-D-012: Architecture Diagrams](https://backendroadmap.com/notes/system-design/SD-D-012.pdf). Each section in one file: [Phase 2, Estimation (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Estimation_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-D-012: Architecture Diagrams](/notes/system-design/SD-D-012.pdf). Each section in one file: [Phase 2, Estimation (PDF)](/notes/system-design/Phase2_Estimation_Notes.pdf).
 
 ---
 

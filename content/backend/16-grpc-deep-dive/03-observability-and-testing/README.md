@@ -1,8 +1,31 @@
 # Module 03: Observability and Testing
 
+<!-- hero: hld -->
+**Track 16: gRPC Deep Dive · Lesson 4 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [01-security-tls-mtls-and-auth](../01-security-tls-mtls-and-auth/README.md), [02-production-serving-health-lb-and-keepalive](../02-production-serving-health-lb-and-keepalive/README.md), [Observability & Telemetry](../../12-observability-and-telemetry/README.md)
+
+> [!sixty]
+> 1. **Key metrics, logs, and traces by `handler_call_details.method`.** gRPC has no REST URL paths; every RPC is identified by `/package.Service/Method` and its status `code` (`OK`, `NOT_FOUND`, `DEADLINE_EXCEEDED`).
+> 2. **Always record Prometheus metrics in a `finally` block using dynamic `context.code()`.** Recording `code="OK"` after `handler()` returns skips metrics whenever `context.abort()` raises, creating "false-green" dashboards during outages.
+> 3. **Wrap streaming generators to measure true duration.** A `unary_stream` or `stream_stream` handler returns a generator object in ~0.1 ms; you must wrap the generator and record latency/status in its `finally` block.
+> 4. **Never attach high-cardinality labels (`order_id`, `user_id`) to Prometheus metrics.** Restrict labels to `method` and `code` to prevent time-series cardinality explosions and OOM crashes.
+> 5. **Test against a real in-process server on `localhost:0`—never mock `servicer.MyMethod()`.** Direct method calls bypass protobuf serialization, interceptors, deadlines, and status trailers; ephemeral `localhost:0` ports also enable parallel `pytest -n 4` runs.
+
 > [!TIP]
 > **The Golden Rule of gRPC Observability & Testing:**
 > Because gRPC lacks URL paths, `handler_call_details.method` is your primary grouping key for logs, metrics, and traces. Never test gRPC by calling servicer classes directly with mocked contexts—always execute tests against a real in-process gRPC server bound to ephemeral port `localhost:0`. Always wrap streaming handlers by consuming the generator in a `finally` block, and record status codes dynamically to prevent silent dashboard blind spots.
+
+## Roadmap
+
+When a gRPC service degrades in production, standard HTTP access logs won't tell you which RPC failed or why—and unit tests that mock `servicer.MyMethod()` won't catch broken interceptors, deadlines, or serialization bugs.
+
+After this lecture you will be able to:
+- Instrument all four gRPC RPC modalities (`unary_unary`, `unary_stream`, `stream_unary`, `stream_stream`) with the Golden Four Prometheus metrics without false-green blind spots.
+- Propagate W3C Trace Context (`traceparent`) across gRPC metadata hops to preserve end-to-end distributed traces.
+- Prevent Prometheus memory explosions by bounding metric labels strictly to `method` and `code`.
+- Write high-fidelity, parallelizable (`pytest -n 4`) integration tests against real in-process gRPC servers bound to `localhost:0`.
+
+> [!key]
+> Instrument every gRPC modality inside `try ... finally` blocks (including wrapped streaming generators), propagate `traceparent` metadata across hops, and test against real ephemeral `localhost:0` servers.
 
 ```mermaid
 sequenceDiagram
@@ -66,6 +89,12 @@ sequenceDiagram
     OrderSvc->>PaymentSvc: Charge() [traceparent: ...-02]
     Note over PaymentSvc: Child Span linked to TraceID!
 ```
+
+> [!model]
+> Think of a gRPC observability interceptor like a **flight data recorder (black box) bolted to the aircraft hull**: it wraps both short hops (unary) and multi-leg flights (streaming generators) inside a `try ... finally` casing so even if the flight aborts mid-air (`context.abort()`), the black box still logs the exact failure code and duration. Testing a servicer method directly with a mock context is like testing an airplane engine on a table without wings or fuel lines.
+
+> [!pitfall]
+> **Recording metrics only after `continuation()` returns, or testing servicers directly with mocked contexts.** When `context.abort()` fires, post-return metric code is skipped—producing a 0% error rate during a 100% outage—and direct unit calls skip protobuf marshalling, deadlines, metadata propagation, and interceptor chains.
 
 ---
 
@@ -363,4 +392,78 @@ When rebuilding an RPC handler in an interceptor (e.g., calling `grpc.unary_unar
 
 **Testing Fidelity Blindspot:**
 Directly calling class methods bypasses the entire gRPC protocol engine: protobuf serialization/deserialization, interceptor chains, deadline enforcement, HTTP/2 framing, metadata propagation, and status code trailer mapping. Bugs in field tags, auth interceptors, or deadline handling will go completely undetected. Tests must dial an actual in-process gRPC socket using `localhost:0`.
+</details>
+
+---
+
+> [!cheatsheet] gRPC Observability & Testing — Master Cheat Sheet
+> ### 1. Golden Four Prometheus Metrics
+> - `grpc_server_started_total{method}` (Counter)
+> - `grpc_server_handled_total{method, code}` (Counter)
+> - `grpc_server_handling_seconds{method}` (Histogram)
+> - `grpc_server_msg_sent_total{method}` (Counter for streaming responses)
+>
+> ### 2. Observability & Testing Checklist
+> - [ ] Record `grpc_server_handled_total` and latency inside `finally:` using dynamic `context.code()`
+> - [ ] Wrap streaming generators (`unary_stream`, `stream_stream`) so metrics fire when iteration ends
+> - [ ] Preserve `request_deserializer` and `response_serializer` when rebuilding interceptor handlers
+> - [ ] Forward incoming W3C `traceparent` metadata on downstream gRPC calls
+> - [ ] Bind test servers to ephemeral `localhost:0` for full-fidelity, parallel CI tests
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Your Prometheus dashboard shows 0% errors during a 45-minute gRPC outage where `context.abort(RESOURCE_EXHAUSTED)` was firing on every request. Why?**  
+> The metrics interceptor incremented `grpc_server_handled_total` *after* the handler returned normally. Because `context.abort()` raises an internal exception to short-circuit the RPC, the post-handler increment was skipped. Always record handled counts and latency inside a `finally` block using `context.code()`.
+
+> [!interview]
+> **Why does timing a `unary_stream` handler before returning show `0.1 ms` latency even when the stream takes 5 seconds?**  
+> Calling a Python generator handler returns an un-evaluated generator object immediately. To measure true streaming duration and catch mid-stream aborts, the interceptor must wrap the generator in an iterator whose `try ... finally` block records metrics when the stream finishes or fails.
+
+> [!interview]
+> **Why should gRPC tests bind an in-process server to `localhost:0` instead of calling `servicer.GetOrder(req, mock_ctx)` directly?**  
+> Direct calls bypass protobuf wire serialization, interceptors, deadlines, metadata propagation, and HTTP/2 status trailers. Binding to `localhost:0` lets the OS assign a conflict-free ephemeral port per worker, giving full protocol fidelity and parallel `pytest -n 4` execution.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question gRPC Observability & Testing Quiz](/practice/quiz/backend-grpc-observability-and-testing/).
+
+<details>
+<summary><strong>1. What is the primary grouping key for gRPC metrics, logs, and traces instead of an HTTP URL path?</strong></summary>
+
+`handler_call_details.method` (e.g., `/shop.v1.OrderService/GetOrder`).
+</details>
+
+<details>
+<summary><strong>2. Why must `grpc_server_handled_total` be incremented inside a `finally` block?</strong></summary>
+
+Because `context.abort()` and unhandled exceptions unwind the stack—without `finally`, failed RPCs are never counted, creating a false-green dashboard.
+</details>
+
+<details>
+<summary><strong>3. Which Prometheus labels are safe on gRPC server metrics, and which cause cardinality explosions?</strong></summary>
+
+`method` and `code` are safe; high-cardinality IDs like `order_id`, `user_id`, or `ip_address` cause memory explosions and scrape timeouts.
+</details>
+
+<details>
+<summary><strong>4. What happens if a rebuilt interceptor handler omits `request_deserializer` and `response_serializer`?</strong></summary>
+
+gRPC passes raw `bytes` instead of deserialized protobuf objects to the handler, causing immediate attribute errors.
+</details>
+
+<details>
+<summary><strong>5. Which W3C metadata header links distributed spans across gRPC hops?</strong></summary>
+
+`traceparent` — incoming `traceparent` metadata must be extracted and forwarded on downstream gRPC calls.
+</details>
+
+<details>
+<summary><strong>6. Why is binding test servers to `localhost:0` ideal for parallel CI suites like `pytest -n 4`?</strong></summary>
+
+Port `0` tells the OS kernel to allocate a unique free ephemeral port for each test worker, preventing port-collision flakiness.
 </details>

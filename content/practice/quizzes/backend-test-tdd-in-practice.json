@@ -1,0 +1,211 @@
+{
+  "title": "Test-Driven Development (TDD) in Practice",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/12-testing-and-code-quality/02-test-driven-development-in-practice/README.md",
+  "description": "Red-Green-Refactor discipline, triangulation, YAGNI, test-first interface design, and when to TDD vs spike.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the strict order of phases in Test-Driven Development (TDD)?",
+      "options": [
+        { "id": "a", "text": "Green -> Red -> Refactor" },
+        { "id": "b", "text": "Refactor -> Red -> Green" },
+        { "id": "c", "text": "Red -> Green -> Refactor" },
+        { "id": "d", "text": "Implement -> Test -> Deploy" }
+      ],
+      "answer": ["c"],
+      "explanation": "TDD cycles through Red (write a failing test), Green (write minimal code to pass), and Refactor (clean up structure while keeping tests green)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must you observe a newly written test fail in the Red phase before writing production code?",
+      "options": [
+        { "id": "a", "text": "To slow down development velocity" },
+        { "id": "b", "text": "To prove the test is wired properly and fails for the exact expected reason rather than passing by accident" },
+        { "id": "c", "text": "Because test runners require at least one failure before passing" },
+        { "id": "d", "text": "To generate mutation coverage reports" }
+      ],
+      "answer": ["b"],
+      "explanation": "A test that passes immediately on its first run may be asserting a tautology or hitting an unrelated error path; seeing the expected Red failure validates the test."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is 'triangulation' in TDD?",
+      "options": [
+        { "id": "a", "text": "Running tests on three different operating systems" },
+        { "id": "b", "text": "Writing two or more distinct test cases with different inputs to force an implementation to generalize beyond a hardcoded value" },
+        { "id": "c", "text": "Splitting a test suite into three files" },
+        { "id": "d", "text": "Using three mocks per unit test" }
+      ],
+      "answer": ["b"],
+      "explanation": "Triangulation prevents premature abstraction by only generalizing logic (e.g., from `return 4` to `return a + b`) when multiple assertions require it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "During the Green phase of TDD, what rule governs how much production code you should write?",
+      "options": [
+        { "id": "a", "text": "Build an extensible plugin architecture for future requirements" },
+        { "id": "b", "text": "Write the minimum code necessary to make the failing test pass (YAGNI)" },
+        { "id": "c", "text": "Optimize for micro-benchmarks immediately" },
+        { "id": "d", "text": "Refactor unrelated modules at the same time" }
+      ],
+      "answer": ["b"],
+      "explanation": "Writing only the minimum code needed to pass the current test enforces YAGNI (You Aren't Gonna Need It) and keeps feedback loops tight."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you NEVER add new business behavior during the Refactor phase?",
+      "options": [
+        { "id": "a", "text": "Linters forbid editing two files at once" },
+        { "id": "b", "text": "Mixing structural refactoring with new behavior makes it impossible to tell whether a red test is a regression or a bug in the new feature" },
+        { "id": "c", "text": "Refactoring must always increase cyclomatic complexity" },
+        { "id": "d", "text": "Tests cannot run during refactoring" }
+      ],
+      "answer": ["b"],
+      "explanation": "Refactoring changes internal structure while preserving external behavior; keeping it separate from feature additions preserves fault isolation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When is an exploratory 'Spike' (coding without tests first) preferred over strict TDD?",
+      "options": [
+        { "id": "a", "text": "When implementing tax bracket calculations" },
+        { "id": "b", "text": "When building a state machine for order transitions" },
+        { "id": "c", "text": "When researching an unfamiliar third-party SDK where API shapes and return types are unknown" },
+        { "id": "d", "text": "When writing a slug or duration parser" }
+      ],
+      "answer": ["c"],
+      "explanation": "Writing tests upfront when you don't yet know how an external SDK behaves causes throwaway churn; spike to learn, then rebuild test-first."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does TDD improve API interface design compared to test-after development?",
+      "options": [
+        { "id": "a", "text": "It forces you to design the function signature from the caller's perspective first" },
+        { "id": "b", "text": "It automatically generates OpenAPI YAML files" },
+        { "id": "c", "text": "It eliminates the need for type annotations" },
+        { "id": "d", "text": "It removes all parameters from functions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing the test before the implementation puts you in the caller's shoes, producing ergonomic, decoupled interfaces."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or False: Trivial pass-through glue code with zero branching (such as forwarding a DTO from a controller to a service) is usually better verified via Integration Tests than strict TDD unit tests.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Pass-through glue has no domain branching to triangulate; integration tests verify the wiring and serialization more effectively."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the 'Speculative Refactor Lockup' war story, what caused the production PostgreSQL deadlock?",
+      "options": [
+        { "id": "a", "text": "The team wrote too many unit tests" },
+        { "id": "b", "text": "A 3-day big-bang refactor without tests introduced recursive database locking and speculative over-engineering" },
+        { "id": "c", "text": "pytest ran tests in parallel" },
+        { "id": "d", "text": "The CI runner ran out of disk space" }
+      ],
+      "answer": ["b"],
+      "explanation": "Working for days without test-first feedback allowed speculative abstractions and circular DB lock ordering to ship unnoticed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A developer writes `assert register_user(birth_year=2015) != \"SUCCESS\"` and it passes immediately before any age-check code exists. Why is this dangerous?",
+      "options": [
+        { "id": "a", "text": "The assertion might be passing due to an unrelated error like a missing email field, leaving age restriction unverified" },
+        { "id": "b", "text": "The test is too fast" },
+        { "id": "c", "text": "Python cannot compare strings with `!=`" },
+        { "id": "d", "text": "It violates branch coverage only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Negated assertions (`!= \"SUCCESS\"`) can pass for the wrong reason; assert the exact expected error code and see it fail first."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `pytest` flag re-runs only the tests that failed on the previous run for an ultra-fast TDD loop?",
+      "options": [
+        { "id": "a", "text": "`pytest --lf`" },
+        { "id": "b", "text": "`pytest --reruns 3`" },
+        { "id": "c", "text": "`pytest --cov-branch`" },
+        { "id": "d", "text": "`pytest --ignore-errors`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pytest --lf` (`--last-failed`) runs only the previously failing tests, giving instant feedback during Red-Green iterations."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: In TDD, you should also refactor your test code (for example, converting repetitive tests into parametrized tables) during the Refactor phase.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Tests are first-class code; cleaning up test duplication and improving readability under a green suite keeps the suite maintainable."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which of the following is NOT one of Uncle Bob's Three Rules of TDD?",
+      "options": [
+        { "id": "a", "text": "You are not allowed to write any production code unless it is to make a failing unit test pass" },
+        { "id": "b", "text": "You are not allowed to write more of a unit test than is sufficient to fail" },
+        { "id": "c", "text": "You are not allowed to write more production code than is sufficient to pass the one failing unit test" },
+        { "id": "d", "text": "You must achieve 100% E2E browser coverage before committing" }
+      ],
+      "answer": ["d"],
+      "explanation": "The Three Rules govern the tight alternation between a single failing unit test and the minimal production code to pass it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "After passing `calculate_tax(100.0, \"CA\") == 7.25` with `if state == \"CA\": return 7.25`, what is the next TDD step?",
+      "options": [
+        { "id": "a", "text": "Build an XML-configured geolocation tax engine" },
+        { "id": "b", "text": "Add a second failing test for another state (e.g., `\"NY\"`) to triangulate toward a lookup map" },
+        { "id": "c", "text": "Delete the CA test" },
+        { "id": "d", "text": "Deploy to production immediately" }
+      ],
+      "answer": ["b"],
+      "explanation": "Triangulating with a second distinct case (`\"NY\"`) forces the lookup dictionary cleanly without speculative over-engineering."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if a test fails in the Red phase with a `SyntaxError` or typo in the test file itself?",
+      "options": [
+        { "id": "a", "text": "Proceed immediately to Refactor" },
+        { "id": "b", "text": "Fix the typo so the test fails for the right behavioral reason before writing production code" },
+        { "id": "c", "text": "Delete the test" },
+        { "id": "d", "text": "Wrap the test in `try/except`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Red phase is only valid when the test fails for the expected behavioral or missing-symbol reason, not an accidental syntax error."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Keeping pure structural refactorings in separate commits or PRs from new feature logic makes regressions much easier to diagnose.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Separating structural refactors under a green suite from new feature behavior isolates root causes if anything later breaks."
+    }
+  ]
+}

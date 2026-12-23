@@ -1,11 +1,34 @@
 # Module 00: Tenancy Models and the Decision Framework
 
+<!-- hero: hld -->
+**Track 15: Multi-Tenancy & SaaS Architecture · Lesson 1 of 7** · Prerequisites: [Databases and Data Layer](../../04-databases-and-data-layer/00-relational-vs-non-relational/README.md), [Multi-Tenancy Patterns](../../04-databases-and-data-layer/10-multi-tenancy-patterns/README.md), [Authentication and Authorization](../../03-authentication-and-authorization/README.md)
+
+> [!sixty]
+> 1. **A tenant is a full-stack boundary, not just a `tenant_id` column.** Isolation spans routing, authentication, database storage, Redis caches, object storage prefixes, and background job queues.
+> 2. **Choose Silo, Pool, or Hybrid by blast radius and economics.** Thousands of low-ARPU SMBs require a Shared Schema Pool; regulated Enterprise accounts with strict compliance clauses justify Hybrid or dedicated Silos.
+> 3. **Row-Level Security (RLS) eliminates developer-discipline bugs.** Relying on manual `WHERE tenant_id = ...` filters leads to catastrophic IDOR leaks; PostgreSQL RLS + `SET LOCAL app.current_tenant` enforces isolation at the storage engine.
+> 4. **Schema-per-Tenant hits a PostgreSQL catalog wall at scale.** Beyond ~500 tenants, `pg_class`/`pg_attribute` bloat and sequential DDL migrations degrade buffer caches and turn routine schema updates into outages.
+> 5. **Composite uniqueness replaces global uniqueness in B2B SaaS.** Consultants and contractors belong to multiple organizations, so model `UNIQUE (tenant_id, email)` rather than a global `UNIQUE (email)`.
+
 > **Prerequisites:** [Databases and Data Layer](../../04-databases-and-data-layer/00-relational-vs-non-relational/README.md), [Multi-Tenancy Patterns](../../04-databases-and-data-layer/10-multi-tenancy-patterns/README.md), and [Authentication and Authorization](../../03-authentication-and-authorization/README.md).  
 > **Estimated Reading Time:** 28 minutes  
 > **Target Audience:** Backend engineers, software architects, and engineering leaders designing scalable, secure multi-tenant B2B SaaS platforms.
 
 > [!TIP]
 > **Golden Rule of Multi-Tenancy Architecture:** A tenant is an isolated boundary for data, identity, configuration, and compute—not simply a `tenant_id` column in a database. Choose your tenancy model based on regulatory constraints, customer valuation, and blast radius rather than convenience, and enforce isolation across every tier of the stack (routing, auth, caching, and storage).
+
+## Roadmap
+
+Every B2B SaaS platform starts with a foundational architectural bet: how strongly to isolate one customer's data and compute from another's without pricing yourself out of the market or drowning in operational overhead.
+
+After this lecture you will be able to:
+- Compare Single-Tenant (Silo), Shared-Schema (Pool), Schema-per-Tenant, and Hybrid tenancy models across cost, compliance, and blast radius.
+- Apply the Five-Question Tenancy Decision Framework to select an isolation tier for a given product and customer profile.
+- Enforce fail-closed database isolation using PostgreSQL Row-Level Security (RLS) and transaction-scoped `SET LOCAL` session variables.
+- Identify non-database tenant leak seams across Redis caches, S3/GCS object storage, and background worker queues.
+
+> [!key]
+> Default to Shared Schema with PostgreSQL Row-Level Security for high-density self-serve SaaS, and reserve dedicated Silos or Hybrid partitions for Enterprise accounts with contractual or regulatory isolation mandates.
 
 ---
 
@@ -22,6 +45,12 @@ flowchart LR
     A3["3. Hybrid: Shared App"] --> D3[("SMB Shared DB")]
     A3 --> D4[("Ent Dedicated DB")]
 ```
+
+> [!model]
+> Think of the tenancy spectrum like **housing**: a **Silo** is a detached single-family house (total privacy, high cost and maintenance per occupant), **Schema-per-Tenant** is a townhouse sharing a foundation but with separate interiors, and a **Shared-Schema Pool with RLS** is a high-rise apartment building with electronic keycards (RLS policies) ensuring residents can only unlock their own floor and unit.
+
+> [!pitfall]
+> **Relying on developer discipline for `WHERE tenant_id = ?` filtering.** A single omitted `WHERE` clause in a new report or export endpoint turns into an Insecure Direct Object Reference (IDOR) across all tenants. Always enforce PostgreSQL Row-Level Security (`ENABLE ROW LEVEL SECURITY`) with a fail-closed policy so an unset `app.current_tenant` returns zero rows.
 
 ---
 
@@ -399,6 +428,79 @@ A tenant boundary is a full-stack constraint. RLS protects only relational queri
 1. **Object / File Storage (S3 / GCS):** Storing invoice PDFs in a shared bucket using predictable numeric keys (`s3://invoices/invoice_1042.pdf`) without tenant prefixes (`s3://invoices/{tenant_id}/invoice_1042.pdf`) allows users to access other tenants' documents directly via URL manipulation.
 2. **Distributed Cache (Redis):** Caching user profiles or authorization tokens using flat keys (`SET user:1042 "..."`) instead of tenant-prefixed keys (`SET tenant:{tenant_id}:user:1042 "..."`) results in cache collisions and cross-tenant data leaks.
 3. **Background Job Queues (Celery / RabbitMQ / SQS):** Enqueuing background tasks with only an entity ID (`process_order(order_id=552)`) without passing and verifying the `tenant_id` context causes background worker threads to execute operations without tenant isolation.
+</details>
+
+---
+
+> [!cheatsheet] Tenancy Models & Decision Framework — Master Cheat Sheet
+> ### 1. Isolation Spectrum
+> - **Silo (Database/Infra per Tenant):** Strongest physical & compliance boundary; highest cost and migration overhead.
+> - **Schema-per-Tenant:** Moderate isolation; hits PostgreSQL catalog (`pg_class`) and migration limits above ~500 tenants.
+> - **Pool (Shared Schema + RLS):** Maximum packing density and instant onboarding; requires strict RLS and non-superuser DB roles.
+> - **Hybrid:** Shared Pool for SMBs + dedicated Silos for Enterprise contracts.
+>
+> ### 2. Full-Stack Boundary Checklist
+> - [ ] Enable `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` on all tenant tables and connect as a non-superuser role
+> - [ ] Bind `SET LOCAL app.current_tenant = :tid` inside every transaction so unset context fails closed (0 rows)
+> - [ ] Use composite `UNIQUE (tenant_id, email)` instead of global `UNIQUE (email)`
+> - [ ] Namespace Redis keys (`tenant:{tid}:...`), S3 prefixes (`{tid}/...`), and background job payloads with `tenant_id`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **When would you choose Shared Schema + RLS over Schema-per-Tenant or Database-per-Tenant?**  
+> Choose Shared Schema + RLS when onboarding thousands of SMB or self-serve tenants where low cost per tenant, sub-second signup, and single-pass schema migrations matter. Move to Hybrid or Database-per-Tenant (Silo) when enterprise contracts or regulations (HIPAA, FedRAMP, data residency) require physical separation or independent backup/restore lifecycles. Schema-per-Tenant is rarely optimal past a few hundred tenants because PostgreSQL system catalog bloat (`pg_class`) and sequential DDL migrations create severe operational bottlenecks.
+
+> [!interview]
+> **Why is application-level `WHERE tenant_id = ?` filtering insufficient for multi-tenant isolation, and how does PostgreSQL RLS close the gap?**  
+> Application-level `WHERE` clauses rely on every developer remembering the filter on every new endpoint, report, and background job; one missed clause creates a cross-tenant IDOR leak. PostgreSQL RLS enforces the `tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid` predicate inside the storage engine on every query. When paired with a non-superuser DB role and transaction-scoped `SET LOCAL`, missing context fails closed and returns zero rows.
+
+> [!interview]
+> **Even with 100% PostgreSQL RLS coverage, where else can cross-tenant data leaks occur?**  
+> Leaks commonly occur in non-relational seams: Redis caches using flat keys (`user:1042`) instead of tenant-prefixed keys (`tenant:{tid}:user:1042`), object storage buckets using sequential keys (`invoices/1042.pdf`) without tenant prefixes, and background job queues (Celery/SQS) that enqueue entity IDs without propagating and re-verifying `tenant_id`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Tenancy Models & Decision Framework Quiz](/practice/quiz/backend-saas-tenancy-models/).
+
+<details>
+<summary><strong>1. What is the primary difference between Silo, Pool, and Hybrid tenancy models?</strong></summary>
+
+Silo gives each tenant dedicated infrastructure/databases, Pool shares infrastructure and schema using logical isolation (e.g., RLS), and Hybrid places SMBs in a shared Pool while carving out dedicated Silos for Enterprise tenants.
+</details>
+
+<details>
+<summary><strong>2. Why does a Schema-per-Tenant PostgreSQL design degrade past ~500–4,000 tenants?</strong></summary>
+
+Each schema duplicates every table, index, and constraint in `pg_class` and `pg_attribute`, bloating the relation cache (`relcache`), starving buffer memory, and forcing DDL migrations to run sequentially across thousands of schemas.
+</details>
+
+<details>
+<summary><strong>3. Why must B2B SaaS user tables use <code>UNIQUE (tenant_id, email)</code> instead of <code>email TEXT UNIQUE</code>?</strong></summary>
+
+External consultants, accountants, and contractors often belong to multiple independent client organizations on the same SaaS platform. A global unique email constraint blocks them from joining a second tenant.
+</details>
+
+<details>
+<summary><strong>4. What happens in a fail-closed PostgreSQL RLS policy when <code>app.current_tenant</code> is empty or unset?</strong></summary>
+
+Using `NULLIF(current_setting('app.current_tenant', true), '')::uuid` evaluates to `NULL`, and `tenant_id = NULL` is never true in SQL, so the query safely returns 0 rows instead of leaking data.
+</details>
+
+<details>
+<summary><strong>5. Why does connecting as the PostgreSQL <code>postgres</code> superuser break RLS testing or production isolation?</strong></summary>
+
+PostgreSQL superusers and table owners bypass Row-Level Security policies by default unless `FORCE ROW LEVEL SECURITY` is set (and superusers always bypass). Production apps must connect as an unprivileged role.
+</details>
+
+<details>
+<summary><strong>6. Name three non-database layers where a tenant boundary must also be enforced.</strong></summary>
+
+Distributed caches (Redis key prefixing), object storage (S3/GCS tenant key prefixes), and background job queues (propagating `tenant_id` in job payloads and validating it in workers).
 </details>
 
 ---

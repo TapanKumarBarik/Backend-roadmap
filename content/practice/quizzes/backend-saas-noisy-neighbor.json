@@ -1,0 +1,211 @@
+{
+  "title": "Scaling and the Noisy-Neighbor Problem at the App Layer",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/15-multi-tenancy-and-saas-architecture/05-scaling-and-noisy-neighbor-at-the-app-layer/README.md",
+  "description": "Distributed Redis token-bucket rate limiting, algorithm trade-offs, thread-pool and queue starvation defenses, and isolating high-CPU noisy neighbors.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "You store a `TokenBucket(capacity=10)` in a Python dictionary inside FastAPI and run 8 ECS replicas behind a round-robin LB. What burst capacity does Tenant A effectively get?",
+      "options": [
+        { "id": "a", "text": "10 requests" },
+        { "id": "b", "text": "80 requests (10 × 8 instances)" },
+        { "id": "c", "text": "1 request" },
+        { "id": "d", "text": "0 requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each replica holds an independent local heap dictionary; round-robin distribution lets Tenant A consume 10 tokens on each of the 8 replicas."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should distributed rate limiters in multi-tenant SaaS be keyed primarily by `tenant_id` rather than `user_id` or client IP?",
+      "options": [
+        { "id": "a", "text": "Redis cannot hash IP addresses" },
+        { "id": "b", "text": "Capacity must align with the organization's purchased plan tier rather than individual user counts or shared NAT IPs" },
+        { "id": "c", "text": "User IDs are never available in HTTP requests" },
+        { "id": "d", "text": "IP-based limits always return 200 OK" }
+      ],
+      "answer": ["b"],
+      "explanation": "Per-user limits penalize 500-seat Enterprise orgs while letting multi-user Free orgs aggregate excess traffic; corporate NATs also share one IP across many users."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Redis throttling algorithm uses minimal memory (2 fields: `tokens`, `last_updated`), permits controlled bursts, and is the default for general API rate limiting?",
+      "options": [
+        { "id": "a", "text": "Token Bucket" },
+        { "id": "b", "text": "Sliding Window Log" },
+        { "id": "c", "text": "Fixed Window Counter" },
+        { "id": "d", "text": "Global Mutex Lock" }
+      ],
+      "answer": ["a"],
+      "explanation": "Token Bucket stores only `tokens` and `last_updated` per tenant, refills smoothly, and handles short legitimate bursts cleanly."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which throttling algorithm eliminates edge-of-window doubling with absolute precision and fits high-value security endpoints (e.g., 2FA, password reset)?",
+      "options": [
+        { "id": "a", "text": "Leaky Bucket" },
+        { "id": "b", "text": "Sliding Window Log" },
+        { "id": "c", "text": "Random Drop" },
+        { "id": "d", "text": "DNS Round Robin" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sliding Window Log tracks exact request timestamps in a sorted set, preventing boundary bursts at the cost of higher memory per tenant."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must a Redis Token Bucket script execute inside a single Lua script (`EVALSHA`)?",
+      "options": [
+        { "id": "a", "text": "To make the code run in the browser" },
+        { "id": "b", "text": "To perform read-refill-decrement-expire atomically without race conditions between concurrent API pods" },
+        { "id": "c", "text": "Because Redis does not support `GET` commands" },
+        { "id": "d", "text": "To persist rate limits to S3" }
+      ],
+      "answer": ["b"],
+      "explanation": "Redis executes Lua scripts atomically, preventing two API pods from reading the same token count and both approving a request."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: In the Token Bucket Lua script, `ratelimit:t_acme` and `ratelimit:t_globex` are independent keys, so Acme exhausting its bucket has zero effect on Globex.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Keying buckets by `tenant_id` isolates rate-limit state per tenant."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does one tenant launching 200 parallel slow CSV export requests cause a `504` outage for all 14,000 other tenants?",
+      "options": [
+        { "id": "a", "text": "The CSV files overwrite DNS records" },
+        { "id": "b", "text": "The slow exports saturate all 192 shared Gunicorn/WSGI worker threads (thread pool starvation), blocking every other tenant's requests" },
+        { "id": "c", "text": "PostgreSQL deletes all tables" },
+        { "id": "d", "text": "HTTP/2 stops supporting JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unbounded per-tenant concurrency lets one tenant's slow synchronous requests occupy every shared worker thread."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What architectural defenses stop HTTP thread-pool starvation from heavy export endpoints?",
+      "options": [
+        { "id": "a", "text": "Per-tenant `MaxConcurrentRequests` caps and offloading exports to asynchronous background jobs" },
+        { "id": "b", "text": "Increasing the browser timeout to 1 hour" },
+        { "id": "c", "text": "Disabling TLS" },
+        { "id": "d", "text": "Removing all database indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping concurrent in-flight requests per tenant and moving heavy exports to async workers keeps API ingress threads responsive."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A Free-tier tenant enqueues 50,000 webhook jobs, delaying Enterprise tasks by 4 hours. What caused this?",
+      "options": [
+        { "id": "a", "text": "Using a single global FIFO background queue instead of fair-share or per-tier partitioned queues (VIP vs Standard)" },
+        { "id": "b", "text": "Using UUIDs instead of integer IDs" },
+        { "id": "c", "text": "Enabling PostgreSQL RLS" },
+        { "id": "d", "text": "Using `SET LOCAL`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single shared FIFO queue has no tenant fairness; partitioning queues by plan tier isolates Enterprise SLAs from Free-tier backlogs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "An Enterprise customer stays well within their 500 req/s rate limit, yet their nightly full-table-scan query drives shared PostgreSQL CPU to 100%. Why doesn't rate limiting fix this?",
+      "options": [
+        { "id": "a", "text": "Because Redis is down" },
+        { "id": "b", "text": "Because the customer is not exceeding request velocity—the bottleneck is per-query resource intensity on shared compute" },
+        { "id": "c", "text": "Because rate limits only apply to `POST` requests" },
+        { "id": "d", "text": "Because PostgreSQL ignores rate limits" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rate limiting governs request count per second, not CPU/IO cost per query; heavy analytical queries need Read Replicas, `statement_timeout`, or dedicated Silos."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which combination of defenses best mitigates a high-CPU analytical query from an Enterprise tenant?",
+      "options": [
+        { "id": "a", "text": "Route analytical queries to a Read Replica, enforce `statement_timeout` on the shared transactional pool, or move the tenant to a Dedicated Silo" },
+        { "id": "b", "text": "Drop their rate limit to 1 req/min" },
+        { "id": "c", "text": "Remove pagination limits" },
+        { "id": "d", "text": "Store rate limits in local Python dictionaries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating analytical workloads onto Read Replicas or Dedicated Silos and capping transactional query duration protects shared OLTP latency."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: Enforcing strict cursor pagination (`limit <= 100`) helps prevent memory/OOM cascades when a large tenant queries millions of rows.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bounding page sizes prevents a single API call from loading an entire tenant's multi-million-row dataset into application heap memory."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which HTTP status code and header should be returned when a tenant's token bucket returns `allowed = 0` and `retry_after = 2`?",
+      "options": [
+        { "id": "a", "text": "`402 Payment Required`" },
+        { "id": "b", "text": "`429 Too Many Requests` with `Retry-After: 2`" },
+        { "id": "c", "text": "`403 Forbidden`" },
+        { "id": "d", "text": "`500 Internal Server Error`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`429 Too Many Requests` with `Retry-After` tells well-behaved clients exactly how long to back off."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which throttling algorithm enforces a strictly smooth, constant egress rate with zero bursts (ideal for outbound webhook dispatchers)?",
+      "options": [
+        { "id": "a", "text": "Leaky Bucket" },
+        { "id": "b", "text": "Token Bucket" },
+        { "id": "c", "text": "Unbounded FIFO" },
+        { "id": "d", "text": "Optimistic Locking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaky Bucket smooths bursty arrivals into a constant, steady outflow rate."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is 'Tiered Partitioning' in multi-tenant infrastructure isolation?",
+      "options": [
+        { "id": "a", "text": "Giving every Free user a dedicated Kubernetes cluster" },
+        { "id": "b", "text": "Running dedicated worker queues and app pods per plan tier (e.g., Free vs Enterprise) so Free-tier storms cannot impact Enterprise pods" },
+        { "id": "c", "text": "Splitting one SQL row across two databases" },
+        { "id": "d", "text": "Disabling HTTPS for Free-tier tenants" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tiered Partitioning gives high-value tiers isolated compute/queues without the full cost of per-tenant Silos."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Hierarchical rate limiting combines a primary `tenant_id` bucket scaled by plan tier with a generous per-user safety ceiling.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "This protects the organization's shared plan quota from a single compromised user while still scaling capacity with the tenant's purchased tier."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Protobuf Schema Design and Evolution",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/16-grpc-deep-dive/00-protobuf-schema-design-and-evolution/README.md",
+  "description": "Protobuf binary tag/wire-type anatomy, wire-compatible vs breaking schema evolution, reserved numbers and names, enum _UNSPECIFIED, FieldMask, and buf breaking.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Protocol Buffers binary wire format transmit to identify each field?",
+      "options": [
+        { "id": "a", "text": "The ASCII field name as JSON keys" },
+        { "id": "b", "text": "A varint tag encoding `(field_number << 3) | wire_type`—never field names" },
+        { "id": "c", "text": "The full `.proto` file header on every message" },
+        { "id": "d", "text": "Only the field's SQL column name" }
+      ],
+      "answer": ["b"],
+      "explanation": "Protobuf omits field names on the wire and packs `(field_number << 3) | wire_type` into a compact varint tag."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you assign field numbers 1 through 15 to your highest-frequency `.proto` fields?",
+      "options": [
+        { "id": "a", "text": "Fields 16+ are not supported in proto3" },
+        { "id": "b", "text": "Numbers 1–15 encode their tag in a single byte, whereas 16–2047 require two bytes" },
+        { "id": "c", "text": "Numbers 1–15 are automatically encrypted" },
+        { "id": "d", "text": "Numbers 16+ cannot be `optional`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because 3 bits of the tag byte are used for the wire type, 4 value bits remain—fitting field numbers 1–15 into 1 byte."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Protobuf Wire Type ID is used for `int32`, `int64`, `bool`, `enum`, and `sint32`?",
+      "options": [
+        { "id": "a", "text": "Wire Type 0 (Varint)" },
+        { "id": "b", "text": "Wire Type 1 (64-bit)" },
+        { "id": "c", "text": "Wire Type 2 (Length-delimited)" },
+        { "id": "d", "text": "Wire Type 5 (32-bit)" }
+      ],
+      "answer": ["a"],
+      "explanation": "All variable-length integer types, booleans, and enums share Wire Type 0 (Varint)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is changing an existing field from `int32` to `sint32` a silent data corruption bug?",
+      "options": [
+        { "id": "a", "text": "They use different Wire Type IDs" },
+        { "id": "b", "text": "Both use Wire Type 0, but `sint32` uses ZigZag encoding—so an old `int32` decoder reads `-50` as `+99` with no parse error" },
+        { "id": "c", "text": "`sint32` is 64-bit" },
+        { "id": "d", "text": "`int32` only supports positive numbers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because both share Wire Type 0, decoding succeeds silently while ZigZag-encoded negative integers become positive numbers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens on the wire if you change a field from `float` (Wire Type 5) to `double` (Wire Type 1) in-place?",
+      "options": [
+        { "id": "a", "text": "Protobuf automatically casts 4 bytes to 8 bytes" },
+        { "id": "b", "text": "The `double` decoder reads 8 bytes instead of 4, consuming 4 bytes of the next field and corrupting subsequent fields" },
+        { "id": "c", "text": "It is 100% wire-compatible" },
+        { "id": "d", "text": "gRPC converts the message to JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "`float` is 4-byte fixed (Wire Type 5) while `double` is 8-byte fixed (Wire Type 1); reading 8 bytes misaligns the stream."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Changing a field from `int32` to `int64` is wire-compatible in Protobuf.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Both `int32` and `int64` use Wire Type 0 and standard two's-complement varint encoding."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When deleting a field from a `.proto` message, what must you add to prevent future breaking bugs?",
+      "options": [
+        { "id": "a", "text": "A comment saying `// deleted`" },
+        { "id": "b", "text": "Both `reserved <number>;` and `reserved \"<name>\";`" },
+        { "id": "c", "text": "Only `reserved <number>;`" },
+        { "id": "d", "text": "Reassign the number to a `string` field" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reserving the number prevents binary wire collisions with old clients; reserving the name protects protobuf-JSON and reflection mappings."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should every proto3 `enum` reserve value `0` for `*_UNSPECIFIED`?",
+      "options": [
+        { "id": "a", "text": "Proto3 syntax forbids `0` from being named anything else" },
+        { "id": "b", "text": "Unset scalar/enum fields default to `0` on the wire, so `0` as `UNSPECIFIED` distinguishes unset from an explicit state" },
+        { "id": "c", "text": "Enum `0` is skipped during compilation" },
+        { "id": "d", "text": "`0` takes 8 bytes on the wire" }
+      ],
+      "answer": ["b"],
+      "explanation": "With implicit presence, an omitted enum decodes as `0`; reserving `0` as `UNSPECIFIED` prevents defaulting to a real business state."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Renaming a field in `.proto` is wire-compatible for binary Protobuf decoders, even though it breaks compile-time SDK references and protobuf-JSON keys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Binary wire encoding uses only field numbers and wire types, not field names."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you distinguish an intentionally cleared string (`bio = \"\"`) from an omitted field in a proto3 partial-update RPC?",
+      "options": [
+        { "id": "a", "text": "Use `optional` for explicit presence (`has_bio()`) or pass a `google.protobuf.FieldMask`" },
+        { "id": "b", "text": "Use `sint32`" },
+        { "id": "c", "text": "Set field number to `0`" },
+        { "id": "d", "text": "Disable HTTP/2" }
+      ],
+      "answer": ["a"],
+      "explanation": "`optional` adds a presence bitmask and `FieldMask` explicitly lists the paths the client intends to update."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Wire Type ID is used for `string`, `bytes`, embedded sub-messages, and packed `repeated` fields?",
+      "options": [
+        { "id": "a", "text": "Wire Type 0 (Varint)" },
+        { "id": "b", "text": "Wire Type 1 (64-bit)" },
+        { "id": "c", "text": "Wire Type 2 (Length-delimited)" },
+        { "id": "d", "text": "Wire Type 5 (32-bit)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Length-delimited fields (Wire Type 2) prefix a varint byte length before the raw payload bytes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `buf` CLI command verifies in CI that your `.proto` changes are backward-compatible with `main`?",
+      "options": [
+        { "id": "a", "text": "`buf breaking --against \".git#branch=main\"`" },
+        { "id": "b", "text": "`buf format --write`" },
+        { "id": "c", "text": "`grpcurl -plaintext list`" },
+        { "id": "d", "text": "`protoc --version`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`buf breaking` compares the current schema against a git branch or image and fails if any wire- or source-breaking change is detected."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If you need higher precision than `float price = 3;` without breaking existing clients, what is the safe migration path?",
+      "options": [
+        { "id": "a", "text": "Change field 3 from `float` to `double` directly" },
+        { "id": "b", "text": "Add a new field (e.g., `double price_exact = 12;`), dual-write during transition, and later `reserved` field 3" },
+        { "id": "c", "text": "Change field 3 to `string`" },
+        { "id": "d", "text": "Reuse field 3 for `int64`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding a new field number and dual-writing preserves wire compatibility for old clients while migrating to the new type."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Adding a new `optional` field with an unused field number is both forward- and backward-compatible on the wire.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Old decoders skip unknown field numbers (storing them in UnknownFieldSet), and new decoders handle the absent optional field cleanly."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens when an older proto3 server receives a message containing a newly added field number it doesn't recognize?",
+      "options": [
+        { "id": "a", "text": "It crashes with a fatal parse error" },
+        { "id": "b", "text": "It safely skips/preserves the unknown field in `UnknownFieldSet` without failing" },
+        { "id": "c", "text": "It drops the TCP connection" },
+        { "id": "d", "text": "It deletes the database" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because every tag includes the wire type, decoders know how many bytes to skip even for unknown field numbers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the recommended way to introduce genuinely breaking API redesigns in gRPC/Protobuf?",
+      "options": [
+        { "id": "a", "text": "Mutate existing `v1` messages in place" },
+        { "id": "b", "text": "Version the package (e.g., `shop.v1` -> `shop.v2`) and run both side-by-side during migration" },
+        { "id": "c", "text": "Delete all `reserved` statements" },
+        { "id": "d", "text": "Switch to XML" }
+      ],
+      "answer": ["b"],
+      "explanation": "Package versioning (`v1`, `v2`) isolates breaking redesigns without disrupting existing `v1` clients."
+    }
+  ]
+}

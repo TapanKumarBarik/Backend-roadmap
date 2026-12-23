@@ -1,8 +1,27 @@
 # Module 09: API Gateways and Backend-for-Frontend (BFF)
 
-> **Prerequisites**: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md), [01-grpc-fundamentals](../01-grpc-fundamentals/README.md), [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), and [08-webhooks-vs-polling-vs-websockets-tradeoffs](../08-webhooks-vs-polling-vs-websockets-tradeoffs/README.md).  
-> **Estimated Reading Time**: 30 minutes  
-> **Target Audience**: Principal Backend Engineers, Cloud Architects, and Engineering Managers structuring scalable edge tiers for multi-service and multi-client systems.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 10 of 13** · Prerequisites: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md), [01-grpc-fundamentals](../01-grpc-fundamentals/README.md), [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), [08-webhooks-vs-polling-vs-websockets-tradeoffs](../08-webhooks-vs-polling-vs-websockets-tradeoffs/README.md)
+
+> [!sixty]
+> 1. **Decouple edge policy from client shaping.** An **API Gateway** enforces domain-agnostic cross-cutting concerns (TLS, JWT auth, rate limits, coarse routing); a **BFF** is a domain-aware adapter owned by a specific frontend team.
+> 2. **Never copy-paste auth and rate-limit middleware across services.** Decentralized edge policy drifts over time—one unpatched service accepting `"alg": "none"` JWTs or stale rate limits compromises the whole fleet.
+> 3. **Know the four networking layers.** **Ingress** handles L7 cluster routing, **API Gateway** enforces auth/quotas, **BFF** aggregates screen data, and **Service Mesh** handles east-west mTLS and retries.
+> 4. **Adopt gateways and BFFs only when pain justifies them.** A single monolith with one web client should not add a gateway + two BFFs—every extra tier adds a network hop and deployment pipeline.
+> 5. **Lock down the downstream trust boundary.** If the gateway forwards `X-User-Id` over plain HTTP, isolate internal services via VPC private subnets, mTLS, or short-lived signed internal tokens so attackers cannot spoof headers.
+
+## Roadmap
+
+Copy-pasting JWT and rate-limit middleware across six microservices inevitably drifts until one unpatched service accepts unsigned tokens and leaks 1.8M customer records.
+
+After this lecture you will be able to:
+- Separate responsibilities cleanly across **Ingress**, **API Gateway**, **Backend-for-Frontend (BFF)**, and **Service Mesh**.
+- Evaluate when an API Gateway, BFF, or GraphQL Federation earns its keep versus when it is **premature complexity**.
+- Implement an **edge auth + rate-limiting reverse proxy** with trusted identity header injection in Go, TypeScript, Python, and C#.
+- Harden the **gateway-to-origin trust boundary** using VPC isolation, mTLS, or signed internal tokens.
+
+> [!key]
+> Keep your API Gateway strictly domain-agnostic for centralized auth, quotas, and routing—put UI-specific aggregation in a dedicated BFF, and isolate downstream services so forwarded identity headers can never be spoofed.
 
 ---
 
@@ -52,6 +71,12 @@ flowchart TD
     style Gateway fill:#ffeeba,stroke:#856404,stroke-width:2px
     style Mesh fill:#d4edda,stroke:#28a745,stroke-width:2px
 ```
+
+> [!model]
+> Think of an **API Gateway** like **airport security and customs** (checks passports, enforces baggage limits, and routes passengers to terminals without knowing what is inside their carry-on), while a **BFF** is a **personal concierge at the arrival gate** (gathers baggage, hotel keys, and car rental into one package tailored for a specific traveler).
+
+> [!pitfall]
+> **Building a "Bloated Smart Gateway" or trusting unauthenticated `X-User-Id` headers internally.** Embedding GraphQL entity stitching inside the central API gateway turns it into a cross-team bottleneck, and exposing internal services without VPC isolation or mTLS lets attackers spoof `X-User-Id: usr_admin`.
 
 ---
 
@@ -469,9 +494,82 @@ This architecture is **grossly premature** and introduces significant unearned t
 
 ---
 
+> [!cheatsheet] API Gateways & Backend-for-Frontend (BFF) — Master Cheat Sheet
+> ### 1. Layer Responsibilities
+> - **Ingress Controller:** L7 host/path routing, TLS termination into Kubernetes.
+> - **API Gateway:** Centralized JWT/API-key auth, rate limiting, quotas, WAF, coarse routing (domain-agnostic).
+> - **BFF (Backend-for-Frontend):** Per-client (Web/Mobile) fan-out, GraphQL/REST shaping, DTO translation (domain-aware).
+> - **Service Mesh:** East-west mTLS, retries, circuit breaking, telemetry between pods.
+>
+> ### 2. Edge Hardening Checklist
+> - [ ] Terminate external auth once at the API Gateway; strip raw client secrets before forwarding
+> - [ ] Keep business aggregation out of the API Gateway (use a BFF instead)
+> - [ ] Restrict downstream services via VPC private subnets, NetworkPolicies, or mTLS
+> - [ ] Avoid adding a gateway/BFF to a single-client monolith until multi-service or partner needs arise
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between an API Gateway and a Backend-for-Frontend (BFF)?**  
+> An **API Gateway** is a single, domain-agnostic edge proxy handling cross-cutting policies (TLS, auth, rate limiting, routing) for all traffic. A **BFF** is a domain-aware adapter tailored to one client type (e.g., Mobile vs. Web) that aggregates and shapes responses from multiple backend services.
+
+> [!interview]
+> **Why is duplicating JWT validation and rate limiting across microservices dangerous?**  
+> Independent release cycles cause configuration drift—one service may run an outdated JWT library (e.g., accepting `"alg": "none"`) or a forgotten high rate limit, creating a weakest-link breach. Centralizing edge policy in an API Gateway eliminates drift.
+
+> [!interview]
+> **If an API Gateway strips `Authorization` and forwards `X-User-Id`, how do you prevent header spoofing?**  
+> Place downstream services in private VPC subnets with security groups/NetworkPolicies that only accept traffic from the gateway, enforce **mTLS** via a service mesh, or have the gateway sign a short-lived internal JWT/HMAC header.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Gateways and BFF Quiz](/practice/quiz/backend-adv-api-gateways-and-bff/).
+
+<details>
+<summary><strong>1. Which layer is responsible for east-west mTLS and circuit breaking between internal pods?</strong></summary>
+
+The **Service Mesh** (e.g., Istio, Linkerd), whereas Ingress and API Gateways handle north-south traffic entering the cluster.
+</details>
+
+<details>
+<summary><strong>2. Why is embedding GraphQL entity stitching inside a central API Gateway an anti-pattern?</strong></summary>
+
+It creates a "Bloated Smart Gateway" that couples platform edge deployments to UI feature changes and turns the gateway into an organizational bottleneck.
+</details>
+
+<details>
+<summary><strong>3. What caused the "Drift of Six Gates" SEV-1 breach?</strong></summary>
+
+Six microservices each maintained copy-pasted auth and rate-limit middleware; `loans` drifted to an outdated JWT check (`"alg": "none"`) and `cards` kept a 10,000 req/min limit.
+</details>
+
+<details>
+<summary><strong>4. When is deploying an API Gateway and two BFFs considered premature?</strong></summary>
+
+For a small monolith with a single web client—where it adds extra network hops, deployment pipelines, and operational overhead without solving a real multi-service or multi-client pain.
+</details>
+
+<details>
+<summary><strong>5. What should an API Gateway do with the raw `Authorization` or `X-API-Key` header after validating it?</strong></summary>
+
+Strip the raw credential and inject a verified internal identity header (such as `X-User-Id`) before proxying to trusted downstream services.
+</details>
+
+<details>
+<summary><strong>6. How do you secure `X-User-Id` headers between the gateway and internal services?</strong></summary>
+
+Combine private VPC subnet/NetworkPolicy isolation (allowing traffic only from the gateway) with **mTLS** or short-lived signed internal tokens.
+</details>
+
+---
+
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-017: API Gateway Explained](https://backendroadmap.com/notes/system-design/SD-C-017.pdf). Each section in one file: [Phase 2, APIs (PDF)](https://backendroadmap.com/notes/system-design/Phase2_APIs_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-C-017: API Gateway Explained](/notes/system-design/SD-C-017.pdf). Each section in one file: [Phase 2, APIs (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

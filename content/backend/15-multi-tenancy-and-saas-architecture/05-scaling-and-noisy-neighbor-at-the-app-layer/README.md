@@ -1,11 +1,36 @@
 # Module 05: Scaling and the Noisy-Neighbor Problem at the App Layer
 
+<!-- hero: hld -->
+**Track 15: Multi-Tenancy & SaaS Architecture · Lesson 6 of 7** · Prerequisites: [00-tenancy-models-and-decision-framework](../00-tenancy-models-and-decision-framework/README.md), [01-tenant-identification-and-request-routing](../01-tenant-identification-and-request-routing/README.md), [02-auth-and-authorization-across-tenants](../02-auth-and-authorization-across-tenants/README.md), [04-billing-plans-and-usage-metering](../04-billing-plans-and-usage-metering/README.md), [Track 05: Caching and Performance](../../05-caching-and-performance/README.md)
+
+> [!sixty]
+> 1. **Govern traffic at the `tenant_id` boundary, not just by IP or user.** Per-IP or per-user limits either throttle legitimate 500-seat enterprises or let a free org multiply capacity across users.
+> 2. **In-memory rate limiters leak across scaled replicas.** With 8 pods behind a round-robin load balancer, a local `TokenBucket(capacity=10)` grants 80 req/s; use centralized Redis + atomic Lua scripts.
+> 3. **Use Token Bucket for general APIs and Sliding Window Log for security endpoints.** Token Bucket permits controlled bursts with minimal memory (2 keys), while Sliding Window Log prevents boundary-doubling on auth/reset routes.
+> 4. **Isolate heavy async workloads into tiered queues and worker pools.** A single global FIFO queue lets one free-tier bulk import starve Enterprise jobs for hours; partition VIP vs. Standard queues.
+> 5. **Rate limits alone cannot stop CPU-intensive "legitimate" neighbors.** An Enterprise customer within their RPS limit can still saturate shared DB CPU with a full-table scan; isolate them via read replicas, `statement_timeout`, or dedicated silos.
+
 > **Prerequisites:** [00-tenancy-models-and-decision-framework](../00-tenancy-models-and-decision-framework/README.md), [01-tenant-identification-and-request-routing](../01-tenant-identification-and-request-routing/README.md), [02-auth-and-authorization-across-tenants](../02-auth-and-authorization-across-tenants/README.md), [04-billing-plans-and-usage-metering](../04-billing-plans-and-usage-metering/README.md), and [Track 05: Caching and Performance](../../05-caching-and-performance/README.md).  
 > **Estimated Reading Time:** 28 minutes  
 > **Target Audience:** Senior backend engineers and platform architects designing multi-tenant resource governors, distributed rate limiters, tiered worker pools, and feature gating engines.
 
 > [!TIP]
 > **The Golden Rule of Application-Layer Tenant Isolation:** Never limit traffic solely by client IP or individual user ID. Multi-tenant capacity must be governed at the **tenant boundary**: enforce distributed rate limiting keyed by `tenant_id` scaled by plan tier, isolate expensive asynchronous workloads into partitioned worker queues, and implement circuit breakers to shed pathological tenant traffic before it exhausts shared application thread pools.
+
+## Roadmap
+
+In a shared SaaS pool, one customer's runaway cron job or heavy export shouldn't take down 10,000 other organizations—yet without application-layer bulkheads and distributed governors, a single noisy neighbor can exhaust every worker thread in seconds.
+
+After this lecture you will be able to:
+- Implement distributed per-tenant Token Bucket rate limiting in Redis using atomic Lua scripts (`EVALSHA`) and return `429` with `Retry-After`.
+- Choose between Token Bucket, Leaky Bucket, Sliding Window Log, and Sliding Window Counter algorithms based on burst and precision needs.
+- Prevent thread-pool and queue starvation using per-tenant concurrency caps, tiered worker queues (VIP vs. Standard), and cursor pagination.
+- Diagnose why rate limiting fails against low-RPS, high-CPU queries and mitigate them with read replicas, `statement_timeout`, and tiered silos.
+
+> [!key]
+> Isolate noisy neighbors across every shared resource—enforce distributed Redis rate limits keyed by `tenant_id`, cap per-tenant in-flight concurrency, and partition background queues by plan tier.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -46,6 +71,12 @@ sequenceDiagram
         App-->>Client: 429 Too Many (Retry: 12s)
     end
 ```
+
+> [!model]
+> Think of application-layer tenant isolation like **watertight bulkheads on a ship**: if one compartment (Tenant A's burst or slow CSV export) floods, bulkheads (distributed token buckets, per-tenant concurrency caps, and tiered worker queues) seal off that compartment so the rest of the ship stays afloat.
+
+> [!pitfall]
+> **Using in-process memory dictionaries for rate limiting or a single global FIFO background queue.** In-memory buckets multiply effective burst capacity by the number of pods (`Capacity × Pods`), while a single FIFO queue lets one free-tier tenant enqueue 50,000 jobs and delay Enterprise workloads by hours.
 
 ---
 
@@ -740,6 +771,78 @@ Rate limiting and quotas fail here because the customer is **not violating any v
    * **Database Layer:** Route all analytical/reconciliation queries away from the primary transactional database to a dedicated, asynchronously replicated Read Replica.
    * **Compute Layer (Dedicated Silo):** Migrate the Enterprise customer to a dedicated application worker pool or dedicated database partition (schema-per-tenant or database-per-tenant, as explored in Module 00).
    * **Execution Timeouts:** Enforce an aggressive `statement_timeout = 2s` on the shared transactional pool; require long-running batch jobs to run through isolated background workers with separate connection pools.
+</details>
+
+---
+
+> [!cheatsheet] Scaling & Noisy Neighbor at the App Layer — Master Cheat Sheet
+> ### 1. Throttling & Isolation Patterns
+> - **Token Bucket (Redis Lua):** Minimal memory (2 keys), permits controlled bursts; default for per-tenant API limits.
+> - **Per-Tenant Concurrency Cap:** Bounds simultaneous slow requests (e.g., exports) so one tenant can't starve Gunicorn/WSGI threads.
+> - **Tiered Queues (VIP vs Standard):** Separates Enterprise async jobs from Free-tier bulk backlogs.
+>
+> ### 2. Noisy-Neighbor Defense Checklist
+> - [ ] Key distributed rate limiters by `tenant_id` (scaled by plan tier), never local process memory
+> - [ ] Return `429 Too Many Requests` with an accurate `Retry-After` header when throttled
+> - [ ] Enforce strict cursor pagination (`limit <= 100`) and `statement_timeout` (e.g., 2–5s) on shared DB pools
+> - [ ] Offload heavy analytical/reconciliation queries to Read Replicas or dedicated Enterprise Silos
+
+---
+
+## Interview questions
+
+> [!interview]
+> **You deploy an in-memory `TokenBucket(capacity=10)` in FastAPI across 8 ECS containers. Why can Tenant A burst 80 requests/sec?**  
+> Each container maintains its own isolated process memory. A round-robin load balancer spreads 80 requests across the 8 instances (~10 each), so every container sees Tenant A under its local limit of 10. Move rate-limiter state to a shared Redis store evaluated atomically via Lua (`EVALSHA`).
+
+> [!interview]
+> **Why does per-user rate limiting (`60 rpm/user`) break down in B2B SaaS?**  
+> A 500-employee Enterprise customer running integrations through a service account gets unfairly throttled at 60 rpm, while a Free-tier org with multiple users can aggregate higher throughput. Use hierarchical rate limiting: a primary bucket keyed by `tenant_id` scaled to the purchased plan tier, plus a generous per-user safety cap.
+
+> [!interview]
+> **An Enterprise tenant stays well under their 500 req/s rate limit, yet their nightly query spikes shared PostgreSQL CPU to 100%. Why doesn't rate limiting help, and what do you do?**  
+> Rate limiting caps request *velocity*, not per-query *resource intensity*. Lowering their rate limit would breach their SLA. Instead, route analytical queries to dedicated Read Replicas, enforce `statement_timeout` on shared transactional pools, and isolate high-intensity Enterprise accounts into tiered pods or dedicated Silos.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Scaling & Noisy Neighbor Quiz](/practice/quiz/backend-saas-noisy-neighbor/).
+
+<details>
+<summary><strong>1. Why must distributed rate limiting in Redis use an atomic Lua script (`EVALSHA`) instead of `GET` followed by `SET`?</strong></summary>
+
+To eliminate race conditions between concurrent API replicas reading and updating `tokens` and `last_updated` simultaneously.
+</details>
+
+<details>
+<summary><strong>2. Which throttling algorithm is best suited for general API rate limiting when controlled bursts should be allowed?</strong></summary>
+
+**Token Bucket** — it uses minimal Redis memory (`tokens` and `last_updated`), allows bursts up to capacity, and refills smoothly over time.
+</details>
+
+<details>
+<summary><strong>3. How does one tenant running 200 concurrent CSV exports cause a 504 outage for all other tenants?</strong></summary>
+
+The slow exports occupy all shared Gunicorn/WSGI worker threads (thread pool starvation), leaving zero threads to serve other tenants' fast requests.
+</details>
+
+<details>
+<summary><strong>4. Why does a single global FIFO background queue fail in multi-tenant SaaS?</strong></summary>
+
+One noisy tenant enqueuing 50,000 jobs blocks all subsequent tenants' jobs behind a massive backlog; use fair-share queuing or per-tier queues (VIP vs. Standard).
+</details>
+
+<details>
+<summary><strong>5. What HTTP status code and header should a throttled API request return?</strong></summary>
+
+`429 Too Many Requests` along with a `Retry-After` header indicating how many seconds the client should wait before retrying.
+</details>
+
+<details>
+<summary><strong>6. What database-layer protections stop a low-RPS, high-CPU query from starving neighboring tenants?</strong></summary>
+
+Routing heavy analytical jobs to Read Replicas, setting an aggressive `statement_timeout` on the shared transactional pool, or migrating the tenant to a Dedicated Silo.
 </details>
 
 ---

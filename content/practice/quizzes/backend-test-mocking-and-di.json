@@ -1,0 +1,211 @@
+{
+  "title": "Mocking and Dependency Injection for Testability",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/12-testing-and-code-quality/04-mocking-and-dependency-injection-for-testability/README.md",
+  "description": "Wrapping third-party SDKs behind owned interfaces, avoiding over-mocked change detectors, Python import-lookup patching, respx/freezegun, and FastAPI dependency overrides.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the rule 'Never mock what you do not own' mean in practice?",
+      "options": [
+        { "id": "a", "text": "Never write unit tests for open-source code" },
+        { "id": "b", "text": "Wrap third-party SDKs (like Stripe or Boto3) behind a thin domain interface you own, and fake or mock that interface instead of patching vendor internals" },
+        { "id": "c", "text": "Never use Dependency Injection" },
+        { "id": "d", "text": "Always call real third-party production APIs in unit tests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Patching vendor SDK internals couples tests to your assumptions about the library; wrapping them behind your own interface isolates vendor changes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is an over-mocked test often called a 'change-detector'?",
+      "options": [
+        { "id": "a", "text": "It automatically detects git diffs" },
+        { "id": "b", "text": "It asserts on internal method-call sequences, so any internal refactor breaks the test even when external behavior is unchanged" },
+        { "id": "c", "text": "It detects schema drift in OpenAPI" },
+        { "id": "d", "text": "It measures mutation coverage" }
+      ],
+      "answer": ["b"],
+      "explanation": "Over-mocking couples tests to private implementation steps rather than observable business outcomes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What risk does passing `spec=PaymentGateway` to `mocker.Mock(spec=PaymentGateway)` eliminate?",
+      "options": [
+        { "id": "a", "text": "Slow Docker startup" },
+        { "id": "b", "text": "Mocks silently accepting misspelled or non-existent method calls that would fail at runtime on the real class" },
+        { "id": "c", "text": "Database deadlocks" },
+        { "id": "d", "text": "Network timeouts" }
+      ],
+      "answer": ["b"],
+      "explanation": "An un-spec'd mock accepts any attribute or method call; `spec=` enforces the real interface signature."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If `app/services.py` contains `from datetime import now`, which `mocker.patch` target actually intercepts calls inside `app/services.py`?",
+      "options": [
+        { "id": "a", "text": "`mocker.patch(\"datetime.now\")`" },
+        { "id": "b", "text": "`mocker.patch(\"app.services.now\")`" },
+        { "id": "c", "text": "`mocker.patch(\"builtins.now\")`" },
+        { "id": "d", "text": "`mocker.patch(\"os.now\")`" }
+      ],
+      "answer": ["b"],
+      "explanation": "In Python, you must patch where a symbol is imported and looked up (`app.services.now`), not where it was originally defined."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A test sets `app.dependency_overrides[get_current_user] = lambda: AdminUser(id=1)` without cleaning up. What happens in subsequent tests?",
+      "options": [
+        { "id": "a", "text": "FastAPI clears the dictionary automatically after each function" },
+        { "id": "b", "text": "Unauthenticated tests unexpectedly inherit admin privileges because `dependency_overrides` is a global dict on the app" },
+        { "id": "c", "text": "pytest raises a syntax error" },
+        { "id": "d", "text": "The database rolls back the override" }
+      ],
+      "answer": ["b"],
+      "explanation": "`app.dependency_overrides` persists across tests in the same process unless explicitly cleared in a `yield` fixture teardown."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should FastAPI `app.dependency_overrides` be managed in `pytest`?",
+      "options": [
+        { "id": "a", "text": "Set once in `main.py`" },
+        { "id": "b", "text": "Inside a `yield` fixture that calls `app.dependency_overrides.clear()` after `yield`" },
+        { "id": "c", "text": "Never use `dependency_overrides`" },
+        { "id": "d", "text": "Restart the Python interpreter between every test" }
+      ],
+      "answer": ["b"],
+      "explanation": "Teardown after `yield` guarantees `app.dependency_overrides.clear()` runs even if the test fails."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When testing `TaxCalculator`, which collaborates with internal pure classes `TaxRateTable` and `RoundingEngine`, what should you mock?",
+      "options": [
+        { "id": "a", "text": "Mock both `TaxRateTable` and `RoundingEngine`" },
+        { "id": "b", "text": "Mock `RoundingEngine` only" },
+        { "id": "c", "text": "Mock neither—let pure internal domain collaborators run for real and assert on the calculated output" },
+        { "id": "d", "text": "Mock `TaxCalculator` itself" }
+      ],
+      "answer": ["c"],
+      "explanation": "Internal pure domain collaborators are not external I/O boundaries; mocking them creates brittle change-detector tests."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Python library intercepts outbound `httpx` requests at the transport layer to test HTTP client adapters without hitting the network?",
+      "options": [
+        { "id": "a", "text": "`respx`" },
+        { "id": "b", "text": "`freezegun`" },
+        { "id": "c", "text": "`mutmut`" },
+        { "id": "d", "text": "`ruff`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`respx` (and WireMock for multi-language stacks) intercepts outbound HTTP requests at the transport layer."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: `freezegun` and `time-machine` allow unit tests to freeze and advance the system clock deterministically for testing JWT TTLs or subscription expirations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Clock-freezing libraries intercept OS time calls so expiration logic runs deterministically."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What proportion of test doubles should ideally be lightweight in-memory Fakes versus strict interaction Mocks?",
+      "options": [
+        { "id": "a", "text": "100% strict Mocks, 0% Fakes" },
+        { "id": "b", "text": "Roughly 90% in-memory Fakes, reserving strict Mocks for mandatory external side-effect contracts" },
+        { "id": "c", "text": "50% Dummies, 50% Mocks" },
+        { "id": "d", "text": "0% Fakes, 100% live production APIs" }
+      ],
+      "answer": ["b"],
+      "explanation": "In-memory Fakes provide realistic state verification and survive refactoring, while Mocks verify critical side effects like charging a card once."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "You patched `boto3.client` in unit tests, and AWS releases a Boto3 update that changes an internal signature. Why do your unit tests stay green while production crashes?",
+      "options": [
+        { "id": "a", "text": "Because the unit tests intercepted `boto3.client` before real Boto3 code ever ran, testing only your assumptions" },
+        { "id": "b", "text": "Because AWS disables unit tests" },
+        { "id": "c", "text": "Because `pytest` ignores `boto3` errors" },
+        { "id": "d", "text": "Because S3 is eventually consistent" }
+      ],
+      "answer": ["a"],
+      "explanation": "Patching third-party internals hides real SDK behavior; you need an owned adapter interface plus an integration contract test against LocalStack/S3."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: `monkeypatch.setattr` is useful for temporarily overriding configuration flags or environment variables within a single test.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`monkeypatch` automatically restores modified attributes and environment variables when the test finishes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a payment checkout test where validation fails, which assertion verifies that the payment gateway was never invoked?",
+      "options": [
+        { "id": "a", "text": "`mock_gateway.charge.assert_called_once()`" },
+        { "id": "b", "text": "`mock_gateway.charge.assert_not_called()`" },
+        { "id": "c", "text": "`mock_gateway.reset_mock()`" },
+        { "id": "d", "text": "`assert mock_gateway is None`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Negative side-effect verification (`assert_not_called()`) is one of the prime valid uses of a strict interaction Mock."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does Dependency Injection (DI) improve testability without changing production behavior?",
+      "options": [
+        { "id": "a", "text": "It hardcodes `StripeGateway()` inside `OrderService.__init__`" },
+        { "id": "b", "text": "It passes collaborators (like `PaymentGateway` or `OrderRepository`) into the service constructor/parameters so tests can swap in Fakes" },
+        { "id": "c", "text": "It removes all interfaces from the codebase" },
+        { "id": "d", "text": "It requires global singletons" }
+      ],
+      "answer": ["b"],
+      "explanation": "Injecting interfaces through constructors or function arguments creates clean seams for swapping real adapters with in-memory Fakes."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: In Go and TypeScript, defining small single-purpose interfaces (like `type PaymentGateway interface`) gives compile-time `spec=` safety automatically.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Statically typed interfaces in Go, TypeScript, and C# enforce method signatures at compile time, preventing fake/mock drift."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the healthy way to test `OrderService.checkout(cart)` when verifying both order total and email notification?",
+      "options": [
+        { "id": "a", "text": "Assert that private methods `_calculate_tax` and `_format_receipt` were called once each" },
+        { "id": "b", "text": "Assert on `order.total == 108.00` and check `fake_emailer.sent_messages` state" },
+        { "id": "c", "text": "Mock Python's `float` type" },
+        { "id": "d", "text": "Skip assertions and check 100% line coverage" }
+      ],
+      "answer": ["b"],
+      "explanation": "Asserting on the returned domain object and the in-memory Fake's recorded state tests real behavior without coupling to internal steps."
+    }
+  ]
+}

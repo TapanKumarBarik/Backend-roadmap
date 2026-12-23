@@ -1,0 +1,211 @@
+{
+  "title": "Code Quality and Static Analysis",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/12-testing-and-code-quality/06-code-quality-and-static-analysis/README.md",
+  "description": "Mechanical formatters, AST linters, strict static type checking for nullability, McCabe cyclomatic complexity (C901 <= 10), SAST scanners, and pre-commit shift-left gates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What fundamental blind spot of dynamic tests does static analysis solve?",
+      "options": [
+        { "id": "a", "text": "Static analysis executes production SQL queries against PostgreSQL" },
+        { "id": "b", "text": "Static analysis inspects AST structure and type contracts across 100% of source files without executing them, catching unexercised null paths and structural decay" },
+        { "id": "c", "text": "Static analysis replaces all unit and integration tests" },
+        { "id": "d", "text": "Static analysis measures network latency" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dynamic tests only check inputs you remembered to test; static analysis inspects every branch and type contract across the entire codebase."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the '100% Test-Covered Null Dereference Crash' war story, why did unit tests with 100% line coverage miss the `AttributeError`?",
+      "options": [
+        { "id": "a", "text": "Every test fixture populated `billing_address` with a dummy `Address`, so the `None` path for guest checkouts was never exercised or type-checked" },
+        { "id": "b", "text": "Ruff deleted the `None` check" },
+        { "id": "c", "text": "pytest skipped the checkout file" },
+        { "id": "d", "text": "The database column was integer instead of text" }
+      ],
+      "answer": ["a"],
+      "explanation": "Line coverage only proved lines ran with happy fixtures; `mypy --strict` or `strictNullChecks` would have flagged `Address | None` at lint/compile time."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does McCabe cyclomatic complexity (`C901`) measure?",
+      "options": [
+        { "id": "a", "text": "Total lines of comments in a file" },
+        { "id": "b", "text": "The number of linearly independent execution paths through a function" },
+        { "id": "c", "text": "CI runner memory consumption" },
+        { "id": "d", "text": "Database query execution time" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cyclomatic complexity counts independent paths ($M = E - N + 2P$ or branches + 1), which equals the minimum tests needed for full branch coverage."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the recommended McCabe cyclomatic complexity ceiling for maintainable backend functions?",
+      "options": [
+        { "id": "a", "text": "C901 <= 10" },
+        { "id": "b", "text": "C901 <= 50" },
+        { "id": "c", "text": "C901 <= 100" },
+        { "id": "d", "text": "C901 == 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping McCabe complexity <= 10 keeps functions easy to reason about and exhaustively testable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A function fails `C901` with complexity 19 (> 10). What is the proper engineering resolution?",
+      "options": [
+        { "id": "a", "text": "Raise `max-complexity = 25` in `pyproject.toml`" },
+        { "id": "b", "text": "Add `# noqa: C901` to every function in the repo" },
+        { "id": "c", "text": "Decompose the function into small pure helpers (<= 4 complexity) or use table-driven dictionary dispatch" },
+        { "id": "d", "text": "Delete the linter from CI" }
+      ],
+      "answer": ["c"],
+      "explanation": "Decomposing nested conditionals into small helpers or table dispatch eliminates combinatorial complexity and makes each rule independently testable."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should teams keep local pre-commit hooks even when CI runs the exact same Ruff and MyPy checks?",
+      "options": [
+        { "id": "a", "text": "Pre-commit hooks run in <500 ms locally, preventing 8-minute CI context switches, 'fix lint' commit spam, and wasted CI runner queue capacity" },
+        { "id": "b", "text": "CI cannot run Ruff" },
+        { "id": "c", "text": "Pre-commit hooks deploy directly to production" },
+        { "id": "d", "text": "Pre-commit hooks replace unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-commit shifts mechanical checks left to the developer's workstation while CI remains the tamper-proof authoritative gate."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which category of static analysis tool eliminates stylistic formatting debates and noisy git diffs?",
+      "options": [
+        { "id": "a", "text": "SAST Security Scanner" },
+        { "id": "b", "text": "Mechanical Formatter (e.g., `ruff format`, Prettier, `gofumpt`, `dotnet format`)" },
+        { "id": "c", "text": "Mutation Tester" },
+        { "id": "d", "text": "Testcontainer" }
+      ],
+      "answer": ["b"],
+      "explanation": "Canonical mechanical formatters enforce uniform whitespace and layout in sub-second time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which static analysis category detects hardcoded credentials, SQL injection patterns, and unsafe deserialization?",
+      "options": [
+        { "id": "a", "text": "Mechanical Formatter" },
+        { "id": "b", "text": "Cyclomatic Complexity Checker" },
+        { "id": "c", "text": "SAST Security Scanner (e.g., Bandit, Semgrep, CodeQL)" },
+        { "id": "d", "text": "Coverage Reporter" }
+      ],
+      "answer": ["c"],
+      "explanation": "SAST tools scan source ASTs and dependency graphs for security vulnerabilities."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Cognitive complexity weights deeply nested control flow higher than flat conditionals to reflect human working-memory limits.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unlike raw cyclomatic complexity, cognitive complexity penalizes nesting depth because nested `if`/`for` blocks are harder for humans to read."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which TypeScript compiler option enforces strict nullability checks analogous to `mypy --strict`?",
+      "options": [
+        { "id": "a", "text": "`strictNullChecks` (or `strict: true`)" },
+        { "id": "b", "text": "`allowJs: true`" },
+        { "id": "c", "text": "`skipLibCheck: true`" },
+        { "id": "d", "text": "`noResolve: true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`strictNullChecks` prevents dereferencing `null` or `undefined` unions without explicit narrowing."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Go command runs static linting including cyclomatic complexity (`gocyclo`) and nil-dereference analysis (`nilaway`)?",
+      "options": [
+        { "id": "a", "text": "`go fmt`" },
+        { "id": "b", "text": "`golangci-lint run --enable=gocyclo,nilaway ./...`" },
+        { "id": "c", "text": "`go mod tidy`" },
+        { "id": "d", "text": "`go vet --coverage`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`golangci-lint` aggregates multiple Go static analyzers including `gocyclo` and `nilaway`."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: Static linters like Ruff and ESLint can catch bugs such as mutable default arguments (`def f(items=[]):`), unused imports, and shadowed builtins.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "AST linters catch common language footguns and dead code in under 2 seconds."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In C#/.NET CI pipelines, which flags enforce formatting and treat compiler/Roslyn analyzer warnings as build failures?",
+      "options": [
+        { "id": "a", "text": "`dotnet format --verify-no-changes` and `dotnet build -warnaserror`" },
+        { "id": "b", "text": "`dotnet run --ignore-warnings`" },
+        { "id": "c", "text": "`dotnet test --no-build`" },
+        { "id": "d", "text": "`dotnet clean`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--verify-no-changes` fails on unformatted code and `-warnaserror` turns nullable and analyzer warnings into hard gate errors."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is static analysis described as 'the mechanical floor, not the aspirational ceiling'?",
+      "options": [
+        { "id": "a", "text": "Because passing linters and type checks eliminates mechanical noise so human reviewers can focus on architecture, naming, and domain invariants" },
+        { "id": "b", "text": "Because static analysis is optional for production systems" },
+        { "id": "c", "text": "Because static analysis replaces code reviews completely" },
+        { "id": "d", "text": "Because linters verify business requirements" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automating formatting, type safety, and complexity frees human reviewers for high-value architectural feedback."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Ruff command checks only McCabe cyclomatic complexity rules across the project?",
+      "options": [
+        { "id": "a", "text": "`ruff format .`" },
+        { "id": "b", "text": "`ruff check --select C901 .`" },
+        { "id": "c", "text": "`ruff clean .`" },
+        { "id": "d", "text": "`ruff mypy .`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`C901` is Ruff's McCabe complexity rule code."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: If local pre-commit hooks are installed, CI no longer needs to run static checks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Developers can bypass local hooks with `git commit --no-verify`, so CI must always run the authoritative static gate."
+    }
+  ]
+}

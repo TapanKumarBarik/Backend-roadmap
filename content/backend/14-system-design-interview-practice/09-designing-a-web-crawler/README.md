@@ -1,15 +1,31 @@
 # Module 09: Designing a Web Crawler
 
-> **Status:** Production Standard  
-> **Difficulty:** Advanced  
-> **Estimated Time:** 3–4 Hours  
-> **Prerequisites:** Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Module 04 (Distributed Cache and Key-Value Store), Module 07 (Large-Scale Search, for what a crawler feeds)
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 10 of 13** · Prerequisites: Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Module 04 (Distributed Cache and Key-Value Store), Module 07 (Large-Scale Search, for what a crawler feeds)
 
----
+> [!sixty]
+> 1. **A web crawler is a scheduler first and a downloader second.** The core design is deciding which URL to fetch next without overloading hosts or repeating work.
+> 2. **Keep one frontier queue per host plus a next-allowed-time heap.** This enforces strict politeness (at most one request per gap per site) even when a page links to 10,000 URLs on the same domain.
+> 3. **Obey RFC 9309 `robots.txt` strictly, especially on `5xx` errors.** Treat `404` as allow, but treat `503`/unreachable `robots.txt` as full disallow so you never DDoS a struggling origin.
+> 4. **Deduplicate in two places: URL-seen and Content-seen.** Canonical URL checks (often Bloom filters) stop repeat fetches; page content fingerprints catch aliases like `/item/1?ref=home`.
+> 5. **Defend against crawler traps with per-host budgets and depth/length caps.** Infinite calendars and session-ID URLs will exhaust any crawl without strict host quotas.
 
 > [!TIP]
 > **The Golden Rule of Web Crawlers**  
 > A crawler is a **scheduler first and a downloader second**. Fetching one page is the easy part; the design is deciding *which URL to fetch next without hurting anyone and without repeating work*. Keep a **queue per host** so no site ever sees more than one request at a time, ask `robots.txt` before every fetch, and test each URL and each page's content against what you have already seen **before** it costs you a download. Everything else (priorities, sharding, recrawling) hangs off those three structures.
+
+## Roadmap
+
+Downloading one web page takes three lines of Python; downloading two billion pages in two weeks without taking down small websites or getting stuck in infinite URL loops is a classic distributed scheduling problem.
+
+After this lecture you will be able to:
+- Estimate crawl throughput, open connections (Little's Law), bandwidth, and seen-set memory from real Common Crawl benchmarks.
+- Design a polite URL Frontier using priority front-queues, per-host back-queues, and a min-heap of next-contact times.
+- Implement URL-seen and Content-seen deduplication while understanding Bloom filter false-positive tradeoffs.
+- Handle `robots.txt` (RFC 9309), DNS caching bottlenecks, crawler traps, and host-sharded worker crashes cleanly.
+
+> [!key]
+> A production web crawler pairs a **per-host polite frontier** with **two-stage deduplication (URL-seen + Content-seen)** and **adaptive backoff** on `429`/`5xx` responses.
 
 ---
 
@@ -53,6 +69,12 @@ From the Common Crawl numbers you can derive everything else:
 
 > [!NOTE]
 > These are numbers for an archive-scale crawl. A search engine refreshing the important part of the web daily, or a crawler for one company's competitors' prices, sits at very different points. State your assumptions and show the formulas; the interviewer is scoring the method.
+
+> [!model]
+> Think of a polite Web Crawler like **a fleet of librarians visiting thousands of independent bookshops**: each shop gets its own appointment slot (per-host queue + ready-time heap) so you never crowd one counter, you read the shop's door sign first (`robots.txt`), and you carry a checklist of books already copied (URL-seen + Content-seen) so you never transcribe the same edition twice.
+
+> [!pitfall]
+> **Using a single global FIFO queue or ignoring `robots.txt` `503` errors.** A single FIFO bursts 100 concurrent connections onto one domain as soon as a page links to itself, and treating a `503` on `robots.txt` as "no rules" hammers an already overloaded server into total failure.
 
 ---
 
@@ -1446,6 +1468,83 @@ Only the leases it held. Each leased URL's lease expires and the URL returns to 
 - Add adaptive slowing on latency, 5xx and 429, a per-host cap on concurrent connections, and an alert when any host's rate passes the limit.
 - Reply to the owner, with what you changed.
 
+</details>
+
+---
+
+> [!cheatsheet] Designing a Web Crawler — Master Cheat Sheet
+> ### 1. Core Frontier & Politeness Architecture
+> - **Front Queues:** Priority buckets (freshness, PageRank, sitemaps)
+> - **Back Queues:** One queue **per host** + min-heap of `next_allowed_time` (enforces 1 req/gap/host)
+> - **Sharding:** Partition frontier and `robots.txt` cache by `hash(host)`
+>
+> ### 2. Deduplication & Safety
+> - **URL-Seen:** Canonicalize URL $\to$ 64-bit fingerprint / Bloom filter (false positives skip a URL; zero false negatives)
+> - **Content-Seen:** Fingerprint extracted page text (catches `/item/1` vs. `/item/1?ref=home`)
+> - **RFC 9309 `robots.txt`:** `404` = allow; `503`/unreachable = full disallow; cache per host
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Cap URL length, query parameters, and per-host depth to defeat crawler traps
+> - [ ] Cache DNS locally in workers (DNS resolution is synchronous and easily becomes a bottleneck)
+> - [ ] Slow down adaptively on `429`, `5xx`, or rising host latency
+> - [ ] Use expiring URL leases in the frontier so crashed workers never drop URLs permanently
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does a crawler need per-host queues and a ready-time heap instead of one global FIFO queue?**  
+> A single FIFO queue bursts dozens of concurrent requests to the same domain whenever a page contains many internal links. Separating into one queue per host plus a min-heap of each host's next-allowed timestamp guarantees at most one in-flight request per host while keeping total crawl throughput high across thousands of distinct hosts.
+
+> [!interview]
+> **What is the difference between URL-seen and Content-seen deduplication, and what happens if a Bloom filter has a false positive?**  
+> URL-seen normalizes URLs and runs *before* fetching to avoid downloading the same URL twice; Content-seen hashes the fetched page body *after* download to avoid storing or indexing duplicate pages served at different URLs (like `?utm_source=` tracking variants). A Bloom filter false positive on URL-seen means an unseen URL is mistakenly treated as seen and skipped—acceptable at web scale if false-positive rate is tuned low (e.g., $0.1\%$).
+
+> [!interview]
+> **How do you handle `robots.txt` errors under RFC 9309 and prevent crawler traps?**  
+> Under RFC 9309, a `404` on `robots.txt` means crawling is allowed, whereas `503` (unreachable) must be treated as complete disallow so you don't pile onto a failing server. Defeat crawler traps (infinite calendars, session IDs) by capping URL length, path depth, and total pages per host, and dropping or alerting on anomalous host queues.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Web Crawler Quiz](/practice/quiz/backend-sdi-web-crawler/).
+
+<details>
+<summary><strong>1. Why does a fast crawl (e.g., 1,769 pages/sec at 1 req/sec/host) require at least 1,769 distinct active hosts?</strong></summary>
+
+Because politeness caps each host at 1 request per second, so a crawl of only a few large sites is bottlenecked by per-host rate limits regardless of worker count.
+</details>
+
+<details>
+<summary><strong>2. Under RFC 9309, what should a crawler do when <code>robots.txt</code> returns HTTP 503 vs. HTTP 404?</strong></summary>
+
+`404` allows access (no rules published); `503` requires assuming complete disallow until `robots.txt` can be fetched cleanly.
+</details>
+
+<details>
+<summary><strong>3. Which deduplication test catches <code>/item/1</code> and <code>/item/1?ref=home</code> serving identical HTML?</strong></summary>
+
+The **Content-seen** test (comparing page content fingerprints after fetch), because their canonical URLs still differ.
+</details>
+
+<details>
+<summary><strong>4. Why are URLs leased with a timeout from the frontier rather than popped and deleted immediately?</strong></summary>
+
+If a fetcher worker crashes mid-download, the lease expires and the URL returns to its host queue instead of being silently lost.
+</details>
+
+<details>
+<summary><strong>5. Why should a large-scale crawler run its own local DNS cache?</strong></summary>
+
+Standard OS `getaddrinfo` lookups can block threads and overwhelm upstream resolvers when fetching thousands of distinct hosts per second.
+</details>
+
+<details>
+<summary><strong>6. Name two signals that should trigger adaptive per-host backoff in a polite crawler.</strong></summary>
+
+HTTP `429 Too Many Requests` / `5xx` responses, or rising per-host response latency.
 </details>
 
 ---

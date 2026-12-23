@@ -1,0 +1,211 @@
+{
+  "title": "Integration Testing",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/12-testing-and-code-quality/03-integration-testing/README.md",
+  "description": "In-process TestClient vs socket testing, Testcontainers with real PostgreSQL, transaction-rollback & savepoint isolation, and parallel worker isolation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is testing against in-memory SQLite dangerous when production runs PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "SQLite runs slower than PostgreSQL" },
+        { "id": "b", "text": "SQLite lacks PostgreSQL dialect features (like JSONB `@>` operators), enforces constraints differently, and does not replicate MVCC locking" },
+        { "id": "c", "text": "SQLite cannot be used with pytest" },
+        { "id": "d", "text": "SQLite requires Docker" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dialect, type affinity, constraint, and concurrency differences make SQLite a false oracle for PostgreSQL workloads."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the main advantage of in-process `TestClient` / Supertest / `WebApplicationFactory` testing over out-of-process `localhost` socket testing?",
+      "options": [
+        { "id": "a", "text": "It skips request validation and middleware" },
+        { "id": "b", "text": "It exercises the full router, middleware, and serialization in 15-50 ms without TCP port binding collisions" },
+        { "id": "c", "text": "It runs without a database" },
+        { "id": "d", "text": "It replaces OpenAPI contract testing" }
+      ],
+      "answer": ["b"],
+      "explanation": "In-process ASGI/HTTP test clients call the web app directly in memory, avoiding socket setup overhead and port conflicts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which database isolation strategy executes in <2 ms per test and suits ~90% of repository and API integration tests?",
+      "options": [
+        { "id": "a", "text": "Dropping and re-running all Alembic migrations before every test" },
+        { "id": "b", "text": "Transaction rollback per test (`BEGIN` before test, `ROLLBACK` in teardown)" },
+        { "id": "c", "text": "Restarting the Docker container before every test" },
+        { "id": "d", "text": "Sharing a single committed staging database across all tests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Wrapping each test in an uncommitted transaction and rolling back in teardown leaves the database pristine in under 2 ms."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if application code inside a route handler calls `db.commit()` when using a basic outer transaction-rollback fixture?",
+      "options": [
+        { "id": "a", "text": "The outer transaction rolls back anyway" },
+        { "id": "b", "text": "The commit finalizes the transaction, causing rows to leak into subsequent tests unless nested `SAVEPOINT`s are used" },
+        { "id": "c", "text": "PostgreSQL deletes the table" },
+        { "id": "d", "text": "pytest automatically switches to SQLite" }
+      ],
+      "answer": ["b"],
+      "explanation": "An explicit `db.commit()` commits the outer transaction; configuring `join_transaction_mode=\"create_savepoint\"` turns `commit()` into a savepoint release so the outer rollback still works."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is Table Truncation (`TRUNCATE TABLE ... CASCADE`) preferred over Transaction Rollback?",
+      "options": [
+        { "id": "a", "text": "For pure math functions" },
+        { "id": "b", "text": "For background workers or multi-transaction sagas that genuinely commit across separate connections" },
+        { "id": "c", "text": "For every unit test" },
+        { "id": "d", "text": "Never; truncation is obsolete" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tests that span multiple committed transactions or separate worker threads cannot see uncommitted fixture transactions and should use `TRUNCATE` in teardown."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "At what fixture scope should you start a PostgreSQL Testcontainer and run initial schema migrations?",
+      "options": [
+        { "id": "a", "text": "`function` scope" },
+        { "id": "b", "text": "`session` scope" },
+        { "id": "c", "text": "Inside every assertion" },
+        { "id": "d", "text": "Never; start it manually before each test" }
+      ],
+      "answer": ["b"],
+      "explanation": "Starting the container and applying migrations once at `session` scope avoids paying multi-second startup costs per test."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When running integration tests in parallel with `pytest -n auto`, what causes random `UniqueViolation` and missing foreign-key errors?",
+      "options": [
+        { "id": "a", "text": "Too many CPU cores" },
+        { "id": "b", "text": "Multiple concurrent worker processes reading, writing, and truncating the same shared database schema simultaneously" },
+        { "id": "c", "text": "Using `TestClient` instead of `requests`" },
+        { "id": "d", "text": "Missing branch coverage" }
+      ],
+      "answer": ["b"],
+      "explanation": "Parallel workers must each have an isolated database or schema (e.g., keyed by `worker_id`) so their transactions and truncations do not collide."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which of the following belongs in an Integration Test rather than a Unit Test?",
+      "options": [
+        { "id": "a", "text": "Calculating a 15% discount on cart subtotals over $100" },
+        { "id": "b", "text": "Verifying PostgreSQL `JSONB` `@>` queries, unique constraint violations, and FastAPI `422` wire validation" },
+        { "id": "c", "text": "Formatting a currency string" },
+        { "id": "d", "text": "Validating an email regex" }
+      ],
+      "answer": ["b"],
+      "explanation": "Database dialect queries, constraints, and framework HTTP serialization are integration seams that unit tests with mocks cannot prove."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: 100% unit test coverage using mock repositories guarantees that SQLAlchemy or ORM column mappings match the real PostgreSQL schema.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Mock repositories never execute SQL against PostgreSQL; schema drift, column type mismatches, and constraint errors are only caught by integration tests."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the 'SQLite Dialect Trap' war story, what caused the production outage even though CI tests were green?",
+      "options": [
+        { "id": "a", "text": "A PostgreSQL `JSONB` `@>` operator query and strict constraints were tested against SQLite/mocks instead of real Postgres" },
+        { "id": "b", "text": "Unit tests ran too fast" },
+        { "id": "c", "text": "GitHub Actions ran out of memory" },
+        { "id": "d", "text": "The frontend sent invalid CSS" }
+      ],
+      "answer": ["a"],
+      "explanation": "SQLite could not validate PostgreSQL `JSONB` operators or MVCC locking, masking broken queries until production."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you separate fast unit tests from slower containerized integration tests in `pytest`?",
+      "options": [
+        { "id": "a", "text": "Delete integration tests from the repo" },
+        { "id": "b", "text": "Tag integration tests with `@pytest.mark.integration` and filter with `-m \"not integration\"` or `-m integration`" },
+        { "id": "c", "text": "Rename all integration files to `.txt`" },
+        { "id": "d", "text": "Run them only on Sunday" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pytest markers allow developers to run zero-I/O unit tests in milliseconds locally while running integration suites in CI or on demand."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: In C# ASP.NET Core, `WebApplicationFactory<Program>` provides in-memory HTTP integration testing similar to FastAPI's `TestClient`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`WebApplicationFactory<Program>` hosts the ASP.NET Core pipeline in memory and provides an `HttpClient` without opening external sockets."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which failure mode related to database connections can integration tests catch that unit mocks miss?",
+      "options": [
+        { "id": "a", "text": "Off-by-one errors in a pure tax formula" },
+        { "id": "b", "text": "Connection pool leaks when route handlers fail to close or return DB sessions" },
+        { "id": "c", "text": "Typo in a README file" },
+        { "id": "d", "text": "CSS grid alignment" }
+      ],
+      "answer": ["b"],
+      "explanation": "Real database session lifecycle tests verify that connections are acquired, committed/rolled back, and returned to the pool properly."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In `pytest-xdist`, which built-in fixture lets each parallel worker create its own isolated database like `test_db_gw0`?",
+      "options": [
+        { "id": "a", "text": "`thread_id`" },
+        { "id": "b", "text": "`worker_id`" },
+        { "id": "c", "text": "`process_name`" },
+        { "id": "d", "text": "`container_id`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`worker_id` returns `'master'` when serial or `'gw0'`, `'gw1'`, etc. under `-n auto`, enabling per-worker database isolation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is dropping and re-running all migrations before every single test discouraged?",
+      "options": [
+        { "id": "a", "text": "It can take 500-3,000+ ms per test, making even a 100-test suite take minutes" },
+        { "id": "b", "text": "It increases branch coverage too much" },
+        { "id": "c", "text": "Testcontainers forbid migrations" },
+        { "id": "d", "text": "It breaks transaction rollbacks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Run migrations once at `session` scope; per-test isolation should be handled via <2 ms transaction rollbacks."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Integration tests should make live calls to real third-party Stripe production APIs on every CI run.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Live third-party payment calls are slow, flaky, and charge money; wrap external vendor APIs behind Fakes or contract-tested adapters."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Capstone Project — Multi-Paradigm Catalog Mesh",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/11-advanced-api-paradigms/12-capstone-project/README.md",
+  "description": "GraphQL BFF + gRPC microservice mesh, per-request DataLoaders, BatchGetSuppliers bulk RPCs, pagination clamping, and error translation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Multi-Paradigm Catalog Mesh capstone, which protocol faces external clients and which runs internally between the BFF and Catalog service?",
+      "options": [
+        { "id": "a", "text": "gRPC externally; GraphQL internally" },
+        { "id": "b", "text": "GraphQL over HTTP externally; gRPC over HTTP/2 internally" },
+        { "id": "c", "text": "WebSockets externally; REST HTTP/1.1 internally" },
+        { "id": "d", "text": "REST externally; GraphQL internally" }
+      ],
+      "answer": ["b"],
+      "explanation": "The BFF is the translation seam: GraphQL gives web/mobile clients single-round-trip field selection, while gRPC gives internal services binary Protobuf speed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With a per-request DataLoader wired to `BatchGetSuppliers`, how many total gRPC RPCs execute for `products(first: 20) { id name supplier { name } }`?",
+      "options": [
+        { "id": "a", "text": "21 RPCs" },
+        { "id": "b", "text": "20 RPCs" },
+        { "id": "c", "text": "2 RPCs (1 `ListProducts` + 1 `BatchGetSuppliers`)" },
+        { "id": "d", "text": "1 RPC" }
+      ],
+      "answer": ["c"],
+      "explanation": "The DataLoader coalesces all 20 `supplier_id`s within the event loop tick and issues a single `BatchGetSuppliers` RPC."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the 'Million-RPC Cascade' SEV-1 incident, what caused 15,000 concurrent mobile queries to generate 750,000 internal gRPC calls in 3 seconds?",
+      "options": [
+        { "id": "a", "text": "The `Product.supplier` resolver called unary `GetSupplier` once per product without a DataLoader" },
+        { "id": "b", "text": "The `.proto` file used proto3 syntax" },
+        { "id": "c", "text": "The BFF used HTTP/2" },
+        { "id": "d", "text": "The database was running PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without DataLoader batching, 15,000 queries × 50 products = 750,000 unary gRPC calls, exhausting thread pools and sockets (`DEADLINE_EXCEEDED`)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What two severe bugs occur if you instantiate a `DataLoader` as a global singleton shared across all HTTP requests?",
+      "options": [
+        { "id": "a", "text": "Faster cold starts and smaller payloads" },
+        { "id": "b", "text": "Unbounded memory growth (OOM crash) and cross-user data/authorization leakage" },
+        { "id": "c", "text": "Syntax errors in `catalog.proto`" },
+        { "id": "d", "text": "Duplicate `ListProducts` calls within one request" }
+      ],
+      "answer": ["b"],
+      "explanation": "A global DataLoader never evicts cached keys (leaking memory) and serves User A's cached entities to User B without re-checking permissions."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A `DataLoader` instance in a GraphQL BFF must be created freshly inside the per-request context builder (`get_context`) and garbage collected when the request finishes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Per-request scoping gives full N+1 batching and deduplication within a single query while guaranteeing zero cross-user cache leaks."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must the `.proto` contract expose `BatchGetSuppliers(BatchGetSuppliersRequest)` alongside `GetSupplier`?",
+      "options": [
+        { "id": "a", "text": "gRPC forbids unary RPCs" },
+        { "id": "b", "text": "So the BFF's DataLoader has a bulk RPC endpoint to coalesce multiple `supplier_id` lookups into one network round trip" },
+        { "id": "c", "text": "Because `repeated string ids` is required for TLS" },
+        { "id": "d", "text": "To let browsers call gRPC directly" }
+      ],
+      "answer": ["b"],
+      "explanation": "DataLoaders in the BFF can only eliminate N+1 network RPCs if the downstream gRPC service provides a batch/bulk RPC."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `catalog.proto`, what does `BatchGetSuppliersRequest` contain, and what must the DataLoader batch function do with the response?",
+      "options": [
+        { "id": "a", "text": "A single `id`; return the first supplier" },
+        { "id": "b", "text": "`repeated string ids`; map returned suppliers by `id` and return them in the exact same order (with `None`/`null` for missing keys) as `keys`" },
+        { "id": "c", "text": "A SQL query string; execute it directly" },
+        { "id": "d", "text": "An HTTP URL; redirect the client" }
+      ],
+      "answer": ["b"],
+      "explanation": "DataLoader requires the returned list to have the exact same length and positional order as the input `keys` list."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should the GraphQL BFF NEVER connect directly to the Catalog microservice's database?",
+      "options": [
+        { "id": "a", "text": "GraphQL servers cannot import SQL drivers" },
+        { "id": "b", "text": "It bypasses the Catalog service's domain logic, pagination clamping, and ownership boundary, creating a coupled distributed monolith" },
+        { "id": "c", "text": "Databases do not support DataLoader" },
+        { "id": "d", "text": "It disables HTTP `POST`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The BFF must communicate only through the Catalog service's gRPC API so domain invariants and storage remain encapsulated."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should the GraphQL BFF handle `grpc.StatusCode.NOT_FOUND` vs. `grpc.StatusCode.INTERNAL` from the Catalog gRPC service?",
+      "options": [
+        { "id": "a", "text": "Forward the raw gRPC exception and internal cluster DNS name to the client" },
+        { "id": "b", "text": "Map `NOT_FOUND` to `null` (or a `NOT_FOUND` code/Result Union), and mask `INTERNAL` behind a generic message with a correlation `ref`" },
+        { "id": "c", "text": "Return HTTP 500 for `NOT_FOUND`" },
+        { "id": "d", "text": "Retry `NOT_FOUND` 100 times" }
+      ],
+      "answer": ["b"],
+      "explanation": "The BFF acts as an anti-corruption layer, translating expected gRPC codes cleanly and hiding internal cluster topology."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If the backend team renames `supplier_id` to `vendor_identifier = 4;` inside `catalog.proto`, what changes are required in public mobile/web GraphQL queries?",
+      "options": [
+        { "id": "a", "text": "Every mobile client must ship an emergency update" },
+        { "id": "b", "text": "Zero changes—the BFF resolver maps `res.vendor_identifier` to the existing `Product.supplier` GraphQL field" },
+        { "id": "c", "text": "The GraphQL endpoint must move to `/graphql/v2`" },
+        { "id": "d", "text": "DataLoader must be removed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Decoupling internal `.proto` DTOs from the external GraphQL SDL keeps internal refactors invisible to public clients."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where should pagination bounds (`first <= 50` / `page_size <= 50`) be enforced in the Capstone architecture?",
+      "options": [
+        { "id": "a", "text": "Only in the mobile app UI" },
+        { "id": "b", "text": "In both the GraphQL BFF and the internal gRPC `ListProducts` servicer" },
+        { "id": "c", "text": "Only in CSS" },
+        { "id": "d", "text": "Nowhere—let clients request `first: 50000`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Clamping at both the BFF and the gRPC service provides defense-in-depth against oversized queries."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Strawberry Python BFF (`bff.py`), what does `supplier_id: strawberry.Private[str]` accomplish on `ProductType`?",
+      "options": [
+        { "id": "a", "text": "It encrypts `supplier_id` with AES-256" },
+        { "id": "b", "text": "It keeps `supplier_id` available internally on the Python object for the `supplier` resolver without exposing it in the public GraphQL schema" },
+        { "id": "c", "text": "It makes `supplier_id` required in mutations" },
+        { "id": "d", "text": "It disables DataLoader caching" }
+      ],
+      "answer": ["b"],
+      "explanation": "`strawberry.Private` hides internal foreign-key plumbing from the external GraphQL SDL while passing it to child resolvers."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In `ProductType` in Hot Chocolate (C#), `descriptor.Field(t => t.SupplierId).Ignore()` similarly hides the internal `SupplierId` foreign key from the public GraphQL schema.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Ignoring `SupplierId` in the GraphQL type descriptor prevents leaking internal foreign-key fields while still allowing the `supplier` resolver to read `ctx.Parent<Product>().SupplierId`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command generates Python gRPC client and server stubs from `proto/catalog.proto`?",
+      "options": [
+        { "id": "a", "text": "`python -m grpc_tools.protoc -I proto --python_out=. --grpc_python_out=. proto/catalog.proto`" },
+        { "id": "b", "text": "`npm install grpc`" },
+        { "id": "c", "text": "`curl -X POST http://localhost:50051`" },
+        { "id": "d", "text": "`wrangler dev`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`grpc_tools.protoc` compiles `.proto` definitions into `catalog_pb2.py` and `catalog_pb2_grpc.py`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What gRPC status code did the overloaded Catalog service return during the 'Million-RPC Cascade' incident?",
+      "options": [
+        { "id": "a", "text": "`ALREADY_EXISTS`" },
+        { "id": "b", "text": "`DEADLINE_EXCEEDED` (Status 4)" },
+        { "id": "c", "text": "`OK` (Status 0)" },
+        { "id": "d", "text": "`UNIMPLEMENTED`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Thread pool and socket exhaustion pushed latency from 4ms to 12,000ms, causing callers to trip `DEADLINE_EXCEEDED`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does the Capstone query `{ products(first: 3) { id name price supplier { name country } } }` only require 1 HTTP round trip from the client?",
+      "options": [
+        { "id": "a", "text": "Because the GraphQL BFF resolves both `products` and their nested `supplier` objects server-side over internal gRPC before returning one JSON response" },
+        { "id": "b", "text": "Because the browser opens a gRPC stream to PostgreSQL" },
+        { "id": "c", "text": "Because `first: 3` disables HTTP" },
+        { "id": "d", "text": "Because `supplier` is fetched via a webhook" }
+      ],
+      "answer": ["a"],
+      "explanation": "The client makes one GraphQL `POST` to the BFF, and the BFF handles the internal gRPC fan-out (`ListProducts` + `BatchGetSuppliers`) inside the datacenter."
+    }
+  ]
+}

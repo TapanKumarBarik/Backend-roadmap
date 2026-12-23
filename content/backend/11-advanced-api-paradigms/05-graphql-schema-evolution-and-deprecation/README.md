@@ -1,8 +1,27 @@
 # Module 05: GraphQL Schema Evolution and Deprecation
 
-> **Prerequisites**: Strong familiarity with GraphQL schemas, queries, and SDL from [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), and resolver execution patterns from [04-graphql-advanced-patterns](../04-graphql-advanced-patterns/README.md).  
-> **Estimated Reading Time**: 28 minutes  
-> **Target Audience**: Senior Backend Engineers, API Platform Engineers, and Technical Leads building long-lived public or multi-client APIs.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 6 of 13** · Prerequisites: [03-graphql-fundamentals](../03-graphql-fundamentals/README.md), [04-graphql-advanced-patterns](../04-graphql-advanced-patterns/README.md)
+
+> [!sixty]
+> 1. **Evolve GraphQL by field, never by URL version.** Because clients declare exact selection sets, a single evolving graph replaces `/v1`/`/v2` endpoint forks.
+> 2. **Compatibility flips between outputs and inputs.** Strengthening output nullability (`T` -> `T!`) and relaxing input nullability (`T!` -> `T`) are safe; the reverse breaks callers.
+> 3. **Weakening output nullability crashes typed clients.** Changing `T!` to `T` causes Swift, Kotlin, and TypeScript codegen models to fail deserialization when `null` arrives.
+> 4. **Open enums and unions require wildcard branches.** Adding a new enum value or union member is SDL-valid but breaks clients with exhaustive `switch`/`when` statements lacking `else`/`UNKNOWN__`.
+> 5. **Delete `@deprecated` fields only after zero-traffic telemetry.** Instrument resolvers with `ParentType.fieldName` and `x-client-name` and gate removals with CI schema diffing.
+
+## Roadmap
+
+A single "harmless" change—making a non-null output field nullable—can crash millions of mobile sessions on launch while passing every local unit test.
+
+After this lecture you will be able to:
+- Apply the **Output vs. Input Nullability Inversion** rules to classify schema changes as safe or breaking.
+- Manage **enum and union evolution** safely across strongly typed mobile and web clients.
+- Instrument **field-level client telemetry** (`ParentType.fieldName` + `x-client-name`) across Go, TypeScript, Python, and C#.
+- Gate pull requests with **CI schema diffing** (`graphql-inspector` / Apollo Rover) and execute a zero-downtime `@deprecated` removal lifecycle.
+
+> [!key]
+> In GraphQL, the unit of compatibility is the individual field—strengthen output promises (`T` -> `T!`), relax input demands (`T!` -> `T`), and never delete a `@deprecated` field without field-level client telemetry proving zero active callers.
 
 ---
 
@@ -37,6 +56,12 @@ flowchart TD
     Rules -->|Traffic > 0| Reject["❌ CI Failed"]
     Rules -->|0 Traffic 90d+| Override["⚠️ Delete -> Canary"]
 ```
+
+> [!model]
+> Think of **GraphQL schema evolution** like a **restaurant menu with itemized orders**: adding new dishes never bothers regulars who only order their usual items, and making an optional condiment required on an order form (input `T` -> `T!`) rejects old paper slips—while promising a dish always comes with fries (`T!`) and then serving `null` breaks the customer's expectation.
+
+> [!pitfall]
+> **Deleting `@deprecated` fields based on calendar time alone or weakening output nullability (`T!` -> `T`).** Mobile users can stay on old app versions for 6–9 months; removing a field without `x-client-name` telemetry breaks live apps, and relaxing `T!` to `T` triggers `DecodingError` crashes in generated Swift/Kotlin clients.
 
 ---
 
@@ -577,6 +602,81 @@ When `REFUND_PENDING` arrives over the wire, the compiled code throws a `NoWhenB
 2. **Actionable Deprecation Messages:** Audit all `@deprecated` directives to ensure they state the exact alternative and a hard sunset date (e.g., `@deprecated(reason: "Use 'customer.primaryEmail'. Removal Q3 2027.")`).
 3. **Traffic-Aware Monitoring Across Full Client Upgrade Cycle:** For public or mobile APIs, monitor metrics until field resolution counts hit absolute zero for a duration that exceeds the p99 mobile app update curve (typically 6 to 9 months for native mobile apps, or after contacting registered enterprise API key holders).
 4. **CI Schema Diffing & Registry Gate:** Integrate tools like Apollo Rover or GraphQL Inspector into CI to reject any PR that removes a field while telemetry reports active traffic within the last 30 days.
+</details>
+
+---
+
+> [!cheatsheet] GraphQL Schema Evolution & Deprecation — Master Cheat Sheet
+> ### 1. Compatibility Rules (Output vs. Input)
+> - **Output `T` -> `T!`:** Safe (strengthens guarantee).
+> - **Output `T!` -> `T`:** Breaking (crashes typed client decoders).
+> - **Input `T!` -> `T`:** Safe (relaxes caller requirement).
+> - **Input `T` -> `T!`:** Breaking (rejects callers omitting the field).
+> - **Add Enum / Union Member:** Potentially breaking unless clients handle `else` / `UNKNOWN__`.
+>
+> ### 2. Safe Deprecation Lifecycle Checklist
+> - [ ] Add the replacement field additively and dual-serve both fields
+> - [ ] Mark the legacy field `@deprecated(reason: "Use <newField>. Removal <date>.")`
+> - [ ] Track `graphql_field_usage_total` by `parent_type`, `field_name`, and `x-client-name`
+> - [ ] Wait until active client traffic hits 0 across a full mobile upgrade window
+> - [ ] Enforce `graphql-inspector diff` or `rover subgraph check` in CI before deleting fields
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why doesn't GraphQL use URL versioning like `/graphql/v1` and `/graphql/v2`?**  
+> Because GraphQL queries specify an explicit field selection set, adding new types and fields does not alter payloads for existing clients. Instead of maintaining parallel schema versions, teams evolve one continuous graph using additive fields, `@deprecated` directives, and field-level telemetry.
+
+> [!interview]
+> **Why is changing an output field from `String!` to `String` a breaking change, whereas changing an input argument from `String!` to `String` is safe?**  
+> For outputs, typed clients (`graphql-codegen`, Apollo iOS/Kotlin) generate non-nullable properties; receiving `null` causes runtime decoding or null-pointer crashes. For inputs, relaxing `String!` to `String` only allows callers to omit an argument they were previously required to send, so existing callers remain valid.
+
+> [!interview]
+> **How do you safely decommission a `@deprecated` field used by native mobile clients?**  
+> Add the replacement field first, annotate the old field with `@deprecated(reason: ...)` including the replacement and target date, instrument resolver telemetry keyed by `(parent_type, field_name, x-client-name)`, and block removal in CI (`graphql-inspector` / Rover) until traffic from old app versions drops to zero.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GraphQL Schema Evolution and Deprecation Quiz](/practice/quiz/backend-adv-graphql-schema-evolution/).
+
+<details>
+<summary><strong>1. Which nullability change on a GraphQL output type is a breaking change?</strong></summary>
+
+Changing a field from **non-null (`T!`) to nullable (`T`)**, because typed client models expect a non-null value and crash when `null` is returned.
+</details>
+
+<details>
+<summary><strong>2. Which nullability change on a GraphQL input object is safe?</strong></summary>
+
+Changing an input field from **non-null (`T!`) to nullable (`T`)**, because existing callers that already supply the value continue to pass validation while new callers can omit it.
+</details>
+
+<details>
+<summary><strong>3. Why can adding a new value to an existing GraphQL `enum` break mobile clients?</strong></summary>
+
+Strongly typed clients (Swift, Kotlin, TypeScript) often write exhaustive `switch`/`when` statements over generated enums; an unrecognized variant throws a runtime exception unless an `else` or `UNKNOWN__` fallback branch is present.
+</details>
+
+<details>
+<summary><strong>4. What happens to `@deprecated` fields during standard GraphQL introspection queries?</strong></summary>
+
+By default, `__type { fields }` omits deprecated fields unless the caller explicitly passes `fields(includeDeprecated: true)`.
+</details>
+
+<details>
+<summary><strong>5. What labels must field-usage telemetry record before you can safely delete a deprecated field?</strong></summary>
+
+`parent_type`, `field_name`, and client identity (e.g., `x-client-name` or app version), so you know exactly which clients still select the field.
+</details>
+
+<details>
+<summary><strong>6. What role do tools like GraphQL Inspector or Apollo Rover play in CI/CD?</strong></summary>
+
+They diff the PR's SDL against the production base schema and traffic metrics, failing the build if a breaking change or active-field deletion is introduced.
 </details>
 
 ---

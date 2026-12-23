@@ -1,11 +1,30 @@
 # Module 03: Deployment Strategies
 
-> **Prerequisites:** [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md), [01-the-12-factor-app-in-a-container](../01-the-12-factor-app-in-a-container/README.md), and [02-ci-pipelines-for-backend-code](../02-ci-pipelines-for-backend-code/README.md).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend engineers and site reliability engineers designing zero-downtime release pipelines, backward-compatible APIs, and automated traffic-shifting rollouts.
+<!-- hero: hld -->
+**Track 13: DevOps for Backend Engineers · Lesson 4 of 9** · Prerequisites: [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md), [01-the-12-factor-app-in-a-container](../01-the-12-factor-app-in-a-container/README.md), and [02-ci-pipelines-for-backend-code](../02-ci-pipelines-for-backend-code/README.md)
+
+> [!sixty]
+> 1. **Every zero-downtime deploy runs v1 and v2 concurrently.** Whether rolling, Blue/Green, or canary, both versions share one production database and serve in-flight traffic simultaneously during cutover or rollback.
+> 2. **Use Expand/Contract for API and schema changes.** Never rename or drop a JSON field or DB column in one deploy; deploy 1 expands (accepts/emits both), and deploy 2 contracts after all clients and old pods drain.
+> 3. **Blue/Green gives sub-second rollback at 2x compute cost.** Flipping the router back to Blue is instant, while Canary isolates bugs to ~5% of traffic at minimal extra compute.
+> 4. **Set `maxUnavailable: 0` and `maxSurge: 1` (or `25%`) for rolling updates.** Setting `maxSurge: 0` with `maxUnavailable > 0` slashes active capacity mid-rollout and triggers `504` timeouts under peak load.
+> 5. **Automate canary rollback on 5xx and p99 latency.** Canary controllers (Argo Rollouts, Flagger) compare canary vs. baseline error rates and p99 latency and automatically shift 100% traffic back on regression.
 
 > [!TIP]
 > **Golden Rule of Deployment Strategies:** During any deployment—rolling, blue/green, or canary—two distinct versions of your application code execute concurrently against the same shared database. Every code and API change must be strictly backward-compatible, migrations must be additive-first, and terminating pods must drain in-flight connections gracefully before shutdown.
+
+## Roadmap
+
+Switching container images in production is easy; switching them while thousands of requests are in flight and old mobile clients are still hitting your API is where outages happen.
+
+After this lecture you will be able to:
+- Compare Rolling Update, Blue/Green, Canary, and Recreate strategies across cost, blast radius, and rollback latency.
+- Apply the two-deploy Expand/Contract pattern to rename or evolve API fields without breaking concurrent v1/v2 traffic.
+- Tune Kubernetes `maxUnavailable` and `maxSurge` parameters to prevent capacity drops during peak-hour rollouts.
+- Define objective canary promotion and automated rollback gates using HTTP 5xx rates and p95/p99 latency.
+
+> [!key]
+> Zero-downtime deployments depend less on your ingress router and more on backward-compatible contracts between concurrent application versions and a single shared database.
 
 ---
 
@@ -14,6 +33,12 @@
 ### Deployment Strategy Traffic Shifting & Shared Database Coexistence
 
 All zero-downtime deployment strategies must handle concurrent version coexistence. The fundamental constraint is that while compute replicas can be replaced incrementally or switched via routing, there is only **one shared production database**.
+
+> [!model]
+> Think of a zero-downtime deployment like **replacing train cars while the train is moving on a single track**: Rolling replaces cars one by one, Blue/Green couples a parallel train and switches the track lever, and Canary tests one new car with 5% of passengers—but all of them still ride on the **same single track** (your shared database).
+
+> [!pitfall]
+> **Assuming Blue/Green eliminates backward-compatibility requirements.** Even with an instant router cutover, Blue pods are still draining in-flight requests against the shared database, and an instant rollback back to Blue will crash if Green already executed destructive schema or contract changes.
 
 ```mermaid
 flowchart TD
@@ -369,6 +394,79 @@ Docker caches layers sequentially. Copying the entire workspace invalidates the 
 <summary><strong>3. CI Pipeline Fail-Fast Ordering:</strong> What is the economic rationale for running linters and static type checks before executing unit and database integration tests?</summary>
 
 Linters and type checks execute in seconds with minimal CPU overhead. Running them first fails broken pull requests immediately, saving runner compute minutes and providing instant feedback without running expensive, multi-minute integration test suites.
+</details>
+
+---
+
+> [!cheatsheet] Deployment Strategies — Master Cheat Sheet
+> ### 1. Strategy Selection Matrix
+> - **Rolling Update:** Default zero-downtime; minimal surge cost (`maxUnavailable: 0, maxSurge: 25%`); rollback takes minutes.
+> - **Blue/Green:** Instant cutover and sub-second rollback; requires 2x compute capacity during deploy.
+> - **Canary:** Lowest blast radius (5% traffic); automated metric gates (5xx, p99) via Argo Rollouts / Flagger.
+> - **Recreate:** Causes explicit downtime; avoid in production.
+>
+> ### 2. Zero-Downtime Rollout & Expand/Contract Checklist
+> - [ ] Configure `maxUnavailable: 0` and `maxSurge: 1` (or `25%`) so capacity never drops mid-rollout
+> - [ ] Use Expand/Contract for API field renames/deletions across 2+ separate deployments
+> - [ ] Echo both old and new fields in responses until all clients and old pods are retired
+> - [ ] Gate canary promotions on automated 5xx error rate and p99 latency comparisons
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does a Blue/Green deployment still require backward-compatible database schemas and APIs?**  
+> Although HTTP routing flips atomically from Blue to Green, both environments connect to the same production database. Blue replicas continue draining in-flight requests for up to 30 seconds after cutover, and if Green fails 5 minutes later, rolling traffic back to Blue requires Blue to still work with the current database schema.
+
+> [!interview]
+> **You rename a required JSON field from `zip` to `postal_code` and push a rolling update. Why do both old and new clients start failing with `422`?**  
+> During a rolling update, v1 pods (expecting `zip`) and v2 pods (expecting `postal_code`) run simultaneously behind the load balancer. Old clients hitting v2 pods fail validation, and new clients hitting v1 pods fail validation. The fix is Expand/Contract: deploy v2 accepting and echoing both `zip` and `postal_code`, then contract `zip` in a later deploy.
+
+> [!interview]
+> **A Kubernetes Deployment has `replicas: 4`, `maxUnavailable: 2`, and `maxSurge: 0`. What happens during a peak-traffic deploy?**  
+> Kubernetes kills 2 pods immediately before starting any replacements, cutting cluster capacity by 50%. The remaining 2 pods are overwhelmed by double traffic, causing CPU throttling and `504 Gateway Timeout` errors. Always set `maxUnavailable: 0` and `maxSurge: 1` or `25%` for zero-downtime capacity.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Deployment Strategies Quiz](/practice/quiz/backend-devops-deployment-strategies/).
+
+<details>
+<summary><strong>1. Which deployment strategy provides the smallest blast radius for a buggy release?</strong></summary>
+
+Canary deployment, which routes a small fraction of traffic (e.g., 5%) to the new version while keeping 95% on the stable baseline.
+</details>
+
+<details>
+<summary><strong>2. What is the main trade-off of Blue/Green deployments compared to Rolling Updates?</strong></summary>
+
+Blue/Green gives sub-second cutover and rollback, but requires provisioning 100% duplicate (2x) compute capacity during the deployment.
+</details>
+
+<details>
+<summary><strong>3. In the Expand/Contract pattern, what happens in Deploy 1 vs. Deploy 2 when renaming an API field?</strong></summary>
+
+Deploy 1 (Expand) accepts and returns both the old and new field names; Deploy 2 (Contract) removes the legacy field only after all clients and old replicas have migrated.
+</details>
+
+<details>
+<summary><strong>4. Why should the <code>Recreate</code> strategy generally be avoided for production APIs?</strong></summary>
+
+Recreate terminates all existing pods before starting new ones, creating an explicit outage window where zero replicas are available to serve traffic.
+</details>
+
+<details>
+<summary><strong>5. Which two metrics are primary automated rollback triggers in a Canary deployment?</strong></summary>
+
+An increase in HTTP 5xx error rate (e.g., >0.5% above baseline) and p95/p99 latency degradation (e.g., >20% above baseline), plus crashes/OOMKills.
+</details>
+
+<details>
+<summary><strong>6. What do <code>maxUnavailable: 0</code> and <code>maxSurge: 25%</code> guarantee during a Kubernetes rolling update?</strong></summary>
+
+Kubernetes provisions new pods first (up to 25% extra) and waits for them to pass readiness probes before terminating any old pods, keeping 100% serving capacity throughout the rollout.
 </details>
 
 ---

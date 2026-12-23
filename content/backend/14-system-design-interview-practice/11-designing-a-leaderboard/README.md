@@ -1,15 +1,31 @@
 # Module 11: Designing a Leaderboard
 
-> **Status:** Production Standard  
-> **Difficulty:** Advanced  
-> **Estimated Time:** 3–4 Hours  
-> **Prerequisites:** Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Module 04 (Distributed Cache and Key-Value Store), Module 05 (News Feed, for read-heavy fan-out)
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 12 of 13** · Prerequisites: Module 00 (Capacity Estimation), Module 01 (System Design Interview Framework), Module 04 (Distributed Cache and Key-Value Store), Module 05 (News Feed, for read-heavy fan-out)
 
----
+> [!sixty]
+> 1. **A leaderboard is an order-statistic problem, not a SQL `COUNT(*)` problem.** Relational `1 + COUNT(*) WHERE score > mine` scales linearly $O(N)$ (~300 ms at 100M rows), whereas a skip-list Sorted Set (`ZSET`) answers rank in $O(\log N)$.
+> 2. **Keep the database as the source of truth; Redis `ZSET` is derived.** Persist every verified match result with an idempotent `match_id` in the DB so any Redis crash can be replayed cleanly.
+> 3. **Encode time tie-breaks carefully within 53 bits.** Redis stores scores as IEEE-754 doubles (53-bit exact integer precision); composite scores exceeding $2^{53}$ lose tie-break bits and revert to lexicographical tie-breaking.
+> 4. **Use time windows as key names (`lb:weekly:2026-W47`).** Rolling over to a new key avoids mass deletes and lets old keys expire automatically after archiving.
+> 5. **Cache the Top-$N$ globally and shard only when needed.** Top-$N$ is identical for all players (1–2s cache); at massive scale, shard by score bands or player hash (`ZCOUNT` sum) and approximate deep ranks.
 
 > [!TIP]
 > **The Golden Rule of Leaderboards**  
 > A leaderboard is an **order-statistic problem**: you need the top N, the **rank of one player**, and the entries around that player, all while scores keep changing. Keep the players in a structure that is **always sorted and can count** (a skip list, which is what a Redis sorted set uses), so a rank is a lookup and not a scan. Decide how **ties** are broken before you write code. And when one machine is not enough, remember that only the top of the board needs exact positions; below it, an estimate is usually what a player wants.
+
+## Roadmap
+
+Displaying the Top 10 players is easy to cache, but telling 50 million players their own exact rank and surrounding neighbors in real time breaks standard SQL indexes.
+
+After this lecture you will be able to:
+- Quantify Redis `ZSET` memory per player (~94 bytes) and prove why SQL `COUNT(*)` rank queries degrade linearly.
+- Design idempotent score ingestion (`match_id`) with a durable DB source of truth and window-keyed Redis `ZSET`s.
+- Implement deterministic tie-breaking (earlier-achiever-wins) within Redis's 53-bit floating-point precision budget.
+- Scale leaderboards across shards using score-band partitioning, scatter `ZCOUNT`, or approximate histogram buckets.
+
+> [!key]
+> Fast leaderboards combine a **durable DB match log** with **Redis Sorted Sets (`ZSET`)** for $O(\log N)$ rank/range queries, window-keyed rollovers, and 53-bit-safe tie-breaking.
 
 ---
 
@@ -60,6 +76,12 @@ GET  /leaderboard/me   ?window=weekly&around=5      # my rank, score, and 5 play
 | Top-N cache | the rendered top 100 of a board, a second or two old | Absorbs the many readers who ask for the same list |
 
 **Windows are key names.** A weekly board for week 47 is a different key from week 48, so a new week starts empty with no mass delete, an old key can be given an expiry, and the final top N is copied to the database before the key is dropped.
+
+> [!model]
+> Think of a Redis Sorted Set Leaderboard like **an automated scoreboard with skip-lane express stairs (Skip List)**: instead of counting every person ahead of you one by one (SQL `COUNT(*)`), each express landing already knows how many players sit above it, so you find your exact rank in $\log N$ hops.
+
+> [!pitfall]
+> **Overflowing Redis's 53-bit float precision in composite tie-break scores.** Packing `points * 2^21 + timestamp_offset` into a double works until `points` grows past $2^{32}$, at which point the low timestamp bits are rounded off and Redis falls back to sorting tied players alphabetically by ID!
 
 ---
 
@@ -955,6 +977,83 @@ Replay the match results of that period from the database, applying each `match_
 - A rebuild from the database that applied events differently from the live path; compare the two.
 - Show how you would reproduce it: the player's score and rank at two times from the database events.
 
+</details>
+
+---
+
+> [!cheatsheet] Designing a Leaderboard — Master Cheat Sheet
+> ### 1. Core Data Structure & Commands
+> - **Redis `ZSET` (Skip List + Hash Table):** ~94 B/player; `ZADD` / `ZINCRBY` / `ZREVRANK` / `ZREVRANGE` all $O(\log N)$
+> - **Window Rollover:** Key per window (`lb:weekly:2026-W47`) — zero mass deletes, clean TTL expiry
+> - **Top-$N$ Read Optimization:** Cache rendered Top-100 for 1–2s (identical for all readers)
+>
+> ### 2. Correctness, Ties & Scaling
+> - **Source of Truth:** Durable DB table of verified `match_id` results (never trust client scores)
+> - **Tie-Breaking:** Composite score must fit in **53 bits** (IEEE-754 double mantissa), or tie-break in app/DB
+> - **Sharding:** By score bands (exact top band, histogram below) or by player hash (`SUM(ZCOUNT)` across shards)
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Deduplicate score events by `match_id` (idempotency)
+> - [ ] Keep names/avatars in a separate profile cache, not inside `ZSET` member strings
+> - [ ] Maintain a tested runbook to rebuild Redis `ZSET`s from the DB match log
+> - [ ] Support score removal/correction (`ZREM` / `ZADD`) for voided matches and anti-cheat
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does a Redis Sorted Set (`ZSET`) beat an indexed SQL table for real-time player rank queries?**  
+> A SQL B-tree index orders rows but does not store subtree counts, so `1 + COUNT(*) WHERE score > mine` must scan every higher-scoring row—taking ~3 ms at 1M rows and ~300 ms at 100M rows. A Redis `ZSET` uses a skip list that maintains span counts at each level, answering `ZREVRANK` in $O(\log N)$ time regardless of table size.
+
+> [!interview]
+> **How do you break score ties so the player who reached a score first ranks higher, and what is the 53-bit trap?**  
+> Encode a composite score like `points * 2^k + (2^k - 1 - elapsed_sec)` so earlier achievers get a slightly higher numeric score. The trap is that Redis stores scores as 64-bit IEEE-754 doubles with only **53 bits** of exact integer precision; if the composite exceeds $2^{53}$, the tie-break bits are rounded away and Redis reverts to lexicographical ordering by member ID.
+
+> [!interview]
+> **How do you scale a leaderboard beyond a single Redis node's RAM or write capacity?**  
+> First, verify capacity (~100M players fits in ~9 GiB RAM on one node, and read replicas scale reads). If sharding is required, either shard by **hash(player_id)** (compute rank via `1 + SUM(ZCOUNT)` across shards and merge Top-$N$) or shard by **score bands** (keep exact `ZSET`s for the top competitive band and approximate deep ranks with score histogram buckets).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Leaderboard Quiz](/practice/quiz/backend-sdi-leaderboard/).
+
+<details>
+<summary><strong>1. Why does <code>SELECT 1 + COUNT(*) WHERE score &gt; mine</code> slow down linearly as a leaderboard grows?</strong></summary>
+
+A standard B-tree index does not store rank counts, so the database must scan and count all matching rows above the player's score ($O(N)$).
+</details>
+
+<details>
+<summary><strong>2. Why should the Redis Sorted Set be treated as derived data rather than the source of truth?</strong></summary>
+
+If Redis crashes or loses recent writes, the leaderboard can be deterministically rebuilt by replaying idempotent `match_id` rows from the persistent database.
+</details>
+
+<details>
+<summary><strong>3. How does Redis order two players with the exact same numeric score by default?</strong></summary>
+
+Lexicographically by member string (so under `ZREVRANGE` / `ZREVRANK`, the alphabetically later member ranks higher).
+</details>
+
+<details>
+<summary><strong>4. Why are weekly/daily boards modeled as separate Redis keys (e.g., <code>lb:weekly:2026-W47</code>)?</strong></summary>
+
+A new week starts cleanly on a new key without expensive mass `DEL`/`ZREM` operations, and the previous week's key can expire via TTL after archiving.
+</details>
+
+<details>
+<summary><strong>5. Why should player display names and avatars NOT be embedded inside Redis <code>ZSET</code> member strings?</strong></summary>
+
+Embedding mutable profile data bloats `ZSET` memory and breaks lookups when a player renames themselves; store `player_id` in the `ZSET` and join profiles at read time.
+</details>
+
+<details>
+<summary><strong>6. How is a player's exact rank computed if the leaderboard is hash-sharded across 8 Redis nodes?</strong></summary>
+
+Query `ZCOUNT shard_i (player_score, +inf)` in parallel across all 8 shards, sum the counts, and add 1.
 </details>
 
 ---

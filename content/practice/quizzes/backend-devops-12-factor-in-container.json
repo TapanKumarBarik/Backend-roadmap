@@ -1,0 +1,213 @@
+{
+  "title": "The 12-Factor App in a Container",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/13-devops-for-backend-engineers/01-the-12-factor-app-in-a-container/README.md",
+  "description": "Mapping 12-Factor principles to containers: statelessness, backing services, runtime config, unbuffered stdout logging, and graceful SIGTERM draining.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A service stores active user sessions in a Python dictionary in process memory. What happens when Kubernetes scales the service from 1 to 12 replicas behind a round-robin load balancer?",
+      "options": [
+        { "id": "a", "text": "Kubernetes automatically replicates the Python dictionary across all 12 pods" },
+        { "id": "b", "text": "Users are randomly logged out with 401 Unauthorized when subsequent requests hit a different replica" },
+        { "id": "c", "text": "The load balancer converts all requests to sticky WebSockets" },
+        { "id": "d", "text": "Session lookups become 12x faster" }
+      ],
+      "answer": ["b"],
+      "explanation": "Process heap memory is isolated to each container instance. Storing mutable session state in memory violates Factor VI (Stateless Processes) and breaks multi-replica routing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which storage layer is appropriate for shared user sessions and rate-limit counters across multiple container replicas?",
+      "options": [
+        { "id": "a", "text": "Container local /tmp directory" },
+        { "id": "b", "text": "Process heap memory" },
+        { "id": "c", "text": "An external distributed cache such as Redis" },
+        { "id": "d", "text": "A SQLite file baked into the Docker image" }
+      ],
+      "answer": ["c"],
+      "explanation": "Redis is independent of container lifespans and shared across all replicas, making it ideal for distributed sessions and counters."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where should a containerized backend store generated PDF invoices or user-uploaded media files?",
+      "options": [
+        { "id": "a", "text": "In `./static/invoices/` inside the container" },
+        { "id": "b", "text": "In external object storage (S3/GCS) accessed via pre-signed URLs" },
+        { "id": "c", "text": "In environment variables" },
+        { "id": "d", "text": "In `/var/log/`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Container filesystems are ephemeral and isolated per replica. Object storage (S3/GCS) provides durable, globally shared file storage."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why are ALB Sticky Sessions (Session Affinity) considered a dangerous workaround for stateful legacy apps in containers?",
+      "options": [
+        { "id": "a", "text": "They encrypt HTTP traffic twice" },
+        { "id": "b", "text": "They break disposability on pod restarts/deploys and cause uneven load hotspots across replicas" },
+        { "id": "c", "text": "They prevent containers from writing to stdout" },
+        { "id": "d", "text": "They require every container to run as root" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sticky sessions bind clients to specific ephemeral pods, so any pod restart or rolling deploy drops user sessions and heavy clients overload single replicas."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Kubernetes, why can rolling deployments still cause brief 502 Bad Gateway errors if an app closes its listening socket immediately upon receiving SIGTERM?",
+      "options": [
+        { "id": "a", "text": "SIGTERM always kills the pod instantly without running handlers" },
+        { "id": "b", "text": "Removing the pod IP from Ingress/kube-proxy endpoint tables is asynchronous and takes 500ms-2s, so new requests still arrive briefly" },
+        { "id": "c", "text": "Kubernetes sends SIGTERM only after deleting the Deployment" },
+        { "id": "d", "text": "HTTP/1.1 forbids closing sockets gracefully" }
+      ],
+      "answer": ["b"],
+      "explanation": "Endpoint slice propagation across nodes and load balancers lags behind SIGTERM delivery. Failing `/readyz` and waiting 2-5 seconds before `server.close()` prevents 502s."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should a 12-Factor service do first inside its SIGTERM handler?",
+      "options": [
+        { "id": "a", "text": "Call os.Exit(1) immediately" },
+        { "id": "b", "text": "Flip its readiness probe (`/readyz`) to return HTTP 503 so load balancers stop routing new traffic" },
+        { "id": "c", "text": "Delete its database connection pool before finishing active requests" },
+        { "id": "d", "text": "Flush /tmp to S3" }
+      ],
+      "answer": ["b"],
+      "explanation": "Marking `/readyz` as 503 signals the orchestrator/load balancer to stop sending new requests while in-flight requests drain."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "If a container does not exit before the orchestrator's termination grace period expires after SIGTERM, the orchestrator sends SIGKILL.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "After the grace period (commonly 30s), Kubernetes sends SIGKILL, which immediately terminates the process without cleanup."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A Python container crashes with OOMKilled, and the last 45 seconds of `print()` logs are missing from the log aggregator. What configuration was likely missing?",
+      "options": [
+        { "id": "a", "text": "NODE_ENV=production" },
+        { "id": "b", "text": "PYTHONUNBUFFERED=1" },
+        { "id": "c", "text": "CGO_ENABLED=0" },
+        { "id": "d", "text": "EXPOSE 8000" }
+      ],
+      "answer": ["b"],
+      "explanation": "When stdout is redirected to a non-TTY pipe, Python/C stdio buffers output in 4-8 KB blocks. OOMKill destroys unflushed buffers unless `PYTHONUNBUFFERED=1` is set."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "According to 12-Factor Factor XI (Logs), how should containerized services emit logs?",
+      "options": [
+        { "id": "a", "text": "Write rotating `.log` files to `/var/log/app/` inside the container" },
+        { "id": "b", "text": "Stream structured JSON events directly to `stdout` and `stderr`" },
+        { "id": "c", "text": "Insert every log line into the primary PostgreSQL database" },
+        { "id": "d", "text": "Email log summaries on SIGTERM" }
+      ],
+      "answer": ["b"],
+      "explanation": "Container runtimes capture `stdout`/`stderr` streams automatically. Writing to container disk risks filling storage and loses logs on pod eviction."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which 12-Factor principle requires injecting environment-specific settings via `docker run -e`, ConfigMaps, or Secrets rather than baking them into the image?",
+      "options": [
+        { "id": "a", "text": "Factor III: Config" },
+        { "id": "b", "text": "Factor VII: Port Binding" },
+        { "id": "c", "text": "Factor VIII: Concurrency" },
+        { "id": "d", "text": "Factor XI: Logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Factor III requires strict separation of config from code so the exact same immutable image can run in dev, staging, and production."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Factor IV (Backing Services), how does a containerized backend connect to PostgreSQL or Redis?",
+      "options": [
+        { "id": "a", "text": "Via hardcoded `localhost` sockets inside the container" },
+        { "id": "b", "text": "As attached network resources configured via connection URLs/strings (e.g., `DATABASE_URL`)" },
+        { "id": "c", "text": "By bundling Postgres inside the same Dockerfile CMD" },
+        { "id": "d", "text": "By reading `/etc/passwd` at startup" }
+      ],
+      "answer": ["b"],
+      "explanation": "Treating backing services as attached resources via URLs lets you swap local containers for managed cloud databases without code changes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does Factor VII (Port Binding) require of a containerized backend application?",
+      "options": [
+        { "id": "a", "text": "It must be deployed inside an external Apache Tomcat server" },
+        { "id": "b", "text": "It must be self-contained, embedding its HTTP/gRPC server and binding to a port on `0.0.0.0`" },
+        { "id": "c", "text": "It must only listen on Unix domain sockets" },
+        { "id": "d", "text": "It must bind to port 22 for SSH access" }
+      ],
+      "answer": ["b"],
+      "explanation": "A 12-Factor container exports HTTP/gRPC as a service by binding a self-contained server (Uvicorn, Gin, Express, Kestrel) to `0.0.0.0:<PORT>`."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "The `/tmp` directory inside a container is safe for storing durable user state as long as the container has a restart policy.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The container writable layer is wiped on pod reschedule or image upgrade and is never shared across replicas. `/tmp` is only for transient single-request scratch data."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which 12-Factor principle directly corresponds to scaling out via Kubernetes ReplicaSets and Horizontal Pod Autoscalers (HPA)?",
+      "options": [
+        { "id": "a", "text": "Factor VIII: Concurrency" },
+        { "id": "b", "text": "Factor II: Dependencies" },
+        { "id": "c", "text": "Factor X: Dev/Prod Parity" },
+        { "id": "d", "text": "Factor XII: Admin Processes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Factor VIII (Concurrency) scales workloads horizontally by running multiple stateless process/container replicas rather than relying solely on vertical scaling."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Go, Node.js, Python, and C# graceful shutdown examples, why is a timeout (e.g., 25s) passed to `server.Shutdown(ctx)` or `setTimeout`?",
+      "options": [
+        { "id": "a", "text": "To delay container startup by 25 seconds" },
+        { "id": "b", "text": "To bound the maximum drain window so the app exits cleanly before the orchestrator's hard SIGKILL deadline" },
+        { "id": "c", "text": "To force all HTTP responses to return 503" },
+        { "id": "d", "text": "To keep the database connection open forever" }
+      ],
+      "answer": ["b"],
+      "explanation": "A bounded drain timeout (less than the 30s pod grace period) ensures stuck connections don't hang shutdown indefinitely."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "During local testing, you run `curl http://localhost:8000/api/work` (which takes 2s) and immediately run `docker stop twelve-factor-app`. What indicates Factor IX (Disposability) is implemented correctly?",
+      "options": [
+        { "id": "a", "text": "curl immediately fails with 'Empty reply from server'" },
+        { "id": "b", "text": "curl completes with HTTP 200 after ~2s, and logs show SIGTERM draining followed by clean exit 0" },
+        { "id": "c", "text": "docker stop hangs for 60 seconds and returns exit code 137" },
+        { "id": "d", "text": "The container deletes its own image" }
+      ],
+      "answer": ["b"],
+      "explanation": "Proper Factor IX disposability drains the in-flight 2-second request to HTTP 200 before closing pools and exiting with code 0."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Deployment Strategies",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/13-devops-for-backend-engineers/03-deployment-strategies/README.md",
+  "description": "Rolling updates, Blue/Green cutovers, Canary releases, Expand/Contract API compatibility, maxSurge/maxUnavailable tuning, and automated rollback gates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What fundamental constraint applies to Rolling, Blue/Green, and Canary deployments alike?",
+      "options": [
+        { "id": "a", "text": "All three require stopping 100% of traffic during deployment" },
+        { "id": "b", "text": "Old and new application versions execute concurrently against the same single shared production database" },
+        { "id": "c", "text": "None of them require health checks or readiness probes" },
+        { "id": "d", "text": "They each duplicate the production database for every pod" }
+      ],
+      "answer": ["b"],
+      "explanation": "While compute replicas can be swapped or weighted, there is only one shared production database, so v1 and v2 must remain backward-compatible during coexistence."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which deployment strategy provides sub-second rollback latency at the cost of running 100% duplicate (2x) compute capacity during cutover?",
+      "options": [
+        { "id": "a", "text": "Recreate" },
+        { "id": "b", "text": "Rolling Update" },
+        { "id": "c", "text": "Blue/Green Deployment" },
+        { "id": "d", "text": "In-Place SSH Deploy" }
+      ],
+      "answer": ["c"],
+      "explanation": "Blue/Green provisions a full clone (Green) alongside Blue and flips router traffic atomically, enabling sub-second rollback back to Blue."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which deployment strategy minimizes the blast radius of a buggy release to a small fraction of users (e.g., 5%) while keeping compute overhead low?",
+      "options": [
+        { "id": "a", "text": "Recreate" },
+        { "id": "b", "text": "Canary Deployment" },
+        { "id": "c", "text": "Blue/Green Deployment" },
+        { "id": "d", "text": "All-at-once Rolling Update" }
+      ],
+      "answer": ["b"],
+      "explanation": "Canary deployments shift a small weighted percentage (e.g., 5%) of traffic to the new version and monitor metrics before expanding."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does renaming a required JSON field from `zip` to `postal_code` in a single rolling deploy cause 422 checkout errors?",
+      "options": [
+        { "id": "a", "text": "JSON does not support underscore characters" },
+        { "id": "b", "text": "Mid-rollout, v1 pods reject `postal_code` and v2 pods reject `zip`, breaking both old and refreshed clients" },
+        { "id": "c", "text": "Kubernetes strips JSON bodies during rolling updates" },
+        { "id": "d", "text": "Load balancers cache 422 responses for 24 hours" }
+      ],
+      "answer": ["b"],
+      "explanation": "During a rolling update, v1 and v2 pods serve traffic concurrently. Any single-deploy breaking schema rename causes cross-version validation failures."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Expand/Contract pattern for renaming `zip` to `postal_code`, what must Deploy 1 (Expand) do?",
+      "options": [
+        { "id": "a", "text": "Immediately reject any request containing `zip`" },
+        { "id": "b", "text": "Accept either `postal_code` or `zip` on input and echo both fields in responses until all clients and old pods migrate" },
+        { "id": "c", "text": "Delete the `zip` column from PostgreSQL" },
+        { "id": "d", "text": "Use the Recreate strategy so no old clients exist" }
+      ],
+      "answer": ["b"],
+      "explanation": "Expand accepts both old and new fields and echoes both so old and new clients/pods interoperate seamlessly before Deploy 2 contracts `zip`."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Blue/Green deployments eliminate the need for backward-compatible database schemas because traffic switches atomically in milliseconds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Blue pods continue draining in-flight requests against the shared DB after cutover, and a rollback back to Blue requires the DB schema to remain compatible with Blue."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A Kubernetes Deployment has `replicas: 4`, `maxUnavailable: 2`, and `maxSurge: 0`. What happens when a rolling update starts during peak traffic?",
+      "options": [
+        { "id": "a", "text": "Kubernetes spins up 2 extra pods first so capacity rises to 6" },
+        { "id": "b", "text": "Kubernetes immediately kills 2 pods before creating replacements, slashing capacity by 50% and causing 504 timeouts" },
+        { "id": "c", "text": "Kubernetes pauses the deployment until traffic drops" },
+        { "id": "d", "text": "It behaves identically to Blue/Green" }
+      ],
+      "answer": ["b"],
+      "explanation": "`maxSurge: 0` forbids extra pods, and `maxUnavailable: 2` terminates 2 pods immediately, overloading the remaining 2 pods."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Kubernetes rolling update settings guarantee 100% serving capacity is maintained throughout a deployment?",
+      "options": [
+        { "id": "a", "text": "`maxUnavailable: 2, maxSurge: 0`" },
+        { "id": "b", "text": "`maxUnavailable: 0, maxSurge: 1` (or `25%`)" },
+        { "id": "c", "text": "`strategy: Recreate`" },
+        { "id": "d", "text": "`replicas: 1, maxUnavailable: 1`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`maxUnavailable: 0` prevents Kubernetes from terminating an old pod until a new surge pod has passed its readiness probe."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is the `Recreate` deployment strategy considered an anti-pattern for customer-facing production APIs?",
+      "options": [
+        { "id": "a", "text": "It doubles compute cost" },
+        { "id": "b", "text": "It stops all old pods before starting new ones, creating an explicit downtime window" },
+        { "id": "c", "text": "It requires Argo Rollouts" },
+        { "id": "d", "text": "It prevents Docker image caching" }
+      ],
+      "answer": ["b"],
+      "explanation": "Recreate tears down all existing replicas before bringing up the new version, causing minutes of complete unavailability."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which automated metric signals should a Canary controller (Flagger or Argo Rollouts) monitor to trigger an instant rollback?",
+      "options": [
+        { "id": "a", "text": "Git commit message length" },
+        { "id": "b", "text": "HTTP 5xx error rate spike and p95/p99 latency degradation compared to the baseline pool" },
+        { "id": "c", "text": "Number of comments on the pull request" },
+        { "id": "d", "text": "Dockerfile line count" }
+      ],
+      "answer": ["b"],
+      "explanation": "Canary controllers compare the canary's 5xx error rate, p95/p99 latency, and crash/OOM rates against the live baseline pool."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should you safely remove a deprecated HTTP endpoint like `DELETE /v1/users/{id}` across deployments?",
+      "options": [
+        { "id": "a", "text": "Delete the route handler immediately in a single commit" },
+        { "id": "b", "text": "Deploy 1 returns HTTP 410 Gone with `Deprecation` headers (or verifies zero traffic); Deploy 2 removes the route" },
+        { "id": "c", "text": "Return HTTP 200 OK with an empty error" },
+        { "id": "d", "text": "Block port 443 on the load balancer" }
+      ],
+      "answer": ["b"],
+      "explanation": "Signaling deprecation with `Deprecation` headers / HTTP 410 Gone and confirming zero consumer traffic before deletion prevents breaking active integrations."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should you safely change an API response field `amount` from integer cents to a decimal string?",
+      "options": [
+        { "id": "a", "text": "Overwrite `amount` in place with a string" },
+        { "id": "b", "text": "Deploy 1 (Expand) adds `amount_formatted` alongside integer `amount`; Deploy 2 (Contract) drops `amount` after clients migrate" },
+        { "id": "c", "text": "Return `amount` as a string on even requests and integer on odd requests" },
+        { "id": "d", "text": "Disable Pydantic/Zod validation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding a new field alongside the existing one lets clients migrate at their own pace without breaking deserialization."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "During a zero-downtime rolling update verification test sending 10 req/sec, seeing zero 502/503/504 responses in the wire log confirms graceful draining and readiness gates worked.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Zero 5xx responses under continuous synthetic load during pod replacement verifies that readiness probes and SIGTERM draining prevented dropped requests."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does a Rolling Update have slower rollback latency than Blue/Green?",
+      "options": [
+        { "id": "a", "text": "Rolling Updates must re-provision pods incrementally back to the previous SHA, whereas Blue/Green just flips the router back to the idle Blue pool" },
+        { "id": "b", "text": "Rolling Updates cannot use Git SHA tags" },
+        { "id": "c", "text": "Kubernetes forbids rolling back Rolling Updates" },
+        { "id": "d", "text": "Blue/Green automatically rewrites Git history" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rolling back a Rolling Update takes minutes to spin up old pods and drain new ones, while Blue/Green can flip ingress routing in under a second if Blue is kept warm."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Go, TypeScript, Python, and C# Expand/Contract examples, what happens if a client sends neither `postal_code` nor `zip`?",
+      "options": [
+        { "id": "a", "text": "The server silently defaults to `00000`" },
+        { "id": "b", "text": "The validator explicitly rejects the request because at least one of the two fields is required" },
+        { "id": "c", "text": "The server crashes with SIGKILL" },
+        { "id": "d", "text": "The load balancer retries 100 times" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both fields are optional at the raw parser level, and a cross-field validator ensures at least one is provided."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is it safe to execute Deploy 2 (Contract) and remove the legacy `zip` alias from the API?",
+      "options": [
+        { "id": "a", "text": "Immediately 5 seconds after merging Deploy 1" },
+        { "id": "b", "text": "Only after all v1 pods are decommissioned and telemetry confirms legacy clients are no longer sending or expecting `zip`" },
+        { "id": "c", "text": "Before Deploy 1 is rolled out" },
+        { "id": "d", "text": "During a Recreate deployment" }
+      ],
+      "answer": ["b"],
+      "explanation": "Contracting too early breaks cached SPAs, mobile apps, or remaining v1 replicas that still rely on the legacy field."
+    }
+  ]
+}

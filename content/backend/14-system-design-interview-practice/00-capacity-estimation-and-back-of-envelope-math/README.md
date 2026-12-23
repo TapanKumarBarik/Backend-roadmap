@@ -1,15 +1,33 @@
 # Module 00: Capacity Estimation and Back-of-the-Envelope Math
 
-> **Status:** Production Standard  
-> **Difficulty:** Intermediate to Advanced  
-> **Estimated Time:** 2–3 Hours  
-> **Prerequisites:** Basic arithmetic, understanding of client-server architecture, latency concepts
+<!-- hero: hld -->
+**Track 14: System Design Interview Practice · Lesson 1 of 13** · Prerequisites: Basic arithmetic, client-server architecture, latency concepts
 
----
+> [!sixty]
+> 1. **Every architecture decision is a sizing argument.** Compute peak QPS, bandwidth, storage growth, and cache RAM before drawing boxes or picking databases.
+> 2. **Divide daily volume by $10^5$ for average QPS.** Rounding $86,400\text{ s/day}$ to $10^5\text{ s}$ stays within $\sim 15\%$ and makes whiteboard math effortless; multiply by $2\times$–$5\times$ for peak burst QPS.
+> 3. **Size storage for replication, indexes, and growth.** Raw payload size $\times$ $1.4$ (index/metadata overhead) $\times$ $3$ (replication factor) prevents sudden disk-full (`ENOSPC`) outages.
+> 4. **Use the 80/20 Pareto rule for cache RAM.** Caching the hot $20\%$ of daily read volume in Redis fits most workloads into predictable memory footprints without over-provisioning.
+> 5. **Size compute fleets at $60\%$ CPU with $N+2$ redundancy.** Above $70\%$ utilization, Kingman's queuing curve drives tail latency nonlinearly upward; $N+2$ survives one node failure plus one rolling deployment.
 
 > [!TIP]
 > **The Golden Rule of Capacity Estimation**  
 > Every architectural decision is secretly a sizing argument. Never begin drawing boxes or selecting databases in a system design interview until you have computed the orders of magnitude for peak QPS, network bandwidth, storage growth, and memory cache footprints. Anchor your math on three immutable constants: **$10^5$ seconds/day ($86,400\text{ s}$)**, **$2^{10} \approx 10^3$ (KB $\to$ MB $\to$ GB $\to$ TB $\to$ PB)**, and the **Latency Ladder (RAM $\sim 100\text{ ns}$, SSD $\sim 100\ \mu\text{s}$, Disk $\sim 10\text{ ms}$, Network WAN $\sim 100\text{ ms}$)**. Always size compute fleets for $N+2$ failure redundancy at a maximum $60\%$ target CPU utilization.
+
+## Roadmap
+
+Before choosing between a single PostgreSQL node and a sharded Cassandra cluster, you need the numbers that justify the architecture in under five minutes on a whiteboard.
+
+After this lecture you will be able to:
+- Convert DAU and daily actions into average QPS, peak QPS, and ingress/egress bandwidth using $10^5\text{ s/day}$ mental math.
+- Estimate multi-year disk storage including B-tree/LSM index overhead, WAL/log retention, and $3\times$ replication.
+- Size Redis cache memory using the 80/20 Pareto principle and verify single-node vs. clustered throughput limits.
+- Calculate compute fleet size using a $60\%$ target CPU ceiling and $N+2$ redundancy.
+
+> [!key]
+> Back-of-the-envelope math is about **orders of magnitude** ($10^2$ vs. $10^4$ vs. $10^7$), not four-decimal precision—one quick calculation immediately tells you whether a workload fits on one machine or demands sharding.
+
+<!-- play: boe-capacity-calculator -->
 
 ---
 
@@ -39,6 +57,12 @@ flowchart TD
     L4["10–150 ms: HDD Seek (10 ms) · WAN CA–NY (100 ms) · US–EU (150 ms)"]
     L1 --> L2 --> L3 --> L4
 ```
+
+> [!model]
+> Think of capacity estimation like **sizing a highway bridge before pouring concrete**: DAU is the city population, average QPS is midday traffic, peak QPS is rush hour ($3\times$–$5\times$), bandwidth is lane width, and $N+2$ at $60\%$ CPU is keeping emergency shoulders open so a single stalled truck doesn't gridlock the entire city.
+
+> [!pitfall]
+> **Sizing storage from raw JSON payload alone.** Raw row size ignores database page headers, secondary B-tree indexes ($+30\%$–$50\%$), WAL logs, and $3\times$ replication—a $100\text{ GB}$ raw estimate can easily consume $400+\text{ GB}$ on disk and trigger `ENOSPC` outages during traffic spikes.
 
 ---
 
@@ -441,9 +465,86 @@ Write-Host "5-Year Replicated Storage: $([Math]::Round($provisionedStorageTB, 2)
 
 ---
 
+> [!cheatsheet] Capacity Estimation & BOE Math — Master Cheat Sheet
+> ### 1. Core Conversion Constants
+> - **Seconds/day:** $86,400 \approx 10^5\text{ s}$ (`Daily Volume / 10^5 = Avg QPS`)
+> - **Powers of 2:** $2^{10} \approx 10^3$ (`KB` $\to$ `MB` $\to$ `GB` $\to$ `TB` $\to$ `PB`)
+> - **Latency Ladder:** L1 `0.5 ns` · RAM `100 ns` · NVMe SSD `100 µs` · HDD `10 ms` · WAN RTT `100–150 ms`
+>
+> ### 2. Sizing Formulas
+> - **Peak QPS:** $\text{Avg QPS} \times \text{Peak Multiplier } (2\times\text{–}5\times)$
+> - **Bandwidth (bps):** $\text{Peak QPS} \times \text{Payload Bytes} \times 8$
+> - **Provisioned Storage:** $\text{Raw Bytes} \times 1.4\text{ (indexes)} \times 3\text{ (replication)}$
+> - **Cache RAM (Pareto):** $0.20 \times \text{Daily Read Volume}$
+>
+> ### 3. Fleet & Sanity Checklist
+> - [ ] Target $\le 60\%$ CPU utilization at peak load (avoid Kingman queuing knee)
+> - [ ] Add $N+2$ servers for 1 unexpected node failure + 1 rolling deploy
+> - [ ] Cross-check node limits: API `1k–5k RPS`, Postgres `1k–4k writes/s`, Redis `50k–100k QPS`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you quickly estimate QPS, bandwidth, and 5-year storage for a service with 50M DAU, 10 actions/day, and 1 KB payloads?**  
+> Total daily actions $= 50\text{M} \times 10 = 500\text{M/day}$. Dividing by $10^5\text{ s/day}$ gives $5,000\text{ avg QPS}$; with a $3\times$ peak factor, peak is $15,000\text{ QPS}$. Peak bandwidth $= 15,000 \times 1\text{ KB} \times 8 \approx 120\text{ Mbps}$. Daily raw storage $= 500\text{M} \times 1\text{ KB} = 500\text{ GB/day}$, or $\sim 182.5\text{ TB/year}$ and $\sim 912\text{ TB}$ over 5 years raw ($\sim 3.8\text{ PB}$ with $1.4\times$ index overhead and $3\times$ replication).
+
+> [!interview]
+> **Why do we size application servers at 60% peak CPU utilization and $N+2$ instead of 95% utilization and $N$?**  
+> By Kingman's queuing formula, wait time scales with $\frac{\rho}{1-\rho}$: once CPU utilization $\rho$ crosses $70\%$–$80\%$, micro-bursts cause p99 latency to spike exponentially. Sizing for $60\%$ preserves headroom for bursts, while $N+2$ guarantees the cluster still meets SLA if one node crashes during a rolling deployment.
+
+> [!interview]
+> **Your daily read volume is 400 GB/day. How much Redis RAM do you provision?**  
+> Using the 80/20 Pareto rule, $20\%$ of items drive $80\%$ of reads, so the hot working set is $400\text{ GB} \times 0.20 = 80\text{ GB}$. Accounting for Redis object/hash overhead ($\sim 1.2\times$), provisioning $\sim 100\text{ GB}$ of cache memory (e.g., two $64\text{ GB}$ shards with replicas) covers the hot set cleanly.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capacity Estimation & BOE Math Quiz](/practice/quiz/backend-sdi-capacity-estimation-boe/).
+
+<details>
+<summary><strong>1. Why is dividing daily requests by 100,000 ($10^5$) preferred over 86,400 in interviews?</strong></summary>
+
+It keeps mental math fast and clean while staying within $\sim 15\%$ of the exact average—a margin dwarfed by $2\times$–$5\times$ peak burst multipliers.
+</details>
+
+<details>
+<summary><strong>2. If a service handles 100M writes/day at 2 KB each, what is the average write QPS and raw daily storage?</strong></summary>
+
+Average write QPS $= 100\text{M} / 10^5 = 1,000\text{ QPS}$. Raw daily storage $= 100\text{M} \times 2\text{ KB} = 200\text{ GB/day}$.
+</details>
+
+<details>
+<summary><strong>3. Why did a database with 100 GB of raw order payloads hit <code>ENOSPC</code> on a 250 GB disk?</strong></summary>
+
+Index overhead ($1.3\times$–$1.5\times$), WAL logs, vacuum/compaction space, and replication multiply raw payload size well past $2.5\times$.
+</details>
+
+<details>
+<summary><strong>4. Roughly how much faster is reading from main RAM (~100 ns) compared to an NVMe SSD (~100 µs)?</strong></summary>
+
+About $1,000\times$ faster ($100\ \mu\text{s} = 100,000\text{ ns}$ vs. $100\text{ ns}$).
+</details>
+
+<details>
+<summary><strong>5. Under the 80/20 Pareto rule, how much cache RAM is needed for 500 GB of daily read traffic?</strong></summary>
+
+$20\% \times 500\text{ GB} = 100\text{ GB}$ (plus $\sim 20\%$ metadata overhead in Redis).
+</details>
+
+<details>
+<summary><strong>6. What do the "+1" and "+2" in $N+2$ fleet sizing protect against?</strong></summary>
+
+One node handles an unexpected hardware/process failure, and the second allows zero-downtime rolling deployments or maintenance without dropping below $N$.
+</details>
+
+---
+
 ## 7. Free PDF Notes & Printables
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-D-001: Back-of-the-Envelope Estimation](https://backendroadmap.com/notes/system-design/SD-D-001.pdf), [SD-D-003: How to Estimate RPS](https://backendroadmap.com/notes/system-design/SD-D-003.pdf), [SD-D-004: Peak vs Average Traffic](https://backendroadmap.com/notes/system-design/SD-D-004.pdf), [SD-D-005: Read/Write Ratio](https://backendroadmap.com/notes/system-design/SD-D-005.pdf), [SD-D-006: Storage Estimation](https://backendroadmap.com/notes/system-design/SD-D-006.pdf), [SD-D-007: Bandwidth Estimation](https://backendroadmap.com/notes/system-design/SD-D-007.pdf), [SD-D-008: Cache Sizing](https://backendroadmap.com/notes/system-design/SD-D-008.pdf), [SD-D-009: How Many Servers Do You Need? Capacity, 60% Target & N+2](https://backendroadmap.com/notes/system-design/SD-D-009.pdf), [SD-D-010: Growth Projections](https://backendroadmap.com/notes/system-design/SD-D-010.pdf), [SD-D-011: Back-of-the-Envelope Estimation](https://backendroadmap.com/notes/system-design/SD-D-011.pdf). Each section in one file: [Phase 2, Estimation (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Estimation_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-D-001: Back-of-the-Envelope Estimation](/notes/system-design/SD-D-001.pdf), [SD-D-003: How to Estimate RPS](/notes/system-design/SD-D-003.pdf), [SD-D-004: Peak vs Average Traffic](/notes/system-design/SD-D-004.pdf), [SD-D-005: Read/Write Ratio](/notes/system-design/SD-D-005.pdf), [SD-D-006: Storage Estimation](/notes/system-design/SD-D-006.pdf), [SD-D-007: Bandwidth Estimation](/notes/system-design/SD-D-007.pdf), [SD-D-008: Cache Sizing](/notes/system-design/SD-D-008.pdf), [SD-D-009: How Many Servers Do You Need? Capacity, 60% Target & N+2](/notes/system-design/SD-D-009.pdf), [SD-D-010: Growth Projections](/notes/system-design/SD-D-010.pdf), [SD-D-011: Back-of-the-Envelope Estimation](/notes/system-design/SD-D-011.pdf). Each section in one file: [Phase 2, Estimation (PDF)](/notes/system-design/Phase2_Estimation_Notes.pdf).
 
 ---
 

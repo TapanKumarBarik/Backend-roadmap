@@ -1,8 +1,27 @@
 # Module 11: Edge Computing and WebAssembly (Wasm)
 
-> **Prerequisites**: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md), [07-graphql-security-caching-and-observability](../07-graphql-security-caching-and-observability/README.md), and [09-api-gateways-and-bff](../09-api-gateways-and-bff/README.md).  
-> **Estimated Reading Time**: 28 minutes  
-> **Target Audience**: Systems Engineers, Edge Platform Architects, and Cloud Infrastructure Engineers deploying high-speed request interception at the physical network edge.
+<!-- hero: hld -->
+**Track 11: Advanced API Paradigms · Lesson 12 of 13** · Prerequisites: [00-beyond-rest-when-and-why](../00-beyond-rest-when-and-why/README.md), [07-graphql-security-caching-and-observability](../07-graphql-security-caching-and-observability/README.md), [09-api-gateways-and-bff](../09-api-gateways-and-bff/README.md)
+
+> [!sixty]
+> 1. **The edge is an ephemeral, stateless sandbox—not a mini origin.** Edge isolates (V8 / WebAssembly) run across 250–350 global PoPs with `<5 ms` cold starts by skipping container/OS boot.
+> 2. **Never store mutable business state in edge module memory.** Global `Map`s or singletons are fragmented across 300+ PoPs and recycled isolates—a 60 req/min in-memory rate limiter allows `60 × 300 = 18,000` req/min globally.
+> 3. **Keep edge workloads fast, I/O-bound, and under ~50 ms CPU.** Ideal edge tasks are JWT/API-key rejection, geo-routing, A/B bucketing, redirects, and security header injection.
+> 4. **Keep heavy compute and ACID transactions at origin.** Video transcoding, PDF rendering, ML inference, and relational DB transactions exceed edge CPU/RAM quotas and lack POSIX binaries.
+> 5. **Use coordinated edge primitives when state is required.** Globally consistent state at the edge belongs in Durable Objects, edge KV, or origin datastores—never isolate RAM.
+
+## Roadmap
+
+An in-memory `Map` rate limiter that passes every `wrangler dev` test on your laptop can let 98.2% of a global botnet flood straight through to crash your origin database.
+
+After this lecture you will be able to:
+- Explain why **V8 Isolates and WebAssembly sandboxes** achieve `<5 ms` cold starts compared to `250 ms–5 s` container/VM cold starts.
+- Partition workloads cleanly between **Edge PoPs** and **Origin Kubernetes/VM clusters**.
+- Implement **edge auth interception, geo-routing, and header injection** in TypeScript (Cloudflare Workers), Rust (`wasm32-wasi`), TinyGo, and Python (Fastly Compute).
+- Avoid the **in-memory global state trap** by using Durable Objects, edge KV, or native edge WAF rules.
+
+> [!key]
+> Use WebAssembly and V8 edge isolates for sub-5ms request steering, auth rejection, and header transforms close to users—never store mutable global state in isolate memory or run heavy CPU jobs at the edge.
 
 ---
 
@@ -62,6 +81,12 @@ flowchart LR
     style ContainerRuntime fill:#fff3cd,stroke:#856404,stroke-width:2px
     style WasmIsolate fill:#d1ecf1,stroke:#0c5460,stroke-width:2px
 ```
+
+> [!model]
+> Think of **Edge Wasm / V8 Isolates** like **airport TSA checkpoints at every local terminal** (they check boarding passes and route travelers in 3 milliseconds right at the door), while **Origin Servers** are **the central baggage and operations hub** (where heavy processing and permanent ledger updates happen).
+
+> [!pitfall]
+> **Storing rate-limit counters or shopping carts in an edge worker's in-memory `Map`, or running heavy compute at the edge.** Each of the 300+ global PoPs runs independent, short-lived isolates—so in-memory state disappears or fractures across PoPs, while video/PDF jobs hit 10–50 ms CPU termination limits.
 
 ---
 
@@ -417,6 +442,78 @@ You must veto this proposal because video transcoding and PDF generation directl
 2. **Memory Footprint Quotas**: Edge sandboxes limit RAM to between 128MB and 256MB per isolate. Transcoding and document rendering require gigabytes of scratch memory.
 3. **Lack of Native OS Binaries**: Edge isolates do not provide standard Linux shell access, arbitrary filesystem I/O, or native dependencies (e.g. FFmpeg, Chromium, ImageMagick).
 - **Workload Rule**: The edge is reserved for **fast, I/O-bound request steering, auth interception, and metadata transformations**. Compute-heavy, memory-intensive, and long-running batch jobs strictly belong on origin compute infrastructure (Kubernetes, VMs, or batch queues).
+</details>
+
+---
+
+> [!cheatsheet] Edge Computing & WebAssembly (Wasm) — Master Cheat Sheet
+> ### 1. Edge vs. Origin Placement
+> - **Run at Edge (`<5 ms` cold start, `10–50 ms` CPU cap):** Auth/API-key rejection, geo-IP routing, redirects, A/B flags, CORS/CSP headers.
+> - **Run at Origin (Containers / K8s):** ACID DB transactions, complex GraphQL/joins, ML inference, video/PDF processing.
+> - **Edge State:** Durable Objects (strongly consistent actors), Edge KV (eventually consistent reads), or origin DB.
+>
+> ### 2. Edge Readiness Checklist
+> - [ ] Never store mutable counters, sessions, or carts in worker/isolate global variables
+> - [ ] Reject unauthenticated or bot requests at the closest PoP before hitting origin bandwidth
+> - [ ] Keep per-request CPU time strictly under platform quotas (10–50 ms)
+> - [ ] Strip sensitive edge keys before forwarding verified `X-Edge-*` headers to origin
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do WebAssembly / V8 Isolates start in under 5 ms while container-based serverless functions take 250 ms–2 s?**  
+> Containers must boot a Linux namespace/cgroup, mount filesystem layers, start a language runtime, and attach VPC ENIs. Edge Wasm/V8 isolates run inside an already-warm host process (`workerd`), requiring only a lightweight linear memory/heap allocation for pre-compiled bytecode.
+
+> [!interview]
+> **Why does an in-memory `Map` rate limiter pass local testing (`wrangler dev`) but fail catastrophically in production?**  
+> Local dev runs one process, whereas production deploys across 250–350+ PoPs with multiple recycled isolates per PoP. A distributed scraper hitting different PoPs sees a fresh `Map` at each location, multiplying the effective rate limit by the number of PoPs/isolates.
+
+> [!interview]
+> **Which workloads belong at the edge versus at the origin?**  
+> Fast, I/O-bound request steering—auth token checks, geo-routing, A/B bucketing, redirects, and header normalization—belongs at the **edge**. Compute-heavy, memory-intensive, or ACID transactional work (DB writes, video transcoding, PDF generation) belongs at the **origin**.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Edge Computing and WebAssembly Quiz](/practice/quiz/backend-adv-edge-computing-and-wasm/).
+
+<details>
+<summary><strong>1. What is the typical cold-start latency of a V8 Isolate or WebAssembly edge sandbox?</strong></summary>
+
+Under **5 milliseconds**, because it initializes an isolated memory space inside an already-warm host process rather than booting a container or OS.
+</details>
+
+<details>
+<summary><strong>2. In the "Phantom Rate Limiter" war story, how did scrapers bypass the 60 req/min edge limit?</strong></summary>
+
+The worker stored counts in an in-memory `Map`; requests distributed across ~300 global PoPs each hit an independent `Map`, allowing up to $60 \times 300 = 18,000$ req/min.
+</details>
+
+<details>
+<summary><strong>3. Which edge storage primitive routes all requests for a given key (like a client IP) to one coordinated actor?</strong></summary>
+
+**Durable Objects** (or an external atomic store like Redis), providing strongly consistent state instead of fragmented isolate memory.
+</details>
+
+<details>
+<summary><strong>4. Why should video transcoding or PDF generation never run inside an edge worker?</strong></summary>
+
+Edge isolates enforce strict CPU budgets (10–50 ms), small memory caps (128–256 MB), and lack native OS binaries like FFmpeg or Chromium.
+</details>
+
+<details>
+<summary><strong>5. What is the security benefit of validating API keys or JWTs at the edge PoP?</strong></summary>
+
+Unauthorized requests are rejected within milliseconds close to the user, saving origin bandwidth, gateway sockets, and backend CPU.
+</details>
+
+<details>
+<summary><strong>6. True or False: Edge workers guarantee that two consecutive requests from the same user hit the exact same V8 isolate memory heap.</strong></summary>
+
+**False.** Requests can route to different isolates or PoPs, and isolates are recycled aggressively—so edge code must be stateless.
 </details>
 
 ---

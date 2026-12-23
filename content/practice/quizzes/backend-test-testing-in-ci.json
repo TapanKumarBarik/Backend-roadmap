@@ -1,0 +1,211 @@
+{
+  "title": "Testing in CI and Test Strategy",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/12-testing-and-code-quality/07-testing-in-ci-and-test-strategy/README.md",
+  "description": "Staged CI pipelines (fast gating PR lane vs nightly informing lane), the 4 root causes of flaky tests, quarantine discipline, why blanket retries fail, and branch protection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a staged CI pipeline, what is the target maximum latency for the Fast Gating PR Lane?",
+      "options": [
+        { "id": "a", "text": "30 to 60 minutes" },
+        { "id": "b", "text": "Under 5 minutes" },
+        { "id": "c", "text": "2 hours" },
+        { "id": "d", "text": "24 hours" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fast gating PR lanes run static checks, parallel unit tests, and fast rollback integration tests in under 5 minutes to preserve developer velocity."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is enabling a global `pytest --reruns 3` flag in CI dangerous?",
+      "options": [
+        { "id": "a", "text": "It makes unit tests run 3x faster" },
+        { "id": "b", "text": "It masks real intermittent concurrency race conditions (like missing DB locks) by retrying until a sequential run passes" },
+        { "id": "c", "text": "It deletes the quarantine lane" },
+        { "id": "d", "text": "It breaks branch protection syntax" }
+      ],
+      "answer": ["b"],
+      "explanation": "In the war story, a 3% test failure was a real missing `SELECT ... FOR UPDATE` race condition; `--reruns 3` hid it and caused $1.24M in double-spend payouts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which of the following is NOT one of the 4 Root Causes of Flaky Tests?",
+      "options": [
+        { "id": "a", "text": "Timing & Asynchrony (e.g., arbitrary `time.sleep()`)" },
+        { "id": "b", "text": "Shared State & Leakage across tests" },
+        { "id": "c", "text": "Nondeterministic Inputs (live clock, unseeded `random()`, unsorted maps)" },
+        { "id": "d", "text": "Using strict static type checking (`mypy --strict`)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Flaky tests stem from timing/asynchrony, shared state leakage, nondeterministic inputs, or external dependencies—never from deterministic static type checking."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should happen when a test in the fast PR gate is confirmed to be flaky?",
+      "options": [
+        { "id": "a", "text": "Delete the test permanently" },
+        { "id": "b", "text": "Enable `--reruns 5` globally" },
+        { "id": "c", "text": "Move it visibly to a Quarantine Lane (`@flaky_quarantine`) with a tracking ticket, diagnose the root cause, and stress-test the fix" },
+        { "id": "d", "text": "Disable branch protection" }
+      ],
+      "answer": ["c"],
+      "explanation": "Visible quarantine stops unrelated PRs from being blocked while preserving visibility and accountability to fix the underlying cause."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A company has GitHub Actions CI, but engineers still merge red PRs to `main` during urgent releases. What control is missing?",
+      "options": [
+        { "id": "a", "text": "Prettier formatting" },
+        { "id": "b", "text": "Enforced Branch Protection Rules requiring status checks to pass (with no admin bypass)" },
+        { "id": "c", "text": "More E2E tests" },
+        { "id": "d", "text": "SQLite in CI" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without Branch Protection requiring status checks to pass, CI is purely advisory and anyone with write access can merge broken code."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which CI lane should execute heavy 30–60 minute full E2E journeys, contract fuzzing, and chaos tests?",
+      "options": [
+        { "id": "a", "text": "Local Pre-Commit hook" },
+        { "id": "b", "text": "Nightly / Scheduled Informing Lane" },
+        { "id": "c", "text": "Every single `git commit`" },
+        { "id": "d", "text": "None; never run them" }
+      ],
+      "answer": ["b"],
+      "explanation": "Heavy suites run asynchronously on a scheduled/nightly informing lane and alert on-call engineers on failure without stalling every PR."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you verify that a repaired flaky test is truly deterministic before removing it from quarantine?",
+      "options": [
+        { "id": "a", "text": "Run it once locally" },
+        { "id": "b", "text": "Stress-test it repeatedly in random order (e.g., 30+ times with `--count=30 --random-order`)" },
+        { "id": "c", "text": "Add `time.sleep(10)`" },
+        { "id": "d", "text": "Mock the assertion" }
+      ],
+      "answer": ["b"],
+      "explanation": "Repeated randomized stress runs flush out lingering timing or ordering dependencies."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which `pytest` flag identifies the 10 slowest tests in your suite so you can optimize CI latency?",
+      "options": [
+        { "id": "a", "text": "`pytest --durations=10`" },
+        { "id": "b", "text": "`pytest --lf`" },
+        { "id": "c", "text": "`pytest --reruns 10`" },
+        { "id": "d", "text": "`pytest -q`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--durations=10` prints the 10 slowest test setups/calls/teardowns at the end of the run."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Running unit tests across all available CPU cores with `pytest -n auto` requires tests to be free of shared mutable global state.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Parallel execution exposes shared state bugs immediately; each test must be isolated."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Branch Protection, what does 'Require branches to be up to date before merging' guarantee?",
+      "options": [
+        { "id": "a", "text": "Code is validated against the latest `HEAD` of `main`, preventing two individually green PRs from conflicting when merged together" },
+        { "id": "b", "text": "Tests run twice as fast" },
+        { "id": "c", "text": "E2E tests are skipped" },
+        { "id": "d", "text": "Admins can bypass CI checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "It prevents semantic merge conflicts where PR A and PR B both pass against an older `main` but break when combined."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the standard architectural fix for flakiness caused by 'External Dependencies' (third-party API rate limits or network jitter)?",
+      "options": [
+        { "id": "a", "text": "Ignore red CI builds" },
+        { "id": "b", "text": "Use edge Fakes, WireMock/Prism stubs, or contract-tested adapters instead of live third-party calls" },
+        { "id": "c", "text": "Run CI only at midnight" },
+        { "id": "d", "text": "Retry failed jobs 10 times" }
+      ],
+      "answer": ["b"],
+      "explanation": "Replacing live external calls with deterministic edge fakes or WireMock stubs eliminates third-party network flakiness."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: In the Staged CI Pipeline, a failure in the Nightly Informing Lane should page/alert on-call engineers rather than blocking unrelated PR merges.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Informing lanes alert the team to investigate without stalling every developer's PR workflow."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A team's PR build takes 40 minutes because 15 cloud E2E tests run on every push. What is the first step to fix this?",
+      "options": [
+        { "id": "a", "text": "Move heavy E2E journeys to a Nightly/Post-Merge lane, push business-rule edge cases down to unit/integration tests, and keep a <5 min Fast Gating PR lane" },
+        { "id": "b", "text": "Delete all unit tests" },
+        { "id": "c", "text": "Turn off CI completely" },
+        { "id": "d", "text": "Buy slower runners" }
+      ],
+      "answer": ["a"],
+      "explanation": "Splitting gating vs informing lanes and pushing verification down the pyramid restores fast PR feedback."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which root cause category covers test failures caused by `datetime.now()` drift, unseeded `random()`, or iterating over unsorted sets?",
+      "options": [
+        { "id": "a", "text": "Nondeterministic Inputs" },
+        { "id": "b", "text": "Static Typing" },
+        { "id": "c", "text": "Branch Protection" },
+        { "id": "d", "text": "SAST Scanning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Injecting clocks, seeding PRNGs, and using deterministic sorting eliminates nondeterministic input flakes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What command runs only fast gating tests while excluding tests marked `@pytest.mark.flaky_quarantine`?",
+      "options": [
+        { "id": "a", "text": "`pytest -m \"not flaky_quarantine\"`" },
+        { "id": "b", "text": "`pytest -m \"flaky_quarantine\"`" },
+        { "id": "c", "text": "`pytest --reruns 3`" },
+        { "id": "d", "text": "`pytest --ignore-quarantine`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pytest marker expressions (`-m \"not flaky_quarantine\"`) exclude quarantined tests from the fast gate while `-m \"flaky_quarantine\"` runs them in the diagnostic lane."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Enabling 'Do not allow bypassing the above settings' in Branch Protection prevents even repository admins from accidentally merging failing PRs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Enforcing rules for administrators ensures quality gates are never bypassed under deadline pressure."
+    }
+  ]
+}

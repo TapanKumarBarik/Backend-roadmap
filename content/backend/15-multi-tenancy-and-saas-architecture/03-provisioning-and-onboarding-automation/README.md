@@ -1,11 +1,34 @@
 # Module 03: Provisioning and Onboarding Automation
 
+<!-- hero: hld -->
+**Track 15: Multi-Tenancy & SaaS Architecture · Lesson 4 of 7** · Prerequisites: [00-tenancy-models-and-decision-framework](../00-tenancy-models-and-decision-framework/README.md), [01-tenant-identification-and-request-routing](../01-tenant-identification-and-request-routing/README.md), [02-auth-and-authorization-across-tenants](../02-auth-and-authorization-across-tenants/README.md), [Background Processing and Real-Time Systems](../../06-background-processing-and-realtime/README.md)
+
+> [!sixty]
+> 1. **Treat tenant onboarding as an idempotent async state machine.** Return `202 Accepted` with a `job_id` immediately from the signup endpoint and run heavy provisioning in a background worker.
+> 2. **Keep core DB writes inside one transaction, and external side effects outside.** Create the tenant, admin user, seed data, and completed job marker atomically; send welcome emails or billing webhooks *after* commit so an SMTP timeout never rolls back a valid tenant.
+> 3. **Guard every worker execution with idempotency keys.** Network retries and queue redeliveries happen; checking `provisioning_jobs.status` prevents duplicate tenants or failed retries.
+> 4. **Write explicit compensating rollbacks for non-transactional or multi-step DDL.** In Schema-per-Tenant models, catch migration errors and run `DROP SCHEMA IF EXISTS ... CASCADE` so retries start from a clean slate.
+> 5. **Enforce a reserved-slug denylist at both ingress and database layers.** Block slugs like `api`, `admin`, `auth`, and `www` to prevent subdomain routing hijacks and cookie/session theft.
+
 > **Prerequisites:** [00-tenancy-models-and-decision-framework](../00-tenancy-models-and-decision-framework/README.md), [01-tenant-identification-and-request-routing](../01-tenant-identification-and-request-routing/README.md), [02-auth-and-authorization-across-tenants](../02-auth-and-authorization-across-tenants/README.md), and [Background Processing and Real-Time Systems](../../06-background-processing-and-realtime/README.md).  
 > **Estimated Reading Time:** 28 minutes  
 > **Target Audience:** Backend engineers and infrastructure architects designing resilient, atomic, self-serve tenant onboarding pipelines and background provisioning workers.
 
 > [!TIP]
 > **The Golden Rule of Multi-Tenant Provisioning:** Treat tenant onboarding as an idempotent, asynchronous state machine, never a synchronous request handler script. Enclose atomic state transitions (tenant row, admin user, seed configuration, idempotency marker) within a single database transaction, while keeping irreversible side effects (email dispatch, DNS configuration, billing webhooks) strictly outside, guarded by durable message queues and explicit compensating rollbacks.
+
+## Roadmap
+
+Self-serve B2B SaaS growth depends on turning a signup form into a live, isolated tenant workspace in seconds—without creating half-provisioned "zombie" tenants when an email API times out or a user double-clicks Submit.
+
+After this lecture you will be able to:
+- Decouple synchronous signup ingress (`202 Accepted`) from asynchronous provisioning workers using durable queues and idempotency keys.
+- Partition provisioning steps into atomic database transactions versus post-commit external side effects (email, billing, DNS).
+- Design compensating rollback handlers for Schema-per-Tenant DDL failures and track tenant lifecycle states (`active`, `suspended`, `marked_for_deletion`).
+- Prevent subdomain hijacking by enforcing reserved-slug denylists at both ingress validation and database constraints.
+
+> [!key]
+> Enclose internal tenant, admin, and seed writes inside a single idempotent database transaction, and push external side effects (email, DNS, billing) outside the transaction with retries and compensating rollbacks.
 
 ---
 
@@ -75,6 +98,12 @@ flowchart TD
     Susp -- "90d Timeout" --> Del
     Del -- "Hard Purge" --> Purged(["Purged"])
 ```
+
+> [!model]
+> Think of tenant provisioning like **opening a new bank branch**: you first record the branch charter, vault keys, and manager in the bank's central ledger (one atomic DB transaction), and only *after* that ledger entry is committed do you mail out the welcome brochures (external email/webhook side effects). If the mail truck breaks down, you retry the mail—you don't demolish the branch.
+
+> [!pitfall]
+> **Calling external HTTP APIs (SendGrid, Stripe, DNS) inside an open database transaction.** A 5-second SMTP timeout holds a precious database connection open the entire time and, worse, rolls back the newly created tenant and admin user if the email fails—leaving the customer unable to log in or re-register cleanly.
 
 ---
 
@@ -877,6 +906,78 @@ Allowing a tenant to register `api` introduces severe routing hijack vulnerabili
 This must be prevented at **two layers**:
 * **Layer 1 (Ingress Validation):** An explicit denylist containing infrastructure words (`api`, `admin`, `app`, `www`, `auth`, `status`, `portal`) and protocol names (`mail`, `ftp`, `smtp`) must reject the request synchronously before reaching the database.
 * **Layer 2 (Database Constraint / Catalog Guard):** A table-level check constraint or dedicated reserved slug table prevents bypass even if internal admin APIs or migration scripts attempt manual registration.
+</details>
+
+---
+
+> [!cheatsheet] Provisioning & Onboarding Automation — Master Cheat Sheet
+> ### 1. Atomicity & Fault Boundaries
+> - **Ingress (`POST /signup`):** Validate slug & reserved list → record idempotency key → enqueue job → return `202 Accepted`.
+> - **Worker DB Transaction:** Check idempotency → insert `tenants`, admin `users`, seed config → mark job `completed` → `COMMIT`.
+> - **Post-Commit Side Effects:** Send welcome email / sync billing outside the transaction; retry independently on failure.
+>
+> ### 2. Onboarding Hardening Checklist
+> - [ ] Block reserved infrastructure slugs (`api`, `admin`, `app`, `www`, `auth`, `status`) at ingress AND DB constraint
+> - [ ] Make worker execution idempotent via `provisioning_jobs` status/key check
+> - [ ] Never hold DB transactions open across external HTTP/SMTP calls
+> - [ ] Implement compensating `DROP SCHEMA IF EXISTS ... CASCADE` for failed Schema-per-Tenant migrations
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why should `POST /signup` return `202 Accepted` and offload provisioning to a background worker instead of running synchronously?**  
+> Provisioning often involves password hashing, schema migrations, seed data, and external API calls that can take 2–15 seconds. Running it synchronously ties up HTTP worker threads, risks gateway timeouts (`504`), and breaks if the client disconnects or double-clicks. Returning `202 Accepted` with a `job_id` keeps ingress latency under 50 ms and lets a durable worker retry safely.
+
+> [!interview]
+> **A developer puts `send_welcome_email()` inside `async with db.transaction():` and SendGrid times out. What goes wrong?**  
+> First, the database connection is held idle during the entire network timeout, starving the connection pool under load. Second, the timeout exception rolls back the entire transaction—destroying the tenant, admin user, and workspace settings over a non-critical notification failure. Always commit the DB transaction first, then dispatch emails asynchronously.
+
+> [!interview]
+> **How do you prevent a tenant from registering `api` or `admin` as their subdomain slug?**  
+> Enforce a reserved-slug denylist at two layers: synchronously at ingress validation (`400`/`422`) before touching the queue, and via a database check constraint or reserved-slugs table so internal scripts or admin tools cannot bypass it.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Provisioning & Onboarding Automation Quiz](/practice/quiz/backend-saas-provisioning-onboarding/).
+
+<details>
+<summary><strong>1. What HTTP status code should an asynchronous tenant signup endpoint return upon enqueuing a provisioning job?</strong></summary>
+
+`202 Accepted` (with a `job_id` for status polling), indicating the request was validated and queued for background processing.
+</details>
+
+<details>
+<summary><strong>2. Which operations belong inside the worker's core atomic database transaction?</strong></summary>
+
+Inserting the `tenants` row, creating the initial admin user, inserting default seed configuration, and updating `provisioning_jobs.status = 'completed'`.
+</details>
+
+<details>
+<summary><strong>3. What should happen if the welcome email fails after the tenant database transaction has committed?</strong></summary>
+
+Catch the error, log a warning, and enqueue a dedicated email retry task—never roll back the committed tenant.
+</details>
+
+<details>
+<summary><strong>4. In a Schema-per-Tenant model, what compensating rollback should run if migration 15 of 20 fails?</strong></summary>
+
+Execute `DROP SCHEMA IF EXISTS tenant_<slug> CASCADE;` and mark the job/tenant as `failed` so subsequent retries start from a clean zero-state.
+</details>
+
+<details>
+<summary><strong>5. Why is allowing tenants to register slugs like <code>api</code> or <code>auth</code> dangerous?</strong></summary>
+
+It enables subdomain routing hijacks, phishing against `api.saasplatform.com`, and potential cookie/session theft on parent domains.
+</details>
+
+<details>
+<summary><strong>6. How does an idempotency check in `provisioning_jobs` protect against duplicate queue deliveries?</strong></summary>
+
+Before inserting a tenant, the worker checks if the job ID is already `completed`; if so, it acknowledges the message as a no-op instead of failing with duplicate-key errors.
 </details>
 
 ---

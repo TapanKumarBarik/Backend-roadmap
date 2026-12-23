@@ -1,11 +1,30 @@
 # Module 01: The 12-Factor App in a Container
 
-> **Prerequisites:** [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md), [The 12-Factor App](../../08-observability-and-operational-readiness/10-the-12-factor-app/README.md), and [Graceful Shutdown](../../08-observability-and-operational-readiness/09-graceful-shutdown/README.md).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Backend engineers and systems architects designing microservices for elastic, multi-replica container orchestration environments.
+<!-- hero: hld -->
+**Track 13: DevOps for Backend Engineers · Lesson 2 of 9** · Prerequisites: [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md), [The 12-Factor App](../../08-observability-and-operational-readiness/10-the-12-factor-app/README.md), and [Graceful Shutdown](../../08-observability-and-operational-readiness/09-graceful-shutdown/README.md)
+
+> [!sixty]
+> 1. **Treat containers as ephemeral and disposable.** An orchestrator can reschedule, scale down, or OOM-kill any container at any second; your process must boot fast and never depend on surviving a restart.
+> 2. **Externalize all mutable state (Factor VI).** In-memory dictionaries and local container disk break as soon as you scale past 1 replica; sessions, carts, and uploads belong in Redis, Postgres, or S3/GCS.
+> 3. **Inject config and backing services at runtime (Factors III & IV).** Never bake environment configs into an image; attach databases and caches via `DATABASE_URL` and environment variables or secret mounts.
+> 4. **Stream unbuffered JSON logs to `stdout`/`stderr` (Factor XI).** Writing to local log files fills container disk and loses logs on crash; set `PYTHONUNBUFFERED=1` so logs flush before `SIGKILL` or OOM.
+> 5. **Drain gracefully on `SIGTERM` with a readiness delay.** Flip `/readyz` to `503` and sleep briefly (2–5s) before closing the listening socket so load balancers remove the pod IP before connections are refused.
 
 > [!TIP]
 > **Golden Rule of Containerized 12-Factor Systems:** A container process must assume its local filesystem is ephemeral and its lifespan is disposable. Never bake environment configurations into the image, never rely on in-memory or node-local storage across requests, and handle `SIGTERM` deterministically to drain in-flight transactions before orchestrator timeouts expire.
+
+## Roadmap
+
+Code that works flawlessly in a single local container often collapses the moment Kubernetes scales it to 4 replicas or rolls out a new version.
+
+After this lecture you will be able to:
+- Map core 12-Factor principles (Config, Backing Services, Stateless Processes, Port Binding, Disposability, Logs) to container primitives.
+- Replace in-memory sessions and local disk storage with Redis, PostgreSQL, and object storage so replicas remain interchangeable.
+- Implement deterministic `SIGTERM` draining with `/readyz` de-registration to eliminate `502 Bad Gateway` windows during rolling deploys.
+- Configure unbuffered structured JSON logging to `stdout` so crash telemetry is never lost in C-runtime stdio buffers.
+
+> [!key]
+> Statelessness, externalized config, stdout logging, and graceful `SIGTERM` draining are what turn a container image into an elastically scalable cloud service.
 
 ---
 
@@ -14,6 +33,12 @@
 ### The Container Termination Protocol: Graceful Drain vs SIGKILL
 
 Under Kubernetes, Docker Swarm, or cloud container runtimes, containers are scheduled, scaled up, scaled down, or evicted continuously. When a deployment or autoscaler terminates a pod, it executes a strict POSIX signaling protocol.
+
+> [!model]
+> Think of a 12-Factor container like **a stateless hotel bellhop**: all guest records live in the front-desk database (Postgres/Redis), luggage is stored in the vault (S3), and when a shift ends (`SIGTERM`), the bellhop stops taking new guests (`/readyz` → 503), finishes delivering the bags already in hand, and clocks out cleanly (`exit 0`).
+
+> [!pitfall]
+> **Using sticky sessions to paper over in-memory state.** Pinning users to a specific pod breaks rolling deployments, creates uneven CPU hotspots across replicas, and destroys user sessions whenever a pod is evicted or restarted.
 
 ```mermaid
 sequenceDiagram
@@ -445,6 +470,79 @@ This is the classic **distributed ingress propagation race condition**:
    - Immediately set the `/readyz` probe to return HTTP 503.
    - Wait 2 to 5 seconds (`sleep(2)`) *before* calling `server.close()`.
 2. This brief window allows ingress controllers and cloud load balancers to finish removing the pod IP from routing tables before the pod stops accepting TCP traffic.
+</details>
+
+---
+
+> [!cheatsheet] The 12-Factor App in a Container — Master Cheat Sheet
+> ### 1. Core Containerized Factors
+> - **III. Config & IV. Backing Services:** Inject via env vars / K8s `ConfigMap` & `Secret`; attach DBs/caches via URLs (`DATABASE_URL`, `REDIS_URL`).
+> - **VI. Stateless Processes:** Zero in-memory sessions or persistent local disk; use Redis for sessions, Postgres for ACID data, S3/GCS for files.
+> - **VII. Port Binding & VIII. Concurrency:** Embed the HTTP server on `0.0.0.0:$PORT` and scale horizontally by adding replicas.
+> - **IX. Disposability & XI. Logs:** Fast boot, `SIGTERM` drain, and unbuffered JSON logs to `stdout`/`stderr`.
+>
+> ### 2. Graceful Shutdown & Runtime Checklist
+> - [ ] Set `PYTHONUNBUFFERED=1` (or flush stdout) so logs survive OOM/`SIGKILL`
+> - [ ] Trap `SIGTERM` in PID 1; flip `/readyz` to `503` immediately
+> - [ ] Wait 2–5s for LB/Ingress endpoint removal before closing the listening socket
+> - [ ] Drain in-flight HTTP requests and close DB/Redis pools before `exit 0`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do rolling deployments sometimes produce brief `502 Bad Gateway` spikes even when the app handles `SIGTERM` and drains in-flight requests?**  
+> In Kubernetes, sending `SIGTERM` to the pod and removing the pod's IP from Ingress/kube-proxy endpoint tables happen asynchronously. If the app closes its listening socket immediately upon receiving `SIGTERM`, the load balancer still routes new requests to that IP for 500ms–2s, causing connection refused (`502`). Flipping `/readyz` to `503` and sleeping 2–5s before calling `server.close()` eliminates the race.
+
+> [!interview]
+> **Why is sticky session affinity an anti-pattern for scaling stateful legacy apps in containers?**  
+> Sticky sessions violate Factor VI (Stateless Processes) and Factor IX (Disposability). Whenever a pod crashes, scales down, or is replaced during a deploy, all pinned users lose their sessions. It also skews load distribution when heavy clients pin to one replica.
+
+> [!interview]
+> **An app crashes with `OOMKilled`, and the last 30–60 seconds of `print()` logs are missing from your log aggregator. Why?**  
+> Standard output is block-buffered (typically 4–8 KB) by the C runtime when redirected to a non-TTY pipe like Docker's log driver. An uncatchable `SIGKILL` or kernel OOM kill terminates the process before the buffer flushes. Setting `PYTHONUNBUFFERED=1` forces immediate line-by-line flushing to `stdout`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question 12-Factor App in a Container Quiz](/practice/quiz/backend-devops-12-factor-in-container/).
+
+<details>
+<summary><strong>1. Where should user-uploaded PDFs or generated invoices be stored in a multi-replica containerized backend?</strong></summary>
+
+In shared external object storage (such as S3 or GCS), returning pre-signed URLs—never on the container's ephemeral local filesystem.
+</details>
+
+<details>
+<summary><strong>2. What happens if a container fails to exit within the orchestrator's termination grace period (e.g., 30s) after receiving <code>SIGTERM</code>?</strong></summary>
+
+The orchestrator sends `SIGKILL` (`kill -9`), which cannot be caught or ignored, forcibly terminating the process and severing any remaining in-flight connections.
+</details>
+
+<details>
+<summary><strong>3. Which 12-Factor principle forbids baking <code>.env.production</code> into a Docker image?</strong></summary>
+
+Factor III (Config), which requires strict separation of build and config by injecting environment-specific configuration at runtime.
+</details>
+
+<details>
+<summary><strong>4. Why should containers write structured JSON logs to <code>stdout</code>/<code>stderr</code> instead of rotating files under <code>/var/log/app/</code>?</strong></summary>
+
+Container log drivers capture `stdout`/`stderr` streams automatically. Writing to local files risks filling the container's writable layer and loses logs if the container crashes or is rescheduled.
+</details>
+
+<details>
+<summary><strong>5. In Factor IV (Backing Services), how should a containerized app treat a managed PostgreSQL database versus a local Docker Compose Postgres?</strong></summary>
+
+Identically, as an attached resource accessed via a connection URL (`DATABASE_URL`), allowing environments to swap providers without code changes.
+</details>
+
+<details>
+<summary><strong>6. What is the purpose of setting <code>isReady = false</code> (returning HTTP 503 on <code>/readyz</code>) at the start of a <code>SIGTERM</code> handler?</strong></summary>
+
+It signals load balancers and Kubernetes readiness probes to stop routing new incoming requests to the terminating pod while existing in-flight requests finish draining.
 </details>
 
 ---

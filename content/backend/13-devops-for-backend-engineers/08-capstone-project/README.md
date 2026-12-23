@@ -1,11 +1,30 @@
 # Module 08: Capstone Project: Production-Grade DevOps Pipeline & Deployment Runbook
 
-> **Prerequisites:** Complete mastery of Modules 00 through 07 in Track 13, covering containerization, 12-factor principles, CI pipelines, zero-downtime deployment strategies, safe database migrations, environment configuration, health probes, and deployment targets.  
-> **Estimated Project Time:** 4 to 8 hours  
-> **Target Audience:** Backend and DevOps engineers ready to synthesize end-to-end operational engineering into an industrial-grade release pipeline and deployment runbook.
+<!-- hero: hld -->
+**Track 13: DevOps for Backend Engineers · Lesson 9 of 9** · Prerequisites: Modules 00 through 07 of Track 13 (Containerization, 12-Factor Containers, CI Pipelines, Deployment Strategies, Migrations, Configuration, Health Probes, and Deployment Targets)
+
+> [!sixty]
+> 1. **Production maturity means deployments are boring, reversible non-events.** Combine multi-stage non-root containers, fail-fast CI, immutable `:git-<sha>` tags, decoupled probes, and audited runbooks.
+> 2. **Never couple DDL migrations to app container startup (`CMD`).** Run additive Expand migrations in a one-off pre-deployment `Job` so replicas never race locks and rollbacks never break on missing columns.
+> 3. **Pair `SIGTERM` draining with `/readyz` 503 and a 2-second propagation sleep.** Flip readiness to `503` first, wait for Ingress/EndpointSlice removal, then drain in-flight HTTP and DB pools before `exit 0`.
+> 4. **Quarantine flaky concurrency tests instead of masking them with `--reruns`.** Blanket retries hide real race conditions (`SELECT ... FOR UPDATE` bugs) and let double-spend defects reach production.
+> 5. **Author a concrete 02:00 AM runbook with sub-minute rollback commands.** Pre-deploy checks, Expand job commands, rollout monitoring, and `kubectl rollout undo` must be copy-paste-ready before shipping.
 
 > [!TIP]
 > **Golden Rule of the DevOps Capstone:** High operational maturity is demonstrated when deployments are boring, predictable, and non-events. Separate code build from runtime configuration, enforce immutable Git SHA image tagging, sequence database migrations additively before code rollout, and author runbooks explicit enough that an on-call engineer at 02:00 AM can execute a zero-downtime release or instant rollback without guesswork.
+
+## Roadmap
+
+In this capstone, you synthesize all eight preceding modules into one cohesive, production-hardened microservice, CI/CD pipeline, and on-call deployment runbook.
+
+After this lecture you will be able to:
+- Assemble a complete production backend service with fail-fast config, `SIGTERM` draining, `/livez`, `/readyz`, and `/metrics` in Go, Node.js, Python, or C#.
+- Wire a dual-lane CI pipeline with Gitleaks, Trivy `CRITICAL=0` gating, and immutable `:git-${GITHUB_SHA}` registry publishing.
+- Execute a pre-deployment Expand migration `Job` and zero-downtime rolling update (`maxSurge: 1, maxUnavailable: 0`) from a formal runbook.
+- Diagnose and resolve pod termination 502s, un-rollable schema renames, and flaky concurrency tests without masking defects.
+
+> [!key]
+> Every seam in a production release—Dockerfile, CI gate, Expand migration, readiness drain, and rollback runbook—must hold under 02:00 AM incident pressure.
 
 ---
 
@@ -14,6 +33,12 @@
 ### The Complete Production Release Ecosystem
 
 The capstone project integrates the entire lifecycle of a containerized backend application: from local multi-stage compilation and automated CI gating to live zero-downtime rolling deployment and reversible database schema migrations.
+
+> [!model]
+> Think of the Capstone release pipeline like **a commercial aviation pre-flight and landing checklist**: CI is the hangar inspection (Gitleaks, Trivy, tests), the Expand `Job` prepares the runway before the plane lands, `/readyz` + `SIGTERM` draining smoothly deplanes passengers, and the Deployment Runbook is the emergency abort checklist every pilot can execute in under 60 seconds.
+
+> [!pitfall]
+> **Coupling destructive schema renames into app startup (`CMD alembic upgrade && uvicorn`) and masking flaky tests with `--reruns 3`.** Startup renames break all running old pods and make rollbacks impossible, while blind test retries hide real database race conditions until they corrupt production data.
 
 #### CI Pipeline: Gating & Artifact Build
 
@@ -586,6 +611,77 @@ Blanket automatic retries (`--reruns 3`) **mask real concurrency defects and des
    - Exclude quarantined tests from the merge-blocking PR gate (`pytest -m "not flaky_quarantine"`).
    - Execute quarantined tests in a non-blocking diagnostic CI job repeating 50 times.
    - Fix the underlying race condition using `SELECT ... FOR UPDATE` row locks, verify stability, and remove the quarantine marker.
+</details>
+
+---
+
+> [!cheatsheet] Production DevOps Capstone — Master Cheat Sheet
+> ### 1. End-to-End Release Sequence
+> - **CI Gate:** Secret scan (`gitleaks`) → Lint/Type-check → Unit + DB integration tests → Multi-stage build (<180 MB, non-root) → `trivy` (`CRITICAL=0`) → Push `:git-${GITHUB_SHA}`.
+> - **CD Rollout:** Pre-deploy Expand `Job` → `kubectl set image` (`maxSurge: 1, maxUnavailable: 0`) → `/readyz` 503 + 2s sleep + drain on `SIGTERM`.
+>
+> ### 2. 02:00 AM On-Call & Quality Checklist
+> - [ ] Keep `/livez` dependency-free and `/readyz` shallow (`SELECT 1` + `isDraining`)
+> - [ ] Quarantine flaky concurrency tests instead of masking with `--reruns`
+> - [ ] Verify `pg_stat_activity` for zero stuck locks after migration jobs
+> - [ ] Maintain `docs/runbooks/deployment.md` with sub-60s `kubectl rollout undo` instructions
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Walk through what happens when `CMD alembic upgrade head && uvicorn ...` executes an in-place `RENAME COLUMN` during a rolling update.**  
+> The first new pod renames the column in PostgreSQL, immediately crashing all 9 old pods still querying the old column name. When on-call rolls back to the old image, the old image *also* crashes because the old column is gone. Fix: run Expand migrations in a standalone pre-deployment `Job`, keep both columns via Expand/Contract, and only drop the old column in a later release.
+
+> [!interview]
+> **A concurrent wallet-withdrawal integration test fails 1 in 25 CI runs. Why is `pytest --reruns 3` the wrong fix, and what should you do instead?**  
+> `--reruns 3` masks a genuine concurrency/race-condition defect (such as missing `SELECT ... FOR UPDATE` row locking), allowing double-spend bugs to ship. Instead, quarantine the test (`@pytest.mark.flaky_quarantine`), exclude it from the blocking PR gate while running it 50x in a diagnostic job, fix the locking bug, and then restore it to the gate.
+
+> [!interview]
+> **Even with `CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0"]`, rolling updates still drop 38 requests with `502 Bad Gateway`. What two things are missing?**  
+> 1) Flipping `/readyz` to `503` immediately in the `SIGTERM` shutdown hook (`lifespan`), and 2) sleeping ~2 seconds for Ingress/EndpointSlice propagation before closing the listening socket and draining in-flight connections.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question DevOps Capstone Quiz](/practice/quiz/backend-devops-capstone-project/).
+
+<details>
+<summary><strong>1. In the Capstone Deployment Runbook, what is the SLA target for executing an emergency rollback?</strong></summary>
+
+Under 60 seconds, using `kubectl rollout undo deployment/order-service` against immutable `:git-<GITHUB_SHA>` images with additive-only Expand migrations.
+</details>
+
+<details>
+<summary><strong>2. Why does the Capstone acceptance checklist require the multi-stage container image to be under 180 MB and non-root?</strong></summary>
+
+Small runtime images pull rapidly during autoscaling without `ImagePullBackOff` timeouts, and running as a non-root UID (`USER appuser`) without compilers/shells minimizes RCE blast radius.
+</details>
+
+<details>
+<summary><strong>3. In the Capstone server code, what three things happen inside the <code>SIGTERM</code> / <code>lifespan</code> shutdown handler?</strong></summary>
+
+1) Set `isDraining = true` so `/readyz` returns HTTP 503, 2) sleep ~2 seconds so Ingress removes the pod IP from routing tables, and 3) drain active HTTP requests and close DB connection pools cleanly before exiting with code 0.
+</details>
+
+<details>
+<summary><strong>4. Why does the Capstone runbook inspect <code>pg_stat_activity WHERE state != 'idle'</code> after the Expand migration Job?</strong></summary>
+
+To verify that no long-running queries or stuck DDL locks remain open in PostgreSQL before rolling out new application pods.
+</details>
+
+<details>
+<summary><strong>5. Why can the emergency rollback in the Capstone runbook restore the previous app image without rolling back the database?</strong></summary>
+
+Because the pre-deployment migration followed the additive Expand phase (adding nullable columns without breaking old queries), so the previous app version continues running cleanly against the expanded schema.
+</details>
+
+<details>
+<summary><strong>6. What four metrics/signals are wired into the Capstone observability contract?</strong></summary>
+
+`/livez` (in-process liveness), `/readyz` (shallow DB + drain status), `/metrics` (`http_in_flight_requests` for HPA/KEDA), and structured JSON logs to `stdout`.
 </details>
 
 ---

@@ -1,11 +1,30 @@
 # Module 06: Health Checks, Readiness, and Scaling Signals
 
-> **Prerequisites:** [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md), [01-the-12-factor-app-in-a-container](../01-the-12-factor-app-in-a-container/README.md), and [03-deployment-strategies](../03-deployment-strategies/README.md).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Backend engineers and SREs configuring container observability, scheduler health probe contracts, and autoscaling telemetry.
+<!-- hero: hld -->
+**Track 13: DevOps for Backend Engineers · Lesson 7 of 9** · Prerequisites: [00-containerizing-a-backend-app](../00-containerizing-a-backend-app/README.md), [01-the-12-factor-app-in-a-container](../01-the-12-factor-app-in-a-container/README.md), and [03-deployment-strategies](../03-deployment-strategies/README.md)
+
+> [!sixty]
+> 1. **Decouple `/livez` (restart) from `/readyz` (traffic routing).** Liveness checks only in-process responsiveness; readiness checks shallow critical dependencies (`SELECT 1` with 1s timeout) and shutdown draining status.
+> 2. **Never put database or third-party API checks in `/livez`.** A 4-second DB blip causes every pod to fail liveness simultaneously, triggering a fleet-wide `SIGKILL` and connection-pool thundering herd (`CrashLoopBackOff`).
+> 3. **Keep third-party API checks out of `/readyz` too.** If Stripe or an external vendor goes down, failing `/readyz` removes all your pods from the load balancer and takes down unrelated endpoints; use circuit breakers instead.
+> 4. **Use `startupProbe` for slow-booting containers.** Holding off liveness/readiness during a 45-second model or cache warmup prevents Kubernetes from killing the pod before it finishes booting.
+> 5. **Scale I/O-bound APIs on concurrency or queue depth, not CPU.** Databases and network I/O leave CPUs idle at ~20% while request queues and p99 latency explode; export `http_in_flight_requests` (or Kafka/SQS lag) for HPA/KEDA.
 
 > [!TIP]
 > **Golden Rule of Health Probes:** Liveness answers "Am I broken beyond recovery?" (Failure triggers a container restart). Readiness answers "Can I accept traffic right now?" (Failure routes traffic away without restarting). Never put downstream database or cache checks into a liveness probe—doing so transforms transient network blips into catastrophic, fleet-wide restart storms.
+
+## Roadmap
+
+A single misconfigured `/health` endpoint can turn a 4-second database hiccup into a 38-minute fleet-wide `CrashLoopBackOff` outage.
+
+After this lecture you will be able to:
+- Design decoupled `/startupz`, `/livez`, and `/readyz` endpoints in Go, Node.js/TypeScript, Python, and C#.
+- Prevent cascading `CrashLoopBackOff` restart storms and third-party dependency outages caused by probe conflation.
+- Configure `startupProbe` thresholds to protect slow-initializing services from premature `SIGKILL` loops.
+- Instrument `http_in_flight_requests` Prometheus metrics and KEDA queue-depth signals to autoscale I/O-bound backends.
+
+> [!key]
+> Liveness protects against deadlocked processes, readiness protects against unready pods and transient DB blips, and concurrency/queue-depth metrics drive accurate autoscaling.
 
 ---
 
@@ -14,6 +33,12 @@
 ### The Tri-Probe Lifecycle & Autoscaling Telemetry
 
 Orchestrators (Kubernetes, Azure Container Apps, Nomad) rely on three distinct probe types and custom telemetry to manage container lifecycles, routing, and scaling.
+
+> [!model]
+> Think of the three probes like **an ER triage nurse vs. a restaurant host**: `/startupz` is the morning kitchen prep ("don't seat guests yet"), `/livez` is the pulse check ("is the chef conscious, or do we call paramedics to restart?"), and `/readyz` is the host stand ("is the kitchen's oven/DB reachable right now, or should we pause seating without firing the chef?").
+
+> [!pitfall]
+> **Pointing `livenessProbe` and `readinessProbe` at the same deep `/health` endpoint, or scaling I/O-bound APIs solely on CPU.** Conflating probes turns a brief DB blip into a 50-pod restart storm, while CPU HPA misses I/O wait queues until latency hits seconds.
 
 #### Lifecycle Probes (`/startupz`, `/livez`, `/readyz`)
 
@@ -474,6 +499,78 @@ Configure the HPA to autoscale on **Application-Level Concurrency or In-Flight R
 - Instrument a custom Prometheus metric (`http_in_flight_requests`).
 - Configure KEDA or the Prometheus Metrics Adapter to scale replicas when average concurrent requests per pod exceed a threshold (e.g., target 50 concurrent requests per pod).
 - As soon as requests queue up, the concurrency metric spikes immediately, provisioning new pods within seconds regardless of CPU utilization.
+</details>
+
+---
+
+> [!cheatsheet] Health Checks, Readiness & Scaling Signals — Master Cheat Sheet
+> ### 1. Tri-Probe Contract
+> - **Startup (`/startupz`):** Holds off liveness/readiness during slow boot/model load.
+> - **Liveness (`/livez`):** In-memory process/event-loop check ONLY (`<100ms`, zero external deps). Failure = `SIGKILL` restart.
+> - **Readiness (`/readyz`):** Shallow owned-DB check (`SELECT 1`, `1s` timeout) + `isDraining` check (`503` on `SIGTERM`). Failure = remove from LB.
+>
+> ### 2. Autoscaling & Resilience Checklist
+> - [ ] Never ping PostgreSQL, Redis, or 3rd-party APIs inside `/livez`
+> - [ ] Never ping external 3rd-party APIs (e.g., Stripe) inside `/readyz` — use circuit breakers
+> - [ ] Export `http_in_flight_requests` on `/metrics` for I/O-bound HPA scaling
+> - [ ] Use queue lag (KEDA) for async background workers
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did using a single `/health` endpoint (checking Postgres and Redis) for both `livenessProbe` and `readinessProbe` cause a 38-minute outage during a 4-second network blip?**  
+> When Postgres stalled for 4s, all 50 pods failed `/health`. Because `/health` was wired to `livenessProbe`, Kubernetes killed and restarted all 50 pods simultaneously. All 50 new pods then opened connection pools at once, exhausting Postgres `max_connections` and trapping the fleet in `CrashLoopBackOff`. Keeping `/livez` dependency-free and `/readyz` shallow routes traffic around blips without restarting pods.
+
+> [!interview]
+> **An e-commerce API's p99 latency jumps to 9 seconds during a flash sale, yet Kubernetes HPA (`targetCPU: 75%`) never scales out because CPU is at 24%. Why, and how do you fix it?**  
+> The API is I/O-bound: worker threads spend most of their time waiting on database or network sockets (`epoll_wait`), leaving CPU mostly idle while request queues overflow. Fix: instrument an application concurrency gauge (`http_in_flight_requests`) or queue-depth metric and autoscale via Prometheus Adapter or KEDA.
+
+> [!interview]
+> **A ML service takes 45 seconds to load model weights on boot, and Kubernetes kills it every 25 seconds (`initialDelaySeconds: 10, periodSeconds: 5, failureThreshold: 3`). How do you solve this without slowing down steady-state liveness detection?**  
+> Add a `startupProbe` (e.g., `periodSeconds: 2, failureThreshold: 30`, allowing 60s for warmup). Kubernetes suppresses `livenessProbe` and `readinessProbe` until `startupProbe` succeeds once, letting you keep a tight `livenessProbe` in steady state.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Health Checks, Readiness & Scaling Signals Quiz](/practice/quiz/backend-devops-health-checks-scaling/).
+
+<details>
+<summary><strong>1. What action does Kubernetes take when a pod's <code>livenessProbe</code> fails repeatedly vs. its <code>readinessProbe</code>?</strong></summary>
+
+A failing `livenessProbe` kills and restarts the container; a failing `readinessProbe` removes the pod's IP from load balancer / Service endpoints without restarting the container.
+</details>
+
+<details>
+<summary><strong>2. Why should <code>/readyz</code> never call an external third-party API like <code>https://api.stripe.com/health</code>?</strong></summary>
+
+If Stripe goes down, every pod's `/readyz` fails simultaneously, removing all pods from the load balancer and taking down unrelated endpoints like login or catalog browsing. Handle third-party outages with circuit breakers and fallbacks instead.
+</details>
+
+<details>
+<summary><strong>3. What two things should a backend service's <code>/readyz</code> endpoint check?</strong></summary>
+
+1) Whether the process is currently draining (`isDraining == true` → return HTTP 503), and 2) shallow connectivity to owned critical backing services (e.g., `SELECT 1` with a ~1s timeout).
+</details>
+
+<details>
+<summary><strong>4. Which scaling signal is best suited for asynchronous background workers consuming from Kafka, RabbitMQ, or SQS?</strong></summary>
+
+Queue depth / consumer lag (via KEDA), which reacts in seconds as queued messages back up regardless of worker CPU utilization.
+</details>
+
+<details>
+<summary><strong>5. Why is <code>http_in_flight_requests</code> superior to CPU utilization for autoscaling HTTP REST APIs?</strong></summary>
+
+Most HTTP APIs are I/O-bound (waiting on DBs and caches). In-flight concurrency spikes immediately when downstream I/O slows down, triggering scale-out even when CPU stays low.
+</details>
+
+<details>
+<summary><strong>6. What happens during a simulated PostgreSQL outage if <code>/livez</code> and <code>/readyz</code> are properly decoupled?</strong></summary>
+
+`/livez` continues returning `200 OK` (no pod restarts), while `/readyz` returns `503 Service Unavailable` (traffic stops routing) and recovers to `200 OK` within seconds once Postgres returns.
 </details>
 
 ---

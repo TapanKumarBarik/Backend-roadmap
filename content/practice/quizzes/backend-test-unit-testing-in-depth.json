@@ -1,0 +1,211 @@
+{
+  "title": "Unit Testing in Depth",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/12-testing-and-code-quality/01-unit-testing-in-depth/README.md",
+  "description": "Functional Core, Imperative Shell architecture, fixture scope lifecycles, table-driven parametrization, branch coverage, and mutation testing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the 'Functional Core, Imperative Shell' pattern, what characterizes the Functional Core?",
+      "options": [
+        { "id": "a", "text": "It manages HTTP routing, database transactions, and email API calls" },
+        { "id": "b", "text": "It contains pure, stateless business logic with zero I/O or mocks required" },
+        { "id": "c", "text": "It runs only inside Docker Testcontainers" },
+        { "id": "d", "text": "It stores global mutable session state" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Functional Core isolates decision logic into pure functions that take values and return values, making exhaustive unit testing trivial."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which pytest fixture scope provides the maximum isolation guarantee by instantiating and tearing down for every single test?",
+      "options": [
+        { "id": "a", "text": "session" },
+        { "id": "b", "text": "module" },
+        { "id": "c", "text": "class" },
+        { "id": "d", "text": "function" }
+      ],
+      "answer": ["d"],
+      "explanation": "`function` is the default scope and creates a fresh instance per test function, preventing state leakage between tests."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if you store mutable application state in a `session`-scoped fixture and run tests in parallel with `pytest -n auto`?",
+      "options": [
+        { "id": "a", "text": "Isolation improves automatically" },
+        { "id": "b", "text": "Tests pollute shared state and fail unpredictably depending on execution order" },
+        { "id": "c", "text": "pytest converts the fixture to function scope" },
+        { "id": "d", "text": "Branch coverage doubles" }
+      ],
+      "answer": ["b"],
+      "explanation": "Session-scoped fixtures are shared singletons; mutating them causes order-dependent failures and breaks parallel test runners."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can a function with 100% Line Coverage still hide a critical security bug in `if user.is_admin or (user.is_owner and resource.is_public):`?",
+      "options": [
+        { "id": "a", "text": "Line coverage ignores all `if` statements" },
+        { "id": "b", "text": "Executing the line once when `is_admin` is True achieves 100% line coverage without ever testing the `is_owner` or `False` branches" },
+        { "id": "c", "text": "Python cannot measure coverage on boolean operators" },
+        { "id": "d", "text": "Line coverage requires Docker to run" }
+      ],
+      "answer": ["b"],
+      "explanation": "Line coverage only tracks whether a line executed, not whether every boolean branch (`true` and `false`) was evaluated."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which coverage technique intentionally alters source operators (e.g., changing `>` to `>=` or `+` to `-`) to verify that your tests fail?",
+      "options": [
+        { "id": "a", "text": "Line Coverage" },
+        { "id": "b", "text": "Branch Coverage" },
+        { "id": "c", "text": "Mutation Testing" },
+        { "id": "d", "text": "Smoke Testing" }
+      ],
+      "answer": ["c"],
+      "explanation": "Mutation testing tools like `mutmut` and Stryker inject small faults ('mutants') to prove your assertions actually detect behavioral regressions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the '100% Coverage Illusion' war story, how did 84,000 invoices get billed $0.00 in late fees despite 100% branch coverage?",
+      "options": [
+        { "id": "a", "text": "The CI pipeline skipped unit tests" },
+        { "id": "b", "text": "The parametrized test called `calculate_late_fee()` inside a `try/except` block without asserting the returned float value" },
+        { "id": "c", "text": "The database rolled back production commits" },
+        { "id": "d", "text": "The linter deleted the return statement" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the test only checked that no exception was raised and never asserted the return value, inverting `not is_grace_period_exempt` left coverage at 100% and all tests green."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or False: `session`-scoped fixtures are appropriate for initializing a read-only database engine or Docker Testcontainer once per test run.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Expensive, immutable setup like starting a Testcontainer or creating a SQLAlchemy engine belongs in `session` scope, paired with `function`-scoped transaction rollbacks."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which syntax is used in Go to implement table-driven parametrized tests with isolated per-case reporting?",
+      "options": [
+        { "id": "a", "text": "`@pytest.mark.parametrize`" },
+        { "id": "b", "text": "`t.Run(tc.name, func(t *testing.T) { ... })` inside a slice loop" },
+        { "id": "c", "text": "`[Theory]` and `[InlineData]`" },
+        { "id": "d", "text": "`test.each()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Go uses a slice of test-case structs iterated with `t.Run(tc.name, ...)` subtests; xUnit uses `[Theory]`/`[InlineData]` and Vitest/Jest uses `test.each`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a `pytest` fixture using `yield`, when does the code after `yield` execute?",
+      "options": [
+        { "id": "a", "text": "Before the test function starts" },
+        { "id": "b", "text": "During teardown after the test completes (even if the test fails)" },
+        { "id": "c", "text": "Only if the test passes" },
+        { "id": "d", "text": "Only at the end of the entire test session" }
+      ],
+      "answer": ["b"],
+      "explanation": "Code before `yield` is setup; code after `yield` is guaranteed teardown (such as rolling back a transaction) after the test finishes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which CLI flag enables branch coverage measurement in `pytest-cov`?",
+      "options": [
+        { "id": "a", "text": "`--cov-lines`" },
+        { "id": "b", "text": "`--cov-branch`" },
+        { "id": "c", "text": "`--cov-mutate`" },
+        { "id": "d", "text": "`--cov-strict`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Running `pytest --cov=app --cov-branch` reports both line and branch execution percentages."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should you refactor a function `send_payment_receipt(order, email_client)` that both computes coupon text and calls `email_client.send()`?",
+      "options": [
+        { "id": "a", "text": "Mock `email_client` in 20 parametrized tests for every coupon string" },
+        { "id": "b", "text": "Extract `generate_receipt_content(status, total)` as a pure function and keep `email_client.send()` in a thin wrapper" },
+        { "id": "c", "text": "Move the email sending into a `session`-scoped fixture" },
+        { "id": "d", "text": "Delete the unit tests and rely on E2E tests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Extracting the pure string/discount decision into the Functional Core lets you test all boundary conditions without mocks."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: In C# xUnit, `[Theory]` combined with `[InlineData(...)]` is the standard way to write table-driven unit tests.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "xUnit uses `[Fact]` for single-case tests and `[Theory]` with `[InlineData]` (or `[MemberData]`) for parametrized tests."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the primary purpose of `pytest.raises(ValueError, match=\"...\")`?",
+      "options": [
+        { "id": "a", "text": "To ignore all exceptions thrown by the function" },
+        { "id": "b", "text": "To assert that the function raises the expected exception type AND matching error message" },
+        { "id": "c", "text": "To retry a failing test automatically" },
+        { "id": "d", "text": "To measure branch coverage" }
+      ],
+      "answer": ["b"],
+      "explanation": "Validating both the exception class and message pattern ensures the test doesn't pass accidentally from an unrelated error."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which statement best describes how engineering teams should use code coverage?",
+      "options": [
+        { "id": "a", "text": "As a gamified vanity target where 100% line coverage guarantees zero bugs" },
+        { "id": "b", "text": "As a diagnostic map to spot untested branches and risky blind spots" },
+        { "id": "c", "text": "As a replacement for assertions" },
+        { "id": "d", "text": "Only on E2E browser tests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Coverage is a compass showing what code has never been exercised, not proof that exercised code is bug-free."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Vitest / Jest, which helper runs a single test definition across an array of input/expected tuples?",
+      "options": [
+        { "id": "a", "text": "`test.each([...])`" },
+        { "id": "b", "text": "`test.loop([...])`" },
+        { "id": "c", "text": "`test.matrix([...])`" },
+        { "id": "d", "text": "`test.fixture([...])`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vitest and Jest provide `test.each` (or `it.each`) for concise table-driven parametrized tests."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Branch Coverage can still miss state combinations inside a compound boolean expression if only `(True, True)` and `(False, False)` are tested.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "While Branch Coverage is much stronger than Line Coverage, compound boolean conditions require testing individual condition combinations."
+    }
+  ]
+}
