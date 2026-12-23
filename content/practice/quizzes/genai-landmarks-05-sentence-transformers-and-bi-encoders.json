@@ -1,0 +1,541 @@
+{
+  "title": "GenAI Landmarks 05: Sentence transformers and bi-encoders",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/05-sentence-transformers-and-bi-encoders/README.md",
+  "description": "Bi-encoder versus cross-encoder cost and accuracy, why raw BERT vectors fail at similarity, pooling and normalisation, the sentence-transformers files, truncation and padding bugs, thresholds for no-answer queries, and two-stage retrieval.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the main architectural difference between a bi-encoder and a cross-encoder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A bi-encoder is a decoder-only model and a cross-encoder is not"
+        },
+        {
+          "id": "b",
+          "text": "A bi-encoder embeds each text alone, a cross-encoder reads both"
+        },
+        {
+          "id": "c",
+          "text": "A bi-encoder has no attention layers while a cross-encoder has"
+        },
+        {
+          "id": "d",
+          "text": "A cross-encoder can never be built on top of a BERT encoder"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A bi-encoder maps each text to its own vector and compares vectors; a cross-encoder feeds [CLS] A [SEP] B [SEP] through one model and reads a score."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "According to the Sentence-BERT paper, how many inference computations does finding the most similar pair among 10,000 sentences need with BERT as a cross-encoder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 10,000, one per sentence in the collection"
+        },
+        {
+          "id": "b",
+          "text": "About 100,000, ten per sentence in the collection"
+        },
+        {
+          "id": "c",
+          "text": "About 50 million, which is about 65 hours"
+        },
+        {
+          "id": "d",
+          "text": "About 1 billion, as every token pairs with every other"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "10,000 sentences make 49,995,000 pairs; the paper's figure is about 50 million computations, about 65 hours. A bi-encoder needs 10,000 encodes (about 5 seconds)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why can a corpus be precomputed with a bi-encoder but not with a cross-encoder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cross-encoders cannot run on a CPU, only on a GPU or a TPU"
+        },
+        {
+          "id": "b",
+          "text": "Bi-encoders have no trainable weights, so they can be cached"
+        },
+        {
+          "id": "c",
+          "text": "Cross-encoders accept only one text, so a corpus cannot be paired"
+        },
+        {
+          "id": "d",
+          "text": "The score depends on both texts, so nothing is stored per document"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The two texts attend to each other from the first layer, so there is no per-document representation independent of the query."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "On 1,500 STS-B development pairs, which raw bert-base-uncased vector was worst?",
+      "options": [
+        {
+          "id": "a",
+          "text": "pooler_output, at 15.57"
+        },
+        {
+          "id": "b",
+          "text": "The mean of token vectors, at 59.32"
+        },
+        {
+          "id": "c",
+          "text": "The max over token vectors, at 62.10"
+        },
+        {
+          "id": "d",
+          "text": "The [CLS] vector, at 31.74"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The pooled output, trained only by next-sentence prediction, scored 15.57 (Spearman x 100). [CLS] scored 31.74, the mean 59.32 and the max 62.10."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did the trained bi-encoder all-MiniLM-L6-v2 score on the same 1,500 pairs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "86.72"
+        },
+        {
+          "id": "b",
+          "text": "59.32"
+        },
+        {
+          "id": "c",
+          "text": "31.74"
+        },
+        {
+          "id": "d",
+          "text": "99.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "86.72, with 22.7 million parameters, against 59.32 for the best simple pooling of the 109-million-parameter raw BERT. Training for similarity, not size, made the difference."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did averaging in the padding positions (instead of masking them) cost in the lab?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing at all, the scores were identical"
+        },
+        {
+          "id": "b",
+          "text": "About 2 points (59.32 to 57.22), with no error raised"
+        },
+        {
+          "id": "c",
+          "text": "A crash with an index error in the pooling code"
+        },
+        {
+          "id": "d",
+          "text": "About 30 points of Spearman x 100"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The unmasked mean scored 57.22 against 59.32 for the masked mean. The bug changes the embedding depending on what else is in the batch and raises no error."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The cross-encoder stsb-TinyBERT-L4 scored 88.87 and the bi-encoder 86.72. What is a fair reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always exactly two points better than any bi-encoder at all"
+        },
+        {
+          "id": "b",
+          "text": "Lower, because bi-encoders are always the more accurate kind"
+        },
+        {
+          "id": "c",
+          "text": "Equal, because both were trained on exactly the same data"
+        },
+        {
+          "id": "d",
+          "text": "Higher, but trained on STS-B data, so it is not like for like"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The model card of the cross-encoder says it was trained on the STS benchmark. The lesson reads the gap as an indication of what direct supervision and joint reading buy, not a controlled comparison."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the Normalize module in all-MiniLM-L6-v2 guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every embedding value is forced to be positive for the index"
+        },
+        {
+          "id": "b",
+          "text": "Embeddings are quantised to eight bits to save index memory"
+        },
+        {
+          "id": "c",
+          "text": "Every embedding has length 1, so dot product equals cosine"
+        },
+        {
+          "id": "d",
+          "text": "Embeddings are sorted by their largest value before storage"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lab printed norms of 1.0 for all four embeddings. After normalising, np.dot gives the cosine similarity."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the pooling config of all-MiniLM-L6-v2 say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[CLS] pooling on, mean pooling off"
+        },
+        {
+          "id": "b",
+          "text": "Mean pooling over tokens on, [CLS] pooling off"
+        },
+        {
+          "id": "c",
+          "text": "Max pooling over tokens only, nothing else"
+        },
+        {
+          "id": "d",
+          "text": "No pooling at all, the token vectors are kept"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "pooling_mode_mean_tokens is true and pooling_mode_cls_token is false, with 384 as the word embedding dimension."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is all-MiniLM-L6-v2's maximum sequence length, and what happens to longer input?",
+      "options": [
+        {
+          "id": "a",
+          "text": "512 word pieces, and longer input raises an error"
+        },
+        {
+          "id": "b",
+          "text": "128 word pieces, and longer text is split into two"
+        },
+        {
+          "id": "c",
+          "text": "Unlimited, because the model uses relative positions"
+        },
+        {
+          "id": "d",
+          "text": "256 word pieces, and the rest is silently ignored"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "sentence_bert_config.json sets max_seq_length 256. In the lab a text with 402 pieces and the same text with a different ending had cosine exactly 1.0."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lab a 402-piece text and the same text with a stock-market sentence appended (414 pieces) had cosine 1.0. What does this tell you about indexing long documents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Content past 256 pieces is invisible: split into smaller chunks"
+        },
+        {
+          "id": "b",
+          "text": "The model learned that the appended tail adds nothing new"
+        },
+        {
+          "id": "c",
+          "text": "The tail was too short to change any value of the vector"
+        },
+        {
+          "id": "d",
+          "text": "Cosine is always 1.0 for any pair of long texts it embeds"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The tail was beyond the truncation point and never reached the model. Chunk documents (with some overlap) and index each chunk."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For the query 'stocks fell today' against a corpus of image captions, the best match scored 0.258. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model failed to load and returned random numbers"
+        },
+        {
+          "id": "b",
+          "text": "The corpus contained a very good answer to the question"
+        },
+        {
+          "id": "c",
+          "text": "Search always returns something: use a threshold for 'no answer'"
+        },
+        {
+          "id": "d",
+          "text": "Cosine similarity can never be as small as 0.258 for text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The top results were 'Someone fell off a horse.' and similar, with scores 0.229 to 0.258 against 0.604 to 0.997 for answerable queries."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The query 'a plane is landing' ranked 'A plane is taking off.' first at 0.754. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model has a bug in its attention layers on short text"
+        },
+        {
+          "id": "b",
+          "text": "Landing and taking off are synonyms in everyday English"
+        },
+        {
+          "id": "c",
+          "text": "Similarity captures topic, not the direction of an event"
+        },
+        {
+          "id": "d",
+          "text": "Cosine similarity measures the time order of two events"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both sentences are about planes and airports, so their vectors are close. For retrieval this is often fine; for tasks that depend on the opposite meaning, a cross-encoder or a classifier is needed."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How large is an index of 1,000,000 documents with 384-dimensional float32 vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.54 GB"
+        },
+        {
+          "id": "b",
+          "text": "About 15 MB"
+        },
+        {
+          "id": "c",
+          "text": "About 154 GB"
+        },
+        {
+          "id": "d",
+          "text": "About 384 MB"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "1,000,000 x 384 x 4 bytes = 1.536 GB. With 8-bit values it would be about 0.38 GB, at some cost in accuracy that must be measured."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which describes the standard two-stage design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run a cross-encoder on the whole corpus, then a bi-encoder on top"
+        },
+        {
+          "id": "b",
+          "text": "Retrieve a few hundred with a bi-encoder, re-rank with a cross-encoder"
+        },
+        {
+          "id": "c",
+          "text": "Use two bi-encoders one after the other on the same corpus"
+        },
+        {
+          "id": "d",
+          "text": "Use only a cross-encoder together with a cache of its scores"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The bi-encoder answers over the whole corpus in a fraction of a millisecond per thousand vectors; the cross-encoder at 8 to 12 ms per pair is applied only to the shortlist."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the lab's timings, about how long did the cross-encoder take per pair, and what follows for scoring 1,000 documents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.01 ms per pair, so 10 ms for 1,000 documents"
+        },
+        {
+          "id": "b",
+          "text": "About 1 s per pair, so 1,000 s for 1,000 documents"
+        },
+        {
+          "id": "c",
+          "text": "The same cost as the bi-encoder search over the corpus"
+        },
+        {
+          "id": "d",
+          "text": "About 8 to 12 ms per pair, so 8 to 12 s for 1,000 documents"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The measured per-pair cost was 12.4, 10.5 and 7.9 ms for 10, 50 and 200 candidates; a bi-encoder search over 1,000 stored vectors took 0.269 ms."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which training objective does all-MiniLM-L6-v2's model card describe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Masked language modelling on the sentence pairs and nothing else"
+        },
+        {
+          "id": "b",
+          "text": "Next-sentence prediction on adjacent sentences from documents"
+        },
+        {
+          "id": "c",
+          "text": "Contrastive: choose a sentence's true partner from the batch"
+        },
+        {
+          "id": "d",
+          "text": "Regression on human similarity scores and nothing else at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The card describes cosine similarity between all pairs in a batch with cross-entropy against the true pairs, on more than 1 billion sentence pairs."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What objective did the original Sentence-BERT paper use by default for its NLI training?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A triplet loss with a margin of 5 and no other loss"
+        },
+        {
+          "id": "b",
+          "text": "A softmax classifier on (u, v, |u - v|) with cross-entropy"
+        },
+        {
+          "id": "c",
+          "text": "Masked language modelling on the NLI sentences"
+        },
+        {
+          "id": "d",
+          "text": "A language-modelling loss on generated text"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The classification objective concatenates u, v and their element-wise difference, multiplies by a trainable matrix and applies a softmax. At inference only cosine similarity is used."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "For unit-length vectors, how are cosine similarity, dot product and Euclidean distance related?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They rank documents in opposite orders to one another"
+        },
+        {
+          "id": "b",
+          "text": "Only the dot product has any meaning for ranking"
+        },
+        {
+          "id": "c",
+          "text": "Euclidean distance ignores the direction of the vectors"
+        },
+        {
+          "id": "d",
+          "text": "They rank documents identically (squared distance = 2 - 2 cos)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With length 1, cosine equals the dot product and squared Euclidean distance is 2 minus twice the cosine, so any of them gives the same ranking."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: re-ranking the top 10 results with a cross-encoder always changes the order of the top three.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. For the guitar query the lab's cross-encoder left the same top three (the bi-encoder had already ranked the paraphrases first). Re-ranking earns its cost when the shortlist is noisy."
+    }
+  ]
+}
