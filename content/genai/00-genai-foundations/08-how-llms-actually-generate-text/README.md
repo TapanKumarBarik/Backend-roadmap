@@ -716,6 +716,7 @@ Holtzman et al. report that decoding methods which maximize likelihood, such as 
 - [OpenAI Chat Completions API reference](https://developers.openai.com/api/reference/resources/chat) - `temperature`, `top_p`, `seed`, `stop` and `max_completion_tokens`, as read on 2026-12-23.
 - [Claude API release notes](https://platform.claude.com/docs/en/release-notes/overview) - the entries for Claude Opus 4.8, Claude Sonnet 5 and Claude Haiku 5.5 about sampling parameters.
 - [vLLM `SamplingParams`](https://docs.vllm.ai/en/latest/api/vllm/sampling_params/) - definitions of temperature, top-p, top-k, min-p, `stop` and the penalties.
+- [GPT-2 model card (Hugging Face)](https://huggingface.co/openai-community/gpt2) - the smallest GPT-2, "124M parameters", a vocabulary of 50,257; the model used for the measured tables (paper: Radford et al., 2019).
 
 ---
 

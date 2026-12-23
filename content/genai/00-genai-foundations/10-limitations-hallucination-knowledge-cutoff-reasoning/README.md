@@ -619,6 +619,7 @@ No. In the two studies cited in Section 2, fine-tuning was a weak way to add fac
 - [Chain-of-Thought Prompting Elicits Reasoning in Large Language Models (Wei et al.)](https://arxiv.org/abs/2201.11903) and [Large Language Models Can Be Easily Distracted by Irrelevant Context (Shi et al., ICML 2023)](https://arxiv.org/abs/2302.00093).
 - [Claude models overview](https://platform.claude.com/docs/en/models/overview) - per-model "Reliable knowledge cutoff" and "Training data cutoff" rows (read on 2026-12-23).
 - [Astana (Wikipedia)](https://en.wikipedia.org/wiki/Astana) - the renamings used as a constructed example in the lab (March 2019 and September 2022).
+- [GPT-2 model card (Hugging Face)](https://huggingface.co/openai-community/gpt2) - the smallest GPT-2, "124M parameters", a vocabulary of 50,257; the model used for the measured tables (paper: Radford et al., 2019).
 
 ---
 
