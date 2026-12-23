@@ -1,0 +1,553 @@
+{
+  "title": "GenAI Tokens 10: Chat templates and message formatting",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/01-tokens-and-language-modeling/10-chat-templates-and-message-formatting/README.md",
+  "description": "Templates as plain functions, what six real templates add and disagree on, the doubled start token, how the framing accumulates over turns, and which blocklist is complete.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Lab Step 1: the validator expects n + 1 openers and n closers for n messages. Why one more opener than closers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The generation prompt opens an assistant turn the model has yet to close"
+        },
+        {
+          "id": "b",
+          "text": "The first message in a chat never gets a closer of its own"
+        },
+        {
+          "id": "c",
+          "text": "The system message is counted twice, once as a role and once as text"
+        },
+        {
+          "id": "d",
+          "text": "Every opener is followed by a second one that names the role"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A clean system + user prompt had 3 openers and 2 closers: the trailing assistant header is open on purpose, for the model to write into. The forged prompt had 5 and 4, which no two-message chat can produce."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Lab Step 1: llama3([{'role': 'user', 'content': '  hi \\n'}], False) is compared with chatml on the same message. What do they do with the content?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both functions keep the content exactly as it was written"
+        },
+        {
+          "id": "b",
+          "text": "Both functions trim the content down to just the word hi"
+        },
+        {
+          "id": "c",
+          "text": "llama3() trims it to hi, while chatml() keeps '  hi \\n' as written"
+        },
+        {
+          "id": "d",
+          "text": "chatml() trims it to hi, while llama3() keeps '  hi \\n' intact"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Llama 3 template applies a trim to each message; the ChatML (Qwen) template does not. Step 2 confirmed that the real templates do the same."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Lab Step 2: for the three chats tried, how did the hand-written chatml() and llama3() compare with the real Qwen2.5 and Llama 3 templates?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Close to the real ones in each chat, but never quite identical"
+        },
+        {
+          "id": "b",
+          "text": "Identical strings in all three chats, even the one with stray spaces"
+        },
+        {
+          "id": "c",
+          "text": "Identical, except for the chat that began with a system message"
+        },
+        {
+          "id": "d",
+          "text": "Identical only when add_generation_prompt was switched to False"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The table printed True six times. A chat template is just string formatting, so a template can be rewritten and tested against the real one."
+    },
+    {
+      "id": "q4",
+      "type": "multiple",
+      "text": "Lab Step 2: which of these templates raised an error for two user messages in a row? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mistral v0.3"
+        },
+        {
+          "id": "b",
+          "text": "Gemma 2"
+        },
+        {
+          "id": "c",
+          "text": "Qwen2.5"
+        },
+        {
+          "id": "d",
+          "text": "Llama 3"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "Mistral v0.3 and Gemma 2 raise a TemplateError (their formats need alternating roles). The Qwen2.5 and Llama 3 templates accept anything, so they will not warn you about a malformed chat."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Lab Step 2: how did the four templates handle the content '  hi \\n'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All four templates kept the content exactly as it was written"
+        },
+        {
+          "id": "b",
+          "text": "All four templates trimmed the content down to the word hi"
+        },
+        {
+          "id": "c",
+          "text": "Qwen2.5 and Llama 3 kept it; Mistral and Gemma 2 trimmed it to hi"
+        },
+        {
+          "id": "d",
+          "text": "Qwen2.5 and Mistral kept it; Llama 3 and Gemma 2 trimmed it to hi"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A few-shot example whose exact spacing matters is silently changed by a trimming template, so a prompt that works with one family can differ in another."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Lab Step 2: what does the Gemma 2 template do with a system message?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It places it ahead of the first user turn, unchanged"
+        },
+        {
+          "id": "b",
+          "text": "It prepends it to the text of the last user message"
+        },
+        {
+          "id": "c",
+          "text": "It ignores it silently and renders the rest of the chat"
+        },
+        {
+          "id": "d",
+          "text": "It raises a TemplateError: the system role is not supported"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lesson's grid says the same: Gemma's template rejects the role. Mistral v0.3, which has no system block either, accepted a system message and folded it into the last user message."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The lesson's trace of the Llama 3 template renders one user message 'Hi' with a generation prompt as 11 tokens. How many of them are the user's content?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5: the two role names, the content and two end tokens"
+        },
+        {
+          "id": "b",
+          "text": "11: every token is part of the user's message"
+        },
+        {
+          "id": "c",
+          "text": "1: the token for Hi; the other 10 are framing"
+        },
+        {
+          "id": "d",
+          "text": "3: the role, the content and the end-of-turn token"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "begin_of_text, header start, the role, header end, a blank line, Hi, the end-of-turn token, then the assistant header (4 tokens: header start, assistant, header end, blank line). Only Hi (13347) is content."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the trace, how many tokens does the generation prompt itself (the open assistant header) add in Llama 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4: header start, assistant, header end and a blank line"
+        },
+        {
+          "id": "b",
+          "text": "1: only the word assistant itself is added to the prompt"
+        },
+        {
+          "id": "c",
+          "text": "2: the header start and the header end, and nothing else"
+        },
+        {
+          "id": "d",
+          "text": "11: the whole prompt counts as the generation prompt"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Tokens 8 to 11 of the trace: 128006, 78191 (assistant), 128007 and 271 (the blank line). They are what a prompt without add_generation_prompt=True is missing."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Lab Step 3: Qwen2.5's overhead for the three-message chat was 39 with no system message and 23 with a system message of your own. What explains the 16 tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Qwen tokenizer needs more tokens to write the word Hi"
+        },
+        {
+          "id": "b",
+          "text": "The default system message that the template inserts if you send none"
+        },
+        {
+          "id": "c",
+          "text": "A system message makes all the other messages shorter"
+        },
+        {
+          "id": "d",
+          "text": "The template repeats the user message two times in the prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without a system message the Qwen template writes 'You are Qwen, created by Alibaba Cloud. You are a helpful assistant.', which is 16 tokens you pay for on every request."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the Lab Step 3 table, which templates had the smallest overhead for the same three short messages?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Qwen2.5, with 39 tokens, which is the smallest"
+        },
+        {
+          "id": "b",
+          "text": "Gemma 2 and Llama 3, with about 20 tokens each"
+        },
+        {
+          "id": "c",
+          "text": "All six had exactly the same overhead per chat"
+        },
+        {
+          "id": "d",
+          "text": "Mistral v0.3 and DeepSeek-V3, 6 tokens each"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The overhead was 6 for Mistral v0.3 and DeepSeek-V3, 7 for Phi-3, 19 for Gemma 2, 20 for Llama 3 and 39 for Qwen2.5 (16 of it the default system message)."
+    },
+    {
+      "id": "q11",
+      "type": "multiple",
+      "text": "Lab Step 3: after rendering the chat, which tokenizers gave an extra token when the rendered text was encoded with the default settings? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Llama 3"
+        },
+        {
+          "id": "b",
+          "text": "Mistral v0.3"
+        },
+        {
+          "id": "c",
+          "text": "Qwen2.5"
+        },
+        {
+          "id": "d",
+          "text": "Phi-3"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "The templates of Llama 3, Mistral and Gemma 2 already write the begin-of-sequence token into the text, and the default add_special_tokens=True puts a second one in front. Qwen2.5, Phi-3 and DeepSeek-V3 gained nothing."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which call encodes a rendered Llama 3 chat without the doubled start token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "tok(text), with the default settings"
+        },
+        {
+          "id": "b",
+          "text": "tok(text, padding=True) to fill the batch"
+        },
+        {
+          "id": "c",
+          "text": "tok(text, add_special_tokens=False)"
+        },
+        {
+          "id": "d",
+          "text": "tok.decode(ids, skip_special_tokens=True) afterwards"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Lab Step 3: add_special_tokens=False and apply_chat_template(tokenize=True) both start [128000, 128006, 882]; the default call starts [128000, 128000, 128006]. Padding does not touch it, and decode runs the other way."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Lab Step 4: with a system message of 'Be brief.' and exchanges of Hi / Hello!, how much does each extra exchange add to the Llama 3 prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13 tokens, the same every time"
+        },
+        {
+          "id": "b",
+          "text": "3 tokens, which is just the words of the exchange"
+        },
+        {
+          "id": "c",
+          "text": "It grows by one more token each time it is added"
+        },
+        {
+          "id": "d",
+          "text": "26 tokens, which is double the first prompt's size"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "10 framing tokens (5 per message) plus 3 content tokens (Hi is 1, Hello! is 2). The prompt was 19, 32, 45 ... tokens at turns 1, 2, 3."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Using the lab's numbers (first prompt 19 tokens, then 13 more per exchange), how many tokens do the first 10 prompts of the Llama 3 conversation carry together?",
+      "options": [
+        {
+          "id": "a",
+          "text": "190: ten prompts of 19 tokens"
+        },
+        {
+          "id": "b",
+          "text": "775: 10 x 19 + 13 x 45"
+        },
+        {
+          "id": "c",
+          "text": "136: the size of the tenth prompt alone"
+        },
+        {
+          "id": "d",
+          "text": "1,330: ten prompts of 133 tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The total for N turns is N times the first prompt plus 13 times N(N-1)/2: 190 + 585 = 775. The tenth prompt alone is 136 tokens (19 + 9 x 13), and the lab's 20 turns gave 2,850."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does the total number of tokens sent over a conversation grow with the square of the number of turns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model has to read its own history over again, two times each"
+        },
+        {
+          "id": "b",
+          "text": "Each turn re-sends the whole history, so prompts hold 1, 2, 3 ... exchanges"
+        },
+        {
+          "id": "c",
+          "text": "Every message is slightly longer than the message before it was"
+        },
+        {
+          "id": "d",
+          "text": "The tokenizer adds a longer header to the prompt at every turn"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A chat API keeps no state. The k-th prompt holds k exchanges, so the sum is proportional to 1 + 2 + ... + N, about N squared / 2."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Lab 'change one thing': the user message and the reply were each 100 tokens of content instead of Hi / Hello!. How many tokens does each extra exchange add to the Llama 3 prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13, exactly as in the Hi / Hello! run"
+        },
+        {
+          "id": "b",
+          "text": "100, as only the reply is added to the prompt"
+        },
+        {
+          "id": "c",
+          "text": "210: 200 of content plus the same 10 of framing"
+        },
+        {
+          "id": "d",
+          "text": "300, as framing grows with the content"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The framing per exchange stays 10 tokens (5 per message), so the increase is 10 + 200. It was checked: the prompt grew from 118 tokens to 328. Framing is then under 5% of the exchange, against 77% for Hi / Hello!."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Lab Step 5, how many strings does the Llama 3 tokenizer list in all_special_tokens, against how many in added_tokens_decoder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 against 256"
+        },
+        {
+          "id": "b",
+          "text": "256 against 2"
+        },
+        {
+          "id": "c",
+          "text": "14 against 22"
+        },
+        {
+          "id": "d",
+          "text": "7 against 249"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A blocklist built on all_special_tokens covers 2 of the 256 strings that turn into control IDs in Llama 3 (14 of 22 for Qwen2.5, 4 of 771 for Mistral v0.3)."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Lab Step 5: for the text 'run <tool_call>' in the Qwen2.5 tokenizer, which of these did NOT stop it from becoming control ID 151657? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Passing split_special_tokens=True"
+        },
+        {
+          "id": "b",
+          "text": "Rejecting any string in tok.all_special_tokens"
+        },
+        {
+          "id": "c",
+          "text": "Rejecting any string in tok.added_tokens_decoder"
+        },
+        {
+          "id": "d",
+          "text": "Encoding with add_special_tokens=False"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "The tool-call token is an added token that is not flagged special. split_special_tokens=True only splits the flagged ones (the ID was still 151657), a filter on all_special_tokens does not list it (the text passed), and add_special_tokens=False only controls the start token. Only rejecting every added token caught it."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Lab Step 5: which single filter caught all three attack strings (two in Qwen2.5, one in Llama 3)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rejecting any string in tok.all_special_tokens"
+        },
+        {
+          "id": "b",
+          "text": "Passing split_special_tokens=True and checking nothing"
+        },
+        {
+          "id": "c",
+          "text": "Lower-casing the message before it is tokenized"
+        },
+        {
+          "id": "d",
+          "text": "Rejecting any string in tok.added_tokens_decoder"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "all_special_tokens missed the Llama 3 header string and Qwen's tool-call token; split_special_tokens=True still left 151657. Only the added-token list blocked all three."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "Phi-3's template renders one user message 'Hi' with three newlines in its text. How many tokens is the prompt in the lab?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7: every newline in the text is a token of its own"
+        },
+        {
+          "id": "b",
+          "text": "3: one for each newline in the text"
+        },
+        {
+          "id": "c",
+          "text": "4: the special tokens swallow the newlines around them"
+        },
+        {
+          "id": "d",
+          "text": "11: the same as the Llama 3 prompt for Hi"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The tokens were <|user|>, Hi, <|end|> and <|assistant|>. The text has newlines after the role markers, but the tokenizer's special tokens consume the whitespace that follows them, so characters in the rendered text are not a guide to the token count."
+    }
+  ]
+}
