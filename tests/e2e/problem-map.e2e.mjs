@@ -149,7 +149,7 @@ test('a problem on the site is a link to its page, one still to come is not, and
   await page.locator(`#lecture-${lecture.number}`).waitFor({ state: 'visible' });
   const links = await page.locator('a.pm-title').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
   assert.ok(links.length >= onSite.length, 'every problem on the site has a link (one that comes back has two)');
-  assert.ok(links.every((href) => /^\/practice\/code\/[a-z0-9-]+\/$/.test(href)));
+  assert.ok(links.every((href) => /^\/practice\/(code|quiz)\/[a-z0-9-]+\/$/.test(href)), 'a coding problem links to its code page, a quiz question to its quiz set');
   const link = page.locator(`#lecture-${lecture.number} .pm-item[data-slug="${first.slug}"] a.pm-title`).first();
   assert.equal(await link.getAttribute('href'), `/practice/code/${first.existing_slug}/`);
   await link.click();
