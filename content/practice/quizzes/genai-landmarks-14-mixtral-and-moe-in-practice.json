@@ -458,56 +458,82 @@
     },
     {
       "id": "q18",
-      "type": "multiple",
-      "text": "Which statements about Mixtral's evaluation in the paper are accurate? Select two.",
+      "type": "single",
+      "text": "Reading the Hub's config and index for Mixtral 8x22B, the lesson's script reports 261.9 GiB of weights. How many 80 GiB GPUs do the weights alone need?",
       "options": [
         {
           "id": "a",
-          "text": "Table 2 reports 70.6% MMLU for Mixtral against 69.9% for Llama 2 70B, using 13B active parameters"
+          "text": "At least 4: 261.9 GiB is more than three GPUs' 240 GiB"
         },
         {
           "id": "b",
-          "text": "Mixtral's total parameter count is larger than Llama 2 70B's, 47B against 34B"
+          "text": "At least 3, since 3 x 80 GiB = 240 GiB covers the weights"
         },
         {
           "id": "c",
-          "text": "Table 2 reports that Mixtral scored below Mistral 7B on MMLU, at 62.5%"
+          "text": "1, because only 39 billion parameters are active per token"
         },
         {
           "id": "d",
-          "text": "The authors re-ran all the benchmarks with their own evaluation pipeline for the comparison"
+          "text": "At least 2, as for Mixtral 8x7B, because both have 8 experts"
         }
       ],
       "answer": [
-        "a",
-        "d"
+        "a"
       ],
-      "explanation": "The paper compares MMLU 70.6% (Mixtral, 13B active) with 69.9% (Llama 2 70B) and says it re-ran everything with its own pipeline. Mistral 7B scored 62.5%, lower than Mixtral, and 47B is smaller than 70B."
+      "explanation": "261.9 GiB exceeds three GPUs' 240 GiB, so at least four are needed, before the cache (7.00 GiB per 32,768-token sequence). Active parameters decide arithmetic, not storage."
     },
     {
       "id": "q19",
+      "type": "single",
+      "text": "In the lesson's cache model, a cache holding 4 of the 8 experts of a layer is simulated at chance-level and at layer-15-level locality. What did locality change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rose from 46.3% to 90%, so locality makes caching almost free"
+        },
+        {
+          "id": "b",
+          "text": "It did not change at all, because the cache size alone sets the hit rate"
+        },
+        {
+          "id": "c",
+          "text": "The share of needed experts already cached rose only from 46.3% to 50.5%"
+        },
+        {
+          "id": "d",
+          "text": "It fell from 50.5% to 46.3%, because repeats make the cache evict more"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Step 3: 46.3% at 12.5% repeats and 50.5% at 26%. Locality helps by a few points; cache size matters much more (72.9% for a cache of 6 at chance level). It is a model with assumptions, not a measurement of Mixtral."
+    },
+    {
+      "id": "q20",
       "type": "single",
       "text": "You change the lab to k = 1 with 8 experts. About how many experts does a batch of 8 tokens touch per layer, and what does this show?",
       "options": [
         {
           "id": "a",
-          "text": "About 8, so k = 1 reads just as much as k = 2 at every batch size"
-        },
-        {
-          "id": "b",
           "text": "About 2.6, because the number of experts touched is halved when k is halved"
         },
         {
+          "id": "b",
+          "text": "About 1, because one expert per token means all tokens share the same expert"
+        },
+        {
           "id": "c",
-          "text": "About 5.2, so fewer weights are read, but it still saturates at large batches"
+          "text": "About 8, so k = 1 reads just as much as k = 2 at every batch size"
         },
         {
           "id": "d",
-          "text": "About 1, because one expert per token means all tokens share the same expert"
+          "text": "About 5.2, so fewer weights are read, but it still saturates at large batches"
         }
       ],
       "answer": [
-        "c"
+        "d"
       ],
       "explanation": "8 x (1 - (7/8)^8) = 5.25 (simulated 5.24). With k = 1 the curve sits lower (11.3 GB at one token) but at 64 tokens it too reaches 8 experts and 90.2 GB."
     }

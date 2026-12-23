@@ -150,6 +150,64 @@ The Mistral 7B line equals the published file size divided by two (7,241,732,096
 
 ---
 
+## 5. Practical CLI Workflows: Sizing a Deployment From the Hub
+
+Before anyone books GPUs, three numbers per candidate model decide the shape of the deployment: the bytes of weights, the key-value cache per token, and how the weights are sharded into files. All three can be read from small public files. The script below reads `config.json` and `model.safetensors.index.json` straight from the Hub (nothing else is downloaded) and prints the weights in GiB, the number of 80 GiB GPUs the weights alone need, the cache per token and the cache of one 32,768-token sequence. It was run on 2026-12-23.
+
+```python
+import json
+import math
+import sys
+import urllib.request
+
+# usage: python serving_sizing.py REPO [REPO ...]   (reads config.json and the safetensors index from the Hub)
+GIB = 2 ** 30
+
+
+def fetch(repo, name):
+    return json.load(urllib.request.urlopen(f"https://huggingface.co/{repo}/raw/main/{name}"))
+
+
+print(f"{'repo':<32} {'weights':>10} {'80 GiB GPUs':>12} {'cache/token':>12} {'32k-token sequence':>19}")
+for repo in sys.argv[1:]:
+    c = fetch(repo, "config.json")
+    total_bytes = fetch(repo, "model.safetensors.index.json")["metadata"]["total_size"]
+    head = c["hidden_size"] // c["num_attention_heads"]
+    kv = 2 * c["num_hidden_layers"] * c["num_key_value_heads"] * head * 2          # keys and values, 2 bytes each
+    print(f"{repo:<32} {total_bytes / GIB:>7.1f} GiB {math.ceil(total_bytes / (80 * GIB)):>12} {kv:>10,} B {kv * 32768 / GIB:>14.2f} GiB")
+```
+
+```bash
+python serving_sizing.py mistralai/Mixtral-8x7B-v0.1 mistralai/Mixtral-8x22B-v0.1 allenai/OLMoE-1B-7B-0924
+```
+
+```text
+repo                                weights  80 GiB GPUs  cache/token  32k-token sequence
+mistralai/Mixtral-8x7B-v0.1         87.0 GiB            2    131,072 B           4.00 GiB
+mistralai/Mixtral-8x22B-v0.1       261.9 GiB            4    229,376 B           7.00 GiB
+allenai/OLMoE-1B-7B-0924            12.9 GiB            1    131,072 B           4.00 GiB
+```
+
+Mixtral 8x7B needs 87.0 GiB of weights and so at least two 80 GiB GPUs; Mixtral 8x22B needs 261.9 GiB, at least four; OLMoE-1B-7B needs 12.9 GiB and fits on one. The cache per token follows the same formula as before, 2 x layers x key/value heads x head width x 2 bytes: 131,072 bytes for 8x7B, 229,376 for 8x22B (56 layers of 8 heads of width 128). OLMoE's config lists only 4,096 positions, so its 32k row is a hypothetical, shown for comparison. Notice what is *not* in this table: any active-parameter figure. It is a memory table, and it is the one a deployment starts from.
+
+The same index files say how many files the weights are split into, which matters for loading time and for tensor-parallel placement.
+
+```bash
+for f in mixtral-index.json Mixtral-8x22B-v0.1-index.json OLMoE-1B-7B-0924-index.json; do
+  python -c "import json,sys,collections; w=json.load(open('$f'))['weight_map']; n=collections.Counter(w.values()); print('$f', len(n), 'shard files,', len(w), 'tensors, largest shard holds', max(n.values()), 'tensors')"
+done
+```
+
+```text
+mixtral-index.json 19 shard files, 995 tensors, largest shard holds 55 tensors
+Mixtral-8x22B-v0.1-index.json 59 shard files, 1739 tensors, largest shard holds 30 tensors
+OLMoE-1B-7B-0924-index.json 3 shard files, 3219 tensors, largest shard holds 1197 tensors
+```
+
+Mixtral 8x7B is stored in 19 shard files (about 4.9 GB each on average), 8x22B in 59 and OLMoE in 3. The sharding is a storage choice: the index maps each tensor to a file, and it does not say which GPU will hold which expert; that is decided by your serving framework (expert parallelism puts different experts on different GPUs, as the Mixtral paper notes).
+
+---
+
 ## Going deeper: what the router does, and why batch size changes the picture
 
 **What Mixtral's router picks (paper, Section 5).** The authors measured which experts the router chooses on subsets of The Pile validation set (ArXiv, PubMed, Github, Wikipedia and others). They expected domain specialists ("mathematics, biology, philosophy") and report: "Surprisingly, we do not observe obvious patterns in the assignment of experts based on the topic." The expert distribution is "very similar" for ArXiv, biology and philosophy text at all three layers they plot (0, 15, 31), with only DM Mathematics slightly different, which they attribute to its synthetic nature. What they *do* see is syntax: tokens such as `self` in Python and `Question` in English "often get routed through the same expert", and indentation tokens in code go to the same experts, mainly in the first and last layers.
@@ -157,6 +215,10 @@ The Mistral 7B line equals the published file size divided by two (7,241,732,096
 **Locality.** Their Table 5 counts how often token $i+1$ gets the same first-choice expert as token $i$. Random assignment would give 12.5% (one in eight). The measured values at layer 15 range from 23.6% to 28.4% across the eight subsets, at layer 31 from 19.7% to 26.3%, and at layer 0 from 13.6% to 14.9%, close to chance. So consecutive tokens repeat experts far more than random in the later layers. The authors draw two consequences: such locality "is more likely to cause over-subscription of certain experts when doing Expert Parallelism", and it "can be leveraged for caching". The word "experts" in the name should not be read as "a maths expert and a biology expert": the evidence in the paper points to specialisation by token and syntax, not by subject, at least in what they measured.
 
 **Why batch size matters for memory traffic.** One decoding step for a single sequence reads, at each layer, the weights of 2 experts. With several sequences in the same step, each token picks its own two, so more experts are needed. If every token picks 2 of 8 independently and equally often, a batch of $B$ tokens needs on average $8\,(1 - (6/8)^B)$ distinct experts per layer, which the lab simulates and compares with the formula. By $B = 16$ it is 7.92 of 8. The computation per token has not changed, but the bytes read per step have grown from about a quarter of the expert weights to nearly all of them. That is the quantitative content behind the paper's remark that sparse layers "are more suitable for batched workloads where one can reach a good degree of arithmetic intensity", and behind its note that the memory costs of serving Mixtral "are proportional to its sparse parameter count, 47B, which is still smaller than Llama 2 70B".
+
+**A larger sibling, from the same recipe.** The Hub config of `mistralai/Mixtral-8x22B-v0.1` has `hidden_size` 6,144, `intermediate_size` 16,384, 56 layers, 48 attention heads with 8 key/value heads, 8 experts and top-2, and 65,536 positions. The counting function of Section 4 gives 140,620,634,112 parameters in total and 39,152,031,744 active, and twice that total equals `total_size` in its index to the byte. The share of weights that is active is 27.8%, almost the same as the 8x7B's 27.6%, because the architecture ratios (8 experts, top-2, a similar share of weights in the experts) are the same. What scales is the absolute size: 261.9 GiB of weights and 7.00 GiB of cache for a 32,768-token sequence. Active parameters and total parameters grow together here; they do not in the next design.
+
+**Expert caching and what locality buys.** The Mixtral paper notes that high locality "can be leveraged for caching" and points to work on offloading experts. A back-of-envelope model shows the size of the effect. Suppose only some of a layer's 8 experts fit in fast memory (an LRU cache, evicting the least recently used expert), and the first choice repeats the previous token's with the probability measured at layer 15 in the paper's Table 5. Lab Step 3 simulates it: at chance level (12.5% repeats) a 4-expert cache already holds 46.3% of the experts a token needs, and at the layer-15 level of 26% it holds 50.5%. Locality helps, but by a few points, not by a factor; a cache is mostly paying for its size. This is a model of one layer under assumptions I chose (independent second choices, a simple repeat rule), not a measurement of Mixtral, and the cited offloading paper was not read for this lesson.
 
 **Two honest limits.** The independence assumption is wrong for real routers (Table 5 shows consecutive tokens repeating), so real averages differ from the formula; the lab's numbers are a model of the effect, not a measurement of Mixtral. And this lesson did not time any serving system, so it makes no claim about tokens per second.
 
@@ -234,7 +296,124 @@ With one expert per token the sparse model reads less at every batch size (11.3 
 
 ### Step 2: Size a model of your own
 
-In the Section 4 program, change `num_local_experts` to 16 and `num_experts_per_tok` to 2 in `MIXTRAL`, and write down the new total, active count and bfloat16 weight size before running it, then run it. This is a hypothetical model, not a released one.
+Keep Mixtral 8x7B's widths (4,096 hidden, 14,336 expert width, 32 layers) and change only the number of experts and $k$. **Before you run it**, write down the total and the active count for 16 experts with top-2, then run.
+
+```python
+def sizes(hidden, ffn, layers, heads, kv_heads, experts, top_k, vocab):
+    head = hidden // heads
+    attention = 2 * hidden * hidden + 2 * hidden * kv_heads * head
+    expert = 3 * hidden * ffn
+    shared = attention + hidden * experts + 2 * hidden
+    embed = 2 * vocab * hidden + hidden
+    return layers * (shared + experts * expert) + embed, layers * (shared + top_k * expert) + embed
+
+
+base = dict(hidden=4096, ffn=14336, layers=32, heads=32, kv_heads=8, vocab=32000)      # Mixtral 8x7B's widths
+print(f"{'experts':>8} {'top-k':>6} {'total':>16} {'active':>16} {'bf16 weights':>13} {'active/total':>13}")
+for experts, k in ((8, 2), (16, 2), (8, 4), (8, 1), (64, 2)):
+    total, active = sizes(experts=experts, top_k=k, **base)
+    print(f"{experts:>8} {k:>6} {total:>16,} {active:>16,} {total * 2 / 2**30:>9.1f} GiB {active / total:>12.1%}")
+```
+
+**Output:**
+
+```text
+ experts  top-k            total           active  bf16 weights  active/total
+       8      2   46,702,792,704   12,879,925,248      87.0 GiB        27.6%
+      16      2   91,800,997,888   12,880,973,824     171.0 GiB        14.0%
+       8      4   46,702,792,704   24,154,214,400      87.0 GiB        51.7%
+       8      1   46,702,792,704    7,242,780,672      87.0 GiB        15.5%
+      64      2  362,390,228,992   12,887,265,280     675.0 GiB         3.6%
+```
+
+Doubling the experts doubles nearly everything that is stored (91.8 billion parameters, 171.0 GiB) and changes the active count by only 1,048,576 (the router has 8 more outputs in each of 32 layers: 32 x 4,096 x 8 = 1,048,576). Doubling $k$ instead leaves the memory alone and takes the active count from 12.9 billion to 24.2 billion. With one expert per token, active is 7,242,780,672: Mistral 7B's 7,241,732,096 plus a router. With 64 experts the model would store 675.0 GiB and still use 12.9 billion per token. These are hypothetical models: nothing says they would train well.
+
+### Step 3: What does locality buy a cache of experts?
+
+```python
+import random
+from collections import OrderedDict
+
+E = 8
+
+
+def run(repeat_p, cache_size, tokens=30_000, seed=0):
+    """One layer. Each token needs 2 experts. Its first choice repeats the previous token's first choice with
+    probability repeat_p, otherwise it is uniform over all 8 (so chance level is 1/8 = 12.5%); the second choice is
+    uniform over the rest. An LRU cache keeps `cache_size` experts in fast memory; a miss means loading an expert."""
+    rng = random.Random(seed)
+    cache = OrderedDict()
+    hits = needed = 0
+    prev = rng.randrange(E)
+    for _ in range(tokens):
+        first = prev if rng.random() < repeat_p else rng.randrange(E)
+        second = rng.choice([e for e in range(E) if e != first])
+        prev = first
+        for e in (first, second):
+            needed += 1
+            if e in cache:
+                hits += 1
+                cache.move_to_end(e)
+            else:
+                cache[e] = True
+                if len(cache) > cache_size:
+                    cache.popitem(last=False)
+    return hits / needed
+
+
+print("share of needed experts already in fast memory (LRU cache over one layer's 8 experts)")
+print(f"{'first choice repeats':>22} {'cache of 2':>11} {'cache of 4':>11} {'cache of 6':>11}")
+for rate in (0.125, 0.26, 0.50, 0.80):            # 12.5% is chance; 0.26 is the layer-15 level of Table 5 in the paper
+    p = (rate - 1 / E) / (1 - 1 / E)              # the repeat probability that gives this overall rate
+    print(f"{rate:>21.1%} " + " ".join(f"{run(p, c):>11.1%}" for c in (2, 4, 6)))
+```
+
+**Output:**
+
+```text
+share of needed experts already in fast memory (LRU cache over one layer's 8 experts)
+  first choice repeats  cache of 2  cache of 4  cache of 6
+                12.5%       19.3%       46.3%       72.9%
+                26.0%       25.2%       50.5%       75.1%
+                50.0%       35.8%       57.4%       78.7%
+                80.0%       48.7%       65.6%       82.9%
+```
+
+At chance, a cache of 4 of the 8 experts holds 46.3% of what is needed (a little below the 50% that independent, uniformly random accesses would give a cache holding half of the experts; I did not work out why the gap is 3.7 points). At the layer-15 repeat level of 26% it is 50.5%, and even at an unrealistically high 80% repeat rate only 65.6%. The cache size matters far more than the locality.
+
+### Step 4: How many sequences fit next to the weights?
+
+```python
+GIB = 2 ** 30
+weights = 93_405_585_408                         # Mixtral 8x7B bf16 files, from the Hub's index
+kv_per_token = 2 * 32 * 8 * 128 * 2              # keys and values, 32 layers, 8 heads of 128, 2 bytes
+gpu = 80 * GIB
+
+print(f"weights {weights / GIB:.1f} GiB, cache {kv_per_token:,} bytes per token, GPUs of 80 GiB")
+print(f"{'GPUs':>5} {'left for cache':>15} " + " ".join(f"{c // 1024:>3}k context" for c in (4096, 8192, 16384, 32768)))
+for n in (1, 2, 3, 4):
+    left = n * gpu - weights
+    if left <= 0:
+        print(f"{n:>5} {'weights do not fit':>15}")
+        continue
+    row = " ".join(f"{int(left // (kv_per_token * c)):>11}" for c in (4096, 8192, 16384, 32768))
+    print(f"{n:>5} {left / GIB:>10.1f} GiB {row}")
+print("(an upper bound on concurrent full-length sequences: activations, buffers and uneven splits all take memory too)")
+```
+
+**Output:**
+
+```text
+weights 87.0 GiB, cache 131,072 bytes per token, GPUs of 80 GiB
+ GPUs  left for cache   4k context   8k context  16k context  32k context
+    1 weights do not fit
+    2       73.0 GiB         146          73          36          18
+    3      153.0 GiB         306         153          76          38
+    4      233.0 GiB         466         233         116          58
+(an upper bound on concurrent full-length sequences: activations, buffers and uneven splits all take memory too)
+```
+
+On two 80 GiB GPUs there are 73.0 GiB left after the weights, enough for at most 146 sequences of 4,096 tokens or 18 of 32,768, before activations and buffers. Each added GPU adds 80 GiB of cache room, 20 more sequences of 32,768 tokens (18 on two GPUs, 38 on three). These are upper bounds, and they assume the weights are split evenly across GPUs.
 
 ### Stretch
 
@@ -246,24 +425,24 @@ A model's headline numbers are consequences of a handful of config fields, and t
 
 ---
 
-## Operational Validation Checkpoints
+## 6. Operational Validation Checkpoints
 
 <details>
-<summary><b>Checkpoint 1: A teammate sizes a Mixtral deployment from "12.9B parameters per token". What goes wrong?</b></summary>
+<summary><b>Scenario 1: A vendor quotes "Mixtral-class quality at 13B cost". Your capacity plan assumes one GPU per replica. What goes wrong, and how do you find out before buying?</b></summary>
 
-**Analysis:** Every expert must be loaded, so the bfloat16 weights are 93.4 GB (87.0 GiB), more than one 80 GiB GPU holds. The 12.9B figure predicts arithmetic per token, and even that does not make speed linear in it: routing, communication between devices and weight reads at small batch sizes all matter.
+**Analysis:** The cost they mean is arithmetic per token. The weights are 87.0 GiB in bfloat16, so a replica needs at least two 80 GiB GPUs, and the cache for each long sequence comes on top (4.00 GiB at 32,768 tokens). **Check to run:** the CLI script on the exact repository you will deploy, comparing `total_size` with your GPU memory, then Step 4's arithmetic for your target context length and concurrency. If the quote is for a quantised file, ask for its measured size and quality, as the 4-bit figure in Section 3 is only a floor.
 </details>
 
 <details>
-<summary><b>Checkpoint 2: Does the "8x7B" name mean eight 7B models?</b></summary>
+<summary><b>Scenario 2: Throughput at batch size 1 is great, but at batch 32 the speed-up over a dense model of the same total size shrinks. Is something broken?</b></summary>
 
-**Analysis:** No. It is Mistral 7B with each feed-forward block replaced by 8, so attention, embeddings and norms are shared. The count is Mistral 7B's 7,241,732,096 plus 7 extra experts and a router in each of 32 layers: 46,702,792,704.
+**Analysis:** Not necessarily. At batch size 1 a decoding step reads about two experts per layer; at batch 32 nearly all eight are needed (7.92 of 8 at batch 16 in the lab's model), so bytes read per step approach the whole model while arithmetic per token stays the same. The Mixtral paper says sparse layers suit batched workloads where arithmetic intensity is high. **Check to run:** measure tokens per second at several batch sizes on your hardware, and compare the shape with the lab's curve; if routing is correlated rather than independent the saturation point will move, as Table 5 suggests it can.
 </details>
 
 <details>
-<summary><b>Checkpoint 3: Can you say "Mixtral's expert 3 handles code"?</b></summary>
+<summary><b>Scenario 3: A blog post says "Mixtral's experts specialise: expert 3 does code, expert 5 does French". Do you repeat it?</b></summary>
 
-**Analysis:** Not from the paper. It found no obvious topic-based pattern in the expert choice across The Pile subsets, and the patterns it did see were syntactic (indentation, `self`) and a tendency for consecutive tokens to reuse experts. Claims about what an individual expert "does" would need their own evidence.
+**Analysis:** Not on the paper's evidence. Its Section 5 found no obvious topic-based pattern in the expert choice across The Pile subsets (ArXiv, PubMed, Github, Wikipedia and others), and the regularities it did report were syntactic (indentation, `self`) plus locality between consecutive tokens. **Check to run:** if the claim matters to you, reproduce it: record the router's top-2 per token for text of a few domains and compare the distributions per layer, as the paper's Figure 7 does; differences you see at layer 0 or 31 may reflect input and output embeddings rather than topic, as the authors note for DM Mathematics.
 </details>
 
 ---
@@ -276,10 +455,14 @@ A model's headline numbers are consequences of a handful of config fields, and t
 - **How large is the key-value cache?** 131,072 bytes per token, 4.00 GiB for one 32,768-token sequence, because Mixtral keeps 8 key/value heads in each of 32 layers.
 - **What did the authors find in the router?** No obvious topic specialisation across The Pile subsets, but syntactic regularities and locality: at layer 15, 23.6% to 28.4% of consecutive tokens reuse the first-choice expert, against 12.5% for random assignment.
 - **Why does batch size change the memory story?** If tokens choose experts independently, a batch of 16 touches on average 7.92 of 8 experts per layer, so weights read per step approach the whole model (89.3 GB of 90.2 GB), although arithmetic per token stays the same.
+- **What does a Hub-based sizing check give you?** Weights in GiB, GPUs needed and cache per token for any repository from two small files: Mixtral 8x7B 87.0 GiB and 2 GPUs, 8x22B 261.9 GiB and 4, OLMoE-1B-7B 12.9 GiB and 1.
+- **How much does expert locality help an expert cache?** Little in the model of Step 3: a 4-of-8 LRU cache holds 46.3% of needed experts at chance and 50.5% at the paper's layer-15 repeat rate, so cache size matters more than locality.
 - **What can this lesson not tell you?** Real serving speed: nothing here was timed, and the "6x faster" figure belongs to the vendor's announcement.
 
 ## Glossary: terms in one line
 
+- **LRU cache**: a cache that evicts the least recently used item when full.
+- **sharded checkpoint**: weights split over several files, with an index file mapping each tensor to its shard.
 - **sparse MoE (SMoE)**: a model where a router sends each token to a few of many experts.
 - **expert parallelism**: placing different experts on different GPUs and sending tokens to them.
 - **top-2 routing**: each token uses its 2 highest-scoring experts, combined with softmax weights.
@@ -296,6 +479,7 @@ A model's headline numbers are consequences of a handful of config fields, and t
 - [Mixtral of Experts: announcement (Mistral AI)](https://mistral.ai/news/mixtral-of-experts/) - 46.7B total, 12.9B per token, Apache 2.0, the speed claim.
 - [Mixtral-8x7B-v0.1 on the Hugging Face Hub](https://huggingface.co/mistralai/Mixtral-8x7B-v0.1) - `config.json` and `model.safetensors.index.json` (93,405,585,408 bytes).
 - [Mistral-7B-v0.1 on the Hugging Face Hub](https://huggingface.co/mistralai/Mistral-7B-v0.1) - `config.json` and `model.safetensors.index.json` (14,483,464,192 bytes).
+- [Mixtral-8x22B-v0.1](https://huggingface.co/mistralai/Mixtral-8x22B-v0.1) and [OLMoE-1B-7B-0924](https://huggingface.co/allenai/OLMoE-1B-7B-0924) on the Hub - `config.json` and index files used in the CLI section and Step 2.
 - [GShard (Lepikhin et al., 2020)](https://arxiv.org/abs/2006.16668) and [Switch Transformers (Fedus et al., 2021)](https://arxiv.org/abs/2101.03961) - the designs Mixtral builds on.
 
 ---
