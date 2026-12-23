@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Foundations 05: The Attention Breakthrough",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/00-genai-foundations/05-the-attention-breakthrough/README.md",
+  "description": "The fixed-vector bottleneck and what was measured about it, scaled dot-product attention worked by hand, why the scale factor matters, why attention ignores order, and what the score matrix costs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How much state did the encoder of Sutskever, Vinyals and Le's translation model hand to its decoder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "512 numbers, one hidden vector of width 512"
+        },
+        {
+          "id": "b",
+          "text": "8,000 real numbers: 4 layers of 1,000 LSTM cells"
+        },
+        {
+          "id": "c",
+          "text": "One number per source word, so it grew with the sentence"
+        },
+        {
+          "id": "d",
+          "text": "300 numbers, the size of a word embedding"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper says the deep LSTM 'uses 8000 real numbers to represent a sentence' (4 layers, 1,000 cells per layer, state and memory). The figure 512 is a common textbook width but not what that paper used, and a state that grew with the sentence would not be a bottleneck."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Bahdanau et al.'s Table 1, trained on sentences of up to 50 words, how did attention compare with the basic encoder-decoder on all test sentences?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The two scored within about one BLEU point of each other at that limit"
+        },
+        {
+          "id": "b",
+          "text": "RNNencdec-50 scored higher, because its single vector was larger"
+        },
+        {
+          "id": "c",
+          "text": "RNNsearch-50 scored 33.30, level with the Moses phrase-based system"
+        },
+        {
+          "id": "d",
+          "text": "26.75 for RNNsearch-50 against 17.82 for RNNencdec-50"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Table 1 lists 26.75 for RNNsearch-50 and 17.82 for RNNencdec-50 (21.50 and 13.93 at the 30-word limit). The Moses phrase-based system scored 33.30 on the same sentences, so attention narrowed but did not close the gap."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Sutskever et al. reported that their LSTM did NOT degrade on very long sentences. What did they credit for that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reversing the order of the source words"
+        },
+        {
+          "id": "b",
+          "text": "Replacing the LSTM encoder with an attention mechanism over states"
+        },
+        {
+          "id": "c",
+          "text": "Training only on sentences that were shorter than twenty words"
+        },
+        {
+          "id": "d",
+          "text": "Making the hidden vector grow in step with the sentence length"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "They say reversing the source (not the target) introduces many short-term dependencies that make optimisation much easier. Attention came from a different group the same month. It is a reminder that the fixed-vector bottleneck is a hypothesis with evidence, not a proven limit."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Where do the names query, key and value come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bahdanau et al. in 2014, who named all three in their alignment model"
+        },
+        {
+          "id": "b",
+          "text": "Luong et al. in 2015, who defined them for their dot-product scoring"
+        },
+        {
+          "id": "c",
+          "text": "The Transformer paper of 2017, not Bahdanau's earlier attention"
+        },
+        {
+          "id": "d",
+          "text": "Hochreiter and Schmidhuber in 1997, as names for the LSTM gates"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In Bahdanau's version the decoder's previous state is compared with the encoder states, which serve as both keys and values; the Transformer paper introduced the query, key, value vocabulary. Luong et al. compared scoring functions (dot, general, concat) but did not use these names."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which three scoring functions did Luong, Pham and Manning compare?",
+      "options": [
+        {
+          "id": "a",
+          "text": "dot, general and concat"
+        },
+        {
+          "id": "b",
+          "text": "dot, cosine and euclidean"
+        },
+        {
+          "id": "c",
+          "text": "additive, causal and cross"
+        },
+        {
+          "id": "d",
+          "text": "linear, softmax and gelu"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Their paper compares dot, general (a learned matrix between query and key) and concat. Bahdanau's additive scorer is close to concat. Causal and cross are kinds of attention, not scoring functions, and softmax is the normalisation step."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Section 5's Part 1 the query is [1, 0] and the three keys are [0, 1], [1, 0] and [1, 1]. What weight does the word 'The' (key [0, 1]) get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly 0.333, since all three words are equally likely"
+        },
+        {
+          "id": "b",
+          "text": "Exactly 0.5, since it is the first of two matching words"
+        },
+        {
+          "id": "c",
+          "text": "Exactly 0, since its dot product with the query is 0"
+        },
+        {
+          "id": "d",
+          "text": "About 0.198"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The dot products are 0, 1 and 1, divided by the square root of 2: 0, 0.707, 0.707. Softmax gives 1/5.056 = 0.198 for 'The' and 0.401 for each of the others. A score of 0 is not a weight of 0, because softmax exponentiates it to 1."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Among 48 positions, one scores 4 against the query and the other 47 score 0. What weight does the matching position get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.02, as in a plain average"
+        },
+        {
+          "id": "b",
+          "text": "About 0.54"
+        },
+        {
+          "id": "c",
+          "text": "About 0.98, since 4 is large"
+        },
+        {
+          "id": "d",
+          "text": "Exactly 4 / 51"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "e^4 = 54.6 and the other 47 contribute 47, so the weight is 54.6 / 101.6 = 0.537. A plain average would give 1/48 = 0.021, and it takes a score of about 8 to reach 0.98."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lab's weight matrix every row sums to 1. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The value vectors are normalised to length 1 beforehand"
+        },
+        {
+          "id": "b",
+          "text": "The scores are divided by the number of words in the input"
+        },
+        {
+          "id": "c",
+          "text": "Softmax runs along each row, one per asking word"
+        },
+        {
+          "id": "d",
+          "text": "The matrix is symmetric, so its rows and columns agree"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each row belongs to one query and is a softmax over all keys, so it is a probability distribution. The columns do not sum to 1, and the matrix is not symmetric (the 'The' row is 0.1636, 0.1636, 0.6728 while the 'crashed' row is 0.1867, 0.0454, 0.7679)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In lab step 1, 'The' gives 'The' and 'server' exactly the same weight, 0.1636. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its query has the same dot product, 4, with both keys"
+        },
+        {
+          "id": "b",
+          "text": "The two words have the same value vector in the lab"
+        },
+        {
+          "id": "c",
+          "text": "Softmax always gives the first two words equal weights"
+        },
+        {
+          "id": "d",
+          "text": "Positions 1 and 2 are adjacent in the sentence, so they tie"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The keys are [1, 2] and [2, 0], and [2, 1] dotted with each gives 4, so the scores tie. Their value vectors, [2, 1] and [0, 4], differ. Attention has no notion of adjacency; ties come from equal scores only."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Lab step 2 feeds the words as 'crashed server The'. What happens to the output vector for 'server'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It changes, because 'server' now has different neighbours on each side"
+        },
+        {
+          "id": "b",
+          "text": "It becomes the average of the other two outputs"
+        },
+        {
+          "id": "c",
+          "text": "It becomes all zeros, since the order was broken"
+        },
+        {
+          "id": "d",
+          "text": "It is unchanged, [1.9426, 2.0574]; only its row moves"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each word's output depends on its own query and on the set of keys and values, and a weighted sum does not depend on the order of its terms. Without positional information, self-attention cannot tell word order, which is why the Transformer adds positional encodings."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If the components of a query and a key are independent with mean 0 and variance 1, what is the variance of their dot product?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, whatever the dimension"
+        },
+        {
+          "id": "b",
+          "text": "The square root of d_k, the vector length"
+        },
+        {
+          "id": "c",
+          "text": "d_k"
+        },
+        {
+          "id": "d",
+          "text": "d_k squared, because both vectors are random"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The dot product is a sum of d_k independent products, each with variance 1, so its variance is d_k and its standard deviation sqrt(d_k). The lab measured 3.9, 64.9 and 1,030 for d_k of 4, 64 and 1,024. Dividing by sqrt(d_k) brings the variance to 1."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the lab's measurement with eight random keys at d_k = 1024, the average largest softmax weight WITHOUT scaling was about:",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.125, uniform over the eight keys"
+        },
+        {
+          "id": "b",
+          "text": "0.98, almost one-hot"
+        },
+        {
+          "id": "c",
+          "text": "0.36, the same as with scaling"
+        },
+        {
+          "id": "d",
+          "text": "0.5, evenly split between two keys"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At d_k = 1024 the unscaled scores have a standard deviation of 32, so one key dominates and the softmax is nearly one-hot (0.982). Scaling by sqrt(d_k) gave about 0.37. Uniform weights (0.125) would be the opposite extreme."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Eight keys, the best scoring 10 and the others 0. About how large is the slope of the best key's weight with respect to its own score?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3e-4, close to zero"
+        },
+        {
+          "id": "b",
+          "text": "0.25, the maximum of p(1 - p)"
+        },
+        {
+          "id": "c",
+          "text": "0.043, as at a score of 5"
+        },
+        {
+          "id": "d",
+          "text": "1.4e-8, as at a score of 20"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The weight is 0.99968 and the slope is p(1 - p) = 3.2e-4. The slope peaks at 0.25 when the weight is about one half (a score near 2) and is 0.043 at a score of 5. A nearly one-hot softmax barely reacts to its inputs, so learning stalls."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many query-key scores does one attention head compute in one layer for a sequence of 32,000 tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32,000"
+        },
+        {
+          "id": "b",
+          "text": "64,000,000"
+        },
+        {
+          "id": "c",
+          "text": "1,000,000"
+        },
+        {
+          "id": "d",
+          "text": "1,024,000,000"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every token is compared with every token: 32,000 squared = 1.024 billion. 64,000,000 is 8,000 squared and 1,000,000 is 1,000 squared. At two bytes each the full matrix would take about 2.05 GB."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does FlashAttention change about attention?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It approximates attention with a cheaper formula on long inputs"
+        },
+        {
+          "id": "b",
+          "text": "It removes the quadratic number of scores by skipping most pairs"
+        },
+        {
+          "id": "c",
+          "text": "Exact attention with less memory traffic, no full matrix stored"
+        },
+        {
+          "id": "d",
+          "text": "It replaces the softmax with a linear function of the scores"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper's title says 'exact attention with IO-awareness': it tiles the computation to cut reads and writes between GPU memory levels. The number of scores is still quadratic, and the output is the same as standard attention up to rounding."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In cross-attention, where do the queries and where do the keys and values come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Queries and keys from the encoder; the values from the decoder"
+        },
+        {
+          "id": "b",
+          "text": "Queries from the decoder; keys and values from the encoder"
+        },
+        {
+          "id": "c",
+          "text": "All three from the same sequence"
+        },
+        {
+          "id": "d",
+          "text": "Queries from the encoder; keys and values from the decoder side"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Cross-attention lets the generating side look at the source. When all three come from the same sequence it is self-attention. Bahdanau's decoder attending over encoder states is cross-attention."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "According to Table 1 of 'Attention Is All You Need', what is the per-layer complexity of self-attention in the sequence length n?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n^2 d)"
+        },
+        {
+          "id": "b",
+          "text": "O(n d^2), as for a recurrent layer"
+        },
+        {
+          "id": "c",
+          "text": "O(n), linear in the length"
+        },
+        {
+          "id": "d",
+          "text": "O(log n), as in a binary search"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Self-attention is O(n^2 * d) per layer; a recurrent layer is O(n * d^2). Self-attention is cheaper than recurrence when n is smaller than d, which is typical for sentence-length inputs but not for very long contexts."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "A token receives a high attention weight in a head, so the model's answer must have depended on that token.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Jain and Wallace found that attention weights often did not correlate with gradient-based importance and that very different weight patterns could produce the same prediction. A weight says how much of a value was mixed in, not that the value decided the answer."
+    }
+  ]
+}
