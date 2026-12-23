@@ -2,7 +2,7 @@
 
 A day-by-day software engineering program: problem solving and DSA from basics to advanced, CS fundamentals, low-level and high-level design, and data engineering, with practice problems for every lecture.
 
-> **Build status:** 107 of 182 lectures are written across 14 tracks. The first eight tracks are complete. [CS Fundamentals](08-cs-fundamentals/README.md) covers database design, SQL, operating systems and computer networks.
+> **Build status:** 119 of 182 lectures are written across 14 tracks. The first nine tracks are complete. [Object-oriented design](09-lld-object-oriented-design/README.md) covers classes, SOLID principles and creational patterns.
 
 ## Tracks (14 tracks, 182 lectures)
 

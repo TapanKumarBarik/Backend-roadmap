@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="132" viewBox="0 0 428 132" role="img">
+<title>The workflow rejects a blank line before either renderer runs.</title>
+<rect x=".5" y=".5" width="427" height="131" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<rect x="110" y="13" width="208" height="30" rx="5" fill="#096959"/>
+<text x="214" y="33" font-size="14" fill="white">Trim and validate</text>
+<path d="M214 44 L112 81" stroke="#61718b" stroke-width="1.8"/>
+<path d="M112 81 L116 76" stroke="#61718b" stroke-width="1.8"/>
+<path d="M112 81 L119 82" stroke="#61718b" stroke-width="1.8"/>
+<rect x="20" y="83" width="184" height="30" rx="5" fill="#e2ebfa"/>
+<text x="112" y="103" font-size="14" fill="#233654">Paper renderer</text>
+<path d="M214 44 L316 81" stroke="#61718b" stroke-width="1.8"/>
+<path d="M316 81 L309 82" stroke="#61718b" stroke-width="1.8"/>
+<path d="M316 81 L312 76" stroke="#61718b" stroke-width="1.8"/>
+<rect x="224" y="83" width="184" height="30" rx="5" fill="#e2ebfa"/>
+<text x="316" y="103" font-size="14" fill="#233654">PDF renderer</text>
+</g></svg>

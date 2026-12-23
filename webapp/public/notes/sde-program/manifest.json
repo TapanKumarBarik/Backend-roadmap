@@ -510,6 +510,18 @@
       "source": "b1eecc1c88e46765",
       "pages": 14,
       "bytes": 691317
+    },
+    "09-lld-object-oriented-design/01-introduction-to-oop-and-lld": {
+      "file": "notes/sde-program/09-lld-object-oriented-design/01-introduction-to-oop-and-lld.pdf",
+      "source": "60372d2f8e2b247f",
+      "pages": 10,
+      "bytes": 602563
+    },
+    "09-lld-object-oriented-design/07-solid-1-single-responsibility-and-open-closed": {
+      "file": "notes/sde-program/09-lld-object-oriented-design/07-solid-1-single-responsibility-and-open-closed.pdf",
+      "source": "f482f1ca2fc69b22",
+      "pages": 10,
+      "bytes": 609857
     }
   }
 }

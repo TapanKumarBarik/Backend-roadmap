@@ -273578,6 +273578,107 @@
     }
    ]
   },
+  "lld-parcel-objects": {
+   "title": "Parcel desk: objects, contracts and inheritance",
+   "topic": "object-oriented-design",
+   "difficulty": "intermediate",
+   "module": "sde-program/09-lld-object-oriented-design/01-introduction-to-oop-and-lld/README.md",
+   "description": "Trace one parcel through a history snapshot, a pricing abstraction, Java initialization and inherited behavior.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which parcel API lets a client read old scans without letting it erase them? Assume locations are immutable strings.",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use one shared list for every tracking ID"
+      },
+      {
+       "id": "b",
+       "text": "Return a snapshot and accept new scans through a method"
+      },
+      {
+       "id": "c",
+       "text": "Make the history field private and return its backing list"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A snapshot disconnects the caller’s edits from the saved list. A private field can still leak through a getter."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A checkout asks a carrier for a quote without knowing its rounding rules. Which part is the abstraction?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The quote operation and its promise to return cents"
+      },
+      {
+       "id": "b",
+       "text": "The number of branches inside the carrier"
+      },
+      {
+       "id": "c",
+       "text": "The local name used for the loop counter"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "An abstraction tells the client which result it can rely on while hiding how it is obtained."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In Java a base constructor calls an overridable method. A subclass overrides it to read an instance int field initialized to 80 at its declaration. With no other assignments, what does that method see during the base constructor?",
+     "options": [
+      {
+       "id": "a",
+       "text": "80"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "A compile error because dispatch is disabled in constructors"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The override runs on the subclass object before its field initializer runs. The field still holds its default value. Avoid calling overridable methods during construction."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Express inherits quote from Ground and does not override it. Whose method runs when Express receives a quote request?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An automatically generated Express surcharge method"
+      },
+      {
+       "id": "b",
+       "text": "Neither, because subclasses must redeclare public methods"
+      },
+      {
+       "id": "c",
+       "text": "The inherited Ground method"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Lookup finds the inherited implementation. An override is needed only to change that behavior."
+    }
+   ]
+  },
   "lld-pattern-abstract-factory": {
    "title": "Design patterns: Abstract Factory",
    "topic": "object-oriented-design",

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="161" viewBox="0 0 428 161" role="img">
+<title>At 501 g the parcel enters a second band. The third starts at 1,001 g.</title>
+<rect x=".5" y=".5" width="427" height="160" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<path d="M43 120 L400 120" stroke="#61718b" stroke-width="1.8"/>
+<rect x="38" y="92.5" width="48" height="27.500000000000004" fill="#527ba1"/>
+<text x="62" y="81.5" font-size="14" fill="#233654">50¢</text>
+<text x="62" y="144" font-size="14" fill="#233654">499 g</text>
+<rect x="114" y="92.5" width="48" height="27.500000000000004" fill="#527ba1"/>
+<text x="138" y="81.5" font-size="14" fill="#233654">50¢</text>
+<text x="138" y="144" font-size="14" fill="#233654">500 g</text>
+<rect x="190" y="65.0" width="48" height="55.00000000000001" fill="#096959"/>
+<text x="214" y="53.99999999999999" font-size="14" fill="#233654">100¢</text>
+<text x="214" y="144" font-size="14" fill="#233654">501 g</text>
+<rect x="266" y="65.0" width="48" height="55.00000000000001" fill="#096959"/>
+<text x="290" y="53.99999999999999" font-size="14" fill="#233654">100¢</text>
+<text x="290" y="144" font-size="14" fill="#233654">1000 g</text>
+<rect x="342" y="37.5" width="48" height="82.5" fill="#ae6400"/>
+<text x="366" y="26.5" font-size="14" fill="#233654">150¢</text>
+<text x="366" y="144" font-size="14" fill="#233654">1001 g</text>
+</g></svg>

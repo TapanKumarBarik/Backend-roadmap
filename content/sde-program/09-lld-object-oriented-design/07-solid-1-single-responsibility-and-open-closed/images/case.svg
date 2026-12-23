@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="104" viewBox="0 0 428 104" role="img">
+<title>Independent fees accumulate before formatting.</title>
+<rect x=".5" y=".5" width="427" height="103" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<rect x="14" y="25" width="118" height="30" rx="5" fill="#e2ebfa"/>
+<text x="73" y="45" font-size="14" fill="#233654">Ground</text>
+<text x="73" y="84" font-size="13" fill="#233654">100 cents</text>
+<path d="M133 40 L154 40" stroke="#61718b" stroke-width="1.8"/>
+<path d="M154 40 L148 44" stroke="#61718b" stroke-width="1.8"/>
+<path d="M154 40 L148 36" stroke="#61718b" stroke-width="1.8"/>
+<rect x="155" y="25" width="118" height="30" rx="5" fill="#096959"/>
+<text x="214" y="45" font-size="14" fill="white">Weekend</text>
+<text x="214" y="84" font-size="13" fill="#233654">+20 → 120</text>
+<path d="M274 40 L295 40" stroke="#61718b" stroke-width="1.8"/>
+<path d="M295 40 L289 44" stroke="#61718b" stroke-width="1.8"/>
+<path d="M295 40 L289 36" stroke="#61718b" stroke-width="1.8"/>
+<rect x="296" y="25" width="118" height="30" rx="5" fill="#f6e5ca"/>
+<text x="355" y="45" font-size="14" fill="#233654">Remote</text>
+<text x="355" y="84" font-size="13" fill="#233654">+30 → 150</text>
+</g></svg>

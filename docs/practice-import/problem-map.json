@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 446,
-    "todo": 314
+    "exists": 450,
+    "todo": 310
   },
   "problems": [
     {
@@ -7847,10 +7847,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on inheritance in object-oriented programming.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Express inherits quote from Ground and does not override it. Whose method runs when Express receives a quote request?",
+      "needs_more_info": false,
+      "existing_slug": "lld-parcel-objects",
+      "status": "exists"
     },
     {
       "slug": "java-classes-712-c668",
@@ -7860,10 +7860,10 @@
       "kind": "quiz",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Objective question on Java classes and objects.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "In Java a base constructor calls an overridable method. A subclass overrides it to read an instance int field initialized to 80 at its declaration. With no other assignments, what does that method see during the base constructor?",
+      "needs_more_info": false,
+      "existing_slug": "lld-parcel-objects",
+      "status": "exists"
     },
     {
       "slug": "oop-12",
@@ -7873,10 +7873,10 @@
       "kind": "quiz",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Objective question on encapsulation in object-oriented programming.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Which parcel API lets a client read old scans without letting it erase them? Assume locations are immutable strings.",
+      "needs_more_info": false,
+      "existing_slug": "lld-parcel-objects",
+      "status": "exists"
     },
     {
       "slug": "oop60",
@@ -7886,10 +7886,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on abstraction in object-oriented programming.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "A checkout asks a carrier for a quote without knowing its rounding rules. Which part is the abstraction?",
+      "needs_more_info": false,
+      "existing_slug": "lld-parcel-objects",
+      "status": "exists"
     },
     {
       "slug": "output-7",

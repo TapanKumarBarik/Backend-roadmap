@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="139" viewBox="0 0 428 139" role="img">
+<title>Two references point to P7. P8 has a separate history.</title>
+<rect x=".5" y=".5" width="427" height="138" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<rect x="17" y="11" width="146" height="30" rx="5" fill="#e2ebfa"/>
+<text x="90" y="31" font-size="14" fill="#233654">Desk</text>
+<path d="M164 26 L243 45" stroke="#61718b" stroke-width="1.8"/>
+<path d="M243 45 L236 47" stroke="#61718b" stroke-width="1.8"/>
+<path d="M243 45 L238 40" stroke="#61718b" stroke-width="1.8"/>
+<rect x="17" y="52" width="146" height="30" rx="5" fill="#e2ebfa"/>
+<text x="90" y="72" font-size="14" fill="#233654">Tracking page</text>
+<path d="M164 67 L243 45" stroke="#61718b" stroke-width="1.8"/>
+<path d="M243 45 L238 50" stroke="#61718b" stroke-width="1.8"/>
+<path d="M243 45 L236 43" stroke="#61718b" stroke-width="1.8"/>
+<rect x="17" y="93" width="146" height="30" rx="5" fill="#e2ebfa"/>
+<text x="90" y="113" font-size="14" fill="#233654">Next parcel</text>
+<path d="M164 108 L243 108" stroke="#61718b" stroke-width="1.8"/>
+<path d="M243 108 L237 112" stroke="#61718b" stroke-width="1.8"/>
+<path d="M243 108 L237 104" stroke="#61718b" stroke-width="1.8"/>
+<rect x="245" y="30" width="166" height="30" rx="5" fill="#096959"/>
+<text x="328" y="50" font-size="14" fill="white">P7  ·  Depot</text>
+<rect x="245" y="93" width="166" height="30" rx="5" fill="#ecebef"/>
+<text x="328" y="113" font-size="14" fill="#233654">P8  ·  empty</text>
+</g></svg>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="100" viewBox="0 0 428 100" role="img">
+<title>Exactly one nonblank destination produces a valid label.</title>
+<rect x=".5" y=".5" width="427" height="99" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<text x="61" y="35" font-size="14" fill="#233654">Neither</text>
+<rect x="15" y="52" width="92" height="30" rx="5" fill="#f6e5ca"/>
+<text x="61" y="72" font-size="14" fill="#233654">Reject</text>
+<text x="163" y="35" font-size="14" fill="#233654">Home</text>
+<rect x="117" y="52" width="92" height="30" rx="5" fill="#096959"/>
+<text x="163" y="72" font-size="14" fill="white">Accept</text>
+<text x="265" y="35" font-size="14" fill="#233654">Locker</text>
+<rect x="219" y="52" width="92" height="30" rx="5" fill="#096959"/>
+<text x="265" y="72" font-size="14" fill="white">Accept</text>
+<text x="367" y="35" font-size="14" fill="#233654">Both</text>
+<rect x="321" y="52" width="92" height="30" rx="5" fill="#f6e5ca"/>
+<text x="367" y="72" font-size="14" fill="#233654">Reject</text>
+</g></svg>
