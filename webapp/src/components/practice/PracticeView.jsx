@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { usePageTitle } from '../../hooks/usePageTitle.js';
 import { PRACTICE_ROUTE, pageUrl } from '../../lib/appPages.js';
 import { fetchPracticeCatalog, fetchQuizAttempts, fetchWeakAreas } from '../../lib/practiceApi.js';
@@ -24,6 +24,7 @@ import ExerciseView from './ExerciseView.jsx';
 import TodayStrip from './TodayStrip.jsx';
 import CodeMap, { shelve } from './CodeMap.jsx';
 import PracticeTools from './PracticeTools.jsx';
+import PracticeMore from './PracticeMore.jsx';
 import { TOOLS } from '../../config/toolsHub.js';
 import '../../styles/practice.css';
 import '../../styles/recommend.css';
@@ -59,11 +60,23 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
   const [query, setQuery] = useState('');
   const [unsolved, setUnsolved] = useState(false);
   const [area, setArea] = useState(''); // a shelf of the coding problems ('' is all of them)
+  const listTop = useRef(null); // where the tabs begin: choosing a tab brings this to the top of the screen, so the list is in view and not below the fold
   const { data: catalog, error, reload } = useLoader(fetchPracticeCatalog);
   // `item` is a dependency: opening a quiz and coming back reloads the tries, so the best scores and the suggestions are not from before the try.
   const { data: attempts } = useLoader(fetchQuizAttempts, [user?.userId, item], { enabled: !!user });
   const { data: weak } = useLoader(fetchWeakAreas, [user?.userId, item], { enabled: !!user });
   usePageTitle(item ? null : PRACTICE.title);
+
+  // Choosing something (from the landing, or another tab) when the reader is below the start of the tabs: scroll back up to it, without the glide for a reader who asked for less motion.
+  useEffect(() => {
+    const el = listTop.current;
+    if (!el || !pick) return;
+    const main = document.getElementById('main');
+    const gap = el.getBoundingClientRect().top - main.getBoundingClientRect().top;
+    if (gap >= 0) return;
+    // scroll #main itself (scrollIntoView would also move the page behind the top bar)
+    main.scrollTo({ top: main.scrollTop + gap, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }, [pick]);
 
   const parts = item ? item.split('/') : [];
   const kind = parts[0];
@@ -132,12 +145,40 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
     </div>
   );
 
+  const tools = catalog && (
+    <>
+      <TodayStrip
+        drillDone={statusMap[drillKey(dayName())] === 'done'}
+        problem={daily}
+        problemDone={!!daily && statusMap[codeKey(daily.slug)] === 'done'}
+        onOpenDrill={() => onOpenItem('drill')}
+        onOpenProblem={() => daily && openCode(daily.slug)}
+      />
+      <PracticeTools statusMap={statusMap} onOpen={onOpenItem} onMark={onMark} />
+      {total > 0 && (
+        <p className="hub-progress">
+          <span><strong>{HUB.progress.problems(solved, total)}</strong></span>
+          <span>{HUB.progress.drills(drills)}</span>
+        </p>
+      )}
+    </>
+  );
+
   const counts = catalog ? { code: code.length, lld: lld.length, quizzes: catalog.quizzes.length, interview: catalog.interview.length, exercises: catalog.exercises.length, plans: (catalog.plans || []).length } : {};
 
   return (
     <div id="empty" className="pr-screen">
-      <h2>{PRACTICE.title}</h2>
-      <p className="home-sub">{PRACTICE.intro}</p>
+      {pick ? (
+        <div className="pr-head">
+          <h2>{PRACTICE.title}</h2>
+          <button type="button" className="signin-link" onClick={() => setPick(null)}>{PRACTICE.back}</button>
+        </div>
+      ) : (
+        <>
+          <h2>{PRACTICE.title}</h2>
+          <p className="home-sub">{PRACTICE.intro}</p>
+        </>
+      )}
 
       {!pick && (
         <section aria-labelledby="pr-ask-h">
@@ -165,29 +206,10 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
         </section>
       )}
 
-      {pick && (
-        <p className="pr-back"><button type="button" className="signin-link" onClick={() => setPick(null)}>{PRACTICE.back}</button></p>
-      )}
+      {/* On the landing the cards are the page; once something is chosen the list comes first and the cards fold into one line above it. */}
+      {catalog && (pick ? <PracticeMore>{tools}</PracticeMore> : tools)}
 
-      {catalog && (
-        <>
-          <TodayStrip
-            drillDone={statusMap[drillKey(dayName())] === 'done'}
-            problem={daily}
-            problemDone={!!daily && statusMap[codeKey(daily.slug)] === 'done'}
-            onOpenDrill={() => onOpenItem('drill')}
-            onOpenProblem={() => daily && openCode(daily.slug)}
-          />
-          <PracticeTools statusMap={statusMap} onOpen={onOpenItem} onMark={onMark} />
-          {total > 0 && (
-            <p className="hub-progress">
-              <span><strong>{HUB.progress.problems(solved, total)}</strong></span>
-              <span>{HUB.progress.drills(drills)}</span>
-            </p>
-          )}
-        </>
-      )}
-
+      {pick && <div ref={listTop} className="pr-list-top" />}
       {pick && <Tabs
         label={PRACTICE.title}
         value={tab}

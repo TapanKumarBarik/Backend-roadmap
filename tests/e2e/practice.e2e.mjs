@@ -67,6 +67,37 @@ test('the top bar has Practice and My Learning, and Practice lists the coding pr
   await context.close();
 });
 
+test('choosing a tab puts the list on the first screen: the cards fold into one line above it, and the tabs stay in view while it scrolls', async () => {
+  for (const { width, height } of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const { context, page, problems, goto } = await open('/#__practice', { email: null, width, height });
+    await goto();
+    await page.locator('.pr-ask__card', { hasText: 'Low-level design' }).waitFor();
+    assert.ok(await page.locator('.tl-card').first().isVisible() || await page.locator('.tl-card').count() > 0, 'the landing has the cards in full');
+    await page.locator('.pr-ask__card', { hasText: 'Low-level design' }).click();
+    await page.locator('.cm-topic').first().waitFor();
+    const fold = page.locator('.pr-more');
+    assert.equal(await fold.getAttribute('open'), null, 'the cards are folded into one line on a screen that lists things');
+    assert.ok(await page.locator('.pr-more .tl-card').count() >= 6, 'and every one is still there, one click away');
+    const firstTopic = await page.locator('.cm-topic').first().boundingBox();
+    assert.ok(firstTopic.y < height, `the first topic of the list is on the first screen (at ${Math.round(firstTopic.y)}px of ${height}px)`);
+    // scrolled deep into the Quizzes, the tabs stay at the top; choosing another tab brings the new list into view and not the middle of the old one
+    await page.getByRole('tab', { name: /^Quizzes/ }).click();
+    await page.locator('.pr-card').first().waitFor();
+    const main = page.locator('#main');
+    await main.evaluate((el) => el.scrollTo({ top: 3000, behavior: 'instant' }));
+    const bar = await page.locator('#topbar').boundingBox();
+    const stuck = await page.getByRole('tablist', { name: /practice/i }).boundingBox();
+    assert.ok(Math.abs(stuck.y - (bar.y + bar.height)) <= 1, 'the tabs stay in view under the top bar while the list scrolls');
+    await page.getByRole('tab', { name: /^LLD/ }).click();
+    await page.locator('.cm-topic').first().waitFor();
+    // the page glides to the tabs (it jumps for a reader who asked for less motion): wait for it to come to rest
+    await page.waitForFunction(() => { const t = document.querySelector('.cm-topic').getBoundingClientRect().top; return t > 0 && t < innerHeight; }, null, { timeout: 5000 })
+      .catch(() => assert.fail('after choosing LLD from deep in another list its first topic is in view'));
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  }
+});
+
 test('a quiz is taken, scored on the server, and kept: the answers are not in the page before the attempt', async () => {
   const { context, page, env, problems, goto } = await open('/#__practice@quiz/http-caching');
   const bodies = [];
