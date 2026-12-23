@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Tokens 07: Comparing tokenizers across models",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/01-tokens-and-language-modeling/07-comparing-tokenizers-across-models/README.md",
+  "description": "Vocabulary sizes, indentation and digit handling in GPT-2, cl100k and o200k, cost per task, why IDs do not transfer, and what the lab measures.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should you compare cost per task and not cost per token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tokenizers differ, so one task needs different token counts"
+        },
+        {
+          "id": "b",
+          "text": "Per-token prices are secret and can not be compared at all"
+        },
+        {
+          "id": "c",
+          "text": "Output tokens are always free of charge in every API"
+        },
+        {
+          "id": "d",
+          "text": "Tokens are the same size in every model and every language"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Tokens are the unit of a tokenizer, not of your work. The worked example: a model 30% cheaper per token that needs 1.6 times the tokens is 12% dearer per task."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The same six-line Python function took 69 tokens in r50k_base and 43 in cl100k_base. What is the ratio?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.6x"
+        },
+        {
+          "id": "b",
+          "text": "About 2.4x"
+        },
+        {
+          "id": "c",
+          "text": "About 1.6x"
+        },
+        {
+          "id": "d",
+          "text": "About 1.1x"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "69 / 43 = 1.60. Most of the gap is indentation: GPT-2's tokenizer has no token for a run of spaces."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A model is 30% cheaper per token but needs 69 tokens where the other needs 43. How does its cost per task compare?",
+      "options": [
+        {
+          "id": "a",
+          "text": "30% lower, because the price per token is 30% lower"
+        },
+        {
+          "id": "b",
+          "text": "12% higher (0.7 x 69 / 43 = 1.12)"
+        },
+        {
+          "id": "c",
+          "text": "The same, because the discount cancels the longer text"
+        },
+        {
+          "id": "d",
+          "text": "40% higher, because 69 is 60% more than 43 plus a 30% fee"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "0.70 x 69 = 48.3 against 43, a ratio of 1.12. A cheaper token price only wins if the discount exceeds 1 - 43/69, which is 37.7%."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Lab Step 1: how many tokens does a run of 16 spaces take in r50k_base and in cl100k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 and 1"
+        },
+        {
+          "id": "b",
+          "text": "16 and 16"
+        },
+        {
+          "id": "c",
+          "text": "2 and 1"
+        },
+        {
+          "id": "d",
+          "text": "16 and 1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "r50k_base has no token for runs of spaces, so each costs one token; cl100k_base and o200k_base have single tokens for runs up to 128."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Lab Step 1: a line indented 8 levels of 4 spaces costs how many tokens in r50k_base versus cl100k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9 and 3"
+        },
+        {
+          "id": "b",
+          "text": "8 and 8"
+        },
+        {
+          "id": "c",
+          "text": "33 and 3"
+        },
+        {
+          "id": "d",
+          "text": "3 and 33"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The old tokenizer pays about one token per space (33 in the lab output); the new ones use one token for the whole run, 3 in total. Deep nesting is where the old tokenizer hurts."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do cl100k_base and o200k_base cut the digits of 1234567890?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, 2, 3, 4, 5, 6, 7, 8, 9, 0"
+        },
+        {
+          "id": "b",
+          "text": "123, 45, 678, 90"
+        },
+        {
+          "id": "c",
+          "text": "1234567890 as one token"
+        },
+        {
+          "id": "d",
+          "text": "123, 456, 789, 0"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Digits are taken in groups of up to three from the left. GPT-2's r50k_base gives the uneven 123, 45, 678, 90, and Llama 1/2 and Gemma 2 use one token per digit."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Lab Step 2 tested integers 1 to 199,999. For how many did cl100k_base differ from 'groups of 3 from the left'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About half of them"
+        },
+        {
+          "id": "b",
+          "text": "None: it matched all 199,999"
+        },
+        {
+          "id": "c",
+          "text": "Only the six-digit ones"
+        },
+        {
+          "id": "d",
+          "text": "All of those above 9,999"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The count printed was 199,999 of 199,999 for both newer encodings, while r50k_base matched only 73,446. The rule is a property of the pre-tokenization pattern, so it is exact."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Using cl100k_base, how is 10485 cut, and what does it imply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "104 + 85: tens and ones share a token, hundreds sit in another"
+        },
+        {
+          "id": "b",
+          "text": "1 + 0485: the first digit is always alone in its token"
+        },
+        {
+          "id": "c",
+          "text": "10 + 485: digits are grouped from the right, three at a time"
+        },
+        {
+          "id": "d",
+          "text": "10485 is a single token because it is a common number"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Cutting from the left makes boundaries depend on the length of the number: 23120 becomes 231 + 20. Token boundaries do not line up with place values, which makes digit-wise arithmetic harder."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did Singh and Strouse (2024) find about number chunking?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Left-to-right chunking was best for every model they tested"
+        },
+        {
+          "id": "b",
+          "text": "Chunking had no measurable effect on arithmetic accuracy"
+        },
+        {
+          "id": "c",
+          "text": "Right-to-left chunking helped arithmetic; the gap shrank for bigger models"
+        },
+        {
+          "id": "d",
+          "text": "One token per digit always failed on large numbers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson cites their result that right-to-left tokenization of numbers 'leads to largely improved performance' on arithmetic in frontier models. The practical advice is to use a calculator tool for exact arithmetic."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Lab Step 3: ID 18059 is ' Vegas' in cl100k_base and ' pharm' in o200k_base. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "IDs are rows of one model's embedding table; they do not transfer"
+        },
+        {
+          "id": "b",
+          "text": "o200k_base contains a bug that shifts some of its IDs"
+        },
+        {
+          "id": "c",
+          "text": "IDs are assigned at random again for every single request"
+        },
+        {
+          "id": "d",
+          "text": "The two encodings are the same and only print differently"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An ID has meaning only for the tokenizer and model it was built with. Feeding cl100k IDs to a model that uses o200k gives it embeddings it never associated with that text."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Llama 3's first 100,256 ordinary token IDs equal cl100k_base's. Why can you still not feed cl100k_base IDs into Llama 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The IDs are secretly shuffled by a hidden permutation table"
+        },
+        {
+          "id": "b",
+          "text": "Special tokens differ, 27,744 tokens are new, and weights are model-specific"
+        },
+        {
+          "id": "c",
+          "text": "Llama 3 has no vocabulary file of its own to compare with"
+        },
+        {
+          "id": "d",
+          "text": "Only the very first ID of each vocabulary is shared"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Matching numbers would not make the weights interchangeable. The lesson notes that the special tokens differ (<|begin_of_text|> is 128000, cl100k's <|endoftext|> is 100257)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the lesson say GPT-4o's larger vocabulary bought, on OpenAI's own sample table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Faster training of the model on the same hardware"
+        },
+        {
+          "id": "b",
+          "text": "A smaller embedding table for the same model width"
+        },
+        {
+          "id": "c",
+          "text": "A longer context window for every input language"
+        },
+        {
+          "id": "d",
+          "text": "Fewer tokens for many languages, such as Hindi 90 to 31"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "OpenAI's announcement lists token counts per language under the old and new tokenizer. The lesson's own Hindi sentence went from 43 to 14. The page does not explain why the vocabulary was doubled."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Gemma 2's SentencePiece model is reported in the lesson as which algorithm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Unigram"
+        },
+        {
+          "id": "b",
+          "text": "BPE, not unigram"
+        },
+        {
+          "id": "c",
+          "text": "WordPiece"
+        },
+        {
+          "id": "d",
+          "text": "Character-level"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The model file's model_type is 2, which is BPE. Many people assume SentencePiece means unigram, which is why the lesson flags it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which vocabulary sizes (n_vocab) did the lab print?",
+      "options": [
+        {
+          "id": "a",
+          "text": "30,522, 50,257 and 100,277"
+        },
+        {
+          "id": "b",
+          "text": "32,000, 64,000 and 128,000"
+        },
+        {
+          "id": "c",
+          "text": "50,257, 100,277 and 200,019"
+        },
+        {
+          "id": "d",
+          "text": "256, 50,000 and 100,000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "r50k_base, cl100k_base and o200k_base. n_vocab counts the highest ID plus one, special tokens included, which is why cl100k_base is 100,277 though it has 100,256 ordinary tokens."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Lab Step 4: what is the break-even discount for token counts of 69 and 43?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 30%"
+        },
+        {
+          "id": "b",
+          "text": "About 62%"
+        },
+        {
+          "id": "c",
+          "text": "About 12%"
+        },
+        {
+          "id": "d",
+          "text": "About 37.7%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "1 - 43/69 = 0.377. Any discount below that leaves the model with the worse tokenizer dearer per task; 30% is not enough."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Lab change: the old tokenizer needs 55 tokens instead of 69. What is the new break-even discount, and does a 30% discount win?",
+      "options": [
+        {
+          "id": "a",
+          "text": "21.8%, so a 30% discount wins"
+        },
+        {
+          "id": "b",
+          "text": "37.7%, so it still loses"
+        },
+        {
+          "id": "c",
+          "text": "30%, so it ties"
+        },
+        {
+          "id": "d",
+          "text": "55%, so it loses"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "1 - 43/55 = 0.218. A 30% cheaper model needs 0.7 x 55 = 38.5 token-prices against 43 and so wins. The break-even moves with the ratio of token counts, which depends on your text."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the lesson's benchmark, where did o200k_base differ most from cl100k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3,750 tokens, so it fits with room to spare"
+        },
+        {
+          "id": "b",
+          "text": "6,000 tokens, because the file is unchanged"
+        },
+        {
+          "id": "c",
+          "text": "It fits only if the file is compressed first"
+        },
+        {
+          "id": "d",
+          "text": "About 9,600 tokens, which no longer fits"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Code (43 and 43), JSON (22 and 22) and the number (4 and 4) were identical, while Hindi dropped from 43 to 14, about 3.1 times fewer."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A 6,000-token file in a modern tokenizer takes about 1.6 times as many tokens in an old one. What is the consequence for an 8,192-token context?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3,750 tokens, so it fits easily"
+        },
+        {
+          "id": "b",
+          "text": "About 9,600 tokens, which no longer fits"
+        },
+        {
+          "id": "c",
+          "text": "6,000 tokens, no change"
+        },
+        {
+          "id": "d",
+          "text": "It fits only if compressed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "6,000 x 1.6 is about 9,600 (the lesson says 9,630 using the exact ratio). Tokenizer efficiency changes both cost and how much text fits in the window."
+    }
+  ]
+}

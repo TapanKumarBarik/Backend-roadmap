@@ -217,6 +217,193 @@ o200k_base  (GPT-4o): 10 tokens
 
 ---
 
+## Going deeper: the break-even discount, and why digits are cut from the left
+
+Two ideas in this lesson reduce to one line of arithmetic each.
+
+**Break-even discount.** If model B needs $r$ times the tokens of model A for the same task, B is only cheaper per task when its price per token is below $1/r$ of A's. With the lesson's measured $r = 69/43 = 1.60$, a discount smaller than $1 - 43/69 = 37.7\%$ per token still loses. So "30% cheaper per token" in the worked example is not close.
+
+**Left-aligned digit groups.** The `cl100k_base` and `o200k_base` pre-tokenization pattern takes digits in groups of up to three from the left, so a number's token boundaries depend on its length, and the ones digit lands in a token of 1, 2 or 3 digits depending on how many digits the number has. A model that adds two numbers must work out place value across tokens whose boundaries do not line up. The lab measures how consistent that cut is over 199,999 integers.
+
+---
+
+## Hands-on lab: price indentation, check the number rule, compute a break-even
+
+**Goal.** By the end you will have measured what indentation costs in three tokenizers, confirmed the "three digits from the left" rule over two hundred thousand integers, seen that the same token ID means different text in different tokenizers, and computed the break-even price discount from measured token counts.
+
+**Setup.** Steps 1 to 3 need `pip install tiktoken` (version 0.14.0 produced the outputs); Step 4 is standard-library Python (Run button).
+
+### Step 1: What does indentation cost?
+
+```python
+import tiktoken
+
+encs = {"r50k_base": tiktoken.get_encoding("r50k_base"),
+        "cl100k_base": tiktoken.get_encoding("cl100k_base"),
+        "o200k_base": tiktoken.get_encoding("o200k_base")}
+
+print(f"{'spaces':>6} " + " ".join(f"{name:>12}" for name in encs))
+for n in (1, 2, 4, 8, 16, 32, 64, 128, 256):
+    print(f"{n:>6} " + " ".join(f"{len(e.encode(' ' * n)):>12}" for e in encs.values()))
+
+print()
+print("a 4-space indent, level by level (nested code):")
+for depth in (1, 2, 4, 8):
+    line = " " * (4 * depth) + "return x"
+    print(f"  depth {depth}: " + ", ".join(f"{name} {len(e.encode(line))}" for name, e in encs.items()))
+```
+
+**Output:**
+
+```text
+spaces    r50k_base  cl100k_base   o200k_base
+     1            1            1            1
+     2            2            1            1
+     4            4            1            1
+     8            8            1            1
+    16           16            1            1
+    32           32            1            1
+    64           64            1            1
+   128          128            1            1
+   256          256            2            2
+
+a 4-space indent, level by level (nested code):
+  depth 1: r50k_base 5, cl100k_base 3, o200k_base 3
+  depth 2: r50k_base 9, cl100k_base 3, o200k_base 3
+  depth 4: r50k_base 17, cl100k_base 3, o200k_base 3
+  depth 8: r50k_base 33, cl100k_base 3, o200k_base 3
+```
+
+`r50k_base` pays one token per space at every size up to 128. The two newer encodings pay one token for any run of up to 128 spaces and two for 256. A code line indented four levels deep (16 spaces) costs 17 tokens in GPT-2's tokenizer and 3 in the others; at eight levels it is 33 against 3. Indentation is why the same Python file can be about 1.6 times longer in the old tokenizer, which Section 4 measured on one sample.
+
+### Step 2: Check the number rule
+
+```python
+import tiktoken
+
+encs = {"r50k_base": tiktoken.get_encoding("r50k_base"),
+        "cl100k_base": tiktoken.get_encoding("cl100k_base"),
+        "o200k_base": tiktoken.get_encoding("o200k_base")}
+
+
+def pieces(enc, text):
+    return [enc.decode_single_token_bytes(i).decode() for i in enc.encode(text)]
+
+
+def left_groups_of_3(s):
+    return [s[i:i + 3] for i in range(0, len(s), 3)]
+
+
+for number in ["10485", "23120", "123456", "1234567890"]:
+    print(number, {name: pieces(e, number) for name, e in encs.items()})
+
+print()
+N = range(1, 200_000)
+for name, e in encs.items():
+    same = sum(1 for n in N if pieces(e, str(n)) == left_groups_of_3(str(n)))
+    print(f"{name:12} splits {same:>7,} of {len(N):,} integers exactly as groups of 3 from the left")
+
+print()
+print("how many digits sit in the LAST token (the one holding the ones digit), cl100k_base, numbers 10000-99999:")
+from collections import Counter
+last = Counter(len(pieces(encs["cl100k_base"], str(n))[-1]) for n in range(10000, 100000))
+print(dict(sorted(last.items())))
+```
+
+**Output:**
+
+```text
+10485 {'r50k_base': ['10', '485'], 'cl100k_base': ['104', '85'], 'o200k_base': ['104', '85']}
+23120 {'r50k_base': ['23', '120'], 'cl100k_base': ['231', '20'], 'o200k_base': ['231', '20']}
+123456 {'r50k_base': ['123', '456'], 'cl100k_base': ['123', '456'], 'o200k_base': ['123', '456']}
+1234567890 {'r50k_base': ['123', '45', '678', '90'], 'cl100k_base': ['123', '456', '789', '0'], 'o200k_base': ['123', '456', '789', '0']}
+
+r50k_base    splits  73,446 of 199,999 integers exactly as groups of 3 from the left
+cl100k_base  splits 199,999 of 199,999 integers exactly as groups of 3 from the left
+o200k_base   splits 199,999 of 199,999 integers exactly as groups of 3 from the left
+
+how many digits sit in the LAST token (the one holding the ones digit), cl100k_base, numbers 10000-99999:
+{2: 90000}
+```
+
+`cl100k_base` and `o200k_base` cut every one of the 199,999 integers from 1 to 199,999 exactly as groups of three from the left, so the rule in Section 3 holds without exception here. `r50k_base` follows it for only 73,446 of them: it cuts `10485` as `10` + `485` but `1234567890` as `123`, `45`, `678`, `90`, so its boundaries depend on which pieces happen to be in its vocabulary. The last line shows the consequence for five-digit numbers in `cl100k_base`: in all 90,000 of them the token that holds the ones digit has exactly 2 digits, so the tens and ones are in one token and the hundreds in another, while for a six-digit number it would hold three.
+
+### Step 3: The same ID in two tokenizers
+
+```python
+import tiktoken
+
+cl, o2 = tiktoken.get_encoding("cl100k_base"), tiktoken.get_encoding("o200k_base")
+print("' apple' ->", "cl100k", cl.encode(" apple"), "| o200k", o2.encode(" apple"))
+for tid in (18059, 24149):
+    print(f"id {tid}: cl100k {cl.decode([tid])!r} | o200k {o2.decode([tid])!r}")
+print("vocabulary sizes (n_vocab):", {n: tiktoken.get_encoding(n).n_vocab for n in ("r50k_base", "cl100k_base", "o200k_base")})
+```
+
+**Output:**
+
+```text
+' apple' -> cl100k [24149] | o200k [30366]
+id 18059: cl100k ' Vegas' | o200k ' pharm'
+id 24149: cl100k ' apple' | o200k 'ourses'
+vocabulary sizes (n_vocab): {'r50k_base': 50257, 'cl100k_base': 100277, 'o200k_base': 200019}
+```
+
+`' apple'` is 24149 in `cl100k_base` and 30366 in `o200k_base`; ID 18059 is `' Vegas'` in one and `' pharm'` in the other, and 24149 is `' apple'` in one and `'ourses'` in the other. IDs are row numbers into one model's embedding table, so they cannot be moved between models (Checkpoint 2). The last line confirms the vocabulary sizes quoted in the lesson (50,257, 100,277, 200,019).
+
+### Step 4: The break-even discount
+
+The two token counts are the lesson's measured ones (69 and 43). The program sweeps the per-token discount of the old model.
+
+```python
+# Token counts of the same six-line Python function (from the lesson's benchmark)
+OLD, NEW = 69, 43
+print(f"old tokenizer needs {OLD / NEW:.2f}x the tokens")
+print(f"break-even discount: the old model must be at least {1 - NEW / OLD:.1%} cheaper per token to tie")
+print()
+print(f"{'discount per token':>18} {'old model cost / new model cost per task':>42}")
+for discount in (0.0, 0.1, 0.2, 0.3, 0.377, 0.4, 0.5):
+    ratio = OLD * (1 - discount) / NEW
+    verdict = "old is dearer" if ratio > 1.0005 else ("tie" if ratio > 0.9995 else "old is cheaper")
+    print(f"{discount:>18.1%} {ratio:>34.2f}   {verdict}")
+```
+
+**Output:**
+
+```text
+old tokenizer needs 1.60x the tokens
+break-even discount: the old model must be at least 37.7% cheaper per token to tie
+
+discount per token   old model cost / new model cost per task
+              0.0%                               1.60   old is dearer
+             10.0%                               1.44   old is dearer
+             20.0%                               1.28   old is dearer
+             30.0%                               1.12   old is dearer
+             37.7%                               1.00   tie
+             40.0%                               0.96   old is cheaper
+             50.0%                               0.80   old is cheaper
+```
+
+### Change one thing and predict
+
+Suppose your own code has fewer indents and the old tokenizer needs only 55 tokens instead of 69 (set `OLD = 55`). **Before you run it**, predict the break-even discount.
+
+<details>
+<summary>Answer</summary>
+
+$1 - 43/55 = 21.8\%$. The old model then has to be at least 21.8% cheaper per token to tie, so the "30% cheaper" model would win. The ratio of token counts is a property of your text, and the break-even moves with it, which is why the lesson insists on measuring your own inputs.
+</details>
+
+### Stretch
+
+Take one real file from your own project (code, a JSON log, a paragraph in your language) and report its token count under all three encodings, its bytes per token, and the break-even discount between the cheapest and the dearest tokenizer. No solution is given.
+
+### What you should have noticed
+
+A tokenizer is part of a model's price. The differences measured here (indentation, digit grouping, IDs that do not transfer) are mechanical consequences of how each vocabulary was built, so they can be predicted and checked before you commit to a model.
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 Confirm your understanding of cross-model tokenizer dynamics.
@@ -247,6 +434,25 @@ If a tokenizer splits large numbers inconsistently:
 - A one-token-per-digit tokenizer (Llama 1/2, Gemma 2) keeps every digit in its own position, at the cost of longer sequences. Singh and Strouse found that chunking direction changes arithmetic accuracy, with right-to-left helping.
 - The practical lesson: do not trust a model to do exact arithmetic on long numbers; call a calculator tool, and if you must put numbers in a prompt, format them consistently.
 </details>
+
+---
+
+## Key takeaways
+
+- **What does indentation cost in each tokenizer?** `r50k_base` pays one token per space (16 spaces cost 16), while `cl100k_base` and `o200k_base` pay one token for up to 128 spaces; a line indented 8 levels costs 33 tokens against 3.
+- **How are digits cut in `cl100k_base` and `o200k_base`?** In groups of three from the left, which held for all 199,999 integers tested, so `10485` is `104` + `85` and the ones digit sits in a 2-digit token.
+- **Does `r50k_base` follow that rule?** Only for 73,446 of the 199,999 integers: it cuts `1234567890` as `123`, `45`, `678`, `90`.
+- **Can token IDs move between tokenizers?** No: ID 18059 is ` Vegas` in `cl100k_base` and ` pharm` in `o200k_base`, because an ID is a row of one model's embedding table.
+- **How much cheaper per token must an old tokenizer's model be to tie?** With 69 against 43 tokens it needs a 37.7% discount; a 30% discount still costs 12% more per task.
+- **Where did `o200k_base` pay off in the lesson's benchmark?** Hindi: 14 tokens against 43 in `cl100k_base`, while code and JSON barely changed.
+
+## Glossary: terms in one line
+
+- **compression ratio**: how many bytes or words a tokenizer packs into one token on average, which sets cost per task.
+- **cost per task**: tokens needed for the job times the price per token, the number to compare between models.
+- **break-even discount**: the per-token price cut at which a model with a worse tokenizer costs the same per task, one minus the token-count ratio.
+- **digit grouping**: how a tokenizer cuts numbers into tokens, such as three digits from the left, which decides where place values fall.
+- **vocabulary ID**: the integer a token has in one tokenizer; it has no meaning in another.
 
 ---
 
