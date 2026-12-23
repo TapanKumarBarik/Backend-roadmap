@@ -278,29 +278,29 @@
     {
       "id": "q11",
       "type": "single",
-      "text": "At head width 128 and base 10000, how many of the 64 pairs complete a full turn within 4096 positions?",
+      "text": "Step A counted, for each real config, the pairs that turn fully within the context. What did it print for Llama 3 8B and Mistral 7B?",
       "options": [
         {
           "id": "a",
-          "text": "64, all of them"
+          "text": "64 of 64 for both models, since every pair turns at least once within the context"
         },
         {
           "id": "b",
-          "text": "46, so 18 do not"
+          "text": "35 of 64 for Llama 3 8B (theta 500,000, 8,192 positions) and 60 of 64 for Mistral 7B (theta 10,000, 32,768 positions)"
         },
         {
           "id": "c",
-          "text": "32"
+          "text": "35 of 64 for Mistral 7B and 60 of 64 for Llama 3 8B, the other way round"
         },
         {
           "id": "d",
-          "text": "18, so 46 do not"
+          "text": "46 of 64 for both, since the head width is 128 in both models"
         }
       ],
       "answer": [
         "b"
       ],
-      "explanation": "Part 5 printed 46 of 64 for base 10000. With base 500000 it was 32 of 64."
+      "explanation": "A larger base slows the slow pairs, so fewer of them complete a turn within the context. 46 of 64 was the count for base 10,000 and a 4,096 context in the main program, a different setting."
     },
     {
       "id": "q12",
@@ -483,13 +483,67 @@
         },
         {
           "id": "d",
-          "text": "Llama 3 uses RoPE; one study found RoPE among the schemes that did not do well on length generalization in its tasks, so 'best' is not established"
+          "text": "Llama 3 uses RoPE, but one study found RoPE not well suited to length generalization, so 'best' is not established"
         }
       ],
       "answer": [
         "d"
       ],
       "explanation": "The Llama 3 paper states RoPE. Kazemnejad et al. report ALiBi, Rotary and APE not well suited for length generalization in their downstream tasks. Neither supports 'best'."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Run on the real Llama 3 8B config, which pairing of coordinates did the library's rotary code use, and what did the interleaved formula give on the same vectors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Neighbouring coordinates (2i, 2i + 1), and both formulas gave 4.43793 immediately"
+        },
+        {
+          "id": "b",
+          "text": "Coordinate i with i + d/2; the interleaved formula gave 11.95757, not 4.43793, until paired alike"
+        },
+        {
+          "id": "c",
+          "text": "No pairing at all: the library multiplies the vector by one scalar per position"
+        },
+        {
+          "id": "d",
+          "text": "Coordinate i paired with i + 1, and the formula gave exactly 0 on the same vectors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The library's rotate_half splits the vector into halves. After pairing i with i + d/2 for the interleaved formula, it also gave 4.43793. This describes the installed version of the library."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "Lab step 3 averaged scores over 400 random vectors. What did it find about distance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both fell steadily towards 0 as the offset grew, to the same degree"
+        },
+        {
+          "id": "b",
+          "text": "A key equal to the query scored the same at every offset, 64.20, since a rotation keeps length"
+        },
+        {
+          "id": "c",
+          "text": "A key equal to the query fell from 64.20 to 17.04; an unrelated key averaged about 0"
+        },
+        {
+          "id": "d",
+          "text": "Unrelated keys scored more and more negative as the offset grew"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The decay concerns matching content: a match is worth less at a distance but does not vanish. Unrelated keys stayed between -1.12 and 0.29, so RoPE adds no distance penalty of its own."
     }
   ]
 }

@@ -23,6 +23,17 @@ flowchart TD
     Dot --> Score["Score depends on n minus m only"]
 ```
 
+Where it sits in a layer: after the projections, before the scores, and only on two of the three:
+
+```mermaid
+flowchart TD
+    X["Hidden vector of the token"] --> Proj["Project to query, key and value"]
+    Proj --> Rot["Rotate the query and the key by the token's position"]
+    Proj --> Val["Value passes through unchanged"]
+    Rot --> Score["Scores, softmax, weighted sum of the values"]
+    Val --> Score
+```
+
 For a head of width $d$ the coordinates are grouped in $d/2$ pairs. Pair $i$ is rotated by the angle $pos \cdot \theta_i$, and the paper sets $\theta_i = 10000^{-2(i-1)/d}$ for $i = 1, \dots, d/2$ (counting pairs from 1; counted from 0 this is $10000^{-2i/d}$, the same frequencies as in the sinusoidal encoding of Lesson 10):
 
 $$\begin{bmatrix} q'_{2i} \\ q'_{2i+1} \end{bmatrix} = \begin{bmatrix} \cos(m\theta_i) & -\sin(m\theta_i) \\ \sin(m\theta_i) & \cos(m\theta_i) \end{bmatrix} \begin{bmatrix} q_{2i} \\ q_{2i+1} \end{bmatrix}$$
@@ -204,6 +215,111 @@ Reading it:
 - **Part 5.** At head width 128 and base 10,000, 46 of the 64 pairs complete a full turn within the first 4,096 positions, so 18 do not; with base 500,000, which the Llama 3 paper reports, 32 do. The longest wavelength grows from 54,410 to 2,559,196 positions.
 - **Part 6.** The slow pairs are where an extension runs into angles never seen in training. Pair 63 reached at most 0.4729 radians in training; at position 8191 it needs 0.9459. Halving the positions brings it back to 0.4729.
 
+## 4. Practical CLI Workflows: RoPE in a Real Model's Config and in the Library's Code
+
+**Step A: what the config fixes.** In a RoPE model the position scheme is two numbers in `config.json`: the base frequency `rope_theta` and the context length `max_position_embeddings`. With the head width they decide every wavelength. The program reads two public configs and counts how many of the pairs turn fully within the stated context:
+
+```python
+import json
+import math
+import urllib.request
+
+print(f"{'model':<30} {'head':>5} {'theta':>9} {'context':>8} {'pairs that turn fully within it':>32} {'longest wavelength':>19}")
+for repo in ("NousResearch/Meta-Llama-3-8B", "mistralai/Mistral-7B-v0.1"):
+    url = f"https://huggingface.co/{repo}/resolve/main/config.json"
+    cfg = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "lesson-check"}), timeout=60))
+    head = cfg["hidden_size"] // cfg["num_attention_heads"]
+    theta, context = cfg["rope_theta"], cfg["max_position_embeddings"]
+    wavelengths = [2 * math.pi * theta ** (2 * i / head) for i in range(head // 2)]
+    full = sum(1 for w in wavelengths if w <= context)
+    print(f"{repo:<30} {head:>5} {theta:>9,.0f} {context:>8,} {full:>20} of {head // 2:<3} pairs {wavelengths[-1]:>19,.0f}")
+```
+
+**Output:**
+
+```text
+model                           head     theta  context  pairs that turn fully within it  longest wavelength
+NousResearch/Meta-Llama-3-8B     128   500,000    8,192                   35 of 64  pairs           2,559,196
+mistralai/Mistral-7B-v0.1        128    10,000   32,768                   60 of 64  pairs              54,410
+```
+
+Mistral 7B (base 10,000, 32,768 positions) has 60 of its 64 pairs completing at least one full turn inside its context, so only the four slowest pairs ever see a partial turn. Llama 3 8B (base 500,000, 8,192 positions) has 35 of 64: roughly half of its pairs rotate through less than a full turn over the whole context, and its slowest wavelength is 2,559,196 positions. This is the lesson of Part 5 in practice: a large base turns the slow pairs into something close to a coarse distance ruler instead of a clock. Which design is better is not something these counts can tell; they only show that the two models made different choices.
+
+**Step B: run the library's own code.** The check below needs `torch` and `transformers`. It builds the rotary module of the Llama implementation from the real Llama 3 8B configuration, applies it to one random query and key of the real head width (128), and tests the three properties of this lesson on the library's output:
+
+```python
+# Needs torch and transformers (pip install torch transformers). Runs the library's own Llama rotary code with the real Llama 3 8B config.
+import math
+
+import torch
+from transformers import LlamaConfig
+from transformers.models.llama.modeling_llama import LlamaRotaryEmbedding, apply_rotary_pos_emb
+
+cfg = LlamaConfig.from_pretrained("NousResearch/Meta-Llama-3-8B")
+rope = LlamaRotaryEmbedding(cfg)
+head = cfg.hidden_size // cfg.num_attention_heads
+print(f"head width {head}, rope_theta {cfg.rope_parameters['rope_theta']:,.0f}, pairs {len(rope.inv_freq)}, "
+      f"fastest speed {rope.inv_freq[0].item():.4f}, slowest speed {rope.inv_freq[-1].item():.3e}")
+
+torch.manual_seed(0)
+q = torch.randn(1, 1, 1, head)                       # one query and one key vector of the real head width
+k = torch.randn(1, 1, 1, head)
+
+
+def rotated(vec, pos):
+    ids = torch.tensor([[pos]])
+    cos, sin = rope(vec, ids)
+    return apply_rotary_pos_emb(vec, vec, cos, sin)[0].flatten().double()
+
+
+print("score of (R_m q) . (R_n k) for pairs 7 apart, from the library code:")
+for m, n in ((0, 7), (10, 17), (1000, 1007), (8000, 8007)):
+    print(f"   m = {m:>5}, n = {n:>5}: {torch.dot(rotated(q, m), rotated(k, n)).item():.5f}")
+print(f"length of q before {q.double().norm().item():.5f}, after rotation to position 8000 {rotated(q, 8000).norm().item():.5f}")
+
+
+def mine(vec, pos, base):
+    """The interleaved formula of this lesson: pair (2i, 2i+1) turned by pos * base^(-2i/d)."""
+    out = []
+    for i in range(len(vec) // 2):
+        a = pos * base ** (-2 * i / len(vec))
+        x, y = vec[2 * i], vec[2 * i + 1]
+        out += [x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)]
+    return out
+
+
+base = cfg.rope_parameters["rope_theta"]
+qa, ka = q.flatten().double().tolist(), k.flatten().double().tolist()
+library = torch.dot(rotated(q, 100), rotated(k, 107)).item()
+as_is = sum(a * b for a, b in zip(mine(qa, 100, base), mine(ka, 107, base)))
+pair_up = lambda v: [x for i in range(len(v) // 2) for x in (v[i], v[i + len(v) // 2])]     # put coordinates (i, i + d/2) next to each other
+paired = sum(a * b for a, b in zip(mine(pair_up(qa), 100, base), mine(pair_up(ka), 107, base)))
+print(f"positions (100, 107), the same q and k:")
+print(f"   library (pairs i and i + d/2):                      {library:.5f}")
+print(f"   interleaved formula on the vectors as they are:      {as_is:.5f}")
+print(f"   interleaved formula after pairing i with i + d/2:    {paired:.5f}")
+```
+
+**Output:**
+
+```text
+head width 128, rope_theta 500,000, pairs 64, fastest speed 1.0000, slowest speed 2.455e-06
+score of (R_m q) . (R_n k) for pairs 7 apart, from the library code:
+   m =     0, n =     7: 4.43793
+   m =    10, n =    17: 4.43792
+   m =  1000, n =  1007: 4.43795
+   m =  8000, n =  8007: 4.43793
+length of q before 11.76874, after rotation to position 8000 11.76874
+positions (100, 107), the same q and k:
+   library (pairs i and i + d/2):                      4.43793
+   interleaved formula on the vectors as they are:      11.95757
+   interleaved formula after pairing i with i + d/2:    4.43793
+```
+
+The configuration gives 64 pairs with speeds from 1.0000 down to $2.455 \times 10^{-6}$ and `rope_theta` of 500,000. The score of the rotated query and key is 4.43793 for four pairs of positions seven apart, from positions 0 and 7 to 8,000 and 8,007: the four numbers agree to the fifth decimal (the last digit moves because the library works in 32-bit numbers), so the offset-only property holds in the real code. The length of the query is 11.76874 before and after rotation to position 8,000.
+
+The last three lines settle a question the lesson left open. The library's rotation pairs coordinate $i$ with coordinate $i + d/2$ (its `rotate_half` helper splits the vector into two halves), not neighbouring coordinates. Applying the interleaved formula of this lesson to the vectors as they are gives 11.95757 and the library gives 4.43793, which is the layout mismatch of Part 4 happening on real code and real width. After the interleaved formula is applied to the vectors paired the library's way, the two agree to the printed digits (4.43793 against 4.43793). The consequence for a practitioner: weights trained with one pairing must be used with the same pairing, and a converted checkpoint that mixes the two produces wrong scores with no error message. The statement is about the installed library version; other implementations may pair differently, and the check above is the way to find out.
+
 ---
 
 ## Going deeper: extending the context, and what is and is not established
@@ -317,6 +433,91 @@ In part 2 of the main program, rotate only the query: change `dot(rope(q, m), ro
 No. The first column now changes with $m$ alone (-0.916525, 4.140930, 1.107462, 0.312327 at $m = 0, 10, 100, 1000$ although the offset is always 3); the right-hand column is untouched. The offset-only property needs *both* the query and the key rotated, each by its own position.
 </details>
 
+### Step 3: Does the score decay with distance?
+
+Part 3 of the main program showed one vector. The paper claims a long-term decay property, and what it needs is an average. The program averages over 400 random vectors the score between a query at position 0 and a key at position `offset`, in two cases: the key equal to the query (the best match) and an unrelated random key:
+
+```python
+import math
+import random
+
+random.seed(5)
+D = 64
+
+
+def rope(vec, pos, base=10000.0):
+    out = []
+    for i in range(len(vec) // 2):
+        a = pos * base ** (-2 * i / len(vec))
+        x, y = vec[2 * i], vec[2 * i + 1]
+        out += [x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)]
+    return out
+
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+TRIALS = 400
+OFFSETS = (0, 1, 4, 16, 64, 256, 1024)
+aligned = {o: 0.0 for o in OFFSETS}
+unrelated = {o: 0.0 for o in OFFSETS}
+for _ in range(TRIALS):
+    q = [random.gauss(0, 1) for _ in range(D)]
+    other = [random.gauss(0, 1) for _ in range(D)]
+    for o in OFFSETS:
+        aligned[o] += dot(rope(q, 0), rope(q, o)) / TRIALS              # key equal to the query: the best case for a match
+        unrelated[o] += dot(rope(q, 0), rope(other, o)) / TRIALS        # key unrelated to the query
+print(f"average score over {TRIALS} random vectors, head width {D}, query at position 0, key at position `offset`")
+print(f"{'offset':>8} {'key = query':>12} {'unrelated key':>14}")
+for o in OFFSETS:
+    print(f"{o:>8} {aligned[o]:>12.2f} {unrelated[o]:>14.2f}")
+```
+
+**Output:**
+
+```text
+average score over 400 random vectors, head width 64, query at position 0, key at position `offset`
+  offset  key = query  unrelated key
+       0        64.20          -0.11
+       1        62.01          -0.03
+       4        47.71           0.16
+      16        38.73           0.09
+      64        27.62          -0.21
+     256        22.69          -1.12
+    1024        17.04           0.29
+```
+
+For a key equal to the query the average score falls from 64.20 at offset 0 to 62.01, 47.71, 38.73, 27.62, 22.69 and 17.04 at offsets 1, 4, 16, 64, 256 and 1,024: a matching key is worth less the farther away it is, but it does not vanish. For an unrelated key the average stays between -1.12 and 0.29 at every offset, so RoPE does not add a distance penalty to unrelated tokens; it only shapes how well a match survives distance. Decay is therefore a statement about matching content, which is how it matters in attention.
+
+### Step 4: Three ways to reach a longer context, compared by the angles
+
+Part 6 of the main program compared running as is with halving the positions. This table adds a third option, changing the base from 10,000 to 20,000, and shows what each does to the largest angle of five pairs when the model trained on 4,096 positions is run at 8,192:
+
+```python
+D, TRAIN, LONG = 128, 4096, 8192
+print(f"head width {D}: largest angle (radians) each pair reaches. Trained to {TRAIN} positions, run at {LONG}.")
+print(f"{'pair':>5} {'trained':>10} {'as is':>10} {'positions halved':>17} {'base 10000 -> 20000':>20}")
+for i in (0, 16, 32, 48, 63):
+    speed = 10000 ** (-2 * i / D)
+    speed_new = 20000 ** (-2 * i / D)
+    print(f"{i:>5} {(TRAIN - 1) * speed:>10.4f} {(LONG - 1) * speed:>10.4f} {(LONG - 1) / 2 * speed:>17.4f} {(LONG - 1) * speed_new:>20.4f}")
+```
+
+**Output:**
+
+```text
+head width 128: largest angle (radians) each pair reaches. Trained to 4096 positions, run at 8192.
+ pair    trained      as is  positions halved  base 10000 -> 20000
+    0  4095.0000  8191.0000         4095.5000            8191.0000
+   16   409.5000   819.1000          409.5500             688.7783
+   32    40.9500    81.9100           40.9550              57.9191
+   48     4.0950     8.1910            4.0955               4.8704
+   63     0.4729     0.9459            0.4729               0.4781
+```
+
+Halving the positions puts every pair back to its trained maximum (4095.5 against 4095 for pair 0, 0.4729 against 0.4729 for pair 63). Raising the base leaves the fastest pair unchanged at 8,191 and brings the slowest to 0.4781, close to its trained 0.4729, with the middle pairs in between (688.8 for pair 16 against a trained 409.5). So the two operations trade differently: positions scaling treats every pair alike but squeezes the offsets the fast pairs resolve (a distance of 3 looks like 1.5), while a larger base leaves the fine resolution alone and mainly slows the slow pairs. Which of these helps a given model, and how the named methods combine them, is an empirical matter for the papers cited in this lesson; the table is arithmetic about angles and not a quality measurement.
+
 ### Stretch
 
 Find the smallest base $b$ such that, at head width 128, all 64 pairs complete less than one full turn within 4,096 positions, and explain what that would mean for the model. No solution is given.
@@ -327,24 +528,30 @@ RoPE costs one small rotation per coordinate pair for each query and key, adds n
 
 ---
 
-## 4. Operational Validation Checkpoints
+## 5. Operational Validation Checkpoints
 
 <details>
 <summary><b>Checkpoint 1: Why is RoPE applied to queries and keys but not to values?</b></summary>
 
 **Analysis:** Position needs to affect *which* tokens get weight, and that is decided by the scores, $q \cdot k$. The values are what is mixed with those weights, and the RoFormer formulation (its equation 16) rotates the projected $q$ and $k$ and does not mention rotating the values. Rotating the queries and keys leaves the lengths of the vectors unchanged and puts the offset into the score alone.
+
+**Check to run:** rotate a query and a key by $m$ and $n$, then by $m + 100$ and $n + 100$ with your code: the score must not change (Step B printed 4.43793 four times).
 </details>
 
 <details>
 <summary><b>Checkpoint 2: A model trained with a 4,096-token context is run at 8,192 with no change. What does the lesson let you say?</b></summary>
 
 **Analysis:** The formula runs, since positions are just numbers. For the slow pairs the angles go beyond the trained range (pair 63: 0.9459 against 0.4729), which is the situation the Position Interpolation paper warns about. The lesson cannot say how a given model behaves; it says where to look, and that scaling the positions back into the trained range is one remedy, with a short fine-tune.
+
+**Check to run:** compute the largest angle of each pair at the new length against the trained length (lab step 4) and list the pairs that leave the trained range.
 </details>
 
 <details>
 <summary><b>Checkpoint 3: A converted checkpoint gives nonsense, although the shapes all match. What do you check?</b></summary>
 
 **Analysis:** The pair layout. Neighbour pairs and half-split pairs are the same mathematics on regrouped vectors (difference 0.0), but applying one layout's code to the other layout's vectors gave 0.346618 instead of -0.428345. A shape check cannot see this; a test that compares scores from a reference implementation can.
+
+**Check to run:** the Step B comparison: your rotation against the library's on one random query and key, at two position pairs; the scores must agree to float precision.
 </details>
 
 ---
@@ -358,6 +565,7 @@ RoPE costs one small rotation per coordinate pair for each query and key, adds n
 - **Why must the pair layout match?** The half-split code on neighbour-layout vectors gave 0.346618 instead of -0.428345, with no shape error.
 - **What does a longer context do to the angles?** Slow pairs reach angles not seen in training (pair 63: 0.9459 against 0.4729 at 8,192 positions), and Position Interpolation scales the positions back into range.
 - **What did Llama 3 change?** Its paper reports a RoPE base of 500,000, which moved the longest wavelength at head width 128 from 54,410 to 2,559,196.
+- **What did the library's code show?** Run on the real Llama 3 8B config (head width 128, `rope_theta` 500,000), the score of a rotated query and key seven apart was 4.43793 at positions 0, 10, 1,000 and 8,000, and its `rotate_half` pairs coordinate $i$ with $i + d/2$, so the interleaved formula gave 11.95757 until the vectors were paired the same way.
 
 ## Glossary: terms in one line
 
