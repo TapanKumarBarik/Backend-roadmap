@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Transformers 05: Self-attention step by step",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/02-transformer-architecture/05-self-attention-step-by-step-by-hand/README.md",
+  "description": "One attention head computed by hand on three tokens: projections, scores, scaling, the row-wise softmax, the blend, the shuffle check, and what a softmax over the wrong axis does.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the four steps of one attention head, in order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Softmax, score, scale, blend"
+        },
+        {
+          "id": "b",
+          "text": "Project, transpose, add, normalise"
+        },
+        {
+          "id": "c",
+          "text": "Scale, blend, score, softmax"
+        },
+        {
+          "id": "d",
+          "text": "Score Q K^T, scale by sqrt(d_k), softmax along each row, multiply by V"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Score, scale, normalise (softmax along the key axis), blend: softmax(Q K^T / sqrt(d_k)) V."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the worked example, what is q_0 = x_0 W_Q for x_0 = [1, 0, 1]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[1, 1]"
+        },
+        {
+          "id": "b",
+          "text": "[1, 0]"
+        },
+        {
+          "id": "c",
+          "text": "[2, 2]"
+        },
+        {
+          "id": "d",
+          "text": "[2, 1]"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Column 0 of W_Q is [1, 0, 1], giving 1 + 0 + 1 = 2; column 1 is [0, 1, 1], giving 0 + 0 + 1 = 1. So q_0 = [2, 1]."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the example, what is the score S[0][2] = q_0 . k_2, with q_0 = [2, 1] and k_2 = [2, 2]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "2 * 2 + 1 * 2 = 6. This is the largest score in row 0 (the row is 4, 4, 6)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the score table S = Q K^T of the example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[[1, 0, 1], [0, 4, 0], [1, 1, 1]]"
+        },
+        {
+          "id": "b",
+          "text": "[[4, 4, 6], [4, 0, 4], [6, 4, 8]]"
+        },
+        {
+          "id": "c",
+          "text": "[[4, 4, 4], [4, 4, 4], [4, 4, 4]]"
+        },
+        {
+          "id": "d",
+          "text": "[[2, 1, 2], [0, 2, 2], [2, 2, 2]]"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each entry is a query-key dot product, for example S[1][0] = [0, 2] . [1, 2] = 4 and S[2][2] = [2, 2] . [2, 2] = 8. The table is not symmetric in general; here it happens to be."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why are the scores divided by sqrt(2) in the example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the softmax needs integers"
+        },
+        {
+          "id": "b",
+          "text": "Because d_k = 2 and the paper divides the dot products by sqrt(d_k)"
+        },
+        {
+          "id": "c",
+          "text": "Because there are 2 tokens"
+        },
+        {
+          "id": "d",
+          "text": "To make the rows sum to 1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The example has d_k = 2, so the scaling factor is sqrt(2) = 1.4142. The rows sum to 1 because of the softmax, not the scaling."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The first row of scaled scores is [2.8284, 2.8284, 4.2426]. Why subtract the row maximum before exponentiating?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It changes which key wins"
+        },
+        {
+          "id": "b",
+          "text": "It is required by the paper's formula"
+        },
+        {
+          "id": "c",
+          "text": "It does not change the weights and it avoids overflowing exponentials"
+        },
+        {
+          "id": "d",
+          "text": "It makes the weights sum to 0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Subtracting the same number from every score in a row leaves the softmax unchanged, because it cancels between numerator and denominator, and keeps the exponentials small."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What are the softmax weights of token 0 in the example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.1636, 0.1636, 0.6728"
+        },
+        {
+          "id": "b",
+          "text": "0.1867, 0.0454, 0.7679"
+        },
+        {
+          "id": "c",
+          "text": "0.4856, 0.0287, 0.4856"
+        },
+        {
+          "id": "d",
+          "text": "0.3333, 0.3333, 0.3333"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The exponents after subtracting the maximum are 0.2431, 0.2431 and 1, which sum to 1.4862, giving 0.1636, 0.1636 and 0.6728. The other rows are token 1 and token 2."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the output y_0 of token 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[1.9426, 2.0574]"
+        },
+        {
+          "id": "b",
+          "text": "[1.6728, 2.8364]"
+        },
+        {
+          "id": "c",
+          "text": "[2, 1]"
+        },
+        {
+          "id": "d",
+          "text": "[1.9092, 2.6720]"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "0.1636 * [2, 1] + 0.1636 * [0, 4] + 0.6728 * [2, 3] = [1.6728, 2.8364]. The second and third options are the outputs of tokens 1 and 2."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which statement about every row of P is true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each row sums to 1 and every entry is positive"
+        },
+        {
+          "id": "b",
+          "text": "Entries can be negative"
+        },
+        {
+          "id": "c",
+          "text": "Each row sums to the sequence length"
+        },
+        {
+          "id": "d",
+          "text": "Each column sums to 1 and rows are arbitrary"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The softmax makes the entries of each row positive and sum to 1, so each output row is a weighted average of the value rows."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What shape does one head's output Y have in the example (n = 3, d_model = 3, d_k = d_v = 2)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 x 3"
+        },
+        {
+          "id": "b",
+          "text": "3 x 2"
+        },
+        {
+          "id": "c",
+          "text": "2 x 2"
+        },
+        {
+          "id": "d",
+          "text": "2 x 3"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Y = P V is (3 x 3)(3 x 2) = 3 x 2. A full layer joins the heads and projects them with W^O back to d_model."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The lab program reorders the tokens as 2, 0, 1. What does it find?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The weights no longer sum to 1"
+        },
+        {
+          "id": "b",
+          "text": "The first output is always unchanged"
+        },
+        {
+          "id": "c",
+          "text": "The outputs are the original rows 2, 0, 1 (True)"
+        },
+        {
+          "id": "d",
+          "text": "The outputs are unrelated to the original"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The check prints True: the output rows come out in the same shuffled order, because bare attention cannot see the order of its inputs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if the softmax is taken down the columns of the scaled score table instead of along the rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The program raises a shape error"
+        },
+        {
+          "id": "b",
+          "text": "Nothing changes for a symmetric table"
+        },
+        {
+          "id": "c",
+          "text": "Columns sum to 1 but rows do not (0.8359, 0.2377, 1.9264), and the output changes without any error"
+        },
+        {
+          "id": "d",
+          "text": "The weights become negative"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The shapes are identical and the numbers are finite, so nothing fails. The row sums of the example become 0.8359, 0.2377 and 1.9264, and token 0's output moves from [1.6728, 2.8364] to [0.7005, 2.6663]."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a cheap check that catches the wrong softmax axis?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Check that all scores are positive"
+        },
+        {
+          "id": "b",
+          "text": "Check that the loss is finite"
+        },
+        {
+          "id": "c",
+          "text": "Check that the output has the right shape"
+        },
+        {
+          "id": "d",
+          "text": "Check that every row of the weight matrix sums to 1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The wrong axis leaves shapes and finiteness intact but breaks the row sums, so checking the sums of the rows of P exposes it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When W_V is changed to [[1, 0], [0, 1], [0, 0]] in the lab, which of S, P and Y change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only P"
+        },
+        {
+          "id": "b",
+          "text": "Only V and Y; S and P stay the same"
+        },
+        {
+          "id": "c",
+          "text": "Only S"
+        },
+        {
+          "id": "d",
+          "text": "All three"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "S and P depend only on Q and K, which come from W_Q and W_K. Changing W_V changes the content that is blended, so V and Y change."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Each output row is a weighted average of the value rows. What follows for the first slot of y_0, given V's first column is 2, 0, 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It must be negative"
+        },
+        {
+          "id": "b",
+          "text": "It must be exactly 1"
+        },
+        {
+          "id": "c",
+          "text": "It can be larger than 2"
+        },
+        {
+          "id": "d",
+          "text": "It must be between 0 and 2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A weighted average with positive weights summing to 1 lies between the smallest and largest of the numbers it blends, here 0 and 2 (it was 1.6728)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Llama 3 8B (32 query heads, hidden size 4,096), what is the width of one head?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32"
+        },
+        {
+          "id": "b",
+          "text": "128"
+        },
+        {
+          "id": "c",
+          "text": "1,024"
+        },
+        {
+          "id": "d",
+          "text": "4,096"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "4,096 / 32 = 128. The 32 heads of 128 add up to the 4,096 of the query projection."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "If every score in a row is equal, what does attention output for that row?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first value row"
+        },
+        {
+          "id": "b",
+          "text": "The largest value row"
+        },
+        {
+          "id": "c",
+          "text": "Zero"
+        },
+        {
+          "id": "d",
+          "text": "The plain average of the value rows (weight 1/n each)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Equal scores give equal weights 1/n, so the output is the mean of the value rows. For the example's V that mean is [1.3333, 2.6667]."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: the lesson's example uses weights from a trained model.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The input and matrices are small whole numbers made up so the arithmetic can be followed by hand, and the lesson says so."
+    }
+  ]
+}
