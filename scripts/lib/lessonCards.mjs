@@ -81,6 +81,16 @@ export function extractGlossaryCards(sectionBody) {
   return cards;
 }
 
+/**
+ * A "Key takeaways" section: bullets written as `- **A question?** the fact the lesson proves.` Each bullet is a card whose front is the
+ * bold question and whose back is the sentence after it, so it is studied the way a checkpoint is (a question card, flip to the answer).
+ */
+export function extractTakeawayCards(sectionBody) {
+  return extractGlossaryCards(sectionBody)
+    .filter((c) => c.kind === 'glossary')
+    .map((c) => ({ kind: 'quiz', front: c.front, back: c.back }));
+}
+
 export function extractQuizDetailsCards(sectionBody) {
   const cards = [];
   const re = /<details>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/gi;
@@ -155,6 +165,8 @@ export function extractAllLessonCards() {
           problems.push(`${modPath}: Glossary section "## ${sec.heading}" yielded 0 cards`);
         }
         for (const c of gCards) pushUnique(c);
+      } else if (/^Key\s+takeaways\b/i.test(sec.heading)) {
+        for (const c of extractTakeawayCards(sec.body)) pushUnique(c);
       } else if (/\b(?:Quiz|Checkpoints?|Self-Check|Practice\s+Questions?)\b/i.test(sec.heading)) {
         for (const c of extractQuizDetailsCards(sec.body)) pushUnique(c);
       }
