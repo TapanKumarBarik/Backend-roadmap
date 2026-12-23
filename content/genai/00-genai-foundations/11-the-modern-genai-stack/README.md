@@ -298,6 +298,235 @@ LiteLLM's documentation describes "built-in retry / fallback logic across multip
 
 ---
 
+## Going deeper: where the time and money go, what retries do to load, and what a trace shows
+
+Section 1 names the layers and Section 4 runs a gateway. Three questions about them are answered with arithmetic here, each with its limit. The lab reproduces every number. **Every figure below is an assumption of a sketch, not a measurement of any system or a price list;** put your own numbers into the programs.
+
+**Which layer takes the time and the money.** Take one question answered with 4 retrieved passages of 250 tokens, a 400-token system prompt and a 50-token question: the prompt is $400 + 50 + 4 \times 250 = 1{,}450$ tokens. With 250 tokens out, \$1 per million in and \$4 per million out, the model call costs $1450/10^6 \times 1 + 250/10^6 \times 4 = \$0.00245$. Time: 0.5 s to the first token plus $250 \times 0.020 = 5.0$ s of generation, 5.5 s in all. Retrieval (0.080 s), the gateway (0.002 s), prompt assembly (0.001 s) and a small guardrail check (0.120 s) add 0.203 s, so the request takes 5.703 s and the model call is 96.4% of it. *The harder case:* double the passages to 8 and the prompt grows to 2,450 tokens, the cost to \$0.00345 (41% more) and the waiting time, in this sketch, does not change at all. *The limit:* that last result is an artifact of the sketch, which makes generation time depend only on the output length. A real model also spends time reading a longer prompt, so measure the effect of a longer prompt on your own system before believing either number.
+
+**What retries do to the load.** If each call fails with probability $p$ and up to $R$ retries are allowed, call number $i + 1$ happens only if the first $i$ all failed, so the expected number of calls is $1 + p + p^2 + \dots + p^R$. At $p = 0.01$ that is about 1.01 whatever $R$ is; at $p = 0.10$ with $R = 2$ it is 1.110; at $p = 0.50$ with $R = 3$ it is 1.875. *The harder case:* when the provider is down, $p = 1$, and every request sends $R + 1$ calls: 4 at $R = 3$. A retry policy that is harmless in normal operation quadruples the traffic to a service that is already failing, which is why gateways add backoff, a budget and a circuit breaker. *The limit:* this assumes failures are independent from call to call; an outage is not, which is the case $p = 1$.
+
+**What the longest wait can be.** With a 3 s timeout and a 0.5 s backoff that doubles after each failure, one provider with no retry waits at most $3.0 + 0.5 = 3.5$ s, one retry takes it to $3.5 + 4.0 = 7.5$ s, and two providers with one retry each to 15.0 s (the code of Section 4 also counts the backoff after the last failure). A user who will wait about 10 s cannot be served by the last design in its worst case unless the budget stops it earlier, and Section 4 showed that a budget checked only before each call can still be overrun by the length of one timeout. *The limit:* the worst case is the sum of the timeouts, which is a bound and not a typical value; typical waits come from your own latency histogram.
+
+**What a trace shows.** One request becomes a tree of spans that share a trace id; each child names its parent. That structure answers "where did the time go" without guessing: in the lab's trace the request spans 5.703 s, its slowest child is the model call with 96.4%, and the model call's own time splits into 0.500 s to the first token and 5.000 s of decoding. *The limit:* a trace tells you where time went, not why: it cannot say whether the 5.0 s was a slow model, a long answer or a busy server, and prompts and retrieved documents recorded in spans can contain personal data, so decide what you store.
+
+---
+
+## Hands-on lab: a layer-by-layer cost sketch, retries, and one request as a trace
+
+**Goal.** By the end you will have built a cost and latency table for one request across the layers, seen what retries and fallbacks do to expected load and worst-case waiting, priced a cache, and built a small trace and read the time off it.
+
+**Setup.** All steps are standard-library Python (Run button). Every number is an assumption written at the top of each program; the point is the method.
+
+### Step 1: A cost and latency table for one request
+
+```python
+# ASSUMPTIONS (every number is an assumption of this sketch: replace them with your own measurements)
+K_PASSAGES = 4                 # retrieved passages per question
+TOKENS_PER_PASSAGE = 250
+SYSTEM_TOKENS, QUESTION_TOKENS, OUT_TOKENS = 400, 50, 250
+PRICE_IN, PRICE_OUT = 1.00, 4.00        # dollars per million tokens
+TTFT_S, SECONDS_PER_OUT_TOKEN = 0.5, 0.020   # time to first token, then 20 ms per generated token
+
+in_tokens = SYSTEM_TOKENS + QUESTION_TOKENS + K_PASSAGES * TOKENS_PER_PASSAGE
+layers = [
+    # (layer, what happens, seconds, dollars)
+    ("2 gateway", "cache lookup, routing", 0.002, 0.0),
+    ("4 retrieval", "embed the question, search", 0.030 + 0.050, 0.0),
+    ("3 prompt", "assemble the prompt", 0.001, 0.0),
+    ("1 model", f"{in_tokens} tokens in, {OUT_TOKENS} out", TTFT_S + OUT_TOKENS * SECONDS_PER_OUT_TOKEN,
+     in_tokens / 1e6 * PRICE_IN + OUT_TOKENS / 1e6 * PRICE_OUT),
+    ("7 guardrail", "a small checker on the answer", 0.120, 0.0),
+]
+total_s = sum(s for _, _, s, _ in layers)
+total_usd = sum(d for _, _, _, d in layers)
+print(f"{K_PASSAGES} passages of {TOKENS_PER_PASSAGE} tokens: prompt = {in_tokens} tokens\n")
+print(f"{'layer':<13} {'what':<32} {'seconds':>8} {'share':>6} {'dollars':>9}")
+for name, what, s, d in layers:
+    print(f"{name:<13} {what:<32} {s:>8.3f} {s / total_s:>6.1%} {d:>9.5f}")
+print(f"{'total':<13} {'':<32} {total_s:>8.3f} {'':>6} {total_usd:>9.5f}")
+print(f"\nthe model call is {layers[3][2] / total_s:.1%} of the waiting time and {layers[3][3] / total_usd:.1%} of the money in this sketch")
+```
+
+**Output:**
+
+```text
+4 passages of 250 tokens: prompt = 1450 tokens
+
+layer         what                              seconds  share   dollars
+2 gateway     cache lookup, routing               0.002   0.0%   0.00000
+4 retrieval   embed the question, search          0.080   1.4%   0.00000
+3 prompt      assemble the prompt                 0.001   0.0%   0.00000
+1 model       1450 tokens in, 250 out             5.500  96.4%   0.00245
+7 guardrail   a small checker on the answer       0.120   2.1%   0.00000
+total                                             5.703          0.00245
+
+the model call is 96.4% of the waiting time and 100.0% of the money in this sketch
+```
+
+Read it column by column. The model row holds 96.4% of the time and all of the money; the gateway, retrieval, prompt and guardrail rows are cheap in this sketch. That is an assumption here, and the kind of thing a trace of your own system confirms or refutes. The prompt is $400 + 50 + 1000 = 1450$ tokens, and the cost is $0.001450 + 0.001000 = \$0.00245$.
+
+### Change one thing and predict
+
+Change `K_PASSAGES = 4` to `K_PASSAGES = 8`. **Before you run it**, predict the new prompt size, the new cost, and whether the time changes.
+
+<details>
+<summary>Answer</summary>
+
+```text
+8 passages of 250 tokens: prompt = 2450 tokens
+
+layer         what                              seconds  share   dollars
+2 gateway     cache lookup, routing               0.002   0.0%   0.00000
+4 retrieval   embed the question, search          0.080   1.4%   0.00000
+3 prompt      assemble the prompt                 0.001   0.0%   0.00000
+1 model       2450 tokens in, 250 out             5.500  96.4%   0.00345
+7 guardrail   a small checker on the answer       0.120   2.1%   0.00000
+total                                             5.703          0.00345
+
+the model call is 96.4% of the waiting time and 100.0% of the money in this sketch
+```
+
+The prompt becomes $400 + 50 + 2000 = 2450$ tokens and the cost \$0.00345, which is 41% more. The time does not change: the sketch does not model the time spent reading the prompt, so it cannot tell you the real effect. If you only watched the cost you would call the extra passages cheap; if you only watched this time you would call them free. A real measurement would show whether they help the answer and what they do to the latency.
+</details>
+
+### Step 2: Retries, worst-case waits and a cache
+
+```python
+TIMEOUT_S, BACKOFF_S = 3.0, 0.5
+
+print("expected model calls per request when each call fails with probability p and up to R retries are allowed")
+print(f"{'p':>6} " + " ".join(f"{'R=' + str(r):>7}" for r in (0, 1, 2, 3)))
+for p in (0.01, 0.10, 0.50, 1.00):
+    cells = []
+    for retries in (0, 1, 2, 3):
+        expected = sum(p ** i for i in range(retries + 1))      # call i+1 happens only if the first i all failed
+        cells.append(f"{expected:>7.3f}")
+    print(f"{p:>6.2f} " + " ".join(cells))
+print("at p = 1.00 (the provider is down) every request sends R + 1 calls: retries multiply the load on a struggling service")
+
+
+def worst_case(providers, retries):
+    """Longest wait when every call runs to its timeout, with doubling backoff after each failed attempt."""
+    total = 0.0
+    for _ in range(providers):
+        for attempt in range(retries + 1):
+            total += TIMEOUT_S + BACKOFF_S * 2 ** attempt
+    return total
+
+
+print(f"\nworst-case wait with a {TIMEOUT_S} s timeout and {BACKOFF_S} s backoff that doubles")
+print(f"{'providers':>9} {'retries':>8} {'worst case':>11}")
+for providers, retries in ((1, 0), (1, 1), (2, 1), (2, 2), (3, 2)):
+    print(f"{providers:>9} {retries:>8} {worst_case(providers, retries):>9.1f} s")
+
+print("\ncache: expected cost per request = (1 - hit rate) x cost of a call; the call costs $0.0032 (the Section 3 assumption)")
+for hit in (0.0, 0.1, 0.3, 0.5):
+    print(f"  hit rate {hit:>4.0%}: ${(1 - hit) * 0.0032:.5f} per request, ${(1 - hit) * 0.0032 * 1000:.2f} per 1,000")
+```
+
+**Output:**
+
+```text
+expected model calls per request when each call fails with probability p and up to R retries are allowed
+     p     R=0     R=1     R=2     R=3
+  0.01   1.000   1.010   1.010   1.010
+  0.10   1.000   1.100   1.110   1.111
+  0.50   1.000   1.500   1.750   1.875
+  1.00   1.000   2.000   3.000   4.000
+at p = 1.00 (the provider is down) every request sends R + 1 calls: retries multiply the load on a struggling service
+
+worst-case wait with a 3.0 s timeout and 0.5 s backoff that doubles
+providers  retries  worst case
+        1        0       3.5 s
+        1        1       7.5 s
+        2        1      15.0 s
+        2        2      25.0 s
+        3        2      37.5 s
+
+cache: expected cost per request = (1 - hit rate) x cost of a call; the call costs $0.0032 (the Section 3 assumption)
+  hit rate   0%: $0.00320 per request, $3.20 per 1,000
+  hit rate  10%: $0.00288 per request, $2.88 per 1,000
+  hit rate  30%: $0.00224 per request, $2.24 per 1,000
+  hit rate  50%: $0.00160 per request, $1.60 per 1,000
+```
+
+Read the first table: with $p = 0.10$ and 2 retries the expected calls are 1.110, and with the provider down ($p = 1.00$) a policy of 3 retries sends 4 calls per request. The second table shows that the worst case grows by adding providers and retries: 3.5 s, 7.5 s, 15.0 s, 25.0 s, 37.5 s. The third prices the cache with the \$0.0032 call of Section 3: a hit rate of 30% takes the cost per 1,000 requests from \$3.20 to \$2.24.
+
+### Step 3: One request as a trace
+
+```python
+import itertools
+
+ids = itertools.count(1)
+
+
+def span(trace_id, parent, name, start, duration):
+    return {"trace_id": trace_id, "span_id": f"s{next(ids)}", "parent_id": parent, "name": name, "start": start, "duration": duration}
+
+
+# One request, as spans. The durations are the assumptions of Step 1 (seconds); the structure is what matters.
+T = "trace-1"
+root = span(T, None, "POST /ask", 0.000, 5.703)
+spans = [root]
+clock = 0.0
+for name, duration in (("gateway.route", 0.002), ("retrieval", 0.080), ("prompt.assemble", 0.001), ("llm.call", 5.500), ("guardrail.check", 0.120)):
+    spans.append(span(T, root["span_id"], name, clock, duration))
+    clock += duration
+llm = spans[4]
+spans.append(span(T, llm["span_id"], "llm.first_token", llm["start"], 0.500))
+spans.append(span(T, llm["span_id"], "llm.decode", llm["start"] + 0.500, 5.000))
+
+by_id = {s["span_id"]: s for s in spans}
+assert all(s["parent_id"] is None or s["parent_id"] in by_id for s in spans), "every parent_id must name a span of the same trace"
+assert len({s["trace_id"] for s in spans}) == 1
+print(f"{len(spans)} spans, one trace id, one root (the only span without a parent_id)\n")
+
+
+def show(parent_id, depth):
+    for s in spans:
+        if s["parent_id"] == parent_id:
+            children = sum(c["duration"] for c in spans if c["parent_id"] == s["span_id"])
+            print(f"{'  ' * depth}{s['name']:<{22 - 2 * depth}} {s['duration']:>6.3f} s   (time not in a child: {s['duration'] - children:>6.3f} s)")
+            show(s["span_id"], depth + 1)
+
+
+show(None, 0)
+slowest = max((s for s in spans if s["parent_id"] == root["span_id"]), key=lambda s: s["duration"])
+print(f"\nslowest direct child of the request: {slowest['name']} ({slowest['duration'] / root['duration']:.1%} of the request)")
+```
+
+**Output:**
+
+```text
+8 spans, one trace id, one root (the only span without a parent_id)
+
+POST /ask               5.703 s   (time not in a child:  0.000 s)
+  gateway.route         0.002 s   (time not in a child:  0.002 s)
+  retrieval             0.080 s   (time not in a child:  0.080 s)
+  prompt.assemble       0.001 s   (time not in a child:  0.001 s)
+  llm.call              5.500 s   (time not in a child:  0.000 s)
+    llm.first_token     0.500 s   (time not in a child:  0.500 s)
+    llm.decode          5.000 s   (time not in a child:  5.000 s)
+  guardrail.check       0.120 s   (time not in a child:  0.120 s)
+
+slowest direct child of the request: llm.call (96.4% of the request)
+```
+
+The program checks the two rules of a trace (one trace id, and every `parent_id` names a span of the same trace) and then prints the tree with each span's own time, the part not covered by a child. The root has no time of its own; the model call has none either, since it is fully split into first token and decoding. The slowest direct child is the model call with 96.4% of the request.
+
+### Stretch
+
+(1) Add a fallback provider to Step 2's worst-case table with a different timeout and find the design that fits a 10 s budget. (2) Add a cache hit to Step 3's trace (a request with no `llm.call`) and compare the two traces. No solution is given.
+
+### What you should have noticed
+
+Cost and waiting time are not spread evenly across the layers, and where they land depends on numbers you have to measure. Resilience features (retries, fallbacks) add their own load and their own worst cases. A trace is a data structure with two simple rules, and reading it is subtraction. Each of these is arithmetic you can run, so run it with your numbers.
+
+---
+
+---
+
 ## 6. Operational Validation Checkpoints
 
 ### Scenario 1: What an AI gateway is for
@@ -323,6 +552,26 @@ When you know the steps in advance. In Anthropic's wording a workflow is "orches
 **Answer:**
 One user request can pass through retrieval, a model call, a tool call and a guardrail check, and when the answer is wrong you need to see which step produced what. OpenTelemetry's model: a *trace* is the path of one request, made of *spans*, each "a unit of work or operation"; a child span has a `parent_id` that matches its parent's `span_id`, and spans of one trace share a `trace_id`. For a GenAI pipeline, record at least the prompt version, the retrieved passages, the token counts and the latency of each span, and keep in mind that prompts and documents can contain personal data: decide what you store.
 </details>
+
+---
+
+## Key takeaways
+
+- **What is the rule for climbing the stack?** One step at a time and only when the step below fails a test; Anthropic's guide: "find the simplest solution possible, and only increase complexity when needed".
+- **What does a review loop with no cap cost?** In the lab's assumptions one call was 0.0032 dollars and 2.0 s; a 3-role loop capped at 3 rounds made 9 calls (0.0288 dollars, 18 s) and an uncapped 85-round loop made 255 (0.816 dollars, 510 s), 28.3 times as much.
+- **Where does the time and money of one request go?** In the sketch the model call was 96.4% of the 5.703 s and all of the 0.00245 dollars; going from 4 to 8 passages raised the prompt from 1,450 to 2,450 tokens and the cost by 41%.
+- **What do retries do when a provider is down?** Every request sends R plus 1 calls: with 3 retries and p equal to 1, four times the traffic; at p equal to 0.10 with 2 retries the expected calls are only 1.110.
+- **Is a gateway budget a hard limit?** Not when it is checked only before each call: a call that starts at 1.9 s with a 3 s timeout can end at 4.9 s, so give each call only the time that is left.
+- **What does a trace hold?** Spans that share a trace id, each naming its parent; the root has none, and the time not covered by a child is the span's own time.
+
+## Glossary: terms in one line
+
+- **AI gateway**: one entry point between your services and model providers, doing routing, retries, fallback, caching and spend tracking.
+- **workflow versus agent**: in Anthropic's words, LLMs and tools orchestrated through predefined code paths, versus the model directing its own process.
+- **recursion limit**: a cap on how many steps one graph run may take, stopping a loop that does not end.
+- **exponential backoff**: waiting longer after each failed attempt, for example 0.5 s then 1 s then 2 s.
+- **span and trace**: a unit of work with a start and a duration, and the tree of spans that make up one request.
+- **exact-match cache**: a stored answer returned only when the identical input comes again.
 
 ---
 

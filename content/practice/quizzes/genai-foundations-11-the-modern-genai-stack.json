@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Foundations 11: The modern GenAI stack and the cost of each step",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/00-genai-foundations/11-the-modern-genai-stack/README.md",
+  "description": "The eight-layer map as a mental model, the ladder from one prompt to an agent loop, what uncapped loops, retries and fallbacks cost, how a gateway budget behaves, and what a trace holds.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Anthropic's guide to building agents recommend about complexity?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Start with a multi-agent system and remove parts only when it is too slow"
+        },
+        {
+          "id": "b",
+          "text": "Always use a framework so that you never have to write prompts yourself"
+        },
+        {
+          "id": "c",
+          "text": "Find the simplest solution possible and increase complexity only when needed"
+        },
+        {
+          "id": "d",
+          "text": "Add retrieval to every application first, before trying a single prompt"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide (19 December 2024) also notes that agentic systems often trade latency and cost for better task performance. The ladder in the lesson follows that rule: each step must earn its place with a test."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Anthropic's wording, what separates a workflow from an agent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A workflow uses no model at all, while an agent always uses a model"
+        },
+        {
+          "id": "b",
+          "text": "A workflow follows predefined code paths; in an agent the model directs the process"
+        },
+        {
+          "id": "c",
+          "text": "An agent is always cheaper to run than a workflow built for the same task"
+        },
+        {
+          "id": "d",
+          "text": "A workflow can never call a tool, because only an agent is given tools"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Workflows are LLMs and tools orchestrated through predefined code paths; agents dynamically direct their own processes and tool use. A workflow gives a fixed number of calls; an agent loop does not."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The eight layers of Section 1 are best described as what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An industry standard that every production system is required to follow"
+        },
+        {
+          "id": "b",
+          "text": "A list of products that a team must buy for each of the layers"
+        },
+        {
+          "id": "c",
+          "text": "The order in which the tools must be installed on a new machine"
+        },
+        {
+          "id": "d",
+          "text": "This course's mental model, for asking which layer a problem is in"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lesson says it is not a standard. Each layer has many tools, and the examples named are ones whose documentation was read."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which sourced figure does the lesson give for agents' token use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Agents about 4 times the tokens of chat, multi-agent systems about 15 times"
+        },
+        {
+          "id": "b",
+          "text": "Agents use half of the tokens that a chat interaction uses"
+        },
+        {
+          "id": "c",
+          "text": "Agents use exactly the same number of tokens as a chat interaction"
+        },
+        {
+          "id": "d",
+          "text": "Multi-agent systems use about 2 times the tokens of a chat"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "This is Anthropic's data from its multi-agent research system report (13 June 2025). The report also says such systems need tasks valuable enough to pay for the extra cost."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Section 3: one assumed model call costs 0.0032 dollars. What do the 3 reviewing roles cost for 3 rounds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9 calls, 0.0288 dollars, 18 seconds"
+        },
+        {
+          "id": "b",
+          "text": "3 calls, 0.0096 dollars, 6 seconds"
+        },
+        {
+          "id": "c",
+          "text": "255 calls, 0.816 dollars, 510 seconds"
+        },
+        {
+          "id": "d",
+          "text": "30 calls, 0.096 dollars, 60 seconds"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "3 roles x 3 rounds = 9 calls; 9 x 0.0032 = 0.0288 dollars; 9 x 2.0 s = 18 s. The 255-call row is 85 rounds with nothing stopping the loop, and the 30-call row is 10 rounds."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Section 3, how many times more does the uncapped 85-round loop cost than the loop capped at 3 rounds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3 times"
+        },
+        {
+          "id": "b",
+          "text": "About 85 times"
+        },
+        {
+          "id": "c",
+          "text": "About 28.3 times"
+        },
+        {
+          "id": "d",
+          "text": "About 255 times"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "255 calls against 9 calls: 255 / 9 = 28.3. The same ratio applies to waiting time, since the calls run one after another."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the safest conclusion about the figures in the Section 3 table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are the real prices of a named provider as read on a pricing page"
+        },
+        {
+          "id": "b",
+          "text": "They follow from stated assumptions and show a method, not a real bill"
+        },
+        {
+          "id": "c",
+          "text": "They were measured on a production system serving real customers"
+        },
+        {
+          "id": "d",
+          "text": "They are guaranteed lower bounds for any real system of this kind"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The scenario is constructed. The input and output tokens, prices, seconds per call and the 85 rounds are assumptions; replace them with your own."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does LangGraph's documentation say about the shapes a graph can have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only acyclic graphs, so that every run is guaranteed to end"
+        },
+        {
+          "id": "b",
+          "text": "Only linear sequences of nodes from a start to an end"
+        },
+        {
+          "id": "c",
+          "text": "Only one branch at a time, with no way to join branches again"
+        },
+        {
+          "id": "d",
+          "text": "Sequences, branches and loops, with a recursion limit on the steps of a run"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The Graph API page says to compose nodes and edges to build sequences, branches and loops, and describes a recursion limit that raises GraphRecursionError when exceeded. Whatever framework you use, write the cap in code."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Section 4, case 2: provider A is too slow once (timeout 3.0 s), then answers in 0.9 s after a 0.5 s backoff. When does the answer arrive?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At 0.9 s"
+        },
+        {
+          "id": "b",
+          "text": "At 4.4 s"
+        },
+        {
+          "id": "c",
+          "text": "At 3.9 s"
+        },
+        {
+          "id": "d",
+          "text": "At 3.0 s"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "3.0 + 0.5 + 0.9 = 4.4 s. The failed attempt costs its timeout, the backoff is waited, and then the retry runs. 3.9 s forgets the backoff."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Section 4, case 3: A answers 503 twice and B answers in 1.0 s. When does B finish?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At 1.0 s"
+        },
+        {
+          "id": "b",
+          "text": "At 1.9 s"
+        },
+        {
+          "id": "c",
+          "text": "At 3.5 s"
+        },
+        {
+          "id": "d",
+          "text": "At 2.9 s"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A fails at 0.2 s, backoff 0.5 s (0.7 s), fails again at 0.9 s, backoff 1.0 s (1.9 s); B starts at 1.9 s and finishes 1.0 s later. 1.9 s is when B is called, not when it finishes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The gateway checks its budget before each call. Which limitation does that cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A call that starts just inside the budget can still run past it by its timeout"
+        },
+        {
+          "id": "b",
+          "text": "The budget can never be used up, because it resets after each call"
+        },
+        {
+          "id": "c",
+          "text": "Retries are not counted against the budget, so they are always free"
+        },
+        {
+          "id": "d",
+          "text": "The cache is skipped whenever a budget is set on the gateway"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The log of case 4b shows a call starting at 1.9 s with a 3 s timeout and ending at 4.9 s. To make the budget hard, give each call only the time that is left."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Lab Step 1: with 4 passages the prompt is 1,450 tokens. What is it with 8 passages, and what happens to the sketch's time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,900 tokens, and double the time because of the longer prompt"
+        },
+        {
+          "id": "b",
+          "text": "1,450 tokens, because passages are not counted in the prompt"
+        },
+        {
+          "id": "c",
+          "text": "2,450 tokens, and the time is unchanged in the sketch"
+        },
+        {
+          "id": "d",
+          "text": "2,450 tokens, and 41% more time because of the longer prompt"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "400 + 50 + 8 x 250 = 2,450. The cost rises 41% (0.00245 to 0.00345 dollars), but the sketch models generation time from output length only, so its time cannot change. A real model also spends time reading the prompt."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Lab Step 1: what share of the request's time was the model call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "50%"
+        },
+        {
+          "id": "b",
+          "text": "96.4%"
+        },
+        {
+          "id": "c",
+          "text": "100%"
+        },
+        {
+          "id": "d",
+          "text": "12.5%"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "5.500 s of 5.703 s. The other layers add 0.203 s. It is a property of the assumptions, which is why the lesson says to trace your own system."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Lab Step 2: when a provider is down (p = 1.00) and 3 retries are allowed, how many calls does each request send?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "1.875"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each request tries once and retries three times: 1 + 1 + 1 + 1 = 4. 1.875 is the expected number at p = 0.5. Retries multiply the load on a service that is already failing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Lab Step 2: the expected number of calls at p = 0.10 with 2 retries is 1.110. Where does it come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 + 0.1 + 0.01: a call happens only if all earlier ones failed"
+        },
+        {
+          "id": "b",
+          "text": "1 + 2 x 0.1 = 1.2: each retry adds the failure probability once"
+        },
+        {
+          "id": "c",
+          "text": "1.1 x 2 = 2.2: each of the two retries doubles the calls"
+        },
+        {
+          "id": "d",
+          "text": "3 x 0.1 = 0.3: the failure probability times the calls"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Call 2 happens with probability p and call 3 with p squared: 1 + 0.1 + 0.01 = 1.11. The calculation assumes independent failures, which an outage is not."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Lab Step 2: two providers, each with one retry, a 3 s timeout and a doubling 0.5 s backoff. What is the worst-case wait?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7.5 s"
+        },
+        {
+          "id": "b",
+          "text": "6.0 s"
+        },
+        {
+          "id": "c",
+          "text": "10.0 s"
+        },
+        {
+          "id": "d",
+          "text": "15.0 s"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One provider with one retry is 3.5 + 4.0 = 7.5 s; two providers double it to 15.0 s. It is a bound from summing timeouts, not a typical value."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A cache with a 30% hit rate lowers the cost of 1,000 requests at 0.0032 dollars each from 3.20 dollars to what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.96 dollars"
+        },
+        {
+          "id": "b",
+          "text": "2.24 dollars"
+        },
+        {
+          "id": "c",
+          "text": "1.60 dollars"
+        },
+        {
+          "id": "d",
+          "text": "2.88 dollars"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "(1 - 0.30) x 3.20 = 2.24. 2.88 is the 10% hit rate and 1.60 the 50% rate. An exact-match cache only hits when the identical text comes back."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Lab Step 3: in OpenTelemetry's model, which fields tie a child span to its trace and its parent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same trace_id as the root, and a parent_id equal to the parent's span_id"
+        },
+        {
+          "id": "b",
+          "text": "A new trace_id for every span, so that spans can be told apart"
+        },
+        {
+          "id": "c",
+          "text": "Only the start time, because spans are ordered by time"
+        },
+        {
+          "id": "d",
+          "text": "Only the span name, because names are unique within a trace"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The root span has a trace_id and no parent_id; each child shares the trace_id and carries a parent_id that matches its parent's span_id. The lab's program asserts both rules."
+    }
+  ]
+}
