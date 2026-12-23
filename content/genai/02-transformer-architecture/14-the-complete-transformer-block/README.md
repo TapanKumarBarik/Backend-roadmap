@@ -1,446 +1,417 @@
-# Module 14: The Complete Transformer Block
+# The Complete Transformer Block
 
-> **Prerequisites:** [Module 06: Scaled Dot-Product Attention](../06-scaled-dot-product-attention/README.md), [Module 07: Attention Masks and Causal Masking](../07-attention-masks-and-causal-masking/README.md), [Module 08: Multi-Head Attention](../08-multi-head-attention/README.md), [Module 12: The Feed-Forward Network](../12-the-feed-forward-network/README.md), [Module 13: Residual Connections and Layer Normalization](../13-residual-connections-and-layer-normalization/README.md).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Transformer Architects, Deep Learning Engineers, High-Performance Inference Developers.
-
----
+> **Difficulty**: Intermediate | **Estimated Time**: 40m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of the Complete Transformer Block:**  
-> A Transformer Block is a strictly shape-preserving, composable tensor processing engine: it accepts an activation tensor of shape $[B, S, d_{model}]$ and emits an updated tensor of identical shape $[B, S, d_{model}]$ via two Pre-Normalized residual sublayers (MHA token-mixing and FFN channel-mixing).
+> **The question this lesson answers:** what exactly is inside one Transformer block, in what order do the pieces run, what shape goes in and out, and how many weights does a block hold?
+> **Answer in one line:** a block takes a matrix of shape (tokens, `d_model`) and returns a matrix of the same shape. It runs normalization, attention and a residual add, then normalization, a feed-forward network and a second residual add. Stack the same block 12 or 32 times and you have the body of a language model.
+
+After this lesson you can write the block as code, trace its shapes, count its weights, and read the same block out of the weight files of GPT-2 and Llama 3.
 
 ---
 
-## Visual Mental Models: End-to-End Tensor Shape Tracing
+## 1. The block, in the order it runs
 
-Every transformer block guarantees strict dimensional symmetry. Regardless of internal head projections, intermediate FFN expansion, or causal masking, the output dimensions identically match the input:
-
-**Step 1: Sublayer 1 — Pre-LN Multi-Head Self-Attention**
+This is the layout used by Llama 3 (Pre-LN with RMSNorm, lesson 13). The residual stream `x` runs down the middle, and each of the two sub-layers reads a normalized copy and adds its result back.
 
 ```mermaid
 flowchart TD
-    in["Input X: [B, S, d_model]"] --> ln1["RMSNorm -> MHA (H heads + Causal Mask) -> W_O"]
-    in --> add1["Residual Add 1: X_mid = X + MHA(Norm(X))"]
-    ln1 --> add1
+    X["x: tokens by d_model"] --> A["norm, then causal multi-head attention"]
+    A --> M["add: mid = x + attention"]
+    M --> F["norm, then feed-forward network"]
+    F --> Y["add: y = mid + ffn, same shape as x"]
 ```
 
-**Step 2: Sublayer 2 — Pre-LN Feed-Forward Network**
+In symbols:
 
-```mermaid
-flowchart TD
-    add1["X_mid: [B, S, d_model]"] --> ln2["RMSNorm -> SwiGLU (d_ff) -> W_down"]
-    add1 --> add2["Residual Add 2: Y = X_mid + FFN(Norm(X_mid))"]
-    ln2 --> add2
-```
+$$\text{mid} = x + \text{Attention}(\text{Norm}_1(x)), \qquad y = \text{mid} + \text{FFN}(\text{Norm}_2(\text{mid}))$$
 
-### Serial vs. Parallel Sublayer Topologies
+Why the shape cannot change: both additions need operands of equal shape, so attention must return (tokens, `d_model`) and the FFN must expand inside and project back to `d_model`. The attention heads split `d_model` between them (2 heads of 4 numbers for `d_model` = 8) and concatenate again, so the number of heads does not change the shape or the weight count of attention.
 
-While standard transformers execute MHA and FFN serially, architectures like **GPT-J** and **Falcon** execute MHA and FFN in parallel to minimize memory latency:
+The original 2017 block differs in two places: the norm comes after each addition (Post-LN), and the FFN has two matrices with ReLU. The parallel block used by PaLM computes both sub-layers from the same normalized input:
 
-$$\text{Serial (LLaMA/GPT-4):} \quad x_{mid} = x + \text{MHA}(\text{LN}_1(x)), \quad x_{out} = x_{mid} + \text{FFN}(\text{LN}_2(x_{mid}))$$
+$$y = x + \text{MLP}(\text{LayerNorm}(x)) + \text{Attention}(\text{LayerNorm}(x))$$
 
-$$\text{Parallel (GPT-J/Falcon):} \quad x_{out} = x + \text{MHA}(\text{LN}(x)) + \text{FFN}(\text{LN}(x))$$
-
-In parallel configurations, a single fused normalization kernel feeds both attention and MLP GEMMs concurrently, cutting memory bandwidth roundtrips on GPUs.
+PaLM's paper writes the serial form as $y = x + \text{MLP}(\text{LayerNorm}(x + \text{Attention}(\text{LayerNorm}(x))))$ and says the parallel one gives "roughly 15% faster training speed at large scales, since the MLP and Attention input matrix multiplications can be fused", with "a small quality degradation at 8B scale but no quality degradation at 62B scale" in their ablations.
 
 ---
 
-## Architectural Comparison: Modern Transformer Block Blueprints
+## 2. Worked Example: four tokens through one small block
 
-| Component | Original Transformer (2017) | GPT-2 / GPT-3 (OpenAI) | LLaMA 3 (Meta) | Falcon 40B (TII) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Residual Topology** | Post-LN | Pre-LN (LayerNorm) | Pre-LN (RMSNorm) | Parallel Pre-LN |
-| **Token Mixing** | Multi-Head Attention (MHA) | Multi-Head Attention (MHA) | Grouped-Query Attention (GQA) | Multi-Query Attention (MQA) |
-| **Positional Scheme** | Sinusoidal Absolute | Learned Absolute | RoPE (Rotary) | RoPE (Rotary) |
-| **Channel Mixing** | 2-Layer ReLU ($d_{ff} = 4d$) | 2-Layer GELU ($d_{ff} = 4d$) | SwiGLU ($d_{ff} = \frac{8}{3}d$) | SwiGLU ($d_{ff} = 4d$) |
-| **Bias Terms** | Everywhere ($Q, K, V, O, FFN$) | Everywhere ($Q, K, V, O, FFN$) | Bias-free (Zero biases) | Bias-free |
-| **Attention Mask** | Encoder: None, Decoder: Causal | Causal Triangular | Causal Triangular | Causal Triangular |
+> [!NOTE]
+> **A constructed example, not a real model.** The weights are random numbers from a fixed seed, so the block does nothing useful. What it shows is the shapes and the sizes of the vectors at each stage. The table is printed by the program in Section 3. The numbers are the length of each token's vector, the square root of the sum of its squares.
 
----
+Setup: 4 tokens, `d_model` = 8, 2 heads of 4, `d_ff` = 16 with a gated FFN, no biases. The program prints the length (norm) of each token's vector after each stage:
 
-## Production War Story: The Silent Shape Broadcast Bug in Multi-Head Concatenation
+| Stage | Shape | Token 0 | Token 1 | Token 2 | Token 3 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| input | [4, 8] | 2.536 | 2.294 | 2.873 | 3.384 |
+| after norm 1 | [4, 8] | 2.828 | 2.828 | 2.828 | 2.828 |
+| attention output | [4, 8] | 5.006 | 5.004 | 3.628 | 4.016 |
+| after residual 1 | [4, 8] | 6.038 | 5.081 | 5.430 | 5.315 |
+| after norm 2 | [4, 8] | 2.828 | 2.828 | 2.828 | 2.828 |
+| ffn output | [4, 8] | 5.939 | 1.258 | 2.350 | 2.399 |
+| output | [4, 8] | 7.881 | 5.488 | 4.919 | 5.023 |
 
-### Incident Post-Mortem
+Three things to read from it. Every row has shape [4, 8]. Each norm outputs vectors of length 2.828 = $\sqrt{8}$ (RMSNorm with scale 1 gives mean square 1, so the length is $\sqrt{d}$), whatever came in. And the stream after the block is longer than the input for every token: the sub-layer outputs are added on top of the original `x`, which is never normalized away.
 
-- **System:** Enterprise code generation service executing self-hosted 13B parameter model.
-- **Incident Severity:** SEV-2 (Code completions degraded into syntactically valid but logically scrambled variables).
-- **Detection Time:** 48 hours post-deployment.
-- **Root Cause:** A refactored custom attention block concatenated multi-head outputs with an improper tensor reshape: `x.view(b, s, d)` was called instead of `x.transpose(1, 2).contiguous().view(b, s, d)`. Because both views produced valid $[B, S, d_{model}]$ dimensions, no runtime exception was thrown; however, head slices were interleaved chronologically across sequence positions rather than across hidden channels, destroying semantic coherence.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Eng as PyTorch Daemon
-    participant Block as TransformerBlock
-    participant MHA as Custom MHA
-
-    Eng->>Block: Forward(Tokens [1, 32, 4096])
-    Block->>MHA: Forward(Norm(X))
-    Note over MHA: Omitted transpose — x.view(1, 32, 4096)<br/>Interleaves Head 0 Tok 1 with Head 1 Tok 0
-    MHA-->>Block: Scrambled context -> FFN processes bad channels
-    Block-->>Eng: "def calculate_tax(tax, tax, return return tax)"
-```
-
-### The Architectural Hardening & Fix
-
-1. **Strict Stride and Contiguity Assertions:** Unit tests must assert that multi-head merging is functionally verified via explicit indexing assertions:
-   ```python
-   assert torch.allclose(out_merged[:, :, :d_head], head_0_out)
-   ```
-2. **FlashAttention / `F.scaled_dot_product_attention` Migration:** Deprecate manual `view`/`transpose` attention implementations in favor of hardware-verified fused C++ / CUDA kernels.
+The weight count is $4 \cdot 8^2 = 256$ for the four attention matrices plus $3 \cdot 8 \cdot 16 = 384$ for the three FFN matrices, 640 in all, plus 16 numbers in the two norms.
 
 ---
 
-## Multi-Language Production Implementations
+## 3. Runnable Python Example: a whole block in standard-library Python
 
-````carousel
-### Python: Production Modern Transformer Block (PyTorch)
+No libraries: matrices are lists of lists. It runs in the browser (Run button). Besides the table above, it makes two checks. Changing the last token must not move any earlier row (the causal mask), while changing the first token must move every row. It also runs the parallel variant on the same weights. Save it as `block.py` to reuse it in lab step 2. The output was pasted from a run.
+
 ```python
-"""
-Production Modern Transformer Block (LLaMA / Mistral Architecture).
-Integrates Pre-RMSNorm, Rotary Positional Embeddings, and SwiGLU FFN.
-"""
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
+import math
+import random
 
-class RMSNorm(nn.Module):
-    def __init__(self, dim: int, eps: float = 1e-6):
-        super().__init__()
-        self.eps = eps
-        self.weight = nn.Parameter(torch.ones(dim))
+D_MODEL, HEADS, D_FF, SEQ = 8, 2, 16, 4
+D_HEAD = D_MODEL // HEADS
+rng = random.Random(0)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        variance = x.pow(2).mean(-1, keepdim=True)
-        return x * torch.rsqrt(variance + self.eps) * self.weight
 
-class SwiGLUFFN(nn.Module):
-    def __init__(self, d_model: int, d_ff: int):
-        super().__init__()
-        self.w_gate = nn.Linear(d_model, d_ff, bias=False)
-        self.w_up = nn.Linear(d_model, d_ff, bias=False)
-        self.w_down = nn.Linear(d_ff, d_model, bias=False)
+def rand_matrix(rows, cols, scale):
+    return [[rng.gauss(0, scale) for _ in range(cols)] for _ in range(rows)]
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.w_down(F.silu(self.w_gate(x)) * self.w_up(x))
 
-class CompleteTransformerBlock(nn.Module):
-    """
-    Standard Pre-LN Autoregressive Transformer Block.
-    Guarantees strict shape preservation: [B, S, d_model] -> [B, S, d_model].
-    """
-    def __init__(self, d_model: int, num_heads: int, d_ff: int):
-        super().__init__()
-        self.d_model = d_model
-        self.num_heads = num_heads
-        
-        self.attn_norm = RMSNorm(d_model)
-        self.attn = nn.MultiheadAttention(
-            embed_dim=d_model,
-            num_heads=num_heads,
-            bias=False,
-            batch_first=True
-        )
-        
-        self.ffn_norm = RMSNorm(d_model)
-        self.ffn = SwiGLUFFN(d_model, d_ff)
+# Weights of one block (no biases, RMSNorm scale fixed at 1, as in Llama)
+Wq, Wk, Wv, Wo = (rand_matrix(D_MODEL, D_MODEL, 0.4) for _ in range(4))
+Wgate, Wup = rand_matrix(D_MODEL, D_FF, 0.4), rand_matrix(D_MODEL, D_FF, 0.4)
+Wdown = rand_matrix(D_FF, D_MODEL, 0.4)
 
-    def forward(self, x: torch.Tensor, attn_mask: torch.Tensor = None) -> torch.Tensor:
-        """
-        Forward execution:
-        x_mid = x + Attention(Norm(x))
-        x_out = x_mid + FFN(Norm(x_mid))
-        """
-        # Sublayer 1: Self-Attention with Pre-LN
-        normed_x = self.attn_norm(x)
-        attn_out, _ = self.attn(
-            query=normed_x,
-            key=normed_x,
-            value=normed_x,
-            attn_mask=attn_mask,
-            need_weights=False,
-            is_causal=(attn_mask is None) # defaults to causal if unprovided
-        )
-        x = x + attn_out
 
-        # Sublayer 2: Feed-Forward Network with Pre-LN
-        x = x + self.ffn(self.ffn_norm(x))
-        return x
+def matmul(A, B):
+    return [[sum(a * b for a, b in zip(row, col)) for col in zip(*B)] for row in A]
+
+
+def add(A, B):
+    return [[a + b for a, b in zip(ra, rb)] for ra, rb in zip(A, B)]
+
+
+def shape(A):
+    return f"[{len(A)}, {len(A[0])}]"
+
+
+def rms_norm(X, eps=1e-5):
+    out = []
+    for row in X:
+        r = math.sqrt(sum(v * v for v in row) / len(row) + eps)
+        out.append([v / r for v in row])
+    return out
+
+
+def silu(z):
+    return z / (1 + math.exp(-z))
+
+
+def attention(X):
+    """Causal multi-head self-attention: X is [seq, d_model]."""
+    Q, K, V = matmul(X, Wq), matmul(X, Wk), matmul(X, Wv)
+    heads = []
+    for h in range(HEADS):
+        cols = slice(h * D_HEAD, (h + 1) * D_HEAD)
+        q, k, v = ([r[cols] for r in M] for M in (Q, K, V))
+        out = []
+        for i in range(len(X)):
+            scores = [sum(a * b for a, b in zip(q[i], k[j])) / math.sqrt(D_HEAD) if j <= i else -math.inf
+                      for j in range(len(X))]
+            m = max(scores)
+            e = [math.exp(s - m) for s in scores]
+            w = [t / sum(e) for t in e]
+            out.append([sum(w[j] * v[j][c] for j in range(len(X))) for c in range(D_HEAD)])
+        heads.append(out)
+    concat = [sum((heads[h][i] for h in range(HEADS)), []) for i in range(len(X))]
+    return matmul(concat, Wo)
+
+
+def ffn(X):
+    gate, up = matmul(X, Wgate), matmul(X, Wup)
+    hidden = [[silu(g) * u for g, u in zip(rg, ru)] for rg, ru in zip(gate, up)]
+    return matmul(hidden, Wdown)
+
+
+def block(X, trace=None, parallel=False):
+    def note(name, A):
+        if trace is not None:
+            norms = [math.sqrt(sum(v * v for v in row)) for row in A]
+            trace.append((name, shape(A), norms))
+    note("input", X)
+    if parallel:                                   # y = x + attention(norm(x)) + ffn(norm(x))
+        n = rms_norm(X)
+        Y = add(add(X, attention(n)), ffn(n))
+        note("output (parallel)", Y)
+        return Y
+    n1 = rms_norm(X); note("after norm 1", n1)
+    a = attention(n1); note("attention output", a)
+    mid = add(X, a); note("after residual 1", mid)
+    n2 = rms_norm(mid); note("after norm 2", n2)
+    f = ffn(n2); note("ffn output", f)
+    Y = add(mid, f); note("output", Y)
+    return Y
+
+
+def main():
+    X = rand_matrix(SEQ, D_MODEL, 1.0)
+    trace = []
+    Y = block(X, trace)
+    print(f"d_model={D_MODEL}, heads={HEADS} of {D_HEAD}, d_ff={D_FF}, {SEQ} tokens")
+    print(f"{'stage':<20}{'shape':<9}  norm of each token's vector")
+    for name, shp, norms in trace:
+        print(f"{name:<20}{shp:<9}  " + "  ".join(f"{v:6.3f}" for v in norms))
+
+    params = 4 * D_MODEL * D_MODEL + 3 * D_MODEL * D_FF
+    print(f"\nweights in the block: {params} = 4 * {D_MODEL}^2 (attention) + 3 * {D_MODEL} * {D_FF} (FFN), plus 2 norms of {D_MODEL}")
+
+    # Causal check: change the LAST token, earlier rows must not move (exactly).
+    X2 = [row[:] for row in X]
+    X2[-1] = [v + 5.0 for v in X2[-1]]
+    Y2 = block(X2)
+    print("\nrows moved when the last token changed:", [max(abs(a - b) for a, b in zip(r1, r2)) > 0 for r1, r2 in zip(Y, Y2)])
+    # ...and change the FIRST token: every later row moves, because they read it.
+    X3 = [row[:] for row in X]
+    X3[0] = [v + 5.0 for v in X3[0]]
+    Y3 = block(X3)
+    print("rows moved when the first token changed:", [max(abs(a - b) for a, b in zip(r1, r2)) > 0 for r1, r2 in zip(Y, Y3)])
+
+    # Parallel variant (PaLM, GPT-J style): same shapes and weights, different arithmetic.
+    P = block(X, parallel=True)
+    gap = max(abs(a - b) for r1, r2 in zip(Y, P) for a, b in zip(r1, r2))
+    print(f"\nparallel block: shape {shape(P)}, largest difference from the serial output {gap:.3f}")
+
 
 if __name__ == "__main__":
-    batch, seq_len, d_model = 2, 8, 128
-    num_heads, d_ff = 4, 340
-
-    block = CompleteTransformerBlock(d_model, num_heads, d_ff)
-    dummy_x = torch.randn(batch, seq_len, d_model)
-    
-    out = block(dummy_x)
-    print(f"Input Shape:  {dummy_x.shape}")
-    print(f"Output Shape: {out.shape}")
-    assert out.shape == dummy_x.shape, "Shape preservation violation!"
-    print("Block successfully verified with exact shape preservation.")
+    main()
 ```
 
-<!-- slide -->
+**Output:**
 
-### TypeScript: Complete Transformer Block Pipeline Engine
-```typescript
-/**
- * Production Transformer Block in TypeScript / Node.js.
- * Orchestrates Pre-RMSNorm, MHA, and SwiGLU in contiguous memory.
- */
-export class TransformerBlockPipeline {
-  private readonly dModel: number;
-  private readonly numHeads: number;
-  private readonly dFf: number;
+```text
+d_model=8, heads=2 of 4, d_ff=16, 4 tokens
+stage               shape      norm of each token's vector
+input               [4, 8]      2.536   2.294   2.873   3.384
+after norm 1        [4, 8]      2.828   2.828   2.828   2.828
+attention output    [4, 8]      5.006   5.004   3.628   4.016
+after residual 1    [4, 8]      6.038   5.081   5.430   5.315
+after norm 2        [4, 8]      2.828   2.828   2.828   2.828
+ffn output          [4, 8]      5.939   1.258   2.350   2.399
+output              [4, 8]      7.881   5.488   4.919   5.023
 
-  constructor(dModel: number, numHeads: number, dFf: number) {
-    this.dModel = dModel;
-    this.numHeads = numHeads;
-    this.dFf = dFf;
-  }
+weights in the block: 640 = 4 * 8^2 (attention) + 3 * 8 * 16 (FFN), plus 2 norms of 8
 
-  private rmsNorm(x: Float32Array): Float32Array {
-    const out = new Float32Array(x.length);
-    let sumSq = 0;
-    for (let i = 0; i < x.length; i++) sumSq += x[i] * x[i];
-    const invRms = 1.0 / Math.sqrt(sumSq / x.length + 1e-6);
-    for (let i = 0; i < x.length; i++) out[i] = x[i] * invRms;
-    return out;
-  }
+rows moved when the last token changed: [False, False, False, True]
+rows moved when the first token changed: [True, True, True, True]
 
-  // Mock sublayer operators for pipeline demonstration
-  private attention(normed: Float32Array): Float32Array {
-    const out = new Float32Array(normed.length);
-    for (let i = 0; i < normed.length; i++) out[i] = normed[i] * 0.8;
-    return out;
-  }
-
-  private ffn(normed: Float32Array): Float32Array {
-    const out = new Float32Array(normed.length);
-    for (let i = 0; i < normed.length; i++) out[i] = Math.tanh(normed[i]) * 0.5;
-    return out;
-  }
-
-  /**
-   * Forward pass through the complete block.
-   * Input: [seqLen * dModel] -> Output: [seqLen * dModel].
-   */
-  public forward(input: Float32Array): Float32Array {
-    const output = new Float32Array(input.length);
-    
-    // Step 1: Attention Sublayer with Pre-LN Residual
-    const normed1 = this.rmsNorm(input);
-    const attnOut = this.attention(normed1);
-    const mid = new Float32Array(input.length);
-    for (let i = 0; i < input.length; i++) {
-      mid[i] = input[i] + attnOut[i];
-    }
-
-    // Step 2: FFN Sublayer with Pre-LN Residual
-    const normed2 = this.rmsNorm(mid);
-    const ffnOut = this.ffn(normed2);
-    for (let i = 0; i < input.length; i++) {
-      output[i] = mid[i] + ffnOut[i];
-    }
-
-    return output;
-  }
-}
-
-// Verification benchmark
-const pipeline = new TransformerBlockPipeline(64, 4, 170);
-const input = new Float32Array(64).fill(0.25);
-const result = pipeline.forward(input);
-console.log("Block execution completed. Output vector length:", result.length);
-console.log("First 4 elements:", Array.from(result.slice(0, 4)).map(v => v.toFixed(4)));
+parallel block: shape [4, 8], largest difference from the serial output 3.628
 ```
 
-<!-- slide -->
-
-### Go: High-Throughput Transformer Block Execution Engine
-```go
-package main
-
-import (
-	"fmt"
-	"math"
-)
-
-// TransformerBlock holds weights and sublayers for a single block.
-type TransformerBlock struct {
-	DModel   int
-	NumHeads int
-	DFf      int
-}
-
-func NewTransformerBlock(dModel, numHeads, dFf int) *TransformerBlock {
-	return &TransformerBlock{
-		DModel:   dModel,
-		NumHeads: numHeads,
-		DFf:      dFf,
-	}
-}
-
-func (b *TransformerBlock) rmsNorm(x []float64) []float64 {
-	sumSq := 0.0
-	for _, v := range x {
-		sumSq += v * v
-	}
-	invRms := 1.0 / math.Sqrt(sumSq/float64(len(x))+1e-6)
-	out := make([]float64, len(x))
-	for i, v := range x {
-		out[i] = v * invRms
-	}
-	return out
-}
-
-// Forward executes the complete Pre-LN Transformer Block pipeline.
-func (b *TransformerBlock) Forward(x []float64) []float64 {
-	// Sublayer 1: Attention
-	norm1 := b.rmsNorm(x)
-	attnOut := make([]float64, len(x))
-	for i, v := range norm1 {
-		attnOut[i] = v * 0.75 // Scaled attention mock
-	}
-	
-	mid := make([]float64, len(x))
-	for i := range x {
-		mid[i] = x[i] + attnOut[i]
-	}
-
-	// Sublayer 2: FFN
-	norm2 := b.rmsNorm(mid)
-	ffnOut := make([]float64, len(x))
-	for i, v := range norm2 {
-		ffnOut[i] = math.Tanh(v) * 0.4 // Non-linear FFN mock
-	}
-
-	out := make([]float64, len(x))
-	for i := range mid {
-		out[i] = mid[i] + ffnOut[i]
-	}
-	return out
-}
-
-func main() {
-	block := NewTransformerBlock(64, 4, 256)
-	input := make([]float64, 64)
-	for i := range input {
-		input[i] = 1.0
-	}
-
-	output := block.Forward(input)
-	fmt.Printf("Input Length: %d, Output Length: %d\n", len(input), len(output))
-	fmt.Printf("Sample Values: [%.3f, %.3f, %.3f, %.3f]\n",
-		output[0], output[1], output[2], output[3])
-}
-```
-````
+The two checks print what the architecture promises: with a causal mask, row $i$ depends only on tokens $0$ to $i$, so editing the last token moved only the last row, while editing the first token moved all four. The parallel block has the same shape and the same weights but produces different numbers (largest gap 3.628).
 
 ---
 
-## Practical Verification Workflows: CLI & Mathematical Invariance
+## Going deeper: the real blocks
 
-Verify end-to-end shape preservation and causal mask isolation using terminal execution:
+**What a block holds in practice.** Lab step 3 prints the tensors of block 0 of GPT-2 small and of layer 0 of Llama 3 8B straight from the files' headers:
 
-```bash
-python -c '
+| | GPT-2 small (one block) | Llama 3 8B (one layer) |
+| :--- | :--- | :--- |
+| norms | `ln_1`, `ln_2`: weight and bias, 768 each | `input_layernorm`, `post_attention_layernorm`: weight only, 4,096 each |
+| attention | `c_attn` 768 x 2,304 (queries, keys, values in one matrix) and `c_proj` 768 x 768, with biases | `q_proj` 4,096 x 4,096, `k_proj` and `v_proj` 1,024 x 4,096 each, `o_proj` 4,096 x 4,096, no biases |
+| FFN | `c_fc` 768 x 3,072 and `c_proj` 3,072 x 768, with biases (two matrices) | `gate_proj`, `up_proj` 14,336 x 4,096 and `down_proj` 4,096 x 14,336 (three matrices) |
+| weights in the block | 7,087,872 | 218,112,000 |
+| of which FFN | 66.6% | 80.8% |
+| of which attention | 33.3% | 19.2% |
+| of which norms | 0.04% | 0.004% |
+
+The block is the same recipe in both. What changed between them: GPT-2 has biases everywhere, a GELU activation and positions learned in a separate `wpe` table of 1,024 x 768 outside the blocks; Llama 3 has no biases, a SwiGLU FFN, 8 shared key/value heads for 32 query heads (the `k_proj` is 1,024 rows instead of 4,096), and applies its positions (RoPE) inside attention, so no position table appears among the tensors. For Llama 3, the paper says it "uses a standard, dense Transformer architecture" that "does not deviate significantly from Llama and Llama 2".
+
+**Serial or parallel.** PaLM chose the parallel block for speed and reported the ablation quoted in Section 1. Most open models you will meet, including Llama 3, use the serial block; this lesson did not check which other models use the parallel one.
+
+**What generation needs from a block.** The block itself is stateless. During generation each layer must keep the keys and values of all earlier tokens (the cache priced in Track 00, Lesson 06); the FFN and the norms need nothing from earlier tokens, because they act on each position alone (Lesson 12).
+
+**With no mask.** Remove the causal mask and the same block reads both directions. That is the encoder block of BERT-style models (Lesson 16).
+
+---
+
+## Hands-on lab: build, check and read a block
+
+**Goal.** By the end you will have run a whole block, shown that the mask isolates the future, checked your block against PyTorch's attention to 15 digits, and counted the weights of two real blocks from their files.
+
+**Setup.** Step 1 is standard-library Python (Run button). Step 2 needs PyTorch (`pip install torch`; version 2.16.0 produced the output) and `block.py` from Section 3. Step 3 needs network access (it reads only the headers of two public files).
+
+### Step 1: Run Section 3 and read the table
+
+Check that every row is [4, 8], that both norms give 2.828, and that the causal check prints `[False, False, False, True]`.
+
+### Change one thing and predict
+
+On the line `D_MODEL, HEADS, D_FF, SEQ = 8, 2, 16, 4`, change `HEADS` to 4. **Before you run it**, predict: does the number of weights change? Which tokens' attention outputs change?
+
+<details>
+<summary>Answer</summary>
+
+The weight count stays 640 because the heads split the 8 numbers between them instead of adding weights (the four attention matrices are still 8 x 8). The attention output of token 0 is unchanged (5.006): token 0 can only attend to itself, so how its vector is cut into heads does not matter. The other tokens change (token 1's attention output norm goes from 5.004 to 3.759). The causal check still prints `[False, False, False, True]`: the mask does not depend on the head count.
+
+</details>
+
+### Step 2: Check the block against PyTorch
+
+The program imports the weights from `block.py` and builds the same block with `F.scaled_dot_product_attention(..., is_causal=True)`, PyTorch's attention function with the causal mask built in. It compares the two answers.
+
+```python
+# Save the program of Section 3 as block.py, then run this file next to it. Needs: pip install torch
 import torch
-import torch.nn as nn
+import torch.nn.functional as F
 
-class TransformerBlock(nn.Module):
-    def __init__(self, d_model, num_heads, d_ff):
-        super().__init__()
-        self.ln1 = nn.LayerNorm(d_model)
-        self.attn = nn.MultiheadAttention(d_model, num_heads, batch_first=True)
-        self.ln2 = nn.LayerNorm(d_model)
-        self.ffn = nn.Sequential(
-            nn.Linear(d_model, d_ff), nn.GELU(), nn.Linear(d_ff, d_model)
-        )
+import block as B
 
-    def forward(self, x, attn_mask=None):
-        h = self.ln1(x)
-        a, _ = self.attn(h, h, h, attn_mask=attn_mask, is_causal=(attn_mask is not None))
-        x = x + a
-        return x + self.ffn(self.ln2(x))
+torch.set_default_dtype(torch.float64)
+X = B.rand_matrix(B.SEQ, B.D_MODEL, 1.0)            # same weights as block.py, a fresh input
+T = torch.tensor
+x = T(X)
 
-block = TransformerBlock(d_model=64, num_heads=4, d_ff=256)
-x = torch.randn(2, 6, 64)
 
-# 1. Shape preservation
-out = block(x)
-print(f"Shape preserved: {out.shape == x.shape} (Shape: {out.shape})")
+def rms(t):
+    return t / torch.sqrt((t ** 2).mean(-1, keepdim=True) + 1e-5)
 
-# 2. Causal Isolation Check: perturbing future token 5 must NOT affect token 2
-mask = nn.Transformer.generate_square_subsequent_mask(6)
-x_perturb = x.clone()
-x_perturb[:, 5, :] = torch.randn(64)
-out_orig = block(x, attn_mask=mask)
-out_pert = block(x_perturb, attn_mask=mask)
 
-isolated = torch.allclose(out_orig[:, :3, :], out_pert[:, :3, :], atol=1e-5)
-print(f"Causal Isolation Preserved: {isolated}")
-'
+def attention(t):
+    n = t.shape[0]
+    q, k, v = (t @ T(W) for W in (B.Wq, B.Wk, B.Wv))
+    q, k, v = (m.view(n, B.HEADS, B.D_HEAD).transpose(0, 1) for m in (q, k, v))     # [heads, seq, d_head]
+    out = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+    return out.transpose(0, 1).reshape(n, B.D_MODEL) @ T(B.Wo)
+
+
+def torch_block(t, parallel=False):
+    if parallel:
+        n = rms(t)
+        return t + attention(n) + (F.silu(n @ T(B.Wgate)) * (n @ T(B.Wup))) @ T(B.Wdown)
+    mid = t + attention(rms(t))
+    n = rms(mid)
+    return mid + (F.silu(n @ T(B.Wgate)) * (n @ T(B.Wup))) @ T(B.Wdown)
+
+
+for parallel in (False, True):
+    mine = T(B.block(X, parallel=parallel))
+    theirs = torch_block(x, parallel)
+    print(f"parallel={parallel!s:5}  largest difference, pure Python vs torch: {(mine - theirs).abs().max().item():.2e}")
 ```
 
-### Expected Wire Output
+**Output:**
 
+```text
+parallel=False  largest difference, pure Python vs torch: 1.78e-15
+parallel=True   largest difference, pure Python vs torch: 1.11e-15
 ```
-Shape preserved: True (Shape: torch.Size([2, 6, 64]))
-Causal Isolation Preserved: True
+
+The pure-Python block and the PyTorch one agree to about $10^{-15}$, for both layouts. The two were written independently (a loop over heads and tokens against one fused call), so the agreement checks the code in Section 3, not just its shapes.
+
+### Step 3: Count the weights of two real blocks
+
+```python
+import json
+import math
+import struct
+import urllib.request
+
+
+def header(url):
+    """Read only the JSON header of a .safetensors file (names and shapes), not the weights."""
+    first = urllib.request.Request(url, headers={"Range": "bytes=0-7"})
+    n = struct.unpack("<Q", urllib.request.urlopen(first).read())[0]
+    rest = urllib.request.Request(url, headers={"Range": f"bytes=8-{7 + n}"})
+    return json.loads(urllib.request.urlopen(rest).read())
+
+
+GPT2 = "https://huggingface.co/openai-community/gpt2/resolve/main/model.safetensors"
+LLAMA = "https://huggingface.co/NousResearch/Meta-Llama-3-8B/resolve/main/model-00001-of-00004.safetensors"
+
+for name, url, prefix in (("GPT-2 small, block 0", GPT2, "h.0."), ("Llama 3 8B, layer 0", LLAMA, "model.layers.0.")):
+    total = 0
+    print(name)
+    for tensor, info in sorted(header(url).items()):
+        if tensor.startswith(prefix) and not tensor.endswith(".attn.bias"):    # attn.bias is a fixed mask buffer
+            count = math.prod(info["shape"])
+            total += count
+            print(f"  {tensor[len(prefix):]:34} {str(info['shape']):14} {count:>12,}")
+    print(f"  {'total':34} {'':14} {total:>12,}")
 ```
+
+**Output:**
+
+```text
+GPT-2 small, block 0
+  attn.c_attn.bias                   [2304]                2,304
+  attn.c_attn.weight                 [768, 2304]       1,769,472
+  attn.c_proj.bias                   [768]                   768
+  attn.c_proj.weight                 [768, 768]          589,824
+  ln_1.bias                          [768]                   768
+  ln_1.weight                        [768]                   768
+  ln_2.bias                          [768]                   768
+  ln_2.weight                        [768]                   768
+  mlp.c_fc.bias                      [3072]                3,072
+  mlp.c_fc.weight                    [768, 3072]       2,359,296
+  mlp.c_proj.bias                    [768]                   768
+  mlp.c_proj.weight                  [3072, 768]       2,359,296
+  total                                                7,087,872
+Llama 3 8B, layer 0
+  input_layernorm.weight             [4096]                4,096
+  mlp.down_proj.weight               [4096, 14336]    58,720,256
+  mlp.gate_proj.weight               [14336, 4096]    58,720,256
+  mlp.up_proj.weight                 [14336, 4096]    58,720,256
+  post_attention_layernorm.weight    [4096]                4,096
+  self_attn.k_proj.weight            [1024, 4096]      4,194,304
+  self_attn.o_proj.weight            [4096, 4096]     16,777,216
+  self_attn.q_proj.weight            [4096, 4096]     16,777,216
+  self_attn.v_proj.weight            [1024, 4096]      4,194,304
+  total                                              218,112,000
+```
+
+Multiply Llama's layer by 32 and you get 6,979,584,000 of the 8,030,261,248 weights; the rest is the two vocabulary matrices (input embedding and output head, 525,336,576 each) and the final norm. For GPT-2 small, 12 blocks give 85,054,464 of 124,439,808.
+
+### Stretch
+
+Remove the causal mask from `attention` in `block.py` (set every score to its plain value) and rerun the two checks. Predict first which rows will move when the last token changes. No solution is given.
+
+### What you should have noticed
+
+A block is a short recipe, four steps with two additions, and almost all of its weight is in two places: the FFN matrices and the attention projections. The same recipe holds for the 2017 model, GPT-2 and Llama 3, with different norms, activations, biases and head sharing. Because input and output have the same shape, stacking is just repetition, which is the next lesson.
 
 ---
 
-## Operational Validation Checkpoints
+## Key takeaways
 
-### Scenario 1: Parallel vs Serial Transformer Block Latency
-Why does Falcon and GPT-J adopt the Parallel Block architecture ($y = x + \text{MHA}(\text{LN}(x)) + \text{FFN}(\text{LN}(x))$), and what is the trade-off?
+- **What goes into and comes out of a block?** A matrix of shape (tokens, `d_model`) in and the same shape out, which is what lets the residual additions work and lets blocks be stacked.
+- **In what order does a Pre-LN block run?** Norm, attention, add; then norm, feed-forward network, add, with the sum of each addition (not a normalized copy) carried forward.
+- **How do you check that a causal block cannot see the future?** Change the last token and require every earlier output row to be unchanged: the lab printed `[False, False, False, True]`, and with the first token changed it printed `[True, True, True, True]`.
+- **Where are a block's weights?** In Llama 3 8B one layer has 218,112,000 weights, 80.8% in the FFN and 19.2% in attention; in GPT-2 small one block has 7,087,872, of which 66.6% are FFN.
+- **What is the parallel block?** PaLM computes attention and the MLP from the same normalized input and adds both to `x`, reported as roughly 15% faster training at large scale with a small quality loss at 8B parameters.
+- **How was the lesson's block verified?** Against PyTorch's fused causal attention, with a largest difference of 1.78e-15 for the serial block and 1.11e-15 for the parallel one.
 
-<details>
-<summary>View Diagnostic Solution</summary>
+## Glossary: terms in one line
 
-**Answer:**  
-In the Serial architecture, the FFN cannot begin execution until MHA finishes, requiring two sequential layer normalizations and memory read passes. In the Parallel architecture, both MHA and FFN consume the exact same normalized input tensor $\text{LN}(x)$. This allows the GPU to compute $W_Q, W_K, W_V$ and $W_1$ concurrently in a single combined GEMM, reducing kernel launch overhead and DRAM memory bandwidth by roughly 15%. The trade-off is a slight degradation in training convergence rate at very large parameter scales ($> 65\text{B}$).
-
-</details>
-
-### Scenario 2: Dropout Placement in Production Serving
-Where is dropout applied in a production transformer block, and why must it be disabled during inference?
-
-<details>
-<summary>View Diagnostic Solution</summary>
-
-**Answer:**  
-Dropout is applied in two locations: (1) directly on the attention probability matrix $P = \text{softmax}(Q K^\top / \sqrt{d})$ to prevent co-adaptation of attention heads, and (2) on the output of the MHA projection and FFN before the residual addition. During production serving, dropout must be disabled (`model.eval()`); otherwise, random zeroing of activations produces nondeterministic, degraded token generation and violates deterministic caching guarantees in the KV cache.
-
-</details>
-
-### Scenario 3: Weight Tying Between Input and Output Heads
-Why do complete transformer models tie the input embedding matrix $W_{emb} \in \mathbb{R}^{V \times d}$ to the output LM head matrix $W_{head} \in \mathbb{R}^{d \times V}$ ($W_{head} = W_{emb}^\top$)?
-
-<details>
-<summary>View Diagnostic Solution</summary>
-
-**Answer:**  
-Weight tying (Press & Wolf, 2017) exploits the mathematical duality between tokens and representations: if vector $v$ represents token $t$, the dot product $\langle x, v \rangle$ measures how strongly the hidden state aligns with token $t$. Tying weights reduces parameter count by $V \times d_{model}$ (saving hundreds of millions of parameters for vocabularies of $32\text{k}$ to $128\text{k}$) and prevents the output vocabulary space from drifting out of geometric alignment with the input space.
-
-</details>
+- **Transformer block**: one attention sub-layer and one FFN sub-layer, each with a norm and a residual addition.
+- **residual stream**: the (tokens, `d_model`) matrix that every sub-layer reads from and adds to.
+- **serial block**: the FFN reads the output of attention, $y = \text{mid} + \text{FFN}(\text{Norm}(\text{mid}))$.
+- **parallel block**: attention and the FFN read the same normalized input and their outputs are added together.
+- **`d_model`**: the width of the residual stream, 768 in GPT-2 small and 4,096 in Llama 3 8B.
+- **causal mask**: the rule that token $i$ may attend only to tokens $0$ to $i$.
+- **safetensors header**: the JSON at the start of a `.safetensors` file listing every tensor's name and shape.
 
 ---
 
 ## Further Reading & Sources
 
-- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Section 3 details the core transformer block architecture.
-- [Using the Output Embedding to Improve Language Models (Press & Wolf, 2017)](https://arxiv.org/abs/1608.05859) - Formulates weight tying between input embeddings and output projection heads.
-- [GPT-J-6B: A 6 Billion Parameter Autoregressive Language Model (Wang & Komatsuzaki, 2021)](https://github.com/kingoflolz/mesh-transformer-jax) - Introduces parallel attention-FFN block topology.
-- [LLaMA 3 Model Architecture (Meta AI, 2024)](https://ai.meta.com/research/publications/the-llama-3-herd-of-models/) - Modern production reference combining RMSNorm, SwiGLU, and GQA.
-- [Track 02, Module 15: Stacking Blocks Into a Model](../15-stacking-blocks-into-a-model/README.md) - Stacking complete blocks to build deep autoregressive language models.
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - the original block: attention, FFN, residual add and LayerNorm (Section 3).
+- [PaLM: Scaling Language Modeling with Pathways (Chowdhery et al., 2022)](https://arxiv.org/abs/2204.02311) - the parallel formulation and its ablation.
+- [The Llama 3 Herd of Models (Meta, 2024)](https://arxiv.org/abs/2407.21783) - a standard dense Transformer with GQA, SwiGLU and RoPE.
+- [Language Models are Unsupervised Multitask Learners (GPT-2)](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf) - the Pre-LN layout and the final extra normalization.
+- [GPT-2 on the Hugging Face Hub](https://huggingface.co/openai-community/gpt2) and [a mirror of Meta-Llama-3-8B](https://huggingface.co/NousResearch/Meta-Llama-3-8B) - the files whose headers the lab reads.
 
 ---
 
 ## Next
 
-[Module 15: Stacking Blocks Into a Model](../15-stacking-blocks-into-a-model/README.md)
+Continue to **[15-stacking-blocks-into-a-model](../15-stacking-blocks-into-a-model/README.md)**.
