@@ -1,0 +1,63 @@
+{
+  "title": "Backprop for a Two-Layer Network",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation/README.md",
+  "description": "Write the forward and backward pass of a tanh hidden layer and a linear output with squared error, for one example, and return every gradient in pure Python.",
+  "related": [
+    {
+      "slug": "nn00-06-gradient-checker",
+      "why": "The check to run on this function."
+    },
+    {
+      "slug": "nn00-06-dense-layer-backward",
+      "why": "The same equations for a batch, one layer at a time."
+    }
+  ],
+  "statement": "Write `backprop(x, y, W1, b1, W2, b2)` for one example and the network `h = tanh(x @ W1 + b1)`, `out = h @ W2 + b2`, with the loss `L = 0.5 * sum((out_k - y_k) ** 2)`.\n\nShapes: `x` has `d_in` numbers, `W1` is `d_in` rows of `d_h` numbers, `b1` has `d_h`, `W2` is `d_h` rows of `d_out` numbers, `b2` has `d_out`, `y` has `d_out`. Raise `ValueError` if any list is empty or the shapes do not fit together.\n\nReturn a dict with these keys:\n\n- `'loss'`: the number `L`.\n- `'dW1'`, `'db1'`, `'dW2'`, `'db2'`: the gradients of `L`, each with the shape of its parameter.\n- `'dx'`: the gradient of `L` with respect to the input `x`.\n\nDo not change the lists you are given. Use `math.tanh`, and remember that its slope can be written with the activation itself: `1 - h ** 2`.\n\n**Example**\n\n```python\nr = backprop([1.0], [0.5], [[0.0]], [0.0], [[2.0]], [1.0])\nr['loss']   # 0.125   (h = 0, out = 1, so out - y = 0.5)\nr['db2']    # [0.5]\nr['dW1']    # [[1.0]]  (delta1 = 2 * 0.5 * (1 - 0) = 1.0)\n```",
+  "starter": "import math\n\n\ndef backprop(x, y, W1, b1, W2, b2):\n    ...\n",
+  "tests": [
+    "import math\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef loss_of(x, y, W1, b1, W2, b2):\n    h = [math.tanh(sum(x[i] * W1[i][j] for i in range(len(x))) + b1[j]) for j in range(len(b1))]\n    out = [sum(h[j] * W2[j][k] for j in range(len(h))) + b2[k] for k in range(len(b2))]\n    return 0.5 * sum((o - t) ** 2 for o, t in zip(out, y))\nx, y = [1.0, -0.5], [0.3, -0.2, 0.9]\nW1 = [[0.4, -0.3, 0.2], [0.2, 0.7, -0.5]]\nb1 = [0.1, -0.1, 0.05]\nW2 = [[0.6, -0.5, 0.1], [-0.4, 0.3, 0.2], [0.25, 0.5, -0.7]]\nb2 = [0.05, 0.0, -0.1]\nr = backprop(x, y, W1, b1, W2, b2)",
+    "assert set(r) == {\"loss\", \"dW1\", \"db1\", \"dW2\", \"db2\", \"dx\"}",
+    "assert abs(r[\"loss\"] - loss_of(x, y, W1, b1, W2, b2)) < 1e-12",
+    "assert len(r[\"dW1\"]) == 2 and all(len(row) == 3 for row in r[\"dW1\"]) and len(r[\"db1\"]) == 3",
+    "assert len(r[\"dW2\"]) == 3 and all(len(row) == 3 for row in r[\"dW2\"]) and len(r[\"db2\"]) == 3 and len(r[\"dx\"]) == 2",
+    "eps = 1e-6\ndef numeric(which, index):\n    args = [list(x), list(y), [list(row) for row in W1], list(b1), [list(row) for row in W2], list(b2)]\n    def value(delta):\n        trial = [list(args[0]), args[1], [list(row) for row in args[2]], list(args[3]), [list(row) for row in args[4]], list(args[5])]\n        if which == \"W1\":\n            trial[2][index[0]][index[1]] += delta\n        elif which == \"W2\":\n            trial[4][index[0]][index[1]] += delta\n        elif which == \"x\":\n            trial[0][index] += delta\n        elif which == \"b1\":\n            trial[3][index] += delta\n        else:\n            trial[5][index] += delta\n        return loss_of(*trial)\n    return (value(eps) - value(-eps)) / (2 * eps)",
+    "assert all(abs(r[\"dW1\"][i][j] - numeric(\"W1\", (i, j))) < 1e-7 for i in range(2) for j in range(3))",
+    "assert all(abs(r[\"dW2\"][j][k] - numeric(\"W2\", (j, k))) < 1e-7 for j in range(3) for k in range(3))",
+    "assert all(abs(r[\"db1\"][j] - numeric(\"b1\", j)) < 1e-7 for j in range(3))",
+    "assert all(abs(r[\"db2\"][k] - numeric(\"b2\", k)) < 1e-7 for k in range(3))",
+    "assert all(abs(r[\"dx\"][i] - numeric(\"x\", i)) < 1e-7 for i in range(2))",
+    "zero = backprop([2.0, 3.0], [1.0], [[0.0], [0.0]], [0.0], [[5.0]], [0.5])",
+    "assert zero[\"loss\"] == 0.5 * 0.5 ** 2 and zero[\"dW2\"] == [[0.0]] and zero[\"db2\"] == [-0.5]",
+    "assert zero[\"dW1\"] == [[-5.0], [-7.5]] and zero[\"db1\"] == [-2.5]",
+    "assert zero[\"dx\"] == [0.0, 0.0]",
+    "exact = backprop([1.0], [0.0], [[0.0]], [0.0], [[1.0]], [2.0])",
+    "assert exact[\"loss\"] == 2.0 and exact[\"db2\"] == [2.0] and exact[\"dW2\"] == [[0.0]] and exact[\"db1\"] == [2.0] and exact[\"dW1\"] == [[2.0]] and exact[\"dx\"] == [0.0]",
+    "saturated = backprop([100.0], [1.0], [[1.0]], [0.0], [[3.0]], [0.0])",
+    "assert abs(saturated[\"dW1\"][0][0]) < 1e-12 and abs(saturated[\"db1\"][0]) < 1e-12 and abs(saturated[\"dW2\"][0][0] - 2.0) < 1e-12",
+    "single = backprop([0.5], [0.2], [[1.0, -1.0]], [0.0, 0.0], [[1.0], [1.0]], [0.0])",
+    "assert abs(single[\"loss\"] - 0.5 * (math.tanh(0.5) + math.tanh(-0.5) - 0.2) ** 2) < 1e-12",
+    "assert abs(single[\"db1\"][0] - (-0.2) * (1 - math.tanh(0.5) ** 2)) < 1e-12 and abs(single[\"db1\"][1] - (-0.2) * (1 - math.tanh(-0.5) ** 2)) < 1e-12",
+    "assert abs(single[\"dx\"][0]) < 1e-12",
+    "keep = ([1.0, 2.0], [0.0], [[0.5], [0.5]], [0.1], [[1.0]], [0.0])\nsnapshot = ([1.0, 2.0], [0.0], [[0.5], [0.5]], [0.1], [[1.0]], [0.0])\nbackprop(*keep)",
+    "assert keep == snapshot",
+    "a = backprop(*keep)\nb = backprop(*keep)",
+    "assert a == b and a[\"dW1\"] is not b[\"dW1\"]",
+    "assert raises(ValueError, backprop, [], [0.0], [], [0.0], [[1.0]], [0.0])",
+    "assert raises(ValueError, backprop, [1.0], [0.0], [[1.0, 2.0]], [0.0], [[1.0]], [0.0])",
+    "assert raises(ValueError, backprop, [1.0], [0.0], [[1.0]], [0.0], [[1.0], [2.0]], [0.0])",
+    "assert raises(ValueError, backprop, [1.0, 2.0], [0.0], [[1.0]], [0.0], [[1.0]], [0.0])",
+    "assert raises(ValueError, backprop, [1.0], [0.0, 1.0], [[1.0]], [0.0], [[1.0]], [0.0])",
+    "assert raises(ValueError, backprop, [1.0], [0.0], [[1.0]], [0.0, 0.0], [[1.0]], [0.0])",
+    "assert raises(ValueError, backprop, [1.0], [0.0], [[1.0]], [0.0], [[1.0]], [0.0, 1.0])",
+    "assert raises(ValueError, backprop, [1.0], [0.0], [[1.0], [2.0]], [0.0], [[1.0]], [0.0])"
+  ],
+  "hints": [
+    "Compute `z1`, `h`, `out` and `delta2 = out - y` first; every gradient reuses them.",
+    "`delta1[j]` is `sum(W2[j][k] * delta2[k] for k)` times `1 - h[j] ** 2`.",
+    "`dW1[i][j] = x[i] * delta1[j]`, `dW2[j][k] = h[j] * delta2[k]`, and the input gradient pulls `delta1` back through `W1`."
+  ],
+  "solution": "import math\n\n\ndef backprop(x, y, W1, b1, W2, b2):\n    d_in, d_h, d_out = len(x), len(b1), len(b2)\n    if d_in == 0 or d_h == 0 or d_out == 0:\n        raise ValueError(\"no list may be empty\")\n    if len(W1) != d_in or any(len(row) != d_h for row in W1):\n        raise ValueError(\"W1 must be d_in rows of d_h numbers\")\n    if len(W2) != d_h or any(len(row) != d_out for row in W2):\n        raise ValueError(\"W2 must be d_h rows of d_out numbers\")\n    if len(y) != d_out:\n        raise ValueError(\"y must have d_out numbers\")\n    z1 = [sum(x[i] * W1[i][j] for i in range(d_in)) + b1[j] for j in range(d_h)]\n    h = [math.tanh(z) for z in z1]\n    out = [sum(h[j] * W2[j][k] for j in range(d_h)) + b2[k] for k in range(d_out)]\n    delta2 = [out[k] - y[k] for k in range(d_out)]\n    delta1 = [sum(W2[j][k] * delta2[k] for k in range(d_out)) * (1 - h[j] ** 2) for j in range(d_h)]\n    return {\n        \"loss\": 0.5 * sum(d * d for d in delta2),\n        \"dW1\": [[x[i] * delta1[j] for j in range(d_h)] for i in range(d_in)],\n        \"db1\": list(delta1),\n        \"dW2\": [[h[j] * delta2[k] for k in range(d_out)] for j in range(d_h)],\n        \"db2\": list(delta2),\n        \"dx\": [sum(W1[i][j] * delta1[j] for j in range(d_h)) for i in range(d_in)],\n    }\n",
+  "explanation": "This is section 1 of the lesson with a vector output and a different pair of functions. The output delta is `out - y` (a linear output with half squared error gives the same clean form as softmax with cross-entropy). The hidden delta is the output delta pulled back through the weights, `sum over k of W2[j][k] * delta2[k]`, times the slope of `tanh`, `1 - h ** 2`, which is written with the activation `h` that the forward pass already has. Each weight gradient is the value that went in times the delta of the unit it feeds, and each bias gradient is its delta. The input gradient is one more pull-back, through `W1`, with no activation slope because the input is not the output of an activation.\n\nThe tests compare every entry with finite differences computed inside the test, which is the check of the lesson applied to the answer, and add exact cases: zero weights (where the hidden activations are 0 and the gradients can be done by hand) and a saturated `tanh` (a pre-activation of 100, where the slope is 0 and the gradients of the first layer vanish)."
+}

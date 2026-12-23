@@ -3,19 +3,33 @@
   "topic": "ml",
   "difficulty": "intermediate",
   "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation/README.md",
-  "description": "Reverse-mode automatic differentiation, multivariable chain rule, gradient accumulation on branching nodes, activation memory, and numerical stability in loss functions.",
+  "description": "Backpropagation for a batch: the delta recurrence and its transposes, weight gradients, gradient checks, autograd, activation memory, stable losses.",
   "questions": [
     {
       "id": "q1",
       "type": "single",
       "text": "Why do deep learning frameworks use reverse-mode automatic differentiation (backprop) rather than forward-mode automatic differentiation to train neural networks?",
       "options": [
-        { "id": "a", "text": "Reverse-mode computes the gradient of a scalar loss with respect to all N parameters in a single backward pass (O(1) graph traversals), whereas forward-mode requires N separate passes" },
-        { "id": "b", "text": "Forward-mode differentiation cannot calculate non-linear activation derivatives" },
-        { "id": "c", "text": "Reverse-mode requires zero memory to store intermediate activations" },
-        { "id": "d", "text": "PyTorch GPUs only support reverse matrix multiplication" }
+        {
+          "id": "a",
+          "text": "Reverse-mode computes the gradient of a scalar loss with respect to all N parameters in a single backward pass (O(1) graph traversals), whereas forward-mode requires N separate passes"
+        },
+        {
+          "id": "b",
+          "text": "Forward-mode differentiation cannot calculate non-linear activation derivatives"
+        },
+        {
+          "id": "c",
+          "text": "Reverse-mode requires zero memory to store intermediate activations"
+        },
+        {
+          "id": "d",
+          "text": "PyTorch GPUs only support reverse matrix multiplication"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "In deep learning, the loss function maps millions or billions of parameters (R^N) to a single scalar loss in R^1. Reverse-mode automatic differentiation (backprop) propagates from the scalar loss backward, computing all N parameter gradients in a single backward traversal. Forward-mode would require evaluating the graph once per parameter, which is completely intractable."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "In an autograd engine, if a variable x is used multiple times in an expression (e.g. y = x + x * z), why must gradients be accumulated using `x.grad += ...` instead of overwritten with `x.grad = ...`?",
       "options": [
-        { "id": "a", "text": "The multivariable chain rule states that the total derivative dL/dx is the SUM of contributions across all pathways from x to the loss" },
-        { "id": "b", "text": "Python garbage collection deletes gradients if they are assigned with =" },
-        { "id": "c", "text": "To prevent floating point underflow" },
-        { "id": "d", "text": "It is an arbitrary design convention used by PyTorch" }
+        {
+          "id": "a",
+          "text": "The multivariable chain rule states that the total derivative dL/dx is the SUM of contributions across all pathways from x to the loss"
+        },
+        {
+          "id": "b",
+          "text": "Python garbage collection deletes gradients if they are assigned with ="
+        },
+        {
+          "id": "c",
+          "text": "To prevent floating point underflow"
+        },
+        {
+          "id": "d",
+          "text": "It is an arbitrary design convention used by PyTorch"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "By the multivariable chain rule, if a node's output fans out to multiple downstream operations, each downstream path contributes to the rate of change of the loss with respect to that node. Overwriting with = keeps only the last visited branch's gradient, dropping all other branches and producing mathematically wrong gradients."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "Why does training a multi-layer network with Sigmoid activations and Mean Squared Error (MSE) loss frequently cause training to stall when the model makes confident mistakes?",
       "options": [
-        { "id": "a", "text": "When a sigmoid neuron is strongly saturated (z >> 0 or z << 0), its derivative sigma'(z) vanishes to near zero, multiplying the MSE gradient by ~0 and freezing weight updates" },
-        { "id": "b", "text": "MSE loss is undefined for values between 0 and 1" },
-        { "id": "c", "text": "Sigmoid activations invert the sign of the MSE gradient" },
-        { "id": "d", "text": "MSE loss forces weights to become negative" }
+        {
+          "id": "a",
+          "text": "When a sigmoid neuron is strongly saturated (z >> 0 or z << 0), its derivative sigma'(z) vanishes to near zero, multiplying the MSE gradient by ~0 and freezing weight updates"
+        },
+        {
+          "id": "b",
+          "text": "MSE loss is undefined for values between 0 and 1"
+        },
+        {
+          "id": "c",
+          "text": "Sigmoid activations invert the sign of the MSE gradient"
+        },
+        {
+          "id": "d",
+          "text": "MSE loss forces weights to become negative"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "The MSE gradient with sigmoid output contains the factor sigma'(z)(sigma(z) - y). When the network predicts 0.999 but the true label is 0 (a catastrophic error), sigma'(z) is ~0.001, effectively killing the gradient signal. Pairing Sigmoid with Binary Cross-Entropy cancels out sigma'(z), leaving (sigma(z) - y), ensuring strong gradient updates proportional to error."
     },
     {
@@ -49,10 +91,18 @@
       "type": "truefalse",
       "text": "Initializing all weights in a multi-layer perceptron to exactly 0 allows gradient descent to break symmetry as long as the learning rate is positive.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "If all weights in a layer are initialized to 0, every hidden neuron receives the identical input, produces the identical activation, and receives the identical gradient during backprop. All neurons update identically, collapsing the layer's effective capacity to a single neuron (symmetry breaking failure). Random initialization (e.g. He/Kaiming) is required."
     },
     {
@@ -60,12 +110,26 @@
       "type": "single",
       "text": "Why do production deep learning libraries compute Categorical Cross-Entropy with Softmax using the Log-Sum-Exp trick rather than `torch.log(torch.softmax(z))`?",
       "options": [
-        { "id": "a", "text": "Large logit values in exp(z) cause floating-point overflow to +inf, and tiny probabilities in log(p) cause underflow to -inf or NaN; subtracting max(z) guarantees mathematical equivalence without overflow" },
-        { "id": "b", "text": "Log-Sum-Exp converts multiclass classification into binary classification" },
-        { "id": "c", "text": "The log-sum-exp trick reduces memory consumption from O(N) to O(1)" },
-        { "id": "d", "text": "It automatically applies dropout to the logits" }
+        {
+          "id": "a",
+          "text": "Large logit values in exp(z) cause floating-point overflow to +inf, and tiny probabilities in log(p) cause underflow to -inf or NaN; subtracting max(z) guarantees mathematical equivalence without overflow"
+        },
+        {
+          "id": "b",
+          "text": "Log-Sum-Exp converts multiclass classification into binary classification"
+        },
+        {
+          "id": "c",
+          "text": "The log-sum-exp trick reduces memory consumption from O(N) to O(1)"
+        },
+        {
+          "id": "d",
+          "text": "It automatically applies dropout to the logits"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "In 32-bit floating point, exp(x) overflows to +inf when x > 88. By shifting logits z_i - max(z), the maximum exponent is exp(0) = 1, completely preventing overflow while preserving exact probability and log-loss values."
     },
     {
@@ -73,25 +137,55 @@
       "type": "single",
       "text": "Why is He (Kaiming) weight initialization (W ~ N(0, 2/D_in)) standard for ReLU networks rather than Xavier (Glorot) initialization (W ~ N(0, 1/D_in))?",
       "options": [
-        { "id": "a", "text": "Because ReLU sets all negative activations to zero, halving the signal variance; the factor of 2 compensates for this loss to maintain constant variance across deep layers" },
-        { "id": "b", "text": "Xavier initialization only works for 1D inputs" },
-        { "id": "c", "text": "He initialization prevents matrix dimensions from changing" },
-        { "id": "d", "text": "It guarantees that no neuron ever dies" }
+        {
+          "id": "a",
+          "text": "Because ReLU sets all negative activations to zero, halving the signal variance; the factor of 2 compensates for this loss to maintain constant variance across deep layers"
+        },
+        {
+          "id": "b",
+          "text": "Xavier initialization only works for 1D inputs"
+        },
+        {
+          "id": "c",
+          "text": "He initialization prevents matrix dimensions from changing"
+        },
+        {
+          "id": "d",
+          "text": "It guarantees that no neuron ever dies"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Xavier assumes linear or symmetric zero-centered activations (like tanh). ReLU zeros out roughly 50% of activations at random initialization, cutting layer output variance in half at each step. In a 20-layer network, variance would shrink by (0.5)^20 ~ 10^-6 without the factor of 2 in He initialization."
     },
     {
       "id": "q7",
       "type": "multiple",
-      "text": "Fill in the blanks (denoted by dashes `___`): 'In reverse-mode automatic differentiation, instead of computing the full $M \\times N$ Jacobian matrix, the backward pass computes the Vector-Jacobian Product (VJP) which multiplies the upstream sensitivity vector by local derivatives in _____ memory per node, while activation values from the forward pass must be stored on the execution _____.' Which statements are correct?",
+      "text": "Which statements about reverse-mode automatic differentiation (backpropagation) are correct?",
       "options": [
-        { "id": "a", "text": "Computing VJPs avoids materializing full Jacobian matrices, consuming O(1) space per scalar operation" },
-        { "id": "b", "text": "Forward pass activations must be cached in memory (tape/graph) to calculate local derivatives during the backward pass" },
-        { "id": "c", "text": "Gradient checkpointing trades additional compute for memory by discarding intermediate activations and recomputing them during backprop" },
-        { "id": "d", "text": "Reverse-mode automatic differentiation eliminates the need for any forward pass" }
+        {
+          "id": "a",
+          "text": "Computing VJPs avoids materializing full Jacobian matrices, consuming O(1) space per scalar operation"
+        },
+        {
+          "id": "b",
+          "text": "Forward pass activations must be cached in memory (tape/graph) to calculate local derivatives during the backward pass"
+        },
+        {
+          "id": "c",
+          "text": "Gradient checkpointing trades additional compute for memory by discarding intermediate activations and recomputing them during backprop"
+        },
+        {
+          "id": "d",
+          "text": "Reverse-mode automatic differentiation eliminates the need for any forward pass"
+        }
       ],
-      "answer": ["a", "b", "c"],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
       "explanation": "VJPs compute gradients in O(1) space per operation. Forward activations must be retained for the chain rule, which is why gradient checkpointing is used to manage GPU RAM in large models."
     },
     {
@@ -99,13 +193,33 @@
       "type": "multiple",
       "text": "Examine the architectural box-joining diagram connecting Autograd operations (Boxes 1-4) with dashes `-- (dash) -->` to their local backward gradient formulas:\n[Box 1: Addition: z = x + y]       -- (1) --> [Formula A: dx = 1.0 * dz, dy = 1.0 * dz]\n[Box 2: Multiplication: z = x * y] -- (2) --> [Formula B: dx = y * dz, dy = x * dz]\n[Box 3: ReLU: z = max(0, x)]       -- (3) --> [Formula C: dx = (1.0 if x > 0 else 0.0) * dz]\n[Box 4: Power: z = x^n]            -- (4) --> [Formula D: dx = n * x^(n - 1) * dz]\nWhich of these box-joining pairings are mathematically accurate?",
       "options": [
-        { "id": "a", "text": "Box 1 -- (1) --> Formula A is accurate (addition distributes gradient equally to both inputs)" },
-        { "id": "b", "text": "Box 2 -- (2) --> Formula B is accurate (multiplication scales by the opposite operand)" },
-        { "id": "c", "text": "Box 3 -- (3) --> Formula C is accurate (ReLU acts as a binary gate on gradient flow)" },
-        { "id": "d", "text": "Box 4 -- (4) --> Formula D is accurate (power rule scaled by incoming gradient dz)" },
-        { "id": "e", "text": "Box 1 -- (1) --> Formula B is accurate (addition scales by the opposite operand)" }
+        {
+          "id": "a",
+          "text": "Box 1 -- (1) --> Formula A is accurate (addition distributes gradient equally to both inputs)"
+        },
+        {
+          "id": "b",
+          "text": "Box 2 -- (2) --> Formula B is accurate (multiplication scales by the opposite operand)"
+        },
+        {
+          "id": "c",
+          "text": "Box 3 -- (3) --> Formula C is accurate (ReLU acts as a binary gate on gradient flow)"
+        },
+        {
+          "id": "d",
+          "text": "Box 4 -- (4) --> Formula D is accurate (power rule scaled by incoming gradient dz)"
+        },
+        {
+          "id": "e",
+          "text": "Box 1 -- (1) --> Formula B is accurate (addition scales by the opposite operand)"
+        }
       ],
-      "answer": ["a", "b", "c", "d"],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
       "explanation": "Boxes 1 through 4 correctly express the elementary local gradient updates in an autograd computation graph. Option e is false because addition does not swap or scale operands."
     },
     {
@@ -113,12 +227,28 @@
       "type": "multiple",
       "text": "Which of the following architectural techniques directly protect deep neural networks from the vanishing and exploding gradient problem?",
       "options": [
-        { "id": "a", "text": "Residual skip connections (ResNet) providing highway gradient flow directly back to early layers" },
-        { "id": "b", "text": "Normalization layers (Batch Normalization, Layer Normalization, RMSNorm) stabilizing activation scales" },
-        { "id": "c", "text": "Gradient clipping (torch.nn.utils.clip_grad_norm_) capping maximum gradient vector norms" },
-        { "id": "d", "text": "Increasing the learning rate to 100.0 whenever gradients drop" }
+        {
+          "id": "a",
+          "text": "Residual skip connections (ResNet) providing highway gradient flow directly back to early layers"
+        },
+        {
+          "id": "b",
+          "text": "Normalization layers (Batch Normalization, Layer Normalization, RMSNorm) stabilizing activation scales"
+        },
+        {
+          "id": "c",
+          "text": "Gradient clipping (torch.nn.utils.clip_grad_norm_) capping maximum gradient vector norms"
+        },
+        {
+          "id": "d",
+          "text": "Increasing the learning rate to 100.0 whenever gradients drop"
+        }
       ],
-      "answer": ["a", "b", "c"],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
       "explanation": "Skip connections preserve identity gradient pathways (identity + F(x)), normalization layers keep activations within stable distributions, and gradient clipping caps explosive gradient vectors."
     },
     {
@@ -126,14 +256,185 @@
       "type": "multiple",
       "text": "Review the following box-joining diagram connecting Loss functions (Boxes 1-3) with dashes to their canonical gradient formulations:\n[Box 1: MSE Loss: (1/2)(y_hat - y)^2]                 -- (dash) --> [Gradient A: dL/dy_hat = y_hat - y]\n[Box 2: Sigmoid + BCE Loss: -y*ln(p) - (1-y)*ln(1-p)] -- (dash) --> [Gradient B: dL/dz = sigma(z) - y]\n[Box 3: Softmax + Cross-Entropy Loss]                 -- (dash) --> [Gradient C: dL/dz = p - y (predicted prob minus one-hot label)]\nWhich of these loss gradient connections are mathematically valid?",
       "options": [
-        { "id": "a", "text": "Box 1 correctly pairs with Gradient A" },
-        { "id": "b", "text": "Box 2 correctly pairs with Gradient B (activation derivative cancels out beautifully)" },
-        { "id": "c", "text": "Box 3 correctly pairs with Gradient C (multiclass cancellation to vector difference)" },
-        { "id": "d", "text": "Box 1 pairs with Gradient C (MSE collapses to multiclass probability difference)" }
+        {
+          "id": "a",
+          "text": "Box 1 correctly pairs with Gradient A"
+        },
+        {
+          "id": "b",
+          "text": "Box 2 correctly pairs with Gradient B (activation derivative cancels out beautifully)"
+        },
+        {
+          "id": "c",
+          "text": "Box 3 correctly pairs with Gradient C (multiclass cancellation to vector difference)"
+        },
+        {
+          "id": "d",
+          "text": "Box 1 pairs with Gradient C (MSE collapses to multiclass probability difference)"
+        }
       ],
-      "answer": ["a", "b", "c"],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
       "explanation": "MSE derivative is (y_hat - y). Sigmoid with BCE derivative with respect to pre-activation logit z cancels to (sigma(z) - y). Softmax with Cross-Entropy collapses cleanly to (p - y)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A network has layers l and l+1. You have the error signal delta[l+1] (shape B x d_{l+1}), the weights W[l+1] (shape d_l x d_{l+1}) and the pre-activations Z[l]. Which expression gives delta[l]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(delta[l+1] @ W[l+1]) * f'(Z[l])"
+        },
+        {
+          "id": "b",
+          "text": "(delta[l+1] @ W[l+1].T) * f'(Z[l])"
+        },
+        {
+          "id": "c",
+          "text": "(W[l+1] @ delta[l+1]) * f'(Z[l])"
+        },
+        {
+          "id": "d",
+          "text": "delta[l+1] @ W[l+1].T, with no activation slope, because the slope only matters at the output"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A unit's delta is a sum over the units it feeds, the sum over k of delta[l+1][i,k] * W[l+1][j,k], which runs over the second index of W: that is delta[l+1] @ W[l+1].T, a B x d_l matrix, which is then multiplied element by element by the slope f'(Z[l]). Option a leaves out the transpose: its shapes (B x d_{l+1} times d_l x d_{l+1}) fit only when the matrix is square, and then the numbers are wrong anyway. Option c swaps the order of the factors and cannot give B x d_l. Option d drops the slope, but every hidden layer's activation has its own derivative in the chain."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For layer l with input activations A[l-1] (B x d_{l-1}) and error signal delta[l] (B x d_l), which gives the gradient of the batch-mean loss with respect to W[l]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(1/B) * A[l-1] @ delta[l]"
+        },
+        {
+          "id": "b",
+          "text": "(1/B) * delta[l].T @ A[l-1]"
+        },
+        {
+          "id": "c",
+          "text": "(1/B) * delta[l] @ A[l-1].T"
+        },
+        {
+          "id": "d",
+          "text": "(1/B) * A[l-1].T @ delta[l]"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The gradient of W[l][j,k] is the average over examples i of A[l-1][i,j] * delta[l][i,k]. The sum over the batch index i must be the inner dimension of the product, so the batch is the columns of the left matrix: (d_{l-1} x B) @ (B x d_l) = d_{l-1} x d_l, the shape of W[l]. Options a and c do not have compatible shapes in general; option b gives d_l x d_{l-1}, the transpose of what is needed, and would run without an error only when d_l equals d_{l-1}."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lesson's 2-2-1 network the output is a sigmoid with a2 = 0.5483 and the target is y = 1. With binary cross-entropy, what is the error signal delta2 = dL/dz2 at the output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-0.1119"
+        },
+        {
+          "id": "b",
+          "text": "0.4517"
+        },
+        {
+          "id": "c",
+          "text": "-0.5483"
+        },
+        {
+          "id": "d",
+          "text": "-0.4517"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With a sigmoid output and cross-entropy the slope of the sigmoid cancels and delta2 = a2 - y = 0.5483 - 1 = -0.4517. The value -0.1119 is what you get if you also multiply by the sigmoid slope a2(1 - a2) = 0.2477, which is the squared-error loss with a sigmoid output, not cross-entropy. 0.4517 has the wrong sign: raising z2 raises a2 towards the target y = 1 and lowers the loss, so the derivative is negative. -0.5483 is a2 with a sign and ignores y."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In a 4-6-6-3 ReLU network whose hidden weight matrix W2 is square, you leave the transpose out of the step that computes delta for layer 1 (delta2 @ W2 instead of delta2 @ W2.T). The code runs without an error, and a gradient check reports a large error for W1 and b1 while W2, b2, W3 and b3 still pass.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The square matrix makes both products the same shape, so nothing fails. The wrong delta only feeds the gradients of layer 1 (W1 and b1), which the check reports with relative errors of 0.89 and 0.93 in the lesson's run; layers 2 and 3 are computed from deltas that are still right and agree with finite differences to about 1e-10. A gradient check therefore also localises the bug: the first layer, counted from the output, that fails."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A hand-written backward pass gives relative errors of about 1e-2 against finite differences when the network runs in float32, and about 1e-10 when you rerun the check in float64 with a nudge of 1e-6. What is the most likely explanation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The backward pass is wrong in float32 only, because the derivative formulas change with the data type"
+        },
+        {
+          "id": "b",
+          "text": "float32 carries about seven digits, so subtracting two nearly equal losses 1e-6 apart destroys the finite difference; the backward pass is fine"
+        },
+        {
+          "id": "c",
+          "text": "Central differences are only valid in double precision because they use two evaluations"
+        },
+        {
+          "id": "d",
+          "text": "The loss is not differentiable in float32"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The finite difference divides the difference of two losses by 2e-6. In float32 each loss is rounded to about 1e-7 relative, which is comparable to the difference being measured, so the estimate is mostly rounding noise and shows a large error even for a correct backward pass. The formulas do not depend on the type (a), central differences work in any precision when the nudge suits it (c), and differentiability is a property of the function, not of the data type (d). That is why gradient checks are run in float64."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which statements about the cost of backpropagation are correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For each dense layer the backward pass has two matrix products (one for the delta of the layer below, one for the weight gradient) against one in the forward pass, so it costs at most about twice the forward pass"
+        },
+        {
+          "id": "b",
+          "text": "The memory for cached forward activations grows with the batch size, while the memory for the parameters does not"
+        },
+        {
+          "id": "c",
+          "text": "Finite differences need two forward passes per parameter, so a network with P parameters needs 2P forward passes for one gradient"
+        },
+        {
+          "id": "d",
+          "text": "Backpropagation needs one backward pass per parameter, which is why it is slow for large networks"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "Reverse mode computes the gradient of one scalar loss with respect to all the parameters in one backward sweep, so (d) is false: it is finite differences that cost passes in proportion to the parameters (c). The backward sweep has two products per layer to the forward pass's one (a), and slightly less when the first layer is the largest, because the first layer needs no delta for the layer below (the lesson counts a ratio of 1.01 for a 784-128-10 network). The cache of Z and A for every layer is proportional to the batch size (b), which is why a larger batch can run out of memory with unchanged parameters."
     }
   ]
 }
-
