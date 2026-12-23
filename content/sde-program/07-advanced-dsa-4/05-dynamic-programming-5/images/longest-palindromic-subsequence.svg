@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="108" viewBox="0 0 428 108" role="img">
+<title>Input b b b a b. Keep b b b – b.</title>
+<rect x=".5" y=".5" width="427" height="107" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-weight="bold" text-anchor="middle">
+<text x="60" y="39" fill="#253656" font-size="13">Input</text>
+<rect x="118" y="21" width="56" height="26" rx="5" fill="#e2ebfa"/>
+<text x="146" y="39" fill="#253656" font-size="14">b</text>
+<rect x="178" y="21" width="56" height="26" rx="5" fill="#e2ebfa"/>
+<text x="206" y="39" fill="#253656" font-size="14">b</text>
+<rect x="238" y="21" width="56" height="26" rx="5" fill="#e2ebfa"/>
+<text x="266" y="39" fill="#253656" font-size="14">b</text>
+<rect x="298" y="21" width="56" height="26" rx="5" fill="#e2ebfa"/>
+<text x="326" y="39" fill="#253656" font-size="14">a</text>
+<rect x="358" y="21" width="56" height="26" rx="5" fill="#e2ebfa"/>
+<text x="386" y="39" fill="#253656" font-size="14">b</text>
+<text x="60" y="79" fill="#253656" font-size="13">Keep</text>
+<rect x="118" y="61" width="56" height="26" rx="5" fill="#096959"/>
+<text x="146" y="79" fill="white" font-size="14">b</text>
+<rect x="178" y="61" width="56" height="26" rx="5" fill="#096959"/>
+<text x="206" y="79" fill="white" font-size="14">b</text>
+<rect x="238" y="61" width="56" height="26" rx="5" fill="#096959"/>
+<text x="266" y="79" fill="white" font-size="14">b</text>
+<rect x="298" y="61" width="56" height="26" rx="5" fill="#e2ebfa"/>
+<text x="326" y="79" fill="#253656" font-size="14">–</text>
+<rect x="358" y="61" width="56" height="26" rx="5" fill="#096959"/>
+<text x="386" y="79" fill="white" font-size="14">b</text>
+</g></svg>

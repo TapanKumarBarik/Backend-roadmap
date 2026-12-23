@@ -244,6 +244,12 @@ export const PLAYS = {
     title: 'The next greater value with a stack'
   },
   'trie-words': { kind: 'Step through', title: 'Is this prefix a complete word?' },
+  'dp-stairs': { kind: 'Step through', title: 'Count paths up five steps' },
+  'dp-grid': { kind: 'Step through', title: 'Route around a wall' },
+  'dp-pack': { kind: 'Step through', title: 'Change the knapsack supply' },
+  'dp-words': { kind: 'Step through', title: 'Two meanings for a string table' },
+  'dp-tails': { kind: 'Step through', title: 'Track the smallest tails' },
+  'dp-chain': { kind: 'Step through', title: 'Choose matrix parentheses' },
   'studio-booking': { kind: 'Step through', title: 'Which bookings fit in one studio?' },
   'trie-bits': { kind: 'Step through', title: 'Maximize XOR one bit at a time' },
   'bst-neighbors': { kind: 'Step through', title: 'Find the floor and ceil in a search tree' },

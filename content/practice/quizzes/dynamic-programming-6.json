@@ -1,0 +1,377 @@
+{
+  "title": "Dynamic Programming 6",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/06-dynamic-programming-6/README.md",
+  "description": "Choose the final split first",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many dimension entries describe five compatible matrices?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Adjacent matrices share one dimension."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the chain cost of a single matrix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "Rows times columns"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "There is no product to evaluate."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many scalar multiplications combine 2 by 3 and 3 by 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "24"
+        },
+        {
+          "id": "b",
+          "text": "12"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every one of eight output entries uses three products."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which intervals are solved first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Random"
+        },
+        {
+          "id": "b",
+          "text": "Shortest"
+        },
+        {
+          "id": "c",
+          "text": "Longest"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every split uses shorter chains."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For dimensions 10,30,5,60, which order wins?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A(BC)"
+        },
+        {
+          "id": "b",
+          "text": "(AB)C"
+        },
+        {
+          "id": "c",
+          "text": "Tie"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The totals are 4500 and 27000."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is the ordinary matrix-chain algorithm cubic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cubic storage"
+        },
+        {
+          "id": "b",
+          "text": "Three matrices only"
+        },
+        {
+          "id": "c",
+          "text": "Quadratic intervals and linear splits"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each endpoint pair can have many internal split positions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many cuts split aab into palindromes at minimum?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Separate aa from b."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many cuts for racecar?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The entire word is already a palindrome."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why use a virtual prefix cost of −1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cancel the charge before the first block"
+        },
+        {
+          "id": "b",
+          "text": "Allow negative final cuts"
+        },
+        {
+          "id": "c",
+          "text": "Represent an impossible solution"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first block needs no separator."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which requirement distinguishes palindrome blocks from subsequences?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorted letters"
+        },
+        {
+          "id": "b",
+          "text": "Contiguous coverage"
+        },
+        {
+          "id": "c",
+          "text": "Distinct letters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every input letter must belong to one block."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many noncrossing pairings for four labeled points?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One of the three possible pairings crosses."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many pairings does an empty region contribute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One empty completion preserves the product with the other side."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why multiply counts on two sides of a fixed chord?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Point labels are equal"
+        },
+        {
+          "id": "b",
+          "text": "Choices are independent"
+        },
+        {
+          "id": "c",
+          "text": "The first chord counts twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every valid drawing on one side combines with every drawing on the other."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "After consuming i and j source letters, how many target letters are consumed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "i times j"
+        },
+        {
+          "id": "b",
+          "text": "Maximum of i and j"
+        },
+        {
+          "id": "c",
+          "text": "i+j"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each step consumes one letter from one source."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Does ab and cd interleave to adbc?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Yes"
+        },
+        {
+          "id": "c",
+          "text": "Only if a is used first"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The d occurs before c, reversing their required order."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How should equal envelope widths be ordered before height LIS?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Randomly"
+        },
+        {
+          "id": "b",
+          "text": "Ascending height"
+        },
+        {
+          "id": "c",
+          "text": "Descending height"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A strict increasing run cannot then take two envelopes with equal width."
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "title": "Flip Array",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/05-dynamic-programming-5/README.md",
+  "description": "Flip the signs of some elements so the total sum is the smallest non-negative value, using the minimum number of flips.",
+  "statement": "Write `fewest_flips(nums)`. Negate a subset of positions. Minimize the resulting sum subject to it remaining nonnegative. Among subsets attaining that sum return the smallest number of flipped positions. Up to 100 positive integers with total at most 20000.\n\n**Examples**\n\n```python\nfewest_flips([1,2,3])  # 1\nfewest_flips([8,4,5,7])  # 2\n```",
+  "starter": "def fewest_flips(nums):\n    ...\n",
+  "tests": [
+    "assert fewest_flips([1,2,3]) == 1",
+    "assert fewest_flips([8,4,5,7]) == 2",
+    "assert fewest_flips([]) == 0",
+    "assert fewest_flips([9]) == 0",
+    "assert fewest_flips([2,2,2]) == 1",
+    "assert fewest_flips([3,3,6]) == 1",
+    "assert fewest_flips([1,1,1,1,1]) == 2",
+    "assert fewest_flips([15,10,6]) == 1",
+    "assert fewest_flips([2,7]) == 1"
+  ],
+  "hints": [
+    "Flipping a value removes twice its magnitude.",
+    "Aim for the largest attainable sum up to half the total.",
+    "For that sum keep the fewest picks."
+  ],
+  "solution": "def fewest_flips(nums):\n    from math import inf\n    limit = sum(nums)//2\n    count = [0] + [inf]*limit\n    for x in nums:\n        for s in range(limit, x-1, -1):\n            count[s] = min(count[s], count[s-x]+1)\n    return next(k for k in reversed(count) if k != inf)\n",
+  "explanation": "A subset of sum s leaves total−2s. Restrict to s at most half the total and minimize item count for each exact s. Scan down to the first reachable sum. O(nS) time and O(S) space for total S."
+}

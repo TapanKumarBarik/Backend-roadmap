@@ -1,0 +1,25 @@
+{
+  "title": "Russian Doll Envelopes",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/06-dynamic-programming-6/README.md",
+  "description": "Find the maximum number of envelopes that can be nested inside each other.",
+  "statement": "Write `nest(envelopes)`. Return the maximum number of envelopes in a nesting chain. Each envelope is [width,height] with integer dimensions from 1 to 10^9. Both dimensions must strictly increase. Rotation is forbidden. Up to 100000 envelopes.\n\n**Examples**\n\n```python\nnest([[5,4],[6,4],[6,7],[2,3]])  # 3\nnest([[2,2],[2,3]])  # 1\n```",
+  "starter": "def nest(envelopes):\n    ...\n",
+  "tests": [
+    "assert nest([[5,4],[6,4],[6,7],[2,3]]) == 3",
+    "assert nest([[2,2],[2,3]]) == 1",
+    "assert nest([]) == 0",
+    "assert nest([[1,1]]) == 1",
+    "assert nest([[2,2],[3,2]]) == 1",
+    "assert nest([[3,3],[1,5],[4,4]]) == 2",
+    "assert nest([[1,2],[1,2],[2,3]]) == 2"
+  ],
+  "hints": [
+    "Sort by width and examine heights.",
+    "Equal widths must not create an increasing run.",
+    "Find the first tail at least as large as the height."
+  ],
+  "solution": "def nest(envelopes):\n    from bisect import bisect_left\n    tails = []\n    for w,h in sorted(envelopes, key=lambda e: (e[0], -e[1])):\n        i = bisect_left(tails, h)\n        if i == len(tails):\n            tails.append(h)\n        else:\n            tails[i] = h\n    return len(tails)\n",
+  "explanation": "Sort equal widths by descending height to prevent a strictly increasing height sequence from taking two of them. Maintain the least possible tail for each chain length. O(n log n) time and O(n) space."
+}

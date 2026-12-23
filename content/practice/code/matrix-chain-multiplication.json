@@ -1,0 +1,25 @@
+{
+  "title": "Matrix Chain Multiplication",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/06-dynamic-programming-6/README.md",
+  "description": "Find the minimum number of scalar multiplications needed to multiply a chain of matrices.",
+  "statement": "Write `chain_cost(dims)`. Matrix i has dimensions dims[i] by dims[i+1]. Keep the order and choose parentheses minimizing scalar multiplications. Multiplying a by b and b by c costs a*b*c. Return the minimum. There are 2 to 101 dimensions, positive integers at most 1000.\n\n**Examples**\n\n```python\nchain_cost([10,30,5,60])  # 4500\nchain_cost([5,7])  # 0\n```",
+  "starter": "def chain_cost(dims):\n    ...\n",
+  "tests": [
+    "assert chain_cost([10,30,5,60]) == 4500",
+    "assert chain_cost([5,7]) == 0",
+    "assert chain_cost([2,3,4]) == 24",
+    "assert chain_cost([40,20,30,10,30]) == 26000",
+    "assert chain_cost([10,5,30,2]) == 400",
+    "assert chain_cost([2,2,2,2]) == 16",
+    "assert chain_cost([3,4,5,2,6]) == 100"
+  ],
+  "hints": [
+    "Which multiplication happens last?",
+    "Split a dimension interval at every internal index.",
+    "Add the two optimal subcosts and the final product cost."
+  ],
+  "solution": "def chain_cost(dims):\n    n = len(dims)\n    dp = [[0]*n for _ in range(n)]\n    for width in range(2,n):\n        for i in range(n-width):\n            j = i+width\n            dp[i][j] = min(dp[i][k]+dp[k][j]+dims[i]*dims[k]*dims[j]\n                           for k in range(i+1,j))\n    return dp[0][-1]\n",
+  "explanation": "Interval [i,j] in the dimension list describes matrices i through j−1. Any split k produces outer dimensions dims[i] and dims[j]. Only the inner dimension depends on k. O(n³) time and O(n²) space."
+}

@@ -1,0 +1,26 @@
+{
+  "title": "Unique Paths in a Grid",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/02-dynamic-programming-2/README.md",
+  "description": "Count the paths from top-left to bottom-right of a grid with obstacles, moving right or down.",
+  "statement": "Write `grid_paths(grid)`. Count paths from top left to bottom right using only right and down moves. A 1 is blocked and a 0 is open. Include both endpoints. Return the exact count. Rectangular grid with 1 to 100 rows and columns.\n\n**Examples**\n\n```python\ngrid_paths([[0,0],[0,0]])  # 2\ngrid_paths([[0,1],[1,0]])  # 0\n```",
+  "starter": "def grid_paths(grid):\n    ...\n",
+  "tests": [
+    "assert grid_paths([[0,0],[0,0]]) == 2",
+    "assert grid_paths([[0,1],[1,0]]) == 0",
+    "assert grid_paths([[0]]) == 1",
+    "assert grid_paths([[1]]) == 0",
+    "assert grid_paths([[1,0],[0,0]]) == 0",
+    "assert grid_paths([[0,0],[0,1]]) == 0",
+    "assert grid_paths([[0,1,0]]) == 0",
+    "assert grid_paths([[0,0,0],[0,1,0],[0,0,0]]) == 2"
+  ],
+  "hints": [
+    "Every arrival comes from above or left.",
+    "The old column value is the contribution from above.",
+    "Overwrite blocked cells with zero."
+  ],
+  "solution": "def grid_paths(grid):\n    dp = [0]*len(grid[0])\n    dp[0] = 1\n    for row in grid:\n        for j, wall in enumerate(row):\n            if wall:\n                dp[j] = 0\n            elif j:\n                dp[j] += dp[j-1]\n    return dp[-1]\n",
+  "explanation": "Seed the start with one incoming route. In a left-to-right sweep dp[j] is still the count above and dp[j−1] already belongs to this row. A wall erases the incoming count. O(rc) additions and O(c) storage."
+}

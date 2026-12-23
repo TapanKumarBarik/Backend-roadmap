@@ -1,0 +1,27 @@
+{
+  "title": "Distinct Subsequences",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/03-dynamic-programming-3/README.md",
+  "description": "Count the distinct subsequences of A that equal B.",
+  "statement": "Write `embedding_count(source, target)`. How many selections of increasing source indices spell target? Equal letters at different positions are separate choices. Return the exact count. Each string contains up to 200 lowercase letters. An empty target has one selection.\n\n**Examples**\n\n```python\nembedding_count('babgbag','bag')  # 5\nembedding_count('aaa','aa')  # 3\n```",
+  "starter": "def embedding_count(source, target):\n    ...\n",
+  "tests": [
+    "assert embedding_count('babgbag','bag') == 5",
+    "assert embedding_count('aaa','aa') == 3",
+    "assert embedding_count('','') == 1",
+    "assert embedding_count('','x') == 0",
+    "assert embedding_count('abc','') == 1",
+    "assert embedding_count('ab','aa') == 0",
+    "assert embedding_count('banana','ana') == 4",
+    "assert embedding_count('rabbit','rabbit') == 1",
+    "assert embedding_count('rabbbit','rabbit') == 3"
+  ],
+  "hints": [
+    "Count ways to match each prefix of the target.",
+    "Either skip the current source character or use it.",
+    "Sweep target positions right to left."
+  ],
+  "solution": "def embedding_count(source, target):\n    ways = [1] + [0]*len(target)\n    for ch in source:\n        for j in range(len(target), 0, -1):\n            if ch == target[j-1]:\n                ways[j] += ways[j-1]\n    return ways[-1]\n",
+  "explanation": "Skipping keeps the old count. On equality using the new source position adds the previous count for a target one shorter. Descending order prevents reusing one source letter twice. O(mn) additions and O(n) counts for target length n."
+}

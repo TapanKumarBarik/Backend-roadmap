@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="108" viewBox="0 0 428 108" role="img">
+<title>Capacity 0 1 2 3 4 5 6. One each 0 0 4 5 5 9 9.</title>
+<rect x=".5" y=".5" width="427" height="107" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-weight="bold" text-anchor="middle">
+<text x="60" y="39" fill="#253656" font-size="13">Capacity</text>
+<rect x="118" y="21" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="137" y="39" fill="#253656" font-size="14">0</text>
+<rect x="160" y="21" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="179" y="39" fill="#253656" font-size="14">1</text>
+<rect x="202" y="21" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="221" y="39" fill="#253656" font-size="14">2</text>
+<rect x="244" y="21" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="263" y="39" fill="#253656" font-size="14">3</text>
+<rect x="286" y="21" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="305" y="39" fill="#253656" font-size="14">4</text>
+<rect x="328" y="21" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="347" y="39" fill="#253656" font-size="14">5</text>
+<rect x="370" y="21" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="389" y="39" fill="#253656" font-size="14">6</text>
+<text x="60" y="79" fill="#253656" font-size="13">One each</text>
+<rect x="118" y="61" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="137" y="79" fill="#253656" font-size="14">0</text>
+<rect x="160" y="61" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="179" y="79" fill="#253656" font-size="14">0</text>
+<rect x="202" y="61" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="221" y="79" fill="#253656" font-size="14">4</text>
+<rect x="244" y="61" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="263" y="79" fill="#253656" font-size="14">5</text>
+<rect x="286" y="61" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="305" y="79" fill="#253656" font-size="14">5</text>
+<rect x="328" y="61" width="38" height="26" rx="5" fill="#096959"/>
+<text x="347" y="79" fill="white" font-size="14">9</text>
+<rect x="370" y="61" width="38" height="26" rx="5" fill="#096959"/>
+<text x="389" y="79" fill="white" font-size="14">9</text>
+</g></svg>

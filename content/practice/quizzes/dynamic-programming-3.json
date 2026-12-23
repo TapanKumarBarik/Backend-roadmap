@@ -1,0 +1,377 @@
+{
+  "title": "Dynamic Programming 3",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/03-dynamic-programming-3/README.md",
+  "description": "Can the same item go in twice?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a standard at-most knapsack cell store?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Best value within capacity"
+        },
+        {
+          "id": "b",
+          "text": "Unused weight only"
+        },
+        {
+          "id": "c",
+          "text": "Number of exact fills"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Feasible loads can leave capacity unused."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "One item weighs 2 and earns 4. Capacity 4, single use. Best value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "There is only one physical copy."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The same type can be reused. Best value now?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two copies fit exactly."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which way should a single-use capacity loop move?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Randomly"
+        },
+        {
+          "id": "b",
+          "text": "Up"
+        },
+        {
+          "id": "c",
+          "text": "Down"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Smaller slots must still belong to the previous item set."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which way permits unlimited copies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Up"
+        },
+        {
+          "id": "b",
+          "text": "Only even capacities"
+        },
+        {
+          "id": "c",
+          "text": "Down"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The take branch may read a smaller state already updated by this type."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A zero-weight reusable item has positive value. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly one copy fits"
+        },
+        {
+          "id": "b",
+          "text": "Zero value"
+        },
+        {
+          "id": "c",
+          "text": "Unbounded value"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every additional copy improves the score for free."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Capacity 4 with items (3,5),(2,3),(2,3). Best single-use value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both lighter items fit together."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the exact cost for fill zero?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "Infinity"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An empty menu meets zero need at no charge."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which initial exact costs are unreachable before any dish?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All positive fills"
+        },
+        {
+          "id": "b",
+          "text": "Only zero"
+        },
+        {
+          "id": "c",
+          "text": "Only odd fills"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No positive amount can be supplied yet."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Can one unsplittable four-unit dish feed two guests needing two each?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only if discounted"
+        },
+        {
+          "id": "b",
+          "text": "No"
+        },
+        {
+          "id": "c",
+          "text": "Yes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each guest must independently receive exactly two."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a packet of four candies worth at three sweetness units each?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The value includes every candy in the packet."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many unordered ways make four from ones and twos?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use zero, one or two copies of the two."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which loop belongs outside when counting coin combinations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Amounts"
+        },
+        {
+          "id": "b",
+          "text": "Denominations"
+        },
+        {
+          "id": "c",
+          "text": "Last positions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each combination then has a fixed type order."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many ordered sequences of ones and twos total four?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The three permutations of 1,1,2 count separately."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What seeds a coin combination table at amount zero?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One empty choice"
+        },
+        {
+          "id": "b",
+          "text": "One per type"
+        },
+        {
+          "id": "c",
+          "text": "No choices"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first coin extends the empty multiset."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If integer weights and capacity all double, what happens to a dense capacity row?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Four times as many"
+        },
+        {
+          "id": "b",
+          "text": "About twice as many cells"
+        },
+        {
+          "id": "c",
+          "text": "Same number"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The numeric capacity sets the row length."
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "title": "Min Sum Path in Triangle",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/02-dynamic-programming-2/README.md",
+  "description": "Find the minimum path sum from the top to the bottom of a triangle.",
+  "statement": "Write `triangle_cost(rows)`. Start at the top of a triangle. From column j move to j or j+1 in the next row. Return the minimum sum through the last row. Row i has i+1 signed integers with magnitude at most 100000. There are 1 to 500 rows.\n\n**Examples**\n\n```python\ntriangle_cost([[2],[3,4],[6,5,7]])  # 10\ntriangle_cost([[4]])  # 4\n```",
+  "starter": "def triangle_cost(rows):\n    ...\n",
+  "tests": [
+    "assert triangle_cost([[2],[3,4],[6,5,7]]) == 10",
+    "assert triangle_cost([[4]]) == 4",
+    "assert triangle_cost([[-2],[1,-3]]) == -5",
+    "assert triangle_cost([[1],[2,3],[9,9,-8]]) == -4",
+    "assert triangle_cost([[0],[0,0]]) == 0",
+    "assert triangle_cost([[2],[3,4],[6,5,7],[4,1,8,3]]) == 11",
+    "assert triangle_cost([[1],[9,1],[1,8,7]]) == 9"
+  ],
+  "hints": [
+    "The last row needs no decision.",
+    "Use the cheaper of the two children.",
+    "Update from left to right to preserve the next child."
+  ],
+  "solution": "def triangle_cost(rows):\n    best = rows[-1][:]\n    for i in range(len(rows)-2, -1, -1):\n        for j, x in enumerate(rows[i]):\n            best[j] = x + min(best[j], best[j+1])\n    return best[0]\n",
+  "explanation": "A value in the working row is a minimum suffix cost. Before column j is overwritten, both child entries still belong to the row below. O(r²) time and O(r) auxiliary space."
+}

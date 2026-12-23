@@ -1,0 +1,25 @@
+{
+  "title": "Dungeon Princess",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/02-dynamic-programming-2/README.md",
+  "description": "Find the minimum initial health for a knight to reach the princess through a grid of positive and negative cells.",
+  "statement": "Write `initial_health(grid)`. Enter the top-left room with a positive integer health. Add each room’s signed value upon entry, including start and goal. Health must always remain at least 1. Move right or down. Return the minimum initial health. Rectangular grid, 1 to 300 rows and columns. Values are integers in [-10000,10000].\n\n**Examples**\n\n```python\ninitial_health([[-2,3],[-5,-1]])  # 3\ninitial_health([[-5]])  # 6\n```",
+  "starter": "def initial_health(grid):\n    ...\n",
+  "tests": [
+    "assert initial_health([[-2,3],[-5,-1]]) == 3",
+    "assert initial_health([[-5]]) == 6",
+    "assert initial_health([[0]]) == 1",
+    "assert initial_health([[6]]) == 1",
+    "assert initial_health([[4,-9]]) == 6",
+    "assert initial_health([[-2,-3,3],[-5,-10,1],[10,30,-5]]) == 7",
+    "assert initial_health([[-8],[10],[-8]]) == 9"
+  ],
+  "hints": [
+    "Ask what health is required before entering a cell.",
+    "Solve from the exit backwards.",
+    "Even a healing room requires a living visitor."
+  ],
+  "solution": "def initial_health(grid):\n    from math import inf\n    n = len(grid[0])\n    need = [inf]*(n+1)\n    need[n-1] = 1\n    for row in reversed(grid):\n        for j in range(n-1, -1, -1):\n            need[j] = max(1, min(need[j], need[j+1]) - row[j])\n    return need[0]\n",
+  "explanation": "Choose the cheaper exit requirement, subtract this room’s effect and clamp to one. An imaginary exit beyond the last cell needs one health. Sweep bottom-up and right-to-left. O(rc) time and O(c) storage."
+}

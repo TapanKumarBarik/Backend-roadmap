@@ -1,0 +1,25 @@
+{
+  "title": "Ways to send the signal",
+  "topic": "dynamic-programming",
+  "difficulty": "beginner",
+  "module": "sde-program/07-advanced-dsa-4/04-dynamic-programming-4/README.md",
+  "description": "Count binary strings of length A with no two adjacent 1s.",
+  "statement": "Write `signals(n)`. Count binary strings of length n containing no consecutive ones. Return the result modulo 1,000,000,007. Include the empty string for n = 0. Integer n lies in [0,100000].\n\n**Examples**\n\n```python\nsignals(3)  # 5\nsignals(0)  # 1\n```",
+  "starter": "def signals(n):\n    ...\n",
+  "tests": [
+    "assert signals(3) == 5",
+    "assert signals(0) == 1",
+    "assert signals(1) == 2",
+    "assert signals(2) == 3",
+    "assert signals(5) == 13",
+    "assert signals(7) == 34",
+    "assert signals(50) == 951279875"
+  ],
+  "hints": [
+    "Separate strings ending in zero and one.",
+    "Appending a zero is always allowed.",
+    "A one requires a preceding zero or an empty prefix."
+  ],
+  "solution": "def signals(n):\n    zero, one = 1, 0\n    mod = 1_000_000_007\n    for _ in range(n):\n        zero, one = (zero+one) % mod, zero\n    return (zero+one) % mod\n",
+  "explanation": "A zero extends any legal string. A one extends only a zero-ending string. Treat the empty prefix as zero-ending. O(n) time and O(1) space."
+}

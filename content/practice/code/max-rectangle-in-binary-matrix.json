@@ -1,0 +1,25 @@
+{
+  "title": "Max Rectangle in Binary Matrix",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/02-dynamic-programming-2/README.md",
+  "description": "Find the area of the largest rectangle of 1s in a binary matrix.",
+  "statement": "Write `ones_area(grid)`. Return the largest area of a rectangle filled entirely with 1s. Sides follow rows and columns. Return 0 if there are no ones. Rectangular binary matrix, 1 to 300 rows and columns.\n\n**Examples**\n\n```python\nones_area([[1,1,0],[1,1,1]])  # 4\nones_area([[0]])  # 0\n```",
+  "starter": "def ones_area(grid):\n    ...\n",
+  "tests": [
+    "assert ones_area([[1,1,0],[1,1,1]]) == 4",
+    "assert ones_area([[0]]) == 0",
+    "assert ones_area([[1]]) == 1",
+    "assert ones_area([[1,1,1,1]]) == 4",
+    "assert ones_area([[1],[0],[1]]) == 1",
+    "assert ones_area([[1,0,1],[1,1,1],[1,1,1]]) == 6",
+    "assert ones_area([[1,0,0],[0,1,0],[0,0,1]]) == 1"
+  ],
+  "hints": [
+    "Fix the bottom row of the rectangle.",
+    "Maintain consecutive heights per column.",
+    "Pop taller bars when a shorter right boundary appears."
+  ],
+  "solution": "def ones_area(grid):\n    heights = [0]*len(grid[0])\n    best = 0\n    for row in grid:\n        for j, bit in enumerate(row):\n            heights[j] = heights[j]+1 if bit else 0\n        stack = []\n        for j, h in enumerate(heights + [0]):\n            left = j\n            while stack and stack[-1][1] > h:\n                left, old = stack.pop()\n                best = max(best, old*(j-left))\n            if not stack or stack[-1][1] < h:\n                stack.append((left,h))\n    return best\n",
+  "explanation": "Every rectangle ends at some row. Heights count runs of ones ending there. A stack of increasing heights records the earliest valid left edge. A zero sentinel closes unfinished bars. Each bar enters and leaves at most once per row. O(rc) time and O(c) space."
+}

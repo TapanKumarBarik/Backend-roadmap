@@ -1,0 +1,26 @@
+{
+  "title": "Longest Palindromic Subsequence",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/06-dynamic-programming-6/README.md",
+  "description": "Find the length of the longest palindromic subsequence.",
+  "statement": "Write `mirror_length(text)`. Return the length of the longest subsequence that reads the same in both directions. Deletions may create gaps. Up to 700 lowercase letters. Empty input has length zero.\n\n**Examples**\n\n```python\nmirror_length('bbbab')  # 4\nmirror_length('cbbd')  # 2\n```",
+  "starter": "def mirror_length(text):\n    ...\n",
+  "tests": [
+    "assert mirror_length('bbbab') == 4",
+    "assert mirror_length('cbbd') == 2",
+    "assert mirror_length('') == 0",
+    "assert mirror_length('a') == 1",
+    "assert mirror_length('aa') == 2",
+    "assert mirror_length('abcd') == 1",
+    "assert mirror_length('agbdba') == 5",
+    "assert mirror_length('character') == 5"
+  ],
+  "hints": [
+    "Look at the two ends of an interval.",
+    "Equal ends can wrap the best interior.",
+    "Otherwise drop one endpoint at a time."
+  ],
+  "solution": "def mirror_length(text):\n    n = len(text)\n    dp = [[0]*n for _ in range(n)]\n    for i in range(n-1, -1, -1):\n        dp[i][i] = 1\n        for j in range(i+1,n):\n            if text[i] == text[j]:\n                dp[i][j] = 2 + dp[i+1][j-1]\n            else:\n                dp[i][j] = max(dp[i+1][j], dp[i][j-1])\n    return dp[0][-1] if n else 0\n",
+  "explanation": "If endpoints differ no palindrome uses both. When equal, any solution using at most one endpoint can be matched or improved by wrapping an optimal interior with both. Fill shorter intervals first. O(n²) time and space."
+}

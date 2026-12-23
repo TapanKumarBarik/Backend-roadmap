@@ -1,0 +1,25 @@
+{
+  "title": "Max Sum Without Adjacent Elements",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/01-dynamic-programming-1/README.md",
+  "description": "Maximize a two-row selection with no horizontal, vertical or diagonal neighbors.",
+  "statement": "Write `best_columns(grid)`. Choose cells in a two-row grid. No two selected cells may touch horizontally, vertically or diagonally. Maximize the sum. Choosing no cells is allowed. Two equal-length rows of up to 100000 integers, each in [-10^6,10^6].\n\n**Examples**\n\n```python\nbest_columns([[1,2,3],[2,3,4]])  # 6\nbest_columns([[8,1],[1,9]])  # 9\n```",
+  "starter": "def best_columns(grid):\n    ...\n",
+  "tests": [
+    "assert best_columns([[1,2,3],[2,3,4]]) == 6",
+    "assert best_columns([[8,1],[1,9]]) == 9",
+    "assert best_columns([[],[]]) == 0",
+    "assert best_columns([[-3],[-4]]) == 0",
+    "assert best_columns([[1],[12]]) == 12",
+    "assert best_columns([[8,9,8],[0,0,0]]) == 16",
+    "assert best_columns([[4,1,1,9],[1,9,1,0]]) == 18"
+  ],
+  "hints": [
+    "Can two chosen cells share a column?",
+    "Only the larger cell of each column can help.",
+    "Choose a column or skip it."
+  ],
+  "solution": "def best_columns(grid):\n    prev2 = prev = 0\n    for x, y in zip(*grid):\n        prev2, prev = prev, max(prev, prev2 + max(x, y))\n    return prev\n",
+  "explanation": "A chosen cell blocks its entire column and both neighboring columns. Either skip the column or take its better value plus the optimum two columns back. O(n) time and O(1) space."
+}

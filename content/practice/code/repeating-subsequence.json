@@ -1,0 +1,27 @@
+{
+  "title": "Repeating Subsequence",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/03-dynamic-programming-3/README.md",
+  "description": "Check whether the string has a repeating subsequence of length at least 2.",
+  "statement": "Write `has_repeat(text)`. Return True if two equal subsequences of length at least two exist with different source indices at every corresponding position. A position may appear at different offsets in the two subsequences. Up to 500 lowercase letters.\n\n**Examples**\n\n```python\nhas_repeat('abab')  # True\nhas_repeat('abc')  # False\n```",
+  "starter": "def has_repeat(text):\n    ...\n",
+  "tests": [
+    "assert has_repeat('abab') == True",
+    "assert has_repeat('abc') == False",
+    "assert has_repeat('') == False",
+    "assert has_repeat('aa') == False",
+    "assert has_repeat('aaa') == True",
+    "assert has_repeat('abba') == False",
+    "assert has_repeat('aaaa') == True",
+    "assert has_repeat('aabebcdd') == True",
+    "assert has_repeat('abcda') == False"
+  ],
+  "hints": [
+    "Compare the string to itself.",
+    "Disallow matching a letter with the same position.",
+    "Check whether the best length reaches two."
+  ],
+  "solution": "def has_repeat(text):\n    prev = [0]*(len(text)+1)\n    for i,x in enumerate(text):\n        row = [0]\n        for j,y in enumerate(text):\n            if i != j and x == y:\n                row.append(prev[j]+1)\n            else:\n                row.append(max(row[-1], prev[j+1]))\n        prev = row\n    return prev[-1] >= 2\n",
+  "explanation": "An LCS table with self-matches forbidden considers all pairs of increasing index sequences. Only equal symbols at unequal indices can extend a diagonal. O(n²) time and O(n) space."
+}

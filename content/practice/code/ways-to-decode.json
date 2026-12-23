@@ -1,0 +1,28 @@
+{
+  "title": "Ways to Decode",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/01-dynamic-programming-1/README.md",
+  "description": "Count the ways to decode a digit string where 'A' = 1 ... 'Z' = 26.",
+  "statement": "Write `decodings(text)`. Count ways to split a digit string into codes 1 through 26, with no leading zero in any code. Return the count modulo 1,000,000,007. Length 1 to 100000.\n\n**Examples**\n\n```python\ndecodings('226')  # 3\ndecodings('10')  # 1\n```",
+  "starter": "def decodings(text):\n    ...\n",
+  "tests": [
+    "assert decodings('226') == 3",
+    "assert decodings('10') == 1",
+    "assert decodings('0') == 0",
+    "assert decodings('06') == 0",
+    "assert decodings('100') == 0",
+    "assert decodings('101') == 1",
+    "assert decodings('27') == 1",
+    "assert decodings('26') == 2",
+    "assert decodings('11106') == 2",
+    "assert decodings('1'*55) == 851432142"
+  ],
+  "hints": [
+    "A zero cannot stand alone.",
+    "A pair is legal only from 10 to 26.",
+    "Sum counts from one and two characters back."
+  ],
+  "solution": "def decodings(text):\n    older, prev = 0, 1\n    for i, ch in enumerate(text):\n        current = prev if ch != '0' else 0\n        if i and '10' <= text[i-1:i+1] <= '26':\n            current += older\n        older, prev = prev, current % 1_000_000_007\n    return prev\n",
+  "explanation": "A final nonzero digit extends every valid shorter prefix. A legal final pair extends the prefix two places back. Those groups cannot overlap. The empty prefix contributes one. O(n) time and O(1) space."
+}

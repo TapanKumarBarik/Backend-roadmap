@@ -1,0 +1,25 @@
+{
+  "title": "Ways to have fun",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/01-dynamic-programming-1/README.md",
+  "description": "Count evening plans with rest, games and films under repeat restrictions.",
+  "statement": "Write `fun_plans(n)`. BackendRoadmap original variant. Plan n evenings. Each evening choose a game, a film or a rest. Games cannot occur on consecutive evenings and neither can films. Rest may repeat. Count schedules modulo 1,000,000,007. The empty plan counts once. 0 ≤ n ≤ 100000.\n\n**Examples**\n\n```python\nfun_plans(2)  # 7\nfun_plans(3)  # 17\n```",
+  "starter": "def fun_plans(n):\n    ...\n",
+  "tests": [
+    "assert fun_plans(2) == 7",
+    "assert fun_plans(3) == 17",
+    "assert fun_plans(0) == 1",
+    "assert fun_plans(1) == 3",
+    "assert fun_plans(4) == 41",
+    "assert fun_plans(10) == 8119",
+    "assert fun_plans(40) == 114655050"
+  ],
+  "hints": [
+    "Does the next choice depend on the entire history?",
+    "Track the final activity.",
+    "Rest can follow any previous ending."
+  ],
+  "solution": "def fun_plans(n):\n    game, film, rest = 0, 0, 1\n    mod = 1_000_000_007\n    for _ in range(n):\n        game, film, rest = (film+rest) % mod, (game+rest) % mod, (game+film+rest) % mod\n    return (game+film+rest) % mod\n",
+  "explanation": "A plan ending in a game extends one ending in film or rest. Film follows game or rest. Rest follows all three endings. Seed the empty plan as a rest so all first choices work. O(n) time and O(1) space."
+}

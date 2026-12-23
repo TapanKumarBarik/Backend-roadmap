@@ -1,0 +1,25 @@
+{
+  "title": "Unbounded Knapsack",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/04-dynamic-programming-4/README.md",
+  "description": "Maximise value within a capacity when each item can be used unlimited times.",
+  "statement": "Write `unbounded(weights, values, capacity)`. Maximize total value with total weight at most capacity. Each item type is reusable without limit. The two equal-length lists hold at most 100 types. Weights are positive integers up to 10000, values are integers in [0,100000]. Capacity is an integer from 0 to 10000.\n\n**Examples**\n\n```python\nunbounded([2,3],[4,5],6)  # 12\nunbounded([3],[7],7)  # 14\n```",
+  "starter": "def unbounded(weights, values, capacity):\n    ...\n",
+  "tests": [
+    "assert unbounded([2,3],[4,5],6) == 12",
+    "assert unbounded([3],[7],7) == 14",
+    "assert unbounded([],[],4) == 0",
+    "assert unbounded([4],[9],2) == 0",
+    "assert unbounded([1],[2],0) == 0",
+    "assert unbounded([2,4],[3,8],9) == 16",
+    "assert unbounded([1,3],[1,5],4) == 6"
+  ],
+  "hints": [
+    "What remains after buying one copy?",
+    "Process capacities upwards.",
+    "A smaller capacity can already include this type."
+  ],
+  "solution": "def unbounded(weights, values, capacity):\n    best = [0]*(capacity+1)\n    for w,v in zip(weights, values):\n        for c in range(w, capacity+1):\n            best[c] = max(best[c], best[c-w]+v)\n    return best[capacity]\n",
+  "explanation": "At capacity c, skipping keeps the old answer. Taking a copy adds its value to the best answer at c−w including this type. Ascending capacities allow repeats. O(nC) time and O(C) space."
+}

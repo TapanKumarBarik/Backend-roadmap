@@ -1,0 +1,25 @@
+{
+  "title": "Buying Candies",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/04-dynamic-programming-4/README.md",
+  "description": "Buy candy packets (each with a sweetness and cost) within a budget to maximise total sweetness (unbounded knapsack).",
+  "statement": "Write `sweetness(counts, scores, prices, budget)`. Type i is a packet with counts[i] candies, each worth scores[i] sweetness. Buy whole packets at prices[i], with unlimited copies and total cost at most budget. Return maximum sweetness. Equal-length lists of up to 100 positive integers each at most 1000. Budget is an integer in [0,10000].\n\n**Examples**\n\n```python\nsweetness([2,1],[3,8],[3,4],6)  # 12\nsweetness([3],[5],[2],5)  # 30\n```",
+  "starter": "def sweetness(counts, scores, prices, budget):\n    ...\n",
+  "tests": [
+    "assert sweetness([2,1],[3,8],[3,4],6) == 12",
+    "assert sweetness([3],[5],[2],5) == 30",
+    "assert sweetness([],[],[],3) == 0",
+    "assert sweetness([2],[1],[3],0) == 0",
+    "assert sweetness([1,4],[8,3],[3,5],8) == 20",
+    "assert sweetness([4],[3],[5],4) == 0",
+    "assert sweetness([2,3],[1,2],[1,1],2) == 12"
+  ],
+  "hints": [
+    "Find the value of a full packet.",
+    "The weight is the packet price.",
+    "Use increasing budgets for repeat purchases."
+  ],
+  "solution": "def sweetness(counts, scores, prices, budget):\n    best = [0]*(budget+1)\n    for n,s,p in zip(counts, scores, prices):\n        for b in range(p, budget+1):\n            best[b] = max(best[b], best[b-p] + n*s)\n    return best[budget]\n",
+  "explanation": "A packet contributes count times score while consuming its price once. After a purchase the same type is available in the smaller subproblem. O(types × budget) time and O(budget) space."
+}

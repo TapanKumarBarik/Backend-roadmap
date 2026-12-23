@@ -2,7 +2,7 @@
 
 A day-by-day software engineering program: problem solving and DSA from basics to advanced, CS fundamentals, low-level and high-level design, and data engineering, with practice problems for every lecture.
 
-> **Build status:** the full map is in place: 14 tracks and 182 lectures. 72 of the 182 lectures are written (complete tracks: [Introduction](01-introduction/README.md), [Problem Solving Foundations 1](02-problem-solving-foundations-1/README.md), [Problem Solving Foundations 2](03-problem-solving-foundations-2/README.md), [Advanced DSA 1](04-advanced-dsa-1/README.md)); the rest are marked *Soon* and are being written one lecture at a time, each with notes, code to run and practice problems.
+> **Build status:** The program has 14 tracks. 78 of the 182 lectures are written. The first six tracks are complete. [Advanced DSA 4](07-advanced-dsa-4/README.md) begins with six dynamic programming lectures, each with runnable examples, a study guide and practice problems. Upcoming lectures are marked *Soon*.
 
 ## Tracks (14 tracks, 182 lectures)
 

@@ -1,0 +1,27 @@
+{
+  "title": "Minimum Number of Squares",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/01-dynamic-programming-1/README.md",
+  "description": "Find the minimum count of perfect squares that sum to A.",
+  "statement": "Write `fewest_squares(n)`. Return the smallest number of positive perfect squares summing to n. Repetitions are allowed. Return 0 for zero. 0 ≤ n ≤ 10000.\n\n**Examples**\n\n```python\nfewest_squares(12)  # 3\nfewest_squares(13)  # 2\n```",
+  "starter": "def fewest_squares(n):\n    ...\n",
+  "tests": [
+    "assert fewest_squares(12) == 3",
+    "assert fewest_squares(13) == 2",
+    "assert fewest_squares(0) == 0",
+    "assert fewest_squares(1) == 1",
+    "assert fewest_squares(2) == 2",
+    "assert fewest_squares(3) == 3",
+    "assert fewest_squares(7) == 4",
+    "assert fewest_squares(16) == 1",
+    "assert fewest_squares(43) == 3"
+  ],
+  "hints": [
+    "Choose the final square.",
+    "A remainder of zero needs no terms.",
+    "Try every square no larger than the current total."
+  ],
+  "solution": "def fewest_squares(n):\n    from math import isqrt\n    dp = [0]\n    for s in range(1, n+1):\n        dp.append(1 + min(dp[s-k*k] for k in range(1, isqrt(s)+1)))\n    return dp[n]\n",
+  "explanation": "Each candidate removes one square and leaves an optimally solved remainder. Ones always give a feasible upper bound. O(n√n) time, O(n) space."
+}

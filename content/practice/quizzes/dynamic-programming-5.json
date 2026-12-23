@@ -1,0 +1,377 @@
+{
+  "title": "Dynamic Programming 5",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/05-dynamic-programming-5/README.md",
+  "description": "What does the best ending let you do next?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the strict LIS length of [4,4,4]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Equal neighbors cannot extend a strict chain."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which tail gets replaced for strict LIS?",
+      "options": [
+        {
+          "id": "a",
+          "text": "First tail above x only"
+        },
+        {
+          "id": "b",
+          "text": "First tail at least x"
+        },
+        {
+          "id": "c",
+          "text": "Largest tail always"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Equality replaces instead of extending."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "After 3,1,5,2 what are the minimum tails?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,5"
+        },
+        {
+          "id": "b",
+          "text": "3,5"
+        },
+        {
+          "id": "c",
+          "text": "1,2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two replaces five for length two."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Can the final tails array always be printed as a witness?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Only for even length"
+        },
+        {
+          "id": "c",
+          "text": "Yes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Replacements can put late indices before earlier ones."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How fast is binary-search tails tracking for n inputs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n²) necessarily"
+        },
+        {
+          "id": "b",
+          "text": "O(1)"
+        },
+        {
+          "id": "c",
+          "text": "O(n log n)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each element uses one search and one slot change."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the palindrome subsequence length of bbbab?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Delete a and retain four copies of b."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How long is a singleton palindrome?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Its only letter mirrors itself."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What do equal endpoints contribute around an interior?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No letter"
+        },
+        {
+          "id": "b",
+          "text": "One letter"
+        },
+        {
+          "id": "c",
+          "text": "Two letters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both endpoint positions can be used."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the reduced regex syntax, what does dot consume?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly one character"
+        },
+        {
+          "id": "b",
+          "text": "Any run"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dot represents one atom matching any letter."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What can regex a* match?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single b"
+        },
+        {
+          "id": "b",
+          "text": "The word ab"
+        },
+        {
+          "id": "c",
+          "text": "Empty text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It repeats only the atom a, possibly zero times."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How far left does skipping a regex atom and star move?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Zero columns"
+        },
+        {
+          "id": "b",
+          "text": "One column"
+        },
+        {
+          "id": "c",
+          "text": "Two columns"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The optional unit contains both tokens."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Capacity is huge but total value is 40. How many value slots?",
+      "options": [
+        {
+          "id": "a",
+          "text": "40"
+        },
+        {
+          "id": "b",
+          "text": "39"
+        },
+        {
+          "id": "c",
+          "text": "41"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Include value zero."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What belongs in an exact-value slot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "First item index"
+        },
+        {
+          "id": "b",
+          "text": "Maximum weight"
+        },
+        {
+          "id": "c",
+          "text": "Minimum weight"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Lighter solutions allow all extensions available to heavier ones."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Flipping a subset totaling 6 changes the sum by how much?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decreases by 12"
+        },
+        {
+          "id": "b",
+          "text": "Increases by 12"
+        },
+        {
+          "id": "c",
+          "text": "Decreases by 6"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The positive six becomes negative six."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For [1,2,3], how many flips optimally achieve zero?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Flipping the three beats flipping one and two on the tie-break."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What upper bound keeps a flipped total nonnegative?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Half the original sum rounded down"
+        },
+        {
+          "id": "b",
+          "text": "The full sum"
+        },
+        {
+          "id": "c",
+          "text": "The largest item"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The residual must satisfy total−2s at least zero."
+    }
+  ]
+}

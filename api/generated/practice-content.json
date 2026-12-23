@@ -178193,6 +178193,2268 @@
     }
    ]
   },
+  "dynamic-programming-1": {
+   "title": "Dynamic Programming 1",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/01-dynamic-programming-1/README.md",
+   "description": "When two different paths leave the same work",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What can two routes to step 3 share if future jumps depend only on position?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Their entire past"
+      },
+      {
+       "id": "b",
+       "text": "Their last jump"
+      },
+      {
+       "id": "c",
+       "text": "The remaining climb"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The available future moves are identical at the same landing."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is S(0) for ordered climbs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One empty sequence reaches the ground."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How many climbs reach step 5 using ones and twos?",
+     "options": [
+      {
+       "id": "a",
+       "text": "13"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Steps four and three supply five and three routes."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which last jumps can reach step 2?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only two"
+      },
+      {
+       "id": "b",
+       "text": "Only one"
+      },
+      {
+       "id": "c",
+       "text": "One or two"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "There is a path from one and a direct jump from ground."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How many climbs reach 4 if step 3 is closed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Both ways to reach step two can jump over the closed step."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is F(6) with F(0)=0 and F(1)=1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "13"
+      },
+      {
+       "id": "b",
+       "text": "8"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The sequence begins 0,1,1,2,3,5,8."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does memoization save?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The answer for each solved state"
+      },
+      {
+       "id": "b",
+       "text": "Every call stack forever"
+      },
+      {
+       "id": "c",
+       "text": "Only the final call"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A later request with the same inputs can return the saved answer."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why can a memoized recursion still overflow the stack?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The first descent can be deep"
+      },
+      {
+       "id": "b",
+       "text": "Every state is zero"
+      },
+      {
+       "id": "c",
+       "text": "The table is sorted"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Caching repeated work does not shorten the first dependency chain."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What must a bottom-up order respect?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Largest indices first always"
+      },
+      {
+       "id": "b",
+       "text": "Smallest answers first"
+      },
+      {
+       "id": "c",
+       "text": "Dependencies before their users"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "An update needs its input states to be ready."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How many squares suffice for 12 at minimum?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Three fours work and no pair of positive squares totals twelve."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which endings can decode 10?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only the pair 10"
+      },
+      {
+       "id": "b",
+       "text": "Both"
+      },
+      {
+       "id": "c",
+       "text": "Only the digit 0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A zero cannot stand alone."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How many readings does 226 have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The splits are 2·2·6, 22·6 and 2·26."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How many ordered die sequences total 3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The sequences are 3, 12, 21 and 111."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How many groupings for three distinct guests alone or in pairs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "All single or one of three possible pairs."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does selecting one cell block in a two-row grid with diagonals?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only its column"
+      },
+      {
+       "id": "b",
+       "text": "Both neighboring columns"
+      },
+      {
+       "id": "c",
+       "text": "Only its row"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every cell in a neighboring column touches vertically offset or horizontal positions."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "How many legal two-evening plans use game, film and rest if only rest may repeat?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "9"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Of nine ordered pairs only game-game and film-film are illegal."
+    }
+   ]
+  },
+  "dynamic-programming-2": {
+   "title": "Dynamic Programming 2",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/02-dynamic-programming-2/README.md",
+   "description": "What must be true when you reach this cell?",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which predecessors enter a cell on a right-and-down grid?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both diagonals"
+      },
+      {
+       "id": "b",
+       "text": "Below and right"
+      },
+      {
+       "id": "c",
+       "text": "Above and left"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Reverse the legal incoming moves."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How many routes enter a blocked start?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Depends on the goal"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "No path can occupy the first tile."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the route count on an open 3 by 3 grid?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "9"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Choose two of the four moves to be right."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Close the center of that 3 by 3 grid. How many remain?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Only the two border routes survive."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What should a wall do to a rolling count?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reset it to zero"
+      },
+      {
+       "id": "b",
+       "text": "Leave it unchanged"
+      },
+      {
+       "id": "c",
+       "text": "Increment it"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The old value belongs to the tile above and cannot pass through."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which sentinel represents an unavailable minimum-cost move?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Positive infinity"
+      },
+      {
+       "id": "b",
+       "text": "Negative infinity"
+      },
+      {
+       "id": "c",
+       "text": "Zero"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "An impossible predecessor must never beat a real cost."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the cost of a one-cell route containing −4?",
+     "options": [
+      {
+       "id": "a",
+       "text": "−4"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The start and goal coincide and the tile is charged once."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why do signed costs work on this grid?",
+     "options": [
+      {
+       "id": "a",
+       "text": "There are no obstacles"
+      },
+      {
+       "id": "b",
+       "text": "Negative cells are ignored"
+      },
+      {
+       "id": "c",
+       "text": "Every move advances the coordinate sum"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The dependency graph is acyclic."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the minimum entry health for a single room of −6?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "One health must remain after losing six."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "A +20 room leads to a requirement of 8. What is needed before entry?",
+     "options": [
+      {
+       "id": "a",
+       "text": "−12"
+      },
+      {
+       "id": "b",
+       "text": "8"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Health must already be positive on entry."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which way is a survival table normally filled?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In arbitrary order"
+      },
+      {
+       "id": "b",
+       "text": "From the top only"
+      },
+      {
+       "id": "c",
+       "text": "From goal to start"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A room needs the requirement of its successors."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which children follow column 2 of a triangle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 and 3"
+      },
+      {
+       "id": "b",
+       "text": "Only 2"
+      },
+      {
+       "id": "c",
+       "text": "2 and 3"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The legal next positions are j and j+1."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Previous costs are 4,4,9. What can follow into column zero before adding local cost?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "9"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The other four lives at a different index."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does a histogram bar count here?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Width of the row"
+      },
+      {
+       "id": "b",
+       "text": "All ones ever seen"
+      },
+      {
+       "id": "c",
+       "text": "Consecutive ones ending in this row"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A zero interrupts the vertical run."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which histogram input closes all unfinished positive bars?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A trailing maximum"
+      },
+      {
+       "id": "b",
+       "text": "A trailing zero"
+      },
+      {
+       "id": "c",
+       "text": "A second copy of the first bar"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The sentinel forces all taller bars off the stack."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "How many working counts are needed to scan r rows and c columns in row order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(rc) always"
+      },
+      {
+       "id": "b",
+       "text": "O(c)"
+      },
+      {
+       "id": "c",
+       "text": "O(1) always"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An overwritten column and its left neighbor carry the two dependencies."
+    }
+   ]
+  },
+  "dynamic-programming-3": {
+   "title": "Dynamic Programming 3",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/03-dynamic-programming-3/README.md",
+   "description": "Can the same item go in twice?",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does a standard at-most knapsack cell store?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Best value within capacity"
+      },
+      {
+       "id": "b",
+       "text": "Unused weight only"
+      },
+      {
+       "id": "c",
+       "text": "Number of exact fills"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Feasible loads can leave capacity unused."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "One item weighs 2 and earns 4. Capacity 4, single use. Best value?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "There is only one physical copy."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "The same type can be reused. Best value now?",
+     "options": [
+      {
+       "id": "a",
+       "text": "12"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Two copies fit exactly."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which way should a single-use capacity loop move?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Randomly"
+      },
+      {
+       "id": "b",
+       "text": "Up"
+      },
+      {
+       "id": "c",
+       "text": "Down"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Smaller slots must still belong to the previous item set."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which way permits unlimited copies?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Up"
+      },
+      {
+       "id": "b",
+       "text": "Only even capacities"
+      },
+      {
+       "id": "c",
+       "text": "Down"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The take branch may read a smaller state already updated by this type."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "A zero-weight reusable item has positive value. What happens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Exactly one copy fits"
+      },
+      {
+       "id": "b",
+       "text": "Zero value"
+      },
+      {
+       "id": "c",
+       "text": "Unbounded value"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Every additional copy improves the score for free."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Capacity 4 with items (3,5),(2,3),(2,3). Best single-use value?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "8"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Both lighter items fit together."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is the exact cost for fill zero?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "Infinity"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An empty menu meets zero need at no charge."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which initial exact costs are unreachable before any dish?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All positive fills"
+      },
+      {
+       "id": "b",
+       "text": "Only zero"
+      },
+      {
+       "id": "c",
+       "text": "Only odd fills"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "No positive amount can be supplied yet."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Can one unsplittable four-unit dish feed two guests needing two each?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only if discounted"
+      },
+      {
+       "id": "b",
+       "text": "No"
+      },
+      {
+       "id": "c",
+       "text": "Yes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each guest must independently receive exactly two."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is a packet of four candies worth at three sweetness units each?",
+     "options": [
+      {
+       "id": "a",
+       "text": "12"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The value includes every candy in the packet."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How many unordered ways make four from ones and twos?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Use zero, one or two copies of the two."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which loop belongs outside when counting coin combinations?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Amounts"
+      },
+      {
+       "id": "b",
+       "text": "Denominations"
+      },
+      {
+       "id": "c",
+       "text": "Last positions"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each combination then has a fixed type order."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How many ordered sequences of ones and twos total four?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The three permutations of 1,1,2 count separately."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What seeds a coin combination table at amount zero?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One empty choice"
+      },
+      {
+       "id": "b",
+       "text": "One per type"
+      },
+      {
+       "id": "c",
+       "text": "No choices"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The first coin extends the empty multiset."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "If integer weights and capacity all double, what happens to a dense capacity row?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Four times as many"
+      },
+      {
+       "id": "b",
+       "text": "About twice as many cells"
+      },
+      {
+       "id": "c",
+       "text": "Same number"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The numeric capacity sets the row length."
+    }
+   ]
+  },
+  "dynamic-programming-4": {
+   "title": "Dynamic Programming 4",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/04-dynamic-programming-4/README.md",
+   "description": "Two cursors, one table",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does cell (2,3) compare in a prefix table?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only letters at indices 2 and 3"
+      },
+      {
+       "id": "b",
+       "text": "Two suffixes of equal length"
+      },
+      {
+       "id": "c",
+       "text": "First two and first three letters"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Coordinates are consumed lengths."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the LCS length of ABCDE and ACE?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Gaps can be skipped."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the LCS with an empty string?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Other length"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "No letter can be shared."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which transition applies at matching LCS endings?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One plus left"
+      },
+      {
+       "id": "b",
+       "text": "One plus diagonal"
+      },
+      {
+       "id": "c",
+       "text": "Reset to zero"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The match extends two shorter prefixes."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which transition applies at mismatching LCS endings?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Minimum of above and left"
+      },
+      {
+       "id": "b",
+       "text": "Maximum of above and left"
+      },
+      {
+       "id": "c",
+       "text": "Always zero"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Drop either unmatched ending."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What must a common substring preserve that a subsequence may skip?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Original alphabet"
+      },
+      {
+       "id": "b",
+       "text": "Letter order"
+      },
+      {
+       "id": "c",
+       "text": "Contiguity"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A substring cannot jump over an interior letter."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the edit cost from empty to cat?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Insert three characters."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is the unit edit distance from cat to cut?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One substitution suffices."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which edit comes from above when rows track source prefixes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Insertion"
+      },
+      {
+       "id": "b",
+       "text": "Free copy"
+      },
+      {
+       "id": "c",
+       "text": "Deletion"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Remove the extra source character."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What cost relates LCS to insertion and deletion only?",
+     "options": [
+      {
+       "id": "a",
+       "text": "m+n−2L"
+      },
+      {
+       "id": "b",
+       "text": "m+n−L"
+      },
+      {
+       "id": "c",
+       "text": "L"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Every shared letter saves one deletion and one insertion."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How many embeddings of aa occur in aaa?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Choose two of the three positions."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why update target counts backwards?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Avoid using one source character twice"
+      },
+      {
+       "id": "b",
+       "text": "Allow unlimited repeats"
+      },
+      {
+       "id": "c",
+       "text": "Reverse the target"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The shorter target count must still describe the previous source prefix."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How many index selections spell the empty target?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Source length"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The empty index list is unique."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which wildcard matches exactly one letter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both always"
+      },
+      {
+       "id": "b",
+       "text": "?"
+      },
+      {
+       "id": "c",
+       "text": "*"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The star may also consume nothing or many characters."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Does wildcard a*b match ab?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only with a space"
+      },
+      {
+       "id": "b",
+       "text": "Yes"
+      },
+      {
+       "id": "c",
+       "text": "No"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The star may consume zero characters."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Can wildcard abc match abcd as a whole?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No"
+      },
+      {
+       "id": "b",
+       "text": "Only with repeated letters"
+      },
+      {
+       "id": "c",
+       "text": "Yes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The last character is unconsumed."
+    }
+   ]
+  },
+  "dynamic-programming-5": {
+   "title": "Dynamic Programming 5",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/05-dynamic-programming-5/README.md",
+   "description": "What does the best ending let you do next?",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the strict LIS length of [4,4,4]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Equal neighbors cannot extend a strict chain."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which tail gets replaced for strict LIS?",
+     "options": [
+      {
+       "id": "a",
+       "text": "First tail above x only"
+      },
+      {
+       "id": "b",
+       "text": "First tail at least x"
+      },
+      {
+       "id": "c",
+       "text": "Largest tail always"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Equality replaces instead of extending."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "After 3,1,5,2 what are the minimum tails?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1,5"
+      },
+      {
+       "id": "b",
+       "text": "3,5"
+      },
+      {
+       "id": "c",
+       "text": "1,2"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Two replaces five for length two."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Can the final tails array always be printed as a witness?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No"
+      },
+      {
+       "id": "b",
+       "text": "Only for even length"
+      },
+      {
+       "id": "c",
+       "text": "Yes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Replacements can put late indices before earlier ones."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How fast is binary-search tails tracking for n inputs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(n²) necessarily"
+      },
+      {
+       "id": "b",
+       "text": "O(1)"
+      },
+      {
+       "id": "c",
+       "text": "O(n log n)"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each element uses one search and one slot change."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is the palindrome subsequence length of bbbab?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Delete a and retain four copies of b."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How long is a singleton palindrome?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Its only letter mirrors itself."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What do equal endpoints contribute around an interior?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No letter"
+      },
+      {
+       "id": "b",
+       "text": "One letter"
+      },
+      {
+       "id": "c",
+       "text": "Two letters"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Both endpoint positions can be used."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In the reduced regex syntax, what does dot consume?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Exactly one character"
+      },
+      {
+       "id": "b",
+       "text": "Any run"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Dot represents one atom matching any letter."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What can regex a* match?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A single b"
+      },
+      {
+       "id": "b",
+       "text": "The word ab"
+      },
+      {
+       "id": "c",
+       "text": "Empty text"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It repeats only the atom a, possibly zero times."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How far left does skipping a regex atom and star move?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Zero columns"
+      },
+      {
+       "id": "b",
+       "text": "One column"
+      },
+      {
+       "id": "c",
+       "text": "Two columns"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The optional unit contains both tokens."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Capacity is huge but total value is 40. How many value slots?",
+     "options": [
+      {
+       "id": "a",
+       "text": "40"
+      },
+      {
+       "id": "b",
+       "text": "39"
+      },
+      {
+       "id": "c",
+       "text": "41"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Include value zero."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What belongs in an exact-value slot?",
+     "options": [
+      {
+       "id": "a",
+       "text": "First item index"
+      },
+      {
+       "id": "b",
+       "text": "Maximum weight"
+      },
+      {
+       "id": "c",
+       "text": "Minimum weight"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Lighter solutions allow all extensions available to heavier ones."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Flipping a subset totaling 6 changes the sum by how much?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Decreases by 12"
+      },
+      {
+       "id": "b",
+       "text": "Increases by 12"
+      },
+      {
+       "id": "c",
+       "text": "Decreases by 6"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The positive six becomes negative six."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "For [1,2,3], how many flips optimally achieve zero?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Flipping the three beats flipping one and two on the tie-break."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What upper bound keeps a flipped total nonnegative?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Half the original sum rounded down"
+      },
+      {
+       "id": "b",
+       "text": "The full sum"
+      },
+      {
+       "id": "c",
+       "text": "The largest item"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The residual must satisfy total−2s at least zero."
+    }
+   ]
+  },
+  "dynamic-programming-6": {
+   "title": "Dynamic Programming 6",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/06-dynamic-programming-6/README.md",
+   "description": "Choose the final split first",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many dimension entries describe five compatible matrices?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "10"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Adjacent matrices share one dimension."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the chain cost of a single matrix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "Rows times columns"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "There is no product to evaluate."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How many scalar multiplications combine 2 by 3 and 3 by 4?",
+     "options": [
+      {
+       "id": "a",
+       "text": "24"
+      },
+      {
+       "id": "b",
+       "text": "12"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Every one of eight output entries uses three products."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which intervals are solved first?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Random"
+      },
+      {
+       "id": "b",
+       "text": "Shortest"
+      },
+      {
+       "id": "c",
+       "text": "Longest"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every split uses shorter chains."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "For dimensions 10,30,5,60, which order wins?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A(BC)"
+      },
+      {
+       "id": "b",
+       "text": "(AB)C"
+      },
+      {
+       "id": "c",
+       "text": "Tie"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The totals are 4500 and 27000."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why is the ordinary matrix-chain algorithm cubic?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cubic storage"
+      },
+      {
+       "id": "b",
+       "text": "Three matrices only"
+      },
+      {
+       "id": "c",
+       "text": "Quadratic intervals and linear splits"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each endpoint pair can have many internal split positions."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How many cuts split aab into palindromes at minimum?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Separate aa from b."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How many cuts for racecar?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The entire word is already a palindrome."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why use a virtual prefix cost of −1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cancel the charge before the first block"
+      },
+      {
+       "id": "b",
+       "text": "Allow negative final cuts"
+      },
+      {
+       "id": "c",
+       "text": "Represent an impossible solution"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The first block needs no separator."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which requirement distinguishes palindrome blocks from subsequences?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorted letters"
+      },
+      {
+       "id": "b",
+       "text": "Contiguous coverage"
+      },
+      {
+       "id": "c",
+       "text": "Distinct letters"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every input letter must belong to one block."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How many noncrossing pairings for four labeled points?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "One of the three possible pairings crosses."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How many pairings does an empty region contribute?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "One empty completion preserves the product with the other side."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why multiply counts on two sides of a fixed chord?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Point labels are equal"
+      },
+      {
+       "id": "b",
+       "text": "Choices are independent"
+      },
+      {
+       "id": "c",
+       "text": "The first chord counts twice"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every valid drawing on one side combines with every drawing on the other."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "After consuming i and j source letters, how many target letters are consumed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "i times j"
+      },
+      {
+       "id": "b",
+       "text": "Maximum of i and j"
+      },
+      {
+       "id": "c",
+       "text": "i+j"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each step consumes one letter from one source."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Does ab and cd interleave to adbc?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No"
+      },
+      {
+       "id": "b",
+       "text": "Yes"
+      },
+      {
+       "id": "c",
+       "text": "Only if a is used first"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The d occurs before c, reversing their required order."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "How should equal envelope widths be ordered before height LIS?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Randomly"
+      },
+      {
+       "id": "b",
+       "text": "Ascending height"
+      },
+      {
+       "id": "c",
+       "text": "Descending height"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A strict increasing run cannot then take two envelopes with equal width."
+    }
+   ]
+  },
   "embeddings-and-vector-search": {
    "title": "Embeddings and vector search",
    "topic": "embeddings",

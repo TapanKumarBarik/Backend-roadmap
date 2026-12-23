@@ -1,0 +1,25 @@
+{
+  "title": "Cutting a Rod",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/05-dynamic-programming-5/README.md",
+  "description": "Cut a rod into pieces to maximise total price given the price of each length.",
+  "statement": "Write `rod_revenue(prices)`. A rod has length len(prices). A piece of length i earns prices[i−1]. Cut into positive integer lengths totaling the full rod, or leave it whole. Return maximum revenue. Up to 1000 nonnegative integer prices of at most 1000000.\n\n**Examples**\n\n```python\nrod_revenue([1,5,8,9])  # 10\nrod_revenue([2,3,7])  # 7\n```",
+  "starter": "def rod_revenue(prices):\n    ...\n",
+  "tests": [
+    "assert rod_revenue([1,5,8,9]) == 10",
+    "assert rod_revenue([2,3,7]) == 7",
+    "assert rod_revenue([]) == 0",
+    "assert rod_revenue([4]) == 4",
+    "assert rod_revenue([3,1,1,1]) == 12",
+    "assert rod_revenue([0,0]) == 0",
+    "assert rod_revenue([1,5,8,9,10,17,17,20]) == 22"
+  ],
+  "hints": [
+    "Fix the first piece length.",
+    "The remaining rod is a smaller copy.",
+    "Include the option to take the whole length."
+  ],
+  "solution": "def rod_revenue(prices):\n    best = [0]\n    for length in range(1,len(prices)+1):\n        best.append(max(prices[k-1]+best[length-k] for k in range(1,length+1)))\n    return best[-1]\n",
+  "explanation": "Every cutting starts with some length k. Pair its revenue with the optimal remainder. Trying all k for all lengths costs O(n²) time and O(n) space."
+}

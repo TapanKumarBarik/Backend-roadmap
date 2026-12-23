@@ -1,0 +1,25 @@
+{
+  "title": "0-1 Knapsack II",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/05-dynamic-programming-5/README.md",
+  "description": "0/1 knapsack where values are small and weights large; DP over value instead of weight.",
+  "statement": "Write `value_pack(weights, values, capacity)`. Each item may be taken once. Return the maximum total value within capacity. Up to 100 items with integer weights in [1,10^9] and values in [1,100]. The two arrays have equal length. Integer capacity from 0 to 10^12. Avoid a table indexed by capacity.\n\n**Examples**\n\n```python\nvalue_pack([6,4,3],[4,3,2],7)  # 5\nvalue_pack([8],[3],7)  # 0\n```",
+  "starter": "def value_pack(weights, values, capacity):\n    ...\n",
+  "tests": [
+    "assert value_pack([6,4,3],[4,3,2],7) == 5",
+    "assert value_pack([8],[3],7) == 0",
+    "assert value_pack([],[],0) == 0",
+    "assert value_pack([2,2],[1,1],4) == 2",
+    "assert value_pack([2,8],[3,3],4) == 3",
+    "assert value_pack([10**9,10**9],[3,5],10**12) == 8",
+    "assert value_pack([4,5],[2,4],0) == 0"
+  ],
+  "hints": [
+    "Which numerical dimension is actually small?",
+    "Minimize weight for each exact value.",
+    "Walk value totals downwards."
+  ],
+  "solution": "def value_pack(weights, values, capacity):\n    from math import inf\n    total = sum(values)\n    weight = [0] + [inf]*total\n    for w,v in zip(weights, values):\n        for s in range(total, v-1, -1):\n            weight[s] = min(weight[s], weight[s-v]+w)\n    return max(s for s in range(total+1) if weight[s] <= capacity)\n",
+  "explanation": "Saving the least weight at a value dominates every heavier way of attaining that value. Descending updates enforce one use. Scan for the largest affordable value. O(nV) time and O(V) space for total value V."
+}

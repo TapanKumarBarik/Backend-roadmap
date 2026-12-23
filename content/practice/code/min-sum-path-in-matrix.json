@@ -1,0 +1,25 @@
+{
+  "title": "Min Sum Path in Matrix",
+  "topic": "dynamic-programming",
+  "difficulty": "beginner",
+  "module": "sde-program/07-advanced-dsa-4/02-dynamic-programming-2/README.md",
+  "description": "Find the minimum-sum path from top-left to bottom-right moving only right or down.",
+  "statement": "Write `route_cost(grid)`. Minimize the sum on a top-left to bottom-right route using right and down moves. Include both endpoints. Rectangular grid with 1 to 300 rows and columns and signed integer entries of magnitude at most 1000000.\n\n**Examples**\n\n```python\nroute_cost([[1,3],[1,1]])  # 3\nroute_cost([[5,-2,1]])  # 4\n```",
+  "starter": "def route_cost(grid):\n    ...\n",
+  "tests": [
+    "assert route_cost([[1,3],[1,1]]) == 3",
+    "assert route_cost([[5,-2,1]]) == 4",
+    "assert route_cost([[-7]]) == -7",
+    "assert route_cost([[4],[5],[1]]) == 10",
+    "assert route_cost([[1,2,3],[4,-5,2]]) == 0",
+    "assert route_cost([[1,2,100],[4,100,1],[1,1,1]]) == 8",
+    "assert route_cost([[0,0],[0,0]]) == 0"
+  ],
+  "hints": [
+    "Use the cheapest cost ending at each cell.",
+    "Missing neighbors are unreachable.",
+    "Seed only one incoming edge with zero."
+  ],
+  "solution": "def route_cost(grid):\n    from math import inf\n    dp = [inf]*len(grid[0])\n    dp[0] = 0\n    for row in grid:\n        left = inf\n        for j, cost in enumerate(row):\n            left = dp[j] = cost + min(dp[j], left)\n    return dp[-1]\n",
+  "explanation": "Any optimal route enters from a cheaper reachable predecessor, since a more expensive prefix can be exchanged without changing the suffix. Signed costs are safe because every move advances. O(rc) time and O(c) memory."
+}

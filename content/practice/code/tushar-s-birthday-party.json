@@ -1,0 +1,26 @@
+{
+  "title": "Tushar's Birthday Party",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/04-dynamic-programming-4/README.md",
+  "description": "Each friend must eat exactly their capacity from unlimited dishes (with fill and cost); minimise the total cost.",
+  "statement": "Write `party_cost(needs, fills, costs)`. Each guest must receive exactly their required fill. Dishes cannot be split or shared. Dish i supplies fills[i] for costs[i] and can be ordered repeatedly. Return minimum combined cost, or -1 if impossible. Up to 1000 integer needs in [0,10000] and up to 100 dish types with positive integer fills and costs no larger than 10000.\n\n**Examples**\n\n```python\nparty_cost([2,3],[1,2],[3,4])  # 11\nparty_cost([3],[2],[1])  # -1\n```",
+  "starter": "def party_cost(needs, fills, costs):\n    ...\n",
+  "tests": [
+    "assert party_cost([2,3],[1,2],[3,4]) == 11",
+    "assert party_cost([3],[2],[1]) == -1",
+    "assert party_cost([],[],[]) == 0",
+    "assert party_cost([0],[],[]) == 0",
+    "assert party_cost([4,4],[2],[3]) == 12",
+    "assert party_cost([1,2],[3],[1]) == -1",
+    "assert party_cost([5],[2,3],[2,5]) == 7",
+    "assert party_cost([2,2],[4],[1]) == -1"
+  ],
+  "hints": [
+    "Each guest has an independent exact target.",
+    "Start all positive fills unreachable.",
+    "Solve once up to the largest need and reuse the costs."
+  ],
+  "solution": "def party_cost(needs, fills, costs):\n    from math import inf\n    dp = [0] + [inf]*max(needs, default=0)\n    for f,c in zip(fills, costs):\n        for t in range(f, len(dp)):\n            dp[t] = min(dp[t], dp[t-f]+c)\n    answer = sum(dp[t] for t in needs)\n    return -1 if answer == inf else answer\n",
+  "explanation": "A last dish of fill f extends an exact solution for t−f. Infinity protects impossible remainders. Sum separate answers because dishes cannot be shared. O(types × max need + guests) time and O(max need + 1) extra space."
+}

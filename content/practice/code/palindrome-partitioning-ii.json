@@ -1,0 +1,27 @@
+{
+  "title": "Palindrome Partitioning II",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/06-dynamic-programming-6/README.md",
+  "description": "Find the minimum cuts needed to split a string into palindromes.",
+  "statement": "Write `min_cuts(text)`. Cut a string of up to 700 lowercase letters into contiguous palindromes. Return the minimum number of cuts. Empty text needs zero cuts.\n\n**Examples**\n\n```python\nmin_cuts('aab')  # 1\nmin_cuts('racecar')  # 0\n```",
+  "starter": "def min_cuts(text):\n    ...\n",
+  "tests": [
+    "assert min_cuts('aab') == 1",
+    "assert min_cuts('racecar') == 0",
+    "assert min_cuts('') == 0",
+    "assert min_cuts('z') == 0",
+    "assert min_cuts('abc') == 2",
+    "assert min_cuts('abbaeae') == 1",
+    "assert min_cuts('ababbbabbababa') == 3",
+    "assert min_cuts('aa') == 0",
+    "assert min_cuts('banana') == 1"
+  ],
+  "hints": [
+    "Which palindrome forms the last block?",
+    "Precompute valid intervals as right endpoints advance.",
+    "The first block needs no cut before it."
+  ],
+  "solution": "def min_cuts(text):\n    n = len(text)\n    if n == 0:\n        return 0\n    pal = [[False]*n for _ in range(n)]\n    cuts = [-1] + list(range(n))\n    for j in range(n):\n        for i in range(j+1):\n            if text[i] == text[j] and (j-i < 2 or pal[i+1][j-1]):\n                pal[i][j] = True\n                cuts[j+1] = min(cuts[j+1], cuts[i]+1)\n    return cuts[n]\n",
+  "explanation": "If text[i..j] is a palindrome, append it to an optimal partition of the first i characters. A virtual cost of −1 for the empty prefix cancels the cut before the first block. O(n²) time and space."
+}

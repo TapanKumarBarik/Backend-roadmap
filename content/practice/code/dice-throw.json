@@ -1,0 +1,26 @@
+{
+  "title": "Dice throw",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/01-dynamic-programming-1/README.md",
+  "description": "Count the ways to get sum A by throwing a six-sided die any number of times, modulo 1e9+7.",
+  "statement": "Write `dice_ways(target)`. Roll a standard six-sided die any number of times. Count ordered sequences with sum exactly target, modulo 1,000,000,007. The empty sequence scores zero. 0 ≤ target ≤ 100000.\n\n**Examples**\n\n```python\ndice_ways(3)  # 4\ndice_ways(6)  # 32\n```",
+  "starter": "def dice_ways(target):\n    ...\n",
+  "tests": [
+    "assert dice_ways(3) == 4",
+    "assert dice_ways(6) == 32",
+    "assert dice_ways(7) == 63",
+    "assert dice_ways(0) == 1",
+    "assert dice_ways(1) == 1",
+    "assert dice_ways(2) == 2",
+    "assert dice_ways(12) == 1936",
+    "assert dice_ways(45) == 125156805"
+  ],
+  "hints": [
+    "Fix the last face.",
+    "Sum only reachable predecessor totals.",
+    "Keep the empty sequence at sum zero."
+  ],
+  "solution": "def dice_ways(target):\n    ways = [1] + [0]*target\n    for s in range(1, target+1):\n        ways[s] = sum(ways[s-f] for f in range(1, min(s, 6)+1)) % 1_000_000_007\n    return ways[target]\n",
+  "explanation": "Remove the final face f to get a sequence worth s−f. The six cases are disjoint. The base count of one makes a single roll possible. O(6n) time and O(n) space."
+}

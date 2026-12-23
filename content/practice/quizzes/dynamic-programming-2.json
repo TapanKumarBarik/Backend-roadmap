@@ -1,0 +1,377 @@
+{
+  "title": "Dynamic Programming 2",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/02-dynamic-programming-2/README.md",
+  "description": "What must be true when you reach this cell?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which predecessors enter a cell on a right-and-down grid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both diagonals"
+        },
+        {
+          "id": "b",
+          "text": "Below and right"
+        },
+        {
+          "id": "c",
+          "text": "Above and left"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Reverse the legal incoming moves."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many routes enter a blocked start?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Depends on the goal"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No path can occupy the first tile."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the route count on an open 3 by 3 grid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Choose two of the four moves to be right."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Close the center of that 3 by 3 grid. How many remain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only the two border routes survive."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should a wall do to a rolling count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reset it to zero"
+        },
+        {
+          "id": "b",
+          "text": "Leave it unchanged"
+        },
+        {
+          "id": "c",
+          "text": "Increment it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The old value belongs to the tile above and cannot pass through."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which sentinel represents an unavailable minimum-cost move?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Positive infinity"
+        },
+        {
+          "id": "b",
+          "text": "Negative infinity"
+        },
+        {
+          "id": "c",
+          "text": "Zero"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An impossible predecessor must never beat a real cost."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the cost of a one-cell route containing −4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "−4"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The start and goal coincide and the tile is charged once."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do signed costs work on this grid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "There are no obstacles"
+        },
+        {
+          "id": "b",
+          "text": "Negative cells are ignored"
+        },
+        {
+          "id": "c",
+          "text": "Every move advances the coordinate sum"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The dependency graph is acyclic."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the minimum entry health for a single room of −6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One health must remain after losing six."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A +20 room leads to a requirement of 8. What is needed before entry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "−12"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Health must already be positive on entry."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which way is a survival table normally filled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In arbitrary order"
+        },
+        {
+          "id": "b",
+          "text": "From the top only"
+        },
+        {
+          "id": "c",
+          "text": "From goal to start"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A room needs the requirement of its successors."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which children follow column 2 of a triangle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 and 3"
+        },
+        {
+          "id": "b",
+          "text": "Only 2"
+        },
+        {
+          "id": "c",
+          "text": "2 and 3"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The legal next positions are j and j+1."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Previous costs are 4,4,9. What can follow into column zero before adding local cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The other four lives at a different index."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a histogram bar count here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Width of the row"
+        },
+        {
+          "id": "b",
+          "text": "All ones ever seen"
+        },
+        {
+          "id": "c",
+          "text": "Consecutive ones ending in this row"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A zero interrupts the vertical run."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which histogram input closes all unfinished positive bars?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A trailing maximum"
+        },
+        {
+          "id": "b",
+          "text": "A trailing zero"
+        },
+        {
+          "id": "c",
+          "text": "A second copy of the first bar"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The sentinel forces all taller bars off the stack."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How many working counts are needed to scan r rows and c columns in row order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(rc) always"
+        },
+        {
+          "id": "b",
+          "text": "O(c)"
+        },
+        {
+          "id": "c",
+          "text": "O(1) always"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An overwritten column and its left neighbor carry the two dependencies."
+    }
+  ]
+}

@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 342,
-    "todo": 418
+    "exists": 373,
+    "todo": 387
   },
   "problems": [
     {
@@ -4339,8 +4339,8 @@
       "companies": [],
       "description": "0/1 knapsack where values are small and weights large; DP over value instead of weight.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "0-1-knapsack-ii",
+      "status": "exists"
     },
     {
       "slug": "buying-candies",
@@ -4352,8 +4352,8 @@
       "companies": [],
       "description": "Buy candy packets (each with a sweetness and cost) within a budget to maximise total sweetness (unbounded knapsack).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "buying-candies",
+      "status": "exists"
     },
     {
       "slug": "coin-sum-infinite",
@@ -4365,8 +4365,8 @@
       "companies": [],
       "description": "Count the ways to make a sum using unlimited coins of given denominations.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "coin-sum-infinite",
+      "status": "exists"
     },
     {
       "slug": "coins-and-travel",
@@ -4391,8 +4391,8 @@
       "companies": [],
       "description": "Cut a rod into pieces to maximise total price given the price of each length.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cutting-a-rod",
+      "status": "exists"
     },
     {
       "slug": "cyclic-permutation-queries",
@@ -4417,8 +4417,8 @@
       "companies": [],
       "description": "Count the ways to get sum A by throwing a six-sided die any number of times, modulo 1e9+7.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "dice-throw",
+      "status": "exists"
     },
     {
       "slug": "distinct-subsequences",
@@ -4430,8 +4430,8 @@
       "companies": [],
       "description": "Count the distinct subsequences of A that equal B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "count-target-subsequences",
+      "status": "exists"
     },
     {
       "slug": "double-sum",
@@ -4456,8 +4456,8 @@
       "companies": [],
       "description": "Find the minimum initial health for a knight to reach the princess through a grid of positive and negative cells.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "dungeon-princess",
+      "status": "exists"
     },
     {
       "slug": "edit-distance",
@@ -4482,8 +4482,8 @@
       "companies": [],
       "description": "Compute the Nth Fibonacci number with DP or memoisation.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "fibonacci-number",
+      "status": "exists"
     },
     {
       "slug": "find-magic-numbers",
@@ -4508,8 +4508,8 @@
       "companies": [],
       "description": "Flip the signs of some elements so the total sum is the smallest non-negative value, using the minimum number of flips.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "flip-array",
+      "status": "exists"
     },
     {
       "slug": "game-on-tree",
@@ -4547,8 +4547,8 @@
       "companies": [],
       "description": "Check whether C is formed by interleaving A and B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "interleaving-strings",
+      "status": "exists"
     },
     {
       "slug": "intersecting-chords-in-a-circle",
@@ -4560,8 +4560,8 @@
       "companies": [],
       "description": "Count the ways to draw A non-intersecting chords between 2A points on a circle (Catalan number).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "intersecting-chords-in-a-circle",
+      "status": "exists"
     },
     {
       "slug": "jesse-and-maths",
@@ -4586,8 +4586,8 @@
       "companies": [],
       "description": "Each of A people can attend alone or pair with one other; count the arrangements (DP).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "let-s-party",
+      "status": "exists"
     },
     {
       "slug": "longest-common-subsequence",
@@ -4625,8 +4625,8 @@
       "companies": [],
       "description": "Find the length of the longest palindromic subsequence.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "longest-palindromic-subsequence",
+      "status": "exists"
     },
     {
       "slug": "matrix-chain-multiplication",
@@ -4638,8 +4638,8 @@
       "companies": [],
       "description": "Find the minimum number of scalar multiplications needed to multiply a chain of matrices.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "matrix-chain-multiplication",
+      "status": "exists"
     },
     {
       "slug": "max-rectangle-in-binary-matrix",
@@ -4651,8 +4651,8 @@
       "companies": [],
       "description": "Find the area of the largest rectangle of 1s in a binary matrix.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "max-rectangle-in-binary-matrix",
+      "status": "exists"
     },
     {
       "slug": "max-sum-path-in-binary-tree",
@@ -4677,8 +4677,8 @@
       "companies": [],
       "description": "In a 2 x N grid, choose numbers with no two adjacent (including vertically) to maximise the sum.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "max-sum-without-adjacent-elements",
+      "status": "exists"
     },
     {
       "slug": "min-sum-path-in-matrix",
@@ -4690,8 +4690,8 @@
       "companies": [],
       "description": "Find the minimum-sum path from top-left to bottom-right moving only right or down.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "min-sum-path-in-matrix",
+      "status": "exists"
     },
     {
       "slug": "min-sum-path-in-triangle",
@@ -4703,8 +4703,8 @@
       "companies": [],
       "description": "Find the minimum path sum from the top to the bottom of a triangle.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "min-sum-path-in-triangle",
+      "status": "exists"
     },
     {
       "slug": "minimum-falling-path-sum-ii",
@@ -4716,8 +4716,8 @@
       "companies": [],
       "description": "Find the minimum falling path sum where consecutive rows cannot use the same column.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "minimum-falling-path-sum-ii",
+      "status": "exists"
     },
     {
       "slug": "minimum-number-of-squares",
@@ -4729,8 +4729,8 @@
       "companies": [],
       "description": "Find the minimum count of perfect squares that sum to A.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "minimum-number-of-squares",
+      "status": "exists"
     },
     {
       "slug": "non-zero-digits",
@@ -4755,8 +4755,8 @@
       "companies": [],
       "description": "Find the minimum cuts needed to split a string into palindromes.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "palindrome-partitioning-ii",
+      "status": "exists"
     },
     {
       "slug": "palindromic-beauty",
@@ -4807,8 +4807,8 @@
       "companies": [],
       "description": "Implement wildcard matching with '?' (any one character) and '*' (any sequence).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "regular-expression-match",
+      "status": "exists"
     },
     {
       "slug": "repeating-subsequence",
@@ -4820,8 +4820,8 @@
       "companies": [],
       "description": "Check whether the string has a repeating subsequence of length at least 2.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "repeating-subsequence",
+      "status": "exists"
     },
     {
       "slug": "russian-doll-envelopes",
@@ -4833,8 +4833,8 @@
       "companies": [],
       "description": "Find the maximum number of envelopes that can be nested inside each other.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "russian-doll-envelopes",
+      "status": "exists"
     },
     {
       "slug": "stairs",
@@ -4846,8 +4846,8 @@
       "companies": [],
       "description": "Count the ways to climb A stairs taking 1 or 2 steps at a time.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "stairs",
+      "status": "exists"
     },
     {
       "slug": "tushar-s-birthday-party",
@@ -4859,8 +4859,8 @@
       "companies": [],
       "description": "Each friend must eat exactly their capacity from unlimited dishes (with fill and cost); minimise the total cost.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "tushar-s-birthday-party",
+      "status": "exists"
     },
     {
       "slug": "unbounded-knapsack",
@@ -4872,8 +4872,8 @@
       "companies": [],
       "description": "Maximise value within a capacity when each item can be used unlimited times.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "unbounded-knapsack",
+      "status": "exists"
     },
     {
       "slug": "unique-paths-in-a-grid",
@@ -4885,8 +4885,8 @@
       "companies": [],
       "description": "Count the paths from top-left to bottom-right of a grid with obstacles, moving right or down.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "unique-paths-in-a-grid",
+      "status": "exists"
     },
     {
       "slug": "ways-to-decode",
@@ -4898,8 +4898,8 @@
       "companies": [],
       "description": "Count the ways to decode a digit string where 'A' = 1 ... 'Z' = 26.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "ways-to-decode",
+      "status": "exists"
     },
     {
       "slug": "ways-to-have-fun",
@@ -4909,10 +4909,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "DP counting problem; exact statement not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "BackendRoadmap variant: count game, film and rest schedules with repeat restrictions.",
+      "needs_more_info": false,
+      "existing_slug": "ways-to-have-fun",
+      "status": "exists"
     },
     {
       "slug": "ways-to-send-the-signal",
@@ -4924,8 +4924,8 @@
       "companies": [],
       "description": "Count binary strings of length A with no two adjacent 1s.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "ways-to-send-the-signal",
+      "status": "exists"
     },
     {
       "slug": "all-unique-permutations",

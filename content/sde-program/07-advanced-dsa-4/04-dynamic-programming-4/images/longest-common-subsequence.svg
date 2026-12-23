@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="162" viewBox="0 0 428 162" role="img">
+<title>LCS · cat / cut 0,0,0,0 0,1,1,1 0,1,1,1 0,1,1,2. Edits · cat / cut 0,1,2,3 1,0,1,2 2,1,1,2 3,2,2,1.</title>
+<rect x=".5" y=".5" width="427" height="161" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-weight="bold" text-anchor="middle">
+<text x="110" y="24" fill="#253656" font-size="14">LCS · cat / cut</text>
+<rect x="28" y="33" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="47.0" y="51" fill="#253656" font-size="14">0</text>
+<rect x="70" y="33" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="89.0" y="51" fill="#253656" font-size="14">0</text>
+<rect x="112" y="33" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="131.0" y="51" fill="#253656" font-size="14">0</text>
+<rect x="154" y="33" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="173.0" y="51" fill="#253656" font-size="14">0</text>
+<rect x="28" y="63" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="47.0" y="81" fill="#253656" font-size="14">0</text>
+<rect x="70" y="63" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="89.0" y="81" fill="#253656" font-size="14">1</text>
+<rect x="112" y="63" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="131.0" y="81" fill="#253656" font-size="14">1</text>
+<rect x="154" y="63" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="173.0" y="81" fill="#253656" font-size="14">1</text>
+<rect x="28" y="93" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="47.0" y="111" fill="#253656" font-size="14">0</text>
+<rect x="70" y="93" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="89.0" y="111" fill="#253656" font-size="14">1</text>
+<rect x="112" y="93" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="131.0" y="111" fill="#253656" font-size="14">1</text>
+<rect x="154" y="93" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="173.0" y="111" fill="#253656" font-size="14">1</text>
+<rect x="28" y="123" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="47.0" y="141" fill="#253656" font-size="14">0</text>
+<rect x="70" y="123" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="89.0" y="141" fill="#253656" font-size="14">1</text>
+<rect x="112" y="123" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="131.0" y="141" fill="#253656" font-size="14">1</text>
+<rect x="154" y="123" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="173.0" y="141" fill="#253656" font-size="14">2</text>
+<text x="318" y="24" fill="#253656" font-size="14">Edits · cat / cut</text>
+<rect x="236" y="33" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="255.0" y="51" fill="#253656" font-size="14">0</text>
+<rect x="278" y="33" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="297.0" y="51" fill="#253656" font-size="14">1</text>
+<rect x="320" y="33" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="339.0" y="51" fill="#253656" font-size="14">2</text>
+<rect x="362" y="33" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="381.0" y="51" fill="#253656" font-size="14">3</text>
+<rect x="236" y="63" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="255.0" y="81" fill="#253656" font-size="14">1</text>
+<rect x="278" y="63" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="297.0" y="81" fill="#253656" font-size="14">0</text>
+<rect x="320" y="63" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="339.0" y="81" fill="#253656" font-size="14">1</text>
+<rect x="362" y="63" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="381.0" y="81" fill="#253656" font-size="14">2</text>
+<rect x="236" y="93" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="255.0" y="111" fill="#253656" font-size="14">2</text>
+<rect x="278" y="93" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="297.0" y="111" fill="#253656" font-size="14">1</text>
+<rect x="320" y="93" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="339.0" y="111" fill="#253656" font-size="14">1</text>
+<rect x="362" y="93" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="381.0" y="111" fill="#253656" font-size="14">2</text>
+<rect x="236" y="123" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="255.0" y="141" fill="#253656" font-size="14">3</text>
+<rect x="278" y="123" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="297.0" y="141" fill="#253656" font-size="14">2</text>
+<rect x="320" y="123" width="38" height="26" rx="5" fill="#e2ebfa"/>
+<text x="339.0" y="141" fill="#253656" font-size="14">2</text>
+<rect x="362" y="123" width="38" height="26" rx="5" fill="#096959"/>
+<text x="381.0" y="141" fill="white" font-size="14">1</text>
+</g></svg>

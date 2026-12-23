@@ -1,0 +1,29 @@
+{
+  "title": "Regular Expression Match",
+  "topic": "dynamic-programming",
+  "difficulty": "advanced",
+  "module": "sde-program/07-advanced-dsa-4/03-dynamic-programming-3/README.md",
+  "description": "Match an entire text with a wildcard pattern containing ? and *.",
+  "statement": "Write `wildcard(text, pattern)`. Use full-string wildcard matching. A question mark matches exactly one character and a star matches any sequence, even empty. All other characters are literal lowercase letters. This exercise uses glob rules. Both strings may be empty and have length at most 500. Return a boolean.\n\n**Examples**\n\n```python\nwildcard('cat','c?t')  # True\nwildcard('abc','a*')  # True\n```",
+  "starter": "def wildcard(text, pattern):\n    ...\n",
+  "tests": [
+    "assert wildcard('cat','c?t') == True",
+    "assert wildcard('abc','a*') == True",
+    "assert wildcard('','') == True",
+    "assert wildcard('','*') == True",
+    "assert wildcard('','?') == False",
+    "assert wildcard('a','') == False",
+    "assert wildcard('ab','*a') == False",
+    "assert wildcard('abcd','**?d') == True",
+    "assert wildcard('abcd','a*d?') == False",
+    "assert wildcard('abc','b') == False",
+    "assert wildcard('ab','a*b') == True"
+  ],
+  "hints": [
+    "What can match an empty text?",
+    "A star can disappear or consume one more character.",
+    "Save the old diagonal before overwriting it."
+  ],
+  "solution": "def wildcard(text, pattern):\n    dp = [True] + [False]*len(pattern)\n    for j,p in enumerate(pattern, 1):\n        dp[j] = dp[j-1] and p == '*'\n    for ch in text:\n        diagonal, dp[0] = dp[0], False\n        for j,p in enumerate(pattern, 1):\n            above = dp[j]\n            if p == '*':\n                dp[j] = dp[j-1] or above\n            else:\n                dp[j] = diagonal and p in ('?', ch)\n            diagonal = above\n    return dp[-1]\n",
+  "explanation": "The table matches prefixes. A star uses either the current row to its left or the previous row above. A literal or question mark consumes one character and moves diagonally. O(mn) time and O(pattern length) space."
+}

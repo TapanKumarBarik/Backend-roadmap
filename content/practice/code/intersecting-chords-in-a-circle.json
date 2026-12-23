@@ -1,0 +1,26 @@
+{
+  "title": "Intersecting Chords in a Circle",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/05-dynamic-programming-5/README.md",
+  "description": "Count the ways to draw A non-intersecting chords between 2A points on a circle (Catalan number).",
+  "statement": "Write `chord_ways(n)`. Arrange 2n labeled points on a circle. Pair every point with exactly one other point using straight chords. Count pairings with no interior crossings modulo 1,000,000,007. Rotations that change the pairs count separately. Integer n from 0 to 500.\n\n**Examples**\n\n```python\nchord_ways(3)  # 5\nchord_ways(0)  # 1\n```",
+  "starter": "def chord_ways(n):\n    ...\n",
+  "tests": [
+    "assert chord_ways(3) == 5",
+    "assert chord_ways(0) == 1",
+    "assert chord_ways(1) == 1",
+    "assert chord_ways(2) == 2",
+    "assert chord_ways(4) == 14",
+    "assert chord_ways(5) == 42",
+    "assert chord_ways(10) == 16796",
+    "assert chord_ways(20) == 564120378"
+  ],
+  "hints": [
+    "Fix the partner of point one.",
+    "Each side must have an even number of remaining points.",
+    "Multiply counts for the two sides, then add over partners."
+  ],
+  "solution": "def chord_ways(n):\n    ways = [1]\n    for p in range(1, n+1):\n        total = sum(ways[k]*ways[p-1-k] for k in range(p))\n        ways.append(total % 1_000_000_007)\n    return ways[n]\n",
+  "explanation": "If the first chord leaves k pairs on one side, there are n−1−k on the other. No valid chord can cross between them. Independent choices multiply and alternative first partners add. O(n²) time, O(n) space."
+}

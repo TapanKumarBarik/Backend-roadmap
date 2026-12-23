@@ -426,6 +426,42 @@
       "source": "a9aa9d5499d5084a",
       "pages": 10,
       "bytes": 613249
+    },
+    "07-advanced-dsa-4/01-dynamic-programming-1": {
+      "file": "notes/sde-program/07-advanced-dsa-4/01-dynamic-programming-1.pdf",
+      "source": "0c1110fa8c02a261",
+      "pages": 9,
+      "bytes": 585822
+    },
+    "07-advanced-dsa-4/02-dynamic-programming-2": {
+      "file": "notes/sde-program/07-advanced-dsa-4/02-dynamic-programming-2.pdf",
+      "source": "cf54f30844c00d68",
+      "pages": 9,
+      "bytes": 578398
+    },
+    "07-advanced-dsa-4/03-dynamic-programming-3": {
+      "file": "notes/sde-program/07-advanced-dsa-4/03-dynamic-programming-3.pdf",
+      "source": "8df08629211c7a0d",
+      "pages": 8,
+      "bytes": 558973
+    },
+    "07-advanced-dsa-4/04-dynamic-programming-4": {
+      "file": "notes/sde-program/07-advanced-dsa-4/04-dynamic-programming-4.pdf",
+      "source": "67796afd725e38ee",
+      "pages": 8,
+      "bytes": 543641
+    },
+    "07-advanced-dsa-4/05-dynamic-programming-5": {
+      "file": "notes/sde-program/07-advanced-dsa-4/05-dynamic-programming-5.pdf",
+      "source": "7a9c128b6686f14c",
+      "pages": 9,
+      "bytes": 580900
+    },
+    "07-advanced-dsa-4/06-dynamic-programming-6": {
+      "file": "notes/sde-program/07-advanced-dsa-4/06-dynamic-programming-6.pdf",
+      "source": "351d7d030f63460f",
+      "pages": 9,
+      "bytes": 587142
     }
   }
 }

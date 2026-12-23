@@ -1,0 +1,26 @@
+{
+  "title": "Interleaving Strings",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/06-dynamic-programming-6/README.md",
+  "description": "Check whether C is formed by interleaving A and B.",
+  "statement": "Write `weaves(a, b, target)`. Return True if target uses every character of a and b exactly once while preserving the order inside each source. The two sources contain up to 400 lowercase letters each. The target length is at most 800.\n\n**Examples**\n\n```python\nweaves('ab','cd','acbd')  # True\nweaves('ab','cd','adbc')  # False\n```",
+  "starter": "def weaves(a, b, target):\n    ...\n",
+  "tests": [
+    "assert weaves('ab','cd','acbd') == True",
+    "assert weaves('ab','cd','adbc') == False",
+    "assert weaves('','','') == True",
+    "assert weaves('a','','a') == True",
+    "assert weaves('','ab','ba') == False",
+    "assert weaves('a','b','abx') == False",
+    "assert weaves('aa','ab','abaa') == True",
+    "assert weaves('aabcc','dbbca','aadbbbaccc') == False"
+  ],
+  "hints": [
+    "Check total length first.",
+    "After i and j letters the target index is fixed.",
+    "Either source may supply the last matching letter."
+  ],
+  "solution": "def weaves(a, b, target):\n    if len(a)+len(b) != len(target):\n        return False\n    dp = [True] + [False]*len(b)\n    for i in range(len(a)+1):\n        for j in range(len(b)+1):\n            if i+j == 0:\n                continue\n            ch = target[i+j-1]\n            above = i > 0 and dp[j] and a[i-1] == ch\n            left = j > 0 and dp[j-1] and b[j-1] == ch\n            dp[j] = left or above\n    return dp[-1]\n",
+  "explanation": "The next target prefix has length i+j. A reachable predecessor above can supply the last character from a and one to the left can supply it from b. Preserve both alternatives on ties. O((m+1)(n+1)) time and O(n+1) space."
+}

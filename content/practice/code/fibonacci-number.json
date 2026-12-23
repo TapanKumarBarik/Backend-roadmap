@@ -1,0 +1,25 @@
+{
+  "title": "Fibonacci Number",
+  "topic": "dynamic-programming",
+  "difficulty": "beginner",
+  "module": "sde-program/07-advanced-dsa-4/01-dynamic-programming-1/README.md",
+  "description": "Compute the Nth Fibonacci number with DP or memoisation.",
+  "statement": "Write `fib(n)`. Return the exact Fibonacci number at index n. Index zero is 0 and index one is 1. Each later value is the sum of its two predecessors. 0 ≤ n ≤ 1000.\n\n**Examples**\n\n```python\nfib(6)  # 8\nfib(0)  # 0\n```",
+  "starter": "def fib(n):\n    ...\n",
+  "tests": [
+    "assert fib(6) == 8",
+    "assert fib(0) == 0",
+    "assert fib(1) == 1",
+    "assert fib(2) == 1",
+    "assert fib(10) == 55",
+    "assert fib(50) == 12586269025",
+    "assert fib(100) == 354224848179261915075"
+  ],
+  "hints": [
+    "What must two consecutive values remember?",
+    "Start at indices zero and one.",
+    "Update both using the old pair."
+  ],
+  "solution": "def fib(n):\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a+b\n    return a\n",
+  "explanation": "Before iteration i the pair holds F(i) and F(i+1). Replacing it by the second value and the sum advances the invariant once. O(n) additions and two live integers. Exact values grow in bit length."
+}

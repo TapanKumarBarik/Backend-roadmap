@@ -1,0 +1,377 @@
+{
+  "title": "Dynamic Programming 1",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/01-dynamic-programming-1/README.md",
+  "description": "When two different paths leave the same work",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What can two routes to step 3 share if future jumps depend only on position?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Their entire past"
+        },
+        {
+          "id": "b",
+          "text": "Their last jump"
+        },
+        {
+          "id": "c",
+          "text": "The remaining climb"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The available future moves are identical at the same landing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is S(0) for ordered climbs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One empty sequence reaches the ground."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many climbs reach step 5 using ones and twos?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Steps four and three supply five and three routes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which last jumps can reach step 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only two"
+        },
+        {
+          "id": "b",
+          "text": "Only one"
+        },
+        {
+          "id": "c",
+          "text": "One or two"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "There is a path from one and a direct jump from ground."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many climbs reach 4 if step 3 is closed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both ways to reach step two can jump over the closed step."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is F(6) with F(0)=0 and F(1)=1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The sequence begins 0,1,1,2,3,5,8."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does memoization save?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The answer for each solved state"
+        },
+        {
+          "id": "b",
+          "text": "Every call stack forever"
+        },
+        {
+          "id": "c",
+          "text": "Only the final call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A later request with the same inputs can return the saved answer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can a memoized recursion still overflow the stack?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first descent can be deep"
+        },
+        {
+          "id": "b",
+          "text": "Every state is zero"
+        },
+        {
+          "id": "c",
+          "text": "The table is sorted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Caching repeated work does not shorten the first dependency chain."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What must a bottom-up order respect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Largest indices first always"
+        },
+        {
+          "id": "b",
+          "text": "Smallest answers first"
+        },
+        {
+          "id": "c",
+          "text": "Dependencies before their users"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An update needs its input states to be ready."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many squares suffice for 12 at minimum?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Three fours work and no pair of positive squares totals twelve."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which endings can decode 10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the pair 10"
+        },
+        {
+          "id": "b",
+          "text": "Both"
+        },
+        {
+          "id": "c",
+          "text": "Only the digit 0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A zero cannot stand alone."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many readings does 226 have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The splits are 2·2·6, 22·6 and 2·26."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many ordered die sequences total 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The sequences are 3, 12, 21 and 111."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many groupings for three distinct guests alone or in pairs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "All single or one of three possible pairs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does selecting one cell block in a two-row grid with diagonals?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only its column"
+        },
+        {
+          "id": "b",
+          "text": "Both neighboring columns"
+        },
+        {
+          "id": "c",
+          "text": "Only its row"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every cell in a neighboring column touches vertically offset or horizontal positions."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How many legal two-evening plans use game, film and rest if only rest may repeat?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Of nine ordered pairs only game-game and film-film are illegal."
+    }
+  ]
+}

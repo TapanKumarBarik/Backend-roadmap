@@ -1,0 +1,26 @@
+{
+  "title": "Coin Sum Infinite",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/05-dynamic-programming-5/README.md",
+  "description": "Count the ways to make a sum using unlimited coins of given denominations.",
+  "statement": "Write `coin_ways(coins, amount)`. Return the number of unordered combinations of unlimited coins totaling amount, modulo 1,000,007. Coin values are distinct positive integers. Up to 100 denominations at most 10000. Integer amount from 0 to 10000. Count the empty combination once for zero.\n\n**Examples**\n\n```python\ncoin_ways([1,2,5],5)  # 4\ncoin_ways([2],3)  # 0\n```",
+  "starter": "def coin_ways(coins, amount):\n    ...\n",
+  "tests": [
+    "assert coin_ways([1,2,5],5) == 4",
+    "assert coin_ways([2],3) == 0",
+    "assert coin_ways([],0) == 1",
+    "assert coin_ways([],3) == 0",
+    "assert coin_ways([1,2],4) == 3",
+    "assert coin_ways([3,2,5],9) == 3",
+    "assert coin_ways([2,3],0) == 1",
+    "assert coin_ways([1,2,3,4,5,6,7,8,9],200) == 45001"
+  ],
+  "hints": [
+    "Decide whether order matters.",
+    "Process one denomination at a time.",
+    "Sweep upward to allow multiple copies."
+  ],
+  "solution": "def coin_ways(coins, amount):\n    ways = [1] + [0]*amount\n    for c in coins:\n        for s in range(c, amount+1):\n            ways[s] = (ways[s]+ways[s-c]) % 1_000_007\n    return ways[amount]\n",
+  "explanation": "After processing a type, ways[s] counts multisets using only types seen so far. Taking a coin extends the same row at s−coin. The type order gives each multiset one representation. O(nA) time and O(A) space."
+}

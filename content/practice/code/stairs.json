@@ -1,0 +1,26 @@
+{
+  "title": "Stairs",
+  "topic": "dynamic-programming",
+  "difficulty": "beginner",
+  "module": "sde-program/07-advanced-dsa-4/01-dynamic-programming-1/README.md",
+  "description": "Count the ways to climb A stairs taking 1 or 2 steps at a time.",
+  "statement": "Write `stairs(n)`. Count ordered ways to reach stair n from ground level with steps of length 1 or 2. Staying at ground counts as one way. Return the exact integer for 0 ≤ n ≤ 500.\n\n**Examples**\n\n```python\nstairs(4)  # 5\nstairs(0)  # 1\n```",
+  "starter": "def stairs(n):\n    ...\n",
+  "tests": [
+    "assert stairs(4) == 5",
+    "assert stairs(0) == 1",
+    "assert stairs(1) == 1",
+    "assert stairs(2) == 2",
+    "assert stairs(3) == 3",
+    "assert stairs(7) == 21",
+    "assert stairs(45) == 1836311903",
+    "assert stairs(80) == 37889062373143906"
+  ],
+  "hints": [
+    "Split paths by their final jump.",
+    "A last jump of two comes from n−2.",
+    "There is one empty climb."
+  ],
+  "solution": "def stairs(n):\n    a, b = 1, 1\n    for _ in range(n):\n        a, b = b, a+b\n    return a\n",
+  "explanation": "Every positive climb ends in exactly one of the two jump lengths. Stripping that last jump leaves a smaller climb. Both S(0) and S(1) are one. Use O(n) additions and two live counts."
+}

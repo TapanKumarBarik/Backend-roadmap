@@ -1,0 +1,26 @@
+{
+  "title": "Let's Party",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/01-dynamic-programming-1/README.md",
+  "description": "Each of A people can attend alone or pair with one other; count the arrangements (DP).",
+  "statement": "Write `parties(n)`. Split n distinct people into singles and unordered pairs. The order of groups does not matter. Return the number of arrangements modulo 10003. The empty group has one arrangement. 0 ≤ n ≤ 100000.\n\n**Examples**\n\n```python\nparties(3)  # 4\nparties(4)  # 10\n```",
+  "starter": "def parties(n):\n    ...\n",
+  "tests": [
+    "assert parties(3) == 4",
+    "assert parties(4) == 10",
+    "assert parties(0) == 1",
+    "assert parties(1) == 1",
+    "assert parties(2) == 2",
+    "assert parties(6) == 76",
+    "assert parties(12) == 110",
+    "assert parties(20) == 8637"
+  ],
+  "hints": [
+    "Focus on the last guest.",
+    "Count choices of partner separately.",
+    "The last guest has i−1 possible partners among i guests."
+  ],
+  "solution": "def parties(n):\n    a, b = 1, 1\n    for i in range(2, n+1):\n        a, b = b, (b + (i-1)*a) % 10003\n    return b\n",
+  "explanation": "Guest i can arrive alone with any grouping of i−1 others, or with one of i−1 partners and a grouping of the remaining i−2. No pair is ordered. O(n) time and O(1) space."
+}

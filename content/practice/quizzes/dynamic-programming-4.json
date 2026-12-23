@@ -1,0 +1,377 @@
+{
+  "title": "Dynamic Programming 4",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/04-dynamic-programming-4/README.md",
+  "description": "Two cursors, one table",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does cell (2,3) compare in a prefix table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only letters at indices 2 and 3"
+        },
+        {
+          "id": "b",
+          "text": "Two suffixes of equal length"
+        },
+        {
+          "id": "c",
+          "text": "First two and first three letters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Coordinates are consumed lengths."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the LCS length of ABCDE and ACE?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Gaps can be skipped."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the LCS with an empty string?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Other length"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No letter can be shared."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which transition applies at matching LCS endings?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One plus left"
+        },
+        {
+          "id": "b",
+          "text": "One plus diagonal"
+        },
+        {
+          "id": "c",
+          "text": "Reset to zero"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The match extends two shorter prefixes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which transition applies at mismatching LCS endings?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Minimum of above and left"
+        },
+        {
+          "id": "b",
+          "text": "Maximum of above and left"
+        },
+        {
+          "id": "c",
+          "text": "Always zero"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Drop either unmatched ending."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What must a common substring preserve that a subsequence may skip?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Original alphabet"
+        },
+        {
+          "id": "b",
+          "text": "Letter order"
+        },
+        {
+          "id": "c",
+          "text": "Contiguity"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A substring cannot jump over an interior letter."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the edit cost from empty to cat?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Insert three characters."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the unit edit distance from cat to cut?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One substitution suffices."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which edit comes from above when rows track source prefixes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Insertion"
+        },
+        {
+          "id": "b",
+          "text": "Free copy"
+        },
+        {
+          "id": "c",
+          "text": "Deletion"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Remove the extra source character."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What cost relates LCS to insertion and deletion only?",
+      "options": [
+        {
+          "id": "a",
+          "text": "m+n−2L"
+        },
+        {
+          "id": "b",
+          "text": "m+n−L"
+        },
+        {
+          "id": "c",
+          "text": "L"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every shared letter saves one deletion and one insertion."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many embeddings of aa occur in aaa?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Choose two of the three positions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why update target counts backwards?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Avoid using one source character twice"
+        },
+        {
+          "id": "b",
+          "text": "Allow unlimited repeats"
+        },
+        {
+          "id": "c",
+          "text": "Reverse the target"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The shorter target count must still describe the previous source prefix."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many index selections spell the empty target?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Source length"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The empty index list is unique."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which wildcard matches exactly one letter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both always"
+        },
+        {
+          "id": "b",
+          "text": "?"
+        },
+        {
+          "id": "c",
+          "text": "*"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The star may also consume nothing or many characters."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Does wildcard a*b match ab?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only with a space"
+        },
+        {
+          "id": "b",
+          "text": "Yes"
+        },
+        {
+          "id": "c",
+          "text": "No"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The star may consume zero characters."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Can wildcard abc match abcd as a whole?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Only with repeated letters"
+        },
+        {
+          "id": "c",
+          "text": "Yes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The last character is unconsumed."
+    }
+  ]
+}
