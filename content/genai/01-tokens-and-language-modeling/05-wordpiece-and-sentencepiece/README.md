@@ -4,7 +4,7 @@
 
 > [!TIP]
 > **The Golden Rule of Language-Agnostic Tokenization:**
-> **Never assume whitespace separates words.** Classical BPE and WordPiece relied on `text.split(' ')` pre-tokenization, which completely breaks on non-segmented languages like Chinese, Japanese, and Thai. **SentencePiece** treats the entire input string as a continuous stream of characters, replacing spaces with a dedicated meta-symbol (`_` U+2581), making tokenization **100% reversible (lossless)** without heuristic regular expressions.
+> **Never assume whitespace separates words, and never assume a tokenizer round-trips your text.** Classical BPE and WordPiece pipelines relied on splitting on spaces first, which breaks on languages written without them (Chinese, Japanese, Thai). **SentencePiece** works on the raw character stream and escapes each space as a visible meta-symbol (`▁`, U+2581), so decoding is a plain join. Whether a given model is actually lossless depends on its configuration: Section 3 measures a Llama-family model that is, and T5's that is not.
 
 ---
 
@@ -14,8 +14,8 @@ The deep learning industry has consolidated around three major subword tokenizat
 
 ```mermaid
 flowchart TD
-    BPE["1. BPE / BBPE: Pair Frequency Count<br/>Leading space fused (' word') — GPT-4, Llama 3, Claude"] --> WP["2. WordPiece: Likelihood / Mutual Information<br/>Continuation prefix ('##ing') — BERT, DistilBERT"]
-    WP --> SP["3. SentencePiece: BPE or Unigram LM<br/>Whitespace meta-symbol (' ') — T5, LLaMA 1/2, Gemma"]
+    BPE["1. BPE / byte-level BPE: merge the most frequent pair<br/>Leading space fused to the next word - GPT-2, GPT-4 (cl100k_base), Llama 3"] --> WP["2. WordPiece: merge by a likelihood-style score<br/>Continuation prefix '##' - BERT and its relatives"]
+    WP --> SP["3. SentencePiece: a toolkit that trains BPE or unigram directly on raw text<br/>Space escaped as a visible meta-symbol - T5, Llama 1 and 2"]
 ```
 
 ---
@@ -24,194 +24,219 @@ flowchart TD
 
 | Feature | BPE (Byte-Pair Encoding) | WordPiece (Google) | SentencePiece (Language-Agnostic) |
 | :--- | :--- | :--- | :--- |
-| **Pioneering Paper** | Sennrich et al. (2015) | Schuster & Nakajima (2012) | Kudo & Richardson (2018) |
-| **Selection Metric** | Highest raw co-occurrence frequency: $\text{Count}(A, B)$ | Maximum Likelihood ratio: $\frac{\text{Count}(A, B)}{\text{Count}(A) \times \text{Count}(B)}$ | BPE frequency OR Unigram Language Model loss |
-| **Whitespace Treatment** | Bound to token start (`" apple"`) | Pre-split by spaces; discarded during split | **Preserved as a visual symbol**: ` ` (`U+2581`) |
-| **Subword Continuation Syntax** | None (Leading space indicates word start) | `##` prefix (e.g. `['play', '##ing']`) | ` ` marks start of word; lack of ` ` marks subword |
+| **Pioneering Paper** | Sennrich et al. (2015) for NLP | Schuster & Nakajima (2012) | Kudo & Richardson (2018) |
+| **Selection Metric** | Highest pair frequency: $\text{Count}(A, B)$ | Pair score: $\frac{\text{Count}(A, B)}{\text{Count}(A) \times \text{Count}(B)}$ ([Hugging Face course](https://huggingface.co/learn/llm-course/chapter6/6)) | Either of the two, chosen when training: BPE frequency or a unigram language model |
+| **Whitespace Treatment** | Bound to token start (`" apple"`) | Pre-split by spaces; the spaces are discarded | **Escaped as a visible symbol**: `▁` (`U+2581`) |
+| **Subword Continuation Syntax** | None (a leading space marks a word start) | `##` prefix (e.g. `['token', '##ization']`) | `▁` marks the start of a word; its absence marks a continuation |
 | **Requires Language Pre-Segmenter?** | Yes (Regex / Whitespace) | Yes (Whitespace / Punctuation) | **No** (Direct raw character/byte stream input) |
-| **Lossless Reversibility?** | Requires custom regex inverse | No (Spaces lost, must heuristic reconstruct) | **100% Lossless**: `detokenize()` matches input byte-for-byte |
+| **Lossless Reversibility?** | Byte-level BPE: yes (the pieces are the bytes) | No: spacing and case are lost | **By design a plain join**, but only if the model's normalizer leaves your text alone (T5's does not; see Section 3) |
 
 ---
 
-## 3. SentencePiece's Superpower: Lossless Reversibility
+## 3. SentencePiece: Spaces Become Part of the Text
 
-Traditional tokenizers treat whitespace as a delimiter and discard it:
+Traditional tokenizers treat whitespace as a delimiter and throw it away:
+
 ```
-Input:        "Hello,    world!"  (4 spaces)
+Input:        "Hello,    world!"   (four spaces)
 Split tokens: ["Hello", ",", "world", "!"]
-Reconstruct:  "Hello, world!"     <-- MULTIPLE SPACES PERMANENTLY LOST!
+Reconstruct:  "Hello , world !" or "Hello, world!"   <-- the original spacing cannot be recovered
 ```
 
-SentencePiece treats whitespace as a first-class citizen, replacing spaces with ` ` (**U+2581 Lower One Eighth Block**):
+SentencePiece escapes each space as `▁` (**U+2581, Lower One Eighth Block**) and tokenizes the whole string. Its README says this ensures "that detokenization is a simple, lossless string join operation". Real output from a Llama-family model (checked with `sentencepiece` 0.2.3):
+
 ```
-Input:        "Hello,    world!"
-Tokens:       [" Hello", ",", "   ", " world", "!"]
-Reconstruct:  Replace ' ' with ' ' -> "Hello,    world!" (Byte-for-byte identical!)
+Input:   "Hello,    world!"
+Pieces:  ['▁Hello', ',', '▁▁▁', '▁world', '!']
+Decoded: "Hello,    world!"     <-- identical
 ```
 
-This makes SentencePiece ideal for code generation (where exact indentation spaces matter) and non-spaced languages (Japanese, Chinese).
+Two details in that output: the model adds one **dummy prefix** space at the start (`▁Hello`), which decoding drops, and the three spaces became the piece `▁▁▁`.
+
+**But "lossless" is a property of the model's configuration, not of SentencePiece alone.** T5's model applies an NFKC-style normalizer and removes extra whitespace by default. Same input, T5's `spiece.model`:
+
+```
+Input:   "Hello,    world!"
+Pieces:  ['▁Hello', ',', '▁world', '!']
+Decoded: "Hello, world!"        <-- the extra spaces are gone, and a newline would be too
+```
+
+(Section 6 reproduces both. In the model files, the Llama-family model uses the `identity` normalizer with `remove_extra_whitespaces` off and byte fallback on, which is why newlines survive as `<0x0A>`; T5 uses `nmt_nfkc` with `remove_extra_whitespaces` on.) Whether that matters depends on your task: for code, where indentation counts, it does.
 
 ---
 
-## 4. Production War Story: The Multilingual Token Inflation Penalty
+## 4. Worked Example: Japanese Text on an English-Centric Vocabulary
 
-```
-INCIDENT SUMMARY: INC-7712
-SEVERITY: P1 - Latency SLA Breach & Runaway API Ingestion Costs
-IMPACT: Asian customer checkout queries took 4.5 seconds (vs 800ms for US users); Japanese token costs were 380% higher.
-ROOT CAUSE: A multilingual customer service platform deployed LLaMA 1 with an English-centric 32k SentencePiece vocabulary.
-```
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show how the mechanism fails. It names no real company, team or date. Any number that is computed from the stated assumptions shows its arithmetic; nothing here is a measurement from a real system.
 
-### Incident Timeline
+**Setup (assumptions).** A support tool sends customer messages to a model whose SentencePiece vocabulary has 32,000 entries and was built mostly from English text. A Japanese message and its English counterpart are meant to cost about the same. The numbers below are **measured**, with the Llama-family 32,000-entry SentencePiece model (`hf-internal-testing/llama-tokenizer`, `sentencepiece` 0.2.3) and `tiktoken` 0.14.0, on one Japanese sentence of 43 characters and an English sentence of 93 characters that says roughly the same thing (my translation; one sample, not a benchmark):
+
+| Tokenizer | Japanese (43 chars, 129 UTF-8 bytes) | English (93 chars) | Ratio |
+| :--- | ---: | ---: | ---: |
+| Llama-family SentencePiece, 32,000 entries | 54 tokens | 19 tokens | 2.8x |
+| `cl100k_base` (100,256 ordinary tokens) | 43 tokens | 19 tokens | 2.3x |
+| `o200k_base` (about 200,000 entries) | 25 tokens | 19 tokens | 1.3x |
+
+Look inside the 54 tokens. Fifteen of them are byte-fallback pieces such as `<0xE5>`, `<0xB1>`, `<0x8A>`: five kanji that had no entry were spelled out as three UTF-8 bytes each (5 x 3 = 15), while the common characters have one piece each. Characters with no entry cost three tokens.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant GW as API Gateway
-    participant L1 as LLaMA 1 (32k Vocab)
-    participant L3 as LLaMA 3 (128k Vocab)
+    participant User as Japanese user
+    participant Tok as 32k tokenizer
+    participant Model as Model
 
-    GW->>L1: Tokenize 50-word Japanese complaint
-    Note over L1: No kanji subwords — 3 UTF-8 bytes/char<br/>50 words -> 240 tokens (4.5s, 4x cost)
-    GW->>L3: Upgrade to LLaMA 3 128k vocab
-    Note over L3: Dedicated CJK subwords<br/>50 words -> 58 tokens (780ms latency)
+    User->>Tok: 43-character message
+    Note over Tok: 28 characters have a piece, 5 do not (3 byte tokens each), plus 1 dummy prefix
+    Tok->>Model: 54 tokens (English equivalent: 19)
+    Note over Model: Cost and generation time grow with token count
 ```
 
-### The Post-Mortem
+**The arithmetic.** If price and generation time are proportional to token count, the same request costs 54 / 19 = **2.8 times** as much in tokens in Japanese as in English on this tokenizer, and 25 / 19 = 1.3 times on `o200k_base`. The context window holds fewer Japanese characters too. Token counts for one sentence are not a language-wide rate; measure on your own text.
 
-- **The Flaw**: LLaMA 1's 32,000-token SentencePiece vocabulary was trained on 90%+ English data. Japanese and Chinese characters were omitted from the subword merge table, forcing the tokenizer to decompose single kanji characters into 3 individual UTF-8 bytes.
-- **The Impact**: Asian users paid a severe **Token Tax**: 4x more tokens per word, 4x higher latency, and 4x faster error budget exhaustion.
-- **The Remediation**:
-  1. Migrated to modern foundation models with **expanded 128,000+ token vocabularies** (Llama 3, Gemma, GPT-4o).
-  2. Benchmarked token-per-word ratios across all target deployment languages before approving model architectures.
+### What Went Wrong, and the Fix
 
+- **The flaw**: the vocabulary was built mostly from English, so frequent English words get one token and many CJK characters get none. Lesson 14 measures this across languages.
+- **Mitigations**:
+  1. Measure tokens per character for each target language on real messages *before* choosing a model or a price.
+  2. Prefer a tokenizer with a larger multilingual vocabulary (the table shows the same text at 54, 43 and 25 tokens).
+  3. Budget context and cost per language, not with one English-based rule of thumb.
 ---
 
-## 5. Multi-Language Production Implementations: Reversible Detokenization
+## 5. Runnable Python Example: Reversible Detokenization
 
-Study these implementations comparing WordPiece subword continuation parsing with SentencePiece whitespace reconstruction.
+The program below uses only the standard library, so the Run button on it runs it in your browser. The output shown was produced by running it.
 
-### Python (`subword_reconstruction.py`)
+### Python (`subword_reconstruction.py`, with a WordPiece matcher and both detokenizers)
 
-````carousel
 ```python
-from typing import List
+from typing import List, Set
 
-# 1. WordPiece Detokenizer (BERT style: strips '##' prefixes)
+META = chr(0x2581)  # "▁" (U+2581 LOWER ONE EIGHTH BLOCK), SentencePiece's visible space
+
+# A handful of entries from bert-base-uncased's vocab.txt (30,522 entries): enough for the demo.
+BERT_SUBSET: Set[str] = {"token", "##ization", "tensor", "##flow", "em", "##bed", "##ding", "##s", "playing", "with"}
+
+
+def wordpiece_tokenize(word: str, vocab: Set[str]) -> List[str]:
+    """Greedy longest-match-first, as WordPiece does at inference time."""
+    pieces, start = [], 0
+    while start < len(word):
+        end, found = len(word), None
+        while start < end:
+            candidate = word[start:end] if start == 0 else "##" + word[start:end]
+            if candidate in vocab:
+                found = candidate
+                break
+            end -= 1
+        if found is None:
+            return ["[UNK]"]
+        pieces.append(found)
+        start = end
+    return pieces
+
+
 def wordpiece_detokenize(tokens: List[str]) -> str:
-    words = []
+    """Glue '##' pieces onto the previous word and put one space between words."""
+    words: List[str] = []
     for token in tokens:
-        if token.startswith("##"):
-            if words:
-                words[-1] += token[2:]
-            else:
-                words.append(token[2:])
+        if token.startswith("##") and words:
+            words[-1] += token[2:]
         else:
             words.append(token)
     return " ".join(words)
 
-# 2. SentencePiece Detokenizer (Lossless: replaces ' ' with space)
-def sentencepiece_detokenize(tokens: List[str]) -> str:
-    # Concatenate tokens and replace U+2581 meta-symbol with space
-    raw = "".join(tokens)
-    return raw.replace(" ", " ").strip()
+
+def sentencepiece_detokenize(pieces: List[str]) -> str:
+    """Concatenate, turn the meta symbol back into a space, drop the one dummy space added at the start."""
+    text = "".join(pieces).replace(META, " ")
+    return text[1:] if text.startswith(" ") else text
+
 
 if __name__ == "__main__":
-    # Test WordPiece (BERT)
-    bert_tokens = ["play", "##ing", "with", "tensor", "##flow"]
-    print("=== WORDPIECE RECONSTRUCTION ===")
-    print("Tokens:     ", bert_tokens)
-    print("Decoded:    ", wordpiece_detokenize(bert_tokens))
+    print("=== WORDPIECE (greedy longest match) ===")
+    for word in ["tokenization", "tensorflow", "embeddings", "playing"]:
+        print(f"  {word:<13} -> {wordpiece_tokenize(word, BERT_SUBSET)}")
+    tokens = ["playing", "with", "tensor", "##flow"]
+    print("  Tokens:  ", tokens)
+    print("  Decoded: ", wordpiece_detokenize(tokens))
 
-    # Test SentencePiece (T5 / LLaMA)
-    sp_tokens = [" The", " patient", " was", " admitted"]
-    print("\n=== SENTENCEPIECE RECONSTRUCTION ===")
-    print("Tokens:     ", sp_tokens)
-    print("Decoded:    ", sentencepiece_detokenize(sp_tokens))
+    original = "Hello,    world!"  # four spaces
+    bert_like = ["hello", ",", "world", "!"]  # WordPiece pre-splits on spaces and punctuation, then lowercases
+    print("\n=== WORDPIECE LOSES THE SPACING ===")
+    print("  Original: ", repr(original))
+    print("  Decoded:  ", repr(wordpiece_detokenize(bert_like)))
+
+    # The pieces a Llama-family SentencePiece model produced for the same text (checked with sentencepiece 0.2.3).
+    pieces = [META + "Hello", ",", META * 3, META + "world", "!"]
+    print("\n=== SENTENCEPIECE (Llama-family model) ===")
+    print("  Pieces:  ", pieces)
+    print("  Decoded: ", repr(sentencepiece_detokenize(pieces)))
+    print("  Identical to the original:", sentencepiece_detokenize(pieces) == original)
 ```
 
-<!-- slide -->
+**Output:**
 
-### TypeScript / Node.js (`detokenizers.ts`)
-```typescript
-export function decodeSentencePiece(tokens: string[]): string {
-  // Join raw strings and replace Unicode Lower One Eighth Block (U+2581)
-  return tokens
-    .join('')
-    .replace(/\u2581/g, ' ')
-    .trim();
-}
+```text
+=== WORDPIECE (greedy longest match) ===
+  tokenization  -> ['token', '##ization']
+  tensorflow    -> ['tensor', '##flow']
+  embeddings    -> ['em', '##bed', '##ding', '##s']
+  playing       -> ['playing']
+  Tokens:   ['playing', 'with', 'tensor', '##flow']
+  Decoded:  playing with tensorflow
 
-export function decodeWordPiece(tokens: string[]): string {
-  const result: string[] = [];
-  for (const t of tokens) {
-    if (t.startsWith('##') && result.length > 0) {
-      result[result.length - 1] += t.slice(2);
-    } else {
-      result.push(t);
-    }
-  }
-  return result.join(' ');
-}
+=== WORDPIECE LOSES THE SPACING ===
+  Original:  'Hello,    world!'
+  Decoded:   'hello , world !'
 
-// Verification:
-console.log('SP Decoded:', decodeSentencePiece([' Hello', ' world']));
-console.log('WP Decoded:', decodeWordPiece(['micro', '##services']));
+=== SENTENCEPIECE (Llama-family model) ===
+  Pieces:   ['▁Hello', ',', '▁▁▁', '▁world', '!']
+  Decoded:  'Hello,    world!'
+  Identical to the original: True
 ```
 
-<!-- slide -->
-
-### Go (`detokenizers.go`)
-```go
-package main
-
-import (
-	"fmt"
-	"strings"
-)
-
-func SentencePieceDecode(tokens []string) string {
-	joined := strings.Join(tokens, "")
-	// U+2581 is ' '
-	return strings.TrimSpace(strings.ReplaceAll(joined, " ", " "))
-}
-
-func main() {
-	tokens := []string{" Distributed", " systems", " scale"}
-	fmt.Printf("Decoded string: '%s'\n", SentencePieceDecode(tokens))
-}
-```
-````
+The WordPiece subset lists entries that really are in `bert-base-uncased`'s `vocab.txt` (checked). Note that `playing` is itself an entry there, so BERT does not split it into `play` and `##ing`.
 
 ---
 
 ## 6. Practical CLI Workflows
 
-Observe SentencePiece's ` ` meta-symbol directly using HuggingFace's `transformers` CLI in Python:
+Compare how two real SentencePiece models treat spaces, a newline and Japanese text. This downloads two small model files from the Hugging Face Hub (about 0.8 MB and 0.5 MB) and needs `pip install sentencepiece`:
 
 ```bash
 python -c "
-from transformers import AutoTokenizer
+import urllib.request, tempfile, os
+import sentencepiece as spm
 
-# T5 uses SentencePiece
-tokenizer = AutoTokenizer.from_pretrained('t5-small')
-text = 'SentencePiece preserves   spaces!'
-tokens = tokenizer.tokenize(text)
-
-print(f'Input:  \"{text}\"')
-print(f'Tokens: {tokens}')
-print(f'Reconstructed: \"{tokenizer.decode(tokenizer.encode(text))}\"')
+MODELS = {
+    't5': 'https://huggingface.co/google-t5/t5-small/resolve/main/spiece.model',
+    'llama': 'https://huggingface.co/hf-internal-testing/llama-tokenizer/resolve/main/tokenizer.model',
+}
+for name, url in MODELS.items():
+    path = os.path.join(tempfile.gettempdir(), name + '.spm')
+    urllib.request.urlretrieve(url, path)
+    sp = spm.SentencePieceProcessor(model_file=path)
+    print(name, '(vocab', sp.get_piece_size(), ')')
+    for text in ['Hello,    world!', 'a\nb']:
+        pieces = sp.encode(text, out_type=str)
+        decoded = sp.decode(pieces)
+        print('  ', repr(text), pieces, '->', repr(decoded), 'identical' if decoded == text else 'DIFFERENT')
 "
 ```
 
 **Expected Output:**
 ```
-Input:  "SentencePiece preserves   spaces!"
-Tokens: [' Sentence', 'Piece', ' preserves', ' ', ' spaces', '!']
-Reconstructed: "SentencePiece preserves   spaces!"
+t5 (vocab 32000 )
+   'Hello,    world!' ['▁Hello', ',', '▁world', '!'] -> 'Hello, world!' DIFFERENT
+   'a\nb' ['▁', 'a', '▁', 'b'] -> 'a b' DIFFERENT
+llama (vocab 32000 )
+   'Hello,    world!' ['▁Hello', ',', '▁▁▁', '▁world', '!'] -> 'Hello,    world!' identical
+   'a\nb' ['▁a', '<0x0A>', 'b'] -> 'a\nb' identical
 ```
 
-Notice how the consecutive spaces were preserved as a dedicated ` ` token without loss!
+Read the output rather than trusting the lesson: if either model file moves or changes, the pieces will too.
 
 ---
 
@@ -223,19 +248,19 @@ Confirm your mastery of tokenizer family trade-offs.
 <summary><b>Checkpoint 1: Why does WordPiece use a likelihood ratio rather than raw frequency count to select subword merges?</b></summary>
 
 **Mutual Information vs Frequency:**
-- In standard BPE, common pairs like `('t', 'h')` merge simply because they appear frequently in English, even if `'t'` and `'h'` often appear independently in other words.
+- In BPE, the most frequent pair merges first, even when its two parts are each very common on their own (which makes their pairing frequent by default).
 - **WordPiece** computes:
   $$\text{Score} = \frac{\text{Count}(AB)}{\text{Count}(A) \times \text{Count}(B)}$$
-  This measures **Pointwise Mutual Information (PMI)**: it prioritizes pairs that appear together *far more often than expected by random chance*. This prevents common independent letters from merging while accelerating the discovery of rare, tightly-bound stems.
+  This is the pair's frequency divided by the product of its parts' frequencies, which has the shape of a pointwise-mutual-information score (the Hugging Face course describes it as favouring pairs whose parts are individually less frequent): it prioritizes pairs that appear together more often than their parts' frequencies would predict, rather than simply the most frequent pair.
 </details>
 
 <details>
-<summary><b>Checkpoint 2: Why was SentencePiece revolutionary for multilingual translation models like Google's T5?</b></summary>
+<summary><b>Checkpoint 2: Why did SentencePiece matter for multilingual models?</b></summary>
 
 **Universal Pre-Segmentation Elimination:**
 Languages like Chinese and Japanese have no spaces between words:
 - Traditional pipelines required running a language-specific morphological segmenter (like Jieba for Chinese or MeCab for Japanese) *before* tokenization.
-- SentencePiece bypassed this entirely: by treating text as a raw stream of characters/bytes with spaces represented by ` `, it trained a single universal multilingual vocabulary directly on raw mixed-language text with zero language-specific pre-processing libraries.
+- SentencePiece's README says it "does not require language-specific pre-tokenizers (such as Moses, MeCab, or KyTea)": it treats text as a raw character stream, with spaces escaped as `▁`, so one training pipeline works for any language. That is about the *pipeline*; the vocabulary still reflects whatever text it was trained on (T5's `spiece.model` maps the Japanese sentence `今日は` to the unknown token, id 2, in our check).
 </details>
 
 <details>
@@ -243,9 +268,17 @@ Languages like Chinese and Japanese have no spaces between words:
 
 **Bottom-Up vs Top-Down:**
 - **BPE (Bottom-Up):** Starts with a tiny vocabulary (individual characters) and **adds** merges iteratively until reaching target size $V$.
-- **Unigram LM (Top-Down):** Starts with an **enormous** initial vocabulary (e.g. all words and frequent substrings) and iteratively **prunes** the tokens that contribute the least to maximizing the training corpus likelihood.
-- Unigram LM computes a probabilistic score for multiple possible segmentations of the same word, allowing **subword regularization** (stochastically sampling different tokenizations during training to make the neural network more robust to typos).
+- **Unigram LM (Top-Down):** Starts with a **large** initial vocabulary (e.g. all frequent substrings) and iteratively **prunes** the tokens whose removal hurts the training-corpus likelihood the least.
+- Unigram LM computes a probabilistic score for multiple possible segmentations of the same word, allowing **subword regularization** (stochastically sampling different tokenizations of the same text during training, so the network sees varied segmentations; Lesson 06).
 </details>
+
+---
+
+## Further Reading & Sources
+
+- [SentencePiece README (Google)](https://github.com/google/sentencepiece) - no need for language-specific pre-tokenizers; whitespace escaped as `▁`; lossless join; BPE and unigram.
+- [SentencePiece: A simple and language independent subword tokenizer and detokenizer (Kudo & Richardson, 2018)](https://arxiv.org/abs/1808.06226) - the paper.
+- [WordPiece tokenization (Hugging Face LLM course, chapter 6)](https://huggingface.co/learn/llm-course/chapter6/6) - the pair score, the `##` continuation marker, longest-match tokenization.
 
 ---
 

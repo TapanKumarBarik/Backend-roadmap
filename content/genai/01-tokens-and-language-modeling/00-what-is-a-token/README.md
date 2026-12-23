@@ -4,7 +4,7 @@
 
 > [!TIP]
 > **The Golden Rule of Tokenization:**
-> **The model never sees letters or words; it sees discrete integer IDs.** An LLM does not read English or code; it processes a sequence of integers looked up from a fixed vocabulary table (e.g. `cl100k_base` with 100,277 entries). Asking an LLM to count letters in *"strawberry"* or reverse a string fails because the word is chunked into opaque subword IDs (`['straw', 'berry']`), hiding the individual characters from the attention matrix.
+> **The model never sees letters or words; it sees discrete integer IDs.** An LLM does not read English or code; it processes a sequence of integers looked up from a fixed vocabulary table (e.g. `cl100k_base`, with 100,256 ordinary tokens; `tiktoken` reports 100,277 because the special tokens are numbered above them). Asking an LLM to count the letters in *"strawberry"* is hard because the word reaches the model as three opaque subword IDs (`['str', 'aw', 'berry']` in `cl100k_base`), not as ten letters.
 
 ---
 
@@ -18,33 +18,37 @@ Before text enters a transformer, the **Tokenizer** breaks strings into subword 
 flowchart TD
     RawText["Raw Text: 'Tokenization is essential'"] --> TokenizerEngine["BPE Tokenizer (cl100k_base)"]
     TokenizerEngine --> Chunks["Chunks: ['Token', 'ization', ' is', ' essential']"]
-    Chunks --> TokenIDs["Token IDs: [12904, 2065, 374, 8821]"]
+    Chunks --> TokenIDs["Token IDs: [3404, 2065, 374, 7718]"]
 ```
 
 **Step 2: Embedding Lookup & Transformer Core**
 
 ```mermaid
 flowchart TD
-    TokenIDs["Token IDs: [12904, 2065, 374, 8821]"] --> EmbeddingLookup["Embedding Matrix (Vocab x d_model)<br/>Row 12904 -> [0.21, -0.84, ...]"]
+    TokenIDs["Token IDs: [3404, 2065, 374, 7718]"] --> EmbeddingLookup["Embedding Matrix (Vocab x d_model)<br/>Row 3404 -> [0.21, -0.84, ...]"]
     EmbeddingLookup --> TransformerCore["Transformer Attention Blocks"]
 ```
 
+(The embedding values `0.21, -0.84` are placeholders to show the shape of a row; a real row has thousands of numbers.)
+
 ### The Strawberry Problem Explained
 
-Why can GPT-4 pass a medical exam but fail to count the number of 'r's in "strawberry"?
+Why can a model that passes a medical exam still miscount the `r`s in "strawberry"? Because it never receives the letters:
 
 ```
 Human Perception:
-  s - t - r - a - w - b - e - r - r - y   <-- 10 distinct letters, exactly 3 'r's
+  s - t - r - a - w - b - e - r - r - y   <-- 10 letters, exactly 3 'r's
 
-LLM Perception (cl100k_base Tokenizer):
-  ┌──────────────┬──────────────┐
-  │   "straw"    │   "berry"    │
-  │  (ID: 496)   │  (ID: 675)   │
-  └──────────────┴──────────────┘
-  The attention layer receives ONLY vectors for [496, 675].
-  It does NOT receive 10 individual character symbols!
+LLM Perception (cl100k_base tokenizer, checked with tiktoken 0.14.0):
+  ┌─────────┬─────────┬───────────┐
+  │  "str"  │  "aw"   │  "berry"  │
+  │ ID: 496 │ ID: 675 │ ID: 15717 │
+  └─────────┴─────────┴───────────┘
+  The model receives ONLY three IDs: [496, 675, 15717].
+  It does NOT receive 10 individual character symbols.
 ```
+
+The model can still *learn* facts about spelling from text that talks about spelling, which is why larger models often get such questions right. The point is that spelling is not given to it directly: it has to be inferred.
 
 ---
 
@@ -54,9 +58,11 @@ Why did modern AI converge on **Subword Tokenization** rather than whole words o
 
 | Approach | Vocabulary Size ($|\mathcal{V}|$) | Average Sequence Length | Out-of-Vocabulary (OOV) | Hardware Efficiency |
 | :--- | :--- | :--- | :--- | :--- |
-| **Word-Level** | Massive ($> 500,000$ words) | Shortest ($1\times$) | **Catastrophic**: Any typo, slang, or new term becomes `<UNK>` (Unknown). | Poor; massive embedding lookup table ($500\text{k} \times 4096 \approx 8\text{ GB}$ just for weights). |
-| **Character-Level** | Tiny ($256$ bytes) | **Extremely Long ($4\times - 8\times$)** | **Zero**: Can represent any byte sequence without `<UNK>`. | **Terrible**: Self-Attention scales quadratically ($O(N^2)$); 4x longer text costs **16x more compute**! |
-| **Subword-Level (BPE)** | **Optimal ($32,000 - 128,000$)** | **Balanced ($1.3\times$ words)** | **Zero**: Frequent words are 1 token; rare words split into byte-level pieces. | **Ideal**: Slices long words into subwords while keeping sequence length manageable. |
+| **Word-Level** | Massive ($> 500,000$ words) | Shortest ($1\times$) | **Catastrophic**: Any typo, slang, or new term becomes `<UNK>` (Unknown). | Poor; a large embedding table: $500{,}000 \times 4096 \times 4\text{ bytes (float32)} \approx 8.2\text{ GB}$ for that one matrix. |
+| **Character-Level** | Tiny ($256$ bytes) | **Much longer** (about 4 characters per English token, so roughly $4\times$ more positions) | **Zero**: Can represent any byte sequence without `<UNK>`. | **Poor**: Self-attention compares every pair of positions ($O(N^2)$); $4\times$ more positions means about $16\times$ more pair comparisons. |
+| **Subword-Level (BPE)** | **Practical ($32,000 - 200,000$)** | **Balanced** (about 1.3 tokens per English word) | **Zero** (byte-level BPE): frequent words are 1 token; rare words split into smaller pieces, down to single bytes. | **Good**: sequence length stays manageable while the vocabulary stays a few hundred thousand rows at most. |
+
+The "about 4 characters" and "about three-quarters of a word" figures are OpenAI's own rules of thumb for English text ([What are tokens and how to count them](https://help.openai.com/en/articles/4936856-what-are-tokens-and-how-to-count-them)); they are estimates, and the lessons that follow measure the real ratio for specific text.
 
 ---
 
@@ -66,57 +72,62 @@ In Byte-Pair Encoding tokenizers (like GPT's `cl100k_base`), **spaces are not di
 
 ```
 Text String              Token Representation        Token ID
-"apple"               -> ["apple"]                -> 17180
-" apple" (with space) -> [" apple"]               -> 18059   <-- ENTIRELY DIFFERENT ID!
-" apple " (trailing)  -> [" apple", " "]          -> [18059, 220]
+"apple"               -> ["apple"]                -> [23182]
+" apple" (with space) -> [" apple"]               -> [24149]   <-- ENTIRELY DIFFERENT ID
+" apple " (trailing)  -> [" apple", " "]          -> [24149, 220]
 ```
 
-Because `"apple"` and `" apple"` map to completely distinct embedding vectors, prepending or appending a single accidental space changes the mathematical trajectory of the entire attention calculation!
+Because `"apple"` and `" apple"` map to different IDs, they get different embedding rows. A single stray space changes the input the model sees.
 
 ---
 
-## 4. Production War Story: The Trailing Space Prompt Cache Miss
+## 4. Worked Example: The Trailing Space That Defeats a Prompt Cache
 
-```
-INCIDENT SUMMARY: INC-7109
-SEVERITY: P1 - Cloud AI Cost Explosion
-IMPACT: $45,000 in unbudgeted inference spend; prompt caching hit rate collapsed from 92% to 0%.
-ROOT CAUSE: A frontend UI update appended an invisible trailing space (`\n `) to the user prompt template.
-```
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show how the mechanism fails. It names no real company, team or date. Any number that is computed from the stated assumptions shows its arithmetic; nothing here is a measurement from a real system.
 
-### Incident Timeline
+**Setup (assumptions, not measurements).** An application sends the same 12,000-token system prompt with every request, followed by a short user question. The provider offers prompt caching: cached input tokens are billed at a fraction of the normal input rate. For the arithmetic we assume cached tokens cost 10% of the normal rate. That is the multiplier [Anthropic documents for cache reads on most models](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) and a discount [OpenAI documents as "up to 95%"](https://developers.openai.com/api/docs/guides/prompt-caching); check the current multiplier for your model before you rely on it.
+
+**The change.** A front-end change starts adding a trailing space to one line near the *top* of the system prompt template.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant UI as Web UI
-    participant API as Backend API
-    participant Cache as Prompt Cache / LLM
+    participant App as Application
+    participant Prov as Model provider (prompt cache)
 
-    Note over Cache: Cached prefix (12k tokens): "...co-pilot\n"
-    UI->>API: v1.2.0 bug appends trailing space: "...co-pilot \n"
-    API->>Cache: Send prompt with trailing space
-    Note over Cache: Token IDs mismatch at byte 12,001 — CACHE MISS
-    Cache-->>API: Bills full 12k tokens ($0.036/call, $45k/day)
+    Note over Prov: Cached prefix: 12,000 tokens
+    App->>Prov: Request with the old template
+    Prov-->>App: 12,000 tokens read from cache
+    App->>Prov: Request with a stray space near the top
+    Note over Prov: Token sequence differs at the first changed token
+    Prov-->>App: Almost nothing matches, nearly all 12,000 tokens billed at the full rate
 ```
 
-### The Post-Mortem
+**Why it happens.** Both [OpenAI](https://developers.openai.com/api/docs/guides/prompt-caching) ("Cache reuse requires the entire rendered prefix to match") and [Anthropic](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) ("Cache hits require 100 percent identical prompt segments") match a **prefix**: the request is reused only up to the first token that differs. You can see the mechanism in the token IDs: `"apple"` is `[23182]`, but `"apple "` becomes `[23182, 220]`, an extra token. Everything after the first difference is a different sequence, even though it is textually the same.
 
-- **The Fallacy**: Developers assumed that prompt caching compares raw trimmed text strings.
-- **The Reality**: Modern prompt caching engines (OpenAI, Anthropic, DeepSeek) operate on **exact token ID prefix match lists**. A single trailing whitespace character alters the tokenization boundary of adjacent characters, completely invalidating the cached token array.
-- **The Remediation**:
-  1. Implemented strict automated token normalization on all system prompts: `prompt = prompt.rstrip()`.
-  2. Built automated CI unit tests that assert exact token ID prefix identity across template versions.
+**The arithmetic.** With the assumptions above, per request:
+
+- before the change: 12,000 tokens x 0.10 = 1,200 full-rate-equivalent tokens;
+- after the change, if the space is near the top and almost nothing matches: 12,000 x 1.00 = 12,000 full-rate-equivalent tokens;
+- ratio: 12,000 / 1,200 = **10x** the input cost for the prompt part of every request, with no change in the output the user sees.
+
+If the stray space were at the very end of the prompt instead, only the tokens after it would miss; position matters.
+
+**What would catch it.**
+
+1. Test that the rendered prompt prefix is byte-for-byte identical across template versions (hash the first N tokens in a unit test).
+2. Normalize template text before sending (`prompt.strip()` on the pieces you control).
+3. Watch the cached-token count the API returns in its usage fields; a sudden drop to zero is the alarm.
 
 ---
 
-## 5. Multi-Language Production Implementations: Token Inspection
+## 5. Runnable Python Example: Token Inspection
 
-Study these implementations showing how to count tokens, inspect subword boundaries, and normalize prompts before dispatching requests.
+The program below needs `tiktoken`, which the browser's Python does not have, so it has no Run button. Run it on your machine (`pip install tiktoken`); the output shown was produced by running it with tiktoken 0.14.0.
 
 ### Python (`token_inspector.py`)
 
-````carousel
 ```python
 import tiktoken
 from typing import List, Tuple
@@ -154,62 +165,26 @@ if __name__ == "__main__":
     print(f"Total Token Count: {len(token_details)} tokens")
 ```
 
-<!-- slide -->
+**Output:**
 
-### TypeScript / Node.js (`token_counter.ts`)
-```typescript
-import { getEncoding } from 'js-tiktoken';
+```text
+=== BPE TOKEN INSPECTION (cl100k_base) ===
+Original Text: 'Tokenization is essential for strawberry'
 
-export function analyzeTokens(text: string): { count: number; tokenIds: number[] } {
-  // cl100k_base is the standard tokenizer for GPT-4, GPT-4o, and text-embedding-3
-  const enc = getEncoding('cl100k_base');
-  const tokenIds = enc.encode(text);
+Token ID   | Byte Content         | Decoded String
+--------------------------------------------------
+3404       | b'Token'             | 'Token'
+2065       | b'ization'           | 'ization'
+374        | b' is'               | ' is'
+7718       | b' essential'        | ' essential'
+369        | b' for'              | ' for'
+73700      | b' strawberry'       | ' strawberry'
 
-  return {
-    count: tokenIds.length,
-    tokenIds: Array.from(tokenIds),
-  };
-}
-
-// Verification:
-const sample = 'strawberry';
-const res = analyzeTokens(sample);
-console.log(`Word: '${sample}' splits into ${res.count} tokens:`, res.tokenIds);
+Total Word Count:  5 words
+Total Token Count: 6 tokens
 ```
 
-<!-- slide -->
-
-### Go (`token_bounds.go`)
-```go
-package main
-
-import (
-	"fmt"
-	"strings"
-)
-
-// Simulates token estimation heuristic when tiktoken CGo bindings are unavailable
-func EstimateTokenCount(text string) int {
-	// English rule of thumb: ~4 characters per token or 0.75 words per token
-	trimmed := strings.TrimSpace(text)
-	if len(trimmed) == 0 {
-		return 0
-	}
-	charEstimate := len(trimmed) / 4
-	wordEstimate := int(float64(len(strings.Fields(trimmed))) * 1.3)
-	
-	if charEstimate > wordEstimate {
-		return charEstimate
-	}
-	return wordEstimate
-}
-
-func main() {
-	query := "How do I configure distributed tracing with OpenTelemetry?"
-	fmt.Printf("Estimated tokens: %d\n", EstimateTokenCount(query))
-}
-```
-````
+Look at the last row: with a leading space, `' strawberry'` is a single token (73700), but the bare word `strawberry` at the start of a string is three tokens (`str`, `aw`, `berry`). Same word, different token boundaries, depending on the space in front of it.
 
 ---
 
@@ -234,50 +209,56 @@ show('Hindi', 'नमस्ते दुनिया')
 "
 ```
 
-**Expected Output:**
+**Expected Output** (tiktoken 0.14.0, `cl100k_base`):
 ```
 English             : 2 tokens -> [9906, 1917]
-English (Space)     : 2 tokens -> [13225, 1917]
-Strawberry          : 2 tokens -> [496, 675]
-Code                : 5 tokens -> [622, 16905, 62, 1026, 452]
-Hindi               : 11 tokens -> [30554, 107, 31454, 94, 161, 230, 162, 100, 31454, 94, 161]
+English (Space)     : 2 tokens -> [22691, 1917]
+Strawberry          : 3 tokens -> [496, 675, 15717]
+Code                : 4 tokens -> [755, 11294, 25598, 4658]
+Hindi               : 13 tokens -> [61196, 88344, 79468, 31584, 97, 35470, 15272, 99, 73753, 61196, 43411, 107, 24810]
 ```
 
-Notice that `"नमस्ते दुनिया"` (two Hindi words) requires **11 tokens**, illustrating the multilingual token tax!
+`"नमस्ते दुनिया"` ("hello world" in Hindi, 13 characters, 37 bytes in UTF-8) needs **13 tokens**, against 2 for the English `Hello world`. That is the multilingual token tax, and Lesson 14 measures it properly.
 
 ---
 
 ## 7. Operational Validation Checkpoints
 
-Confirm your fundamental understanding of tokenization mechanics with these scenarios.
+Confirm your understanding of tokenization mechanics with these scenarios.
 
 <details>
-<summary><b>Checkpoint 1: Why does a query written in Hindi or Arabic cost 3x-5x more tokens than English?</b></summary>
+<summary><b>Checkpoint 1: Why does a short Hindi phrase need so many more tokens than its English translation?</b></summary>
 
 **The Multilingual Token Tax:**
-- **Training Corpus Imbalance:** Tokenizer vocabularies (like `cl100k_base`) were constructed using frequency statistical merges over predominantly English web text (~90% English).
-- **Subword Frequency:** Common English words (*"database"*, *"architecture"*, *"processing"*) were observed millions of times and allocated single dedicated token IDs.
-- **Byte Fallback in Non-Latin Scripts:** Uncommon scripts (Devanagari, Arabic, Thai) rarely had words frequent enough to earn whole-word tokens. As a result, the tokenizer falls back to splitting non-Latin characters into individual **UTF-8 bytes**, requiring 3 to 4 tokens per character!
+- **Vocabulary merges follow the training text.** A BPE vocabulary is built by merging the pairs that occur most often in the text it was trained on. Scripts that are rare in that text get fewer merges, so words split into smaller pieces. (OpenAI has not published the language mix used to train `cl100k_base`, so do not quote a percentage.)
+- **Measured here:** `Hello world` is 2 tokens; `नमस्ते दुनिया` is 13 tokens, about one per character. That is roughly 6.5x for this one phrase. It is one sample, not a general rate.
+- **Byte fallback:** in the Hindi run above, tokens 97, 99 and 107 are single bytes (`b'\xa4'`, `b'\xa6'`, `b'\xaf'`): a character cut in the middle of its three UTF-8 bytes. The tokenizer can always fall back to raw bytes, which is why it never needs an unknown token.
 </details>
 
 <details>
-<summary><b>Checkpoint 2: Why do trailing spaces in few-shot prompt examples degrade model output quality?</b></summary>
+<summary><b>Checkpoint 2: Why can a trailing space in a prompt change the model's output?</b></summary>
 
 **The Tokenizer Space Binding Effect:**
-In BPE tokenizers, spaces bind to the *beginning* of words (`" dog"` is one token, but `" "` + `"dog"` is two tokens).
-If a prompt ends with a trailing space (`"Question: What is 2+2? Answer: "`), the model expects the next token to start with a non-space character (e.g. `"4"`).
-However, if the prompt ends with no space (`"Answer:"`), the next token will be `" 4"` (a space-prefixed number).
-Feeding unexpected trailing spaces into an LLM creates unnatural token boundary mismatches that degrade instruction following.
+In `cl100k_base`, a space usually binds to the *beginning* of the next word (`" apple"` is one token), so text that *ends* in a space gets a token (`220`) that the model rarely sees at the end of natural text. Compare the real tokens: `"Answer:"` is `[16533, 25]`, while `"Answer: "` is `[16533, 25, 220]`. The model must now continue from a lone-space token instead of from the colon, which is a position training text almost never presents. (In `cl100k_base`, digits are split from a leading space, so even `"Answer: 4"` is `[16533, 25, 220, 19]`: the space is its own token there. Other tokenizers differ.) Remove trailing whitespace from a prompt unless you know the tokenizer.
 </details>
 
 <details>
 <summary><b>Checkpoint 3: What happens when an LLM encounters a character that does not exist in its vocabulary?</b></summary>
 
 **Byte-Level Fallback:**
-In modern **Byte-Level BPE (BBPE)** tokenizers (used in GPT-4, Llama 3, Claude), there is **no such thing as an `<UNK>` (Unknown) token**.
-- The base alphabet of the vocabulary includes all **256 fundamental byte values** ($0x00$ through $0xFF$).
-- If an unseen Unicode emoji, corrupted glyph, or rare symbol appears, the tokenizer breaks the character down into its raw UTF-8 bytes and emits the corresponding byte tokens. The model can process any arbitrary binary sequence without crashing.
+In **byte-level BPE** tokenizers such as `cl100k_base` (GPT-4) there is no unknown token: all 256 single-byte values are in the vocabulary (checked: 256 of 256 present in `cl100k_base`).
+- If an unseen emoji or rare symbol appears, the tokenizer breaks the character into its UTF-8 bytes and emits one token per byte (or per byte group that has a merge).
+- Any byte sequence can therefore be encoded without an `<UNK>` token. (Other tokenizer families, such as WordPiece in BERT, do have an unknown token; Lesson 05 covers them.)
 </details>
+
+---
+
+## Further Reading & Sources
+
+- [What are tokens and how to count them (OpenAI Help Center)](https://help.openai.com/en/articles/4936856-what-are-tokens-and-how-to-count-them) - the "about 4 characters / three-quarters of a word" rules of thumb for English.
+- [Neural Machine Translation of Rare Words with Subword Units (Sennrich, Haddow, Birch, 2015)](https://arxiv.org/abs/1508.07909) - the paper that brought byte-pair encoding to neural language models.
+- [Prompt caching (OpenAI)](https://developers.openai.com/api/docs/guides/prompt-caching) and [Prompt caching (Anthropic)](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) - both match an exact prompt prefix; used in the worked example.
+- [tiktoken (OpenAI, GitHub)](https://github.com/openai/tiktoken) - the library every example here uses.
 
 ---
 

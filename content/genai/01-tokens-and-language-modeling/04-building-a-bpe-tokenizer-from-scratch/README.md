@@ -4,7 +4,7 @@
 
 > [!TIP]
 > **The Golden Rule of Tokenizer Engineering:**
-> **Decode bytes, not characters.** In a Byte-Level BPE tokenizer, never attempt to decode individual intermediate token IDs into Unicode strings during processing. A single 4-byte emoji may be represented by two separate 2-byte token IDs. Concatenate all token byte slices into a **single unified byte buffer** first, and decode the entire buffer as UTF-8 in a single atomic step.
+> **Decode bytes, not characters.** In a Byte-Level BPE tokenizer, never attempt to decode individual intermediate token IDs into Unicode strings during processing. A single 4-byte emoji may be split across several tokens (in the program below, four one-byte tokens). Concatenate all token byte slices into a **single unified byte buffer** first, and decode the entire buffer as UTF-8 in a single atomic step.
 
 ---
 
@@ -16,7 +16,7 @@ To understand how modern tokenizers (like OpenAI's `tiktoken` or HuggingFace's `
 
 ```mermaid
 flowchart TD
-    InputText["Raw Text"] --> RegexSplit["Regex Splitter (GPT-4 Pattern) -> ['Hello', ' world', '!']"]
+    InputText["Raw Text"] --> RegexSplit["Regex Splitter (cl100k pattern) -> ['Hello', ' world', '!']"]
     RegexSplit --> RawBytes["UTF-8 Bytes: [72,101,108,108,111], [32,119,...], [33]"]
 ```
 
@@ -36,11 +36,13 @@ flowchart TD
 ```
 Vocabulary Mapping Architecture:
 [0 ... 255]       : The 256 fundamental UTF-8 byte values (Base Alphabet)
-[256]             : First learned merge (e.g., b'e' + b' ' -> 256)
+[256]             : First learned merge (e.g., b'e' + b' ' -> 256)   (illustrative)
 [257]             : Second learned merge (e.g., b't' + b'h' -> 257)
 ...
 [256 + K - 1]     : Final learned merge (where K is target merge count)
 ```
+
+This is the simple layout used by teaching implementations such as Andrej Karpathy's [minbpe](https://github.com/karpathy/minbpe) (256 byte tokens, then merges numbered from 256). Production tokenizers number their tokens differently: in `cl100k_base`, as Lesson 00 showed, the ID of `Token` is 3404 and the byte `0xA4` is 97.
 
 | Component | Responsibility | Implementation Standard |
 | :--- | :--- | :--- |
@@ -51,53 +53,77 @@ Vocabulary Mapping Architecture:
 
 ---
 
-## 3. Production War Story: The Infinite Loop Pointer Bug
+## 3. Worked Example: A Merge Loop That Does Not Advance
 
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show how the mechanism fails. It names no real company, team or date. Any number that is computed from the stated assumptions shows its arithmetic; nothing here is a measurement from a real system.
+
+**Setup (assumptions).** An in-house tokenizer applies one merge rule at a time to a list of IDs. A tired author writes the inner loop so that the index `i` moves only when a pair *matches*. For most inputs the pair matches somewhere early and the loop finishes, so the unit tests, which use ordinary words, pass.
+
+The two programs below are stdlib-only, so they have a Run button. The buggy one carries a step limit so that the page cannot hang; a service without that guard would spin forever on the same input.
+
+```python
+def merge_buggy(ids, pair, new_id, limit=50):
+    """The bug: nothing advances i when the pair does not match here."""
+    ids, i, steps = list(ids), 0, 0
+    while i < len(ids) - 1:
+        steps += 1
+        if steps > limit:
+            return None, steps          # a real service would just spin here
+        if (ids[i], ids[i + 1]) == pair:
+            ids[i:i + 2] = [new_id]
+            i += 1
+        # missing: else: i += 1
+
+
+def merge_fixed(ids, pair, new_id):
+    out, i = [], 0
+    while i < len(ids):
+        if i < len(ids) - 1 and (ids[i], ids[i + 1]) == pair:
+            out.append(new_id)
+            i += 2                      # skip both halves of the pair
+        else:
+            out.append(ids[i])
+            i += 1                      # always advance
+    return out
+
+
+print("buggy, input [5, 6, 7], pair (6, 7):", merge_buggy([5, 6, 7], (6, 7), 256))
+print("fixed, input [5, 6, 7], pair (6, 7):", merge_fixed([5, 6, 7], (6, 7), 256))
+print("fixed, five zero bytes, pair (48, 48):", merge_fixed([48] * 5, (48, 48), 256))
+print("fixed, 1000 zero bytes: first merge pass gives", len(merge_fixed([48] * 1000, (48, 48), 256)), "ids")
 ```
-INCIDENT SUMMARY: INC-8820
-SEVERITY: P1 - Complete API Gateway Hang
-IMPACT: 40 Kubernetes gateway pods hit 100% CPU utilization; all incoming LLM inference stalled for 25 minutes.
-ROOT CAUSE: A custom in-house BPE merge loop failed to advance the index pointer when encountering three identical consecutive bytes.
+
+**Output:**
+
+```text
+buggy, input [5, 6, 7], pair (6, 7): (None, 51)
+fixed, input [5, 6, 7], pair (6, 7): [5, 256]
+fixed, five zero bytes, pair (48, 48): [256, 256, 48]
+fixed, 1000 zero bytes: first merge pass gives 500 ids
 ```
 
-### Incident Timeline
+The buggy loop reaches the limit on `[5, 6, 7]`: position 0 holds `5`, which does not match, and `i` never moves. Input whose first pair happens to match avoids it, which is why such a bug survives ordinary tests.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Client as Client
-    participant GW as API Gateway
-    participant Probe as Kubelet Probe
+### What Went Wrong, and the Fix
 
-    Client->>GW: POST payload: "Error: 0x000000"
-    Note over GW: Merge (48, 48) -> 280, pointer i not advanced<br/>Infinite busy-spin loop at 100% CPU
-    GW-->>Probe: Health check times out
-    Probe->>GW: SIGKILL — cascading restart fails 40 pods
-```
-
-### The Post-Mortem
-
-- **The Algorithmic Bug**:
-  When merging a pair `(A, B)` in a sequence with overlapping duplicates like `[A, A, A]`, a naive loop that replaces `tokens[i:i+2]` and increments `i += 1` causes index thrashing or infinite loops.
-- **The Remediation**:
-  1. Mandated strictly advancing the pointer by `i += 2` whenever a merge occurs, and `i += 1` when no merge matches.
-  2. Implemented automated fuzz testing with repeated identical bytes (`b"0" * 1000`, `b"\x00" * 500`).
-
+- **The flaw**: a loop whose index advances only on one branch. The rule to remember: after a match, advance by 2 (both halves are consumed); otherwise advance by 1. Every path through the loop must move `i` forward.
+- **Overlap is a rule, not a detail**: in `[48, 48, 48, 48, 48]` with the pair `(48, 48)`, the left-to-right scan gives `[256, 256, 48]`. A scan from the right would give `[48, 256, 256]`. Training and encoding must use the same scan order, or token IDs differ between them.
+- **The fix**: the fixed function above, plus fuzz inputs made of repeated bytes (`"0" * 1000`, `"\x00" * 500`). The program in Section 4 runs those and checks `decode(encode(x)) == x`.
 ---
 
-## 4. Multi-Language Production Implementations: Full Byte-Level BPE Tokenizer
+## 4. Runnable Python Example: Full Byte-Level BPE Tokenizer
 
-Study this complete, production-grade implementation of a Byte-Level BPE tokenizer written in pure Python, TypeScript, and Go.
+The program below needs `regex`, which the browser's Python does not have, so it has no Run button. Run it on your machine (`pip install regex`); the output shown was produced by running it.
 
 ### Python (`byte_level_bpe.py`)
 
-````carousel
 ```python
 import regex as re
 from typing import List, Dict, Tuple
 
-# Standard GPT-4 regex pattern
-GPT4_SPLIT_PATTERN = r"""'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]++[\r\n]*|\s*[\r\n]|\s+(?!\S)|\s+"""
+# The cl100k_base (GPT-4) split pattern from tiktoken 0.14.0
+GPT4_SPLIT_PATTERN = r"""'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}++|\p{N}{1,3}+| ?[^\s\p{L}\p{N}]++[\r\n]*+|\s++$|\s*[\r\n]|\s+(?!\S)|\s"""
 
 class ByteLevelBPE:
     def __init__(self):
@@ -203,96 +229,30 @@ if __name__ == "__main__":
     print(f"Encoded Token IDs: {encoded_ids}")
     print(f"Decoded String:  '{decoded_text}'")
     print(f"Verification:    {'PASSED' if sample == decoded_text else 'FAILED'}")
+
+    # Why the golden rule says "decode bytes, not characters": the rocket is four byte tokens.
+    emoji_ids = encoded_ids[-4:]
+    print(f"Last 4 token IDs decoded one at a time: {[tokenizer.decode([t]) for t in emoji_ids]}")
+    print(f"Last 4 token IDs decoded together:      {tokenizer.decode(emoji_ids)!r}")
+
+    # Edge cases from the worked example: repeated bytes must terminate and round-trip.
+    for stress in ["0" * 1000, "\x00" * 500, "aaa aaa aaa", "héllo wörld 字 🚀🚀🚀"]:
+        assert tokenizer.decode(tokenizer.encode(stress)) == stress
+    print("Stress strings (repeats, NUL bytes, accents, emoji): round-trip OK")
 ```
 
-<!-- slide -->
+**Output** (the training text is tiny, so only a few merges form and the emoji stays four byte tokens):
 
-### TypeScript / Node.js (`bpe_engine.ts`)
-```typescript
-export class ByteLevelTokenizer {
-  private vocab: Map<number, Uint8Array> = new Map();
-  private merges: Map<string, number> = new Map();
-
-  constructor() {
-    // 0..255 base bytes
-    for (let i = 0; i < 256; i++) {
-      this.vocab.set(i, new Uint8Array([i]));
-    }
-  }
-
-  addMerge(a: number, b: number, newId: number) {
-    this.merges.set(`${a},${b}`, newId);
-    const bytesA = this.vocab.get(a)!;
-    const bytesB = this.vocab.get(b)!;
-
-    const mergedBytes = new Uint8Array(bytesA.length + bytesB.length);
-    mergedBytes.set(bytesA);
-    mergedBytes.set(bytesB, bytesA.length);
-    this.vocab.set(newId, mergedBytes);
-  }
-
-  decode(tokenIds: number[]): string {
-    const totalBytes = tokenIds.reduce((sum, id) => sum + this.vocab.get(id)!.length, 0);
-    const buffer = new Uint8Array(totalBytes);
-    let offset = 0;
-
-    for (const id of tokenIds) {
-      const slice = this.vocab.get(id)!;
-      buffer.set(slice, offset);
-      offset += slice.length;
-    }
-
-    return new TextDecoder('utf-8').decode(buffer);
-  }
-}
+```text
+=== BYTE-LEVEL BPE FROM SCRATCH ===
+Original Text:   'Distributed database consistency 🚀'
+Encoded Token IDs: [68, 105, 115, 258, 105, 98, 117, 257, 100, 32, 100, 273, 32, 99, 259, 105, 275, 110, 99, 121, 32, 240, 159, 154, 128]
+Decoded String:  'Distributed database consistency 🚀'
+Verification:    PASSED
+Last 4 token IDs decoded one at a time: ['�', '�', '�', '�']
+Last 4 token IDs decoded together:      '🚀'
+Stress strings (repeats, NUL bytes, accents, emoji): round-trip OK
 ```
-
-<!-- slide -->
-
-### Go (`bpe_tokenizer.go`)
-```go
-package main
-
-import (
-	"bytes"
-	"fmt"
-)
-
-type ByteTokenizer struct {
-	vocab  map[int][]byte
-	merges map[[2]int]int
-}
-
-func NewByteTokenizer() *ByteTokenizer {
-	t := &ByteTokenizer{
-		vocab:  make(map[int][]byte),
-		merges: make(map[[2]int]int),
-	}
-	for i := 0; i < 256; i++ {
-		t.vocab[i] = []byte{byte(i)}
-	}
-	return t
-}
-
-func (t *ByteTokenizer) Decode(tokens []int) string {
-	var buf bytes.Buffer
-	for _, id := range tokens {
-		buf.Write(t.vocab[id])
-	}
-	return buf.String()
-}
-
-func main() {
-	tok := NewByteTokenizer()
-	// Simulate merged token 256 = 'Go'
-	tok.vocab[256] = []byte("Go")
-	tok.vocab[257] = []byte("lang")
-
-	encoded := []int{256, 257}
-	fmt.Printf("Decoded string: %s\n", tok.Decode(encoded))
-}
-```
-````
 
 ---
 
@@ -328,9 +288,9 @@ Confirm your tokenizer engineering mastery with these scenarios.
 
 **Punctuation and Boundary Isolation:**
 Without regex pre-tokenization:
-- The pair `('.', 'T')` or `('!', ' '`) would appear frequently at the end of sentences and merge into dedicated tokens (e.g. `'! '` or `'.The'`).
-- This causes words to bind permanently to punctuation, exponentially polluting the vocabulary with duplicates like `'apple'`, `'apple,'`, `'apple.'`, `'apple!'`.
-The regex enforces hard structural walls: **punctuation, numbers, and words are tokenized in isolated compartments**, preventing punctuation from merging into words.
+- Pairs that straddle a word and its punctuation would appear often and could merge into dedicated tokens, binding words to punctuation.
+- This would fill the vocabulary with near-duplicates such as `'apple'`, `'apple,'`, `'apple.'`, `'apple!'`.
+The regex enforces hard structural walls: **punctuation, numbers, and words are tokenized in isolated compartments**. The minbpe README puts it as "no merges will happen across category boundaries", a technique it attributes to the GPT-2 paper.
 </details>
 
 <details>
@@ -345,10 +305,18 @@ A pair with rank 5 was learned before a pair with rank 80,000. If an encoder mer
 <summary><b>Checkpoint 3: What is the computational complexity of BPE encoding for an input of $N$ bytes?</b></summary>
 
 **Complexity:**
-- **Worst-Case Naive Implementation:** $O(N^2)$ if scanning the whole array repeatedly for each merge.
-- **Optimized Implementation (using priority queue / linked list like `tiktoken`):** **$O(N \log N)$** or near **$O(N)$**.
-Modern Rust tokenizers like `tiktoken` tokenize at **over 1,000,000 tokens per second** on a single CPU core!
+- **The implementation above:** each pass scans the chunk and applies one merge, and there can be up to $N-1$ passes, so $O(N^2)$ for a chunk of $N$ bytes.
+- **A priority queue over the adjacent pairs** (with a linked list of the pieces) gives $O(N \log N)$.
+- **The regex helps too:** it keeps each chunk short, so the quadratic term applies to words, not to whole documents. (This is reasoning, not a benchmark: measure your tokenizer on your text. The `tiktoken` repository publishes its own throughput chart.)
 </details>
+
+---
+
+## Further Reading & Sources
+
+- [minbpe (Andrej Karpathy)](https://github.com/karpathy/minbpe) - minimal byte-level BPE with a regex tokenizer that reproduces the GPT-4 tokenization; the layout in Section 2 and the "no merges across category boundaries" idea.
+- [tiktoken: `openai_public.py`](https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py) - the real `cl100k_base` split pattern used in the program.
+- [Neural Machine Translation of Rare Words with Subword Units](https://arxiv.org/abs/1508.07909) - the original BPE-for-NLP paper.
 
 ---
 

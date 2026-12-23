@@ -4,7 +4,7 @@
 
 > [!TIP]
 > **The Golden Rule of Unigram Tokenization:**
-> **Prune down, don't build up.** While BPE greedily merges characters upward until reaching vocabulary size $V$, the **Unigram Language Model** algorithm starts with an enormous pool of candidate substrings and iteratively **prunes the least-informative pieces** using Expectation-Maximization (EM). Because every token in Unigram LM carries an explicit probability, it can produce **multiple valid segmentations** for any word—enabling **Subword Regularization** to inoculate neural networks against real-world typos.
+> **Prune down, don't build up.** While BPE greedily merges characters upward until reaching vocabulary size $V$, the **Unigram Language Model** algorithm starts with a large pool of candidate substrings and iteratively **prunes the pieces whose removal hurts the corpus likelihood least**, re-estimating probabilities with Expectation-Maximization (EM). Because every token carries an explicit probability, it can score **multiple valid segmentations** of a word, which enables **Subword Regularization**: training on sampled segmentations so the model does not depend on one fixed cut.
 
 ---
 
@@ -23,318 +23,226 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    U_Start["Seed Vocab (500k Substrings) -> EM Probabilities"] --> U_Prune["Compute Loss Impact -> Prune bottom 10–20% (Repeat until V=32k)"]
+    U_Start["Large seed vocab (frequent substrings + all characters) -> EM probabilities"] --> U_Prune["Compute loss impact -> drop a fraction (usually 10 or 20%) of the least useful (repeat until target size; characters are kept)"]
 ```
 
 ---
 
 ## 2. Dynamic Programming: Finding the Best Segmentation with Viterbi
 
-Because a word can be sliced in many ways, Unigram LM treats tokenization as finding the **shortest path in a Directed Acyclic Graph (DAG)** where edge weights are negative log probabilities ($-\log P(x_i)$):
+Because a word can be sliced in many ways, Unigram LM treats tokenization as finding the **cheapest path through a graph** whose edges are vocabulary pieces and whose weights are negative log probabilities ($-\log P(x_i)$). For the toy vocabulary of Section 5 and the word `undoing`:
 
 ```mermaid
 flowchart TD
-    Start(["Start"]) -->|"-log P('un')"| Node1["Node 1 ('un')"]
-    Start -->|"-log P('undo')"| Node2["Node 2 ('undo')"]
-    Node1 -->|"-log P('do')"| Node2
-    Node2 -->|"-log P('ing')"| EndNode(["End ('undoing')"])
-    Node1 -->|"-log P('doing')"| EndNode
-
-    classDef best fill:#d4edda,stroke:#28a745,stroke-width:2px;
-    class Start,Node1,EndNode best;
+    S0(["0: start"]) -->|"undoing: 3.912"| S7(["7: end"])
+    S0 -->|"undo: 2.996"| S4["4"]
+    S0 -->|"un: 2.303"| S2["2"]
+    S2 -->|"doing: 2.526"| S7
+    S2 -->|"do: 1.897"| S4
+    S4 -->|"ing: 1.609"| S7
 ```
+
+The four complete paths cost: `undoing` 3.912, `undo`+`ing` 4.605, `un`+`doing` 4.828, `un`+`do`+`ing` 5.809 (Section 5 prints them). The cheapest is the whole word, because its single probability (0.02) beats every product of smaller ones (for example $0.05 \times 0.20 = 0.01$).
 
 $$\text{Optimal Segmentation } \mathbf{x}^* = \arg\max_{\mathbf{x} \in S(W)} \prod_{i=1}^m P(x_i) = \arg\min_{\mathbf{x} \in S(W)} \sum_{i=1}^m -\log P(x_i)$$
 
-The **Viterbi Algorithm** evaluates this in $O(N^2)$ time using dynamic programming, guaranteeing the globally optimal segmentation according to the language model's unigram probabilities.
+The **Viterbi algorithm** finds this without listing all segmentations: for each position it keeps only the cheapest way to get there, so the work is $O(N \cdot L)$ for a string of $N$ characters and a longest piece of $L$ characters. It is exact for the model: the best segmentation under the unigram probabilities, not necessarily the one with the fewest pieces.
 
 ---
 
 ## 3. Subword Regularization: Training with Stochastic Tokenization
 
-A major weakness of standard BPE is that it is **strictly deterministic**: the word *"international"* will *always* be sliced into the exact same subwords (`['inter', 'national']`). If a user introduces a typo (*"internationall"*), the tokenizer fractures the word into unfamiliar character fragments that confuse the transformer.
+A standard BPE or Viterbi tokenizer is **deterministic**: the same text always gives the same pieces. Taku Kudo's *Subword Regularization* ([arXiv:1804.10959](https://arxiv.org/abs/1804.10959), 2018) instead samples a segmentation during training, with probability proportional to the segmentation's probability raised to a power $\alpha$:
 
-Taku Kudo (2018) introduced **Subword Regularization**:
-Instead of always selecting the single Viterbi best path during training, **sample different segmentations according to their probabilities**:
+$$P(\mathbf{x} \mid W) = \frac{P(\mathbf{x})^{\alpha}}{\sum_{\mathbf{x}' \in S(W)} P(\mathbf{x}')^{\alpha}}$$
 
-$$P(\mathbf{x}) = \frac{P(\mathbf{x})^\alpha}{\sum_{\mathbf{x}'} P(\mathbf{x}')^\alpha}$$
+With the toy table of Section 5 and $\alpha = 0.5$ the program prints these chances for `undoing`:
 
 ```
-Training Epoch 1:  "unconditionally" -> ['un', 'condition', 'ally']
-Training Epoch 2:  "unconditionally" -> ['uncondition', 'al', 'ly']
-Training Epoch 3:  "unconditionally" -> ['un', 'cond', 'ition', 'ally']
+  36.7%  ['undoing']
+  25.9%  ['undo', 'ing']
+  23.2%  ['un', 'doing']
+  14.2%  ['un', 'do', 'ing']
 ```
 
-By presenting the model with multiple plausible segmentations during training, the neural network learns to recognize roots and affixes under messy real-world variations!
+A smaller $\alpha$ flattens the distribution (more variety); $\alpha = 1$ samples in proportion to the model's own probabilities. At inference time you use the single best Viterbi path. The paper reports consistent gains for translation, especially in low-resource and out-of-domain settings.
 
 ---
 
-## 4. Production War Story: The Fragile Clinical NER Breakdown
+## 4. Worked Example: One Typo, a Different Token Sequence
 
-```
-INCIDENT SUMMARY: INC-5891
-SEVERITY: P1 - Healthcare Extraction Quality Failure
-IMPACT: Clinical entity extraction missed 34% of adverse drug interactions; malpractice risk triggered FDA review.
-ROOT CAUSE: A medical model trained with deterministic BPE failed completely whenever doctors entered common clinical typos.
-```
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show how the mechanism fails. It names no real company, team or date. Any number that is computed from the stated assumptions shows its arithmetic; nothing here is a measurement from a real system.
 
-### Incident Timeline
+**Setup (assumption).** A model reads free-text notes in which people sometimes misspell long technical words. A deterministic tokenizer turns each spelling into exactly one token sequence, and the model only learns the sequences it sees during training. If a misspelling was rare in training, its token sequence is rare too.
+
+**Measured, not assumed:** the same word, correct and with one `s` missing, through three real tokenizers (Llama-family 32,000-entry SentencePiece model, `cl100k_base`, and `bert-base-uncased` WordPiece, matched greedily against its real `vocab.txt`):
+
+| Spelling | `bert-base-uncased` | Llama-family SentencePiece | `cl100k_base` |
+| :--- | :--- | :--- | :--- |
+| `potassium` | `potassium` (1 piece) | `▁pot` `ass` `ium` (3) | `pot` `assium` (2) |
+| `potasium` | `pot` `##asi` `##um` (3) | `▁pot` `as` `ium` (3) | `pot` `as` `ium` (3) |
+
+One missing letter changes the pieces in every tokenizer. In BERT's case, a word that was one known piece becomes three unrelated ones. The model must have learned, from other text, that these different sequences mean the same thing.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant MD as Physician Note
-    participant BPE as BPE NER (BERT)
-    participant Reg as Unigram Reg (T5)
+    participant Note as Input text
+    participant Tok as Deterministic tokenizer
+    participant Model as Model
 
-    MD->>BPE: "severe hypokalaemia" (typo)
-    Note over BPE: Splits into ['hyp','ok','al','a','emia'] (unseen)
-    BPE-->>MD: Extracted: None (missed potassium warning)
-    MD->>Reg: Same typo with Subword Regularization
-    Note over Reg: Recognizes 'hypo' + 'emia' from perturbed splits
-    Reg-->>MD: Extracted: HYPOKALEMIA (96% conf) — alert fired
+    Note->>Tok: potassium
+    Tok->>Model: pot, assium
+    Note->>Tok: potasium (typo)
+    Tok->>Model: pot, as, ium
+    Note over Model: Same word, different input sequence
 ```
 
-### The Post-Mortem
+### What Went Wrong, and the Fix
 
-- **The Flaw**: Deterministic BPE tokenization created an over-reliance on exact subword boundary memorization. When real-world clinical notes contained spelling errors, BPE generated out-of-distribution token sequences.
-- **The Remediation**:
-  1. Replaced the deterministic BPE tokenizer with a **SentencePiece Unigram Tokenizer**.
-  2. Enabled **Subword Regularization** ($\alpha = 0.1$) during fine-tuning.
-  3. Factual extraction recall on noisy, real-world clinical notes increased by **34%**.
-
+- **The flaw**: nothing in a deterministic tokenizer connects two spellings (or two segmentations) of one word; the model has to learn it from data.
+- **What subword regularization does**: it makes the tokenizer sample among *plausible segmentations of the same text* during training, so the model sees varied token sequences for one input. Kudo's paper ([arXiv:1804.10959](https://arxiv.org/abs/1804.10959)) reports consistent gains on translation, "especially in low-resource and out-of-domain settings". [BPE-dropout](https://arxiv.org/abs/1910.13267) gets a similar effect for BPE by randomly dropping merges, reporting up to 3 BLEU over standard BPE.
+- **A limit worth knowing**: those results are about segmentation noise in translation. Misspellings are a related but different kind of noise, and this lesson does not claim a measured gain for any particular domain. Test on your own noisy text.
 ---
 
-## 5. Multi-Language Production Implementations: Viterbi Unigram Tokenizer
+## 5. Runnable Python Example: Viterbi Unigram Tokenizer
 
-Study this implementation of the Viterbi dynamic programming search over a Unigram vocabulary.
+The program below uses only the standard library, so the Run button on it runs it in your browser. The output shown was produced by running it.
 
 ### Python (`unigram_viterbi.py`)
 
-````carousel
 ```python
 import math
-from typing import List, Dict, Tuple
+from typing import Dict, List, Tuple
+
 
 class UnigramTokenizer:
     def __init__(self, vocab_probs: Dict[str, float]):
         # Map token string -> negative log likelihood (-log P)
         self.vocab = {k: -math.log(p) for k, p in vocab_probs.items()}
-        self.max_token_len = max(len(k) for k in self.vocab.keys())
+        self.max_token_len = max(len(k) for k in self.vocab)
+
+    def all_segmentations(self, text: str) -> List[Tuple[float, List[str]]]:
+        """Every way to cut text into vocabulary pieces, with its total cost (-log probability). Brute force: fine for a short word."""
+        if not text:
+            return [(0.0, [])]
+        found = []
+        for j in range(1, min(self.max_token_len, len(text)) + 1):
+            head = text[:j]
+            if head in self.vocab:
+                for cost, rest in self.all_segmentations(text[j:]):
+                    found.append((cost + self.vocab[head], [head] + rest))
+        return found
 
     def tokenize(self, text: str) -> List[str]:
-        """
-        Uses the Viterbi algorithm to find the segmentation that
-        minimizes total negative log likelihood.
-        """
+        """Viterbi: the segmentation with the smallest total cost, found without trying them all."""
         n = len(text)
-        # dp[i] stores (min_cost_up_to_i, best_previous_index)
+        # dp[i] = (cheapest cost of covering text[:i], where the last piece started)
         dp = [(float("inf"), -1)] * (n + 1)
         dp[0] = (0.0, 0)
-
-        # 1. Forward Viterbi Search
         for i in range(n):
             if dp[i][0] == float("inf"):
                 continue
-
-            # Try all candidate subwords starting at index i
             for j in range(i + 1, min(i + self.max_token_len + 1, n + 1)):
-                subword = text[i:j]
-                if subword in self.vocab:
-                    cost = dp[i][0] + self.vocab[subword]
+                piece = text[i:j]
+                if piece in self.vocab:
+                    cost = dp[i][0] + self.vocab[piece]
                     if cost < dp[j][0]:
                         dp[j] = (cost, i)
-
         if dp[n][0] == float("inf"):
             raise ValueError(f"Cannot tokenize text: '{text}' with current vocabulary.")
-
-        # 2. Backtrack to reconstruct best segmentation
-        tokens = []
-        curr = n
-        while curr > 0:
-            prev = dp[curr][1]
-            tokens.append(text[prev:curr])
-            curr = prev
-
+        tokens, cur = [], n
+        while cur > 0:
+            prev = dp[cur][1]
+            tokens.append(text[prev:cur])
+            cur = prev
         tokens.reverse()
         return tokens
 
-if __name__ == "__main__":
-    # Toy vocabulary with explicit probabilities (must sum to <= 1.0)
-    probabilities = {
-        "un": 0.10,
-        "do": 0.15,
-        "undo": 0.05,
-        "ing": 0.20,
-        "doing": 0.08,
-        "undoing": 0.02,
-    }
 
+if __name__ == "__main__":
+    # Toy vocabulary with explicit probabilities (they need not sum to 1 in a toy)
+    probabilities = {"un": 0.10, "do": 0.15, "undo": 0.05, "ing": 0.20, "doing": 0.08, "undoing": 0.02}
     tokenizer = UnigramTokenizer(probabilities)
     sample = "undoing"
-    result = tokenizer.tokenize(sample)
 
-    print("=== UNIGRAM VITERBI TOKENIZATION ===")
+    print("=== EVERY SEGMENTATION OF 'undoing', CHEAPEST FIRST ===")
+    for cost, pieces in sorted(tokenizer.all_segmentations(sample)):
+        print(f"  cost {cost:.3f}  probability {math.exp(-cost):.5f}  {pieces}")
+
+    print("\n=== UNIGRAM VITERBI TOKENIZATION ===")
     print(f"Target Word: '{sample}'")
-    print(f"Optimal Viterbi Segmentation: {result}")
+    print(f"Optimal Viterbi Segmentation: {tokenizer.tokenize(sample)}")
+
+    # Sampling turns the same table into subword regularization: pick a segmentation with chance proportional to P^alpha.
+    alpha = 0.5
+    scored = tokenizer.all_segmentations(sample)
+    weights = [math.exp(-cost * alpha) for cost, _ in scored]
+    total = sum(weights)
+    print(f"\n=== SAMPLING PROBABILITY WITH alpha = {alpha} ===")
+    for (cost, pieces), w in sorted(zip(scored, weights)):
+        print(f"  {w / total:5.1%}  {pieces}")
 ```
 
-<!-- slide -->
+**Output:**
 
-### TypeScript / Node.js (`unigram_viterbi.ts`)
-```typescript
-export class UnigramViterbi {
-  private vocab: Map<string, number> = new Map();
-  private maxLen: number = 0;
+```text
+=== EVERY SEGMENTATION OF 'undoing', CHEAPEST FIRST ===
+  cost 3.912  probability 0.02000  ['undoing']
+  cost 4.605  probability 0.01000  ['undo', 'ing']
+  cost 4.828  probability 0.00800  ['un', 'doing']
+  cost 5.809  probability 0.00300  ['un', 'do', 'ing']
 
-  constructor(probs: Record<string, number>) {
-    for (const [token, prob] of Object.entries(probs)) {
-      this.vocab.set(token, -Math.log(prob));
-      if (token.length > this.maxLen) this.maxLen = token.length;
-    }
-  }
+=== UNIGRAM VITERBI TOKENIZATION ===
+Target Word: 'undoing'
+Optimal Viterbi Segmentation: ['undoing']
 
-  tokenize(text: string): string[] {
-    const n = text.length;
-    const dpCost: number[] = new Array(n + 1).fill(Infinity);
-    const dpPrev: number[] = new Array(n + 1).fill(-1);
-
-    dpCost[0] = 0;
-
-    for (let i = 0; i < n; i++) {
-      if (dpCost[i] === Infinity) continue;
-
-      for (let j = i + 1; j <= Math.min(i + this.maxLen, n); j++) {
-        const sub = text.slice(i, j);
-        if (this.vocab.has(sub)) {
-          const cost = dpCost[i] + this.vocab.get(sub)!;
-          if (cost < dpCost[j]) {
-            dpCost[j] = cost;
-            dpPrev[j] = i;
-          }
-        }
-      }
-    }
-
-    // Backtrack
-    const tokens: string[] = [];
-    let curr = n;
-    while (curr > 0) {
-      const prev = dpPrev[curr];
-      tokens.push(text.slice(prev, curr));
-      curr = prev;
-    }
-
-    return tokens.reverse();
-  }
-}
-
-// Verification
-const viterbi = new UnigramViterbi({
-  micro: 0.2,
-  service: 0.15,
-  services: 0.25,
-});
-console.log('Viterbi Result:', viterbi.tokenize('microservices'));
+=== SAMPLING PROBABILITY WITH alpha = 0.5 ===
+  36.7%  ['undoing']
+  25.9%  ['undo', 'ing']
+  23.2%  ['un', 'doing']
+  14.2%  ['un', 'do', 'ing']
 ```
 
-<!-- slide -->
-
-### Go (`unigram_viterbi.go`)
-```go
-package main
-
-import (
-	"fmt"
-	"math"
-)
-
-type Unigram struct {
-	costs  map[string]float64
-	maxLen int
-}
-
-func NewUnigram(probs map[string]float64) *Unigram {
-	u := &Unigram{costs: make(map[string]float64)}
-	for k, p := range probs {
-		u.costs[k] = -math.Log(p)
-		if len(k) > u.maxLen {
-			u.maxLen = len(k)
-		}
-	}
-	return u
-}
-
-func (u *Unigram) Tokenize(text string) []string {
-	n := len(text)
-	dpCost := make([]float64, n+1)
-	dpPrev := make([]int, n+1)
-
-	for i := range dpCost {
-		dpCost[i] = math.Inf(1)
-		dpPrev[i] = -1
-	}
-	dpCost[0] = 0
-
-	for i := 0; i < n; i++ {
-		if math.IsInf(dpCost[i], 1) {
-			continue
-		}
-		for j := i + 1; j <= n && (j-i) <= u.maxLen; j++ {
-			sub := text[i:j]
-			if cost, ok := u.costs[sub]; ok {
-				newCost := dpCost[i] + cost
-				if newCost < dpCost[j] {
-					dpCost[j] = newCost
-					dpPrev[j] = i
-				}
-			}
-		}
-	}
-
-	var tokens []string
-	curr := n
-	for curr > 0 {
-		prev := dpPrev[curr]
-		tokens = append([]string{text[prev:curr]}, tokens...)
-		curr = prev
-	}
-	return tokens
-}
-
-func main() {
-	probs := map[string]float64{"database": 0.4, "query": 0.3}
-	tok := NewUnigram(probs)
-	fmt.Printf("Tokenized: %v\n", tok.Tokenize("databasequery"))
-}
-```
-````
+The Viterbi result is the first line of the enumeration, as it must be.
 
 ---
 
 ## 6. Practical CLI Workflows
 
-Observe subword regularization directly in the terminal using the official Google `sentencepiece` Python library:
+Train a tiny unigram model with the official `sentencepiece` library (`pip install sentencepiece`) and compare the best segmentation with sampled ones. The corpus is tiny on purpose, so the vocabulary cannot exceed 30 pieces (a larger `vocab_size` fails with "Vocabulary size too high"):
 
 ```bash
 python -c "
+import os, tempfile
 import sentencepiece as spm
 
-# Train toy model
+os.chdir(tempfile.mkdtemp())
+words = 'unconditionally unconditional conditional condition conditions international national nation nations relationships relationship relation relations internationally nationally'
 with open('toy_corpus.txt', 'w') as f:
-    f.write('unconditionally international relationships\n' * 50)
-
-spm.SentencePieceTrainer.train('--input=toy_corpus.txt --model_prefix=m --vocab_size=35 --model_type=unigram')
+    f.write((words + '\\n') * 41)
+spm.SentencePieceTrainer.train(input='toy_corpus.txt', model_prefix='m', vocab_size=30, model_type='unigram', minloglevel=2)
 sp = spm.SentencePieceProcessor(model_file='m.model')
-
 text = 'unconditionally'
-print('Deterministic Viterbi:     ', sp.encode_as_pieces(text))
-print('Subword Regularized (1):   ', sp.sample_encode_as_pieces(text, -1, 0.2))
-print('Subword Regularized (2):   ', sp.sample_encode_as_pieces(text, -1, 0.2))
+print('Viterbi (best):', sp.encode(text, out_type=str))
+for rank, pieces in enumerate(sp.nbest_encode(text, nbest_size=3, out_type=str), 1):
+    print(f'  n-best {rank}:', pieces)
+seen = {tuple(sp.encode(text, out_type=str, enable_sampling=True, alpha=0.2, nbest_size=-1)) for _ in range(200)}
+print('Different segmentations seen in 200 samples:', 'more than one' if len(seen) > 1 else 'only one')
 "
 ```
 
-Notice how `sample_encode_as_pieces` produces **different valid segmentations** across runs for the exact same word!
+**Expected Output:**
+```
+Viterbi (best): ['▁unconditional', 'ly']
+  n-best 1: ['▁unconditional', 'ly']
+  n-best 2: ['▁unconditional', 'l', 'y']
+  n-best 3: ['▁', 'u', 'n', 'c', 'o', 'n', 'd', 'i', 't', 'i', 'o', 'n', 'al', 'ly']
+Different segmentations seen in 200 samples: more than one
+```
+
+The n-best list is deterministic. The sampled segmentations are random, so only the yes/no summary is printed.
 
 ---
 
@@ -346,16 +254,16 @@ Confirm your understanding of the Unigram Language Model algorithm.
 <summary><b>Checkpoint 1: Why can BPE NOT perform subword regularization out of the box?</b></summary>
 
 **Algorithmic Rigidity:**
-- **BPE:** A deterministic sequence of greedy merge rules. Given an input text string, pair rank 1 always merges first, followed by pair rank 2. There is no probability distribution associated with alternate segmentations; there is only one valid merge trajectory.
-- **Unigram LM:** Explicitly models a probability distribution over the entire set of possible segmentations $S(W)$. Because every piece has a probability, we can sample segmentations using a temperature parameter ($\alpha$), introducing diverse training data representations.
+- **BPE:** A deterministic sequence of greedy merge rules. Given an input text string, rank 1 merges first, then rank 2. There is no probability attached to alternative segmentations, so there is nothing to sample from. (Regularization for BPE exists but needs an added trick: [BPE-dropout](https://arxiv.org/abs/1910.13267) randomly skips merges during training.)
+- **Unigram LM:** Explicitly models a probability distribution over the entire set of possible segmentations $S(W)$. Because every piece has a probability, we can sample segmentations with a smoothing parameter ($\alpha$), which gives the model varied token sequences for the same text.
 </details>
 
 <details>
 <summary><b>Checkpoint 2: What is the computational advantage of the Viterbi algorithm over brute-force string segmentation?</b></summary>
 
 **Exponential vs Polynomial Scaling:**
-- **Brute-Force:** A string of length $N$ has $2^{N-1}$ possible segmentation partitions ($O(2^N)$ combinatorial explosion).
-- **Viterbi Dynamic Programming:** Reuses previously computed shortest paths up to index $i$, reducing the search to **$O(N \cdot L)$** where $L$ is the maximum token length in the vocabulary. Tokenizing a 50-character word requires ~200 comparisons rather than $5.6 \times 10^{14}$ operations!
+- **Brute-Force:** A string of length $N$ can be cut into pieces in $2^{N-1}$ ways if every cut point is allowed ($O(2^N)$ combinatorial explosion); a vocabulary limits the legal ways, but the count still grows fast.
+- **Viterbi Dynamic Programming:** Reuses previously computed shortest paths up to index $i$, reducing the search to **$O(N \cdot L)$** where $L$ is the maximum token length in the vocabulary. For a 50-character word and $L = 16$, that is at most $50 \times 16 = 800$ vocabulary lookups, against $2^{49} \approx 5.6 \times 10^{14}$ ways to cut it.
 </details>
 
 <details>
@@ -364,11 +272,19 @@ Confirm your understanding of the Unigram Language Model algorithm.
 **Loss Impact Metric:**
 1. Given current vocabulary $V$, compute the overall log-likelihood $\mathcal{L}$ of the training corpus.
 2. For each candidate token $x_i$, compute how much the likelihood would drop ($\Delta \mathcal{L}_i$) if $x_i$ were completely removed from $V$ (forcing the corpus to use smaller subword pieces).
-3. Sort tokens by $\Delta \mathcal{L}_i$. The tokens whose removal causes the **smallest degradation in corpus likelihood** are discarded.
+3. Sort tokens by $\Delta \mathcal{L}_i$. The tokens whose removal causes the **smallest degradation in corpus likelihood** are discarded: each round drops a fraction (the Hugging Face course says "usually 10 or 20" percent), and the base characters are never removed so every word stays tokenizable.
 </details>
+
+---
+
+## Further Reading & Sources
+
+- [Subword Regularization (Kudo, 2018)](https://arxiv.org/abs/1804.10959) - the unigram language model segmentation and sampling of multiple candidates; gains on translation, especially low-resource and out-of-domain.
+- [BPE-Dropout (Provilkov, Emelianenko, Voita)](https://arxiv.org/abs/1910.13267) - the same idea for BPE.
+- [Unigram tokenization (Hugging Face LLM course, chapter 6)](https://huggingface.co/learn/llm-course/chapter6/7) - the pruning loop, the 10 or 20 percent removal per round, keeping base characters, Viterbi.
 
 ---
 
 ## Next
 
-Continue to **[07-comparing-tokenizers-across-models](../07-comparing-tokenizers-across-models/README.md)** to benchmark and compare tokenizers across GPT-4, Llama 3, Claude 3.5, and BERT.
+Continue to **[07-comparing-tokenizers-across-models](../07-comparing-tokenizers-across-models/README.md)** to benchmark and compare tokenizers across model families.
