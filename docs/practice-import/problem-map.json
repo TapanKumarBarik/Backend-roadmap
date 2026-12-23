@@ -4937,8 +4937,8 @@
       "companies": [],
       "description": "Return all unique permutations of an array that may contain duplicates.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "all-unique-permutations",
+      "status": "exists"
     },
     {
       "slug": "another-sequence-problem",
@@ -5093,8 +5093,8 @@
       "companies": [],
       "description": "Find all unique combinations summing to a target, using each element at most once.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "combination-sum-ii",
+      "status": "exists"
     },
     {
       "slug": "commutable-islands",
@@ -5366,8 +5366,8 @@
       "companies": [],
       "description": "Return all letter combinations a phone number's digits could represent.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "letter-phone",
+      "status": "exists"
     },
     {
       "slug": "make-circle",
@@ -5405,8 +5405,8 @@
       "companies": [],
       "description": "Return all placements of N queens on an N x N board with no two attacking each other.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "nqueens",
+      "status": "exists"
     },
     {
       "slug": "number-of-islands",
@@ -5431,8 +5431,8 @@
       "companies": [],
       "description": "Count permutations where every pair of adjacent elements sums to a perfect square.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "number-of-squareful-arrays",
+      "status": "exists"
     },
     {
       "slug": "path-in-directed-graph",
@@ -5496,8 +5496,8 @@
       "companies": [],
       "description": "Find a path for a rat from the top-left to the bottom-right of a maze using only open cells.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "rat-in-a-maze",
+      "status": "exists"
     },
     {
       "slug": "reversing-edges",
@@ -5561,8 +5561,8 @@
       "companies": [],
       "description": "Count subsequences of size B whose sum is at most 1000.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sixlets",
+      "status": "exists"
     },
     {
       "slug": "subsequence-sum-problem",
@@ -5600,8 +5600,8 @@
       "companies": [],
       "description": "Return all unique subsets of an array that may contain duplicates.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "subsets-ii",
+      "status": "exists"
     },
     {
       "slug": "sudoku",
@@ -5613,8 +5613,8 @@
       "companies": [],
       "description": "Solve a Sudoku puzzle by filling the empty cells (backtracking).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sudoku",
+      "status": "exists"
     },
     {
       "slug": "sum-of-digits",
@@ -8915,8 +8915,8 @@
       "companies": [],
       "description": "Coins have values that are powers of 5; find the minimum number of coins summing to A.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "another-coin-problem",
+      "status": "exists"
     },
     {
       "slug": "assign-mice-to-holes",
@@ -8928,8 +8928,8 @@
       "companies": [],
       "description": "Assign mice to holes to minimise the time at which the last mouse enters a hole (sort both arrays).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "assign-mice-to-holes",
+      "status": "exists"
     },
     {
       "slug": "ath-largest-element",
@@ -8980,8 +8980,8 @@
       "companies": [],
       "description": "Flip windows of B consecutive bits to turn the binary string into all 1s with the minimum number of operations.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "binary-strings",
+      "status": "exists"
     },
     {
       "slug": "chocolate-distribution",
@@ -9032,8 +9032,8 @@
       "companies": [],
       "description": "Give candies to children in a line, at least one each, with higher-rated children getting more than neighbours; minimise total candies.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "distribute-candy",
+      "status": "exists"
     },
     {
       "slug": "double-character-trouble",
@@ -9071,8 +9071,8 @@
       "companies": [],
       "description": "Select the maximum number of non-overlapping jobs given start and finish times.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "finish-maximum-jobs",
+      "status": "exists"
     },
     {
       "slug": "flipkart-s-challenge-in-effective-inventory-management",
@@ -9084,8 +9084,8 @@
       "companies": [],
       "description": "Each item has an expiry time and profit; choose items to buy, one per time unit, to maximise profit (greedy with a heap).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "flipkart-s-challenge-in-effective-inventory-management",
+      "status": "exists"
     },
     {
       "slug": "infix-to-postfix",
@@ -9435,8 +9435,8 @@
       "companies": [],
       "description": "Move people in a row of seats so they sit together with minimum total jumps.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "seats",
+      "status": "exists"
     },
     {
       "slug": "simplify-directory-path",
@@ -9513,8 +9513,8 @@
       "companies": [],
       "description": "Sell tickets on ships where a ticket's price equals the empty seats left; find the maximum and minimum possible earnings.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "the-ship-company",
+      "status": "exists"
     },
     {
       "slug": "unique-letter",

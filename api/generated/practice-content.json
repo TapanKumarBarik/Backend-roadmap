@@ -105135,6 +105135,760 @@
     }
    ]
   },
+  "backtracking-1": {
+   "title": "Backtracking 1",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/12-backtracking-1/README.md",
+   "description": "How many ways can a customer build a bundle?",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many subsets have five distinct items?",
+     "options": [
+      {
+       "id": "a",
+       "text": "120"
+      },
+      {
+       "id": "b",
+       "text": "25"
+      },
+      {
+       "id": "c",
+       "text": "32"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each item has two independent decisions."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the subset result for empty input?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One null entry"
+      },
+      {
+       "id": "b",
+       "text": "One empty subset"
+      },
+      {
+       "id": "c",
+       "text": "No results"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Choosing nothing is a valid subset."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why copy a path when emitting it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Later pops mutate the same list"
+      },
+      {
+       "id": "b",
+       "text": "A copy deduplicates it"
+      },
+      {
+       "id": "c",
+       "text": "Copying sorts the path"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The saved result needs independent storage."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How many permutations use all four distinct items?",
+     "options": [
+      {
+       "id": "a",
+       "text": "24"
+      },
+      {
+       "id": "b",
+       "text": "16"
+      },
+      {
+       "id": "c",
+       "text": "12"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "There are four, then three, then two, then one choices."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which positions are legal after a permutation chooses index 2?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All unused positions"
+      },
+      {
+       "id": "b",
+       "text": "Only positions after 2"
+      },
+      {
+       "id": "c",
+       "text": "Only position 3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Order matters, so a smaller unused index can still follow."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "A reusable combination takes index i. Where can its next loop begin?",
+     "options": [
+      {
+       "id": "a",
+       "text": "i"
+      },
+      {
+       "id": "b",
+       "text": "Always zero"
+      },
+      {
+       "id": "c",
+       "text": "i+1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Starting at i allows reuse without moving back to smaller candidates."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What threatens termination with unlimited reuse?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A zero candidate"
+      },
+      {
+       "id": "b",
+       "text": "A large candidate"
+      },
+      {
+       "id": "c",
+       "text": "Sorted input"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Taking zero leaves both the residual and the available choices unchanged."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "For positive sorted prices, when can the loop stop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "After any failed branch"
+      },
+      {
+       "id": "b",
+       "text": "First price below the residual"
+      },
+      {
+       "id": "c",
+       "text": "First price above the residual"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "All later prices are at least as large."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which receipt works for stock [2,2] and target 4?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No receipt"
+      },
+      {
+       "id": "b",
+       "text": "[4]"
+      },
+      {
+       "id": "c",
+       "text": "[2,2]"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each physical copy may be taken once."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Where do equal candidates cause duplicate branches?",
+     "options": [
+      {
+       "id": "a",
+       "text": "At every depth"
+      },
+      {
+       "id": "b",
+       "text": "Only at the final leaf"
+      },
+      {
+       "id": "c",
+       "text": "At the same decision depth in one call"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "An earlier equal sibling already explored those possibilities."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Choose two positions from three copies of 500. How many sums are at most 1000?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each of the three pairs uses distinct indices and reaches the inclusive limit."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Need three picks with only two positions left. How many completions exist?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "No continuation can supply the missing third position."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is the only possible middle in a squareful ordering of 1, 8, 17?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "17"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The other two sum to 18, which is not square."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How many squareful value orders does [2,2,2] have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "All adjacent sums are four and every labeled ordering looks identical."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How many keypad results does 79 produce?",
+     "options": [
+      {
+       "id": "a",
+       "text": "12"
+      },
+      {
+       "id": "b",
+       "text": "16"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Both digits supply four choices."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What does the keypad mapping do with 10 here?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Returns no words"
+      },
+      {
+       "id": "b",
+       "text": "Returns the single string 10"
+      },
+      {
+       "id": "c",
+       "text": "Generates ten words"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each digit in this pair has exactly one literal choice."
+    }
+   ]
+  },
+  "backtracking-2": {
+   "title": "Backtracking 2",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/13-backtracking-2/README.md",
+   "description": "A legal move can still lead nowhere",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many queens can a valid row contain in a full n-queen placement?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Exactly one"
+      },
+      {
+       "id": "b",
+       "text": "Any number"
+      },
+      {
+       "id": "c",
+       "text": "At most two"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "There are n queens and n rows, and no two can share a row."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which diagonal value is shared by (1,3) and (2,4)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Column alone"
+      },
+      {
+       "id": "b",
+       "text": "Row minus column"
+      },
+      {
+       "id": "c",
+       "text": "Row plus column"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Both differences equal negative two."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How many solutions does the four-queens board have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The two mirrored column sequences are 1,3,0,2 and 2,0,3,1."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which n has no queen placement?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Every attempted first column on a three-row board blocks completion."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "After trying a queen, what must be restored for the next branch?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Board row and all three occupied sets"
+      },
+      {
+       "id": "b",
+       "text": "Only columns"
+      },
+      {
+       "id": "c",
+       "text": "Only the row"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A stale diagonal can falsely reject a later placement."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which Sudoku box contains (5,7) with zero-based indexing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The second row band and third column band give 3 times 1 plus 2."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What must happen before accepting a puzzle with no blanks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Return immediately"
+      },
+      {
+       "id": "b",
+       "text": "Sort each row"
+      },
+      {
+       "id": "c",
+       "text": "Check all givens"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A full grid can still have repeated digits."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How do you obtain the lexicographically first completion?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Random blank order"
+      },
+      {
+       "id": "b",
+       "text": "First blank in row order, ascending digits"
+      },
+      {
+       "id": "c",
+       "text": "Largest digit first"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every smaller prefix is exhausted before a larger one is attempted."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which blank does the minimum remaining values heuristic prefer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Fewest candidate digits"
+      },
+      {
+       "id": "b",
+       "text": "Highest row number"
+      },
+      {
+       "id": "c",
+       "text": "Most candidate digits"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Tight constraints expose contradictions earlier."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What route solves a one-cell open maze?",
+     "options": [
+      {
+       "id": "a",
+       "text": "D"
+      },
+      {
+       "id": "b",
+       "text": "Empty string"
+      },
+      {
+       "id": "c",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The starting cell is already the destination."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which method guarantees a shortest route on an unweighted grid?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Breadth-first search"
+      },
+      {
+       "id": "b",
+       "text": "Never moving left"
+      },
+      {
+       "id": "c",
+       "text": "First depth-first route"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Breadth-first waves reach cells in increasing distance."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does the active path set prevent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Entering any new cell"
+      },
+      {
+       "id": "b",
+       "text": "Returning to a cell already in this route"
+      },
+      {
+       "id": "c",
+       "text": "Turning twice"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A repeated cell would make a cycle."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How many unique subsets exist for [4,4,4]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Take zero through three copies."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How many unique subsets exist for [1,1,2,2,2]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "12"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "32"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Three choices for the number of ones combine with four choices for twos."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How many distinct permutations exist for AABB?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "12"
+      },
+      {
+       "id": "c",
+       "text": "24"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Divide four factorial by two factorial twice."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which representation removes duplicate permutation branches naturally?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Unrestricted input indices"
+      },
+      {
+       "id": "b",
+       "text": "Remaining count by value"
+      },
+      {
+       "id": "c",
+       "text": "A plain set of distinct values"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A value offers one branch while its count records how many copies are still legal."
+    }
+   ]
+  },
   "backtracking-choose-explore-undo": {
    "title": "Backtracking: choose, explore, undo",
    "topic": "algorithms",
@@ -173759,6 +174513,383 @@
       "false"
      ],
      "explanation": "Git reverts, cherry-picks and bisects whole commits, so a mixed commit forces you to take or undo all three changes together and makes review harder. Keeping each commit to one logical change is what makes those tools useful."
+    }
+   ]
+  },
+  "greedy-algorithms": {
+   "title": "Greedy Algorithms",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/11-greedy-algorithms/README.md",
+   "description": "Which booking should you accept first?",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which first activity leaves the most time for later jobs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Earliest start"
+      },
+      {
+       "id": "b",
+       "text": "Shortest duration"
+      },
+      {
+       "id": "c",
+       "text": "Earliest finish"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "An earlier finish cannot block a job that followed a later finish."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which pair can share one studio?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[1,4) and [3,5)"
+      },
+      {
+       "id": "b",
+       "text": "[1,3) and [3,5)"
+      },
+      {
+       "id": "c",
+       "text": "[1,5) and [2,3)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The end is exclusive so a new job can begin at the boundary."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How many jobs fit from [0,7), [1,2), [2,3), [3,6)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The three shorter requests fit consecutively."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does exchanging the first request prove?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The earliest job pays most"
+      },
+      {
+       "id": "b",
+       "text": "All schedules have equal value"
+      },
+      {
+       "id": "c",
+       "text": "Some optimum can start with our choice"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Replacing the first job preserves every later compatible booking."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "When can earliest finish fail to maximize the objective?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Touching jobs allowed"
+      },
+      {
+       "id": "b",
+       "text": "Different profits per booking"
+      },
+      {
+       "id": "c",
+       "text": "Repeated finish times"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One long high-fee booking can beat several short low-fee ones."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "For ratings 3, 2, 1 what is the least total candy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The last child needs one, the middle two and the first three."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What do equal adjacent ratings require?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No comparison"
+      },
+      {
+       "id": "b",
+       "text": "One extra for the right child"
+      },
+      {
+       "id": "c",
+       "text": "Equal counts"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Only a strictly higher rating imposes a constraint."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What should happen when a deadline heap has d+1 items at deadline d?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Discard the least profit"
+      },
+      {
+       "id": "b",
+       "text": "Keep them all"
+      },
+      {
+       "id": "c",
+       "text": "Discard the latest arrival"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Only d slots exist and the least profit loses the least value."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "At deadline zero how many unit purchases can fit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "Any number"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The allowed slots end strictly before zero and start at zero."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Mice at 1 and 6 go to holes at 3 and 9. What is the minimum time?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The sorted routes take two and three seconds simultaneously."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What offsets come from occupied seats 1, 4 and 6?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1, 3, 4"
+      },
+      {
+       "id": "b",
+       "text": "0, 3, 5"
+      },
+      {
+       "id": "c",
+       "text": "1, 4, 6"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Subtract ranks zero, one and two to account for block spacing."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What minimizes the sum of absolute distances to one point?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The maximum"
+      },
+      {
+       "id": "b",
+       "text": "A median"
+      },
+      {
+       "id": "c",
+       "text": "A mean in all cases"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Moving toward a median never increases the total absolute distance."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How many powers-of-five coins make 31 optimally?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "One each of 25, 5 and 1 is the fully carried representation."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the maximum revenue for two sales from ships with 2 and 4 seats?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Sell at four then three on the larger ship."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why is a flip forced at an effective zero?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The window must end there"
+      },
+      {
+       "id": "b",
+       "text": "Later starts cannot cover it"
+      },
+      {
+       "id": "c",
+       "text": "Every zero needs an individual flip"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Earlier starts are already fixed and only a start here can still change that bit."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What happens to two flips starting at the same index?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They shift the window"
+      },
+      {
+       "id": "b",
+       "text": "They cancel"
+      },
+      {
+       "id": "c",
+       "text": "They double its length"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every covered bit is inverted twice."
     }
    ]
   },

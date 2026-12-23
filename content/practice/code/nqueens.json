@@ -1,0 +1,24 @@
+{
+  "title": "NQueens",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "advanced",
+  "module": "sde-program/06-advanced-dsa-3/13-backtracking-2/README.md",
+  "description": "Return all placements of N queens on an N x N board with no two attacking each other.",
+  "statement": "Write `queens(n)`. Return all safe placements of n queens on an n by n board as a list of boards. Each board is a list of n strings with Q for a queen and . for an empty cell. Order solutions by their tuples of column positions, smallest first. 1 ≤ n ≤ 8.\n\n**Examples**\n\n```python\nlen(queens(4))  # 2\nlen(queens(1))  # 1\n```",
+  "starter": "def queens(n):\n    ...\n",
+  "tests": [
+    "assert queens(4) == [['.Q..', '...Q', 'Q...', '..Q.'], ['..Q.', 'Q...', '...Q', '.Q..']]",
+    "assert queens(1) == [['Q']]",
+    "assert queens(2) == []",
+    "assert queens(3) == []",
+    "assert len(queens(5)) == 10",
+    "assert len(queens(6)) == 4"
+  ],
+  "hints": [
+    "Place one queen per row.",
+    "Columns, row−column and row+column identify the three attack sets.",
+    "Restore every occupied line on return."
+  ],
+  "solution": "def queens(n):\n    cols, down, up = set(), set(), set()\n    out, board = [], []\n    def place(r):\n        if r == n:\n            out.append(board[:])\n            return\n        for c in range(n):\n            if c in cols or r-c in down or r+c in up:\n                continue\n            cols.add(c)\n            down.add(r-c)\n            up.add(r+c)\n            board.append('.'*c + 'Q' + '.'*(n-c-1))\n            place(r+1)\n            board.pop()\n            cols.remove(c)\n            down.remove(r-c)\n            up.remove(r+c)\n    place(0)\n    return out\n",
+  "explanation": "Ascending column order produces the requested order. Every legal board has one choice per row. The sets reject exactly the attacking positions. At most n! full column permutations and O(n) column checks per partial placement, plus O(n²) per emitted board."
+}

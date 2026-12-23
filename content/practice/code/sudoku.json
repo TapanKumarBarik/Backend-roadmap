@@ -1,0 +1,25 @@
+{
+  "title": "Sudoku",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/13-backtracking-2/README.md",
+  "description": "Solve a Sudoku puzzle by filling the empty cells (backtracking).",
+  "statement": "Write `solve_sudoku(rows)`. Return the completed 9 by 9 Sudoku as nine strings. Input is a list of nine strings containing digits 1 through 9 and dots for blanks. Each row, column and 3 by 3 box must contain every digit exactly once. Return [] for contradictory givens or no completion. If multiple answers exist choose the lexicographically smallest list. At most 55 blanks.\n\n**Examples**\n\n```python\npuzzle = ['53..7....',\n '6..195...',\n '.98....6.',\n '8...6...3',\n '4..8.3..1',\n '7...2...6',\n '.6....28.',\n '...419..5',\n '....8..79']\nsolve_sudoku(puzzle)[0]  # '534678912'\n```",
+  "starter": "def solve_sudoku(rows):\n    ...\n",
+  "tests": [
+    "assert solve_sudoku(['53..7....',\n '6..195...',\n '.98....6.',\n '8...6...3',\n '4..8.3..1',\n '7...2...6',\n '.6....28.',\n '...419..5',\n '....8..79']) == ['534678912', '672195348', '198342567', '859761423', '426853791', '713924856', '961537284', '287419635', '345286179']",
+    "assert solve_sudoku(['534678912',\n '672195348',\n '198342567',\n '859761423',\n '426853791',\n '713924856',\n '961537284',\n '287419635',\n '345286179']) == ['534678912', '672195348', '198342567', '859761423', '426853791', '713924856', '961537284', '287419635', '345286179']",
+    "assert solve_sudoku(['.34678912',\n '672195348',\n '198342567',\n '859761423',\n '426853791',\n '713924856',\n '961537284',\n '287419635',\n '345286179']) == ['534678912', '672195348', '198342567', '859761423', '426853791', '713924856', '961537284', '287419635', '345286179']",
+    "assert solve_sudoku(['554678912',\n '672195348',\n '198342567',\n '859761423',\n '426853791',\n '713924856',\n '961537284',\n '287419635',\n '345286179']) == []",
+    "assert solve_sudoku(['5346789..',\n '67..95348',\n '.9834.567',\n '85976.4.3',\n '4.685379.',\n '7.39.4856',\n '96.537.84',\n '.874.9635',\n '345.86.79']) == ['534678912', '672195348', '198342567', '859761423', '426853791', '713924856', '961537284', '287419635', '345286179']",
+    "assert solve_sudoku(['531.7....',\n '6..195...',\n '.98....6.',\n '8...6...3',\n '4..8.3..1',\n '7...2...6',\n '.6....28.',\n '...419..5',\n '....8..79']) == []",
+    "assert solve_sudoku(['...678912',\n '672195348',\n '198342567',\n '859761423',\n '426853791',\n '713924856',\n '961537284',\n '287419635',\n '345286179']) == ['534678912', '672195348', '198342567', '859761423', '426853791', '713924856', '961537284', '287419635', '345286179']"
+  ],
+  "hints": [
+    "Validate givens before starting.",
+    "Choose the earliest empty cell and try digits in order.",
+    "Undo the row, column and box reservations after failure."
+  ],
+  "solution": "def solve_sudoku(rows):\n    board = [list(row) for row in rows]\n    line, col, box = [[set() for _ in range(9)] for _ in range(3)]\n    empty = []\n    for r in range(9):\n        for c in range(9):\n            d = board[r][c]\n            b = r//3*3 + c//3\n            if d == '.':\n                empty.append((r,c,b))\n                continue\n            if d in line[r] or d in col[c] or d in box[b]:\n                return []\n            for group in (line[r], col[c], box[b]):\n                group.add(d)\n    def fill(i):\n        if i == len(empty):\n            return True\n        r,c,b = empty[i]\n        groups = (line[r], col[c], box[b])\n        for d in '123456789':\n            if any(d in group for group in groups):\n                continue\n            for group in groups:\n                group.add(d)\n            board[r][c] = d\n            if fill(i+1):\n                return True\n            board[r][c] = '.'\n            for group in groups:\n                group.remove(d)\n        return False\n    return [''.join(row) for row in board] if fill(0) else []\n",
+  "explanation": "Row-major order and ascending digits make the first successful completion lexicographically smallest. Candidate sets encode the exact constraints. For B blanks an upper bound is O(9^B) search nodes and O(B) call depth beyond the fixed board."
+}

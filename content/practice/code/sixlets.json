@@ -1,0 +1,26 @@
+{
+  "title": "SIXLETS",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/12-backtracking-1/README.md",
+  "description": "Count subsequences of size B whose sum is at most 1000.",
+  "statement": "Write `sixlets(nums, b)`. Count subsequences of exactly b positions whose sum is at most 1000. Equal values at different indices count separately. Up to 20 nonnegative integers each at most 5000. 0 ≤ b ≤ 20. The empty subsequence counts for b = 0.\n\n**Examples**\n\n```python\nsixlets([500,500,600],2)  # 1\nsixlets([1,1,1,1],2)  # 6\n```",
+  "starter": "def sixlets(nums, b):\n    ...\n",
+  "tests": [
+    "assert sixlets([500,500,600],2) == 1",
+    "assert sixlets([1,1,1,1],2) == 6",
+    "assert sixlets([],0) == 1",
+    "assert sixlets([9],2) == 0",
+    "assert sixlets([1000,0,0],3) == 1",
+    "assert sixlets([1001,2000],1) == 0",
+    "assert sixlets([0,0,0],0) == 1",
+    "assert sixlets([700,300,200,100],3) == 2"
+  ],
+  "hints": [
+    "At each position choose or skip.",
+    "Keep the remaining number of picks and budget.",
+    "Stop when the suffix is too short."
+  ],
+  "solution": "def sixlets(nums, b):\n    def count(i, need, budget):\n        if budget < 0 or len(nums)-i < need:\n            return 0\n        if need == 0:\n            return 1\n        return count(i+1, need-1, budget-nums[i]) + count(i+1, need, budget)\n    return count(0, b, 1000)\n",
+  "explanation": "Every index set makes one sequence of take and skip decisions. Overspending is irreversible because inputs are nonnegative. Returning one immediately when no picks remain avoids counting ignored suffixes repeatedly. O(2^n) time and O(n) stack space."
+}

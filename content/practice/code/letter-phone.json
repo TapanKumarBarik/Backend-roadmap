@@ -1,0 +1,26 @@
+{
+  "title": "Letter Phone",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/12-backtracking-1/README.md",
+  "description": "Return all letter combinations a phone number's digits could represent.",
+  "statement": "Write `phone_words(digits)`. Return all possible strings in lexicographic order. Digits 2 through 9 map respectively to abc, def, ghi, jkl, mno, pqrs, tuv and wxyz. Keep 0 and 1 literally. Up to 7 digits. Return [] for empty input.\n\n**Examples**\n\n```python\nphone_words('23')  # ['ad', 'ae', 'af', 'bd', 'be', 'bf', 'cd', 'ce', 'cf']\nphone_words('10')  # ['10']\n```",
+  "starter": "def phone_words(digits):\n    ...\n",
+  "tests": [
+    "assert phone_words('23') == ['ad', 'ae', 'af', 'bd', 'be', 'bf', 'cd', 'ce', 'cf']",
+    "assert phone_words('10') == ['10']",
+    "assert phone_words('') == []",
+    "assert phone_words('7') == ['p', 'q', 'r', 's']",
+    "assert phone_words('09') == ['0w', '0x', '0y', '0z']",
+    "assert phone_words('201') == ['a01', 'b01', 'c01']",
+    "assert phone_words('79') == ['pw', 'px', 'py', 'pz', 'qw', 'qx', 'qy', 'qz', 'rw', 'rx', 'ry', 'rz', 'sw', 'sx', 'sy', 'sz']",
+    "assert phone_words('468') == ['gmt', 'gmu', 'gmv', 'gnt', 'gnu', 'gnv', 'got', 'gou', 'gov', 'hmt', 'hmu', 'hmv', 'hnt', 'hnu', 'hnv', 'hot', 'hou', 'hov', 'imt', 'imu', 'imv', 'int', 'inu', 'inv', 'iot', 'iou', 'iov']"
+  ],
+  "hints": [
+    "Each level corresponds to one digit.",
+    "Try its letters in order.",
+    "Append a complete string only after the final digit."
+  ],
+  "solution": "def phone_words(digits):\n    letters = [\"0\", \"1\", \"abc\", \"def\", \"ghi\", \"jkl\", \"mno\", \"pqrs\", \"tuv\", \"wxyz\"]\n    if not digits:\n        return []\n    out, path = [], []\n    def visit(i):\n        if i == len(digits):\n            out.append(''.join(path))\n            return\n        for ch in letters[int(digits[i])]:\n            path.append(ch)\n            visit(i+1)\n            path.pop()\n    visit(0)\n    return out\n",
+  "explanation": "The choices form a Cartesian product. Increasing letter order gives lexicographic output because all strings have equal length. For P emitted strings of length n the cost is O(nP), with O(n) path storage."
+}

@@ -1,0 +1,25 @@
+{
+  "title": "All Unique Permutations",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/13-backtracking-2/README.md",
+  "description": "Return all unique permutations of an array that may contain duplicates.",
+  "statement": "Write `unique_orders(nums)`. Return all distinct permutations of the input integers as lists, in lexicographic order. Preserve multiplicities. Up to 8 signed integers. Empty input has one empty permutation.\n\n**Examples**\n\n```python\nunique_orders([1,1,2])  # [[1, 1, 2], [1, 2, 1], [2, 1, 1]]\nunique_orders([])  # [[]]\n```",
+  "starter": "def unique_orders(nums):\n    ...\n",
+  "tests": [
+    "assert unique_orders([1,1,2]) == [[1, 1, 2], [1, 2, 1], [2, 1, 1]]",
+    "assert unique_orders([]) == [[]]",
+    "assert unique_orders([3]) == [[3]]",
+    "assert unique_orders([1,1,1]) == [[1, 1, 1]]",
+    "assert unique_orders([2,-1,2]) == [[-1, 2, 2], [2, -1, 2], [2, 2, -1]]",
+    "assert unique_orders([3,1,2]) == [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]",
+    "assert unique_orders([0,1,1,0]) == [[0, 0, 1, 1], [0, 1, 0, 1], [0, 1, 1, 0], [1, 0, 0, 1], [1, 0, 1, 0], [1, 1, 0, 0]]"
+  ],
+  "hints": [
+    "Count copies of each value.",
+    "Iterate only sorted distinct choices.",
+    "Restore a copy when leaving a branch."
+  ],
+  "solution": "def unique_orders(nums):\n    from collections import Counter\n    freq = Counter(nums)\n    keys = sorted(freq)\n    out, path = [], []\n    def visit():\n        if len(path) == len(nums):\n            out.append(path[:])\n            return\n        for x in keys:\n            if freq[x]:\n                freq[x] -= 1\n                path.append(x)\n                visit()\n                path.pop()\n                freq[x] += 1\n    visit()\n    return out\n",
+  "explanation": "A frequency represents interchangeable copies. A complete permutation consumes the entire multiset. Each distinct next value leads to a disjoint family. Worst-case O(n·n!) time with O(n) additional storage beyond results."
+}

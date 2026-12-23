@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" width="428" height="164" viewBox="0 0 428 164">
+<title>A occupies nine hours. B, C and D can share the same day.</title>
+<rect x=".5" y=".5" width="427" height="163" rx="12" fill="#fbfbf9" stroke="#dddeda"/>
+<g font-family="Arial, sans-serif" text-anchor="middle" font-weight="bold">
+<text x="42" y="22" font-size="14" fill="#253656">0</text>
+<path d="M42 30L42 151" stroke="#e3e7eb" stroke-width="2"/>
+<text x="82" y="22" font-size="14" fill="#253656">1</text>
+<path d="M82 30L82 151" stroke="#e3e7eb" stroke-width="2"/>
+<text x="122" y="22" font-size="14" fill="#253656">2</text>
+<path d="M122 30L122 151" stroke="#e3e7eb" stroke-width="2"/>
+<text x="162" y="22" font-size="14" fill="#253656">3</text>
+<path d="M162 30L162 151" stroke="#e3e7eb" stroke-width="2"/>
+<text x="202" y="22" font-size="14" fill="#253656">4</text>
+<path d="M202 30L202 151" stroke="#e3e7eb" stroke-width="2"/>
+<text x="242" y="22" font-size="14" fill="#253656">5</text>
+<path d="M242 30L242 151" stroke="#e3e7eb" stroke-width="2"/>
+<text x="282" y="22" font-size="14" fill="#253656">6</text>
+<path d="M282 30L282 151" stroke="#e3e7eb" stroke-width="2"/>
+<text x="322" y="22" font-size="14" fill="#253656">7</text>
+<path d="M322 30L322 151" stroke="#e3e7eb" stroke-width="2"/>
+<text x="362" y="22" font-size="14" fill="#253656">8</text>
+<path d="M362 30L362 151" stroke="#e3e7eb" stroke-width="2"/>
+<text x="402" y="22" font-size="14" fill="#253656">9</text>
+<path d="M402 30L402 151" stroke="#e3e7eb" stroke-width="2"/>
+<text x="20" y="51" font-size="14" fill="#253656">A</text>
+<rect x="42" y="35" width="360" height="22" rx="5" fill="#e2ebfa"/>
+<text x="222" y="51" font-size="14" fill="#253656">0–9</text>
+<text x="20" y="81" font-size="14" fill="#253656">B</text>
+<rect x="82" y="65" width="80" height="22" rx="5" fill="#096959"/>
+<text x="122" y="81" font-size="14" fill="#fff">1–3</text>
+<text x="20" y="111" font-size="14" fill="#253656">C</text>
+<rect x="162" y="95" width="80" height="22" rx="5" fill="#096959"/>
+<text x="202" y="111" font-size="14" fill="#fff">3–5</text>
+<text x="20" y="141" font-size="14" fill="#253656">D</text>
+<rect x="242" y="125" width="80" height="22" rx="5" fill="#096959"/>
+<text x="282" y="141" font-size="14" fill="#fff">5–7</text>
+</g>
+</svg>

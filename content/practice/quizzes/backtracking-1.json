@@ -1,0 +1,377 @@
+{
+  "title": "Backtracking 1",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/12-backtracking-1/README.md",
+  "description": "How many ways can a customer build a bundle?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many subsets have five distinct items?",
+      "options": [
+        {
+          "id": "a",
+          "text": "120"
+        },
+        {
+          "id": "b",
+          "text": "25"
+        },
+        {
+          "id": "c",
+          "text": "32"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each item has two independent decisions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the subset result for empty input?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One null entry"
+        },
+        {
+          "id": "b",
+          "text": "One empty subset"
+        },
+        {
+          "id": "c",
+          "text": "No results"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Choosing nothing is a valid subset."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why copy a path when emitting it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Later pops mutate the same list"
+        },
+        {
+          "id": "b",
+          "text": "A copy deduplicates it"
+        },
+        {
+          "id": "c",
+          "text": "Copying sorts the path"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The saved result needs independent storage."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many permutations use all four distinct items?",
+      "options": [
+        {
+          "id": "a",
+          "text": "24"
+        },
+        {
+          "id": "b",
+          "text": "16"
+        },
+        {
+          "id": "c",
+          "text": "12"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "There are four, then three, then two, then one choices."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which positions are legal after a permutation chooses index 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All unused positions"
+        },
+        {
+          "id": "b",
+          "text": "Only positions after 2"
+        },
+        {
+          "id": "c",
+          "text": "Only position 3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Order matters, so a smaller unused index can still follow."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A reusable combination takes index i. Where can its next loop begin?",
+      "options": [
+        {
+          "id": "a",
+          "text": "i"
+        },
+        {
+          "id": "b",
+          "text": "Always zero"
+        },
+        {
+          "id": "c",
+          "text": "i+1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Starting at i allows reuse without moving back to smaller candidates."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What threatens termination with unlimited reuse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A zero candidate"
+        },
+        {
+          "id": "b",
+          "text": "A large candidate"
+        },
+        {
+          "id": "c",
+          "text": "Sorted input"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Taking zero leaves both the residual and the available choices unchanged."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "For positive sorted prices, when can the loop stop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After any failed branch"
+        },
+        {
+          "id": "b",
+          "text": "First price below the residual"
+        },
+        {
+          "id": "c",
+          "text": "First price above the residual"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "All later prices are at least as large."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which receipt works for stock [2,2] and target 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No receipt"
+        },
+        {
+          "id": "b",
+          "text": "[4]"
+        },
+        {
+          "id": "c",
+          "text": "[2,2]"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each physical copy may be taken once."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where do equal candidates cause duplicate branches?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At every depth"
+        },
+        {
+          "id": "b",
+          "text": "Only at the final leaf"
+        },
+        {
+          "id": "c",
+          "text": "At the same decision depth in one call"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An earlier equal sibling already explored those possibilities."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Choose two positions from three copies of 500. How many sums are at most 1000?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each of the three pairs uses distinct indices and reaches the inclusive limit."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Need three picks with only two positions left. How many completions exist?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No continuation can supply the missing third position."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the only possible middle in a squareful ordering of 1, 8, 17?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "17"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The other two sum to 18, which is not square."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many squareful value orders does [2,2,2] have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "All adjacent sums are four and every labeled ordering looks identical."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How many keypad results does 79 produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "16"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both digits supply four choices."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the keypad mapping do with 10 here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Returns no words"
+        },
+        {
+          "id": "b",
+          "text": "Returns the single string 10"
+        },
+        {
+          "id": "c",
+          "text": "Generates ten words"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each digit in this pair has exactly one literal choice."
+    }
+  ]
+}

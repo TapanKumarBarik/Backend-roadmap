@@ -1,0 +1,27 @@
+{
+  "title": "Another Coin Problem",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/11-greedy-algorithms/README.md",
+  "description": "Coins have values that are powers of 5; find the minimum number of coins summing to A.",
+  "statement": "Write `coin_count(amount)`. Use unlimited coins worth 1, 5, 25, 125 and every higher power of five. Return the minimum number for an integer amount from 0 through 10^18.\n\n**Examples**\n\n```python\ncoin_count(47)  # 7\ncoin_count(25)  # 1\n```",
+  "starter": "def coin_count(amount):\n    ...\n",
+  "tests": [
+    "assert coin_count(47) == 7",
+    "assert coin_count(25) == 1",
+    "assert coin_count(0) == 0",
+    "assert coin_count(1) == 1",
+    "assert coin_count(4) == 4",
+    "assert coin_count(5) == 1",
+    "assert coin_count(124) == 12",
+    "assert coin_count(125) == 1",
+    "assert coin_count(10**18) == 20"
+  ],
+  "hints": [
+    "Five equal coins can always be exchanged.",
+    "A minimum representation uses at most four of each denomination.",
+    "Read the digits in base five."
+  ],
+  "solution": "def coin_count(amount):\n    count = 0\n    while amount:\n        amount, digit = divmod(amount, 5)\n        count += digit\n    return count\n",
+  "explanation": "If a plan contains five equal coins a carry strictly improves it. The unique representation without such a carry is the base-five expansion. Sum the digits in O(log(amount+1)) time with constant auxiliary space."
+}

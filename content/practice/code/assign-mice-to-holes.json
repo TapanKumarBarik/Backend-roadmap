@@ -1,0 +1,25 @@
+{
+  "title": "Assign Mice to Holes",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/11-greedy-algorithms/README.md",
+  "description": "Assign mice to holes to minimise the time at which the last mouse enters a hole (sort both arrays).",
+  "statement": "Write `last_mouse(mice, holes)`. Assign each mouse to a different hole on a line. A unit of distance takes one second. All mice move simultaneously and may pass one another. Return the minimum time until all arrive. Equal lengths up to 100,000, signed integer positions. Empty input takes zero seconds.\n\n**Examples**\n\n```python\nlast_mouse([4,-4,2],[4,0,5])  # 4\nlast_mouse([1,3],[3,1])  # 0\n```",
+  "starter": "def last_mouse(mice, holes):\n    ...\n",
+  "tests": [
+    "assert last_mouse([4,-4,2],[4,0,5]) == 4",
+    "assert last_mouse([1,3],[3,1]) == 0",
+    "assert last_mouse([],[]) == 0",
+    "assert last_mouse([-8],[2]) == 10",
+    "assert last_mouse([1,1,1],[2,3,4]) == 3",
+    "assert last_mouse([0,10],[4,5]) == 5",
+    "assert last_mouse([-3,9,0],[2,4,-1]) == 5"
+  ],
+  "hints": [
+    "Consider a pair of crossed routes.",
+    "Swap the two destinations.",
+    "Match sorted ranks and take the slowest time."
+  ],
+  "solution": "def last_mouse(mice, holes):\n    times = [abs(x-y) for x,y in zip(sorted(mice), sorted(holes))]\n    return max(times, default=0)\n",
+  "explanation": "If x ≤ y and a ≤ b, both uncrossed distances are bounded by the larger of the two crossed distances. Repeated uncrossing yields the sorted assignment. O(n log n) time and O(n) copy space."
+}

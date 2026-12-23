@@ -1,0 +1,377 @@
+{
+  "title": "Greedy Algorithms",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/11-greedy-algorithms/README.md",
+  "description": "Which booking should you accept first?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which first activity leaves the most time for later jobs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Earliest start"
+        },
+        {
+          "id": "b",
+          "text": "Shortest duration"
+        },
+        {
+          "id": "c",
+          "text": "Earliest finish"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An earlier finish cannot block a job that followed a later finish."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which pair can share one studio?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[1,4) and [3,5)"
+        },
+        {
+          "id": "b",
+          "text": "[1,3) and [3,5)"
+        },
+        {
+          "id": "c",
+          "text": "[1,5) and [2,3)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The end is exclusive so a new job can begin at the boundary."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many jobs fit from [0,7), [1,2), [2,3), [3,6)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The three shorter requests fit consecutively."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does exchanging the first request prove?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The earliest job pays most"
+        },
+        {
+          "id": "b",
+          "text": "All schedules have equal value"
+        },
+        {
+          "id": "c",
+          "text": "Some optimum can start with our choice"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Replacing the first job preserves every later compatible booking."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When can earliest finish fail to maximize the objective?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Touching jobs allowed"
+        },
+        {
+          "id": "b",
+          "text": "Different profits per booking"
+        },
+        {
+          "id": "c",
+          "text": "Repeated finish times"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One long high-fee booking can beat several short low-fee ones."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For ratings 3, 2, 1 what is the least total candy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The last child needs one, the middle two and the first three."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What do equal adjacent ratings require?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No comparison"
+        },
+        {
+          "id": "b",
+          "text": "One extra for the right child"
+        },
+        {
+          "id": "c",
+          "text": "Equal counts"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only a strictly higher rating imposes a constraint."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should happen when a deadline heap has d+1 items at deadline d?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Discard the least profit"
+        },
+        {
+          "id": "b",
+          "text": "Keep them all"
+        },
+        {
+          "id": "c",
+          "text": "Discard the latest arrival"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only d slots exist and the least profit loses the least value."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "At deadline zero how many unit purchases can fit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "Any number"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The allowed slots end strictly before zero and start at zero."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Mice at 1 and 6 go to holes at 3 and 9. What is the minimum time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The sorted routes take two and three seconds simultaneously."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What offsets come from occupied seats 1, 4 and 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, 3, 4"
+        },
+        {
+          "id": "b",
+          "text": "0, 3, 5"
+        },
+        {
+          "id": "c",
+          "text": "1, 4, 6"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Subtract ranks zero, one and two to account for block spacing."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What minimizes the sum of absolute distances to one point?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The maximum"
+        },
+        {
+          "id": "b",
+          "text": "A median"
+        },
+        {
+          "id": "c",
+          "text": "A mean in all cases"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Moving toward a median never increases the total absolute distance."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many powers-of-five coins make 31 optimally?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One each of 25, 5 and 1 is the fully carried representation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the maximum revenue for two sales from ships with 2 and 4 seats?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Sell at four then three on the larger ship."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is a flip forced at an effective zero?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The window must end there"
+        },
+        {
+          "id": "b",
+          "text": "Later starts cannot cover it"
+        },
+        {
+          "id": "c",
+          "text": "Every zero needs an individual flip"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Earlier starts are already fixed and only a start here can still change that bit."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens to two flips starting at the same index?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They shift the window"
+        },
+        {
+          "id": "b",
+          "text": "They cancel"
+        },
+        {
+          "id": "c",
+          "text": "They double its length"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every covered bit is inverted twice."
+    }
+  ]
+}

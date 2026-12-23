@@ -244,6 +244,7 @@ export const PLAYS = {
     title: 'The next greater value with a stack'
   },
   'trie-words': { kind: 'Step through', title: 'Is this prefix a complete word?' },
+  'studio-booking': { kind: 'Step through', title: 'Which bookings fit in one studio?' },
   'trie-bits': { kind: 'Step through', title: 'Maximize XOR one bit at a time' },
   'bst-neighbors': { kind: 'Step through', title: 'Find the floor and ceil in a search tree' },
   'traversal-stack': {

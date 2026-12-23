@@ -1,0 +1,26 @@
+{
+  "title": "Distribute Candy",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/11-greedy-algorithms/README.md",
+  "description": "Give candies to children in a line, at least one each, with higher-rated children getting more than neighbours; minimise total candies.",
+  "statement": "Write `minimum_candy(ratings)`. Give each child at least one candy. Each child with a strictly higher rating than an immediate neighbor must get more than that neighbor. Return the minimum total. Up to 100,000 integer ratings. Equal ratings impose no constraint.\n\n**Examples**\n\n```python\nminimum_candy([1,0,2])  # 5\nminimum_candy([1,2,2])  # 4\n```",
+  "starter": "def minimum_candy(ratings):\n    ...\n",
+  "tests": [
+    "assert minimum_candy([1,0,2]) == 5",
+    "assert minimum_candy([1,2,2]) == 4",
+    "assert minimum_candy([]) == 0",
+    "assert minimum_candy([5]) == 1",
+    "assert minimum_candy([4,3,2,1]) == 10",
+    "assert minimum_candy([1,3,4,5,2]) == 11",
+    "assert minimum_candy([1,2,3,2,1]) == 9",
+    "assert minimum_candy([2,2,2,2]) == 4"
+  ],
+  "hints": [
+    "Separate left and right requirements.",
+    "Count rising runs from each direction.",
+    "Take the larger lower bound at each child."
+  ],
+  "solution": "def minimum_candy(ratings):\n    gifts = [1]*len(ratings)\n    for i in range(1, len(ratings)):\n        if ratings[i] > ratings[i-1]:\n            gifts[i] = gifts[i-1]+1\n    for i in range(len(ratings)-2, -1, -1):\n        if ratings[i] > ratings[i+1]:\n            gifts[i] = max(gifts[i], gifts[i+1]+1)\n    return sum(gifts)\n",
+  "explanation": "The left pass gives the minimum consistent with the left neighbor. The reverse pass enforces the right bound while preserving any larger left bound. These bounds are individually necessary and jointly feasible. O(n) time and space."
+}

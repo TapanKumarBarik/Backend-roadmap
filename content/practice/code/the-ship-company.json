@@ -1,0 +1,25 @@
+{
+  "title": "The ship company",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/11-greedy-algorithms/README.md",
+  "description": "Sell tickets on ships where a ticket's price equals the empty seats left; find the maximum and minimum possible earnings.",
+  "statement": "Write `ticket_range(seats, buyers)`. A ticket costs the current number of free seats on its ship. Each sale consumes one seat. Return [maximum revenue, minimum revenue] for exactly buyers sales. Up to 100,000 ships with 0 to 10^9 seats each. The buyer count is between zero and the smaller of total seats and 100,000.\n\n**Examples**\n\n```python\nticket_range([2,3],3)  # [7, 6]\nticket_range([1,4,5],4)  # [16, 10]\n```",
+  "starter": "def ticket_range(seats, buyers):\n    ...\n",
+  "tests": [
+    "assert ticket_range([2,3],3) == [7, 6]",
+    "assert ticket_range([1,4,5],4) == [16, 10]",
+    "assert ticket_range([0,3],2) == [5, 5]",
+    "assert ticket_range([],0) == [0, 0]",
+    "assert ticket_range([2,2],2) == [4, 3]",
+    "assert ticket_range([5],5) == [15, 15]",
+    "assert ticket_range([5,1,1],1) == [5, 1]"
+  ],
+  "hints": [
+    "For maximum revenue take the largest live price.",
+    "For minimum revenue drain the smallest positive ship.",
+    "Use independent heaps for the two schedules."
+  ],
+  "solution": "def ticket_range(seats, buyers):\n    import heapq\n    def sell(sign):\n        heap = [sign*x for x in seats if x]\n        heapq.heapify(heap)\n        total = 0\n        for _ in range(buyers):\n            price = sign*heapq.heappop(heap)\n            total += price\n            if price > 1:\n                heapq.heappush(heap, sign*(price-1))\n        return total\n    return [sell(-1), sell(1)]\n",
+  "explanation": "Each sale lowers that ship’s next price. For maximum revenue the largest available head dominates every hidden price. For minimum revenue concentrating sales on the smallest ship unlocks still cheaper tickets. An exchange between two partly used ships favors exhausting the smaller one first. O(n + buyers log(n+1)) time and O(n) storage."
+}

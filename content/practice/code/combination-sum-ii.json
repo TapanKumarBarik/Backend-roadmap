@@ -1,0 +1,25 @@
+{
+  "title": "Combination Sum II",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/12-backtracking-1/README.md",
+  "description": "Find all unique combinations summing to a target, using each element at most once.",
+  "statement": "Write `single_use(nums, target)`. Return all distinct combinations summing to target. Use each position at most once. Sort each combination and the outer list lexicographically. Up to 18 positive integers of at most 1000, target from 0 to 10000. For zero return [[]].\n\n**Examples**\n\n```python\nsingle_use([1,1,2,3],3)  # [[1, 2], [3]]\nsingle_use([2,5,2,1,2],5)  # [[1, 2, 2], [5]]\n```",
+  "starter": "def single_use(nums, target):\n    ...\n",
+  "tests": [
+    "assert single_use([1,1,2,3],3) == [[1, 2], [3]]",
+    "assert single_use([2,5,2,1,2],5) == [[1, 2, 2], [5]]",
+    "assert single_use([1],2) == []",
+    "assert single_use([],0) == [[]]",
+    "assert single_use([2,2,2],4) == [[2, 2]]",
+    "assert single_use([10,1,2,7,6,1,5],8) == [[1, 1, 6], [1, 2, 5], [1, 7], [2, 6]]",
+    "assert single_use([4,7],3) == []"
+  ],
+  "hints": [
+    "Sort candidates to bring duplicates together.",
+    "After choosing i recurse from i+1.",
+    "Skip an equal predecessor only among siblings."
+  ],
+  "solution": "def single_use(nums, target):\n    a = sorted(nums)\n    path, out = [], []\n    def visit(start, left):\n        if left == 0:\n            out.append(path[:])\n            return\n        for i in range(start, len(a)):\n            if a[i] > left:\n                break\n            if i > start and a[i] == a[i-1]:\n                continue\n            path.append(a[i])\n            visit(i+1, left-a[i])\n            path.pop()\n    visit(0, target)\n    return out\n",
+  "explanation": "Every recursive call owns a suffix. Choosing the first available copy leaves the largest possible suffix for a given value. Later equal choices at the same depth would repeat its results. O(n·2^n) worst-case time, O(n) working space beyond results."
+}

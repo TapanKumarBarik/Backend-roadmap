@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="170" viewBox="0 0 428 170" role="img">
+<title>Two possible routes on the same open maze. Down then right is tried first.</title>
+<rect x=".5" y=".5" width="427" height="169" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle">
+<rect x="50" y="17" width="52" height="52" rx="6" fill="#096959"/>
+<text x="76" y="49" fill="white">S</text>
+<rect x="50" y="75" width="52" height="52" rx="6" fill="#e2ebfa"/>
+<rect x="108" y="17" width="52" height="52" rx="6" fill="#e2ebfa"/>
+<rect x="108" y="75" width="52" height="52" rx="6" fill="#096959"/>
+<text x="134" y="107" fill="white">G</text>
+<path d="M76 66 V101 H105 m-7 -6 7 6 -7 6" stroke="#253656" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="3"/>
+<text x="105" y="151" fill="#253656">First path · DR</text>
+<rect x="261" y="17" width="52" height="52" rx="6" fill="#096959"/>
+<text x="287" y="49" fill="white">S</text>
+<rect x="261" y="75" width="52" height="52" rx="6" fill="#e2ebfa"/>
+<rect x="319" y="17" width="52" height="52" rx="6" fill="#e2ebfa"/>
+<rect x="319" y="75" width="52" height="52" rx="6" fill="#096959"/>
+<text x="345" y="107" fill="white">G</text>
+<path d="M310 43 H345 V72 m-6 -7 6 7 6 -7" stroke="#253656" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="3"/>
+<text x="316" y="151" fill="#253656">Alternative · RD</text>
+</g>
+</svg>

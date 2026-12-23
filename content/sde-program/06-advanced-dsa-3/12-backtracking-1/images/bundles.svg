@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" width="428" height="177" viewBox="0 0 428 177">
+<title>Each branch decides whether one more item joins the basket.</title>
+<rect x=".5" y=".5" width="427" height="176" rx="12" fill="#fbfbf9" stroke="#dddeda"/>
+<g font-family="Arial, sans-serif" text-anchor="middle" font-weight="bold">
+<path d="M214 28L111 87" stroke="#899bad" stroke-width="2"/>
+<path d="M214 28L317 87" stroke="#899bad" stroke-width="2"/>
+<path d="M111 87L59 146" stroke="#899bad" stroke-width="2"/>
+<path d="M111 87L161 146" stroke="#899bad" stroke-width="2"/>
+<path d="M317 87L267 146" stroke="#899bad" stroke-width="2"/>
+<path d="M317 87L369 146" stroke="#899bad" stroke-width="2"/>
+<rect x="170" y="12" width="88" height="32" rx="9" fill="#e2ebfa"/>
+<text x="214" y="33" font-size="14" fill="#253656">Start</text>
+<rect x="67" y="71" width="88" height="32" rx="9" fill="#e2ebfa"/>
+<text x="111" y="92" font-size="14" fill="#253656">Skip 2</text>
+<rect x="273" y="71" width="88" height="32" rx="9" fill="#e2ebfa"/>
+<text x="317" y="92" font-size="14" fill="#253656">Take 2</text>
+<rect x="15" y="130" width="88" height="32" rx="9" fill="#096959"/>
+<text x="59" y="151" font-size="14" fill="#fff">Empty</text>
+<rect x="117" y="130" width="88" height="32" rx="9" fill="#096959"/>
+<text x="161" y="151" font-size="14" fill="#fff">[3]</text>
+<rect x="223" y="130" width="88" height="32" rx="9" fill="#096959"/>
+<text x="267" y="151" font-size="14" fill="#fff">[2]</text>
+<rect x="325" y="130" width="88" height="32" rx="9" fill="#096959"/>
+<text x="369" y="151" font-size="14" fill="#fff">[2,3]</text>
+</g>
+</svg>

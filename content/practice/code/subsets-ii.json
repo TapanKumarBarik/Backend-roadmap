@@ -1,0 +1,25 @@
+{
+  "title": "Subsets II",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/13-backtracking-2/README.md",
+  "description": "Return all unique subsets of an array that may contain duplicates.",
+  "statement": "Write `unique_subsets(nums)`. Return all distinct subsets as sorted lists in lexicographic order. Each occurrence can be used once. Include the empty subset. Up to 14 signed integers.\n\n**Examples**\n\n```python\nunique_subsets([2,1,2])  # [[], [1], [1, 2], [1, 2, 2], [2], [2, 2]]\nunique_subsets([])  # [[]]\n```",
+  "starter": "def unique_subsets(nums):\n    ...\n",
+  "tests": [
+    "assert unique_subsets([2,1,2]) == [[], [1], [1, 2], [1, 2, 2], [2], [2, 2]]",
+    "assert unique_subsets([]) == [[]]",
+    "assert unique_subsets([0,0,0]) == [[], [0], [0, 0], [0, 0, 0]]",
+    "assert unique_subsets([1]) == [[], [1]]",
+    "assert unique_subsets([2,1]) == [[], [1], [1, 2], [2]]",
+    "assert unique_subsets([-1,2,-1]) == [[], [-1], [-1, -1], [-1, -1, 2], [-1, 2], [2]]",
+    "assert unique_subsets([1,2,1,2]) == [[], [1], [1, 1], [1, 1, 2], [1, 1, 2, 2], [1, 2], [1, 2, 2], [2], [2, 2]]"
+  ],
+  "hints": [
+    "Sort equal candidates together.",
+    "Emit a copy at every node.",
+    "Skip equal siblings but allow the same value one level deeper."
+  ],
+  "solution": "def unique_subsets(nums):\n    a = sorted(nums)\n    out, path = [], []\n    def visit(start):\n        out.append(path[:])\n        for i in range(start, len(a)):\n            if i > start and a[i] == a[i-1]:\n                continue\n            path.append(a[i])\n            visit(i+1)\n            path.pop()\n    visit(0)\n    return out\n",
+  "explanation": "Each multiset has one canonical route using the first available copies. Skipping sibling duplicates removes all redundant paths. O(n·2^n) time including output and O(n) auxiliary storage."
+}

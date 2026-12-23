@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" width="428" height="177" viewBox="0 0 428 177">
+<title>Fixing the first stop leaves two possible orders for the others.</title>
+<rect x=".5" y=".5" width="427" height="176" rx="12" fill="#fbfbf9" stroke="#dddeda"/>
+<g font-family="Arial, sans-serif" text-anchor="middle" font-weight="bold">
+<path d="M214 27L74 85" stroke="#899bad" stroke-width="2"/>
+<path d="M214 27L214 85" stroke="#899bad" stroke-width="2"/>
+<path d="M214 27L354 85" stroke="#899bad" stroke-width="2"/>
+<path d="M74 85L74 145" stroke="#899bad" stroke-width="2"/>
+<path d="M214 85L214 145" stroke="#899bad" stroke-width="2"/>
+<path d="M354 85L354 145" stroke="#899bad" stroke-width="2"/>
+<rect x="160" y="11" width="108" height="32" rx="9" fill="#e2ebfa"/>
+<text x="214" y="32" font-size="14" fill="#253656">Start</text>
+<rect x="20" y="69" width="108" height="32" rx="9" fill="#e2ebfa"/>
+<text x="74" y="90" font-size="14" fill="#253656">A first</text>
+<rect x="160" y="69" width="108" height="32" rx="9" fill="#e2ebfa"/>
+<text x="214" y="90" font-size="14" fill="#253656">B first</text>
+<rect x="300" y="69" width="108" height="32" rx="9" fill="#e2ebfa"/>
+<text x="354" y="90" font-size="14" fill="#253656">C first</text>
+<rect x="20" y="129" width="108" height="32" rx="9" fill="#096959"/>
+<text x="74" y="150" font-size="14" fill="#fff">ABC · ACB</text>
+<rect x="160" y="129" width="108" height="32" rx="9" fill="#096959"/>
+<text x="214" y="150" font-size="14" fill="#fff">BAC · BCA</text>
+<rect x="300" y="129" width="108" height="32" rx="9" fill="#096959"/>
+<text x="354" y="150" font-size="14" fill="#fff">CAB · CBA</text>
+</g>
+</svg>

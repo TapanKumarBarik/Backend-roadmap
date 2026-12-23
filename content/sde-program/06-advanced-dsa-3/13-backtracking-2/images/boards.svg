@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" width="428" height="198" viewBox="0 0 428 198">
+<title>A dead end after columns 0, 2 and a complete placement in columns 1, 3, 0, 2.</title>
+<rect x=".5" y=".5" width="427" height="197" rx="12" fill="#fbfbf9" stroke="#dddeda"/>
+<g font-family="Arial, sans-serif" text-anchor="middle" font-weight="bold">
+<text x="107" y="23" font-size="14" fill="#253656">No move in row 2</text>
+<rect x="32" y="34" width="36" height="36" rx="4" fill="#096959"/>
+<text x="50" y="58" font-size="18" fill="#fff">Q</text>
+<rect x="70" y="34" width="36" height="36" rx="4" fill="#e2ebfa"/>
+<rect x="108" y="34" width="36" height="36" rx="4" fill="#f1f3f6"/>
+<rect x="146" y="34" width="36" height="36" rx="4" fill="#e2ebfa"/>
+<rect x="32" y="72" width="36" height="36" rx="4" fill="#e2ebfa"/>
+<rect x="70" y="72" width="36" height="36" rx="4" fill="#f1f3f6"/>
+<rect x="108" y="72" width="36" height="36" rx="4" fill="#096959"/>
+<text x="126" y="96" font-size="18" fill="#fff">Q</text>
+<rect x="146" y="72" width="36" height="36" rx="4" fill="#f1f3f6"/>
+<rect x="32" y="110" width="36" height="36" rx="4" fill="#fee4d4"/>
+<text x="50" y="134" font-size="18" fill="#9c4215">×</text>
+<rect x="70" y="110" width="36" height="36" rx="4" fill="#fee4d4"/>
+<text x="88" y="134" font-size="18" fill="#9c4215">×</text>
+<rect x="108" y="110" width="36" height="36" rx="4" fill="#fee4d4"/>
+<text x="126" y="134" font-size="18" fill="#9c4215">×</text>
+<rect x="146" y="110" width="36" height="36" rx="4" fill="#fee4d4"/>
+<text x="164" y="134" font-size="18" fill="#9c4215">×</text>
+<rect x="32" y="148" width="36" height="36" rx="4" fill="#e2ebfa"/>
+<rect x="70" y="148" width="36" height="36" rx="4" fill="#f1f3f6"/>
+<rect x="108" y="148" width="36" height="36" rx="4" fill="#e2ebfa"/>
+<rect x="146" y="148" width="36" height="36" rx="4" fill="#f1f3f6"/>
+<text x="320" y="23" font-size="14" fill="#253656">All rows filled</text>
+<rect x="245" y="34" width="36" height="36" rx="4" fill="#f1f3f6"/>
+<rect x="283" y="34" width="36" height="36" rx="4" fill="#096959"/>
+<text x="301" y="58" font-size="18" fill="#fff">Q</text>
+<rect x="321" y="34" width="36" height="36" rx="4" fill="#f1f3f6"/>
+<rect x="359" y="34" width="36" height="36" rx="4" fill="#e2ebfa"/>
+<rect x="245" y="72" width="36" height="36" rx="4" fill="#e2ebfa"/>
+<rect x="283" y="72" width="36" height="36" rx="4" fill="#f1f3f6"/>
+<rect x="321" y="72" width="36" height="36" rx="4" fill="#e2ebfa"/>
+<rect x="359" y="72" width="36" height="36" rx="4" fill="#096959"/>
+<text x="377" y="96" font-size="18" fill="#fff">Q</text>
+<rect x="245" y="110" width="36" height="36" rx="4" fill="#096959"/>
+<text x="263" y="134" font-size="18" fill="#fff">Q</text>
+<rect x="283" y="110" width="36" height="36" rx="4" fill="#e2ebfa"/>
+<rect x="321" y="110" width="36" height="36" rx="4" fill="#f1f3f6"/>
+<rect x="359" y="110" width="36" height="36" rx="4" fill="#e2ebfa"/>
+<rect x="245" y="148" width="36" height="36" rx="4" fill="#e2ebfa"/>
+<rect x="283" y="148" width="36" height="36" rx="4" fill="#f1f3f6"/>
+<rect x="321" y="148" width="36" height="36" rx="4" fill="#096959"/>
+<text x="339" y="172" font-size="18" fill="#fff">Q</text>
+<rect x="359" y="148" width="36" height="36" rx="4" fill="#f1f3f6"/>
+</g>
+</svg>

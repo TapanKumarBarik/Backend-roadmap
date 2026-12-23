@@ -402,6 +402,24 @@
       "source": "03df468e2a7ffccd",
       "pages": 7,
       "bytes": 523756
+    },
+    "06-advanced-dsa-3/11-greedy-algorithms": {
+      "file": "notes/sde-program/06-advanced-dsa-3/11-greedy-algorithms.pdf",
+      "source": "fbb1dd8811570de9",
+      "pages": 12,
+      "bytes": 652856
+    },
+    "06-advanced-dsa-3/12-backtracking-1": {
+      "file": "notes/sde-program/06-advanced-dsa-3/12-backtracking-1.pdf",
+      "source": "474d875565518522",
+      "pages": 10,
+      "bytes": 610118
+    },
+    "06-advanced-dsa-3/13-backtracking-2": {
+      "file": "notes/sde-program/06-advanced-dsa-3/13-backtracking-2.pdf",
+      "source": "a9aa9d5499d5084a",
+      "pages": 10,
+      "bytes": 613249
     }
   }
 }

@@ -1,0 +1,25 @@
+{
+  "title": "Flipkart's Challenge in Effective Inventory Management",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/11-greedy-algorithms/README.md",
+  "description": "Each item has an expiry time and profit; choose items to buy, one per time unit, to maximise profit (greedy with a heap).",
+  "statement": "Write `inventory(items)`. Each [deadline, profit] allows one purchase in an integer slot from 0 up to deadline−1. At most one purchase per slot. Return the maximum total profit modulo 1,000,000,007. Up to 100,000 items with both integers from 0 to 10^9.\n\n**Examples**\n\n```python\ninventory([[1,5],[1,8],[2,3]])  # 11\ninventory([[0,100],[1,4]])  # 4\n```",
+  "starter": "def inventory(items):\n    ...\n",
+  "tests": [
+    "assert inventory([[1,5],[1,8],[2,3]]) == 11",
+    "assert inventory([[0,100],[1,4]]) == 4",
+    "assert inventory([]) == 0",
+    "assert inventory([[1,1],[1,2],[1,3]]) == 3",
+    "assert inventory([[2,100],[2,30],[1,70]]) == 170",
+    "assert inventory([[2,1000000000],[2,1000000000]]) == 999999993",
+    "assert inventory([[3,2],[3,3],[1,10],[2,5]]) == 18"
+  ],
+  "hints": [
+    "Sort by increasing deadline.",
+    "At deadline d only d purchases can have fit so far.",
+    "On overflow evict the least profitable accepted item."
+  ],
+  "solution": "def inventory(items):\n    import heapq\n    kept = []\n    for deadline, profit in sorted(items):\n        heapq.heappush(kept, profit)\n        if len(kept) > deadline:\n            heapq.heappop(kept)\n    return sum(kept) % 1_000_000_007\n",
+  "explanation": "In deadline order each new task can violate only the current capacity. Removing any one accepted task restores feasibility. Dropping the minimum loses the least profit, retaining the best feasible selection at every capacity. Reduce only the final sum. O(n log n) time and O(n) space."
+}

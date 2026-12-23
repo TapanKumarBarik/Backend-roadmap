@@ -1,0 +1,26 @@
+{
+  "title": "Seats",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/11-greedy-algorithms/README.md",
+  "description": "Move people in a row of seats so they sit together with minimum total jumps.",
+  "statement": "Write `seat_moves(row)`. A row contains x for occupied and . for empty. Move one person to an adjacent empty seat per step. Return the minimum steps to form a consecutive block, modulo 10000003. Length at most 100,000.\n\n**Examples**\n\n```python\nseat_moves('x..x.x')  # 3\nseat_moves('....')  # 0\n```",
+  "starter": "def seat_moves(row):\n    ...\n",
+  "tests": [
+    "assert seat_moves('x..x.x') == 3",
+    "assert seat_moves('....') == 0",
+    "assert seat_moves('xxx') == 0",
+    "assert seat_moves('x...x') == 3",
+    "assert seat_moves('.x.x.x.x.') == 4",
+    "assert seat_moves('') == 0",
+    "assert seat_moves('.x.') == 0",
+    "assert seat_moves('x'*4000+'.'*5000+'x'*4000) == 9999997"
+  ],
+  "hints": [
+    "Keep the left-to-right order.",
+    "Subtract the person index from each original position.",
+    "Minimize absolute distances to one common block start."
+  ],
+  "solution": "def seat_moves(row):\n    positions = [i for i,ch in enumerate(row) if ch == 'x']\n    if not positions:\n        return 0\n    offsets = [i-j for j,i in enumerate(positions)]\n    start = offsets[len(offsets)//2]\n    return sum(abs(x-start) for x in offsets) % 10000003\n",
+  "explanation": "If the block starts at s, person i moves from p[i] to s+i. The cost is the sum of distances from p[i]−i to s. A median minimizes it. Move inward in order from the center to avoid collisions. O(n) time and space."
+}

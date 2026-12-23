@@ -71,6 +71,7 @@ export const PIECES = {
   'bracket-stack': () => import('./widgets/bracketStack.js'),
   'monotone-stack': () => import('./widgets/monotoneStack.js'),
   'trie-words': () => import('./widgets/trieWords.js'),
+  'studio-booking': () => import('./widgets/booking.js'),
   'trie-bits': () => import('./widgets/trieBits.js'),
   'bst-neighbors': () => import('./widgets/bstNeighbors.js'),
   'traversal-stack': () => import('./widgets/traversalStack.js'),

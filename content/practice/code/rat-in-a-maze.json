@@ -1,0 +1,26 @@
+{
+  "title": "Rat In a Maze",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/13-backtracking-2/README.md",
+  "description": "Find a path for a rat from the top-left to the bottom-right of a maze using only open cells.",
+  "statement": "Write `maze_path(grid)`. Return the first simple route from top left to bottom right as a string of moves. Use depth-first search in order D (down), L (left), R (right), U (up). A cell is 1 for open and 0 for blocked. Never revisit a cell on one route. Return None if impossible. An open singleton returns the empty string. Rectangular dimensions from 1 to 5.\n\n**Examples**\n\n```python\nmaze_path([[1,1],[1,1]])  # 'DR'\nmaze_path([[1,0],[0,1]])  # None\n```",
+  "starter": "def maze_path(grid):\n    ...\n",
+  "tests": [
+    "assert maze_path([[1,1],[1,1]]) == 'DR'",
+    "assert maze_path([[1,0],[0,1]]) == None",
+    "assert maze_path([[1]]) == ''",
+    "assert maze_path([[0]]) == None",
+    "assert maze_path([[1,1,1,0],[0,0,1,0],[1,1,1,0],[1,0,0,0],[1,1,1,1]]) == 'RRDDLLDDRRR'",
+    "assert maze_path([[1,1],[1,0]]) == None",
+    "assert maze_path([[1,0,1,1,1],[1,0,1,0,1],[1,1,1,0,1]]) == 'DDRRUURRDD'",
+    "assert maze_path([[1,1,1]]) == 'RR'"
+  ],
+  "hints": [
+    "Track cells on the current path.",
+    "Try legal directions in the required order.",
+    "Unmark on a failed branch and distinguish None from an empty route."
+  ],
+  "solution": "def maze_path(grid):\n    m, n = len(grid), len(grid[0])\n    seen, path = set(), []\n    def search(r,c):\n        if not (0 <= r < m and 0 <= c < n) or not grid[r][c] or (r,c) in seen:\n            return False\n        if (r,c) == (m-1,n-1):\n            return True\n        seen.add((r,c))\n        for ch, dr, dc in [('D',1,0),('L',0,-1),('R',0,1),('U',-1,0)]:\n            path.append(ch)\n            if search(r+dr,c+dc):\n                return True\n            path.pop()\n        seen.remove((r,c))\n        return False\n    return ''.join(path) if search(0,0) else None\n",
+  "explanation": "The first difference between two paths fixes their order, so a depth-first traversal in D,L,R,U order finds the first valid route. A branch cannot exceed the number of cells. Exponential worst-case search with O(rows·columns) working space."
+}

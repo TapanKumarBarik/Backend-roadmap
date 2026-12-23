@@ -1,0 +1,26 @@
+{
+  "title": "Binary Strings",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/11-greedy-algorithms/README.md",
+  "description": "Flip windows of B consecutive bits to turn the binary string into all 1s with the minimum number of operations.",
+  "statement": "Write `window_flips(bits, b)`. Flip every bit in any contiguous window of length b per move. Return the fewest moves to reach all ones, or -1 if impossible. The binary string has length 1 to 100,000 and 1 ≤ b ≤ length.\n\n**Examples**\n\n```python\nwindow_flips('000',2)  # -1\nwindow_flips('0011',2)  # 1\n```",
+  "starter": "def window_flips(bits, b):\n    ...\n",
+  "tests": [
+    "assert window_flips('000',2) == -1",
+    "assert window_flips('0011',2) == 1",
+    "assert window_flips('111',3) == 0",
+    "assert window_flips('010',1) == 2",
+    "assert window_flips('0000',2) == 2",
+    "assert window_flips('0010110',3) == -1",
+    "assert window_flips('0',1) == 1",
+    "assert window_flips('0110',3) == 2"
+  ],
+  "hints": [
+    "Process the first unfinished position.",
+    "Track whether an odd number of earlier windows cover it.",
+    "A remaining zero forces a flip starting here."
+  ],
+  "solution": "def window_flips(bits, b):\n    ends = [0]*(len(bits)+1)\n    parity = moves = 0\n    for i, ch in enumerate(bits):\n        parity ^= ends[i]\n        if int(ch) == parity:\n            if i+b > len(bits):\n                return -1\n            moves += 1\n            parity ^= 1\n            ends[i+b] = 1\n    return moves\n",
+  "explanation": "No later start can repair the current bit. Flipping twice at the same start cancels, so the parity of each start is forced. Mark its expiration b places later. O(n) time and O(n) space."
+}
