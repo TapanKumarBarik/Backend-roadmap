@@ -217,7 +217,7 @@ Without the cut, the text `abcd` is **one** token (69744): the BPE merges join `
 
 **Two honest limits.**
 
-- **A blocklist built from `all_special_tokens` can be badly incomplete.** For the Llama 3 tokenizer `tok.all_special_tokens` lists **2** names (`<|begin_of_text|>` and `<|eot_id|>`), while the tokenizer has 256 special tokens. A filter that rejects only the strings in that list lets `<|start_header_id|>` through. Ask the tokenizer for all of its added special tokens (`tok.added_tokens_decoder`), and read the list for your own tokenizer: other families list more (Qwen2.5 lists 14).
+- **A blocklist built from `all_special_tokens` can be badly incomplete.** For the Llama 3 tokenizer `tok.all_special_tokens` lists **2** names (`<|begin_of_text|>` and `<|eot_id|>`), while the tokenizer has 256 special tokens. A filter that rejects only the strings in that list lets `<|start_header_id|>` through. Ask the tokenizer for every added token (`tok.added_tokens_decoder`) and read the list for your own tokenizer: other families list more (Qwen2.5 lists 14 in `all_special_tokens` and has 22 added tokens; the other 8, such as `<tool_call>`, are not flagged special but are still matched in text, and Lesson 10's lab shows that `split_special_tokens=True` does not split them).
 - **Decoding can hide a forgery.** `decode(ids, skip_special_tokens=True)` removes control tokens, so a log of decoded text cannot show that one was there, and `encode(decode(ids, skip_special_tokens=True))` is not the original IDs. Log the IDs when you investigate a prompt.
 
 ---

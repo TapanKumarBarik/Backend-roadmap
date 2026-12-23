@@ -382,7 +382,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "add_special_tokens=False only stops the tokenizer from adding a begin-of-text token; in the lab every call used it and <|eot_id|> in the text still became 128009. split_special_tokens=True splits the strings into ordinary tokens (22 instead of 5 in the lesson's example)."
+      "explanation": "add_special_tokens=False only stops the tokenizer from adding a begin-of-text token; in the lab every call used it and <|eot_id|> in the text still became 128009. split_special_tokens=True splits the strings of the tokens flagged special into ordinary tokens (22 instead of 5 in the lesson's example); an added token that is not flagged special is still recognized (Lesson 10, Lab Step 5)."
     },
     {
       "id": "q15",
