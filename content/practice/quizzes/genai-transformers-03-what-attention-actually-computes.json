@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Transformers 03: What attention actually computes",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/02-transformer-architecture/03-what-attention-actually-computes/README.md",
+  "description": "Attention as a soft lookup that blends values by similarity, a worked three-token self-attention, the shuffle test and its proof, and how position vectors and a causal mask each break permutation equivariance.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the lesson's soft lookup the query [4, 0] is scored against three keys and gets scores 4, 0 and 2. What are the softmax weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.8668, 0.0159, 0.1173"
+        },
+        {
+          "id": "b",
+          "text": "1.0000, 0.0000, 0.0000"
+        },
+        {
+          "id": "c",
+          "text": "0.5065, 0.2467, 0.2467"
+        },
+        {
+          "id": "d",
+          "text": "0.6667, 0.0000, 0.3333"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "e^4, e^0 and e^2 are 54.60, 1 and 7.39, which sum to 62.99, giving 0.8668, 0.0159 and 0.1173. 0.6667, 0, 0.3333 would be a plain proportion of the scores, not a softmax."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the soft-lookup output for those weights and the values [10, 0], [0, 10] and [5, 5]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[8.668, 1.59]"
+        },
+        {
+          "id": "b",
+          "text": "[5, 5]"
+        },
+        {
+          "id": "c",
+          "text": "[9.255, 0.745]"
+        },
+        {
+          "id": "d",
+          "text": "[10, 0]"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "0.8668 * [10, 0] + 0.0159 * [0, 10] + 0.1173 * [5, 5] = [9.255, 0.745]. It is mostly the first value, with a little of the others blended in."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Multiplying the query by 0.25 (instead of 1) changed the weight on the best key from 0.8668 to what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.8668 still"
+        },
+        {
+          "id": "b",
+          "text": "0.0159"
+        },
+        {
+          "id": "c",
+          "text": "0.9997"
+        },
+        {
+          "id": "d",
+          "text": "0.5065"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With smaller scores the softmax is flatter: 0.5065. Multiplying by 4 gave 0.9997. The size of the scores controls how sharp the lookup is."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which properties do the weights from a softmax have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They can be negative and they sum to 0"
+        },
+        {
+          "id": "b",
+          "text": "They are integers between 0 and the sequence length"
+        },
+        {
+          "id": "c",
+          "text": "They are positive and they sum to 1"
+        },
+        {
+          "id": "d",
+          "text": "They are equal for every key"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A softmax gives positive weights that sum to 1, which is what makes the output a weighted average of the values."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In self-attention, where do the queries, keys and values come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three different sequences"
+        },
+        {
+          "id": "b",
+          "text": "The output layer"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer's merge list"
+        },
+        {
+          "id": "d",
+          "text": "The same sequence"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Self-attention means all three are derived from the same sequence, so every position can ask which positions of this sequence matter for it. (In encoder-decoder attention the keys and values come from another sequence.)"
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the three-token example (x0 = [1, 0], x1 = [0, 1], x2 = [1, 1]), which weights does token x0 put on x0, x1 and x2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.4011, 0.1978, 0.4011"
+        },
+        {
+          "id": "b",
+          "text": "0.2483, 0.2483, 0.5035"
+        },
+        {
+          "id": "c",
+          "text": "0.5, 0.0, 0.5"
+        },
+        {
+          "id": "d",
+          "text": "0.3333, 0.3333, 0.3333"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The dot products are 1, 0 and 1, divided by sqrt(2) gives scores 0.7071, 0 and 0.7071, and the softmax is [0.4011, 0.1978, 0.4011]. 0.2483, 0.2483, 0.5035 is the row for x2."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the output vector for token x0 in that example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[0.5989, 0.8022]"
+        },
+        {
+          "id": "b",
+          "text": "[1.0, 0.0]"
+        },
+        {
+          "id": "c",
+          "text": "[0.8022, 0.5989]"
+        },
+        {
+          "id": "d",
+          "text": "[0.7517, 0.7517]"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "0.4011 * [1, 0] + 0.1978 * [0, 1] + 0.4011 * [1, 1] = [0.8022, 0.5989]. [0.5989, 0.8022] is x1's output and [0.7517, 0.7517] is x2's."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The program feeds the rows in the order x2, x0, x1. What does it find?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same output vectors, in the same shuffled order"
+        },
+        {
+          "id": "b",
+          "text": "The same outputs in the original order"
+        },
+        {
+          "id": "c",
+          "text": "An error, because the order changed"
+        },
+        {
+          "id": "d",
+          "text": "Completely different outputs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The shuffle test printed True: shuffled input gives shuffled output. The output for the token [1, 0] is [0.8022, 0.5989] wherever that token sits."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which statement is the definition of permutation equivariance of a layer f?",
+      "options": [
+        {
+          "id": "a",
+          "text": "f(PX) = f(X) for every permutation matrix P"
+        },
+        {
+          "id": "b",
+          "text": "f(PX) = P f(X) for every permutation matrix P"
+        },
+        {
+          "id": "c",
+          "text": "f(PX) = X"
+        },
+        {
+          "id": "d",
+          "text": "f(X) is the same for every input"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Equivariance means the output moves with the input. The second option, f(PX) = f(X), is invariance, where the output does not change at all."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With only embeddings and bare self-attention, how are 'Alice paid Bob' and 'Bob paid Alice' treated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They contain the same token vectors, and each token's output is the same in both; only the row order differs"
+        },
+        {
+          "id": "b",
+          "text": "Bare attention reads left to right and so tells them apart"
+        },
+        {
+          "id": "c",
+          "text": "The softmax makes them identical to a single token"
+        },
+        {
+          "id": "d",
+          "text": "Alice gets a different output vector in the two sentences"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The two sentences are permutations of the same rows, so by equivariance every token's output vector is identical in both. The layer never sees the order."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's experiment, adding position vectors before attention made the shuffled run differ from the shuffled outputs by up to what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.6283"
+        },
+        {
+          "id": "b",
+          "text": "0.5"
+        },
+        {
+          "id": "c",
+          "text": "0.0"
+        },
+        {
+          "id": "d",
+          "text": "1.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The printed gap was 0.6283. With positions of zero it would be 0, and 0.5 is the gap found with a causal mask and no positions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A causal mask with no position vectors gave a shuffle gap of 0.5. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the mask alone already breaks permutation equivariance"
+        },
+        {
+          "id": "b",
+          "text": "That trained models always learn positions from the mask"
+        },
+        {
+          "id": "c",
+          "text": "That the softmax failed"
+        },
+        {
+          "id": "d",
+          "text": "That the mask makes attention equivariant"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A mask makes position i see only positions up to i, which depends on the order of the rows, so shuffling no longer just shuffles the outputs. Whether a trained model uses this is a separate question the lesson does not answer."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Does the lesson claim that a trained model without position encodings learns word order from its causal mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, it was shown in the lab"
+        },
+        {
+          "id": "b",
+          "text": "No, the lab only shows that the mask breaks the symmetry; what a trained model does is not tested"
+        },
+        {
+          "id": "c",
+          "text": "No, because a causal mask has no effect on attention"
+        },
+        {
+          "id": "d",
+          "text": "Yes, it is stated in the Transformer paper"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The experiment shows that a causal mask gives order-dependent outputs on made-up vectors. The lesson explicitly says whether a trained network exploits that is a question about trained models."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the proof, why does the softmax commute with the shuffle, so softmax(P S P^T) = P softmax(S) P^T?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the scores are all equal"
+        },
+        {
+          "id": "b",
+          "text": "Because P is the identity matrix"
+        },
+        {
+          "id": "c",
+          "text": "Because softmax is linear"
+        },
+        {
+          "id": "d",
+          "text": "Because the softmax is applied to each row separately and a shuffle only reorders rows and entries within rows"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Row-wise softmax treats each row on its own, so reordering the rows reorders the results, and reordering the entries inside a row reorders its weights the same way. Softmax is not linear."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Lu et al. studied few-shot prompts. What did they find about the order of the examples?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reversing the examples always improves accuracy"
+        },
+        {
+          "id": "b",
+          "text": "Order matters only for models with fewer than a billion parameters"
+        },
+        {
+          "id": "c",
+          "text": "Order can make the difference between near state-of-the-art and random guess performance, and a good order for one model does not transfer to another"
+        },
+        {
+          "id": "d",
+          "text": "Order never matters for large models"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Their abstract says the order of the samples can make the difference between near state-of-the-art and random guess performance, that it is present across model sizes, and that a good permutation for one model is not transferable to another."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the difference between equivariance and invariance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Equivariance means the output is constant"
+        },
+        {
+          "id": "b",
+          "text": "An equivariant layer's output moves with the input, an invariant function's output does not change"
+        },
+        {
+          "id": "c",
+          "text": "They are the same property under two names"
+        },
+        {
+          "id": "d",
+          "text": "Invariance applies only to softmax"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Equivariant: shuffling the inputs shuffles the outputs. Invariant: shuffling the inputs leaves the output unchanged, which is what pooling the positions (for example averaging) would give at the end of a model."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "About how many multiply-adds do the score table and the weighted sum take for one head with n positions of width d?",
+      "options": [
+        {
+          "id": "a",
+          "text": "n * d"
+        },
+        {
+          "id": "b",
+          "text": "2 * n"
+        },
+        {
+          "id": "c",
+          "text": "n^2 * d, for each of two steps, so about 2 n^2 d"
+        },
+        {
+          "id": "d",
+          "text": "d^2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The score table has n^2 dot products of length d, and the weights times the values is another n x n by n x d product, so about 2 n^2 d. For n = 3, d = 2 that is 36."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: if the position vectors are all zeros, the shuffle test passes again.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "True. Adding zeros changes nothing, so the layer is bare self-attention again and shuffling only shuffles the outputs (the printed gap is 0). The 0.6283 gap came entirely from the position vectors."
+    }
+  ]
+}
