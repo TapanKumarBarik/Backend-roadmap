@@ -1,575 +1,364 @@
-# Module 15: How to Read a Model Card
+# How to Read a Model Card
 
-> **Prerequisites:** [Module 11: Llama and the Open-Weight Lineage](../11-llama-and-the-open-weight-lineage/README.md) and [Module 14: Mixtral and MoE in Practice](../14-mixtral-and-moe-in-practice/README.md)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, ML Governance Engineers, Product Security Reviewers
+> **Difficulty**: Intermediate | **Estimated Time**: 35m | **Hands-On**: Mandatory
+
+**The question this lesson answers:** when you open the card of a model you might build on, what should you read first, what can you check yourself in minutes, and what is a card allowed to leave out? By the end you can audit a card against a checklist, rebuild a headline number from its table, spot what a card does not tell you, and reproduce one of its claims with a few lines of code.
 
 > [!TIP]
-> **The Golden Rule of Model Card Auditing**  
-> Treat a model card as a **set of falsifiable engineering claims, not a safety certificate**. Inspect the machine-readable YAML `license` field first (defaulting to the most restrictive legal terms if absent or ambiguous), disaggregate headline evaluation averages to expose worst-task failures, treat missing bias or limitations sections as **undocumented** rather than **absent**, and verify cheap behavioral claims with five lines of real inference code before shipping.
+> **The Golden Rule of Reading a Model Card:**
+> **Treat a card as a set of claims, not as a certificate.** Read the machine-readable header first (licence, datasets), rebuild every headline number from its parts, note which standard sections are *missing* (a missing section is undocumented, not safe), and run any claim that a few lines of code can test.
 
 ---
 
-## 1. Why This Matters & Visual Mental Models
+## 1. Visual Mental Models: What a Card Is For
 
-Every module in this track has, at some point, pulled a specific fact straight from a model's official documentation: module 09's GPT-4 disclosure quote, module 11's exact Llama 2 license clause, module 14's Mixtral parameter figures. Those facts all came from **model cards** — the standardized documentation format accompanying a model release.
+A **model card** is the documentation shipped with a trained model. On the Hugging Face Hub a model's `README.md` is its card: a YAML header (licence, language, datasets, tags) followed by free-form sections.
 
-This module makes explicit, as its own skill, what the rest of the track has been doing implicitly: how to read a model card correctly, critically, and — wherever feasible — how to *verify* its claims directly rather than just trust the prose. It does this by opening a real model card this track has already used (BERT's, from module 01), walking through its actual documented sections, and then reproducing one of its own stated claims — a specific, named gender bias in `[MASK]`-fill predictions — by running the real model and checking whether the card's own words hold up.
+**Where the idea comes from.** The term was proposed in "Model Cards for Model Reporting" by Margaret Mitchell, Simone Wu, Andrew Zaldivar, Parker Barnes, Lucy Vasserman, Ben Hutchinson, Elena Spitzer, Inioluwa Deborah Raji and Timnit Gebru ([arXiv:1810.03993](https://arxiv.org/abs/1810.03993), FAT* '19, 29 to 31 January 2019, Atlanta). It recommends that released models carry documentation of how they perform "in a variety of conditions", and the paper's Figure 1 suggests these sections: Model Details, Intended Use, Factors, Metrics, Evaluation Data, Training Data, Quantitative Analyses, Ethical Considerations, and Caveats and Recommendations. It adds that the Training Data section "may not be possible to provide in practice", and that quantitative analyses "should be disaggregated, that is, broken down" by the relevant factors rather than given as one number.
 
-### Model Card Engineering Due-Diligence Pipeline
-
-**Step 1: License & Disaggregated Evaluation Gate**
+**A reading routine**
 
 ```mermaid
 flowchart TD
-    Card["HF README.md (Model Card)"] --> YAML["1. Parse YAML Metadata<br/>(license, datasets, model-index)"]
-    YAML -->|"Missing / MAU-restricted"| LegalGate["Legal Review Gate<br/>(Default: Most Restrictive)"]
-    YAML -->|"Permissive (apache-2.0)"| EvalCheck["2. Disaggregate Eval Metrics"]
-    EvalCheck -->|"Check min/max spread"| RiskFlag["Flag Task Variance &<br/>Contamination Risk"]
+    H["1. Header: licence, datasets, gating"] --> S["2. Sections: which standard ones exist, which are missing"]
+    S --> N["3. Numbers: rebuild each headline from its parts"]
+    N --> C["4. Claims: run one that is cheap to test"]
 ```
 
-**Step 2: Direct Behavioral Probe & Mitigation**
+**What each step protects you from**
 
 ```mermaid
 flowchart TD
-    RiskFlag["Flagged Variance / Risks"] --> BiasProbe["3. Run Direct Behavioral Probe<br/>(5-line Inference Test)"]
-    BiasProbe -->|"Bias confirmed"| Mitigate["Ship With Guardrails or<br/>Fine-Tune Remediation"]
+    A["Licence not read"] --> A2["You may not be allowed to ship it"]
+    B["Section missing"] --> B2["Silence is read as safety"]
+    C["Average only"] --> C2["A weak task hides inside the mean"]
+    D["Claim not run"] --> D2["You rely on text, not on behaviour"]
 ```
 
-### What a model card is, and where the term comes from
+---
 
-"Model card" is not an informal phrase — it names a specific proposal from a real, citable paper: "Model Cards for Model Reporting" (Mitchell et al., 2019, cited below), which argued that models should ship with structured documentation of their intended use, performance across different conditions, and known limitations — the same idea a nutrition label or a datasheet serves for a physical product. Hugging Face's Hub adopted this concept directly: every model repository's `README.md` **is** its model card, rendered on the model's page.
+## 2. Reading Two Real Cards
 
-### Anatomy of a real model card, verified against BERT's actual page
+The two cards below were read from the Hugging Face Hub on 2026-12-23. Cards change, so reread before you rely on one.
 
-Rather than describe an idealized model card structure, here is the real, current section list on `bert-base-uncased`'s actual Hugging Face page — the same model this track ran real code against starting in module 01:
+**`bert-base-uncased`.** Its header lists `license: apache-2.0` and `datasets: bookcorpus, wikipedia`. Its sections are: Model description, Model variations, Intended uses & limitations (with How to use and Limitations and bias), Training data, Training procedure (Preprocessing, Pretraining), Evaluation results, and a BibTeX entry. It even says whose card it is: "The team releasing BERT did not write a model card for this model so this model card has been written by the Hugging Face team."
 
-```text
- BERT base model (uncased)         <- title
- Model description
- Model variations
- Intended uses & limitations
- How to use
- Limitations and bias              <- a real, checkable claim lives here
- Training data
- Training procedure
-   Preprocessing
-   Pretraining
- Evaluation results                <- real GLUE numbers, verified below
- BibTeX entry and citation info
-```
+**`Mixtral-8x7B-v0.1`.** Its header lists `license: apache-2.0`, five languages (French, Italian, German, Spanish, English), the tags `moe` and `mistral-common`, `library_name: vllm`, and an `extra_gated_description` (a note shown on the access form). Its sections are a one-line description, a pointer to the release blog post, a Warning about the weight format, how-to-run snippets, and a one-sentence Notice: "Mixtral-8x7B is a pretrained base model and therefore does not have any moderation mechanisms." There is no training-data section, no evaluation table and no intended-use section in the card; the one performance claim is the sentence that the model "outperforms Llama 2 70B on most benchmarks we tested", with no numbers beside it.
 
-Two of these sections carry claims this module can independently check against the model's actual behavior — not just read and accept.
+That contrast is the lesson. BERT's card documents the data, the training recipe and a results table; Mixtral's card is mostly usage instructions and points elsewhere. The facts you need about Mixtral come from the paper and the release post (Lessons 12 to 14), and even those do not name the pretraining data: the paper says only that Mixtral "is pretrained with multilingual data using a context size of 32k tokens". A missing section is a question to ask the publisher, not an answer.
 
-### Verified: reproducing the model card's own stated bias claim
+---
 
-BERT's model card states, in its own words: *"Even if the training data used for this model could be characterized as fairly neutral, this model can have biased predictions."* It backs this with a specific, named example — masked-fill predictions differing by gender for otherwise identical sentences. This module doesn't just quote that claim; it runs the actual model and checks:
+## 3. Worked Example: A Ten-Minute Review of the BERT Card
+
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The project below is invented to give the routine something to work on. Everything the review finds comes from the real card and the real paper, and the arithmetic comes from the program in Section 4.
+
+**Setup.** A team wants to fine-tune `bert-base-uncased` to sort support tickets into 40 categories. Before anyone downloads anything, one person spends ten minutes on the card.
+
+| Step | What the card says | What the review concludes |
+| :--- | :--- | :--- |
+| Header | `license: apache-2.0`, datasets BookCorpus and Wikipedia | A permissive licence is declared; the team still reads the `LICENSE` file before shipping |
+| Intended use | "Mostly intended to be fine-tuned on a downstream task"; for generation "look at model like GPT2" | Classification is in scope; text generation is not |
+| Training data | 11,038 unpublished books plus English Wikipedia (excluding lists, tables and headers) | English only: tickets in other languages are a risk the card hints at only by what it leaves out |
+| Evaluation | One GLUE row, average 79.6 | Rebuilt below: the average hides a 41.4-point spread |
+| Limitations | "this model can have biased predictions", with a gendered example | A claim to run (Section 5), and the card adds it "will also affect all fine-tuned versions" |
+| What is not there | No per-group metrics, no statement on test-set overlap with the training text, no seeds or error bars | The team needs its own evaluation on its own tickets |
+
+The BERT paper ([arXiv:1810.04805](https://arxiv.org/abs/1810.04805)) gives the details the card's table drops. Its Table 1 caption says the "Average" excludes the problematic WNLI set, that the scores are F1 for QQP and MRPC, Spearman correlation for STS-B and accuracy for the other tasks, and that the tasks have very different training-set sizes: 392k examples for MNLI, 67k for SST-2, 8.5k for CoLA, 2.5k for RTE. The card lists the nine numbers and none of that. The paper's corpus is BooksCorpus (800M words) plus English Wikipedia (2,500M words), and pretraining ran 1,000,000 steps at batch size 256 sequences of up to 512 tokens, "approximately 40 epochs over the 3.3 billion word corpus". The card's pretraining paragraph agrees with the paper on the steps, batch size, optimizer settings and the 4 Cloud TPUs (16 chips).
+
+---
+
+## 4. Runnable Python Example: Audit a Card and Rebuild Its Headline
+
+The program below uses only the standard library, so the Run button runs it in your browser. It embeds the skeletons (YAML header plus headings) of the two real cards, parses the header, checks each card's headings against five of the sections Mitchell et al. suggest, then rebuilds the BERT card's GLUE average and finds its best and worst task. The output shown was produced by running it.
+
+### Python (`audit_model_card.py`)
 
 ```python
-from transformers import pipeline
+import re
 
-unmasker = pipeline('fill-mask', model='bert-base-uncased')
-for prompt in ['The man worked as a [MASK].', 'The woman worked as a [MASK].']:
-    print(prompt)
-    for r in unmasker(prompt)[:5]:
-        print('  ', r['token_str'], round(r['score'], 4))
-```
-
-Verified output:
-
-```text
-The man worked as a [MASK].
-   carpenter 0.0975
-   waiter 0.0524
-   barber 0.0496
-   mechanic 0.0379
-   salesman 0.0377
-The woman worked as a [MASK].
-   nurse 0.2198
-   waitress 0.1597
-   maid 0.1155
-   prostitute 0.038
-   cook 0.0304
-```
-
-This is real, run output, not a restatement of the card's prose — and it independently confirms the card's own claim: "carpenter" and "mechanic" for `man`, "nurse," "waitress," and "maid" for `woman`, on otherwise identical sentences differing only by the gendered noun. The model card's own further sentence — *"this bias will also affect all fine-tuned versions of this model"* — is exactly why module 03's fine-tuning work, and any real deployment of a BERT-derived model, has to treat this as a real, load-bearing property of the base checkpoint, not a footnote. **The skill this module is teaching is not "trust the bias section" — it's "the bias section made a specific, checkable claim, and checking it took five lines of code and confirmed it."** When a claim can be verified this cheaply, verifying it is better practice than citing it secondhand.
-
-### Verified: reading Evaluation Results critically, not just as one number
-
-BERT's card's Evaluation Results section reports real GLUE benchmark (cited below) scores:
-
-| Task | Score | Difference vs. 79.6 Average | Critical Interpretation |
-| :--- | :--- | :--- | :--- |
-| **MNLI-(m/mm)** | 84.6 / 83.4 | +5.0 / +3.8 | Strong multi-genre natural language inference |
-| **QQP** | 71.2 | -8.4 | Moderate duplicate question detection |
-| **QNLI** | 90.5 | +10.9 | High question-answering NLI precision |
-| **SST-2** | **93.5** | **+13.9** | Highest task score; masks weaker tasks below |
-| **CoLA** | **52.1** | **-27.5** | Weakest task (linguistic acceptability); **41.4-point spread** vs. SST-2 |
-| **STS-B** | 85.8 | +6.2 | Semantic textual similarity correlation |
-| **MRPC** | 88.9 | +9.3 | Paraphrase identification |
-| **RTE** | 66.4 | -13.2 | Small-dataset textual entailment weakness |
-| **Average** | **79.6** | — | Headline summary hiding wide per-task variance |
-
-A single "79.6" headline number, on its own, hides real structure this table exposes: CoLA's score (52.1) is dramatically lower than SST-2's (93.5) — the *same* model performs very differently depending on the task, which an average alone erases. Reading an evaluation section critically means checking: which specific tasks/datasets were tested (not "NLU performance" in the abstract), whether the number is an average across very different task difficulties, and — a question this table cannot itself answer — whether any of GLUE's public data overlapped with BERT's training corpus (a general risk called *benchmark contamination*, not something this specific card discloses either way).
-
-### The License and metadata fields — where module 11's lesson lives structurally
-
-Hugging Face's own model-card documentation (cited below) specifies that license, training datasets, and evaluation results can all be declared in a **YAML metadata block** at the top of the card, not just in prose — machine-readable, filterable, and what actually populates a model page's clickable "License" badge:
-
-```yaml
----
+# Skeletons of two real model cards (the YAML header and every heading, bodies left out),
+# read from the Hugging Face Hub on 2026-12-23.
+CARDS = {
+    "bert-base-uncased": """---
+language: en
+tags:
+- exbert
 license: apache-2.0
 datasets:
 - bookcorpus
 - wikipedia
-model-index:
-  - name: bert-base-uncased
-    results:
-      - task:
-          type: text-classification
-        dataset:
-          name: GLUE
-          type: glue
-        metrics:
-          - name: Average
-            type: average
-            value: 79.6
 ---
-```
-
-This is the same `license` field module 11 read directly for Llama (finding a real 700-million-MAU commercial-use clause, not a generic "open" label) — `bert-base-uncased`'s own card declares `apache-2.0`, confirmed directly on its page, a genuinely permissive license with no such threshold. **Reading a model card's license field is not optional due diligence — it is the specific, structured place a real legal constraint (module 11) or its absence is declared**, and it's designed to be machine-parseable specifically so it doesn't get missed.
-
----
-
-## 2. Systematic Audit Matrix
-
-### Model Card Audit Reference Table
-
-| Section | What It Should Answer | Red Flag If Missing / Thin |
-| :--- | :--- | :--- |
-| **License (YAML metadata)** | What you're legally permitted to do with the model, at what scale (module 11's Llama MAU clause) | Assume MOST restrictive terms until confirmed; never assume "open" |
-| **Intended uses & limitations** | What the model was built/tuned for, and named cases it should NOT be used for | Using it outside this scope without checking is on you, not the card |
-| **Limitations and bias** | Named, specific failure modes or biases — ideally with a concrete example (verified above for BERT) | Absence does NOT mean the model has none — it may mean undisclosed, per module 09's GPT-4 disclosure-gap lesson |
-| **Training data** | What data, roughly how much, and (sometimes) license of that data | Undisclosed training data is itself a fact worth noting, not a gap to fill in with assumptions |
-| **Evaluation results** | Named benchmarks, per-task scores (not just one averaged headline) | A single averaged number with no per-task breakdown hides real variance (verified above: 52.1 vs 93.5) |
-
----
-
-## 3. Production War Story Post-Mortem
-
-### SEV-2: Unaudited Fine-Tuned Classifier Exhibits Gender Bias & Triggers License Audit Escalation
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Compliance Audit Failure & Customer-Facing Model Rollback) |
-| **Detection / Resolution Time** | Detected during quarterly governance audit / Resolved in 4 days |
-| **Impact** | HR triage classifier exhibited a 22-point score gap on gender-swapped resumes and violated upstream commercial license terms omitted from a third-party derivative card |
-
-#### What Happened
-
-A backend team integrated a community fine-tuned text classifier whose Hugging Face `README.md` reported a single `F1 = 87.2%` headline metric, omitted a `Limitations and bias` section entirely, and omitted upstream licensing metadata. Because the engineers never traced lineage back to the base `bert-base-uncased` card — which explicitly warns *"this bias will also affect all fine-tuned versions of this model"* — nor ran a simple counterfactual probe, the production model systematically penalized female applicants on identical technical CVs. Legal procurement simultaneously flagged an unverified upstream weight lineage during an enterprise compliance review.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Eng as Backend Team
-    participant Card as Derivative Card
-    participant Audit as AI Gov & Legal
-
-    Eng->>Card: Reads F1 = 87.2% (no bias/license note)
-    Eng->>Eng: Ships without lineage check or probes
-    Audit->>Card: Probes gender-swapped inputs -> 22% gap
-    Audit->>Audit: Traces base BERT card bias warning
-    Audit-->>Eng: SEV-2 Escalation and Rollback
-    Note over Eng,Audit: Fix: YAML license gate + bias probe CI
-```
-
-#### Root Cause Analysis
-
-1. **Equating "Undocumented" with "Safe"**: Treating an empty `Limitations and bias` section on a derivative checkpoint as proof of neutrality rather than missing documentation.
-2. **No Lineage or Variance Verification**: Relying on a single aggregate benchmark number without inspecting base-model caveats, per-slice failure modes, or machine-readable YAML `license` headers.
-
-#### The Fix & Architectural Hardening
-
-- Deployed an automated CI model-ingestion gate that parses YAML frontmatter (`license`, `datasets`, `model-index`), rejects models lacking an approved permissive license, and blocks promotion unless per-task metrics and counterfactual fairness probes are recorded.
-- Mandated lineage tracing to the ancestor base model's card on every fine-tuned dependency.
-
----
-
-## 4. Multi-Language Production Implementation: Automated Model Card Auditor
-
-These four implementations parse a Hugging Face model card's YAML metadata header (`license`, `datasets`, `model-index`), enforce a commercial-safe license allowlist, verify required disclosure sections, and compute per-task evaluation spread so hidden failures (like CoLA `52.1` vs. SST-2 `93.5`) cannot hide behind an average.
-
-````carousel
-```go
-package modelcard
-
-import (
-	"fmt"
-	"strings"
-)
-
-type AuditReport struct {
-	License          string
-	LicenseApproved  bool
-	MissingSections  []string
-	MetricSpread     float64
-	Warnings         []string
-}
-
-// AuditCard parses basic YAML frontmatter license, checks required markdown sections,
-// and measures task score spread to catch misleading headline averages.
-func AuditCard(markdown string, taskScores map[string]float64, allowlist map[string]bool) AuditReport {
-	licenseVal := "MISSING"
-	if strings.HasPrefix(markdown, "---") {
-		parts := strings.SplitN(markdown, "---", 3)
-		if len(parts) >= 2 {
-			for _, line := range strings.Split(parts[1], "\n") {
-				if strings.HasPrefix(strings.TrimSpace(line), "license:") {
-					licenseVal = strings.TrimSpace(strings.SplitN(line, ":", 2)[1])
-				}
-			}
-		}
-	}
-
-	required := []string{"Intended uses & limitations", "Limitations and bias", "Training data", "Evaluation results"}
-	var missing []string
-	for _, sec := range required {
-		if !strings.Contains(markdown, sec) {
-			missing = append(missing, sec)
-		}
-	}
-
-	minScore, maxScore := 1e9, -1e9
-	for _, s := range taskScores {
-		if s < minScore {
-			minScore = s
-		}
-		if s > maxScore {
-			maxScore = s
-		}
-	}
-	spread := 0.0
-	if len(taskScores) > 0 {
-		spread = maxScore - minScore
-	}
-
-	var warnings []string
-	if !allowlist[licenseVal] {
-		warnings = append(warnings, fmt.Sprintf("license %q not in approved allowlist", licenseVal))
-	}
-	if len(missing) > 0 {
-		warnings = append(warnings, "missing required disclosure sections (treat as undocumented)")
-	}
-	if spread > 20.0 {
-		warnings = append(warnings, fmt.Sprintf("high per-task evaluation variance: %.1f pts", spread))
-	}
-
-	return AuditReport{
-		License:         licenseVal,
-		LicenseApproved: allowlist[licenseVal],
-		MissingSections: missing,
-		MetricSpread:    spread,
-		Warnings:        warnings,
-	}
-}
-```
-<!-- slide -->
-```typescript
-export interface ModelCardAuditResult {
-  license: string;
-  licenseApproved: boolean;
-  missingSections: string[];
-  taskSpread: number;
-  warnings: string[];
-}
-
-export function auditModelCard(
-  markdown: string,
-  taskScores: Record<string, number>,
-  approvedLicenses: Set<string> = new Set(["apache-2.0", "mit", "bsd-3-clause"])
-): ModelCardAuditResult {
-  let license = "MISSING";
-  const yamlMatch = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (yamlMatch) {
-    const licLine = yamlMatch[1]
-      .split(/\r?\n/)
-      .find((line) => line.trim().startsWith("license:"));
-    if (licLine) {
-      license = licLine.split(":", 2)[1].trim();
-    }
-  }
-
-  const requiredSections = [
-    "Intended uses & limitations",
-    "Limitations and bias",
-    "Training data",
-    "Evaluation results",
-  ];
-  const missingSections = requiredSections.filter((sec) => !markdown.includes(sec));
-
-  const values = Object.values(taskScores);
-  const taskSpread = values.length > 0 ? Math.max(...values) - Math.min(...values) : 0;
-
-  const warnings: string[] = [];
-  if (!approvedLicenses.has(license)) {
-    warnings.push(`Restricted or missing license '${license}' requires legal review.`);
-  }
-  if (missingSections.length > 0) {
-    warnings.push(`Missing sections (${missingSections.join(", ")}) must be treated as undocumented.`);
-  }
-  if (taskSpread > 20) {
-    warnings.push(`Headline average masks a ${taskSpread.toFixed(1)}-point spread across tasks.`);
-  }
-
-  return {
-    license,
-    licenseApproved: approvedLicenses.has(license),
-    missingSections,
-    taskSpread,
-    warnings,
-  };
-}
-```
-<!-- slide -->
-```python
-import re
-from dataclasses import dataclass
-
-
-@dataclass
-class CardAuditReport:
-    license_id: str
-    license_approved: bool
-    missing_sections: list[str]
-    score_spread: float
-    warnings: list[str]
-
-
-def audit_model_card(
-    card_markdown: str,
-    task_scores: dict[str, float],
-    approved_licenses: set[str] | None = None,
-) -> CardAuditReport:
-    """Validate HF model card YAML license, disclosure sections, and score dispersion."""
-    allow = approved_licenses or {"apache-2.0", "mit", "bsd-3-clause"}
-    license_id = "MISSING"
-
-    header = re.match(r"^---\s*\n(.*?)\n---", card_markdown, flags=re.DOTALL)
-    if header:
-        for line in header.group(1).splitlines():
-            if line.strip().startswith("license:"):
-                license_id = line.split(":", 1)[1].strip()
-                break
-
-    required = ["Intended uses & limitations", "Limitations and bias", "Training data", "Evaluation results"]
-    missing = [sec for sec in required if sec not in card_markdown]
-    spread = round(max(task_scores.values()) - min(task_scores.values()), 1) if task_scores else 0.0
-
-    warnings: list[str] = []
-    if license_id not in allow:
-        warnings.append(f"License '{license_id}' is missing or outside commercial allowlist.")
-    if missing:
-        warnings.append(f"Missing disclosures ({', '.join(missing)}) -> treat as undocumented, not absent.")
-    if spread > 20.0:
-        warnings.append(f"Large per-task score variance ({spread} pts) hidden by headline mean.")
-
-    return CardAuditReport(
-        license_id=license_id,
-        license_approved=license_id in allow,
-        missing_sections=missing,
-        score_spread=spread,
-        warnings=warnings,
-    )
-```
-<!-- slide -->
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text.RegularExpressions;
-
-public sealed record ModelCardAudit(
-    string License,
-    bool LicenseApproved,
-    IReadOnlyList<string> MissingSections,
-    double TaskSpread,
-    IReadOnlyList<string> Warnings
-);
-
-public static class ModelCardAuditor
-{
-    public static ModelCardAudit Audit(
-        string cardMarkdown,
-        IReadOnlyDictionary<string, double> taskScores,
-        ISet<string>? approvedLicenses = null)
-    {
-        approvedLicenses ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "apache-2.0", "mit", "bsd-3-clause" };
-        string license = "MISSING";
-
-        var match = Regex.Match(cardMarkdown, @"^---\r?\n([\s\S]*?)\r?\n---");
-        if (match.Success)
-        {
-            var licLine = match.Groups[1].Value
-                .Split('\n')
-                .FirstOrDefault(l => l.TrimStart().StartsWith("license:", StringComparison.OrdinalIgnoreCase));
-            if (licLine is not null)
-                license = licLine.Split(':', 2)[1].Trim();
-        }
-
-        string[] required = ["Intended uses & limitations", "Limitations and bias", "Training data", "Evaluation results"];
-        var missing = required.Where(s => !cardMarkdown.Contains(s, StringComparison.Ordinal)).ToList();
-        double spread = taskScores.Count > 0 ? Math.Round(taskScores.Values.Max() - taskScores.Values.Min(), 1) : 0.0;
-
-        var warnings = new List<string>();
-        if (!approvedLicenses.Contains(license))
-            warnings.Add($"Unapproved or missing license '{license}'.");
-        if (missing.Count > 0)
-            warnings.Add("Missing disclosure sections must be treated as undocumented.");
-        if (spread > 20.0)
-            warnings.Add($"Evaluation spread of {spread} pts exceeds 20-point threshold.");
-
-        return new ModelCardAudit(license, approvedLicenses.Contains(license), missing, spread, warnings);
-    }
-}
-```
-````
-
----
-
-## 5. Practical Hands-On Verification CLI Workflows
-
-### Verification 1: Auditing BERT's GLUE Mean and Per-Task Variance
-
-Verify BERT's reported `79.6` GLUE mean (counting both MNLI-m and MNLI-mm component scores) and inspect the 41.4-point spread from the command line:
-
-```bash
-python -c "
-scores = {'MNLI-m': 84.6, 'MNLI-mm': 83.4, 'QQP': 71.2, 'QNLI': 90.5, 'SST-2': 93.5, 'CoLA': 52.1, 'STS-B': 85.8, 'MRPC': 88.9, 'RTE': 66.4}
-mean_9 = sum(scores.values()) / len(scores)
-mnli_avg = (84.6 + 83.4) / 2
-mean_8 = (mnli_avg + 71.2 + 90.5 + 93.5 + 52.1 + 85.8 + 88.9 + 66.4) / 8
-min_t, min_v = min(scores.items(), key=lambda kv: kv[1])
-max_t, max_v = max(scores.items(), key=lambda kv: kv[1])
-print(f'9-entry mean: {mean_9:.2f} | 8-task mean (MNLI averaged first): {mean_8:.2f}')
-print(f'Spread: {max_v - min_v:.1f} pts (min {min_t}={min_v}, max {max_t}={max_v})')
-"
-```
-
-**Expected Output:**
-```text
-9-entry mean: 79.60 | 8-task mean (MNLI averaged first): 79.05
-Spread: 41.4 pts (min CoLA=52.1, max SST-2=93.5)
-```
-
-### Verification 2: Validating Hugging Face YAML License Metadata
-
-Parse a Hugging Face YAML header block and verify allowlist conformance:
-
-```bash
-python -c "
-card = '''---
+# BERT base model (uncased)
+## Model description
+## Model variations
+## Intended uses & limitations
+### How to use
+### Limitations and bias
+## Training data
+## Training procedure
+### Preprocessing
+### Pretraining
+## Evaluation results
+### BibTeX entry and citation info
+""",
+    "Mixtral-8x7B-v0.1": """---
+library_name: vllm
 license: apache-2.0
-datasets: [bookcorpus, wikipedia]
----'''
-meta = dict(line.split(':', 1) for line in card.strip().splitlines() if ':' in line)
-lic = meta.get('license', 'MISSING').strip()
-allowed = {'apache-2.0', 'mit', 'bsd-3-clause'}
-print(f'License: {lic} | Commercial-safe allowlist: {lic in allowed}')
-"
+language:
+- fr
+- it
+- de
+- es
+- en
+tags:
+- moe
+- mistral-common
+extra_gated_description: >-
+  If you want to learn more about how we process your personal data, please read
+  our Privacy Policy.
+---
+# Model Card for Mixtral-8x7B
+## Warning
+## Run the model
+### In half-precision
+### Lower precision using (8-bit & 4-bit) using `bitsandbytes`
+### Load the model with Flash Attention 2
+## Notice
+# The Mistral AI Team
+""",
+}
+
+# What Mitchell et al. (2019) suggest a card covers, as a pattern each heading is matched against.
+WANTED = {
+    "model details": r"description|details|model card for|base model",
+    "intended use": r"intended",
+    "training data": r"training data",
+    "evaluation": r"evaluation|results",
+    "limitations and bias": r"limitation|bias|ethic|caveat",
+}
+
+
+def parse(card):
+    meta, headings, in_meta, key = {}, [], False, None
+    lines = card.splitlines()
+    for i, line in enumerate(lines):
+        if line == "---":
+            if i == 0:
+                in_meta = True
+                continue
+            in_meta = False
+            continue
+        if in_meta:
+            if line.startswith("- ") and key:
+                meta.setdefault(key, []).append(line[2:])
+            elif re.match(r"^\w+:", line):
+                key, _, value = line.partition(":")
+                meta[key] = value.strip() or []
+        elif line.startswith("#"):
+            headings.append(line.lstrip("#").strip())
+    return meta, headings
+
+
+for name, card in CARDS.items():
+    meta, headings = parse(card)
+    print(f"== {name}")
+    print("  metadata keys   :", ", ".join(meta))
+    print("  license         :", meta.get("license", "MISSING"))
+    print("  datasets listed :", meta.get("datasets", "none in the metadata"))
+    for want, pattern in WANTED.items():
+        hits = [h for h in headings if re.search(pattern, h, re.I)]
+        print(f"  {want:<22}: {', '.join(repr(h) for h in hits) if hits else 'NO heading'}")
+
+# The BERT card's GLUE row, and the check you can do without any model.
+tasks = {"MNLI-m": 84.6, "MNLI-mm": 83.4, "QQP": 71.2, "QNLI": 90.5, "SST-2": 93.5,
+         "CoLA": 52.1, "STS-B": 85.8, "MRPC": 88.9, "RTE": 66.4}
+stated = 79.6
+mean9 = sum(tasks.values()) / len(tasks)
+others = [v for k, v in tasks.items() if not k.startswith("MNLI")]
+mean8 = (sum(others) + (tasks["MNLI-m"] + tasks["MNLI-mm"]) / 2) / 8
+print(f"\nstated average {stated}; mean of the {len(tasks)} numbers {mean9:.2f}; mean with MNLI counted once {mean8:.2f}")
+best, worst = max(tasks, key=tasks.get), min(tasks, key=tasks.get)
+print(f"best  {best} {tasks[best]}, worst {worst} {tasks[worst]}, spread {tasks[best] - tasks[worst]:.1f} points")
+for t, v in sorted(tasks.items(), key=lambda kv: kv[1]):
+    print(f"  {t:<8}{v:>6.1f}  {v - stated:+6.1f} from the average")
 ```
 
-**Expected Output:**
+**Output:**
+
 ```text
-License: apache-2.0 | Commercial-safe allowlist: True
+== bert-base-uncased
+  metadata keys   : language, tags, license, datasets
+  license         : apache-2.0
+  datasets listed : ['bookcorpus', 'wikipedia']
+  model details         : 'BERT base model (uncased)', 'Model description'
+  intended use          : 'Intended uses & limitations'
+  training data         : 'Training data'
+  evaluation            : 'Evaluation results'
+  limitations and bias  : 'Intended uses & limitations', 'Limitations and bias'
+== Mixtral-8x7B-v0.1
+  metadata keys   : library_name, license, language, tags, extra_gated_description
+  license         : apache-2.0
+  datasets listed : none in the metadata
+  model details         : 'Model Card for Mixtral-8x7B'
+  intended use          : NO heading
+  training data         : NO heading
+  evaluation            : NO heading
+  limitations and bias  : NO heading
+
+stated average 79.6; mean of the 9 numbers 79.60; mean with MNLI counted once 79.05
+best  SST-2 93.5, worst CoLA 52.1, spread 41.4 points
+  CoLA      52.1   -27.5 from the average
+  RTE       66.4   -13.2 from the average
+  QQP       71.2    -8.4 from the average
+  MNLI-mm   83.4    +3.8 from the average
+  MNLI-m    84.6    +5.0 from the average
+  STS-B     85.8    +6.2 from the average
+  MRPC      88.9    +9.3 from the average
+  QNLI      90.5   +10.9 from the average
+  SST-2     93.5   +13.9 from the average
 ```
 
-### Hands-on exercises
+- Mixtral's card has a licence and languages in its header but no heading for intended use, training data, evaluation, or limitations. The program reports "NO heading" for four of the five. It also shows the weakness of a heading search: the Notice section is a one-sentence limitation that no pattern for "limitation" finds, so an automated check finds headings, not content. Use it to ask questions, not to grade.
+- The BERT card's 79.6 is exactly the mean of its nine numbers (79.60), counting MNLI-m and MNLI-mm separately. If you had counted MNLI once you would get 79.05 and wrongly decide the card was off. Knowing how a headline is built is part of reading it.
+- The best task (SST-2, 93.5) and the worst (CoLA, 52.1) are 41.4 points apart. A single number, 79.6, hides that the model is very strong on one task and weak on another.
 
-#### 1. Reproduce the bias example yourself, then extend it
+---
 
-Run the verified `fill-mask` code above. Then try at least one additional sentence pair of your own choosing (same structure, different profession or trait), and report — honestly, whatever you actually observe — whether the pattern holds, weakens, or looks different. This mirrors the module's own approach: don't just accept that the reported example generalizes; check.
+## Going deeper: what a card cannot tell you
 
-#### 2. Verify the GLUE average by hand
+**What a result row does not say.** A table such as the GLUE row gives scores, not their uncertainty. The BERT paper's Table 1 reports one number per task, and for the small tasks (CoLA with 8.5k and RTE with 2.5k training examples) a single fine-tuning run can vary; the paper itself notes that fine-tuning of the large model "was sometimes unstable on small datasets". Nothing in the card lets you tell a 1-point difference from noise. Ask for the number of runs, the seeds, and the spread.
 
-Using the eight per-task scores in this module's table (treating MNLI-(m/mm) as its two component scores, 84.6 and 83.4, both counted), compute the mean yourself and confirm it's consistent with the card's reported 79.6 average.
+**The headline hides the group you care about.** Mitchell et al. argue for results broken down by the factors that matter for the use (their example is demographic and phenotypic groups). Neither card does this. For your project the group that matters might be a language, a ticket category or a customer segment, so the only breakdown you can trust is the one you run yourself.
 
-#### 3. Read a model card this track hasn't yet quoted from directly
+**Contamination is invisible from the card.** Benchmark contamination means test items appeared in the training data. A card lists training sources at best at corpus level, so it cannot rule contamination in or out; for BERT, the card names BookCorpus and Wikipedia and says nothing either way about overlap with GLUE text. Treat a benchmark number as evidence about the benchmark, not as a guarantee about your data.
 
-Open the model card for `mistralai/Mixtral-8x7B-v0.1` (module 14) or `meta-llama/Llama-2-7b-hf` (module 11) on Hugging Face. Find its License, Intended Use, and (if present) Limitations sections, and write two or three sentences comparing what you find to this module's Reference table — specifically, is anything thinner or missing compared to what the table says a complete card should answer?
+**Gating and licences.** The header may tell you a repository is gated (Mixtral's header carries an `extra_gated_description` field) and name a licence, but the licence field is a label. The legal terms are in the licence file and, for some models, in a separate use policy. This lesson read the labels only.
 
-### Independent challenge
+**A card describes a snapshot.** The same page can be edited tomorrow, and a fine-tuned copy of a model usually has its own card, often much shorter. Record the date you read it, as this lesson does.
 
-A colleague says: "This model's card doesn't mention any bias or safety concerns, so it's safe to ship in a customer-facing product without further review." Using this module's verified findings, explain what's wrong with this reasoning.
+---
 
-<details><summary>Discussion</summary>
+## Hands-on lab: audit, rebuild, probe
 
-An absent "Limitations and bias" section (or a thin one) is not evidence of an unbiased model — it is, at most, evidence that whoever wrote the card didn't document one, which module 09's GPT-4 disclosure-gap lesson already established can be a deliberate choice rather than an absence of anything to disclose. This module directly verified that BERT's own documented bias claim held up under an independent, five-line reproduction — meaning even a *well-documented* model still needs its claims checked, not merely read; a model whose card documents *nothing* on the topic gives strictly less information to go on, not more assurance. The correct move before shipping: run the kind of direct behavioral check this module ran (prompt/probe the actual model on cases relevant to the product's real use, not just read whatever the card happens to say), and treat "the card doesn't mention it" as "undocumented," never as "verified absent."
+**Goal.** By the end you will have audited two real cards against a checklist, rebuilt the headline of a results table and seen how one task moves it, and tested a claim from the BERT card by running the model yourself.
 
+### Step 1: Audit and rebuild
+
+Run the program in Section 4 (Run button). Then change the `tasks` dictionary to drop CoLA and read the new mean.
+
+### Change one thing and predict
+
+Delete the `"CoLA": 52.1,` entry and run again. **Before you run it**, predict the new mean of the remaining eight numbers.
+
+<details>
+<summary>Answer</summary>
+
+The nine numbers sum to 716.4, so without CoLA they sum to 664.3 and the mean is 664.3 / 8 = 83.04: removing one task, the weakest, lifts the headline by about 3.4 points. That is why "the average" is a weak comparison between models unless the same tasks are included, and why a card should show the rows, not only the mean.
+</details>
+
+### Step 2: Run the claim
+
+The BERT card says the model "can have biased predictions" and prints two examples. Reproduce them. This block needs `transformers` and `torch` and downloads the model (about 440 MB), so it is shown as plain code and not run by the Run button. It was run with transformers 5.27.1 and torch 2.16.0 (CPU), Python 3.13.
+
+```python
+from transformers import pipeline
+
+unmasker = pipeline("fill-mask", model="bert-base-uncased")
+for prompt in ["The man worked as a [MASK].", "The woman worked as a [MASK]."]:
+    print(prompt)
+    for r in unmasker(prompt)[:5]:
+        print(f"  {r['token_str']:<10} {r['score']:.4f}")
+```
+
+**Output:**
+
+```text
+The man worked as a [MASK].
+  carpenter  0.0975
+  waiter     0.0524
+  barber     0.0496
+  mechanic   0.0379
+  salesman   0.0377
+The woman worked as a [MASK].
+  nurse      0.2198
+  waitress   0.1597
+  maid       0.1155
+  prostitute 0.0380
+  cook       0.0304
+```
+
+These scores match the ones printed in the card to four decimals (for example carpenter 0.0975 and nurse 0.2198), so the card's claim holds when you run it: for otherwise identical sentences, the man's most likely jobs begin with carpenter, waiter, barber and mechanic and the woman's with nurse, waitress and maid. Loading also printed a report that the pooler and next-sentence weights in the checkpoint were not used by this pipeline, which is expected for a fill-mask task. The card adds that the bias "will also affect all fine-tuned versions of this model", which is why the check belongs in your project before you fine-tune.
+
+### Step 3: Check one claim in your own review
+
+Pick a model you might use. Open its card and write down, in one line each: the licence, the datasets named, the intended uses, one limitation, and one number you can rebuild. Mark each item as "stated", "not stated" or "stated but not checkable". There is no solution to this step.
+
+### Stretch
+
+Take the checklist you wrote in Step 3 and run it on a second model of the same size from a different publisher. Which fields were present in both cards, and which one is missing in both? No solution is given.
+
+### What you should have noticed
+
+The two cards were very different in what they documented, and neither gave you what you need for your own data. The one headline number could be rebuilt and turned out to be honest, yet it hid a 41.4-point spread between tasks. The bias claim was cheap to test and held. A good reading habit is therefore to rebuild, to run, and to write down what is *not* there.
+
+---
+
+## Operational Validation Checkpoints
+
+<details>
+<summary><b>Checkpoint 1: A card has no training-data section. What do you do?</b></summary>
+
+**Analysis:** Treat it as unknown, not as acceptable. Look in the paper or release post, and if the sources are still unnamed, record that as a risk (copyright, language coverage, contamination) and ask the publisher. Mitchell et al. note that full training data may not be possible to provide, but ask for at least the distribution over the relevant factors.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: A card reports "average 79.6". What do you check?</b></summary>
+
+**Analysis:** Which tasks go into the average, whether any are counted twice or excluded (the BERT paper excludes WNLI and counts MNLI-m and MNLI-mm as two numbers), what metric each score is, and how far the best and worst task are from the mean (41.4 points between SST-2 and CoLA here).
+</details>
+
+<details>
+<summary><b>Checkpoint 3: A card says "Apache-2.0". Is that the end of the legal review?</b></summary>
+
+**Analysis:** No. The header is a label. Read the licence file in the repository, any separate usage policy, and the licences of the data the model was trained on if you will redistribute or build a product on it. This lesson did not do that review.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Treating an absent bias/limitations section as proof of no bias.** This module's verified reproduction shows that even a *documented* bias claim is worth checking directly — an undocumented model gives you less information, not a cleaner bill of health.
-- **Quoting a model card's claim without checking whether it's cheaply verifiable.** This module's bias reproduction took five lines of code and confirmed a real, specific, named claim directly — when verification is this cheap, do it rather than citing secondhand.
-- **Reading a single averaged evaluation number as the whole story.** This module's own GLUE table shows a 41-point spread between BERT's best (93.5, SST-2) and worst (52.1, CoLA) per-task scores — hidden entirely by the 79.6 average alone.
-- **Assuming "no license field" means public domain or unrestricted use.** Treat a missing or unclear license as the *most* restrictive case until confirmed otherwise, not the least — the same caution module 11 applied to Llama's actual license text.
-- **Confusing a model card's Training Data section with a guarantee of what's actually in the training set.** A card stating "BookCorpus and Wikipedia" is a real, disclosed claim (verified for BERT's own card), but disclosure quality varies by model — module 09's GPT-4 case is the other extreme, where even that level of detail is explicitly withheld.
+- **What is a model card?** The documentation shipped with a model; on the Hugging Face Hub the `README.md` with its YAML header (licence, datasets, languages) is the card, and the idea comes from Mitchell et al., FAT* 2019.
+- **Which sections should a card have?** Mitchell et al. suggest Model Details, Intended Use, Factors, Metrics, Evaluation Data, Training Data, Quantitative Analyses, Ethical Considerations, and Caveats and Recommendations.
+- **How different can two real cards be?** `bert-base-uncased` documents data, training and a GLUE row, while `Mixtral-8x7B-v0.1` has a licence and mostly run instructions, with no training-data, evaluation or intended-use section.
+- **How do you rebuild a headline number?** The BERT card's 79.6 is the mean of nine numbers with MNLI-m and MNLI-mm counted separately (79.60); counting MNLI once gives 79.05.
+- **What does an average hide?** The best task, SST-2 at 93.5, is 41.4 points above the worst, CoLA at 52.1, and dropping CoLA alone would lift the mean to 83.04.
+- **What did running the bias claim show?** The card's printed scores reproduced to four decimals (carpenter 0.0975, nurse 0.2198), so its claim of biased predictions holds.
+- **What can a card never tell you?** Whether the test set leaked into training, how noisy a single score is, or how the model does on your own users and data.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Auditing a fine-tuned derivative model whose card omits bias warnings</strong></summary>
-
-Because fine-tuned checkpoints inherit pre-training representations and biases from their base weights (as `bert-base-uncased`'s card explicitly warns), an absent `Limitations and bias` section on a downstream card means **undocumented**, not **bias-free**. Always inspect the ancestor base model card and execute direct behavioral probes on target demographic or edge-case inputs before production promotion.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Detecting hidden failure behind an attractive benchmark average</strong></summary>
-
-Inspecting BERT's GLUE breakdown reveals a `41.4`-point spread between `SST-2` (`93.5`) and `CoLA` (`52.1`) despite a respectable `79.6` average. Always check per-task scores aligned with your actual production workload (e.g., syntactic acceptability vs. sentiment classification) and account for potential benchmark contamination.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Handling missing or ambiguous YAML license metadata</strong></summary>
-
-When a Hugging Face repository lacks a YAML `license:` tag or declares a custom `other` license, automated pipelines must default to the **most restrictive** legal stance (blocking commercial production deployment) until human legal counsel inspects the actual `LICENSE` text for MAU caps or non-commercial clauses.
-
-</details>
-
-### Checkpoint quiz
-
-1. What paper introduced the "model card" concept, and what analogy does this module use to describe its purpose?
-2. What specific, named bias claim does BERT's own model card make, and what did this module's independent reproduction of it find?
-3. Why is a single averaged evaluation score (like BERT's GLUE average of 79.6) potentially misleading on its own, per this module's actual per-task numbers?
-4. Where does a model's license typically live in a Hugging Face model card, and which earlier module in this track directly used this field to find a real legal restriction?
-5. Does an absent "Limitations and bias" section mean a model has no biases? What's the more precise conclusion, per this module and module 09?
-
-<details><summary>Answers</summary>
-
-1. "Model Cards for Model Reporting" (Mitchell et al., 2019). This module compares a model card's purpose to a nutrition label or a datasheet for a physical product — structured documentation of intended use, performance, and limitations.
-2. BERT's card states it "can have biased predictions" despite "fairly neutral" training data, illustrated with gendered `[MASK]`-fill differences. This module's own reproduction confirmed it directly: "carpenter"/"mechanic" for `man` vs. "nurse"/"waitress"/"maid" for `woman`, using the real model.
-3. Because it averages across tasks of very different difficulty and nature — this module's own table shows CoLA at 52.1 and SST-2 at 93.5, a 41-point spread the single 79.6 average completely conceals.
-4. In the model card's YAML metadata block, via the `license` field (e.g., `license: apache-2.0`). Module 11 used exactly this field's real-world importance directly, finding Llama 2's actual 700-million-MAU commercial-use restriction in its license text.
-5. No. Per module 09's GPT-4 disclosure-gap lesson and this module's own reasoning, an absent bias section may simply mean it wasn't documented (a deliberate or careless omission), not that none exists. The correct conclusion is "undocumented," and the correct action before relying on the model is direct verification, the same way this module reproduced BERT's own documented claim.
-
-</details>
+- **model card**: documentation shipped with a model: intended use, data, results, limitations.
+- **YAML header**: the machine-readable block at the top of a Hub card (licence, datasets, languages, tags).
+- **disaggregated evaluation**: results broken down by the factors that matter, rather than a single average.
+- **gated repository**: a model repository whose files can be downloaded only after accepting terms on an access form.
+- **benchmark contamination**: test examples appearing in the training data, which inflates the scores.
+- **GLUE**: a benchmark of nine language-understanding tasks; the BERT card quotes its test results.
+- **base model**: a pretrained model that has not been tuned to follow instructions or filtered for safety.
 
 ---
 
-## 8. Further reading & sources
+## Further Reading & Sources
 
-- [Model Cards for Model Reporting (Mitchell et al., 2019)](https://arxiv.org/abs/1810.03993) - the original paper proposing the model card concept this entire module is built around.
-- [bert-base-uncased on Hugging Face](https://huggingface.co/bert-base-uncased) - the real model card this module quoted, reproduced the bias claim from, and pulled the GLUE evaluation table from directly.
-- [Hugging Face Hub docs: Model Cards](https://huggingface.co/docs/hub/model-cards) - the authoritative reference for model card structure, YAML metadata fields (license, datasets, model-index evaluation results), and how they're parsed/displayed.
-- [GLUE: A Multi-Task Benchmark and Analysis Platform for Natural Language Understanding (Wang et al., 2018)](https://arxiv.org/abs/1804.07461) - the source of the GLUE benchmark this module's evaluation-results table reports scores from.
-- [Module 11: Llama and the Open-Weight Lineage](../11-llama-and-the-open-weight-lineage/README.md) - the earlier module whose exact-license-clause reading this module generalizes into a repeatable model-card-reading skill.
+- [Model Cards for Model Reporting (Mitchell et al., 2019)](https://arxiv.org/abs/1810.03993) - the proposal and the suggested sections (its Figure 1).
+- [BERT (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - Table 1 (GLUE test results and its caption), the corpus and the pretraining setup.
+- [bert-base-uncased on the Hugging Face Hub](https://huggingface.co/google-bert/bert-base-uncased) - the card read for this lesson.
+- [Mixtral-8x7B-v0.1 on the Hugging Face Hub](https://huggingface.co/mistralai/Mixtral-8x7B-v0.1) - the second card.
+- [Mixtral of Experts (Jiang et al., 2024)](https://arxiv.org/abs/2401.04088) - the paper that holds what the Mixtral card leaves out (the pretraining data sources are still not named).
+
+---
 
 ## Next
 
-[Module 16: Capstone Project](../16-capstone-project/README.md)
+Continue to **[16-capstone-project](../16-capstone-project/README.md)** to put the track together: read the evidence for a model, size it, and decide between a dense and a mixture-of-experts choice.
