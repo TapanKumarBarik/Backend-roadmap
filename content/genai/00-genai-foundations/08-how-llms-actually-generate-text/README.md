@@ -373,6 +373,294 @@ Run it twice. With `seed` set and `temperature` 0 the two answers should usually
 
 ---
 
+## Going deeper: why the loop is one pass per token, what stops it, and what "deterministic" covers
+
+Section 1 draws the loop and Section 5 runs it. Three things in it are only named there; each is worked out here, with its limit. The lab reproduces every number.
+
+**One pass per token, and what a cache saves.** A model produces the scores for the *next* token only. To write 200 tokens after a 1,000-token prompt it runs 200 times, appending each chosen token before the next pass. A naive loop would send the whole text through the network every time: pass $i$ (counting from 0) handles $1000 + i$ positions, so the total is $\sum_{i=0}^{199} (1000 + i) = 200 \times 1000 + 19{,}900 = 219{,}900$ positions. Engines instead keep the intermediate results for the positions already processed (the KV cache, sized from real configs in [Track 01, Lesson 11](../../01-tokens-and-language-modeling/11-context-windows-explained/README.md)): the prompt goes through once (the *prefill*, 1,000 positions) and each later pass handles one new position (the *decode*, 200 positions), $1000 + 200 = 1{,}200$ in all. The ratio is $219{,}900 / 1{,}200 = 183.2$. *The harder case:* the ratio grows with the length, to 983.9 for a 30,000-token prompt and 1,000 new tokens. *The limit:* this counts positions pushed through the network, not seconds. Real speed depends on the hardware, the batch, the implementation and how fast the cached data can be read, and the cache costs memory of its own; none of that is measured here.
+
+**What stops the loop.** Two things, and only two: the model emits a stop token (an end-of-sequence token, or one of the stop strings you configured, which the engine watches for), or a token limit is reached. The stop token is drawn like any other token. In the toy of Section 5 it has probability 1.0 after `;`, and `;` has probability 0.426 after `users` or `orders`; that is why sampled runs of different length exist, and why a limit is a safety net and not a plan. *The harder case:* a greedy walk that has entered a cycle never reaches `;` at all, because `WHERE` (1.5) always beats `;` (1.2) after `users`: the lab shows greedy ending on the limit every time, and sampling ending on the stop token 1,336 times of 2,000 at a limit of 12 and 1,982 of 2,000 at a limit of 40. *The limit:* the limit cuts text wherever it falls, mid-word or mid-JSON; a truncated output has to be detected and cannot be parsed as if it were complete. OpenAI's response carries a `finish_reason`: `stop` for a natural stop point or a provided stop sequence, `length` if the maximum number of tokens in the request was reached.
+
+**What "deterministic" does and does not cover.** In the lab the same seed gives the same text, greedy decoding ignores the seed, and a top-k of 1 is greedy decoding (it keeps one token and renormalizes it to probability 1.0). That is determinism of the *arithmetic*. A hosted service adds more: OpenAI describes `seed` as best effort ("Determinism is not guaranteed") and exposes a `system_fingerprint` for the backend configuration. So "temperature 0" tells you how the token is chosen from the scores, not that the scores are bit-identical from one call to the next. *The limit:* the lab's numbers prove nothing about any hosted service. The statement that scores may differ comes from the provider's own documentation, not from a measurement here.
+
+---
+
+## Hands-on lab: trace the loop, count how runs end, replay a seed, price the cache
+
+**Goal.** By the end you will have traced a generation step by step, measured how often sampled and greedy runs stop for each reason, checked what a seed does and does not fix, and counted the positions a loop processes with and without a cache.
+
+**Setup.** Steps 1 to 4 are standard-library Python (Run button). Steps 1 to 3 repeat the small toy table so each runs on its own.
+
+### Step 1: Trace one sampled generation
+
+```python
+import math
+import random
+
+EOS = "<eos>"
+LOGITS = {                       # made-up logits for the next token, given the last token
+    "SELECT": {"*": 2.0, "id": 1.6},
+    "*": {"FROM": 4.0},
+    "id": {"FROM": 4.0},
+    "FROM": {"users": 2.0, "orders": 1.1},
+    "users": {"WHERE": 1.5, ";": 1.2},
+    "orders": {"WHERE": 1.5, ";": 1.2},
+    "WHERE": {"id": 3.0},
+    ";": {EOS: 5.0},
+}
+
+
+def softmax(logits):
+    peak = max(logits.values())
+    exps = {t: math.exp(z - peak) for t, z in logits.items()}
+    total = sum(exps.values())
+    return {t: e / total for t, e in exps.items()}
+
+
+rng = random.Random(4)
+context = ["SELECT"]
+print(f"{'step':>4}  {'last token':<10} {'probabilities':<34} {'drawn':<8}")
+for step in range(1, 11):
+    probs = softmax(LOGITS[context[-1]])
+    token = rng.choices(list(probs), weights=list(probs.values()))[0]
+    shown = ", ".join(f"{t} {p:.3f}" for t, p in sorted(probs.items(), key=lambda kv: -kv[1]))
+    print(f"{step:>4}  {context[-1]:<10} {shown:<34} {token:<8}")
+    if token == EOS:
+        break
+    context.append(token)
+print("\nresult:", " ".join(context))
+```
+
+**Output:**
+
+```text
+step  last token probabilities                      drawn   
+   1  SELECT     * 0.599, id 0.401                  *       
+   2  *          FROM 1.000                         FROM    
+   3  FROM       users 0.711, orders 0.289          users   
+   4  users      WHERE 0.574, ; 0.426               WHERE   
+   5  WHERE      id 1.000                           id      
+   6  id         FROM 1.000                         FROM    
+   7  FROM       users 0.711, orders 0.289          orders  
+   8  orders     WHERE 0.574, ; 0.426               ;       
+   9  ;          <eos> 1.000                        <eos>   
+
+result: SELECT * FROM users WHERE id FROM orders ;
+```
+
+Every row is one pass of the loop: the table gives the probabilities for the next token given the last one, one is drawn, and it is appended. Step 2 has a single candidate (`FROM 1.000`), so nothing is left to chance there. At step 4, `users` leads to `WHERE` (0.574) or `;` (0.426); the draw took `WHERE`, so the run went round again. At step 8 it drew `;`, and at step 9 the only candidate is the stop token (1.000), which ends the run before anything is appended.
+
+### Step 2: How do runs end?
+
+```python
+import math
+import random
+from collections import Counter
+
+EOS = "<eos>"
+LOGITS = {
+    "SELECT": {"*": 2.0, "id": 1.6},
+    "*": {"FROM": 4.0},
+    "id": {"FROM": 4.0},
+    "FROM": {"users": 2.0, "orders": 1.1},
+    "users": {"WHERE": 1.5, ";": 1.2},
+    "orders": {"WHERE": 1.5, ";": 1.2},
+    "WHERE": {"id": 3.0},
+    ";": {EOS: 5.0},
+}
+
+
+def softmax(logits):
+    peak = max(logits.values())
+    exps = {t: math.exp(z - peak) for t, z in logits.items()}
+    total = sum(exps.values())
+    return {t: e / total for t, e in exps.items()}
+
+
+def generate(rng, greedy, max_new_tokens):
+    context = ["SELECT"]
+    for _ in range(max_new_tokens):
+        logits = LOGITS[context[-1]]
+        if greedy:
+            token = max(logits, key=logits.get)
+        else:
+            probs = softmax(logits)
+            token = rng.choices(list(probs), weights=list(probs.values()))[0]
+        if token == EOS:
+            return context, "stop token"
+        context.append(token)
+    return context, "max_new_tokens"
+
+
+MAX_NEW = 12
+RUNS = 2000
+rng = random.Random(0)
+why = Counter()
+lengths = []
+for _ in range(RUNS):
+    ctx, reason = generate(rng, greedy=False, max_new_tokens=MAX_NEW)
+    why[reason] += 1
+    lengths.append(len(ctx) - 1)
+g_ctx, g_reason = generate(rng, greedy=True, max_new_tokens=MAX_NEW)
+
+print(f"max_new_tokens = {MAX_NEW}")
+print(f"greedy : {' '.join(g_ctx)}  -> stopped by {g_reason}, {len(g_ctx) - 1} new tokens")
+print(f"sampled: {RUNS} runs, stopped by stop token {why['stop token']}, by the limit {why['max_new_tokens']}")
+print(f"         mean new tokens {sum(lengths) / RUNS:.2f}, longest {max(lengths)}")
+```
+
+**Output:**
+
+```text
+max_new_tokens = 12
+greedy : SELECT * FROM users WHERE id FROM users WHERE id FROM users WHERE  -> stopped by max_new_tokens, 12 new tokens
+sampled: 2000 runs, stopped by stop token 1336, by the limit 664
+         mean new tokens 7.60, longest 12
+```
+
+Greedy decoding did not stop for the stop token: 12 new tokens, ended by the limit, in the cycle `FROM users WHERE id`. Of 2,000 sampled runs, 1,336 ended by the stop token and 664 (33.2%) ran out of tokens first. The mean number of new tokens was 7.60.
+
+### Change one thing and predict
+
+Change `MAX_NEW = 12` to `MAX_NEW = 40`. **Before you run it**, predict: (a) how greedy decoding ends, (b) whether the number of sampled runs that hit the limit goes up, down or stays about the same, (c) whether the mean number of new tokens goes up or down.
+
+<details>
+<summary>Answer</summary>
+
+```text
+max_new_tokens = 40
+greedy : SELECT * FROM users WHERE id FROM users WHERE id FROM users WHERE id FROM users WHERE id FROM users WHERE id FROM users WHERE id FROM users WHERE id FROM users WHERE id FROM users WHERE id FROM users WHERE  -> stopped by max_new_tokens, 40 new tokens
+sampled: 2000 runs, stopped by stop token 1982, by the limit 18
+         mean new tokens 9.45, longest 40
+```
+
+(a) Greedy still ends on the limit, now after 40 tokens: it never leaves the cycle, so a larger limit only makes the bad output longer. (b) Down, from 664 to 18 of 2,000: those runs were not stuck, they were slow (they went round the cycle a few times before drawing `;`) and 40 tokens gave them room to finish. (c) Up, from 7.60 to 9.45: the long runs that used to be cut at 12 now count at their full length. A bigger limit rescues the slow runs and does nothing for the stuck one.
+</details>
+
+### Step 3: What a seed fixes
+
+```python
+import math
+import random
+from collections import Counter
+
+EOS = "<eos>"
+LOGITS = {
+    "SELECT": {"*": 2.0, "id": 1.6},
+    "*": {"FROM": 4.0},
+    "id": {"FROM": 4.0},
+    "FROM": {"users": 2.0, "orders": 1.1},
+    "users": {"WHERE": 1.5, ";": 1.2},
+    "orders": {"WHERE": 1.5, ";": 1.2},
+    "WHERE": {"id": 3.0},
+    ";": {EOS: 5.0},
+}
+
+
+def softmax(logits):
+    peak = max(logits.values())
+    exps = {t: math.exp(z - peak) for t, z in logits.items()}
+    total = sum(exps.values())
+    return {t: e / total for t, e in exps.items()}
+
+
+def generate(seed, mode, max_new_tokens=12):
+    rng = random.Random(seed)
+    context = ["SELECT"]
+    for _ in range(max_new_tokens):
+        logits = LOGITS[context[-1]]
+        if mode == "greedy":
+            token = max(logits, key=logits.get)
+        else:
+            probs = softmax(logits)
+            if mode == "top_k=1":                        # keep one token, renormalize: probability 1.0
+                best = max(probs, key=probs.get)
+                probs = {best: 1.0}
+            token = rng.choices(list(probs), weights=list(probs.values()))[0]
+        if token == EOS:
+            break
+        context.append(token)
+    return " ".join(context)
+
+
+print("same seed, twice:        ", generate(7, "sample") == generate(7, "sample"))
+print("different seeds:         ", generate(7, "sample") == generate(8, "sample"), "(equal by chance is possible)")
+print("greedy, seeds 1 and 2:   ", generate(1, "greedy") == generate(2, "greedy"))
+print("top_k=1 equals greedy:   ", all(generate(s, "top_k=1") == generate(s, "greedy") for s in range(1000)))
+
+runs = Counter(generate(seed, "sample") for seed in range(5000))
+print(f"\n5,000 seeds gave {len(runs)} distinct outputs; the three most common:")
+for text, n in runs.most_common(3):
+    print(f"  {n:>5}  {text}")
+print(f"  the top output is {runs.most_common(1)[0][1] / 5000:.1%} of the runs")
+```
+
+**Output:**
+
+```text
+same seed, twice:         True
+different seeds:          False (equal by chance is possible)
+greedy, seeds 1 and 2:    True
+top_k=1 equals greedy:    True
+
+5,000 seeds gave 44 distinct outputs; the three most common:
+    906  SELECT * FROM users ;
+    577  SELECT id FROM users ;
+    420  SELECT * FROM users WHERE id FROM users ;
+  the top output is 18.1% of the runs
+```
+
+The same seed gives the same text, and so does greedy decoding whatever the seed; a top-k of 1 gave exactly the greedy text for 1,000 seeds. The two different seeds (7 and 8) happened to give different texts here (`False`). Over 5,000 seeds the toy produced only 44 distinct texts, the most common one (`SELECT * FROM users ;`) in 18.1% of runs: with a small table and few branches, sampling is not very varied. A seed is a way to *replay* a run, not a way to make runs differ.
+
+### Step 4: Positions with and without a cache
+
+```python
+def positions_without_cache(prompt, new_tokens):
+    """Every step reprocesses the whole text so far: prompt, prompt + 1, prompt + 2, ..."""
+    return sum(prompt + i for i in range(new_tokens))
+
+
+def positions_with_cache(prompt, new_tokens):
+    """One pass over the prompt (prefill), then one new position per step (decode)."""
+    return prompt + new_tokens
+
+
+print(f"{'prompt':>7} {'new':>6} {'no cache':>12} {'with cache':>11} {'ratio':>8}")
+for prompt, new in [(10, 10), (100, 50), (1_000, 200), (4_000, 500), (30_000, 1_000)]:
+    a, b = positions_without_cache(prompt, new), positions_with_cache(prompt, new)
+    print(f"{prompt:>7,} {new:>6,} {a:>12,} {b:>11,} {a / b:>7.1f}x")
+
+p, n = 1_000, 200
+print(f"\nby hand for prompt {p}, new {n}: sum of ({p} + i) for i in 0..{n - 1} = {n} x {p} + {n * (n - 1) // 2} = {n * p + n * (n - 1) // 2:,}")
+```
+
+**Output:**
+
+```text
+ prompt    new     no cache  with cache    ratio
+     10     10          145          20     7.2x
+    100     50        6,225         150    41.5x
+  1,000    200      219,900       1,200   183.2x
+  4,000    500    2,124,750       4,500   472.2x
+ 30,000  1,000   30,499,500      31,000   983.9x
+
+by hand for prompt 1000, new 200: sum of (1000 + i) for i in 0..199 = 200 x 1000 + 19900 = 219,900
+```
+
+The by-hand line reproduces the table's third row: $200 \times 1000 + 19{,}900 = 219{,}900$ positions without a cache against $1{,}200$ with one. The ratio grows from 7.2 to 983.9 as the text gets longer, because the naive loop repeats an ever-larger prefix at every step.
+
+### Stretch
+
+(1) Add a stop string to Step 2: end a run as soon as the text so far ends with `WHERE id`. Predict the share of sampled runs that ends that way before you count it. (2) Run the Section 3 program on three prompts of your own, pick one where you expect the model to be sure and one where you do not, and compare your guess with the number of tokens top-p keeps. No solution is given.
+
+### What you should have noticed
+
+Generation is a loop with two exits, and a deterministic rule can put the loop in a place it never leaves. A limit is not an exit that the text chooses. A seed replays a run but does not make it better. The cache changes the cost of the loop, not what it computes. Each of these is a statement about arithmetic you can run, which is why the settings are worth measuring on your own prompts and not worth memorizing.
+
+---
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 ### Scenario 1: Temperature and top-p together
@@ -398,6 +686,26 @@ Both are additive penalties on the logits of tokens already generated. The **fre
 **Answer:**
 Holtzman et al. report that decoding methods which maximize likelihood, such as beam search, "lead to degeneration": text that is "bland, incoherent, or gets stuck in repetitive loops". In their Table 1 the share of repeated text was 0.28% for human text, 73.66% for greedy decoding and 28.94% for beam search with a beam of 16 (their setup, GPT-2 Large, so not a rule for every model). Their conclusion is that "maximization is an inappropriate decoding objective for open-ended text generation". For tasks tied to an input (translation, captioning, recognition) the Hugging Face guide says beam search is a good fit.
 </details>
+
+---
+
+## Key takeaways
+
+- **What does a model output at each step?** One score per vocabulary entry (50,257 for GPT-2); a separate rule turns the scores into one token, appends it, and repeats.
+- **How many tokens does top-p keep?** It depends on the position: on GPT-2 small, top-p 0.9 kept 1 token after `The United States of` (0.9660 on ` America`) and 1,503 after `The capital of France is`, where ` Paris` was only fifth with 0.0322.
+- **Why can greedy decoding run until the limit?** It is a deterministic walk over the model's own output: in the toy and in GPT-2 it went round a cycle (`FROM users WHERE id`, or the same sentence three times) and ended only at the token limit.
+- **What ends a generation?** Only a stop token or string, or the token limit; at a limit of 12 the toy's sampled runs ended by the limit 664 times of 2,000, at a limit of 40 only 18 times, and greedy decoding ended by the limit every time.
+- **What does a seed fix?** The draws: the same seed gave the same text, greedy decoding ignored the seed, and 5,000 seeds gave only 44 distinct texts in the toy. A hosted API's `seed` is best effort, and OpenAI says "Determinism is not guaranteed."
+- **What does a cache save?** Positions processed, not a measured time: for a 1,000-token prompt and 200 new tokens a naive loop handles 219,900 positions and a cached one 1,200, a ratio of 183.2.
+
+## Glossary: terms in one line
+
+- **logits**: the unnormalized score the model gives every vocabulary entry for the next position.
+- **greedy decoding**: always taking the highest-scoring token, which is what temperature 0 means in vLLM.
+- **stop token**: a token whose appearance ends the generation (an end-of-sequence token or a configured stop string).
+- **prefill and decode**: the first pass over the whole prompt, and the later passes that add one new position each.
+- **KV cache**: the stored intermediate results for positions already processed, so a new pass handles only the new position.
+- **seed**: the starting value of the random number generator, which makes a sampled run replayable.
 
 ---
 

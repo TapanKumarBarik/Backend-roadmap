@@ -1,0 +1,549 @@
+{
+  "title": "GenAI Foundations 08: How LLMs generate text, one token at a time",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/00-genai-foundations/08-how-llms-actually-generate-text/README.md",
+  "description": "The decoding loop, what real next-token distributions look like, why greedy decoding can run to its limit, what stops a generation, what a seed fixes, and what the lab's numbers show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does one forward pass of a language model produce during generation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The next word, already chosen from the vocabulary by the model"
+        },
+        {
+          "id": "b",
+          "text": "One probability for every word of the whole prompt so far"
+        },
+        {
+          "id": "c",
+          "text": "A complete sentence that the engine trims afterwards"
+        },
+        {
+          "id": "d",
+          "text": "One score for every vocabulary entry, for the next position"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The model produces logits, one per vocabulary entry (50,257 for GPT-2). A separate rule (greedy, sampling, a penalty, a cut-off) turns them into one token, which is appended before the next pass."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the lesson's GPT-2 small measurement, how many tokens did top-p 0.9 keep after 'The United States of'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2: the top two candidates, ' America' and one more"
+        },
+        {
+          "id": "b",
+          "text": "1,503: the count the France prompt gave"
+        },
+        {
+          "id": "c",
+          "text": "1: ' America' alone already has 0.9660, above 0.9"
+        },
+        {
+          "id": "d",
+          "text": "50,257: the whole vocabulary of GPT-2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The walk adds the top probability first: 0.9660 is already at least 0.9, so the set has one token and the step is effectively greedy. 1,503 is the count after 'The capital of France is'."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "After 'The capital of France is' GPT-2 small's best token had 0.0846 and top-p 0.9 kept 1,503 tokens. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GPT-2 small is very sure about the answer to this prompt"
+        },
+        {
+          "id": "b",
+          "text": "The set size depends on the position, so a fixed k fits neither"
+        },
+        {
+          "id": "c",
+          "text": "Top-p is broken whenever the vocabulary is large"
+        },
+        {
+          "id": "d",
+          "text": "Every model keeps about 1,500 tokens when p is 0.9"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The same rule kept 1 token in one position and 1,503 in another. That is the point of an adaptive cut. The count belongs to this model and this prompt; a larger model gives other numbers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In that measurement ' Paris' was the fifth most likely token with 0.0322. What is the safe conclusion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One small 2019 model on one prompt; larger models are not measured"
+        },
+        {
+          "id": "b",
+          "text": "All language models are unreliable about capital cities"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer of GPT-2 cannot encode the token ' Paris'"
+        },
+        {
+          "id": "d",
+          "text": "Top-p with p 0.9 removed the correct answer from the set"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The table is one small model on one prompt. It shows that probability on the right answer can be low, and says nothing about larger models. The correct token was not removed: it simply ranked fifth."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the toy of Section 5, why did greedy decoding go round 'FROM users WHERE id' until the limit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After 'users' WHERE (1.5) always beats ';' (1.2) and nothing changes"
+        },
+        {
+          "id": "b",
+          "text": "The stop token was missing from the toy's logits table"
+        },
+        {
+          "id": "c",
+          "text": "The random seed of the run was 4, which forces a loop"
+        },
+        {
+          "id": "d",
+          "text": "Greedy decoding adds a hidden repeat penalty of its own"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Greedy decoding is deterministic: the same last token gives the same choice, so the walk repeats exactly. The stop token is in the table (probability 1.0 after ';'), but greedy never reaches ';'."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Holtzman et al. (Figure 4) say the probability of a repeated phrase does what with each repetition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stays constant however often the phrase repeats"
+        },
+        {
+          "id": "b",
+          "text": "Increases, creating a positive feedback loop"
+        },
+        {
+          "id": "c",
+          "text": "Decreases, so repetition ends by itself in time"
+        },
+        {
+          "id": "d",
+          "text": "Drops to zero after the third repeat of the phrase"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "This is why a repeat can be the most probable continuation of a text that already repeats. In the lesson, GPT-2 small's greedy output repeated one sentence three times."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Holtzman et al.'s Table 1 the share of repeated text was 0.28 for human text. What was it for greedy decoding?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7.3"
+        },
+        {
+          "id": "b",
+          "text": "0.66"
+        },
+        {
+          "id": "c",
+          "text": "28.94"
+        },
+        {
+          "id": "d",
+          "text": "73.66"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Greedy decoding scored 73.66, and beam search with a beam of 16 scored 28.94 (their setup: GPT-2 Large). 28.94 is the beam-search figure, so it is the tempting wrong answer here."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The Hugging Face guide says what about greedy search?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is never the default in the library; sampling is"
+        },
+        {
+          "id": "b",
+          "text": "It is the best strategy for writing stories and poems"
+        },
+        {
+          "id": "c",
+          "text": "It is the default, and it breaks down on long outputs by repeating"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be reproduced, even with the same input"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide also says that unless a generation config says otherwise the strategy generates a maximum of 20 new tokens. Greedy search is described as working well for short outputs where creativity is not a priority."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In transformers 5.27.1, which list of processors did generate() build for sampling with every knob set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Repetition penalty, temperature, top-k, top-p, min-p"
+        },
+        {
+          "id": "b",
+          "text": "Temperature, top-k, top-p, min-p, repetition penalty"
+        },
+        {
+          "id": "c",
+          "text": "Top-p, top-k, temperature, min-p"
+        },
+        {
+          "id": "d",
+          "text": "No processors: sampling is done after the model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson prints the list from the library. For greedy decoding with no penalty the list was empty. Other engines may use another order, and for top-p and min-p the order changes the result."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What do Anthropic's release notes say about setting temperature, top_p or top_k to a non-default value on Claude Sonnet 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is accepted and ignored"
+        },
+        {
+          "id": "b",
+          "text": "It is accepted only for temperature"
+        },
+        {
+          "id": "c",
+          "text": "It returns a 400 error"
+        },
+        {
+          "id": "d",
+          "text": "It is required for deterministic output"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The 30 June 2026 entry says setting the sampling parameters to non-default values returns a 400 error (and the Claude Opus 4.8 entry says the same as on Claude Opus 4.7). So 'temperature 0 for extraction' cannot be applied there."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does OpenAI's reference say about temperature and top_p?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always set both together"
+        },
+        {
+          "id": "b",
+          "text": "Alter one or the other, but generally not both"
+        },
+        {
+          "id": "c",
+          "text": "Temperature has no effect when top_p is set"
+        },
+        {
+          "id": "d",
+          "text": "top_p must be below 0.5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The text is: 'We generally recommend altering this or top_p but not both.' It is a recommendation; the reasoning (changes interact) is in the lesson's checkpoint, not in that sentence."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Worked example: 8,192 tokens are generated where 60 were needed. How many times more output is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 13.7 times"
+        },
+        {
+          "id": "b",
+          "text": "About 8.2 times"
+        },
+        {
+          "id": "c",
+          "text": "About 1,365 times"
+        },
+        {
+          "id": "d",
+          "text": "About 136.5 times"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "8192 / 60 = 136.5. At the assumed 30 ms per token that is 245.76 s against 1.8 s. The 30 ms is an assumption of the constructed scenario, not a measurement."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Lab Step 2: with a limit of 12 new tokens, how did greedy decoding end, and what happens at a limit of 40?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By the stop token at 40, which it finally reaches"
+        },
+        {
+          "id": "b",
+          "text": "By the limit both times: it never leaves the cycle"
+        },
+        {
+          "id": "c",
+          "text": "By the limit at 12 and by the stop token at 40"
+        },
+        {
+          "id": "d",
+          "text": "By the stop token both times, at 12 and at 40"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A bigger limit only makes the bad output longer. The change helps runs that are slow (sampled ones), not a run that is stuck."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Lab Step 2: sampled runs that hit the limit fell from 664 to 18 of 2,000 when the limit went from 12 to 40. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sampling became more likely to pick the stop token"
+        },
+        {
+          "id": "b",
+          "text": "The temperature changed between the two runs of the lab"
+        },
+        {
+          "id": "c",
+          "text": "Those runs were slow, not stuck: more of them reached ';'"
+        },
+        {
+          "id": "d",
+          "text": "The seed changed, so a different set of paths was drawn"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each pass through 'users' or 'orders' has probability 0.426 of drawing ';'. A longer limit lets more runs get there. The mean length rose (7.60 to 9.45) because long runs are no longer cut at 12."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Lab Step 3: what does using the same seed twice give, and what does a seed do to greedy decoding?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Different text each time; identical greedy text"
+        },
+        {
+          "id": "b",
+          "text": "Identical text only when top-k is 1"
+        },
+        {
+          "id": "c",
+          "text": "Identical text only on the same machine"
+        },
+        {
+          "id": "d",
+          "text": "Identical sampled text; no effect on greedy decoding"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The seed fixes the random draws, so the run replays. Greedy decoding draws nothing, so the seed cannot change it. A seed replays a run; it does not make it better."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Lab Step 3: why did top_k = 1 give exactly the greedy text for 1,000 seeds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One token is kept and renormalized to 1.0: the draw has no choice"
+        },
+        {
+          "id": "b",
+          "text": "Top-k 1 sets the temperature to zero for the whole run"
+        },
+        {
+          "id": "c",
+          "text": "The 1,000 seeds were all equal, so the draws were equal"
+        },
+        {
+          "id": "d",
+          "text": "The table has only one token per row, so nothing is drawn"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A draw over a single token with probability 1.0 always returns it, whatever the seed. The table does have rows with two candidates; they are resolved the same way as greedy."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Lab Step 4: a 1,000-token prompt and 200 new tokens, no cache. How many positions go through the network?",
+      "options": [
+        {
+          "id": "a",
+          "text": "200,000"
+        },
+        {
+          "id": "b",
+          "text": "1,200"
+        },
+        {
+          "id": "c",
+          "text": "200,200"
+        },
+        {
+          "id": "d",
+          "text": "219,900"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Pass i handles 1000 + i positions, so the sum is 200 x 1000 + (0 + 1 + ... + 199) = 200,000 + 19,900. 200,000 forgets that the text grows; 1,200 is the cached count (1,000 prefill + 200 decode)."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The lab gives a ratio of 183.2 for the 1,000-token prompt and 200 new tokens. Which reading is safe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cache makes generation 183.2 times faster in seconds"
+        },
+        {
+          "id": "b",
+          "text": "It counts positions processed; it is not a measured time"
+        },
+        {
+          "id": "c",
+          "text": "The cache makes a model 183.2 times cheaper to host"
+        },
+        {
+          "id": "d",
+          "text": "Without a cache the model computes different tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It counts positions only. Real time depends on the hardware, the batch, the implementation and how fast the cached data can be read, and the cache costs memory. The cache changes the cost of the loop, not what it computes."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the toy, a frequency penalty of 1.0 changed the greedy walk. What happened at the second 'FROM'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The penalty removed the stop token from the table"
+        },
+        {
+          "id": "b",
+          "text": "The penalty raised the logit of users after its first use"
+        },
+        {
+          "id": "c",
+          "text": "users fell to 2.0 - 1.0 = 1.0, below orders (1.1), so orders won"
+        },
+        {
+          "id": "d",
+          "text": "Greedy decoding switched to sampling once a penalty was set"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The frequency penalty subtracts penalty x count from the logit of a token already generated. 'users' had been generated once, so it lost 1.0 and 'orders' (1.1) won, which led to ';' and the stop token."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "A response ends mid-sentence and the API reports finish_reason 'length'. What should the code do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Treat the text as truncated and do not parse it as complete"
+        },
+        {
+          "id": "b",
+          "text": "Parse it as normal: the model chose to stop there"
+        },
+        {
+          "id": "c",
+          "text": "Retry the call with temperature 0 to get a full answer"
+        },
+        {
+          "id": "d",
+          "text": "Ignore the field: it is only for logging and billing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "OpenAI's reference defines 'length' as the maximum number of tokens in the request having been reached. A cut can fall mid-word or mid-JSON, so a truncated output must be detected, not parsed."
+    }
+  ]
+}
