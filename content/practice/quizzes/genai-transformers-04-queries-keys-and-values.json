@@ -474,6 +474,60 @@
         "a"
       ],
       "explanation": "With separate W_Q and W_K, token 0's scores are 1, 5 and 6, so token 2 gets the highest, and the table is no longer tied to squared lengths on the diagonal."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "The scores are X M X^T with M = W_Q W_K^T. With d_model = 8 and d_k = 3, what is the largest possible rank of M?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "24"
+        },
+        {
+          "id": "d",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "M is a product of an 8 x 3 and a 3 x 8 matrix, so its rank is at most 3 (the run printed 3). A head can only compare positions along d_k directions, however wide d_model is."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "In the lesson's check on GPT-2's first layer, the antisymmetric part of the product of the first two blocks was about how large compared with the symmetric part, and what was the control?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Equal to 1.00 for both"
+        },
+        {
+          "id": "b",
+          "text": "0.00; a block against itself gave 0.98"
+        },
+        {
+          "id": "c",
+          "text": "10 times as large; the control gave 5"
+        },
+        {
+          "id": "d",
+          "text": "0.98 times as large; a block against itself gave exactly 0.00"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For head 0 of layer 0 the ratio was 0.98 for the first block against the second, so the two directions of the score are different learned quantities, and 0.00 for a block against itself, which is what tying would give."
     }
   ]
 }
