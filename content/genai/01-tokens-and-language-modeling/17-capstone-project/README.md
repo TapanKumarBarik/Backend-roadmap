@@ -266,6 +266,283 @@ o200k_base   Code     words=5   tokens=10  tokens/word=2.00
 
 ---
 
+## Going deeper: one average can hide two populations, and a hash must cover more than the vocabulary
+
+Section 2 says a 32,768-entry custom tokenizer comes "within about 1%" of `cl100k_base` on held-out code, and Section 3 suggests recording a hash of the tokenizer. Both sentences hide a mechanism. Here are the two, worked with numbers; the lab prints them.
+
+**Is the 0.8% gap real, and where does it come from?** Follow the 32,768-entry run through five steps.
+
+1. **The aggregate.** The custom tokenizer needs 495,196 tokens on the 79 held-out files and `cl100k_base` needs 491,226: a ratio of $495{,}196 / 491{,}226 = 1.0081$. Resample the 79 files with replacement 2,000 times (a bootstrap) and recompute the ratio each time: the middle 95% of the results runs from 0.9763 to 1.0349. That interval contains 1.0, so as a sum the two tokenizers cannot be told apart.
+2. **The files.** The custom tokenizer needs fewer tokens in only 19 of the 79 files, and the median per-file ratio is 1.047 (4.7% more). A sum that says "equal" next to a median that says "worse" means the files are not alike.
+3. **The split.** Separate the 17 files in `encodings/` (character-set tables such as `cp865.py`) from the other 62. On the 17 the ratio is 0.8243: the custom tokenizer needs 17.6% fewer tokens and wins on 16 of them. On the other 62 the ratio is 1.0605 (interval 1.0502 to 1.0720), the custom tokenizer wins on only 3, and it gets 4.07 bytes per token against 4.32 for `cl100k_base`.
+4. **The reason.** 80.8% of the lines (20 or more characters) of the held-out `encodings/` files also occur word for word in a training file, against 7.5% for the other files. The training half holds 65 of these tables, so a "held-out" table is a near-copy of files the tokenizer was trained on. The split was by file, as Scenario 2 in Section 6 recommends, and it still leaked: a split by file keeps a file out of both sets, but it does not keep two nearly identical files apart.
+5. **The reading.** The apparent parity is an average of a leak and a loss. On code that resembles nothing in its training set, this tokenizer needs about 6% more tokens than `cl100k_base`, which is what Section 2's table already hints at ("does not beat it").
+
+*The limits.* This is one library, and the bootstrap treats files as independent although the files of one package share conventions, so the real uncertainty is wider than the interval. Nothing here says what `cl100k_base` was trained on. The remedy is in the design of the split, not in the statistics: split by group (folder, project, author, date), remove near-duplicates before the split, and report each group separately.
+
+**What a tokenizer hash has to cover.** Section 3's guard is "a hash of the tokenizer files, checked at load time". Three things decide whether it works (lab Step 2 prints all three).
+
+- *A byte hash is too strict.* The same tokenizer saved once compactly and once indented has two different byte hashes (`270e26bb9b51`, `0e2faa5cd29f`) and one canonical hash (`3b37f965a434`: parse the JSON, write it back with sorted keys and no spaces, hash that). A guard that cries wolf on a re-save is soon switched off.
+- *A hash of the vocabulary and merges is too weak.* Change only the pre-tokenizer (`add_prefix_space=True`) and the vocabulary and merges stay identical, so a hash of just those two tables gives the same value twice (`4d280fd5c15a`), but `lower` is encoded as `['low', 'er']` before and `['Ġlower']` after. Hash the whole definition.
+- *A match proves less than it seems.* The hash shows you loaded the file that was recorded. It says nothing about whether that file is the tokenizer the model was trained with, so record the hash of the tokenizer that ships with the model, not of a copy you made.
+
+---
+
+## Hands-on lab: the capstone brief
+
+**Goal.** Deliver the five things listed in Section 7 for a domain of your own choosing, and pass the acceptance checks below. This lab is a brief, not a walkthrough: the Section 4 program is a reference build for one domain, and no solution is given for yours.
+
+**Setup.** `pip install tiktoken tokenizers` (tiktoken 0.14.0 and tokenizers 0.23.3 on Python 3.13.14 produced every number on this page). The reference domain is the Python standard library, as in Section 4.
+
+### The brief
+
+1. **Choose a domain** that is not the Python standard library and whose text you may use: your own repository's SQL, a set of public-domain books in one language, a folder of log files, the documentation of one project. Aim for at least 500 KB, in many files.
+2. **Split before you look.** 80% of the files for training, 20% held out, decided by a rule you write down (by group if your files come in families). Open a handful of the held-out files next to their nearest training files and ask whether they are really unseen.
+3. **Train a byte-level BPE tokenizer** at three vocabulary sizes of your choice, with the Hugging Face `tokenizers` library.
+4. **Benchmark** bytes per token on the held-out files against `cl100k_base` and one other public encoding, as a sum and per file, with a bootstrap interval, and by group where your files fall into groups (the reference analysis below shows the pattern).
+5. **Stress-test** digit runs, whitespace (spaces, tabs, `\r\n`) and a non-Latin string, and report what each does.
+6. **Count the cost** of the embedding table for the $d_{\text{model}}$ you assume, and write a hash guard for your tokenizer.
+7. **Decide**, in five sentences, whether training your own tokenizer is justified for this domain (Scenario 1 in Section 6 is the argument to answer).
+
+### Acceptance checks
+
+These test your work; they do not build it. Save as `acceptance.py`, then call `acceptance(tok, train_texts, test_texts, requested_vocab)` with your tokenizer and your two lists of file texts. Every line starting `FAIL` is something to fix; the `REPORT` lines are numbers to put in your write-up.
+
+```python
+"""acceptance.py: the capstone's pass/fail checks. They test your work; they do not build it."""
+import hashlib
+import json
+
+from tokenizers import Tokenizer
+
+
+def canonical_hash(tok):
+    """Hash of the whole tokenizer definition, independent of how the JSON file was laid out."""
+    blob = json.dumps(json.loads(tok.to_str()), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:12]
+
+
+def acceptance(tok, train_texts, test_texts, requested_vocab, min_bytes=500_000):
+    def check(name, ok, detail=""):
+        print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  ({detail})" if detail else ""))
+
+    size = lambda texts: sum(len(t.encode("utf-8")) for t in texts)
+    tokens = lambda texts: sum(len(tok.encode(t).ids) for t in texts)
+
+    check("corpus is at least 500 KB", size(train_texts) + size(test_texts) >= min_bytes, f"{size(train_texts) + size(test_texts):,} bytes")
+    share = len(test_texts) / (len(train_texts) + len(test_texts))
+    check("held-out share is 15 to 25 percent of the files", 0.15 <= share <= 0.25, f"{share:.1%}")
+    check("no file is in both splits", not set(train_texts) & set(test_texts))
+    check("vocabulary has the requested size", tok.get_vocab_size() == requested_vocab, f"{tok.get_vocab_size():,} of {requested_vocab:,}")
+    bad = [t for t in test_texts if tok.decode(tok.encode(t).ids) != t]
+    check("every held-out file round-trips exactly", not bad, f"{len(test_texts) - len(bad)} of {len(test_texts)}")
+    data = json.loads(tok.to_str())
+    (data["model"].get("merges") or data["model"]["vocab"]).pop()
+    check("the tokenizer hash changes when one merge is removed", canonical_hash(tok) != canonical_hash(Tokenizer.from_str(json.dumps(data))), canonical_hash(tok))
+
+    print(f"REPORT  bytes per token: training files {size(train_texts) / tokens(train_texts):.2f}, held-out files {size(test_texts) / tokens(test_texts):.2f}")
+    seen = {line.strip() for t in train_texts for line in t.splitlines() if len(line.strip()) >= 20}
+    lines = [line.strip() for t in test_texts for line in t.splitlines() if len(line.strip()) >= 20]
+    print(f"REPORT  held-out lines of 20+ characters that also occur in a training file: {sum(l in seen for l in lines) / len(lines):.1%}")
+    print("REPORT  digit runs:", {n: [tok.decode([i]) for i in tok.encode(n).ids] for n in ("7", "123", "123456", "99999999")})
+```
+
+The reference run: the Section 4 program's `load_corpus` and `train_bpe` (saved as `capstone_tokenizer_trainer.py` next to `acceptance.py`) on the Python standard library, with a 16,384-entry vocabulary.
+
+```python
+```python
+from capstone_tokenizer_trainer import load_corpus, train_bpe
+from acceptance import acceptance
+
+train, test = load_corpus()                      # the Section 4 functions, on the Python standard library
+tok = train_bpe(train, 16_384)
+acceptance(tok, train, test, requested_vocab=16_384)
+```
+```
+
+**Output:**
+
+```text
+PASS  corpus is at least 500 KB  (9,101,333 bytes)
+PASS  held-out share is 15 to 25 percent of the files  (20.2%)
+PASS  no file is in both splits
+PASS  vocabulary has the requested size  (16,384 of 16,384)
+PASS  every held-out file round-trips exactly  (79 of 79)
+PASS  the tokenizer hash changes when one merge is removed  (c60de99ae929)
+REPORT  bytes per token: training files 3.97, held-out files 3.80
+REPORT  held-out lines of 20+ characters that also occur in a training file: 20.3%
+REPORT  digit runs: {'7': ['7'], '123': ['123'], '123456': ['1234', '56'], '99999999': ['9999', '9999']}
+```
+
+The held-out figure (3.80) is lower than the training figure (3.97) as Scenario 2 in Section 6 predicts. Section 4's 4.15 used only the first 79 training files, so a training-set number depends on which files you average. The line-overlap report says that 20.3% of all held-out lines of 20 or more characters also occur in a training file; that overall number looks mild, and the analysis below shows what it hides.
+
+### Reference analysis 1: is the gap real?
+
+The script that produced the numbers in "Going deeper", for the 32,768-entry tokenizer. Apply the same shape of analysis to your domain.
+
+```python
+"""per_file_gap.py: is the custom-vs-cl100k gap real, and where does it come from? Needs: pip install tiktoken tokenizers."""
+import random
+import statistics
+import sysconfig
+from pathlib import Path
+
+import tiktoken
+from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
+
+lib = Path(sysconfig.get_paths()["stdlib"])
+files = []                                   # (path inside the standard library, text), the same corpus as Section 4
+for path in sorted(lib.glob("*.py")) + sorted(lib.glob("*/*.py")):
+    if any(part in {"test", "tests", "site-packages", "idlelib", "turtledemo", "lib2to3"} for part in path.parts):
+        continue
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        continue
+    if 2_000 <= len(text) <= 200_000:
+        files.append((path.relative_to(lib).as_posix(), text))
+train = [x for i, x in enumerate(files) if i % 5 != 0]
+test = [x for i, x in enumerate(files) if i % 5 == 0]
+
+tok = Tokenizer(models.BPE())
+tok.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+tok.decoder = decoders.ByteLevel()
+tok.train_from_iterator([t for _, t in train], trainer=trainers.BpeTrainer(
+    vocab_size=32_768, show_progress=False, initial_alphabet=pre_tokenizers.ByteLevel.alphabet()))
+cl = tiktoken.get_encoding("cl100k_base")
+
+rows = [(name, len(text.encode("utf-8")), len(tok.encode(text).ids), len(cl.encode(text, disallowed_special=()))) for name, text in test]
+
+
+def ratio(items):                            # custom tokens / cl100k tokens: above 1.0 means the custom tokenizer needs more
+    return sum(r[2] for r in items) / sum(r[3] for r in items)
+
+
+def interval(items, rounds=2000):            # bootstrap over files: resample the files with replacement
+    rng, n, out = random.Random(0), len(items), []
+    for _ in range(rounds):
+        pick = [items[rng.randrange(n)] for _ in range(n)]
+        out.append(ratio(pick))
+    out.sort()
+    return out[int(0.025 * rounds)], out[int(0.975 * rounds) - 1]
+
+
+print(f"all {len(rows)} held-out files: ratio {ratio(rows):.4f}, 95% interval {interval(rows)[0]:.4f} to {interval(rows)[1]:.4f}")
+print(f"  the custom tokenizer needs fewer tokens in {sum(r[2] < r[3] for r in rows)} of {len(rows)} files; median per-file ratio {statistics.median(r[2] / r[3] for r in rows):.3f}")
+codec = [r for r in rows if r[0].startswith("encodings/")]
+rest = [r for r in rows if not r[0].startswith("encodings/")]
+for label, items in (("encodings/ (codec tables)", codec), ("everything else", rest)):
+    lo, hi = interval(items)
+    print(f"  {label:<26} {len(items):>2} files: ratio {ratio(items):.4f} (95% {lo:.4f} to {hi:.4f}), custom {sum(r[1] for r in items) / sum(r[2] for r in items):.2f} vs cl100k {sum(r[1] for r in items) / sum(r[3] for r in items):.2f} bytes/token, custom fewer in {sum(r[2] < r[3] for r in items)}")
+
+seen = {line.strip() for _, text in train for line in text.splitlines() if len(line.strip()) >= 20}
+print("share of held-out lines (20+ characters) that also occur in a training file:")
+for label, group in (("encodings/", codec), ("everything else", rest)):
+    names = {r[0] for r in group}
+    lines = [line.strip() for name, text in test if name in names for line in text.splitlines() if len(line.strip()) >= 20]
+    print(f"  {label:<16} {sum(l in seen for l in lines) / len(lines):.1%} of {len(lines):,} lines")
+```
+
+**Output:**
+
+```text
+all 79 held-out files: ratio 1.0081, 95% interval 0.9763 to 1.0349
+  the custom tokenizer needs fewer tokens in 19 of 79 files; median per-file ratio 1.047
+  encodings/ (codec tables)  17 files: ratio 0.8243 (95% 0.8089 to 0.8502), custom 3.11 vs cl100k 2.56 bytes/token, custom fewer in 16
+  everything else            62 files: ratio 1.0605 (95% 1.0502 to 1.0720), custom 4.07 vs cl100k 4.32 bytes/token, custom fewer in 3
+share of held-out lines (20+ characters) that also occur in a training file:
+  encodings/       80.8% of 5,700 lines
+  everything else  7.5% of 26,940 lines
+```
+
+### Reference analysis 2: what does the guard cover?
+
+```python
+"""hash_guard.py: what a tokenizer hash has to cover. Needs: pip install tokenizers."""
+import hashlib
+import json
+import os
+import tempfile
+
+from tokenizers import Tokenizer, models, pre_tokenizers, trainers
+
+tok = Tokenizer(models.BPE())
+tok.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+trainer = trainers.BpeTrainer(vocab_size=270, show_progress=False, initial_alphabet=pre_tokenizers.ByteLevel.alphabet())
+tok.train_from_iterator(["low lower newest widest " * 50], trainer=trainer)
+
+
+def sha(text_or_bytes):
+    data = text_or_bytes if isinstance(text_or_bytes, bytes) else text_or_bytes.encode("utf-8")
+    return hashlib.sha256(data).hexdigest()[:12]
+
+
+def canonical_hash(t):
+    """Hash of the whole definition (vocabulary, merges, pre-tokenizer, decoder, added tokens), whatever the file layout."""
+    return sha(json.dumps(json.loads(t.to_str()), sort_keys=True, separators=(",", ":")))
+
+
+folder = tempfile.mkdtemp()
+paths = [os.path.join(folder, "compact.json"), os.path.join(folder, "indented.json")]
+tok.save(paths[0], pretty=False)
+tok.save(paths[1], pretty=True)
+file_hashes = [sha(open(p, "rb").read()) for p in paths]
+canon = [canonical_hash(Tokenizer.from_file(p)) for p in paths]
+print("1. one tokenizer saved two ways")
+print("   hash of the file bytes :", file_hashes)
+print("   canonical hash         :", canon)
+
+dropped_data = json.loads(tok.to_str())
+removed = dropped_data["model"]["merges"].pop()
+dropped = Tokenizer.from_str(json.dumps(dropped_data))
+print("2. the last merge", removed, "removed")
+print("   canonical hash         :", canonical_hash(tok), "->", canonical_hash(dropped))
+
+prefixed = Tokenizer.from_str(tok.to_str())
+prefixed.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=True)
+tables = [json.dumps(json.loads(t.to_str())["model"], sort_keys=True) for t in (tok, prefixed)]
+print("3. only the pre-tokenizer changed (add_prefix_space=True)")
+print("   vocabulary and merges identical:", tables[0] == tables[1], "| hash of them alone:", sha(tables[0]), sha(tables[1]))
+print("   canonical hash         :", canonical_hash(tok), "->", canonical_hash(prefixed))
+print("   'lower' encodes as     :", tok.encode("lower").tokens, "->", prefixed.encode("lower").tokens)
+```
+
+**Output:**
+
+```text
+1. one tokenizer saved two ways
+   hash of the file bytes : ['270e26bb9b51', '0e2faa5cd29f']
+   canonical hash         : ['3b37f965a434', '3b37f965a434']
+2. the last merge ['Ġlow', 'er'] removed
+   canonical hash         : 3b37f965a434 -> 8db2a9bafcfa
+3. only the pre-tokenizer changed (add_prefix_space=True)
+   vocabulary and merges identical: True | hash of them alone: 4d280fd5c15a 4d280fd5c15a
+   canonical hash         : 3b37f965a434 -> 9799ec8854ce
+   'lower' encodes as     : ['low', 'er'] -> ['Ġlower']
+```
+
+The hash values depend on the library version that wrote the JSON, so compare hashes only within one environment.
+
+### Predict before you measure
+
+Before you run the benchmark on your domain, write down: (a) whether your 32,768-entry tokenizer will need more or fewer tokens than `cl100k_base`, and by how much; (b) whether the overall held-out score will be above or below the training score; (c) the share of your held-out lines that also occur in a training file.
+
+<details>
+<summary>The reference domain's answers</summary>
+
+(a) 495,196 tokens against 491,226, a ratio of 1.0081, but 1.0605 on the 62 files that are not near-copies of training files. (b) Below: 3.80 against 3.97 bytes per token for the 16,384-entry tokenizer. (c) 20.3% overall, 80.8% in the group that carried the wins and 7.5% in the rest. Your numbers will differ; the questions are the ones to ask.
+</details>
+
+### Stretch
+
+Train a Unigram tokenizer of the same size (`models.Unigram` with `trainers.UnigramTrainer`, with the same byte-level pre-tokenizer and initial alphabet) and compare bytes per token and round trips with the BPE one. In one reference run with the trainer's default settings (16,384 entries, same corpus) it needed 648,761 tokens for the held-out files, 2.98 bytes per token against 3.80 for BPE, and round-tripped all 79 files. Treat that as one configuration and not as a verdict on Unigram: find which trainer settings matter before you conclude anything.
+
+### What you should have noticed
+
+A single number such as "bytes per token" answers a question that nobody asked. The questions that matter are "on which text, compared with what, and could the test text have been seen in training?" A tokenizer benchmark is only as honest as its split, and a guard is only as useful as what it covers. The Golden Rule at the top of the lesson, "benchmark honestly on held-out data", is a design problem before it is a measurement.
+
+---
+
 ## 6. Operational Validation Checkpoints
 
 ### Scenario 1: Evaluating the "Make vs. Buy" Tokenizer Decision
@@ -317,6 +594,26 @@ To successfully complete this capstone, assemble and document:
 3. **Comparative Benchmark Table:** Exact bytes-per-token measurements comparing your custom model against `cl100k_base` and at least one other public tokenizer on the held-out split.
 4. **Pitfall Stress-Test Report:** Documented observations on digit chunking, whitespace stability, and unicode round-trip reversibility.
 5. **Architectural Recommendation:** A definitive "Make vs. Buy" conclusion specifying whether custom tokenizer training is justified for your domain.
+
+---
+
+## Key takeaways
+
+- **How close is a custom 32,768-entry BPE to `cl100k_base` on held-out code?** 495,196 tokens against 491,226, a ratio of 1.0081 with a bootstrap 95% interval of 0.9763 to 1.0349, so as a sum the two cannot be told apart.
+- **Does that mean parity?** No: the custom tokenizer needed fewer tokens in only 19 of 79 files and the median per-file ratio was 1.047, which means the files are not alike.
+- **Where did the custom tokenizer win?** On 17 codec-table files (ratio 0.8243, 16 wins) whose lines were 80.8% present in the training files; on the other 62 files it needed 6.05% more tokens (4.07 against 4.32 bytes per token) and won only 3.
+- **Does a split by file prevent leakage?** No: it keeps a file out of both sets, not two near-copies apart, so compare held-out lines with the training set (here 20.3% overall, 7.5% outside the codec tables) and split by group.
+- **What must a tokenizer hash cover?** The whole definition in canonical form: one tokenizer saved two ways had two byte hashes but one canonical hash, and changing only the pre-tokenizer left vocabulary and merges identical while `lower` went from `['low', 'er']` to `['Ġlower']`.
+- **Why can a custom tokenizer not be dropped into a pretrained model?** The IDs disagree: `def` is 490 in the custom 16,384 tokenizer and 755 in `cl100k_base`, and the two share 1 ID out of 9 distinct ones for the same snippet.
+
+## Glossary: terms in one line
+
+- **held-out set**: text kept out of training so a benchmark measures text the tokenizer has not seen.
+- **near-duplicate leakage**: files that differ in name but not in content, one in each split, which makes the held-out score optimistic.
+- **bootstrap interval**: the range of a statistic when the files are resampled with replacement many times, used to see how much of a gap could be noise.
+- **bytes per token**: bytes of text divided by tokens; higher means better compression, and it is comparable across tokenizers.
+- **canonical hash**: a hash of a tokenizer's parsed definition, written back in a fixed layout, so that re-saving the file does not change it.
+- **embedding table**: the matrix with one row per token, $|V| \times d_{\text{model}}$ values; the one part of the model that grows with the vocabulary.
 
 ---
 

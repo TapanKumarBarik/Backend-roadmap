@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Tokens 17: Capstone, benchmarking and guarding a domain tokenizer",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/01-tokens-and-language-modeling/17-capstone-project/README.md",
+  "description": "Reading a tokenizer benchmark honestly: aggregate versus per-file results, bootstrap intervals, near-duplicate leakage, the canonical tokenizer hash, and the numbers from the capstone's reference run.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "The custom 32,768-entry tokenizer needs 495,196 tokens on the held-out files and cl100k_base needs 491,226. What is the ratio?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.992: the custom tokenizer needs 0.8% fewer"
+        },
+        {
+          "id": "b",
+          "text": "About 1.008: the custom tokenizer needs 0.8% more"
+        },
+        {
+          "id": "c",
+          "text": "About 1.08: the custom tokenizer needs 8% more"
+        },
+        {
+          "id": "d",
+          "text": "About 0.8: the custom tokenizer needs 20% fewer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "495,196 / 491,226 = 1.0081. A ratio above 1 means more tokens for the custom tokenizer, which is worse compression. 0.992 is the same gap read the wrong way round (the inverse); the 8% option moves a decimal point."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The bootstrap 95% interval for that ratio is 0.9763 to 1.0349. What does it say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The custom tokenizer is better, because the interval starts below 1.0"
+        },
+        {
+          "id": "b",
+          "text": "The custom tokenizer is worse, because the point estimate is above 1.0"
+        },
+        {
+          "id": "c",
+          "text": "The two are proven to be exactly equal by the interval"
+        },
+        {
+          "id": "d",
+          "text": "As a sum, the two are not clearly different: 1.0 is inside"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Resampling the 79 files gives ratios on both sides of 1.0, so the sum alone cannot say which tokenizer is better. 'Not different' is not 'equal': the interval is about +-3%. It also treats files as independent, which makes it optimistic."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The custom tokenizer needs fewer tokens in only 19 of 79 files, though its total is within 1% of cl100k_base. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One of the two token counts must have been computed wrongly"
+        },
+        {
+          "id": "b",
+          "text": "The custom tokenizer is better on most of the files, by a little"
+        },
+        {
+          "id": "c",
+          "text": "A minority of files with big wins offsets many small losses"
+        },
+        {
+          "id": "d",
+          "text": "Bytes per token cannot be compared file by file, only in total"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A sum that says 'about equal' next to a median per-file ratio of 1.047 (custom 4.7% worse) means a few files with large wins offset many files with small losses. The next step is to look at which files."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which files carried the custom tokenizer's wins?",
+      "options": [
+        {
+          "id": "a",
+          "text": "17 codec-table files in encodings/, ratio 0.8243"
+        },
+        {
+          "id": "b",
+          "text": "The 10 largest files of the held-out set, which dominate the sum"
+        },
+        {
+          "id": "c",
+          "text": "The files with the most digits, where merges help most"
+        },
+        {
+          "id": "d",
+          "text": "A random sample of files from every folder of the library"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 17 held-out files in encodings/ (such as cp865.py) needed 17.6% fewer tokens, and the custom tokenizer won on 16 of them. The ten largest files together had a ratio of 1.0026, close to parity."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "On the 62 held-out files that are not codec tables, what did the custom 32,768 tokenizer score against cl100k_base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4.07 against 4.32 bytes per token, a ratio of 1.0605"
+        },
+        {
+          "id": "b",
+          "text": "4.32 against 4.07 bytes per token, custom tokenizer first"
+        },
+        {
+          "id": "c",
+          "text": "About the same, 3.90 bytes per token for each of them"
+        },
+        {
+          "id": "d",
+          "text": "3.11 against 2.56 bytes per token, a ratio of 0.8243"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "On ordinary code it needed 6% more tokens (interval 1.0502 to 1.0720) and won on 3 of the 62 files. 3.11 against 2.56 is the codec tables, where it did better; 3.90 is the overall figure that mixes the two groups."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why did the custom tokenizer do so well on the held-out codec tables?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Codec tables contain fewer bytes than the other held-out files"
+        },
+        {
+          "id": "b",
+          "text": "80.8% of their long lines also occur in training files"
+        },
+        {
+          "id": "c",
+          "text": "cl100k_base cannot encode the tables in these files at all"
+        },
+        {
+          "id": "d",
+          "text": "Codec tables are easy text for any tokenizer, cl100k_base included"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The training half holds 65 similar tables, and 80.8% of the held-out tables' lines of 20+ characters appear verbatim in a training file (7.5% for the other files). The merges learned them. The tables are not easy for every tokenizer: cl100k_base scored only 2.56 bytes per token on the same files."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The held-out set was chosen by file, yet it leaked. What is the correct conclusion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Splitting by file is wrong and must never be used at all"
+        },
+        {
+          "id": "b",
+          "text": "Leakage is impossible when the files have different names"
+        },
+        {
+          "id": "c",
+          "text": "A split by file does not keep near-identical files apart"
+        },
+        {
+          "id": "d",
+          "text": "The bootstrap interval removes the leak from the numbers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Names and boundaries are not content. The fix is to split by group (folder, project, author, date), remove near-duplicates before splitting, and report each group separately. Splitting by file is still better than splitting a file in the middle."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the bootstrap in the reference analysis assume that makes its interval optimistic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the corpus is at least 500 KB in total size"
+        },
+        {
+          "id": "b",
+          "text": "That cl100k_base was trained on exactly the same files"
+        },
+        {
+          "id": "c",
+          "text": "That tokens are counted in bytes rather than characters"
+        },
+        {
+          "id": "d",
+          "text": "That files are independent, which same-package files are not"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Resampling files with replacement is only a fair model of new data if files are independent draws. Files of one library are not, so the real uncertainty is wider than 0.9763 to 1.0349. Nothing in the analysis knows what cl100k_base was trained on."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The acceptance report shows 3.97 bytes per token on the training files and 3.80 on held-out files, but Section 4 reported 4.15 for training. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Section 4 averaged only the first 79 training files"
+        },
+        {
+          "id": "b",
+          "text": "One of the two numbers is a mistake in the lesson text"
+        },
+        {
+          "id": "c",
+          "text": "Section 4 used a larger vocabulary than the acceptance run"
+        },
+        {
+          "id": "d",
+          "text": "The acceptance check counts characters rather than bytes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Section 4's Step 3 uses train[:len(test)], 79 training files, and a training-set number depends on which files you average. The held-out figure, 3.80, is the same in both, and it is lower than either training figure."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Two saves of the same tokenizer (compact and indented JSON) had different byte hashes. What should the guard do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always save the file with indentation, never compact"
+        },
+        {
+          "id": "b",
+          "text": "Hash a canonical form: parsed JSON, sorted keys, no spaces"
+        },
+        {
+          "id": "c",
+          "text": "Compare only the sizes of the two files in bytes"
+        },
+        {
+          "id": "d",
+          "text": "Ignore the hash and compare the vocabulary size alone"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The canonical hash was 3b37f965a434 for both saves, the byte hashes 270e26bb9b51 and 0e2faa5cd29f. A guard that fails on a harmless re-save gets disabled. Saving always with indentation depends on every tool agreeing, and a size is much weaker than a hash."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Only the pre-tokenizer changed (add_prefix_space=True): the vocabulary and merges were identical. What does a hash of just the vocabulary and merges do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Changes, because the merges are re-sorted on loading"
+        },
+        {
+          "id": "b",
+          "text": "Fails to run, since the pre-tokenizer is missing"
+        },
+        {
+          "id": "c",
+          "text": "Changes, because the vocabulary size also changed in the file"
+        },
+        {
+          "id": "d",
+          "text": "Gives the same value twice, so it misses the change"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both hashed 4d280fd5c15a. Yet 'lower' went from ['low', 'er'] to ['Ġlower'], different IDs. The canonical hash of the whole definition did change (3b37f965a434 to 9799ec8854ce). A guard has to cover the pre-tokenizer, decoder, normalizer and added tokens too."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A tokenizer's hash matches the one recorded when you deployed. What does that establish?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the model and the tokenizer are compatible with each other"
+        },
+        {
+          "id": "b",
+          "text": "That the tokenizer compresses this domain's text well"
+        },
+        {
+          "id": "c",
+          "text": "That you loaded the tokenizer that was recorded, nothing more"
+        },
+        {
+          "id": "d",
+          "text": "That the model's weights have not been changed since"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A hash compares two files. If the recorded hash came from a copy you made, it only proves the copy did not drift. Record the hash of the tokenizer that ships with the model, and keep it next to the model's own identifier."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The custom 16,384 tokenizer gives the first token of 'def total(items): ...' the ID 490, and cl100k_base gives 755. What follows for a pretrained model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: 'def' is the same word in both tokenizers"
+        },
+        {
+          "id": "b",
+          "text": "Row 490 is a different token, so the input is scrambled"
+        },
+        {
+          "id": "c",
+          "text": "The model learns to map ID 490 to 755 by itself"
+        },
+        {
+          "id": "d",
+          "text": "Only the very first token of the snippet is affected"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The weights are tied to the IDs of the tokenizer the model was trained with. In the lab snippet the two tokenizers share 1 ID out of 9 distinct ones, and a shared number is not a shared meaning, so every position is affected."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the fp16 embedding table for a 32,768-entry vocabulary at d = 4,096?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.27 GB (32,768 x 4,096 x 2 bytes)"
+        },
+        {
+          "id": "b",
+          "text": "About 0.13 GB, the same as for 16,384 entries"
+        },
+        {
+          "id": "c",
+          "text": "About 0.54 GB, counting 4 bytes per value"
+        },
+        {
+          "id": "d",
+          "text": "About 1.1 GB, counting 8 bytes per value"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "32,768 x 4,096 = 134,217,728 values, x 2 bytes = 268,435,456 bytes = 0.27 GB. 0.13 GB is the 16,384 row of the table (half). 0.54 GB would be 4 bytes per value (fp32) and 1.1 GB 8 bytes. Compare 0.82 GB for cl100k_base."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Scenario 3's team uses 256,000 tokens at d = 8,192 with fp16 and untied matrices. How much VRAM do the two vocabulary tables take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 4.19 GB in total, for both matrices together"
+        },
+        {
+          "id": "b",
+          "text": "About 2.1 GB, counting one byte per value"
+        },
+        {
+          "id": "c",
+          "text": "About 16.8 GB, counting four bytes per value"
+        },
+        {
+          "id": "d",
+          "text": "About 8.39 GB: 4.19 GB for each matrix"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "256,000 x 8,192 = 2,097,152,000 parameters, x 2 bytes = 4.19 GB per matrix, two matrices 8.39 GB. Tying them halves it to 4.19 GB. 16.8 GB would be 4 bytes per value (fp32) for both matrices, and 2.1 GB one byte per value for one matrix."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The digit stress test turned '123456' into ['1234', '56']. What does it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokenizer cannot encode digit characters at all"
+        },
+        {
+          "id": "b",
+          "text": "Numbers are always cut in groups of four digits"
+        },
+        {
+          "id": "c",
+          "text": "The learned merges decide how numbers are cut, so test it"
+        },
+        {
+          "id": "d",
+          "text": "cl100k_base cuts this number the same way, 1234 + 56"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "'99999999' became ['9999', '9999'] too, while cl100k_base uses groups of at most three digits. Whatever digit grouping the training data favoured is now part of your tokenizer, and it affects arithmetic (Lesson 13)."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why do all 79 held-out files round-trip exactly, including text with emoji?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The held-out files contain only plain ASCII characters"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer stores a copy of every file it has seen"
+        },
+        {
+          "id": "c",
+          "text": "All 256 byte values are in its base alphabet"
+        },
+        {
+          "id": "d",
+          "text": "Round trips are not checked on emoji or non-Latin text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With bytes as the base alphabet there is no unknown character: 'naïve café 字 🚀' also passes. The check is still worth keeping, because a tokenizer with a normalizer or a non-byte-level base can fail it."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A Unigram tokenizer trained with default trainer settings got 2.98 bytes per token against BPE's 3.80. What can you conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Unigram is always worse than BPE, whatever the settings"
+        },
+        {
+          "id": "b",
+          "text": "Only that this configuration did worse here"
+        },
+        {
+          "id": "c",
+          "text": "The BPE number must be wrong, since Unigram is more principled"
+        },
+        {
+          "id": "d",
+          "text": "The corpus was too large for Unigram to train on properly"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One run, one set of defaults. The lesson's number is 648,761 tokens against 507,568 for BPE with 79 of 79 round trips for both. The right reading is a question about trainer parameters, not a ranking of algorithms."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "An insurer's custom tokenizer cuts 1,200 tokens per document to 950. What is the reduction, and why can it still be a poor decision?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25%, which is large enough that it is always worth deploying"
+        },
+        {
+          "id": "b",
+          "text": "20.8%, and the pretrained model adapts to the new IDs by itself"
+        },
+        {
+          "id": "c",
+          "text": "79.2%, but the tokenizer costs more per token to run"
+        },
+        {
+          "id": "d",
+          "text": "20.8%, but it cannot be used with an existing pretrained model"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "(1,200 - 950) / 1,200 = 20.8%. A model's weights are tied to its own vocabulary, so adopting the tokenizer means training a model with it or adapting embeddings of a pretrained one, a large project to weigh against the saving."
+    }
+  ]
+}
