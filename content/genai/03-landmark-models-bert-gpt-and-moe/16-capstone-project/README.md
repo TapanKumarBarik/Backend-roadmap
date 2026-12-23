@@ -1,492 +1,441 @@
-# Module 16: Capstone Project — Fine-Tune, Route, and Document a Real Model
+# Capstone Project: Fine-Tune, Route, and Document a Real Model
 
-> **Prerequisites:** Track 03 Modules 00–15 (including [Module 13: MoE Routing and Load Balancing](../13-moe-routing-and-load-balancing/README.md), [Module 14: Mixtral and MoE in Practice](../14-mixtral-and-moe-in-practice/README.md), and [Module 15: How to Read a Model Card](../15-how-to-read-a-model-card/README.md))  
-> **Estimated Reading Time:** 20 minutes (Guide) / 2–4 hours (Implementation & Experiments)  
-> **Target Audience:** AI Backend Engineers, Applied ML Engineers, Technical Leads
+> **Difficulty**: Advanced | **Estimated Time**: 3 to 4 hours | **Hands-On**: Capstone Project
+
+**The question this capstone answers:** can you produce *evidence*, not assertions, for a small model-choice decision: a fine-tuned encoder against a prompted decoder on the same task, what an expert layer would do to the parameter budget, and a model card that says only what you measured? You will build the project, then run an acceptance checker that recomputes your numbers and rejects the usual mistakes.
 
 > [!TIP]
-> **The Golden Rule of Empirical AI Engineering**  
-> Never report an assumed, interpolated, or cherry-picked metric. A capstone is credible only when **every held-out accuracy/F1 score, parameter count, expert-routing histogram, exact pinned prompt, and behavioral bias probe** comes from a reproducible run on an uncontaminated held-out test split—even (and especially) when few-shot prompting rivals fine-tuning or load-balancing trades off against accuracy.
+> **The Golden Rule of Reporting Model Results:**
+> **A number is only as good as the test set it came from.** Split before you augment, pin the prompt, recompute every metric from the saved predictions, and say how uncertain each number is. A result that cannot be reproduced from the files you submit is a story, not a result.
 
 ---
 
-## 1. What This Capstone Is & Visual Architecture
+## 1. What You Will Build
 
-Modules 00–15 verified, with real code, three distinct architecture families (encoder-only, decoder-only, and MoE-augmented decoder-only), a real fine-tuning run (module 03), real in-context learning (module 08), a from-scratch MoE layer with a working load-balancing loss (modules 12–13), a real large-model parameter derivation checked against a lab's own published figures (module 14), and how to read — and independently verify — a model card's claims (module 15).
+Track 03 followed three families: encoder-only (BERT), decoder-only (GPT, Llama) and mixture-of-experts (Mixtral). This capstone has you do a small version of each, on one small task, and report honestly.
 
-This capstone asks you to combine several of those skills into one small project with a real artifact at the end: a model you actually fine-tuned or built, a genuine experiment comparing two approaches to the same task, and a model card you write yourself, honestly, for what you actually produced.
-
-There is no dataset provided, no solution given, and no fixed expected outcome — the point is running real experiments on a real (if small) task and reporting real, possibly disappointing or surprising results, exactly as this track's own modules did throughout.
-
-### End-to-End Capstone Execution Architecture
-
-**Step 1: Disjoint Split & Three Experimental Arms**
+**The three arms**
 
 ```mermaid
 flowchart TD
-    Data["Dataset (40-200+ Ex)"] -->|"Split First"| Train["Train + Exemplars"]
-    Data -->|"Holdout"| Test["Held-Out Test Set"]
-    Train --> ArmA["Arm A:<br/>BERT Fine-Tune"]
-    Train --> ArmB["Arm B:<br/>GPT-2 ICL"]
-    Train --> ArmC["Arm C:<br/>MoE Layer"]
+    D["Your labelled task: 100 or more examples"] --> S["Split FIRST: train and test, no overlap"]
+    S --> A["Arm A: fine-tune a small encoder (Lesson 03)"]
+    S --> B["Arm B: few-shot a small decoder, no weight updates (Lesson 08)"]
 ```
 
-**Step 2: Unified Evaluation & Honest Model Card**
+**What you hand in**
 
 ```mermaid
 flowchart TD
-    ArmA["Arm A<br/>(Grad)"] --> Eval["Unified Held-Out<br/>Acc / F1"]
-    ArmB["Arm B<br/>(Frozen)"] --> Eval
-    Test["Held-Out<br/>Set"] --> Eval
-    ArmC["Arm C<br/>(Aux Loss)"] --> MoEReport["Params +<br/>Load Hist"]
-    Eval --> Card["Honest Model Card"]
-    MoEReport --> Card
+    A["Arm A predictions"] --> E["evidence.json"]
+    B["Arm B predictions and pinned prompt"] --> E
+    M["Arm C: expert-layer counts (Lessons 12 and 13)"] --> E
+    E --> K["check_capstone.py recomputes and verifies"]
+    K --> C["card.md: an honest model card (Lesson 15)"]
 ```
 
 ---
 
-## 2. Systematic Experimental Matrix & Deliverable Checklist
+## 2. The Brief and What Counts as Done
 
-### Capstone Experimental Arms Comparison Matrix
+| Step | Deliverable | What the checker verifies |
+| :--- | :--- | :--- |
+| **1. Task and split** | A task with labels, at least 40 test examples, train and test ids that do not overlap | disjoint ids, test size at least 40 |
+| **2. Encoder arm** | Fine-tune a small encoder such as `bert-base-uncased` or DistilBERT (Lesson 03 and Lesson 04) and save a label for every test id | accuracy and macro-F1 recomputed from your predictions equal what you report |
+| **3. Decoder arm** | Prompt a small open decoder such as GPT-2 with a few labelled examples (Lesson 08), zero weight updates, and save its prompt and a label for every test id | the same recomputation, and the prompt text matches its recorded SHA-256 |
+| **4. Comparison** | Both results side by side with an uncertainty interval, and a plain statement of which won, or that the data cannot tell | you do this part by reading Section 5 |
+| **5. Expert layer** | Build a small MoE feed-forward layer (Lesson 12), count its total and active parameters yourself, and if you train it, compare the router's load with and without the auxiliary loss (Lesson 13) | the counts recomputed from your layer's config |
+| **6. Model card** | `card.md` with intended uses and limitations, limitations and bias including at least one probe you ran, training data, and your real evaluation numbers | the required sections exist, the encoder accuracy in the card equals the reported one, a probe is described |
 
-| Experimental Arm | Base Architecture | Gradient Updates? | Key Controlled Variable | Primary Verification Proof |
+Constraints: use small checkpoints and a small dataset (tens to low hundreds of examples) so that everything runs on a CPU; report the prompt exactly as used; every number comes from a run on your own data.
+
+---
+
+## 3. Worked Example: Why the Split Comes First
+
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The tickets are generated by a program with invented words, and the "model" is a deliberately simple nearest-neighbour memoriser. No company, team, date or cost is involved. Every number below is computed by the program in Section 4.
+
+**Setup.** 120 labelled support tickets (40 each for billing, login and shipping) are made from category words that partly overlap (`account` and `email` appear in two categories) plus shared filler words. You want to enlarge the data with paraphrases (a near-duplicate that swaps a synonym and changes one word) and then measure accuracy.
+
+- **Order A:** augment all 120 tickets to 360 rows, then split 70/30 at random. A test row now very likely has a near-duplicate of itself in the training part.
+- **Order B:** split the 120 real tickets first, then augment only the training part. The test rows are real tickets the model has never seen in any form.
+
+A nearest-neighbour model finds the training row most like the test row, so it rewards leakage in the most direct way. The program also scores both models on 180 fresh tickets, which neither saw.
+
+**What comes out** (three random trials, 0 to 2):
+
+| Trial | Order A reports (109 test rows) | Order A on fresh tickets | Order B reports (36 test rows) | Order B on fresh tickets |
 | :--- | :--- | :--- | :--- | :--- |
-| **Step 2: Encoder Fine-Tuning** | `bert-base-uncased` / `distilbert-base-uncased` | Yes (task head + weights) | Learning rate, epochs, disjoint train split | Recorded training loss curve + held-out Accuracy/F1 |
-| **Step 3: Decoder In-Context Learning** | `gpt2` (or small open decoder) | **Zero** (frozen weights) | Exact prompt template & exemplar order | SHA-256 weight checksum parity + identical held-out Accuracy/F1 |
-| **Step 5: Sparse MoE Extension** | Custom MoE FFN layer on small model | Optional (to measure aux loss) | Expert count, top-k, `aux_coef` | Measured `count_params` (total vs. active) + expert histogram with/without aux loss |
+| 0 | 96.3% | 69.4% | 75.0% | 71.7% |
+| 1 | 98.2% | 73.9% | 83.3% | 68.3% |
+| 2 | 99.1% | 71.7% | 75.0% | 67.8% |
 
-### Deliverable & Empirical Evidence Checklist
-
-| Capstone Step | Required Deliverable | Empirical Proof Required | Common Pitfall to Avoid |
-| :--- | :--- | :--- | :--- |
-| **1. Task & Split** | Problem definition + example counts | Exact train/test sizes, disjoint split guarantee | Splitting *after* augmentation (train/test leakage) |
-| **2. Fine-Tuning** | Trained BERT-family checkpoint | Real training loss curve + held-out Accuracy/F1 | Reporting training accuracy instead of held-out accuracy |
-| **3. ICL Prompting** | Exact verbatim few-shot prompt string | Zero-update checksum + score on *same* held-out set | Paraphrasing prompt or testing on a different sample subset |
-| **4. Honest Comparison** | Side-by-side metric breakdown | Explanation grounded in Modules 03 & 08 | Hiding or discarding a run where ICL beats fine-tuning |
-| **5. MoE Layer** | Modified small model with MoE FFN | Own measured total/active counts + aux-loss routing histogram | Restating Module 12–14's numbers instead of measuring your own |
-| **6. Model Card** | Complete Markdown model card file | YAML metadata + >=1 empirical bias/failure probe + real Eval table | Copying generic boilerplate limitations without probing |
+- Order A reports 96% to 99% for a model that scores about 69% to 74% on tickets it has not seen: the report overstates by 24 to 27 points, and the larger test set made it *look* more reliable.
+- Order B's reports (75% to 83%) are much nearer the truth, but they move by 8 points between trials on the same data: with 36 test rows, one example is 2.8 points. That is noise, not signal, and the next section puts a number on it.
+- Nothing in the code crashed and no score looked low. The only defence is an order of operations, which is why the checker rejects overlapping ids and why Step 1 comes first.
 
 ---
 
-## 3. The Project Requirements, Constraints & Success Criteria
+## 4. Runnable Python Example: Leaky Split Against Clean Split
 
-### 1. Pick a real, small text classification or QA task
+The program below uses only the standard library, so the Run button runs it in your browser. It generates the tickets, defines the paraphrase and the memorising model, and runs the two orders for three trials. The output shown was produced by running it.
 
-Something with a clear right answer you can measure accuracy or F1 against — a small labeled dataset you create yourself (even 40–60 labeled examples is enough for a real, honest comparison at this scale), a public-domain dataset, or a genuinely useful task drawn from this repository's own content (e.g., classifying genai module excerpts by which track they belong to). State exactly what the task is, how many examples you're using, and how you're splitting train/test.
+### Python (`leaky_split.py`)
 
-### 2. Fine-tune a real encoder-only model on it (module 03's pattern)
+```python
+import random
 
-Using module 03's fine-tuning approach, fine-tune a real, small, open BERT-family checkpoint (`bert-base-uncased`, `distilbert-base-uncased`, or similar) on your task. Report your actual training loss curve and your actual held-out accuracy/F1 — not an assumed or illustrative number.
+CATEGORY_WORDS = {
+    "billing": "invoice charge refund card receipt payment account".split(),
+    "login": "password reset account locked code access email".split(),
+    "shipping": "parcel delivery address tracking courier delayed email".split(),
+}
+SHARED_WORDS = ("please help urgent order issue again customer team thanks today still problem "
+                "ticket contact support wrong yesterday cannot need").split()
+SYNONYMS = {"invoice": "bill", "charge": "fee", "password": "passcode", "parcel": "package", "delayed": "late", "urgent": "pressing"}
 
-### 3. Attempt the same task via prompting a decoder-only model, zero real training
 
-Using module 08's in-context-learning pattern, attempt the identical task by prompting a real, small, open decoder-only model (GPT-2 or similar) with a handful of labeled examples in the prompt — zero gradient updates, the same "zero weight changes" property module 08 verified via checksum. Report the same accuracy/F1 metric on the same held-out set, so the two approaches are genuinely comparable.
+def make_ticket(rng, label):
+    words = rng.sample(CATEGORY_WORDS[label], 2) + rng.sample(SHARED_WORDS, 6)
+    rng.shuffle(words)
+    return words, label
 
-### 4. Compare the two approaches honestly
 
-Report both numbers side by side. If fine-tuning wins, say by how much and speculate why, grounded in this track's actual findings (module 03: fine-tuning directly updates weights toward the task; module 08: in-context learning updates nothing). If prompting comes surprisingly close — or wins — report that too, and don't discard or bury a result that contradicts what you expected going in.
+def paraphrase(rng, words):
+    """A near-duplicate: swap known synonyms and change one filler word."""
+    out = [SYNONYMS.get(w, w) for w in words]
+    i = rng.randrange(len(out))
+    out[i] = rng.choice(SHARED_WORDS)
+    return out
 
-### 5. Extend your fine-tuned model with a small MoE layer, and measure the real trade-off
 
-Using modules 12–13's from-scratch MoE mechanism, replace (or augment) one feed-forward layer of a small model you control — this can be a simplified setup rather than your full fine-tuned checkpoint if that's more tractable, but it must be a real model you run, not a restatement of modules 12–14's own numbers. Report your own measured total-vs-active parameter counts (module 12's `count_params` pattern) and, if you train it at all, whether adding the load-balancing auxiliary loss (module 13) measurably changes your own router's expert-usage distribution versus leaving it out — the same before/after comparison module 13 ran, but on your own setup.
+def jaccard(a, b):
+    a, b = set(a), set(b)
+    return len(a & b) / len(a | b)
 
-### 6. Write a real model card for what you built
 
-Following module 15's verified anatomy, write an actual model card (a markdown file) for your fine-tuned model from step 2: Intended uses & limitations, a genuine Limitations and bias section (run at least one probe for a failure mode specific to your task and report what you actually find, the way module 15 reproduced BERT's own bias claim rather than assuming it), Training data (what you used, how much), and Evaluation results (your real accuracy/F1 from step 2, not a rounded-up or idealized number).
+def predict_1nn(train, words):
+    return max(train, key=lambda ex: jaccard(ex[0], words))[1]      # a model that memorises its training set
 
-### Constraints
 
-- Every reported number must come from a real run on your actual task and data — no illustrative, assumed, or "typically expected" results. This capstone is specifically about generating your own evidence.
-- Keep total compute reasonable — small checkpoints (BERT-base/DistilBERT, GPT-2-small), a small dataset (tens to low hundreds of examples), and a CPU-trainable MoE toy layer (module 12/13's own scale) are enough to produce real, honest, measurable results without needing GPU-scale training.
-- Report your zero-shot/few-shot prompt exactly as used for step 3 — the specific examples and their order can genuinely change results, and reproducibility here means showing the actual prompt, not just the final number.
+def accuracy(train, test):
+    return sum(predict_1nn(train, w) == y for w, y in test) / len(test)
 
-### How to know you've done it well
 
-- Someone who's read this track but not run your experiments could follow your report and understand your task, both approaches you compared, and both real outcomes — including if one surprised you.
-- Your step-4 comparison is honest even if the result isn't the one you expected going in — a close or reversed result, correctly reported and explained, is a more valuable finding than an assumed clean win for fine-tuning.
-- Your step-5 MoE numbers are your own measured values (parameter counts, expert-usage distribution with vs. without the load-balancing loss), not module 12–14's numbers restated.
-- Your model card (step 6) contains at least one Limitations/bias finding you actually checked yourself on your own model and task — not a generic disclaimer copied from another model's card.
+rng = random.Random(0)
+raw = [make_ticket(rng, lab) for lab in CATEGORY_WORDS for _ in range(40)]      # 120 real tickets
+fresh_rng = random.Random(99)
+fresh = [make_ticket(fresh_rng, lab) for lab in CATEGORY_WORDS for _ in range(60)]   # 180 tickets nobody has seen
 
----
 
-## 4. Production War Story Post-Mortem
+def augment(rng, rows, copies=2):
+    return rows + [(paraphrase(rng, w), y) for w, y in rows for _ in range(copies)]
 
-### SEV-2: Silent Train/Test Leakage & Unpinned Few-Shot Prompt Skew in Evaluation
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Flawed Model Promotion & Production Precision Collapse) |
-| **Detection / Resolution Time** | Detected 6 days post-launch when live precision dropped from 94% to 61% / Resolved in 2 days |
-| **Impact** | Deployed fine-tuned encoder misrouted 39% of customer support tickets after leaked evaluation hid overfitting and suppressed a stronger prompt baseline |
-
-#### What Happened
-
-During an internal support-triage evaluation modeled on this exact capstone comparison, an engineer generated synthetic paraphrases of 120 raw tickets *before* running `train_test_split`, allowing near-duplicate phrasings into the held-out test set. The fine-tuned encoder reported an inflated `94%` F1 by memorizing boilerplate phrasing. Meanwhile, the few-shot decoder comparison failed to pin exemplar ordering or verify zero weight changes, producing swings between `52%` and `79%` across runs that were dismissed without recording the prompt. Within a week of shipping, real unseen tickets exposed the `61%` reality.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Prep as Aug + Random Split
-    participant Enc as Fine-Tuned Encoder
-    participant Prod as Live Traffic
-
-    Prep->>Prep: Paraphrase 120->360 rows, then split
-    Note over Prep: Duplicates cross train/test boundary
-    Prep->>Enc: Memorizes patterns -> 94% inflated F1
-    Enc->>Prod: Deploy without bias/failure probe
-    Prod-->>Enc: Real accuracy collapses to 61%
-    Note over Prep,Prod: Fix: split first, pin prompt, probe bias
+for trial in range(3):
+    r = random.Random(trial)
+    # WRONG order: augment first (120 -> 360 rows), then split at random
+    rows = augment(r, raw)
+    r.shuffle(rows)
+    cut = int(0.7 * len(rows))
+    leaky_train, leaky_test = rows[:cut], rows[cut:]
+    # RIGHT order: split the 120 real tickets first, then augment only the training part
+    base = raw[:]
+    r.shuffle(base)
+    cut = int(0.7 * len(base))
+    clean_train, clean_test = augment(r, base[:cut]), base[cut:]
+    print(f"trial {trial}: augment-then-split reports {accuracy(leaky_train, leaky_test):.1%} on {len(leaky_test)} test rows, "
+          f"and scores {accuracy(leaky_train, fresh):.1%} on {len(fresh)} fresh tickets")
+    print(f"         split-then-augment reports {accuracy(clean_train, clean_test):.1%} on {len(clean_test)} test rows, "
+          f"and scores {accuracy(clean_train, fresh):.1%} on the same fresh tickets")
 ```
 
-#### Root Cause Analysis
+**Output:**
 
-1. **Split-After-Augmentation Leakage**: Paraphrases of identical source examples landed in both training and evaluation sets, invalidating held-out accuracy.
-2. **Unreproducible Prompt Baseline**: Failing to serialize the exact few-shot prompt string and example ordering prevented meaningful side-by-side diagnosis.
+```text
+trial 0: augment-then-split reports 96.3% on 109 test rows, and scores 69.4% on 180 fresh tickets
+         split-then-augment reports 75.0% on 36 test rows, and scores 71.7% on the same fresh tickets
+trial 1: augment-then-split reports 98.2% on 109 test rows, and scores 73.9% on 180 fresh tickets
+         split-then-augment reports 83.3% on 36 test rows, and scores 68.3% on the same fresh tickets
+trial 2: augment-then-split reports 99.1% on 109 test rows, and scores 71.7% on 180 fresh tickets
+         split-then-augment reports 75.0% on 36 test rows, and scores 67.8% on the same fresh tickets
+```
 
-#### The Fix & Architectural Hardening
-
-- Enforced strict **split-first, deduplicate-by-text-hash** checks (`assert train_ids.isdisjoint(test_ids)`) prior to any training or prompt construction.
-- Added automated SHA-256 weight checksum validation for the ICL baseline, serialized exact prompt templates alongside metrics, and documented out-of-domain failure probes directly in the model card's `Limitations and bias` section.
+The paraphrase changes a known synonym and one word, so a test row's nearest training row under Order A is usually its own paraphrase, which carries the right label whatever the model has learned about the task. This is the mechanism behind a very common failure: evaluation numbers that are excellent and a deployed system that is not.
 
 ---
 
-## 5. Multi-Language Production Implementation: Reproducible Capstone Validator & Model Card Generator
+## Going deeper: how many test examples is enough to compare two models?
 
-These four production-styled utilities enforce disjoint split integrity, verify zero-gradient weight immutability via SHA-256, compute identical held-out Accuracy and Macro-F1 metrics, and generate a compliant Hugging Face Model Card Markdown scaffold.
+The checker requires 40 test examples. That is a floor, not a comfort level. For an accuracy $p$ measured on $n$ examples, the 95% Wilson score interval is
 
-````carousel
-```go
-package capstone
+$$\frac{p + \frac{z^2}{2n} \pm z\sqrt{\frac{p(1-p)}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}}, \quad z = 1.96$$
 
-import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
+```python
+import math
+
+
+def wilson(correct, n, z=1.96):
+    """95% Wilson score interval for a proportion."""
+    p = correct / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return centre - half, centre + half
+
+
+print("same observed accuracy of 80%, different test-set sizes:")
+for n in (20, 40, 100, 200, 1000):
+    lo, hi = wilson(round(0.8 * n), n)
+    print(f"  n = {n:>4}: 95% interval {lo:6.1%} to {hi:6.1%}  (width {100 * (hi - lo):4.1f} points)")
+
+print("\ntwo arms on the same 40 test examples:")
+for a, b in ((32, 28), (32, 24), (36, 24)):
+    la, ha = wilson(a, 40)
+    lb, hb = wilson(b, 40)
+    overlap = "overlap" if max(la, lb) <= min(ha, hb) else "do not overlap"
+    print(f"  {a}/40 ({la:5.1%} to {ha:5.1%}) vs {b}/40 ({lb:5.1%} to {hb:5.1%}): intervals {overlap}")
+```
+
+**Output:**
+
+```text
+same observed accuracy of 80%, different test-set sizes:
+  n =   20: 95% interval  58.4% to  91.9%  (width 33.5 points)
+  n =   40: 95% interval  65.2% to  89.5%  (width 24.3 points)
+  n =  100: 95% interval  71.1% to  86.7%  (width 15.5 points)
+  n =  200: 95% interval  73.9% to  85.0%  (width 11.0 points)
+  n = 1000: 95% interval  77.4% to  82.4%  (width  5.0 points)
+
+two arms on the same 40 test examples:
+  32/40 (65.2% to 89.5%) vs 28/40 (54.6% to 81.9%): intervals overlap
+  32/40 (65.2% to 89.5%) vs 24/40 (44.6% to 73.7%): intervals overlap
+  36/40 (76.9% to 96.0%) vs 24/40 (44.6% to 73.7%): intervals do not overlap
+```
+
+With 40 test examples an observed 80% is compatible with anything from about 65% to 90%: a 24-point interval. At 1,000 it is 5 points. Two arms at 32/40 and 24/40 (80% against 60%) have overlapping intervals, so 40 examples cannot tell you which is better; 36/40 against 24/40 can. Overlapping intervals do not prove the two are equal, they mean the data cannot separate them, and the honest sentence in your report is then "the difference is within noise at this test size". A paired test on the same examples is more sensitive than comparing two separate intervals, but it does not remove the need for enough examples.
+
+**What the checker cannot catch.** The Section 4 leak is invisible to a checker that compares ids: near-duplicates have different ids. Look at your data for repeats and paraphrases before you split, and split by *source* (the same customer, document or thread stays on one side) when your rows are not independent.
+
+**Two more traps.** A few-shot prompt's examples and their order can change a decoder's answers, which is why the brief pins the prompt by hash. And if the encoder wins, do not conclude that fine-tuning always wins: you compared one encoder, one decoder, one prompt and one dataset.
+
+---
+
+## Hands-on lab: build it, then run the acceptance checker
+
+**Goal.** By the end you will have run the checker on a good submission and watched it reject seven broken ones, and you will have used it on your own `evidence.json`.
+
+### Step 1: Read the checker
+
+The program below is the acceptance checker. It builds a *synthetic* submission (no model was run to get its predictions; they are generated so that the encoder is wrong on every eighth test example and the decoder on every fifth) and then breaks it in seven ways. It uses only the standard library, so it has a Run button.
+
+```python
+import copy
+import hashlib
+import math
+import re
+
+REQUIRED_SECTIONS = ["intended uses", "limitations and bias", "training data", "evaluation results"]
+
+
+def metrics(gold, pred, labels):
+    ids = list(gold)
+    acc = sum(pred[i] == gold[i] for i in ids) / len(ids)
+    f1s = []
+    for lab in labels:
+        tp = sum(pred[i] == lab and gold[i] == lab for i in ids)
+        fp = sum(pred[i] == lab and gold[i] != lab for i in ids)
+        fn = sum(pred[i] != lab and gold[i] == lab for i in ids)
+        f1s.append(2 * tp / (2 * tp + fp + fn) if 2 * tp + fp + fn else 0.0)
+    return acc, sum(f1s) / len(f1s)
+
+
+def moe_counts(d_model, d_ff, experts, top_k):
+    ffn = d_model * d_ff + d_ff + d_ff * d_model + d_model
+    router = d_model * experts + experts
+    return experts * ffn + router, top_k * ffn + router
+
+
+def check(ev):
+    problems = []
+    train, test = set(ev["train_ids"]), set(ev["test_ids"])
+    if train & test:
+        problems.append(f"split: {len(train & test)} ids are in both train and test")
+    if len(test) < 40:
+        problems.append(f"split: only {len(test)} test examples (at least 40 needed)")
+    gold = {i: ev["gold"][i] for i in test}
+    for arm in ("encoder", "decoder"):
+        pred = ev["predictions"][arm]
+        if set(pred) != test:
+            problems.append(f"{arm}: predictions do not cover exactly the test ids")
+            continue
+        acc, f1 = metrics(gold, pred, ev["labels"])
+        rep = ev["reported"][arm]
+        if abs(acc - rep["accuracy"]) > 0.005 or abs(f1 - rep["macro_f1"]) > 0.005:
+            problems.append(f"{arm}: reported {rep['accuracy']:.3f}/{rep['macro_f1']:.3f} but predictions give {acc:.3f}/{f1:.3f}")
+    if hashlib.sha256(ev["prompt"]["text"].encode()).hexdigest() != ev["prompt"]["sha256"]:
+        problems.append("prompt: the prompt text does not match its recorded hash")
+    total, active = moe_counts(**ev["moe"]["config"])
+    if (total, active) != (ev["moe"]["reported_total"], ev["moe"]["reported_active"]):
+        problems.append(f"moe: reported {ev['moe']['reported_total']}/{ev['moe']['reported_active']} but the config gives {total}/{active}")
+    card = ev["card"].lower()
+    for section in REQUIRED_SECTIONS:
+        if section not in card:
+            problems.append(f"card: no '{section}' section")
+    if f"{ev['reported']['encoder']['accuracy']:.3f}" not in card:
+        problems.append("card: the encoder accuracy in the card is not the reported one")
+    if not re.search(r"probe", card):
+        problems.append("card: no probe of a failure mode is described")
+    return problems
+
+
+# A synthetic submission, built only to test the checker (no model was run to get these predictions).
+labels = ["billing", "login", "shipping"]
+ids = [f"t{i:03d}" for i in range(100)]
+gold = {i: labels[n % 3] for n, i in enumerate(ids)}
+train_ids, test_ids = ids[:60], ids[60:]                 # 40 test examples
+def noisy(wrong_every):
+    return {i: (labels[(labels.index(gold[i]) + 1) % 3] if n % wrong_every == 0 else gold[i]) for n, i in enumerate(test_ids)}
+enc, dec = noisy(8), noisy(5)
+prompt = "Classify the ticket as billing, login or shipping.\nTicket: {text}\nLabel:"
+cfg = dict(d_model=8, d_ff=16, experts=4, top_k=2)
+total, active = moe_counts(**cfg)
+tg = {i: gold[i] for i in test_ids}
+ea, ef = metrics(tg, enc, labels)
+da, df = metrics(tg, dec, labels)
+GOOD = dict(
+    labels=labels, gold=gold, train_ids=train_ids, test_ids=test_ids,
+    predictions={"encoder": enc, "decoder": dec},
+    reported={"encoder": {"accuracy": round(ea, 3), "macro_f1": round(ef, 3)}, "decoder": {"accuracy": round(da, 3), "macro_f1": round(df, 3)}},
+    prompt={"text": prompt, "sha256": hashlib.sha256(prompt.encode()).hexdigest()},
+    moe=dict(config=cfg, reported_total=total, reported_active=active),
+    card=f"# Card\n## Intended uses & limitations\n## Limitations and bias\nProbe: tickets with two topics.\n## Training data\n60 tickets\n## Evaluation results\nencoder accuracy {ea:.3f}\n",
 )
 
-type EvalResult struct {
-	Accuracy float64
-	MacroF1  float64
-}
-
-// VerifyDisjointSplits guarantees zero sample leakage between train and held-out sets.
-func VerifyDisjointSplits(trainIDs, testIDs []string) error {
-	seen := make(map[string]struct{}, len(trainIDs))
-	for _, id := range trainIDs {
-		seen[id] = struct{}{}
-	}
-	for _, id := range testIDs {
-		if _, leaked := seen[id]; leaked {
-			return fmt.Errorf("data leakage detected: sample %q exists in both train and test", id)
-		}
-	}
-	return nil
-}
-
-// ComputeMetrics calculates Accuracy and binary Macro-F1 on the held-out set.
-func ComputeMetrics(yTrue, yPred []int) EvalResult {
-	correct := 0
-	for i := range yTrue {
-		if yTrue[i] == yPred[i] {
-			correct++
-		}
-	}
-	var f1Sum float64
-	classes := []int{0, 1}
-	for _, c := range classes {
-		tp, fp, fn := 0, 0, 0
-		for i := range yTrue {
-			if yTrue[i] == c && yPred[i] == c {
-				tp++
-			} else if yTrue[i] != c && yPred[i] == c {
-				fp++
-			} else if yTrue[i] == c && yPred[i] != c {
-				fn++
-			}
-		}
-		denom := 2*tp + fp + fn
-		if denom > 0 {
-			f1Sum += float64(2*tp) / float64(denom)
-		}
-	}
-	return EvalResult{
-		Accuracy: float64(correct) / float64(len(yTrue)),
-		MacroF1:  f1Sum / float64(len(classes)),
-	}
-}
-
-// HashWeights verifies zero parameter mutation across in-context learning runs.
-func HashWeights(rawWeights []byte) string {
-	sum := sha256.Sum256(rawWeights)
-	return hex.EncodeToString(sum[:])[:16]
-}
-```
-<!-- slide -->
-```typescript
-import { createHash } from "node:crypto";
-
-export interface BinaryEvalMetrics {
-  accuracy: number;
-  macroF1: number;
-}
-
-export function assertDisjointSplits(trainIds: string[], testIds: string[]): void {
-  const trainSet = new Set(trainIds);
-  const overlap = testIds.filter((id) => trainSet.has(id));
-  if (overlap.length > 0) {
-    throw new Error(`Split leakage detected on IDs: ${overlap.slice(0, 5).join(", ")}`);
-  }
-}
-
-export function evaluateBinaryPredictions(yTrue: number[], yPred: number[]): BinaryEvalMetrics {
-  if (yTrue.length !== yPred.length || yTrue.length === 0) {
-    throw new Error("Predictions and ground truth must have identical non-zero length.");
-  }
-  const correct = yTrue.filter((t, i) => t === yPred[i]).length;
-  const f1Scores = [0, 1].map((cls) => {
-    let tp = 0, fp = 0, fn = 0;
-    for (let i = 0; i < yTrue.length; i++) {
-      if (yTrue[i] === cls && yPred[i] === cls) tp++;
-      else if (yTrue[i] !== cls && yPred[i] === cls) fp++;
-      else if (yTrue[i] === cls && yPred[i] !== cls) fn++;
-    }
-    const denom = 2 * tp + fp + fn;
-    return denom === 0 ? 0 : (2 * tp) / denom;
-  });
-
-  return {
-    accuracy: Number((correct / yTrue.length).toFixed(4)),
-    macroF1: Number(((f1Scores[0] + f1Scores[1]) / 2).toFixed(4)),
-  };
-}
-
-export function computeWeightChecksum(buffer: Uint8Array): string {
-  return createHash("sha256").update(buffer).digest("hex").slice(0, 16);
-}
-```
-<!-- slide -->
-```python
-import hashlib
-import torch
+print("good submission:", check(GOOD) or "no problems")
+print(f"  (encoder {ea:.3f} accuracy, {ef:.3f} macro-F1; decoder {da:.3f}, {df:.3f})\n")
 
 
-def verify_disjoint_split(train_texts: list[str], test_texts: list[str]) -> None:
-    """Assert zero text overlap between training/exemplar rows and held-out test set."""
-    overlap = {t.strip().lower() for t in train_texts} & {t.strip().lower() for t in test_texts}
-    if overlap:
-        raise ValueError(f"Train/test leakage detected on {len(overlap)} sample(s).")
+def mutate(name, fn):
+    ev = copy.deepcopy(GOOD)
+    fn(ev)
+    found = check(ev)
+    print(f"{name:<34} -> {'CAUGHT: ' + found[0] if found else 'MISSED'}")
 
 
-def model_weights_sha256(model: torch.nn.Module) -> str:
-    """Compute deterministic SHA-256 fingerprint to prove zero weight updates during ICL."""
-    h = hashlib.sha256()
-    for param in model.parameters():
-        h.update(param.detach().cpu().numpy().tobytes())
-    return h.hexdigest()[:16]
-
-
-def render_capstone_model_card(
-    model_name: str,
-    license_id: str,
-    train_size: int,
-    test_size: int,
-    ft_f1: float,
-    icl_f1: float,
-    probe_finding: str,
-) -> str:
-    """Emit an honest Hugging Face Model Card adhering to Module 15's verified anatomy."""
-    return f"""---
-license: {license_id}
-model-index:
-  - name: {model_name}
-    results:
-      - task:
-          type: text-classification
-        metrics:
-          - name: Held-Out Macro-F1
-            type: f1
-            value: {ft_f1:.4f}
----
-
-# {model_name}
-
-## Intended uses & limitations
-Experimental classifier evaluated against an identical held-out baseline ({test_size} examples).
-
-## Limitations and bias
-Empirical probe finding: {probe_finding}
-
-## Training data
-Disjoint training split of {train_size} labeled examples; {test_size} held-out evaluation examples.
-
-## Evaluation results
-- Fine-tuned encoder Macro-F1: {ft_f1:.4f}
-- Zero-update decoder ICL Macro-F1: {icl_f1:.4f}
-"""
-```
-<!-- slide -->
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Security.Cryptography;
-
-public sealed record CapstoneEvalSummary(double Accuracy, double MacroF1);
-
-public static class CapstoneHarness
-{
-    public static void EnsureDisjointSplits(IEnumerable<string> trainIds, IEnumerable<string> testIds)
-    {
-        var trainSet = new HashSet<string>(trainIds, StringComparer.Ordinal);
-        var leaked = testIds.Where(trainSet.Contains).ToList();
-        if (leaked.Count > 0)
-            throw new InvalidOperationException($"Leakage detected across {leaked.Count} IDs.");
-    }
-
-    public static CapstoneEvalSummary EvaluateBinary(int[] yTrue, int[] yPred)
-    {
-        if (yTrue.Length != yPred.Length || yTrue.Length == 0)
-            throw new ArgumentException("Arrays must be non-empty and equal length.");
-
-        int correct = yTrue.Zip(yPred, (t, p) => t == p ? 1 : 0).Sum();
-        double f1Sum = 0.0;
-        foreach (int cls in new[] { 0, 1 })
-        {
-            int tp = 0, fp = 0, fn = 0;
-            for (int i = 0; i < yTrue.Length; i++)
-            {
-                if (yTrue[i] == cls && yPred[i] == cls) tp++;
-                else if (yTrue[i] != cls && yPred[i] == cls) fp++;
-                else if (yTrue[i] == cls && yPred[i] != cls) fn++;
-            }
-            int denom = 2 * tp + fp + fn;
-            if (denom > 0) f1Sum += (2.0 * tp) / denom;
-        }
-        return new CapstoneEvalSummary(
-            Math.Round((double)correct / yTrue.Length, 4),
-            Math.Round(f1Sum / 2.0, 4)
-        );
-    }
-
-    public static string ComputeWeightHash(byte[] weights)
-    {
-        var hash = SHA256.HashData(weights);
-        return Convert.ToHexString(hash)[..16].ToLowerInvariant();
-    }
-}
-```
-````
-
----
-
-## 6. Practical Hands-On Verification CLI Workflows
-
-### Verification 1: Disjoint Split Integrity, SHA-256 Weight Immutability & Macro-F1 Harness
-
-Before running your full Hugging Face experiments, verify your evaluation harness checks disjoint splits, matches weight checksums, and computes Macro-F1 accurately:
-
-```bash
-python -c "
-import hashlib
-train_ids, test_ids = {f'ex_{i}' for i in range(40)}, {f'ex_{i}' for i in range(40, 60)}
-assert train_ids.isdisjoint(test_ids), 'Leakage detected!'
-w_before = hashlib.sha256(b'gpt2-frozen-weights-v1').hexdigest()[:16]
-w_after = hashlib.sha256(b'gpt2-frozen-weights-v1').hexdigest()[:16]
-y_true = [1, 0, 1, 1, 0, 0, 1, 0]
-y_pred = [1, 0, 1, 0, 0, 1, 1, 0]
-acc = sum(t == p for t, p in zip(y_true, y_pred)) / len(y_true)
-f1s = []
-for cls in (0, 1):
-    tp = sum(t == cls and p == cls for t, p in zip(y_true, y_pred))
-    fp = sum(t != cls and p == cls for t, p in zip(y_true, y_pred))
-    fn = sum(t == cls and p != cls for t, p in zip(y_true, y_pred))
-    f1s.append(2 * tp / (2 * tp + fp + fn))
-print(f'Disjoint: {train_ids.isdisjoint(test_ids)} | ICL SHA256 match: {w_before == w_after} ({w_before})')
-print(f'Held-out Acc: {acc:.3f} | Macro-F1: {sum(f1s)/len(f1s):.3f}')
-"
+mutate("a test id also in train", lambda e: e["train_ids"].append(e["test_ids"][0]))
+mutate("accuracy rounded up by hand", lambda e: e["reported"]["encoder"].update(accuracy=0.95))
+mutate("prompt edited after hashing", lambda e: e["prompt"].update(text=e["prompt"]["text"] + " Answer briefly."))
+mutate("MoE total copied from a lesson", lambda e: e["moe"].update(reported_total=1156 + 1))
+mutate("card without a limitations section", lambda e: e.update(card=e["card"].replace("## Limitations and bias", "## Notes")))
+mutate("only 20 test examples", lambda e: e.update(test_ids=e["test_ids"][:20]))
+mutate("card shows a different accuracy", lambda e: e.update(card=e["card"].replace(f"{ea:.3f}", "0.999")))
 ```
 
-**Expected Output:**
+**Output:**
+
 ```text
-Disjoint: True | ICL SHA256 match: True (5f52b89bc8405f01)
-Held-out Acc: 0.750 | Macro-F1: 0.750
+good submission: no problems
+  (encoder 0.875 accuracy, 0.875 macro-F1; decoder 0.800, 0.800)
+
+a test id also in train            -> CAUGHT: split: 1 ids are in both train and test
+accuracy rounded up by hand        -> CAUGHT: encoder: reported 0.950/0.875 but predictions give 0.875/0.875
+prompt edited after hashing        -> CAUGHT: prompt: the prompt text does not match its recorded hash
+MoE total copied from a lesson     -> CAUGHT: moe: reported 1157/596 but the config gives 1156/596
+card without a limitations section -> CAUGHT: card: no 'limitations and bias' section
+only 20 test examples              -> CAUGHT: split: only 20 test examples (at least 40 needed)
+card shows a different accuracy    -> CAUGHT: card: the encoder accuracy in the card is not the reported one
 ```
 
-### Verification 2: Linting Your Completed Capstone Model Card
+The good submission passes (encoder 0.875, decoder 0.800 on 40 test examples, intervals that overlap, so by Going deeper the data cannot separate the arms). Each of the seven mutations was caught by a specific rule. Notice what the mutations are: a test id leaked into train, an accuracy rounded up by hand, a prompt edited after hashing, a parameter count copied from a lesson instead of computed, a missing limitations section, a test set that is too small, and a card that shows a different number from the one reported. These are exactly the mistakes this track kept pointing at.
 
-Confirm your final model card file includes the YAML `license:` header and every required structural section from Module 15:
+### Change one thing and predict
 
-```bash
-python -c "
-card = '''---
-license: mit
+In the `mutate` calls, change `only 20 test examples` to keep 39 test ids (`e["test_ids"][:39]`). **Before you run it**, predict whether the checker still catches it, and which message comes first.
+
+<details>
+<summary>Answer</summary>
+
+It is still caught, with the same size rule: `split: only 39 test examples (at least 40 needed)`, because the check is `len(test) < 40`, and the first message is the split message. Predictions would also fail to cover exactly the test ids, so further messages appear later in the list, but `mutate` prints only the first. A threshold is arbitrary, and 40 is a floor; Going deeper shows what 40 buys.
+</details>
+
+### Step 2: Do the project
+
+Choose a task you care about (for example classifying tickets, short reviews, or excerpts of this course by track) and produce the six deliverables of Section 2. Save `evidence.json` in the format the checker reads: `labels`, `gold` (id to label), `train_ids`, `test_ids`, `predictions` for `encoder` and `decoder`, `reported` metrics, `prompt` (text and sha256), `moe` (config and reported counts) and `card` (the markdown text). Run `check(ev)` on it and fix every message.
+
+### Step 3: Write the comparison
+
+In one paragraph, state both results with their intervals, say which arm was better or that the data cannot tell, and say what a larger test set would change. Include any result you did not expect.
+
+### Stretch
+
+Extend the checker with one more rule that would catch a mistake you made during the project (for example near-duplicate rows across the split, using Jaccard similarity of the words), and test it with a mutation. No solution is given.
+
+### What you should have noticed
+
+Most of what the checker verifies is arithmetic that you could have done by hand, and every one of its failures is a mistake that looks like success: a good number, an excellent card, a clean split that is not. The Section 4 leak was twenty-five points of false confidence from a one-line change in the order of two steps. The honest conclusion at small scale is often "the data cannot tell", and that is a result.
+
 ---
-## Intended uses & limitations
-## Limitations and bias
-## Training data
-## Evaluation results
-'''
-req = ['license:', '## Intended uses & limitations', '## Limitations and bias', '## Training data', '## Evaluation results']
-missing = [r for r in req if r not in card]
-print(f'Card valid: {len(missing) == 0} | Missing sections: {missing}')
-"
-```
 
-**Expected Output:**
-```text
-Card valid: True | Missing sections: []
-```
+## Operational Validation Checkpoints
 
-### Independent challenge
+<details>
+<summary><b>Checkpoint 1: Your encoder scores 92% and your decoder 85% on 40 test examples. What do you report?</b></summary>
 
-Suppose on a 50-example held-out classification set, your 4-shot GPT-2 prompt scores `0.78` accuracy while your fine-tuned DistilBERT scores `0.74` accuracy—and when you enable the Switch load-balancing loss ($\alpha = 0.01$) on your small MoE layer, expert utilization evens out from `[2, 3, 12, 23]` to `[9, 10, 10, 11]` while held-out validation loss increases slightly by `0.03`. How should you report and interpret these findings in your capstone report and Model Card?
+**Analysis:** 37/40 and 34/40 have heavily overlapping intervals (roughly 80% to 97% and 71% to 93%), so the report says the encoder was higher in this sample and that 40 examples cannot separate the two. You would need a larger test set, or a paired comparison on the same examples, to claim more.
+</details>
 
-<details><summary>Discussion</summary>
+<details>
+<summary><b>Checkpoint 2: You augmented your 200 tickets to 600 and then split. What is wrong?</b></summary>
 
-Report both surprises verbatim—never re-tune until fine-tuning "wins" or hide the MoE validation shift. On very small training splits (30–40 examples), gradient updates on a randomly initialized classification head can overfit surface artifacts, allowing frozen decoder in-context learning (zero weight changes, verified by SHA-256) to match or outperform fine-tuning. Similarly, adding $\mathcal{L}_{\text{aux}}$ introduces a multi-objective trade-off (Module 13): it eliminates dead experts and balances compute, sometimes at a slight cost to raw task loss on tiny datasets. Documenting the exact few-shot prompt, the checksums, the before/after routing histograms, and an honest Limitations probe directly satisfies this capstone's empirical rigor standard.
+**Analysis:** Near-duplicates of the same ticket can land on both sides of the split, so the test score measures memory, not generalisation. Split the 200 real tickets first, and augment only the training part (Section 4 shows a 25-point overstatement from the same mistake).
+</details>
 
+<details>
+<summary><b>Checkpoint 3: Why does the capstone ask for your own MoE parameter counts instead of Mixtral's?</b></summary>
+
+**Analysis:** Because the point is to be able to produce the numbers, not to repeat them. The checker recomputes total and active parameters from your layer's config, and a number copied from a lesson fails whenever your configuration differs.
 </details>
 
 ---
 
-## 7. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Reporting training-set metrics instead of held-out test metrics.** Fine-tuning a BERT-family checkpoint on 40–60 examples frequently reaches 100% training accuracy; only the disjoint held-out test score is valid for comparing against in-context learning.
-- **Evaluating Step 2 (Fine-Tuning) and Step 3 (ICL) on different test slices.** Using the exact same held-out test IDs for both arms is mandatory so accuracy/F1 differences reflect the modeling paradigm rather than dataset luck.
-- **Omitting the exact few-shot prompt string and exemplar order.** Small decoder models like GPT-2 are sensitive to exemplar order and formatting; reproducibility requires printing the exact prompt verbatim.
-- **Restating Module 12–14's MoE numbers instead of running your own.** Step 5 requires your own `count_params` output (total vs. active) and your own measured routing distribution with vs. without the load-balancing auxiliary loss.
-- **Writing generic boilerplate in the Model Card's `Limitations and bias` section.** A valid capstone model card documents at least one failure mode or bias probe you actually ran against your own fine-tuned model and task.
+- **What does this capstone ask for?** A small, honest comparison of a fine-tuned encoder and a prompted decoder on one task, your own expert-layer parameter counts, and a model card, all backed by files that a checker can recompute.
+- **Why must the split come before augmentation?** In the constructed example, augment-then-split reported 96.3% to 99.1% for a model that scored 69.4% to 73.9% on 180 fresh tickets, while split-then-augment reported 75.0% to 83.3%.
+- **How uncertain is an accuracy on 40 test examples?** An observed 80% has a 95% Wilson interval of 65.2% to 89.5%, a 24-point range, narrowing to 5 points at 1,000 examples.
+- **When can two arms be told apart?** 32/40 against 24/40 have overlapping intervals and cannot be separated, while 36/40 against 24/40 can.
+- **What did the acceptance checker catch?** All seven mutations: an id in both train and test, a hand-rounded accuracy, an edited prompt, a copied parameter count, a missing limitations section, a 20-example test set and a mismatched number in the card.
+- **What can the checker not catch?** Near-duplicates across the split, because it compares ids, not content; that needs a look at the data or a split by source.
+- **Is "the data cannot tell" a valid result?** Yes: when the intervals overlap it is the honest conclusion, and it points to the next experiment, a larger test set.
 
----
+## Glossary: terms in one line
 
-## 8. Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Ensuring fair parity between Fine-Tuning and In-Context Learning</strong></summary>
-
-Both the fine-tuned encoder (Step 2) and the prompted decoder (Step 3) must be evaluated on the **identical disjoint held-out test split** using the exact same metric (Accuracy or Macro-F1), with the decoder arm verified via SHA-256 weight checksum parity (proving zero gradient updates occurred) and the exact few-shot prompt pinned verbatim for reproducibility.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Why measuring your own MoE layer proves active vs. total trade-offs</strong></summary>
-
-Running `count_params` on your own custom MoE FFN layer directly measures total stored parameters (all experts + shared attention/norms) vs. active per-token parameters (`top_k` experts + shared layers), while toggling $\alpha = 0$ vs. $\alpha = 0.01$ demonstrates empirically on your own batch whether the Switch auxiliary loss rescues collapsed experts without excessively hurting task performance.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Turning a capstone Model Card from prose into verifiable engineering documentation</strong></summary>
-
-Following Module 15, your capstone Model Card must combine machine-readable YAML metadata (`license`, `model-index`), exact dataset counts and split rules, unrounded held-out scores for both arms, and at least one concrete behavioral probe testing where your fine-tuned model fails or exhibits skew on task-relevant counterfactual inputs.
-
-</details>
+- **held-out test set**: examples never used for training or choosing settings, used once to report a result.
+- **data leakage**: information from the test set reaching training, directly or through near-duplicates, which inflates scores.
+- **macro-F1**: the mean over labels of each label's F1 score, so every label counts the same.
+- **Wilson score interval**: a confidence interval for a proportion such as accuracy, well behaved at small sample sizes.
+- **pinned prompt**: a prompt recorded verbatim and hashed so that a result can be tied to the exact text.
+- **acceptance check**: a script that recomputes a submission's numbers from its raw files and rejects mismatches.
+- **in-context learning**: giving a frozen model examples in its prompt instead of updating its weights.
 
 ---
 
-## 9. Further reading & sources
+## Congratulations! Track 03 Complete
 
-- [Module 13: MoE Routing and Load Balancing](../13-moe-routing-and-load-balancing/README.md) - Switch Transformer auxiliary loss formulation and capacity constraints for Step 5.
-- [Module 14: Mixtral and MoE in Practice](../14-mixtral-and-moe-in-practice/README.md) - analytical total-vs-active parameter counting verified against production configs.
-- [Module 15: How to Read a Model Card](../15-how-to-read-a-model-card/README.md) - Hugging Face model card anatomy, YAML metadata, and empirical bias probing patterns for Step 6.
+You have followed the landmark models from BERT's masked language modelling through GPT's causal modelling and the decoder-only lineage to mixture-of-experts, and you can now read the evidence for a model: its architecture, its parameter and memory arithmetic, its card and your own measurements. The honest habits of this capstone (split first, recompute, report uncertainty, say what you did not check) are what carry over to every model released after this track was written.
+
+---
+
+## Further Reading & Sources
+
+- [BERT (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - the fine-tuning recipe and the GLUE tables behind Arm A.
+- [Language Models are Few-Shot Learners (Brown et al., 2020)](https://arxiv.org/abs/2005.14165) - few-shot prompting without fine-tuning, behind Arm B (Lesson 08).
+- [Switch Transformers (Fedus et al., 2021)](https://arxiv.org/abs/2101.03961) and [Mixtral of Experts (Jiang et al., 2024)](https://arxiv.org/abs/2401.04088) - the expert layer behind Arm C (Lessons 12 to 14).
+- [Model Cards for Model Reporting (Mitchell et al., 2019)](https://arxiv.org/abs/1810.03993) - the sections your card should cover (Lesson 15).
+
+---
 
 ## Next
 
-[Track 04: Training, Fine-Tuning, and Alignment](../../04-training-fine-tuning-and-alignment/README.md)
+Continue to **[Track 04: Training, Fine-Tuning, and Alignment](../../04-training-fine-tuning-and-alignment/README.md)**.
