@@ -1,6 +1,76 @@
 {
   "corrections": [
     {
+      "date": "2026-12-23",
+      "page": "neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy",
+      "title": "Capstone: An MLP from Scratch in NumPy",
+      "wrong": "The lesson told an \"autonomous-vehicle zero-init incident\" (a 50-million-parameter model, a 64-GPU cluster, $35,000, three weeks) and a \"fraud detection team\" scenario as fact; both were invented. It said zero initialisation gives rank-1 collapse and identical updates (with ReLU, the first-layer gradient is exactly 0 and accuracy stays at 10.2%; a constant 0.5 start does give identical units), mislabelled an exercise \"Batch Layer Normalization\" when it was LayerNorm, and printed outputs that no run had produced.",
+      "changed": "The stories were removed, the zero-start claim now shows both measured cases, the exercise was renamed and checked numerically, and the training runs use the real digits data. The hook is Karpathy's training recipe. The optimiser code agrees with PyTorch to about 1e-16."
+    },
+    {
+      "date": "2026-12-23",
+      "page": "neural-networks/00-perceptrons-mlps-and-backpropagation/08-micrograd-building-autograd-from-scratch",
+      "title": "Micrograd: Building Autograd from Scratch",
+      "wrong": "The lesson said that forgetting zero_grad makes gradients explode to NaN (measured: at learning rate 0.01 the loss ends lower, at 0.08 it is still 3.43 after five steps, at 0.3 it is stuck at 4.0) and that a second backward() doubles the gradients (true only for w*w; on its own example a goes from 10 to 30). It also carried an unsourced case study.",
+      "changed": "The claims were rewritten from the measurements, the case study was removed, and the lesson now builds the engine step by step with a lab, three judged problems and a quiz. The sources are Karpathy's micrograd, Rumelhart et al. (1986) and Baydin et al."
+    },
+    {
+      "date": "2026-12-23",
+      "page": "neural-networks/00-perceptrons-mlps-and-backpropagation/07-universal-approximation-and-deep-vs-wide-nets",
+      "title": "Expressivity, Universal Approximation, and Depth vs. Width",
+      "wrong": "The lesson told a \"Speech Acoustic Modeling Crisis\" of 1995-2005 as history (parameter counts, memory sizes, word error rates); it was invented. It credited the \"not a polynomial\" condition to Hornik (it is Leshno, Lin, Pinkus and Schocken, 1993), stated a Barron lower bound that is not Barron's result, misquoted Telgarsky's and Montufar's bounds, claimed a shallow network needs 2^(n-1) units for parity (n suffice), and showed a training result that does not reproduce: the deep net did not win.",
+      "changed": "The story, the misattributions and the wrong bounds were removed. The theorem is attributed correctly, the parity construction is run-verified for n = 2 to 12, and the region counts come from runs. The training experiment is reported as measured (a single wide layer fits the tent; the deep nets mostly do not)."
+    },
+    {
+      "date": "2026-12-23",
+      "page": "neural-networks/00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation",
+      "title": "Backpropagation Step by Step",
+      "wrong": "The lesson told a \"Silent Transpose Broadcasting Bug\" in a 7-billion-parameter run as fact (256 TPUs, fourteen days, $62,000, perplexity 11.4, a gradcheck message with exact numbers); it was invented. It gave an unsourced optimizer memory table (AdamW \"12 bytes per parameter\"), a gradient-check table that no run reproduced, and a pass threshold of 1e-8.",
+      "changed": "The incident and the memory table were removed. The hook is the Rumelhart, Hinton and Williams abstract. The gradient-check table was re-run (errors near 1e-10), the nudge size was measured (best central step 1e-5, error 2.8e-12), and the memory cost is a computed formula. The lesson now has a stepper lab, three judged problems, and its quiz grew to 16 questions."
+    },
+    {
+      "date": "2026-12-23",
+      "page": "neural-networks/00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand",
+      "title": "Computation Graphs and the Chain Rule by Hand",
+      "wrong": "The lesson told a \"2021 autonomous robotics lab\" and a diffusion-model team as real cases (a 50-layer network, 0.15^32, \"under 12 hours\"); both were invented. It also said that keeping the loss in a Python list after backward() pins the whole activation history in GPU memory; measured, the activations are freed (0 of 5 stay alive). It claimed reverse mode costs \"O(1) passes\" and forward mode \"O(1) memory\", and used \"70 billion forward passes\" as an example.",
+      "changed": "The stories were removed. The memory claim now says what was measured: a loss kept from a step that never ran backward() holds the graph. The cost statement is Baydin et al.'s (a small constant times the cost of f, per output). The derivations were re-run: f = a^2 b + sin(ab) gives 3*pi/2 and 2, and the 651,000-weight count was recomputed."
+    },
+    {
+      "date": "2026-12-23",
+      "page": "neural-networks/00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy",
+      "title": "Loss Functions: MSE, BCE, Softmax Cross-Entropy",
+      "wrong": "The lesson printed an \"Execution Output\" that no run had produced, said that a logit below -87.33 gives exactly 0.0 in float32 (it becomes a tiny subnormal number and reaches exactly zero only below about -104), and told an unsourced \"Production Incident / Case Study\".",
+      "changed": "All outputs now come from captured runs, the float32 limits were measured, and the case study was replaced by Nielsen's chapter 3 and a real breast-cancer run. The one made-up scenario (logits of -115 and +42) is labelled as an illustration and its numbers come from a run."
+    },
+    {
+      "date": "2026-12-23",
+      "page": "neural-networks/00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication",
+      "title": "The Forward Pass as Matrix Multiplication",
+      "wrong": "The lesson told an invented \"Trading Desk Latency Collapse\" outage as fact (latencies \"380x\" and \"510x\" better, a GPU out-of-memory), gave unsourced A100 roofline numbers, and said a transposed (non-contiguous) weight matrix is about 5 times slower; measured, it is within 4%. It also explained bias broadcasting wrongly and said every Z and A must stay pinned in memory.",
+      "changed": "The outage and the unsourced hardware numbers were removed. The transpose claim was replaced by a measurement, the broadcasting explanation was rewritten and checked, and the memory claim now says what PyTorch actually keeps for the backward pass (measured on PyTorch 2.16). The hook is the TPU paper by Jouppi et al."
+    },
+    {
+      "date": "2026-12-23",
+      "page": "neural-networks/00-perceptrons-mlps-and-backpropagation/02-activation-functions-sigmoid-tanh-relu-gelu-swiglu",
+      "title": "Activation Functions: Sigmoid, Tanh, ReLU, GELU, SwiGLU",
+      "wrong": "The lesson told a \"2021 Large-Scale Vision Transformer Loss Divergence and Dead ReLU Collapse\" as an incident (64 GPUs, $120,000, 68% dead units); it was invented. It also said AlexNet converged six times faster with ReLU (the paper's figure is for a four-layer CNN on CIFAR-10), that up to 50% of ReLUs die within 1,000 steps (no source), and showed a gradient simulation that drew every layer independently.",
+      "changed": "The incident and the unsourced numbers were removed. The AlexNet claim now says what the paper measured. The gradient demonstration is a real ten-layer network trained on the digits data, and dead units are counted from a run. The lesson now has a lab, three judged problems and a quiz."
+    },
+    {
+      "date": "2026-12-23",
+      "page": "neural-networks/00-perceptrons-mlps-and-backpropagation/01-xor-problem-and-multi-layer-perceptrons",
+      "title": "The XOR Problem and Multi-Layer Perceptrons",
+      "wrong": "The lesson told the story of the 1969 book as settled history (\"funding evaporated overnight\", the Mansfield Amendment, \"seventeen years\", a Lighthill summary), quoted Minsky and Papert in words nobody could verify, listed an invented \"Case Study / Production Failure\", and said Minsky and Papert proved that N-bit parity needs at least N hidden units. None of that was sourced or true as stated.",
+      "changed": "These claims were removed. The history now cites the Wikipedia article on Perceptrons and Olazaran (1996), who writes that there are many mistakes in the usual story. The parity claim became a constructed N-unit network, stated as sufficiency and not as a lower bound. The counts of separable functions (14 of 16, 104 of 256, 1,882 of 65,536) were recomputed and match OEIS A000609."
+    },
+    {
+      "date": "2026-12-23",
+      "page": "neural-networks/00-perceptrons-mlps-and-backpropagation/00-biological-neurons-to-artificial-perceptrons",
+      "title": "Biological Neurons to Artificial Perceptrons",
+      "wrong": "The lesson told a \"Project PARA / Mark I breakdown\" case study as fact (overheating motors, worn wipers, smoke, shorts); it was invented. It also gave an exact date and page for the 1958 newspaper article, a claim that defence contracts ended and an \"AI winter of nearly fifteen years\", neuron and synapse counts, membrane voltages and a pump ratio, all without a source, and a terminal output that no run had produced.",
+      "changed": "The invented case study and the unsourced funding and date claims were removed. The neuron count now comes from Azevedo et al. (86.1 +/- 8.1 billion), the 1958 quote is marked as taken second-hand, and the outputs, the convergence-bound numbers and the figures come from runs. The lesson now has a perceptron lab, three judged problems and a quiz."
+    },
+    {
       "date": "2026-12-17",
       "page": "ml/03-linear-models-and-svm/09-capstone-credit-risk-and-fraud-baseline",
       "title": "Capstone: Credit Risk and Fraud Baseline",
