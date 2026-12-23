@@ -439,6 +439,87 @@
     },
     {
       "id": "q17",
+      "type": "single",
+      "text": "T5 base's decoder block has 9,440,256 weights and its encoder block 7,079,808. What explains the 2,360,448 difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A second feed-forward network in the decoder"
+        },
+        {
+          "id": "b",
+          "text": "A larger vocabulary table inside each decoder block"
+        },
+        {
+          "id": "c",
+          "text": "The cross-attention sub-layer: four 768 x 768 matrices, its norm and a 32 x 12 relative-position table"
+        },
+        {
+          "id": "d",
+          "text": "Biases that only the decoder has"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "2,359,296 + 768 + 384 = 2,360,448. The decoder block lists 15 tensors against the encoder block's 9."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A fused attention call is used with is_causal=False by mistake. In the toy test, which positions move when the last key and value change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All six positions; with is_causal=True only the last one moved"
+        },
+        {
+          "id": "b",
+          "text": "Only the last position, in both cases"
+        },
+        {
+          "id": "c",
+          "text": "No position, in either case"
+        },
+        {
+          "id": "d",
+          "text": "Only the first position"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The printed lists were [False, False, False, False, False, True] for the causal call and all True for the non-causal one."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Heads are merged with y.reshape(b, t, d) instead of y.transpose(1, 2).reshape(b, t, d). What does the lesson's check show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A shape error is raised immediately"
+        },
+        {
+          "id": "b",
+          "text": "The outputs are identical, since reshape preserves values"
+        },
+        {
+          "id": "c",
+          "text": "The model runs twice as fast with the same outputs"
+        },
+        {
+          "id": "d",
+          "text": "Same shape (1, 6, 32), but values differ by up to 3.965, and position 0 no longer equals head 0 | head 1 | ..."
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "reshape reinterprets memory order, mixing positions of one head. Only a value check catches it, because the shape is accepted."
+    },
+    {
+      "id": "q20",
       "type": "truefalse",
       "text": "Because every block has the same input and output shape, adding more blocks adds weights but does not change how the next block is wired.",
       "options": [

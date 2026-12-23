@@ -34,6 +34,18 @@ $$y = x + \text{MLP}(\text{LayerNorm}(x)) + \text{Attention}(\text{LayerNorm}(x)
 
 PaLM's paper writes the serial form as $y = x + \text{MLP}(\text{LayerNorm}(x + \text{Attention}(\text{LayerNorm}(x))))$ and says the parallel one gives "roughly 15% faster training speed at large scales, since the MLP and Attention input matrix multiplications can be fused", with "a small quality degradation at 8B scale but no quality degradation at 62B scale" in their ablations.
 
+The same picture for the parallel form: both sub-layers read one normalized copy of `x`, and their outputs are added to `x` together.
+
+```mermaid
+flowchart TD
+    X["x"] --> N["norm, once"]
+    N --> A["attention"]
+    N --> F["feed-forward network"]
+    A --> S["add: y = x + attention + ffn"]
+    F --> S
+    X --> S
+```
+
 ---
 
 ## 2. Worked Example: four tokens through one small block
@@ -56,6 +68,35 @@ Setup: 4 tokens, `d_model` = 8, 2 heads of 4, `d_ff` = 16 with a gated FFN, no b
 Three things to read from it. Every row has shape [4, 8]. Each norm outputs vectors of length 2.828 = $\sqrt{8}$ (RMSNorm with scale 1 gives mean square 1, so the length is $\sqrt{d}$), whatever came in. And the stream after the block is longer than the input for every token: the sub-layer outputs are added on top of the original `x`, which is never normalized away.
 
 The weight count is $4 \cdot 8^2 = 256$ for the four attention matrices plus $3 \cdot 8 \cdot 16 = 384$ for the three FFN matrices, 640 in all, plus 16 numbers in the two norms.
+
+### Worked Example, continued: counting a real block by hand
+
+The program's 640 weights come from the formula $4d^2 + 3 \cdot d \cdot d_{ff}$. Real blocks can be counted the same way, from the shapes in their files (Section 4 prints them). Two cases:
+
+**GPT-2 small block** ($d = 768$, $d_{ff} = 3072$, biases everywhere, two-matrix FFN):
+
+| Part | Arithmetic | Weights |
+| :--- | :--- | :--- |
+| `c_attn` (queries, keys, values in one matrix) | $768 \times 2304 + 2304$ | 1,771,776 |
+| `c_proj` (attention output) | $768 \times 768 + 768$ | 590,592 |
+| `mlp.c_fc` | $768 \times 3072 + 3072$ | 2,362,368 |
+| `mlp.c_proj` | $3072 \times 768 + 768$ | 2,359,296 + 768 = 2,360,064 |
+| `ln_1`, `ln_2` | $4 \times 768$ | 3,072 |
+| **Block** | | **7,087,872** |
+
+(1,771,776 + 590,592 + 2,362,368 + 2,360,064 + 3,072 = 7,087,872.)
+
+**Llama 3 8B layer** ($d = 4096$, $d_{ff} = 14336$, 32 query heads and 8 key/value heads of 128, no biases, three-matrix FFN):
+
+| Part | Arithmetic | Weights |
+| :--- | :--- | :--- |
+| `q_proj`, `o_proj` | $2 \times 4096 \times 4096$ | 33,554,432 |
+| `k_proj`, `v_proj` | $2 \times 1024 \times 4096$ | 8,388,608 |
+| `gate_proj`, `up_proj`, `down_proj` | $3 \times 4096 \times 14336$ | 176,160,768 |
+| two RMSNorm weights | $2 \times 4096$ | 8,192 |
+| **Layer** | | **218,112,000** |
+
+The key/value projections have 1,024 rows, a quarter of the query projection's 4,096: that is grouped-query attention at work (8 shared key/value heads for 32 query heads). Dividing the layer by $d^2 = 16{,}777{,}216$ gives 13.0, so a Llama 3 8B layer costs about $13\,d^2$ weights, where plain multi-head attention with a $4d$ FFN would cost $12\,d^2$.
 
 ---
 
@@ -207,6 +248,60 @@ parallel block: shape [4, 8], largest difference from the serial output 3.628
 ```
 
 The two checks print what the architecture promises: with a causal mask, row $i$ depends only on tokens $0$ to $i$, so editing the last token moved only the last row, while editing the first token moved all four. The parallel block has the same shape and the same weights but produces different numbers (largest gap 3.628).
+
+---
+
+## Practical CLI Workflows: sizing a block from the weight files
+
+When you meet a new model, the quickest way to understand its block is to select the tensors of one block from the file header and add them up. This program does that for five blocks of four models: GPT-2 small, the encoder and decoder blocks of T5 base, Llama 3 8B and Llama 3 70B. It reads only headers (a few kilobytes per file) and needs network access.
+
+```python
+import json
+import math
+import struct
+import urllib.request
+
+
+def header(url):
+    def get(a, b):
+        return urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={a}-{b}"})).read()
+    n = struct.unpack("<Q", get(0, 7))[0]
+    h = json.loads(get(8, 7 + n))
+    h.pop("__metadata__", None)
+    return h
+
+
+HUB = "https://huggingface.co/%s/resolve/main/%s"
+BLOCKS = [   # label, repo, file, prefix of the tensors of one block
+    ("GPT-2 small, block 0", "openai-community/gpt2", "model.safetensors", "h.0."),
+    ("T5 base, encoder block 0", "google-t5/t5-base", "model.safetensors", "encoder.block.0."),
+    ("T5 base, decoder block 0", "google-t5/t5-base", "model.safetensors", "decoder.block.0."),
+    ("Llama 3 8B, layer 0", "NousResearch/Meta-Llama-3-8B", "model-00001-of-00004.safetensors", "model.layers.0."),
+    ("Llama 3 70B, layer 0", "NousResearch/Meta-Llama-3-70B", "model-00001-of-00030.safetensors", "model.layers.0."),
+]
+for label, repo, filename, prefix in BLOCKS:
+    h = {k: v["shape"] for k, v in header(HUB % (repo, filename)).items() if k.startswith(prefix) and not k.endswith(".attn.bias")}
+    print(f"{label:26} {len(h):2} tensors, {sum(math.prod(s) for s in h.values()):>12,} weights, largest {max(h.items(), key=lambda kv: math.prod(kv[1]))[1]}")
+```
+
+**Output:**
+
+```text
+GPT-2 small, block 0       12 tensors,    7,087,872 weights, largest [3072, 768]
+T5 base, encoder block 0    9 tensors,    7,079,808 weights, largest [3072, 768]
+T5 base, decoder block 0   15 tensors,    9,440,256 weights, largest [3072, 768]
+Llama 3 8B, layer 0         9 tensors,  218,112,000 weights, largest [4096, 14336]
+Llama 3 70B, layer 0        9 tensors,  855,654,400 weights, largest [8192, 28672]
+```
+
+What the numbers say:
+
+- **A decoder block of an encoder-decoder model is bigger than its encoder block.** T5 base's encoder block holds 9 tensors and 7,079,808 weights; the decoder block holds 15 tensors and 9,440,256. The difference, 2,360,448 weights, is the cross-attention sub-layer: four 768 x 768 matrices (2,359,296), their norm (768) and a relative-position table of 32 x 12 = 384 numbers. That is the "extra layer" of lesson 16 as a number.
+- **GPT-2 and T5's encoder block are about the same size** (7,087,872 against 7,079,808) because both have $d = 768$, $d_{ff} = 3072$; T5 has no biases or norm shifts, GPT-2 has them.
+- **Scaling from Llama 3 8B to 70B.** The width doubles, from 4,096 to 8,192, and the layer grows from 218,112,000 to 855,654,400 weights: a factor of 3.92, close to the factor of 4 that squaring the width predicts (the 70B model's FFN is $3.5\,d$ wide, as the 8B's, and its key/value projections are relatively narrower: 8 heads of 128 against $d = 8192$).
+- **The largest tensor in every block is in the FFN**: `[3072, 768]` in GPT-2 and T5, `[4096, 14336]` in Llama 3 8B and `[8192, 28672]` in 70B.
+
+If a number printed here does not match your own count, one of three things is true: a bias you forgot, a tied or shared tensor, or a shard that does not hold the whole block (that is why the program looks at layer 0 only, where all its tensors are in the first shard).
 
 ---
 
@@ -381,6 +476,91 @@ A block is a short recipe, four steps with two additions, and almost all of its 
 
 ---
 
+## Operational Validation Checkpoints
+
+The three scenarios below are reproduced, not invented: each runs a few lines of PyTorch (version 2.16.0, seed 0, a toy of 4 heads and 6 positions) and prints what really happens.
+
+```python
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+b, heads, t, hd = 1, 4, 6, 8
+d = heads * hd
+q, k, v = (torch.randn(b, heads, t, hd) for _ in range(3))
+
+# 1. The mask flag: the same call, with and without is_causal. Change the LAST token's key and value.
+k2, v2 = k.clone(), v.clone()
+k2[:, :, -1], v2[:, :, -1] = torch.randn(b, heads, hd), torch.randn(b, heads, hd)
+for causal in (True, False):
+    a = F.scaled_dot_product_attention(q, k, v, is_causal=causal)
+    c = F.scaled_dot_product_attention(q, k2, v2, is_causal=causal)
+    moved = [bool((a[:, :, i] != c[:, :, i]).any()) for i in range(t)]
+    print(f"is_causal={causal!s:5}: positions that moved when the last key/value changed: {moved}")
+
+# 2. Merging the heads: the right way and the shape-preserving wrong way.
+y = F.scaled_dot_product_attention(q, k, v, is_causal=True)            # [batch, heads, t, head_dim]
+right = y.transpose(1, 2).reshape(b, t, d)                              # heads next to each other for every position
+wrong = y.reshape(b, t, d)                                              # same shape, but mixes heads and positions
+print(f"\nmerged shapes: right {tuple(right.shape)}, wrong {tuple(wrong.shape)}, largest difference {(right - wrong).abs().max().item():.3f}")
+print("position 0 of the right merge equals head 0 | head 1 | ...:", torch.equal(right[0, 0], torch.cat([y[0, h, 0] for h in range(heads)])))
+print("position 0 of the wrong merge equals head 0 | head 1 | ...:", torch.equal(wrong[0, 0], torch.cat([y[0, h, 0] for h in range(heads)])))
+
+# 3. Loading grouped-query weights into a full multi-head layer.
+layer = nn.Linear(4096, 4096, bias=False)
+try:
+    layer.weight.data.copy_(torch.zeros(1024, 4096))                    # k_proj of Llama 3 8B has shape [1024, 4096]
+except RuntimeError as e:
+    print("\nLlama k_proj into a 4096 x 4096 layer:", str(e))
+```
+
+```text
+is_causal=True : positions that moved when the last key/value changed: [False, False, False, False, False, True]
+is_causal=False: positions that moved when the last key/value changed: [True, True, True, True, True, True]
+
+merged shapes: right (1, 6, 32), wrong (1, 6, 32), largest difference 3.965
+position 0 of the right merge equals head 0 | head 1 | ...: True
+position 0 of the wrong merge equals head 0 | head 1 | ...: False
+
+Llama k_proj into a 4096 x 4096 layer: The size of tensor a (4096) must match the size of tensor b (1024) at non-singleton dimension 0
+```
+
+### Scenario 1: A rewritten attention call forgot the mask flag
+
+A refactor replaces a hand-written attention with `F.scaled_dot_product_attention`. Training loss improves faster than ever. What do you check?
+
+<details>
+<summary>Diagnostic</summary>
+
+The mask flag. The first two printed lines are the leak test applied to the fused call: with `is_causal=True`, changing the last key and value moved only the last position (`[False, False, False, False, False, True]`); with `is_causal=False` it moved all six. A loss that falls much faster than before and then fails in generation is the symptom of a missing mask (lesson 07, and the capstone's mask-free run). Add the leak test to the unit tests of the model: change the last token's inputs and require every earlier output to be bit-identical. The PyTorch documentation lists `is_causal=False` as the default, so the safe code states it explicitly.
+
+</details>
+
+### Scenario 2: Heads merged with a `reshape` and no transpose
+
+After attention, the per-head outputs of shape (batch, heads, positions, head_dim) must be merged to (batch, positions, d_model). A colleague writes `y.reshape(b, t, d)` and the shapes are accepted. What goes wrong?
+
+<details>
+<summary>Diagnostic</summary>
+
+Nothing crashes, and the values are wrong. Both merges returned shape (1, 6, 32), but the largest difference between them is 3.965, and the check on position 0 shows why: the right merge (`transpose(1, 2)` first) gives, for position 0, head 0's output followed by head 1's and so on (`True`), while the wrong one does not (`False`): it lays the heads' data out in memory order, so a "position" now contains pieces of different positions of one head. Because the shape is right, only a value check catches it: compare against a reference implementation, or assert that slice `[:, :, :head_dim]` of the merged output equals head 0 at the same position. (This is the genuine version of a bug story that circulates as an anecdote: here it is reproduced with numbers, on a toy, with no claim about any real system.)
+
+</details>
+
+### Scenario 3: Grouped-query weights loaded into a full multi-head layer
+
+You load a Llama 3 checkpoint into a layer defined for 32 key/value heads. What do you see, and what does it tell you about the model?
+
+<details>
+<summary>Diagnostic</summary>
+
+A shape error, the last line of the output: "The size of tensor a (4096) must match the size of tensor b (1024) at non-singleton dimension 0". The checkpoint's `k_proj` is `[1024, 4096]` (8 heads of 128) and the layer expects `[4096, 4096]`. This is the lucky case: a loud error. The configuration has to say `num_key_value_heads` is 8, and each key/value head must be shared by four query heads when attention is computed. If the config is wrong in a way that still matches the shapes (for example, the right count of heads but the wrong grouping), nothing errors and only a logit comparison with a reference finds it.
+
+</details>
+
+---
+
 ## Key takeaways
 
 - **What goes into and comes out of a block?** A matrix of shape (tokens, `d_model`) in and the same shape out, which is what lets the residual additions work and lets blocks be stacked.
@@ -388,6 +568,8 @@ A block is a short recipe, four steps with two additions, and almost all of its 
 - **How do you check that a causal block cannot see the future?** Change the last token and require every earlier output row to be unchanged: the lab printed `[False, False, False, True]`, and with the first token changed it printed `[True, True, True, True]`.
 - **Where are a block's weights?** In Llama 3 8B one layer has 218,112,000 weights, 80.8% in the FFN and 19.2% in attention; in GPT-2 small one block has 7,087,872, of which 66.6% are FFN.
 - **What is the parallel block?** PaLM computes attention and the MLP from the same normalized input and adds both to `x`, reported as roughly 15% faster training at large scale with a small quality loss at 8B parameters.
+- **What does a decoder block of an encoder-decoder add?** Cross-attention: in T5 base the decoder block has 9,440,256 weights against 7,079,808 for the encoder block.
+- **Which bugs keep the shape and change the values?** A missing `is_causal` flag (all six positions moved) and a head merge without transpose (largest difference 3.965 at an identical shape): only value checks catch them.
 - **How was the lesson's block verified?** Against PyTorch's fused causal attention, with a largest difference of 1.78e-15 for the serial block and 1.11e-15 for the parallel one.
 
 ## Glossary: terms in one line
@@ -398,6 +580,7 @@ A block is a short recipe, four steps with two additions, and almost all of its 
 - **parallel block**: attention and the FFN read the same normalized input and their outputs are added together.
 - **`d_model`**: the width of the residual stream, 768 in GPT-2 small and 4,096 in Llama 3 8B.
 - **causal mask**: the rule that token $i$ may attend only to tokens $0$ to $i$.
+- **grouped-query attention (GQA)**: several query heads share one key/value head; in Llama 3 8B, 32 query heads share 8.
 - **safetensors header**: the JSON at the start of a `.safetensors` file listing every tensor's name and shape.
 
 ---
