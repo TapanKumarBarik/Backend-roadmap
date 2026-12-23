@@ -39,15 +39,15 @@
       "options": [
         {
           "id": "a",
-          "text": "The two scored within about one BLEU point of each other at that limit"
+          "text": "The two scored within about one BLEU point of each other"
         },
         {
           "id": "b",
-          "text": "RNNencdec-50 scored higher, because its single vector was larger"
+          "text": "RNNencdec-50 scored higher, since its vector was larger"
         },
         {
           "id": "c",
-          "text": "RNNsearch-50 scored 33.30, level with the Moses phrase-based system"
+          "text": "RNNsearch-50 scored 33.30, level with Moses"
         },
         {
           "id": "d",
@@ -70,15 +70,15 @@
         },
         {
           "id": "b",
-          "text": "Replacing the LSTM encoder with an attention mechanism over states"
+          "text": "Replacing the LSTM with an attention mechanism"
         },
         {
           "id": "c",
-          "text": "Training only on sentences that were shorter than twenty words"
+          "text": "Training only on sentences under twenty words"
         },
         {
           "id": "d",
-          "text": "Making the hidden vector grow in step with the sentence length"
+          "text": "Making the hidden vector grow with sentence length"
         }
       ],
       "answer": [
@@ -147,19 +147,19 @@
       "options": [
         {
           "id": "a",
-          "text": "Exactly 0.333, since all three words are equally likely"
+          "text": "Exactly 0.333, all three equally likely"
         },
         {
           "id": "b",
-          "text": "Exactly 0.5, since it is the first of two matching words"
+          "text": "Exactly 0.5, first of two matching words"
         },
         {
           "id": "c",
-          "text": "Exactly 0, since its dot product with the query is 0"
+          "text": "Exactly 0, as its dot product is 0"
         },
         {
           "id": "d",
-          "text": "About 0.198"
+          "text": "About 0.198, which is 1 / 5.056"
         }
       ],
       "answer": [
@@ -290,7 +290,7 @@
         },
         {
           "id": "c",
-          "text": "d_k"
+          "text": "d_k, the vector dimension"
         },
         {
           "id": "d",
@@ -313,7 +313,7 @@
         },
         {
           "id": "b",
-          "text": "0.98, almost one-hot"
+          "text": "0.98, almost one-hot, no scale"
         },
         {
           "id": "c",
@@ -444,7 +444,7 @@
       "options": [
         {
           "id": "a",
-          "text": "O(n^2 d)"
+          "text": "O(n^2 d), quadratic in length"
         },
         {
           "id": "b",

@@ -78,7 +78,7 @@
         },
         {
           "id": "d",
-          "text": "About 0.21"
+          "text": "About 0.21, after three factors"
         }
       ],
       "answer": [
@@ -363,7 +363,7 @@
       "options": [
         {
           "id": "a",
-          "text": "1,003 cells"
+          "text": "1,003 cells, the 4 + 1000 - 1 chain"
         },
         {
           "id": "b",

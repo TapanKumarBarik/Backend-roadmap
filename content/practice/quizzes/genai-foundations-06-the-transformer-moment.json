@@ -39,19 +39,19 @@
       "options": [
         {
           "id": "a",
-          "text": "28.4, over 2 BLEU above earlier results"
+          "text": "28.4, over 2 BLEU above earlier results, ensembles included"
         },
         {
           "id": "b",
-          "text": "41.8, which is its English-to-German result in the abstract"
+          "text": "41.8, which is its English-to-German result"
         },
         {
           "id": "c",
-          "text": "34.8, the score of the Sutskever et al. LSTM ensemble system"
+          "text": "34.8, the Sutskever et al. LSTM ensemble score"
         },
         {
           "id": "d",
-          "text": "26.75, the score of Bahdanau's RNNsearch-50 model on its test set"
+          "text": "26.75, the score of Bahdanau's RNNsearch-50"
         }
       ],
       "answer": [
@@ -124,15 +124,15 @@
         },
         {
           "id": "b",
-          "text": "It has no parameters and therefore never needs any updating"
+          "text": "It has no parameters, so it never needs updating"
         },
         {
           "id": "c",
-          "text": "Its values are always between 0 and 1 for every position"
+          "text": "Its values always lie between 0 and 1"
         },
         {
           "id": "d",
-          "text": "It is learned and so adapts itself to the training data"
+          "text": "It is learned, so it adapts to the data"
         }
       ],
       "answer": [
@@ -186,7 +186,7 @@
         },
         {
           "id": "d",
-          "text": "Exactly 0.0"
+          "text": "Exactly 0.0: it cannot see that word"
         }
       ],
       "answer": [
@@ -398,7 +398,7 @@
         },
         {
           "id": "c",
-          "text": "It grows by 805,306,368, about 10 percent"
+          "text": "It grows by 805,306,368, about 10 percent, in K and V only"
         },
         {
           "id": "d",
