@@ -1,0 +1,420 @@
+{
+  "title": "Width, depth and what approximation theorems say",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/07-universal-approximation-and-deep-vs-wide-nets/README.md",
+  "description": "Universal approximation for ReLU networks: what it promises and omits, units for a curve, depth against width, tent folds and region counts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which statement is what the universal approximation theorem for one hidden layer guarantees?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Gradient descent will find the weights of such a network from any starting point"
+        },
+        {
+          "id": "b",
+          "text": "A one-hidden-layer network matches any function, also outside the bounded set it was fitted on"
+        },
+        {
+          "id": "c",
+          "text": "For any continuous function on a bounded closed set and any tolerance, some one-hidden-layer network with a non-polynomial activation stays within that tolerance"
+        },
+        {
+          "id": "d",
+          "text": "A one-hidden-layer network needs only a number of units that grows polynomially with the input dimension"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It is an existence result on a compact set. It says nothing about training (gradient descent finding the weights), nothing about how many units are needed (a construction through a grid needs about m to the power d), and nothing about points outside the set: a ReLU network simply continues in a straight line there."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "The universal approximation theorem tells you how many hidden units a one-hidden-layer network needs to reach a given accuracy.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It says that enough units exist, not how many. Cybenko's abstract gives no count, and the construction of the lesson shows the count can grow like m to the power d with the input dimension d."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You want a one-hidden-layer ReLU network that passes through m + 1 equally spaced points of a curve on [0, 1]. How many hidden units and what output weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2m units, one rising and one falling hinge per piece, with output weights 1 and -1"
+        },
+        {
+          "id": "b",
+          "text": "m + 1 units; every output weight is the height of its point"
+        },
+        {
+          "id": "c",
+          "text": "m units; the first output weight is the first slope and each later one is the change of slope at its bend"
+        },
+        {
+          "id": "d",
+          "text": "One unit per input, with the slopes as the input weights"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A hinge ReLU(x - k) adds slope 1 to the right of k. Walking from the left, the slope after the i-th bend is the sum of the weights so far, so weight i must be s[i] - s[i-1] with the first weight equal to s[0]; the output bias is the first y value. That is m units for m pieces."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The m-unit ReLU interpolant of x squared on [0, 1] has a largest gap of 1/(4 m squared). You double m. What happens to the gap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It falls by a factor of 4"
+        },
+        {
+          "id": "b",
+          "text": "It stays the same, because x squared is already smooth"
+        },
+        {
+          "id": "c",
+          "text": "It falls by a factor of 2 only until m = 8"
+        },
+        {
+          "id": "d",
+          "text": "It halves"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The gap is proportional to 1/m squared, so doubling m divides it by 4: from 0.0625 at m = 2 to 0.0156 at m = 4 to 0.0039 at m = 8, as in the program of the lesson."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A network is f(x) = 0.5 ReLU(x) + 1.0 ReLU(x - 0.5). What is f(0.75)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.625"
+        },
+        {
+          "id": "b",
+          "text": "0.875"
+        },
+        {
+          "id": "c",
+          "text": "0.25"
+        },
+        {
+          "id": "d",
+          "text": "0.5625"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "0.5 x 0.75 = 0.375 and 1.0 x (0.75 - 0.5) = 0.25, which add to 0.625. The curve x squared is 0.5625 there, so the broken line lies 0.0625 above it, the gap of the lesson."
+    },
+    {
+      "id": "q6",
+      "type": "multiple",
+      "text": "For which activation functions does a one-hidden-layer network have the approximation property (it can get arbitrarily close to any continuous function on a bounded closed set)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "z squared"
+        },
+        {
+          "id": "b",
+          "text": "tanh"
+        },
+        {
+          "id": "c",
+          "text": "z cubed"
+        },
+        {
+          "id": "d",
+          "text": "ReLU"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "The condition (Leshno, Lin, Pinkus and Schocken) is that the activation is not a polynomial. ReLU and tanh qualify. A network of z squared units is a polynomial of degree at most 2 in its input however many units it has, and z cubed gives degree at most 3."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A one-hidden-layer network uses sigma(z) = z squared and has any number of units. What is the smallest largest-gap it can reach when approximating |x| on [-1, 1]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.0, because |x| has a corner"
+        },
+        {
+          "id": "b",
+          "text": "It goes to 0 as the width grows"
+        },
+        {
+          "id": "c",
+          "text": "0.125, whatever the width"
+        },
+        {
+          "id": "d",
+          "text": "0.5, reached by a single unit"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The output is c0 + c1 x + c2 x squared. The best such polynomial for |x| is x squared + 1/8, whose gap |x| - x squared - 1/8 is -1/8, +1/8, -1/8, +1/8, -1/8 at x = 0, +-1/2, +-1, the alternating pattern of the best approximation. A linear program on a grid gave the same polynomial."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A one-hidden-layer ReLU network with m units is drawn on a line. What is the largest number of straight pieces it can have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 to the power m"
+        },
+        {
+          "id": "b",
+          "text": "m + 1"
+        },
+        {
+          "id": "c",
+          "text": "m"
+        },
+        {
+          "id": "d",
+          "text": "m squared"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each unit ReLU(wx + b) is linear except at one point, so m units give at most m bends and m + 1 pieces."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The tent function folded k times (the tent iterated k times) is built by k layers of two ReLU units. How many straight pieces does it have, and how many units?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 to the power k pieces, 2 to the power k units"
+        },
+        {
+          "id": "b",
+          "text": "k pieces, k units"
+        },
+        {
+          "id": "c",
+          "text": "2k pieces, 2 to the power k units"
+        },
+        {
+          "id": "d",
+          "text": "2 to the power k pieces, 2k units"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each layer doubles the number of pieces: the tent has 2, folded twice 4, folded three times 8, and in general 2 to the k. Every layer costs two units, so 2k in all."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A one-hidden-layer ReLU network needs at least 2 to the power k, minus 1, hidden units to draw the tent folded k times.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The folded tent has 2 to the k pieces and so 2 to the k minus 1 interior bends, and every unit supplies at most one bend. The lesson also builds a one-layer network with 2 to the k units that is exact."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's experiment, one-hidden-layer networks of 8, 16 and 32 units were trained on a sine wave and compared with the hand-built interpolant of the same size. What did it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Trained networks were always better, because training can use any weights"
+        },
+        {
+          "id": "b",
+          "text": "The hand-built interpolant was better than every trained network of its size, so a network that exists is not necessarily one that training finds"
+        },
+        {
+          "id": "c",
+          "text": "Every trained network matched the interpolant, so existence and search are the same thing"
+        },
+        {
+          "id": "d",
+          "text": "The results depended only on the learning rate"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At 8, 16 and 32 units the best trained network (0.080, 0.038, 0.010) was still behind the interpolant (0.070, 0.019, 0.0048), and from PyTorch's default start the median was 15 times worse at 32 units. At 4 units a trained network can win, since it need not pass through the points."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A hidden layer of 6 ReLU units sees two inputs. What is the largest number of linear regions it can create?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "64"
+        },
+        {
+          "id": "c",
+          "text": "36"
+        },
+        {
+          "id": "d",
+          "text": "22"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Six lines in general position cut the plane into 1 + 6 + C(6, 2) = 22 regions. In d dimensions the count is the sum of C(W, j) for j up to d: a polynomial in the width W, not an exponential."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "To compute the parity of n bits, a one-hidden-layer ReLU network with free weights needs about 2 to the power (n - 1) units.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Parity depends only on the sum s of the bits and is a zigzag in s. A zigzag with n + 1 points needs n bends, so n ReLU units suffice, with bends at s = 0, 1, ..., n - 1 and output weights 1, -2, 2, -2, ... The lesson checks every input for n up to 12."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which statements are supported by the experiments of the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every extra layer of a trained network multiplies its number of regions"
+        },
+        {
+          "id": "b",
+          "text": "On the digits, at about 4,800 parameters, the wide network had the higher mean test accuracy (0.9756 against 0.9626)"
+        },
+        {
+          "id": "c",
+          "text": "Random networks with two inputs had far fewer regions than an exponential bound would allow"
+        },
+        {
+          "id": "d",
+          "text": "The hand-built deep tent network was exact with 19 parameters, while most trained deep networks of 4 by 8 units did not find it"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "d"
+      ],
+      "explanation": "The claim that every extra layer multiplies the regions is not supported: the exponential counts come from specially built functions, and the random two-layer networks of the lesson had between 49 and 101 regions, with ranges overlapping those of a single layer of the same size. The other three are the digits run, the region counts (and Hanin and Rolnick's result) and the tent run."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "By the result of Lu, Pu, Wang, Hu and Wang, for inputs of dimension n = 10, which is the width at which deep ReLU networks are proved to be universal approximators?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14, that is n + 4"
+        },
+        {
+          "id": "b",
+          "text": "Any width, however narrow, is enough"
+        },
+        {
+          "id": "c",
+          "text": "10, that is n"
+        },
+        {
+          "id": "d",
+          "text": "20, that is 2n"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Their abstract proves that width n + 4 ReLU networks are universal approximators and that, except for a measure zero set, functions cannot be approximated by width n ReLU networks. It is again a statement about existence, with whatever depth it takes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How many parameters does a 1-m-1 network (one input, one hidden layer of m units, one output) have, and how many for m = 223?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3m, so 669"
+        },
+        {
+          "id": "b",
+          "text": "m + 1, so 224"
+        },
+        {
+          "id": "c",
+          "text": "2m + 1, so 447"
+        },
+        {
+          "id": "d",
+          "text": "3m + 1, so 670"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each unit has an input weight, an input bias and an output weight (3m), plus the output bias: 3m + 1 = 670 for m = 223, the number of units the lesson needs for a gap of 1e-4 on a sine wave."
+    }
+  ]
+}

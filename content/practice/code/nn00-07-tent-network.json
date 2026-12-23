@@ -1,0 +1,39 @@
+{
+  "title": "Fold the Tent With Stacked Layers",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/07-universal-approximation-and-deep-vs-wide-nets/README.md",
+  "description": "Compute the tent function folded k times with k layers of two ReLU units, count the straight pieces from its own values and compare the units with a single hidden layer.",
+  "related": [
+    {
+      "slug": "nn00-07-relu-interpolant",
+      "why": "The one-hidden-layer network this deep one is compared with."
+    }
+  ],
+  "statement": "The **tent** is the function `g(v) = 2v` for `v <= 1/2` and `2 (1 - v)` for `v >= 1/2` on `[0, 1]`. One layer of two ReLU units draws it: with `a = relu(v)` and `b = relu(v - 0.5)`, the value `2 * a - 4 * b` is `g(v)`. Feeding that value to the next layer folds the tent again.\n\nWrite four functions.\n\n- `relu(z)`: `z` if it is positive, otherwise `0.0`.\n- `fold(v)`: one layer, `2 * relu(v) - 4 * relu(v - 0.5)`.\n- `deep_value(x, k)`: apply `fold` `k` times to `x`. `x` must be a number from `0` to `1` including both ends and `k` a non-negative integer, not a `bool` (`ValueError` otherwise). `k = 0` returns `x`.\n- `piece_count(k)`: the number of straight pieces of `deep_value(., k)` on `[0, 1]`, **found from the function itself**. Evaluate it on the `2 ** (k + 1) + 1` equally spaced points `j / 2 ** (k + 1)`, take the slope between each neighbouring pair, and return `1` plus the number of places where a slope differs from the one before. (On those points every corner of the function is a grid point and all arithmetic is exact.) Same checks on `k` as above.\n- `units(k)`: the pair `(stacked, single)`: the units in `k` stacked layers of two, `2 * k`, and the smallest number of units a single hidden layer could use to bend that often, `2 ** k - 1` (one bend per unit; it is `0` for `k = 0`). Same checks on `k`.\n\n**Example**\n\n```python\ndeep_value(0.25, 1)    # 0.5\ndeep_value(0.125, 2)   # 0.5\npiece_count(3)         # 8\nunits(3)               # (6, 7)\n```",
+  "starter": "def relu(z):\n    ...\n\n\ndef fold(v):\n    ...\n\n\ndef deep_value(x, k):\n    ...\n\n\ndef piece_count(k):\n    ...\n\n\ndef units(k):\n    ...\n",
+  "tests": [
+    "def raises(call, *args):\n    try:\n        call(*args)\n    except ValueError:\n        return True\n    except Exception:\n        return False\n    return False\ndef tent(v):\n    return 2 * v if v <= 0.5 else 2 * (1 - v)",
+    "assert relu(2.5) == 2.5 and relu(0) == 0 and relu(-3) == 0 and relu(0.0) == 0.0",
+    "assert fold(0.25) == 0.5 and fold(0.5) == 1.0 and fold(0.75) == 0.5 and fold(1) == 0 and fold(0) == 0",
+    "assert deep_value(0.25, 1) == 0.5 and deep_value(0.5, 1) == 1.0",
+    "assert deep_value(0.125, 2) == 0.5 and deep_value(0.25, 2) == 1.0 and deep_value(0.5, 2) == 0.0",
+    "assert deep_value(0.75, 0) == 0.75 and deep_value(0, 0) == 0",
+    "assert deep_value(0.0625, 3) == 0.5",
+    "for k in range(0, 7):\n    for j in range(0, 2 ** (k + 3) + 1):\n        x = j / 2 ** (k + 3)\n        expected = x\n        for _ in range(k):\n            expected = tent(expected)\n        assert deep_value(x, k) == expected, (x, k)",
+    "assert [piece_count(k) for k in range(0, 10)] == [1, 2, 4, 8, 16, 32, 64, 128, 256, 512]",
+    "assert piece_count(12) == 4096",
+    "assert units(0) == (0, 0) and units(1) == (2, 1) and units(2) == (4, 3) and units(3) == (6, 7)",
+    "assert units(8) == (16, 255) and units(20) == (40, 1048575)",
+    "for bad in (-1, 1.0, 2.5, True, False, \"3\", None):\n    assert raises(deep_value, 0.5, bad), bad\n    assert raises(piece_count, bad), bad\n    assert raises(units, bad), bad\nfor bad in (-0.001, 1.001, 2, -1):\n    assert raises(deep_value, bad, 2), bad",
+    "assert deep_value(1, 3) == 0 and deep_value(0, 3) == 0",
+    "assert deep_value(1, 0) == 1"
+  ],
+  "hints": [
+    "`fold` is one line once `relu` exists: `2 * relu(v) - 4 * relu(v - 0.5)`.",
+    "For `piece_count`, build the list of values first, then the list of slopes (differences are enough, the spacing is the same everywhere).",
+    "Put the check of `k` in one helper so all three functions reject the same inputs, and reject `bool` explicitly."
+  ],
+  "solution": "def relu(z):\n    return z if z > 0 else 0.0\n\n\ndef fold(v):\n    return 2 * relu(v) - 4 * relu(v - 0.5)\n\n\ndef _check_k(k):\n    if type(k) is not int or k < 0:\n        raise ValueError(\"k must be a non-negative integer\")\n\n\ndef deep_value(x, k):\n    _check_k(k)\n    if not 0 <= x <= 1:\n        raise ValueError(\"x must be in [0, 1]\")\n    v = x\n    for _ in range(k):\n        v = fold(v)\n    return v\n\n\ndef piece_count(k):\n    _check_k(k)\n    n = 2 ** (k + 1)\n    values = [deep_value(j / n, k) for j in range(n + 1)]\n    steps = [values[j + 1] - values[j] for j in range(n)]\n    return 1 + sum(1 for j in range(1, n) if steps[j] != steps[j - 1])\n\n\ndef units(k):\n    _check_k(k)\n    return (2 * k, 2 ** k - 1)\n",
+  "explanation": "Each `fold` is the whole trick of the lesson: two units, then the next layer reuses the folded value as if it were a fresh input, so one layer of width 2 doubles the number of pieces. After `k` layers the function has `2 ** k` straight pieces while only `2 * k` units were used.\n\n`piece_count` does not use that formula. It measures the pieces from the values, so it would notice a wrong `fold`. The grid has spacing `2 ** -(k + 1)`, finer than the pieces (width `2 ** -k`), so every corner lands on a grid point and the slope on each grid interval is the slope of one piece; the arithmetic involves only multiples of powers of two, so the comparison of slopes with `!=` is exact. `units` is the counting argument: a one-hidden-layer ReLU network with `m` units has at most `m` bends, so `2 ** k` pieces need at least `2 ** k - 1` of them (a lower bound; the lesson's own tent needs one more to start the first slope)."
+}
