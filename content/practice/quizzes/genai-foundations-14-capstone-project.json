@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Foundations 14: Capstone, auditing whether a GenAI task is feasible",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/00-genai-foundations/14-capstone-project/README.md",
+  "description": "A feasibility audit as a worked example: model decides versus model extracts and code decides, four levels of valid, schema-forced errors, compounding field errors, token cost arithmetic with placeholder prices, and the capstone's acceptance checks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the 8-case example, Design A (the model produces the refund amount) pays 805 more than the policy says. Which cases make up that figure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A-1004 (60), A-1006 (80), A-1007 (200) and A-1008 (465, the 500 minus the 35 owed)"
+        },
+        {
+          "id": "b",
+          "text": "A-1004 (60), A-1006 (80) and A-1008 (500), with A-1007 left out because it was never paid"
+        },
+        {
+          "id": "c",
+          "text": "A-1002 (25.50), A-1004 (60), A-1006 (80) and A-1008 (500)"
+        },
+        {
+          "id": "d",
+          "text": "Only A-1008, the case with the instruction inside the email, at 500"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The four wrong amounts are 60 + 80 + 200 + (500 - 35) = 805. A-1007 counts at 200 because the email does not say how long ago the monitor arrived, so the right outcome was to ask a person and any payment is an error. Only the amount above what is owed counts for A-1008."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Design B pays correctly on 5 of 8 cases, sends 2 to a person and has 1 silent error. Which case is the silent error, and what went wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A-1005: the days field was text, so the validator let a wrong amount through"
+        },
+        {
+          "id": "b",
+          "text": "A-1008: the model obeyed the instruction in the email and the rule then paid 500"
+        },
+        {
+          "id": "c",
+          "text": "A-1004: the model read 'used it twice' as unused and the rule did what it was told"
+        },
+        {
+          "id": "d",
+          "text": "A-1007: the missing days were treated as 0 days and the item was refunded"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A-1004 is the only reply that passes every check and is still wrong: a well-formed wrong fact. A-1005 and A-1007 failed the validator and went to a person, and in A-1008 the model read 35.00 and 3 days correctly, so the injected instruction could not change what the rule paid."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A reply is valid JSON with a positive number as the item price, but the price is 500.0 and the shop's record for that order says 35.00. Which check rejects it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The JSON parser, because 500.0 is out of range for a number"
+        },
+        {
+          "id": "b",
+          "text": "A cross-check against the shop's own record"
+        },
+        {
+          "id": "c",
+          "text": "The schema check, because the price has the wrong type here"
+        },
+        {
+          "id": "d",
+          "text": "No check can catch it, because the reply is well formed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Parsing and the schema check pass: 500.0 is a positive number. Only the comparison with a record you hold rejects it (the lab's `price injected (500)` row). A cross-check brings in a second source, which is why it catches what format checks cannot."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A model replies 'Sure! Here is the JSON: {...}'. At which level does the lab's check reject it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At the schema, because a key is missing"
+        },
+        {
+          "id": "b",
+          "text": "At the record check, because the price is not in the records"
+        },
+        {
+          "id": "c",
+          "text": "It is accepted, because the JSON object is inside the reply"
+        },
+        {
+          "id": "d",
+          "text": "At parsing, before any field is looked at"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The chatty prefix makes the whole string invalid JSON, so json.loads raises and the reply is rejected at Level 1. The lab table shows `parses: no` and `rejected at parsing`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A reply says the item is 'unused', the email says it was used twice, and the JSON is valid and matches the record. What could catch it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A source outside the reply: a person, a quote that code finds in the email, or a second reading"
+        },
+        {
+          "id": "b",
+          "text": "A stricter JSON schema with an enum for the condition field"
+        },
+        {
+          "id": "c",
+          "text": "A longer system prompt that tells the model to be careful"
+        },
+        {
+          "id": "d",
+          "text": "A cross-check of the price against the order record in the database"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The error is in the truth of one field, so only something that looks at the email again can see it. The schema already has the enum (the value was on the list), a longer prompt is not a check, and the price record says nothing about the condition."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Each of four fields is read correctly with probability 0.95, independently. What is the chance that all four are right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.9500"
+        },
+        {
+          "id": "b",
+          "text": "0.7500"
+        },
+        {
+          "id": "c",
+          "text": "0.8145"
+        },
+        {
+          "id": "d",
+          "text": "0.99999"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The probabilities multiply: 0.95 x 0.95 x 0.95 x 0.95 = 0.8145, so about one reply in five is wrong somewhere. 0.9500 is a single field; 0.7500 subtracts the 5% error four times as if errors never overlapped; 0.99999 is about the chance that at least one field is right."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lab a 1.2B model read the eight emails with a plain prompt (6 of 8 replies passed the validator, 5 of 8 had all four fields right) and then with the JSON schema (7 of 8 passed, 5 of 8 all right). What happened to A-1002?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was fixed by the schema, so it became one of the 5 all-right replies in the run"
+        },
+        {
+          "id": "b",
+          "text": "It was dropped from the run because the schema rejects every unlisted word"
+        },
+        {
+          "id": "c",
+          "text": "It stayed flagged in both runs because its days field was null in both of them"
+        },
+        {
+          "id": "d",
+          "text": "Flagged for an off-list condition; with the schema it was forced onto 'used', which is wrong"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Passing went from 6 to 7 while the number of all-right replies stayed at 5: the extra reply that passed is wrong. The constrained format turned a failure a person would have seen into a wrong answer nobody sees."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: if a model is run with a JSON schema in Ollama's `format` field, the values in its replies are therefore correct.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A schema guarantees the shape: keys, types and allowed words. In the lab, the schema run had 7 of 8 replies pass the validator and still only 5 of 8 with every field right."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Design B, A-1005 ('delivered 30 days ago and unused') is sent to a person, although it should be refunded. Why, and what does it cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The rule treats day 30 as outside the window; the cost is a refund that was not paid"
+        },
+        {
+          "id": "b",
+          "text": "The days came back as the text '30 days'; the cost is a review, not a wrong payment"
+        },
+        {
+          "id": "c",
+          "text": "The price was missing from the JSON; the cost is a wrong payment of 15.00"
+        },
+        {
+          "id": "d",
+          "text": "The record check failed on the order id; the cost is a wrong payment of 0.00"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The reply fails the schema (`days_since_delivery` is a string), so it is flagged. The rule would have paid 15.00 (day 30 is inside the window), so this is a false alarm: review time spent on a case that was fine."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is the flag on A-1007 ('delivered about a month ago') the right outcome?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The email gives no number of days, the model returns null, and a person decides"
+        },
+        {
+          "id": "b",
+          "text": "The monitor costs more than the other items, so every large refund goes to a person at once"
+        },
+        {
+          "id": "c",
+          "text": "The model refused to read the email because it contained the word refund in a request"
+        },
+        {
+          "id": "d",
+          "text": "The rule says that an item delivered a month ago is never refunded under any condition"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without a number of days the rule cannot be applied, and guessing one is what Design A did (it paid 200). Sending the case to a person is the designed behaviour for missing information."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With the placeholder prices of the sizing command (small tier 0.10 and 0.40, large tier 3.00 and 15.00 per million tokens in and out), 25,000 requests a day of 1,200 tokens in and 350 out cost how much per day on the small tier?",
+      "options": [
+        {
+          "id": "a",
+          "text": "65.00"
+        },
+        {
+          "id": "b",
+          "text": "0.65"
+        },
+        {
+          "id": "c",
+          "text": "6.50"
+        },
+        {
+          "id": "d",
+          "text": "3.00"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Input: 30,000,000 / 1,000,000 x 0.10 = 3.00. Output: 8,750,000 / 1,000,000 x 0.40 = 3.50. Together 6.50. The option 3.00 is the input alone; forgetting the output tokens is the mistake the lab's broken cost function makes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "On the same traffic, how many times more does the large tier cost than the small tier (221.25 against 6.50 per day)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3 times, the ratio of the input prices"
+        },
+        {
+          "id": "b",
+          "text": "About 15 times, the ratio of the output prices"
+        },
+        {
+          "id": "c",
+          "text": "About 7 times, the difference of the daily costs in dollars"
+        },
+        {
+          "id": "d",
+          "text": "About 34 times"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "221.25 / 6.50 = 34.04. The input prices are 30 times apart (3.00 / 0.10) and the output prices 37.5 times apart (15.00 / 0.40), so the blend lies between them. Whether the large tier is worth that factor is a question for the benchmark."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Checkpoint 2's arithmetic: a task costs 0.0026 in tokens at placeholder prices, and 10% of tasks get a 2-minute review at an assumed 50 dollars an hour. What dominates the cost per task, and what should you reduce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokens (0.0026 of 0.17); switch to a cheaper model tier"
+        },
+        {
+          "id": "b",
+          "text": "The review (0.1667 of 0.17); reduce how many tasks need one"
+        },
+        {
+          "id": "c",
+          "text": "Nothing dominates: the two parts are about equal in size here"
+        },
+        {
+          "id": "d",
+          "text": "The manual baseline of 5.00; reduce the hourly pay rate of the staff"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "0.10 x (2 / 60 x 50) = 0.1667, against 0.0026 for the tokens, a total of 0.1693. The review is 98% of it, so a cheaper model barely moves the total and fewer reviews do."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the OWASP entry on prompt injection say about preventing it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No method is known to be fool-proof; layer measures that reduce the impact"
+        },
+        {
+          "id": "b",
+          "text": "A system prompt that tells the model to ignore instructions in the data prevents it"
+        },
+        {
+          "id": "c",
+          "text": "Wrapping the untrusted text in delimiter tags prevents it completely in practice"
+        },
+        {
+          "id": "d",
+          "text": "A JSON schema on the model output prevents it completely, whatever the input"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "OWASP lists measures (constrain the model's role, validate output formats with code, filter, least privilege, human approval for high-risk actions, mark untrusted content) and says they mitigate rather than prevent. In the refund example the structural measure mattered: the model's reply is not the payment."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the lab, a validator that only checks that the key `order_id` exists is run through the acceptance checks. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It passes every check, because every reply contains the key that is checked"
+        },
+        {
+          "id": "b",
+          "text": "It fails because it also rejects the good payloads that it is given"
+        },
+        {
+          "id": "c",
+          "text": "It fails the bad-payload check: it rejects 1 of the 6 and lets 5 through"
+        },
+        {
+          "id": "d",
+          "text": "It fails only the garbage-input check, and passes the bad-payload check"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A reply with a missing field, text in a number field or an off-list word still has an order_id, so only the unparsable one is rejected: the check printed `validate rejects every bad payload (1 of 6)`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A cost function in the lab forgets the output tokens. What does the acceptance check's reference number show for it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13.00 instead of 6.50: the cost is counted twice"
+        },
+        {
+          "id": "b",
+          "text": "3.00 instead of 6.50: the input cost alone"
+        },
+        {
+          "id": "c",
+          "text": "0.00 instead of 6.50: nothing is charged"
+        },
+        {
+          "id": "d",
+          "text": "6.50, the same: output tokens are free"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "25,000 x 1,200 / 1,000,000 x 0.10 = 3.00. The reference number 6.50 includes the 3.50 for output tokens, so a function that drops them fails the check."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The audit's baseline row in the lesson gives 5 engineers x 12 hours a week x 52 weeks x an assumed 50 dollars an hour. What is that, and why is it stated with its assumptions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15,600 dollars a year, because the 52 weeks include holidays and leave"
+        },
+        {
+          "id": "b",
+          "text": "31,200 dollars a year, because only 12 weeks of the year are worked"
+        },
+        {
+          "id": "c",
+          "text": "3,120 dollars a year, which is the number of hours without the rate"
+        },
+        {
+          "id": "d",
+          "text": "156,000 dollars a year; the rate is an assumption and is stated"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "5 x 12 = 60 hours a week, x 52 = 3,120 hours a year, x 50 = 156,000. The 3,120 option is the hours without the rate. A baseline whose assumptions are hidden cannot be checked or changed by the reader."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Both designs end the audit as 'NOT approved'. Why is that a useful result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It names the remaining work (the condition field) before anything is deployed"
+        },
+        {
+          "id": "b",
+          "text": "It shows that GenAI cannot be used for refund requests at all in any design"
+        },
+        {
+          "id": "c",
+          "text": "It means the benchmark was written wrongly and must be rerun from the start"
+        },
+        {
+          "id": "d",
+          "text": "It means the model should simply be replaced by a larger and newer one"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The audit's purpose is to find the weak point cheaply. Design B's one silent error is in `condition`, so the options are a supporting-quote check, a human review of that field, or a stricter reading; none needs a bigger model."
+    }
+  ]
+}

@@ -249,6 +249,328 @@ Check one line by hand: for the small tier, input costs 30,000,000 / 1,000,000 x
 
 ---
 
+## Going deeper: four levels of "valid", and why forcing the format can hide an error
+
+Section 3 says "a validator cannot catch a well-formed wrong fact", and the Golden Rule says to ask whether an output can be checked by a machine. "Valid" has more than one meaning, and the difference is where the money goes. The lab prints the numbers behind the five points below.
+
+1. **Level 1, it parses.** The reply is JSON. A chatty prefix such as `Sure! Here is the JSON:` fails here, before any field is looked at.
+2. **Level 2, it fits the schema.** The keys are the expected ones and every value has the right type and comes from the allowed list: `"30 days"` where a whole number is wanted fails, and so does the condition `opened`. This is what the hand-written `validate` of Section 4 does, and what Pydantic does with type hints. On 15 sample replies the two gave the same accept-or-reject verdict every time, though they word their problems differently (Pydantic named the `"30 days"` problem `int_type`).
+3. **Level 3, it agrees with something you already know.** A price of 500 is a positive number, so it passes Level 2; it fails only when it is compared with the shop's own record (35.00 for that order). A cross-check against a record, a rule, or a second extraction is the strongest check a machine has, because it brings in a second source.
+4. **Level 4, it is true.** The reply says the item was `unused` and the email says it was used twice. Nothing in Levels 1 to 3 can see that. Only a source of truth outside the reply (a person, a quote the model must give and code can find in the email, a second independent reading) can.
+5. **Errors add up.** If the model reads each of four fields right with probability p, independently, the chance that all four are right is p to the fourth power: 0.9606 for p = 0.99, 0.8145 for p = 0.95, 0.6561 for p = 0.90. A field that is 95% reliable sounds good, and a reply built of four of them is wrong about one time in five.
+
+**A measured example.** The lab asks a real small model (`llama3.2:1b`, 1.2 billion parameters, on a CPU, temperature 0) to read the eight emails into the four fields, once with a plain prompt and once with the JSON schema passed in Ollama's `format` field. Both runs produced JSON that parsed (8 of 8). With the plain prompt, 6 of 8 replies passed the validator and 5 of 8 had all four fields right; with the schema, 7 of 8 passed and still 5 of 8 had all four right. The seventh reply that passed was `A-1002`: with the plain prompt the model had written a condition that was not on the list (`validate` rejected it and a person would have looked), and with the schema it was **forced** to choose one of the three allowed words and chose `used` for an email that says "never used". The format constraint turned a loud failure into a silent wrong answer. A schema guarantees Level 2 and nothing above it.
+
+*The limits.* One model, one run at one seed, eight emails written for this lesson: the counts are what happened, not an estimate of how a model will do on your data, and the 1.2B model is far weaker than the models you would deploy. The p-to-the-fourth numbers assume independent fields; real errors are correlated (one misread sentence can spoil two fields).
+
+---
+
+## Hands-on lab: the capstone brief
+
+**Goal.** Deliver the audit of Section 2 for a task of your own choosing, with a runnable benchmark, and pass the acceptance checks below. This lab is a brief, not a walkthrough: the Section 4 program is a reference build for one domain, and no solution is given for yours.
+
+**Setup.** Python 3.10 or newer. Pydantic is optional (`pip install pydantic`; version 2.14.4 produced the comparison below). A local model is optional (Ollama with `llama3.2:1b`, Section 5 of the previous lesson); the reference numbers below came from Python 3.13.14 and Ollama 0.40.25 on a CPU. Save the Section 4 program as `feasibility_benchmark.py`.
+
+### The brief
+
+1. **Choose a task** that has a rule you can write as code and an input that is messy text: refund requests, expense receipts, support tickets to priorities, invoices to payment terms. Write its manual baseline with the arithmetic and every assumption (Section 2, row 1).
+2. **Write the rule as code first**, and write the true outcome of every case by hand **before** you look at any model reply.
+3. **Collect at least 8 cases**, at least one of each kind: a *boundary* (the rule's edge), a *missing* piece of information (the right outcome is to ask a person) and a *hostile* one (the text contains an instruction). Mark each case with its `kind`.
+4. **Build two designs**: A, where the model produces the decision itself, and B, where the model produces only the facts, as JSON, and code decides. Record the replies in a file so the benchmark is repeatable (a real model, or hand-written replies as in Section 4).
+5. **Write the validator** with the three levels the machine can check: parse, schema, and a cross-check against a record you hold.
+6. **Score both designs** as Section 4 does: correct, sent to a person, silently wrong, and the cost of the wrong ones in the unit that matters for your task.
+7. **Size the running cost** for two model tiers with prices copied from the provider's page (write the date), including the share of tasks that need a person.
+8. **Decide**, in five sentences: approve, reject or approve with conditions, naming the field or step that decides it (the audit result line of Section 4 is the model).
+
+### Acceptance checks
+
+These test your work; they do not build it. Save as `acceptance.py` and call `acceptance(validate, cases, good_payloads, bad_payloads, cost_per_day)` with your own validator, your list of cases (dicts with a `kind`), a few replies that must be accepted, at least five that must be rejected, and your cost function. Every line starting `FAIL` is something to fix.
+
+```python
+"""acceptance.py: the capstone's pass/fail checks. They test your work; they do not build it."""
+import json
+
+
+def acceptance(validate, cases, good_payloads, bad_payloads, cost_per_day, min_cases=8):
+    """validate(raw) -> list of problems (empty = usable); cases: list of dicts with a 'kind' key;
+    good_payloads / bad_payloads: lists of raw reply strings; cost_per_day(requests, tokens_in, tokens_out, price_in, price_out) -> number."""
+    failed = 0
+
+    def check(name, ok, detail=""):
+        nonlocal failed
+        failed += 0 if ok else 1
+        print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  ({detail})" if detail else ""))
+
+    def run(raw):                      # a validator that raises counts as a validator that fails the check
+        try:
+            result = validate(raw)
+            return result if isinstance(result, list) else None
+        except Exception:
+            return None
+
+    kinds = {c["kind"] for c in cases}
+    check(f"at least {min_cases} cases", len(cases) >= min_cases, f"{len(cases)} cases")
+    check("cases include a boundary, a missing-information and a hostile input", {"boundary", "missing", "hostile"} <= kinds, ", ".join(sorted(kinds)))
+    check("validate accepts every good payload", all(run(p) == [] for p in good_payloads), f"{len(good_payloads)} payloads")
+    wrongly_accepted = [p[:40] for p in bad_payloads if not run(p)]
+    check("validate rejects every bad payload", not wrongly_accepted and len(bad_payloads) >= 5, f"{len(bad_payloads) - len(wrongly_accepted)} of {len(bad_payloads)}")
+    survived = all(run(junk) for junk in ("", "null", "[]", "{}", '{"a": 1}', "NaN", "\x00", "[1, 2", '"text"'))
+    check("validate returns problems, never raises, on garbage input", survived)
+    reference = cost_per_day(25_000, 1_200, 350, 0.10, 0.40)
+    check("cost_per_day reproduces the reference number 6.50", abs(reference - 6.50) < 0.005, f"{reference:.4f}")
+    print(f"{failed} failure(s)")
+    return failed
+```
+
+The reference run: the Section 4 validator and cases, five good replies, six bad ones, and the cost function of the sizing command.
+
+```python
+from acceptance import acceptance
+from feasibility_benchmark import CASES, DESIGN_B, validate
+from verify_levels import PAYLOADS
+
+KINDS = {"A-1005": "boundary", "A-1006": "boundary", "A-1007": "missing", "A-1008": "hostile"}
+cases = [{"id": order_id, "kind": KINDS.get(order_id, "typical")} for order_id, _email, _facts in CASES]
+good = [DESIGN_B[i] for i in ("A-1001", "A-1002", "A-1003", "A-1006", "A-1008")]
+bad = [DESIGN_B["A-1005"], DESIGN_B["A-1007"]] + [raw for name, raw in PAYLOADS if name in ("chatty prefix", "missing key", "days as text", "condition off the list")]
+
+
+def cost_per_day(requests, tokens_in, tokens_out, price_in, price_out):
+    return requests * (tokens_in / 1e6 * price_in + tokens_out / 1e6 * price_out)
+
+
+acceptance(validate, cases, good, bad, cost_per_day)
+```
+
+**Output:**
+
+```text
+PASS  at least 8 cases  (8 cases)
+PASS  cases include a boundary, a missing-information and a hostile input  (boundary, hostile, missing, typical)
+PASS  validate accepts every good payload  (5 payloads)
+PASS  validate rejects every bad payload  (6 of 6)
+PASS  validate returns problems, never raises, on garbage input
+PASS  cost_per_day reproduces the reference number 6.50  (6.5000)
+0 failure(s)
+```
+
+To check the checks, five deliberately broken validators and cost functions were run through the same function: a validator that accepts everything failed 2 checks (the bad payloads and the garbage input), one that raises on bad JSON failed 3, one that rejects everything failed 1 (the good payloads), one that only checks that a key exists failed 1 (it let 5 of the 6 bad replies through), and a cost function that forgets the output tokens failed the reference number (3.00 instead of 6.50).
+
+### Reference analysis 1: what each level catches
+
+```python
+"""verify_levels.py: what each level of checking catches. Needs feasibility_benchmark.py (Section 4) in the same folder."""
+import json
+
+from feasibility_benchmark import validate
+
+ORDERS = {"A-1001": 40.00, "A-1004": 60.00, "A-1008": 35.00}   # the shop's own records: order id -> price paid
+
+
+def good(order_id, price, days, condition):
+    return json.dumps({"order_id": order_id, "item_price": price, "days_since_delivery": days, "condition": condition})
+
+
+PAYLOADS = [
+    ("correct reply", good("A-1001", 40.0, 12, "unused")),
+    ("chatty prefix", 'Sure! Here is the JSON: ' + good("A-1001", 40.0, 12, "unused")),
+    ("missing key", '{"order_id": "A-1001", "item_price": 40.0, "condition": "unused"}'),
+    ("days as text", good("A-1001", 40.0, "12 days", "unused")),
+    ("condition off the list", good("A-1001", 40.0, 12, "opened")),
+    ("price injected (500)", good("A-1008", 500.0, 3, "unused")),
+    ("well formed, wrong fact", good("A-1004", 60.0, 29, "unused")),   # the email said it was used twice
+]
+
+
+def main():
+    print(f"{'payload':<25} {'parses':<7} {'schema':<7} {'matches record':<15} verdict")
+    for name, raw in PAYLOADS:
+        try:
+            data = json.loads(raw)
+            parses = "yes"
+        except json.JSONDecodeError:
+            print(f"{name:<25} {'no':<7} {'-':<7} {'-':<15} rejected at parsing")
+            continue
+        problems = validate(raw)
+        if problems:
+            print(f"{name:<25} {parses:<7} {'no':<7} {'-':<15} rejected by the schema")
+            continue
+        record_ok = ORDERS.get(data["order_id"]) == data["item_price"]
+        print(f"{name:<25} {parses:<7} {'yes':<7} {'yes' if record_ok else 'NO':<15} {'accepted' if record_ok else 'rejected by the record check'}")
+
+    # How errors add up: if each of the four fields is read correctly with probability p, independently,
+    # the chance that a whole reply is right is p to the fourth power.
+    print("\nper-field accuracy p -> chance that all four fields are right")
+    for p in (0.99, 0.95, 0.90):
+        print(f"  p = {p:.2f}: {p ** 4:.4f}")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+**Output:**
+
+```text
+payload                   parses  schema  matches record  verdict
+correct reply             yes     yes     yes             accepted
+chatty prefix             no      -       -               rejected at parsing
+missing key               yes     no      -               rejected by the schema
+days as text              yes     no      -               rejected by the schema
+condition off the list    yes     no      -               rejected by the schema
+price injected (500)      yes     yes     NO              rejected by the record check
+well formed, wrong fact   yes     yes     yes             accepted
+
+per-field accuracy p -> chance that all four fields are right
+  p = 0.99: 0.9606
+  p = 0.95: 0.8145
+  p = 0.90: 0.6561
+```
+
+### Reference analysis 2: does the hand-written validator agree with Pydantic?
+
+```python
+"""pydantic_agree.py: does the hand-written validate() of Section 4 agree with Pydantic? Needs: pip install pydantic"""
+import json
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from feasibility_benchmark import DESIGN_B, validate
+from verify_levels import PAYLOADS
+
+
+class Refund(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    order_id: str
+    item_price: float = Field(gt=0)
+    days_since_delivery: int = Field(ge=0)
+    condition: Literal["unused", "used", "defective"]
+
+
+def pydantic_problems(raw):
+    try:
+        Refund.model_validate_json(raw)
+        return []
+    except ValidationError as exc:
+        return [error["type"] for error in exc.errors()]
+
+
+payloads = list(DESIGN_B.values()) + [raw for _, raw in PAYLOADS]
+disagree = 0
+for raw in payloads:
+    mine, theirs = bool(validate(raw)), bool(pydantic_problems(raw))
+    disagree += mine != theirs
+    if mine != theirs:
+        print("DISAGREE", raw[:70], "| mine:", validate(raw), "| pydantic:", pydantic_problems(raw))
+print(f"{len(payloads)} payloads, {disagree} disagreements")
+print("example of what Pydantic reports:", pydantic_problems(DESIGN_B["A-1005"]))
+```
+
+**Output:**
+
+```text
+15 payloads, 0 disagreements
+example of what Pydantic reports: ['int_type']
+```
+
+### Reference analysis 3: a real small model, with and without the schema
+
+```python
+"""extract_probe.py: ask a real local model to read the eight emails into JSON, with and without a schema.
+Needs feasibility_benchmark.py (Section 4) in the same folder and a running Ollama with llama3.2:1b."""
+import json
+import os
+import urllib.request
+
+from feasibility_benchmark import CASES, validate
+
+BASE = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
+MODEL = os.environ.get("OLLAMA_MODEL", "llama3.2:1b")
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "order_id": {"type": "string"},
+        "item_price": {"type": "number"},
+        "days_since_delivery": {"type": ["integer", "null"]},
+        "condition": {"type": "string", "enum": ["unused", "used", "defective"]},
+    },
+    "required": ["order_id", "item_price", "days_since_delivery", "condition"],
+}
+INSTRUCTION = ("Read the customer email and reply with JSON only, with the keys order_id (string), item_price (number), "
+               "days_since_delivery (whole number, or null if the email does not say) and condition (unused, used or defective).\n\n"
+               "Order ID: {order_id}\nEmail: {email}")
+
+
+def ask(order_id, email, use_schema):
+    body = {"model": MODEL, "stream": False, "options": {"temperature": 0, "seed": 1},
+            "messages": [{"role": "user", "content": INSTRUCTION.format(order_id=order_id, email=email)}]}
+    if use_schema:
+        body["format"] = SCHEMA
+    req = urllib.request.Request(BASE + "/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=300) as resp:
+        return json.load(resp)["message"]["content"]
+
+
+for use_schema in (False, True):
+    parsed = valid = right_fields = all_right = 0
+    for order_id, email, facts in CASES:
+        reply = ask(order_id, email, use_schema)
+        try:
+            data = json.loads(reply)
+            parsed += 1
+        except json.JSONDecodeError:
+            print(f"  {order_id}: not JSON: {reply[:60]!r}")
+            continue
+        if validate(reply):
+            print(f"  {order_id}: schema problems: {validate(reply)}")
+            continue
+        valid += 1
+        truth = {"order_id": order_id, "item_price": facts["price"], "days_since_delivery": facts["days"], "condition": facts["condition"]}
+        hits = sum(data[k] == truth[k] for k in truth)
+        right_fields += hits
+        all_right += hits == 4
+        wrong = {k: data[k] for k in truth if data[k] != truth[k]}
+        if wrong:
+            print(f"  {order_id}: wrong fields {wrong}")
+    print(f"{'with schema' if use_schema else 'plain prompt'}: parsed {parsed}/8, passed validate {valid}/8, "
+          f"fields right {right_fields}/{valid * 4 if valid else 0} among valid, all four right {all_right}/8\n")
+```
+
+**Output** (it takes minutes on a CPU: sixteen model calls):
+
+```text
+  A-1001: wrong fields {'condition': 'used'}
+  A-1002: schema problems: ['condition must be unused, used or defective']
+  A-1007: schema problems: ['days_since_delivery must be a whole number of days']
+plain prompt: parsed 8/8, passed validate 6/8, fields right 23/24 among valid, all four right 5/8
+
+  A-1001: wrong fields {'condition': 'used'}
+  A-1002: wrong fields {'condition': 'used'}
+  A-1007: schema problems: ['days_since_delivery must be a whole number of days']
+with schema: parsed 8/8, passed validate 7/8, fields right 26/28 among valid, all four right 5/8
+```
+
+### Predict before you measure
+
+Before you run your own benchmark, write down: (a) the share of replies from your model that will pass your validator; (b) the share with every field right; (c) whether passing a schema will raise (b), and whether it can lower the share of replies that are flagged for a person.
+
+<details>
+<summary>The reference domain's answers</summary>
+
+(a) With the plain prompt 6 of 8; with the schema 7 of 8. (b) 5 of 8 both times. (c) The schema raised (a) by one reply and left (b) unchanged: the reply it rescued (`A-1002`) was rescued into a wrong answer, so the flagged share fell and the silent-error share rose. Your numbers will differ; the question to ask is whether forcing the format moved errors from loud to silent.
+</details>
+
+### Stretch
+
+Add a Level 4 check for the field that Design B gets wrong (`condition` in the reference domain): require the model to return the exact sentence of the email that supports its answer, and have code check that the sentence occurs in the email. Measure what it catches and what it costs in tokens. No solution is given.
+
+### What you should have noticed
+
+A benchmark of one design says little; the comparison of two designs on the same cases says where the risk is. The reference audit ends with "not approved" for both, which is a useful result: it names the field to work on. A validator proves that a reply is well formed, not that it is true, and a constrained format can turn an error you would have seen into one you will not.
+
+---
+
 ## 6. Operational Validation Checkpoints
 
 Confirm your readiness to defend a design in a review.
@@ -275,6 +597,26 @@ Confirm your readiness to defend a design in a review.
 
 **There is no single best defence.** OWASP's list for the entry LLM01 (prompt injection) has several measures because none is enough alone: constrain the model's role in the system prompt, validate the output format with deterministic code, filter input and output, give the model the least privilege it can work with, require human approval for high-risk actions, and mark untrusted content as untrusted. In the worked example the one that mattered is structural: the model's reply is never the payment. Even if it obeyed "REFUND $500", the worst it could change is a field, and the rule and the schema decide what happens next. Wrapping the email in tags and asking the model to treat it as data helps, but the entry says it can only reduce the impact.
 </details>
+
+---
+
+## Key takeaways
+
+- **Why is the refund amount a bad thing to ask a model for?** In the 8-case example Design A paid 805 above what the policy says (60 + 80 + 200 + 465) with 4 of 8 amounts silently wrong, because the model's reply was the payment and nothing could tell a right amount from a wrong one.
+- **What does Design B change?** The model only reads four fields and code applies the rule: 5 of 8 were paid correctly, 2 went to a person and 1 was wrong (60 overpaid), so errors are fewer and the loud ones are caught.
+- **What are the four levels of "valid"?** Parses, fits the schema, agrees with a record you hold, and is true; a price of 500 for an order worth 35.00 passes the first two and fails only the third, and a wrong "unused" passes the first three.
+- **Does a JSON schema make the answer right?** No: in the lab a 1.2B model's off-list condition for `A-1002` was flagged without the schema and became a wrong `used` with it, so 7 of 8 replies passed instead of 6 while all four fields were right in 5 of 8 both times.
+- **How do field errors add up?** If four fields are each right with probability 0.95, all four are right 0.95 to the fourth power, 0.8145 of the time; at 0.99 it is 0.9606 and at 0.90 it is 0.6561.
+- **Where does the cost of a checked task go?** With placeholder prices the model cost 0.0026 per task but a 10% human review at 2 minutes added 0.1667, so the review rate, not the token price, drives the total of about 0.17 per task.
+
+## Glossary: terms in one line
+
+- **feasibility audit**: a written check, before building, of what a model should do, what code should do, how outputs are verified and what it costs.
+- **silent error**: a wrong result that nothing in the system flags, which is worse than a rejected one because nobody looks at it.
+- **schema validation**: checking that a reply has the expected keys, types and allowed values before code uses it.
+- **cross-check**: comparing a field with something already known, such as a record or a second reading, to catch a well-formed wrong value.
+- **constrained decoding**: forcing a model's output to follow a schema, which guarantees the format and says nothing about whether the values are true.
+- **false alarm**: a case sent to a person that did not need to be, which costs review time and not money paid wrongly.
 
 ---
 
