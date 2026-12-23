@@ -4,349 +4,291 @@
 
 > [!TIP]
 > **The Golden Rule of Generative AI:**
-> **Large Language Models are probabilistic next-token prediction engines, not deterministic database engines or conscious reasoning entities.** Fluency is a mathematical consequence of cross-entropy loss minimization over vast human corpora; factuality is not guaranteed. Never mistake grammatical perfection for factual truth—always anchor LLM generations with external ground truth (RAG), strict schema validators, and deterministic unit tests.
+> **A language model is a machine that assigns a probability to every possible next token, and a generation is a chain of draws from those probabilities. It is not a database lookup and it is not a calculator.** The training objective rewards text that fits the training text; it does not check a claim against the world. A fluent sentence is therefore not evidence that the sentence is true: anchor what matters with retrieval, schema validators and deterministic tests.
 
 ---
 
 ## 1. Visual Mental Models: The Autoregressive Generation Engine
 
-For decades, software engineering relied on deterministic computation: given an input $x$ and an algorithm $f$, the output $y = f(x)$ is predictable, reproducible, and bounded.
+Classic software is deterministic: given an input $x$ and an algorithm $f$, the output $y = f(x)$ is the same every time.
 
-Generative AI introduces **probabilistic sequence synthesis**. Given a sequence of tokens (words, sub-words, or characters), the model computes a conditional probability distribution over an entire fixed vocabulary $\mathcal{V}$ (typically 32,000 to 128,000 unique tokens) to predict what single token comes next:
+Generative AI adds **probabilistic sequence synthesis**. Given a sequence of tokens, the model computes a probability distribution over its whole fixed vocabulary $\mathcal{V}$ (from about 32,000 entries for LLaMA 1 and 2 to about 200,000 for `o200k_base`; Lesson 07 of the tokens track measured them) and a token is drawn from it:
 
 $$P(w_{t} \mid w_1, w_2, \dots, w_{t-1})$$
 
-**Step 1: Input & Transformer Core**
+**Step 1: Input and transformer core**
 
 ```mermaid
 flowchart TD
-    Text["Input: 'The capital of France is'"] --> Embed["Token Embeddings + Positional Encoding"]
-    Embed --> Layers["Stacked Transformer Decoder Blocks (70B+ Params)"]
-    Layers --> Logits["Unnormalized Output Scores (Logits across 100k vocab)"]
+    Text["Input: 'The capital of France is'"] --> Embed["Token embeddings + positional information"]
+    Embed --> Layers["Stacked transformer decoder blocks"]
+    Layers --> Logits["Raw output scores (logits), one per vocabulary entry"]
 ```
 
-**Step 2: Probabilistic Token Selection & Loop**
+**Step 2: Probabilistic token selection and the loop**
 
 ```mermaid
 flowchart TD
-    Logits["Logits (100k vocab)"] --> Softmax["Softmax -> Sampling (Temp / Top-p / Greedy)"]
-    Softmax --> NextToken["' Paris' (p=0.88) -> Append & Repeat"]
+    Logits["Logits, one per vocabulary entry"] --> Softmax["Softmax, then sampling (temperature, top-p) or greedy"]
+    Softmax --> NextToken["One token, for example ' Paris' -> append and repeat"]
 ```
 
 ### The Autoregressive Loop: Token-by-Token Generation
 
-The model does **not** generate sentences or paragraphs in a single step. It runs in a recurrent loop where each newly sampled token is appended to the prompt, and the expanded prompt is fed back through the transformer:
+The model does **not** produce a sentence in one step. Each sampled token is appended to the prompt and the longer prompt goes through the model again:
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant E as Engine
-    participant M as Transformer LLM
+    participant M as Language model
     participant O as Output
 
     E->>M: ["The", " capital", " of", " France", " is"]
-    M-->>E: " Paris" (p=0.88)
+    M-->>E: distribution over the vocabulary, draw " Paris"
     E->>O: Emit " Paris"
     E->>M: [..., " is", " Paris"]
-    M-->>E: "." (p=0.94) -> Emit "."
+    M-->>E: distribution, draw "."
+    E->>O: Emit "."
     E->>M: [..., " Paris", "."]
-    M-->>E: "<|end_of_text|>" (halt)
+    M-->>E: distribution, draw the end-of-text token (stop)
 ```
+
+The tokens and their order are what a real model might do; no probabilities are shown on purpose, because the diagram is a picture of the loop, not a measurement. Section 5 computes real ones for a small made-up set of scores.
 
 ---
 
 ## 2. Structural Taxonomy: Generative vs. Discriminative vs. Deterministic
 
-| Dimension | Deterministic Code (Traditional) | Discriminative AI (Classic ML) | Generative AI (LLMs / Diffusion) |
+| Dimension | Deterministic code | Discriminative ML | Generative AI (LLMs, diffusion) |
 | :--- | :--- | :--- | :--- |
-| **Core Job** | Execute explicit logic rules ($y = f(x)$) | Classify, score, or categorize ($P(y \mid x)$ where $y \in \{0, 1, \dots, K\}$) | Synthesize new plausible sequences ($P(x)$ or $P(x_{t} \mid x_{<t})$) |
-| **Output Space** | Fixed variable types (int, string, struct) | Bounded discrete label or continuous scalar | Unbounded high-dimensional media (text, code, image, audio) |
-| **Typical Problem** | Calculate tax on an invoice | Detect spam, predict customer churn, recognize faces | Write unit tests, summarize medical records, generate frontend UI |
-| **Failure Mode** | Unhandled exception / NullPointerException | False Positive or False Negative | **Hallucination**: Fluently composed falsehoods |
-| **Compute Cost** | Microseconds on CPU | Milliseconds on CPU/GPU | Hundreds of milliseconds on high-end GPU clusters ($H100$) |
-| **Reproducibility** | 100% deterministic | Deterministic given fixed weights | Stochastic by default (controlled by temperature seed) |
+| **Core job** | Execute explicit rules ($y = f(x)$) | Score or classify ($P(y \mid x)$ over a fixed set of labels) | Produce new sequences ($P(x_{t} \mid x_{<t})$) |
+| **Output space** | Fixed types (int, string, struct) | A label or a number | Open-ended: text, code, images, audio |
+| **Typical problem** | Calculate tax on an invoice | Detect spam, predict churn | Draft a reply, write a test, summarise a record |
+| **Failure mode** | An exception or a wrong branch | A wrong label (false positive, false negative) | A fluent wrong answer (hallucination) |
+| **Cost per call** | Tiny and predictable | Usually small | Usually the largest of the three, and it grows with output length: measure it for your model |
+| **Reproducibility** | Identical every run | Identical for fixed weights | Varies from run to run unless you fix the seed or use greedy decoding |
+
+The next lesson compares the last two columns in detail, with a measured example.
 
 ---
 
-## 3. The Three Fundamental Axioms for Backend Engineers
+## 3. Three Facts Every Backend Engineer Should Hold
 
-1. **Axiom 1: Next-token prediction is the sole training objective.**
-   LLMs do not possess an internal model of "truth". They are trained via gradient descent to minimize the surprise (cross-entropy loss) of predicting the next token in billions of crawled web pages, GitHub repositories, and books. If bad code or false facts appeared frequently in the training distribution, the model will cheerfully synthesize bad code and false facts.
-2. **Axiom 2: Hallucination is a feature, not a bug.**
-   The ability of an LLM to generate creative poetry, synthesize novel code solutions, and brainstorm architecture options stems from the *same* sampling mechanism that invents non-existent API endpoints. An LLM that could never hallucinate could only repeat memorized sentences verbatim.
-3. **Axiom 3: LLMs have zero persistent state between requests.**
-   An LLM does not "remember" previous conversations. Each request is a standalone stateless inference pass. Multi-turn chat is created artificially by the backend, which concatenates past message history into the input context window before sending it to the model.
+1. **Fact 1: Pretraining optimises one thing, the probability of the next token.**
+   A model is trained by gradient descent to put high probability on the token that actually came next in a very large body of text (Section 5 computes the probabilities). Truth is not part of that objective, so a claim that appears often and fluently is likely, whether or not it is correct.
+2. **Fact 2: Fluent errors come from the same mechanism as fluent answers.**
+   [Kalai, Nachum, Vempala and Zhang (2025)](https://arxiv.org/abs/2509.04664) argue that such errors "originate simply as errors in binary classification": if a model cannot tell a false statement from a true one, plausible falsehoods follow, and benchmarks that reward guessing over saying "I don't know" keep them alive. The same paper pushes back on the slogan that hallucination is inevitable: it says a model that never hallucinates could be built from a question-answer table and a calculator that otherwise outputs "I don't know" (my gloss: such a model would not be a useful general language model). So treat hallucination as an error rate to measure and design around, not as a law of nature and not as a feature.
+3. **Fact 3: The model keeps no memory between requests; whatever continuity you see is added by the application.**
+   OpenAI's documentation says "each text generation request is independent and stateless" and offers its own state features (`previous_response_id`, a Conversations API) for the application's convenience; Anthropic's Messages API reference calls itself usable for "stateless multi-turn conversations", where you send the prior turns with every request. Either way the model itself starts from the tokens it is given.
 
 ---
 
-## 4. Production War Story: The Confident Fabricator
+## 4. Worked Example: The Test That Cannot Fail
 
-```
-INCIDENT SUMMARY: INC-8812
-SEVERITY: P1 - Production Outage
-IMPACT: 14,000 checkout transactions failed with HTTP 500; $420,000 in lost revenue.
-ROOT CAUSE: A backend engineer asked an LLM to generate an Stripe integration script; the LLM fluently invented a non-existent parameter.
-```
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup is invented to show how a mechanism fails. It names no real company, provider, team, date or money amount, and `PaymentClient` is a stand-in class written for this lesson. Everything it prints was produced by running the code below.
 
-### Incident Timeline
-
-**Step 1: Generation & Mocked CI**
+**Setup.** A backend engineer asks an assistant for code that charges a card through a payment provider's SDK and also converts currency. The assistant writes a call that looks right: a plausible argument name, `auto_settle_currency`, that the SDK's `charge` function does not have. The engineer's test replaces the SDK client with a hand-made mock and passes.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as Backend Engineer
-    participant LLM as ChatGPT / Claude
-    participant CI as CI Pipeline
+    participant Dev as Engineer
+    participant LLM as Assistant
+    participant CI as Unit tests
+    participant Prod as Real SDK in production
 
-    Dev->>LLM: "Charge card + auto-convert currency"
-    LLM-->>Dev: Code with auto_settle_currency="USD"
-    Note over Dev: Code looks clean — unit test mocks Stripe
-    Dev->>CI: PR merged (mocks pass 100%)
+    Dev->>LLM: Charge a card and convert currency
+    LLM-->>Dev: Code that passes an argument the SDK does not have
+    Dev->>CI: Run tests against a hand-made mock
+    CI-->>Dev: Passed (a bare mock accepts any call)
+    Dev->>Prod: Deploy
+    Prod-->>Dev: TypeError on every charge call
 ```
 
-**Step 2: Production Outage**
+**The mechanism, run.** The program below calls the generated `checkout` three ways: with a bare `MagicMock`, with a mock built from the real class's signature (`create_autospec`), and with the real class. It uses only the standard library, so it has a Run button.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant CI as CI Pipeline
-    participant Prod as Payment Gateway
-    participant Stripe as Stripe API
+```python
+from unittest import mock
 
-    CI->>Prod: Deploy to production pods
-    Prod->>Stripe: POST /v1/charges (auto_settle_currency: "USD")
-    Stripe-->>Prod: 400 Bad Request: unknown parameter
-    Note over Prod: 14,000 requests fail across 45 min
+
+class PaymentClient:
+    """A stand-in for a payment provider's SDK client. Its real signature is the contract."""
+
+    def charge(self, amount, currency, source):
+        return {"status": "ok"}
+
+
+def checkout(client):
+    # The line an assistant might write: it looks right, but the last argument does not exist.
+    return client.charge(amount=1999, currency="usd", source="tok_visa", auto_settle_currency="USD")
+
+
+# 1. A hand-made mock accepts any call, so this test passes.
+loose = mock.MagicMock()
+checkout(loose)
+print("MagicMock test: passed")
+print("  recorded call arguments:", sorted(loose.charge.call_args.kwargs))
+
+# 2. A mock that copies the real signature refuses the invented argument.
+strict = mock.create_autospec(PaymentClient, instance=True)
+try:
+    checkout(strict)
+except TypeError as e:
+    print("autospec test : failed ->", e)
+
+# 3. The real class refuses it too, with the same kind of error.
+try:
+    checkout(PaymentClient())
+except TypeError as e:
+    print("real class    : failed ->", e)
 ```
 
-### The Post-Mortem
+**Output:**
 
-- **The Fallacy**: The engineer assumed that because the LLM generated grammatically perfect Python code with accurate variable names, the parameter `auto_settle_currency` must exist in the real Stripe API.
-- **The Reality**: The LLM recognized that "currency auto-settlement" was semantically plausible and synthesized a convincing parameter name out of its probabilistic weights.
-- **The Remediation**:
-  1. Mandated end-to-end integration tests hitting sandbox provider APIs instead of relying on manually mocked unit tests.
-  2. Banned copying LLM-generated API client code without verifying against official published SDK documentation.
-  3. Integrated static type analysis with strict library stubs (`mypy --strict`, `tsc`).
+```text
+MagicMock test: passed
+  recorded call arguments: ['amount', 'auto_settle_currency', 'currency', 'source']
+autospec test : failed -> got an unexpected keyword argument 'auto_settle_currency'
+real class    : failed -> PaymentClient.charge() got an unexpected keyword argument 'auto_settle_currency'
+```
+
+**Why it happens.** Two separate things line up. First, the assistant produces the *likeliest-looking* argument for the job, not a checked one: nothing in next-token prediction looks the argument up in the SDK (Fact 1 and Fact 2). Second, a `MagicMock` has no signature, so it records any call (the output lists `auto_settle_currency` among the recorded keywords) and returns success; that test measured nothing about the real interface. The autospecced double and the real class refuse the call with a `TypeError`. Python's documentation says autospecced functions "will have their arguments checked to ensure that they are called with the correct signature".
+
+**What would catch it.**
+
+1. Build test doubles from the real signature (`create_autospec`), or generate the fake client from the provider's published specification, so the double cannot accept more than the real thing.
+2. Run a contract or sandbox test against the provider's real test mode before release; a signature check only helps as far as the double mirrors the SDK.
+3. Add static checks where the SDK ships type information (a type checker flags an unknown keyword argument).
 
 ---
 
-## 5. Multi-Language Production Implementations: Autoregressive Sampling Engine
+## 5. Runnable Python Example: From Scores to Probabilities to Tokens
 
-To understand how an LLM transforms raw numbers (logits) into words, study this deterministic sampling simulator that converts vocabulary scores into probability distributions.
+The model's last layer produces one raw score per vocabulary entry (a *logit*). **Softmax** turns scores into probabilities, and **temperature** divides the scores first: low temperature sharpens the distribution, high temperature flattens it. The six scores below are made up for this demo; a real model has tens of thousands. The program uses only the standard library, so it has a Run button.
 
-### Python (`autoregressive_sampling.py`)
+### Python (`sampling.py`)
 
-````carousel
 ```python
 import math
 import random
-from typing import List, Tuple
 
-# Simulated vocabulary
 VOCABULARY = [" Paris", " London", " Berlin", " Rome", " Madrid", " Tokyo"]
+LOGITS = [8.5, 3.2, 2.1, 1.8, 1.2, 0.4]      # raw scores, made up for this demo
 
-# Raw unnormalized model output scores (Logits)
-LOGITS = [8.5, 3.2, 2.1, 1.8, 1.2, 0.4]
 
-def softmax(logits: List[float], temperature: float = 1.0) -> List[float]:
-    """Applies temperature scaling and softmax normalization."""
-    # Prevent divide-by-zero
-    temp = max(temperature, 1e-5)
-    scaled_logits = [l / temp for l in logits]
-    max_logit = max(scaled_logits) # Numerical stability trick
-    exp_logits = [math.exp(l - max_logit) for l in scaled_logits]
-    total_exp = sum(exp_logits)
-    return [e / total_exp for e in exp_logits]
+def softmax(logits, temperature=1.0):
+    """Temperature scaling, then softmax. Subtracting the maximum avoids overflow."""
+    scaled = [x / max(temperature, 1e-5) for x in logits]
+    top = max(scaled)
+    exps = [math.exp(x - top) for x in scaled]
+    total = sum(exps)
+    return [e / total for e in exps]
 
-def sample_next_token(vocab: List[str], probs: List[float]) -> Tuple[str, float]:
-    """Selects a token according to the probability distribution."""
-    r = random.random()
-    cumulative = 0.0
-    for token, prob in zip(vocab, probs):
-        cumulative += prob
+
+def sample(probs, rng):
+    """Pick an index with the given probabilities (inverse-CDF sampling)."""
+    r, cumulative = rng.random(), 0.0
+    for i, p in enumerate(probs):
+        cumulative += p
         if r <= cumulative:
-            return token, prob
-    return vocab[-1], probs[-1]
+            return i
+    return len(probs) - 1
 
-if __name__ == "__main__":
-    print("=== NEXT-TOKEN PROBABILISTIC SAMPLING ===")
-    for temp in [0.2, 0.7, 1.5]:
-        probabilities = softmax(LOGITS, temperature=temp)
-        print(f"\nTemperature: {temp}")
-        for token, prob in zip(VOCABULARY, probabilities):
-            print(f"  {token:<10}: {prob * 100:6.2f}%")
-        
-        chosen_token, chosen_prob = sample_next_token(VOCABULARY, probabilities)
-        print(f"  👉 Sampled Token: '{chosen_token.strip()}' (p = {chosen_prob * 100:.2f}%)")
+
+for temp in (0.2, 0.7, 1.0, 1.5):
+    probs = softmax(LOGITS, temp)
+    row = "  ".join(f"{v.strip()}={p * 100:5.2f}%" for v, p in zip(VOCABULARY, probs))
+    print(f"T={temp:<4} {row}")
+
+rng = random.Random(7)            # a seeded generator, so every run prints the same picks
+print()
+for temp in (0.7, 1.5):
+    probs = softmax(LOGITS, temp)
+    picks = [VOCABULARY[sample(probs, rng)].strip() for _ in range(10)]
+    print(f"10 draws at T={temp}: {picks}")
 ```
 
-<!-- slide -->
+**Output:**
 
-### TypeScript / Node.js (`autoregressive_sampling.ts`)
-```typescript
-const VOCABULARY = [' Paris', ' London', ' Berlin', ' Rome', ' Madrid'];
-const RAW_LOGITS = [8.5, 3.2, 2.1, 1.8, 1.2];
+```text
+T=0.2  Paris=100.00%  London= 0.00%  Berlin= 0.00%  Rome= 0.00%  Madrid= 0.00%  Tokyo= 0.00%
+T=0.7  Paris=99.93%  London= 0.05%  Berlin= 0.01%  Rome= 0.01%  Madrid= 0.00%  Tokyo= 0.00%
+T=1.0  Paris=99.12%  London= 0.49%  Berlin= 0.16%  Rome= 0.12%  Madrid= 0.07%  Tokyo= 0.03%
+T=1.5  Paris=93.73%  London= 2.74%  Berlin= 1.31%  Rome= 1.08%  Madrid= 0.72%  Tokyo= 0.42%
 
-export function computeSoftmax(logits: number[], temperature: number = 1.0): number[] {
-  const temp = Math.max(temperature, 0.001);
-  const scaled = logits.map((l) => l / temp);
-  const maxLogit = Math.max(...scaled);
-
-  const expScores = scaled.map((l) => Math.exp(l - maxLogit));
-  const sumExp = expScores.reduce((acc, curr) => acc + curr, 0);
-
-  return expScores.map((score) => score / sumExp);
-}
-
-export function sampleToken(vocab: string[], probs: number[]): { token: string; prob: number } {
-  const rand = Math.random();
-  let cumulative = 0;
-
-  for (let i = 0; i < vocab.length; i++) {
-    cumulative += probs[i];
-    if (rand <= cumulative) {
-      return { token: vocab[i], prob: probs[i] };
-    }
-  }
-
-  return { token: vocab[vocab.length - 1], prob: probs[probs.length - 1] };
-}
-
-// Evaluate at Greedy (T=0.1) vs Creative (T=1.2)
-const greedyProbs = computeSoftmax(RAW_LOGITS, 0.1);
-console.log('Greedy Top Candidate:', VOCABULARY[0], (greedyProbs[0] * 100).toFixed(2) + '%');
+10 draws at T=0.7: ['Paris', 'Paris', 'Paris', 'Paris', 'Paris', 'Paris', 'Paris', 'Paris', 'Paris', 'Paris']
+10 draws at T=1.5: ['Paris', 'Paris', 'Paris', 'Paris', 'Paris', 'Paris', 'Paris', 'London', 'Paris', 'Paris']
 ```
 
-<!-- slide -->
-
-### Go (`autoregressive_sampling.go`)
-```go
-package main
-
-import (
-	"fmt"
-	"math"
-	"math/rand"
-	"time"
-)
-
-var vocab = []string{" Paris", " London", " Berlin", " Rome", " Madrid"}
-var logits = []float64{8.5, 3.2, 2.1, 1.8, 1.2}
-
-func computeSoftmax(raw []float64, temp float64) []float64 {
-	if temp < 1e-4 {
-		temp = 1e-4
-	}
-	scaled := make([]float64, len(raw))
-	maxVal := -1e9
-	for i, l := range raw {
-		scaled[i] = l / temp
-		if scaled[i] > maxVal {
-			maxVal = scaled[i]
-		}
-	}
-
-	sumExp := 0.0
-	expVals := make([]float64, len(raw))
-	for i, s := range scaled {
-		expVals[i] = math.Exp(s - maxVal)
-		sumExp += expVals[i]
-	}
-
-	probs := make([]float64, len(raw))
-	for i := range expVals {
-		probs[i] = expVals[i] / sumExp
-	}
-	return probs
-}
-
-func main() {
-	rand.Seed(time.Now().UnixNano())
-	probs := computeSoftmax(logits, 0.7)
-
-	fmt.Println("--- Next-Token Probability Distribution ---")
-	for i, token := range vocab {
-		fmt.Printf("%-10s : %6.2f%%\n", token, probs[i]*100)
-	}
-}
-```
-````
+Read the table row by row. At `T=1.0` Paris has 99.12% and London 0.49%; raising the temperature to 1.5 gives Paris 93.73% and London 2.74%. The wide gap comes from the *scores* (8.5 against 3.2), so even a high temperature leaves Paris far ahead. In the ten draws at `T=1.5` the 2.74% token `London` happened to appear once; a different seed would give a different sequence. With a fixed seed the draws repeat exactly; without one they differ on every run, which is the "varies from run to run" row of the table in Section 2.
 
 ---
 
-## 6. Practical CLI Workflows: Inspecting Live Token Probabilities
+## 6. Practical Workflows: Checking Numbers by Hand
 
-Modern LLM APIs permit engineers to inspect the exact top candidates and log probabilities computed during inference.
-
-### Inspecting Log Probabilities via cURL
+Two checks worth doing before you believe a number in a model's output or in an API response.
 
 ```bash
-curl https://api.openai.com/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $OPENAI_API_KEY" \
-  -d '{
-    "model": "gpt-4o-mini",
-    "messages": [{"role": "user", "content": "The capital of France is"}],
-    "temperature": 0.0,
-    "max_tokens": 1,
-    "logprobs": true,
-    "top_logprobs": 5
-  }' | jq '.choices[0].logprobs.content[0]'
+python -c "
+import math
+for logprob in (-0.000341, -8.129412):
+    print(f'logprob {logprob:>10} -> probability {math.exp(logprob):.6f}')
+n = 491_829_381_921_837
+print(len(str(n)), 'digits; digit sum', sum(map(int, str(n))), '; n % 3 =', n % 3, '; n // 3 =', n // 3)
+"
 ```
 
-**Expected Output:**
-```json
-{
-  "token": " Paris",
-  "logprob": -0.000341,
-  "top_logprobs": [
-    { "token": " Paris", "logprob": -0.000341 },
-    { "token": " Paris", "logprob": -8.129412 },
-    { "token": " the", "logprob": -10.45129 },
-    { "token": " universally", "logprob": -12.18921 },
-    { "token": " located", "logprob": -13.41928 }
-  ]
-}
+**Output:**
+
+```text
+logprob  -0.000341 -> probability 0.999659
+logprob  -8.129412 -> probability 0.000295
+15 digits; digit sum 75 ; n % 3 = 0 ; n // 3 = 163943127307279
 ```
 
-Notice that `" Paris"` has a log probability of $-0.000341$ (calculated as $e^{-0.000341} \approx 0.9996$, or **99.96% probability**)!
+- A **log probability** is the natural log of a probability, so the probability is `math.exp(logprob)`. A log probability of $-0.000341$ is a probability of 0.99966, and $-8.129412$ is 0.000295. Some APIs can return the log probabilities of the tokens they chose; look for the option in your provider's reference, and do not assume every provider offers it.
+- The number in Checkpoint 1 is divisible by 3 (its digits sum to 75), so a two-line check settles what a model could only guess at. That is the pattern for exact questions: let the model call the tool, and let the tool answer.
 
----
 
 ## 7. Operational Validation Checkpoints
 
-Confirm your fundamental mental model of generative systems with these technical scenarios.
+Confirm your fundamental mental model of generative systems with these scenarios.
 
 <details>
-<summary><b>Checkpoint 1: Why does an LLM confidently answer "Yes" when asked if a 15-digit composite number is prime?</b></summary>
+<summary><b>Checkpoint 1: Why can an LLM answer "Yes" when asked if the 15-digit number 491,829,381,921,837 is prime?</b></summary>
 
 **Analysis:**
-An LLM does not execute primality testing algorithms (like the Miller-Rabin test). It has no internal ALU executing division or modulo arithmetic.
-When prompted *"Is 491,829,381,921,837 prime?"*, the model generates tokens matching the syntactic tone of mathematical textbooks. Because primes are frequently discussed in academic prose with assertive declarations (*"Yes, this is an irreducible prime"*), the tokens for positive assertion have high probability weights. Without external tool-calling (calculators, Python REPLs), the LLM's response is an educated stylistic guess.
+The number is not prime: its digits sum to 75, so it is divisible by 3 (Section 6 shows `n % 3 = 0` and `n // 3 = 163943127307279`). A language model has no step that runs a divisibility test; it produces the tokens that are likely after the question, and for a number it has never seen the likeliest-looking continuation can be wrong, whatever the reason in a particular case. The reliable design is to let the model write a tool call (a calculator or a Python function) and let deterministic code answer.
 </details>
 
 <details>
-<summary><b>Checkpoint 2: What is the architectural difference between asking an LLM for a user's account balance vs querying a SQL database?</b></summary>
+<summary><b>Checkpoint 2: What is the architectural difference between asking an LLM for a user's account balance and querying a SQL database?</b></summary>
 
 **Comparison:**
-- **SQL Database Query:** Deterministic, stateful, ACID-compliant retrieval. Looks up the exact row in an index; returns accurate ground truth or `NOT FOUND`.
-- **Direct LLM Query:** Parametric, stateless, probabilistic generation. The LLM has no live connection to your banking ledger; it attempts to guess plausible numbers based on text patterns it has seen.
-- **The Correct Architecture:** The LLM is used strictly as a **natural language interface to generate structured tool calls** (e.g. `get_balance(user_id="alice")`), and the deterministic backend executes the actual SQL query.
+- **SQL query:** deterministic retrieval of the stored row; it returns the ground truth or no row.
+- **Asking the model directly:** it has no connection to your ledger. It can only produce a plausible-looking number.
+- **The right architecture:** the model proposes a structured tool call such as `get_balance(user_id="alice")`, your code validates the arguments, runs the query and returns the result to the model.
 </details>
 
 <details>
-<summary><b>Checkpoint 3: What happens mathematically to the token probability distribution when Temperature approaches 0?</b></summary>
+<summary><b>Checkpoint 3: What happens to the probabilities when temperature approaches 0?</b></summary>
 
-**Mathematical Behavior:**
-In the softmax equation:
-$$P(w_i) = \frac{e^{z_i / T}}{\sum_j e^{z_j / T}}$$
-As Temperature $T \to 0$:
-- The difference between the highest logit ($z_{\max}$) and all other logits approaches infinity.
-- The probability of the single top candidate approaches **1.0 (100%)**.
-- The probabilities of all other candidates approach **0.0 (0%)**.
-This collapses stochastic sampling into **Greedy Decoding (Argmax)**, making model output deterministic.
+**Analysis:**
+In $P(w_i) = \dfrac{e^{z_i / T}}{\sum_j e^{z_j / T}}$ the gaps between scores are divided by a shrinking $T$, so they grow without bound. If one score is strictly the largest, its probability approaches 1 and the others approach 0, which is greedy decoding. If the top two scores are equal, they share the probability (0.5 and 0.5 for equal top scores), so the limit is not always deterministic.
 </details>
+
+---
+
+
+## Further Reading & Sources
+
+- [Why Language Models Hallucinate (Kalai, Nachum, Vempala, Zhang, 2025)](https://arxiv.org/abs/2509.04664) - an argument that errors arise from statistical pressure in training and from benchmarks that reward guessing; the source for Fact 2 and the calibration remark.
+- [Survey of Hallucination in Natural Language Generation (Ji et al., 2022)](https://arxiv.org/abs/2202.03629) - a survey of metrics, causes and mitigation across generation tasks, including large language models.
+- [Conversation state (OpenAI)](https://developers.openai.com/api/docs/guides/conversation-state) - requests are stateless by default; the state features are the application's choice.
+- [Messages API (Anthropic)](https://platform.claude.com/docs/en/api/messages) - describes itself as usable for stateless multi-turn conversations.
+- [unittest.mock (Python documentation)](https://docs.python.org/3/library/unittest.mock.html) - `create_autospec` and signature checking, used in the worked example and lab.
 
 ---
 
