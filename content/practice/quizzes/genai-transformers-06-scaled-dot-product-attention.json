@@ -12,15 +12,15 @@
       "options": [
         {
           "id": "a",
-          "text": "1, because each product of two unit-variance numbers has variance 1 and the sum averages out"
+          "text": "d_k, so the standard deviation is the square root of d_k"
         },
         {
           "id": "b",
-          "text": "The square root of d_k, so the standard deviation is the fourth root of d_k"
+          "text": "1, because each product of two unit-variance numbers has variance 1 and the sum averages out"
         },
         {
           "id": "c",
-          "text": "d_k, so the standard deviation is the square root of d_k"
+          "text": "The square root of d_k, so the standard deviation is the fourth root of d_k"
         },
         {
           "id": "d",
@@ -28,7 +28,7 @@
         }
       ],
       "answer": [
-        "c"
+        "a"
       ],
       "explanation": "Each term q_i k_i has variance 1 and the d_k terms are independent, so the variances add to d_k (Section 2). Lab step 1 counted it exactly for d = 1 to 4 and got 1, 2, 3, 4."
     },
@@ -39,11 +39,11 @@
       "options": [
         {
           "id": "a",
-          "text": "31.28, close to the square root of 1024 = 32"
+          "text": "1.00, because the entries have unit variance"
         },
         {
           "id": "b",
-          "text": "1.00, because the entries have unit variance"
+          "text": "31.28, close to the square root of 1024 = 32"
         },
         {
           "id": "c",
@@ -55,7 +55,7 @@
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Table 1 prints 31.28 against 32.00. The 1.00 appears only in the last column, after dividing by the square root of d_k."
     },
@@ -70,11 +70,11 @@
         },
         {
           "id": "b",
-          "text": "Additive attention outperforms unscaled dot-product attention for larger d_k, and the authors suspect large dot products push the softmax into regions with extremely small gradients"
+          "text": "The two are identical in quality, and scaling matters only for float16 hardware"
         },
         {
           "id": "c",
-          "text": "The two are identical in quality, and scaling matters only for float16 hardware"
+          "text": "Additive attention outperforms unscaled dot-product attention for larger d_k, and the authors suspect large dot products push the softmax into regions with extremely small gradients"
         },
         {
           "id": "d",
@@ -82,7 +82,7 @@
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Section 3.2.1 says the two perform similarly for small d_k, that additive attention is better without scaling for larger d_k, and that the authors 'suspect' the small-gradient explanation. It is stated as a suspicion, not a proof."
     },
@@ -120,11 +120,11 @@
       "options": [
         {
           "id": "a",
-          "text": "81% of the queries, with a mean top weight of 0.969"
+          "text": "0% of the queries, with a mean top weight of 0.362"
         },
         {
           "id": "b",
-          "text": "0% of the queries, with a mean top weight of 0.362"
+          "text": "81% of the queries, with a mean top weight of 0.969"
         },
         {
           "id": "c",
@@ -136,7 +136,7 @@
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Scaled: 0% and 0.362. The unscaled column had 0.969 and 81%; 0.380 and the 14% belong to other rows of the table."
     },
@@ -147,23 +147,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The square root of 128, about 11.31, because each dot product is taken over one head's 128 entries"
+          "text": "The square root of 4096 = 64, because the model width sets the number of terms in the sum"
         },
         {
           "id": "b",
-          "text": "The square root of 4096 = 64, because the model width sets the number of terms"
+          "text": "128, because dividing by d_k alone gives unit variance for this head"
         },
         {
           "id": "c",
-          "text": "128, because dividing by d_k gives unit variance"
+          "text": "32, the number of heads, because each head receives one share of the score"
         },
         {
           "id": "d",
-          "text": "32, the number of heads, because each head receives one share of the score"
+          "text": "The square root of 128, about 11.31, because each dot product is taken over one head's 128 entries"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "The dot product runs over d_k = 4096 / 32 = 128 entries, so its variance is 128. The wrong divisor 64 left a spread of 0.177 in table 4, and dividing by 128 left 0.088."
     },
@@ -178,11 +178,11 @@
         },
         {
           "id": "b",
-          "text": "About 11.3, so the softmax saturates even more than before"
+          "text": "About 0.088, so the weights are close to uniform and attention becomes an average"
         },
         {
           "id": "c",
-          "text": "About 0.088, so the weights are close to uniform and attention becomes an average"
+          "text": "About 11.3, so the softmax saturates even more than before"
         },
         {
           "id": "d",
@@ -190,7 +190,7 @@
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "Variance 1/d_k means a standard deviation of 1/sqrt(128) = 0.088. Scores that close to each other give nearly equal weights. The 'divisor too big' error is the opposite failure of saturation."
     },
@@ -209,15 +209,15 @@
         },
         {
           "id": "c",
-          "text": "The exponential of s_j divided by the sum of the exponentials, with no dependence on p_i"
+          "text": "p_i times (1 if i = j else 0, minus p_j)"
         },
         {
           "id": "d",
-          "text": "p_i times (1 if i = j else 0, minus p_j)"
+          "text": "The exponential of s_j divided by the sum of the exponentials, with no dependence on p_i"
         }
       ],
       "answer": [
-        "d"
+        "c"
       ],
       "explanation": "The formula is p_i (delta_ij - p_j). When one weight is about 1 and the rest about 0, every entry of it is about 0 (the runner-up's slope p(1 - p) is about p)."
     },
@@ -282,11 +282,11 @@
       "options": [
         {
           "id": "a",
-          "text": "The attention output is the average of all the value rows"
+          "text": "The attention output is the plain average of all the value rows in the batch"
         },
         {
           "id": "b",
-          "text": "The keys and queries are identical"
+          "text": "The keys and queries are identical vectors, so the scores are all equal"
         },
         {
           "id": "c",
@@ -294,7 +294,7 @@
         },
         {
           "id": "d",
-          "text": "The softmax has overflowed to NaN"
+          "text": "The softmax has overflowed to NaN, so the output is no longer a number"
         }
       ],
       "answer": [
@@ -336,15 +336,15 @@
       "options": [
         {
           "id": "a",
-          "text": "They became even more one-hot than the unscaled run"
+          "text": "They moved to about 0.25 each, a plain average of the four value rows"
         },
         {
           "id": "b",
-          "text": "They stayed exactly the same as the sqrt(d_k) run"
+          "text": "They became even more one-hot than the unscaled run"
         },
         {
           "id": "c",
-          "text": "They moved to about 0.25 each, a plain average of the four value rows"
+          "text": "They stayed exactly the same as the sqrt(d_k) run"
         },
         {
           "id": "d",
@@ -352,7 +352,7 @@
         }
       ],
       "answer": [
-        "c"
+        "a"
       ],
       "explanation": "The scores' spread dropped to about 0.125 and the weights printed were 0.253, 0.241, 0.255, 0.251 and so on. Every row of weights still sums to 1."
     },
@@ -421,11 +421,11 @@
         },
         {
           "id": "b",
-          "text": "128 MiB, from 67,108,864 scores"
+          "text": "1 GiB, since each score needs 16 bytes"
         },
         {
           "id": "c",
-          "text": "1 GiB, since each score needs 16 bytes"
+          "text": "128 MiB, from 67,108,864 scores"
         },
         {
           "id": "d",
@@ -433,7 +433,7 @@
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "8192 squared = 67,108,864 scores times 2 bytes = 128 MiB; 32 heads of one layer and one sequence reach 4 GiB. 2 MiB is the 1,024-token figure."
     },
@@ -448,15 +448,15 @@
         },
         {
           "id": "b",
-          "text": "Check that the loss goes down during the first hundred steps"
+          "text": "Check that the training loss goes down during the first hundred steps of the run"
         },
         {
           "id": "c",
-          "text": "Check that every row of weights sums to 1"
+          "text": "Check that every row of attention weights sums to 1 after the softmax"
         },
         {
           "id": "d",
-          "text": "Count the parameters of the layer"
+          "text": "Count the parameters of the layer and compare with the expected number"
         }
       ],
       "answer": [
@@ -471,7 +471,7 @@
       "options": [
         {
           "id": "a",
-          "text": "It guarantees the attention weights stay below 0.99 throughout training"
+          "text": "It guarantees the attention weights stay below 0.99 throughout the whole of training"
         },
         {
           "id": "b",
@@ -483,7 +483,7 @@
         },
         {
           "id": "d",
-          "text": "It proves that dot-product attention is better than additive attention"
+          "text": "It proves that dot-product attention is better than additive attention for every d_k"
         }
       ],
       "answer": [
