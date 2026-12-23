@@ -27,33 +27,33 @@ sequenceDiagram
     participant Kernel as Stable Softmax
     participant Mon as Entropy Gate
 
-    Head->>Kernel: Logits [-14.2, 8.4, 18.9, ...] (V=128k)
+    Head->>Kernel: Logits [-14.2, 8.4, 18.9, ...] (illustrative values, V=128k)
     Note over Kernel: Log-Sum-Exp trick: z' = z - max(z)
     Kernel->>Mon: Probabilities exp(z') / sum(exp(z'))
-    Note over Mon: H(P) < 0.5 bits -> Confident<br/>H(P) > 3.5 bits -> Flag for audit
+    Note over Mon: Example thresholds you choose yourself:<br/>low H = confident, high H = flag for review
 ```
 
 ---
 
 ## 2. Numerical Stability: The Fatal Naive Softmax Overflow
 
-In standard IEEE-754 floating-point arithmetic, single-precision (FP32) overflows above $\approx 88.7$, while half-precision (FP16) overflows at just **$65,504$**. Large transformer logits regularly reach values between $50$ and $200$.
+In standard IEEE-754 floating-point arithmetic, `exp(z)` in single precision (FP32) overflows for $z$ above $\approx 88.7$, and in half precision (FP16) for $z$ above $\approx 11.1$ (the largest FP16 number is $65{,}504$ and $\ln 65{,}504 = 11.09$). Nothing bounds a model's logits to a safe range.
 
-Evaluating naive $\exp(z_i)$ on large logits immediately yields $+\infty$. Dividing $\frac{\infty}{\infty}$ generates IEEE **`NaN` (Not a Number)**, causing the entire KV-cache and downstream generation loop to emit corrupted garbage.
+Evaluating naive $\exp(z_i)$ on a large logit yields $+\infty$, and $\frac{\infty}{\infty}$ is IEEE **`NaN` (Not a Number)**, which then poisons everything computed from the probabilities.
 
 **Step 1: Naive Softmax (Crash Vector)**
 
 ```mermaid
 flowchart TD
-    N1["Logits: [1000.0, 1001.0, 999.0]"] --> N2["exp(1000.0) -> +inf (Overflow)"]
-    N2 --> N4["+inf / +inf -> [NaN, NaN, NaN] (Corruption)"]
+    N1["Logits: [1000.0, 1001.0, 999.0]"] --> N2["exp(1000.0) -> +inf (overflow, even in float64)"]
+    N2 --> N4["+inf / +inf -> [NaN, NaN, NaN]"]
 ```
 
 **Step 2: Numerically Stable Softmax (Max-Shift)**
 
 ```mermaid
 flowchart TD
-    S1["Logits: [1000, 1001, 999] -> Shift: z - 1001 = [-1, 0, -2]"] --> S4["exp(z') = [0.3678, 1.0, 0.1353] -> [0.245, 0.665, 0.090]"]
+    S1["Logits: [1000, 1001, 999] -> Shift: z - 1001 = [-1, 0, -2]"] --> S4["exp(z') = [0.3679, 1.0, 0.1353] -> [0.2447, 0.6652, 0.0900]"]
 ```
 
 ### Mathematical Proof of Invariance
@@ -61,7 +61,7 @@ Subtracting an arbitrary scalar $c = \max(\mathbf{z})$ from all logits does not 
 
 $$\frac{\exp(z_i - c)}{\sum_j \exp(z_j - c)} = \frac{\exp(z_i) \cdot \exp(-c)}{\sum_j (\exp(z_j) \cdot \exp(-c))} = \frac{\exp(z_i) \cdot \exp(-c)}{\exp(-c) \sum_j \exp(z_j)} = \frac{\exp(z_i)}{\sum_j \exp(z_j)}$$
 
-Because the maximum shifted value is $z_{\max} - z_{\max} = 0$, every exponentiated value is strictly bounded: $\exp(z'_i) \in (0, 1]$, making numerical overflow mathematically impossible.
+Because the maximum shifted value is $z_{\max} - z_{\max} = 0$, every exponentiated value is strictly bounded: $\exp(z'_i) \in (0, 1]$, so the exponentials cannot overflow (they can underflow to 0, which is harmless here).
 
 ---
 
@@ -71,7 +71,7 @@ Examining the top-1 probability alone is misleading; a model choosing between tw
 
 ```mermaid
 flowchart TD
-    D1["Sharp: P = [0.98, 0.01, 0.01] | H = 0.16 bits, PPL = 1.12 (Certain)"] --> D2["Bimodal: P = [0.49, 0.49, 0.02] | H = 1.15 bits, PPL = 2.22 (Binary)"]
+    D1["Sharp: P = [0.98, 0.01, 0.01] | H = 0.16 bits, PPL = 1.12 (Certain)"] --> D2["Bimodal: P = [0.49, 0.49, 0.02] | H = 1.12 bits, PPL = 2.18 (Binary)"]
     D2 --> D3["Flat: P = [0.01 x 100] | H = 6.64 bits, PPL = 100.0 (Confused)"]
 ```
 
@@ -85,372 +85,201 @@ flowchart TD
 
 ### Distribution Comparison Grid
 
-| Distribution Type | Top-1 Probability | Shannon Entropy ($H$) | Perplexity ($\text{PPL}$) | Interpretation | Typical LLM Context |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Degenerate Sharp** | $0.999$ | $0.01$ bits | $1.01$ | Total Certainty | Code syntax closure (`}`) or structured schema |
-| **Confident** | $0.850$ | $0.72$ bits | $1.65$ | Focused Selection | Factual retrieval ("Capital of France is...") |
-| **Bimodal Branch** | $0.480$ | $1.20$ bits | $2.30$ | Equi-probable Choice | Stylistic choice ("The car was [red / blue]") |
-| **Diffuse / Uncertain**| $0.050$ | $4.80$ bits | $27.85$ | High Hallucination Risk | Out-of-distribution reasoning / obscure facts |
-| **Uniform Random** | $1 / |V|$ | $\log_2(|V|)$ bits | $|V|$ | Complete uninitialized failure / model collapse |
+Computed by the Section 5 program for a vocabulary of 1,000 tokens in which one token has probability "Top-1" and the other 999 share the rest equally (so the entropy depends on that assumption, and a real distribution with a few runner-up candidates has lower entropy than these):
+
+| Top-1 probability | Shannon entropy ($H$) | Perplexity ($\text{PPL}$) | Reading |
+| :--- | ---: | ---: | :--- |
+| $0.999$ | $0.02$ bits | $1.0$ | Near-total certainty |
+| $0.85$ | $2.10$ bits | $4.3$ | One strong favourite |
+| $0.48$ | $6.18$ bits | $72.5$ | Weak favourite, a long tail |
+| $0.05$ | $9.75$ bits | $862.6$ | Almost flat: very uncertain |
+| uniform, $1/|V|$ | $\log_2(|V|)$ bits | $|V|$ | Complete uncertainty |
 
 ---
 
-## 4. Production War Stories: Incident Post-Mortem
+## 4. Worked Example: A Softmax That Overflows in Half Precision
 
-### The FP16 Softmax Overflow NaN Cascade in Custom CUDA Kernel
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show how the mechanism fails. It names no real company, team or date. Any number that is computed from the stated assumptions shows its arithmetic; nothing here is a measurement from a real system.
 
-- **Severity:** P0 (Global Inference Cluster Failure)
-- **Time to Detect:** 12 minutes
-- **Impact:** 100% of LLM completion endpoints returned empty string or literal `"NaN"` characters; 1,200 GPU instances required rolling restarts.
+**Setup (assumptions).** A serving team writes its own kernel for the final step and keeps the logits, the exponentials and the running sum in 16-bit floats to save memory. The kernel is the textbook formula, `exp(z_i) / sum(exp(z_j))`, with no max subtraction. In testing with short, simple prompts the logits stay small and everything passes.
 
-#### What Happened
-An AI infrastructure startup implemented an optimized custom Flash-Decoding CUDA kernel to reduce time-to-first-token (TTFT) for their 70B parameter model. To maximize throughput on NVIDIA A100 GPUs, the kernel ran the final unembedding projection and softmax entirely in FP16 precision.
+**The arithmetic.**
 
-The developer wrote the reduction loop following textbook math:
-
-```cuda
-// FATAL NAIVE KERNEL BUG:
-__global__ void naive_softmax_kernel(const half* logits, half* probs, int vocab_size) {
-    half sum = 0.0;
-    for (int i = 0; i < vocab_size; i++) {
-        probs[i] = hexp(logits[i]); // In FP16, hexp(x) overflows if x > 11.089!
-        sum += probs[i];
-    }
-    // sum becomes +inf, probs / sum emits NaN
-}
-```
-
-During testing with simple greetings, logits remained between $-5.0$ and $+8.0$. But in production, an enterprise client submitted a dense legal contract containing rare formatting. The attention layers pushed the logit for the quotation mark token to **$+24.5$**. 
-
-In FP16, $\exp(24.5) \approx 4.3 \times 10^{10}$, completely blowing past the FP16 maximum ceiling of $65,504$. The accumulator saturated to `+inf`, dividing every probability into `NaN`. The subsequent greedy sampling loop selected index 0, corrupting the generation loop across the entire cluster.
-
-#### The Failure Sequence Diagram
+- The largest finite 16-bit float is 65,504. $\ln(65{,}504) = 11.09$, so `exp(z)` overflows for any logit above about **11.1**.
+- Nothing bounds logits to that range. Take a logit of 24.5 on one token: $\exp(24.5) \approx 4.4 \times 10^{10}$, about $6.7 \times 10^5$ times the 16-bit maximum.
+- The overflowed value becomes `inf`, so the sum is `inf`, and `inf / inf` is `NaN`. Every probability for that position is `NaN`.
+- The Section 5 program reproduces this with logits `[12, 13, 11]`: naive gives `[nan, nan, 0.0]`, stable gives `[0.2447, 0.6652, 0.09]`.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant GW as API Gateway
-    participant K as CUDA Kernel (FP16)
-    participant Out as Token Stream
+    participant Model as Model (final layer)
+    participant K as Softmax kernel (16-bit)
+    participant S as Sampler
 
-    GW->>K: Legal contract hidden state -> peak logit +24.5
-    Note over K: hexp(24.5) > 65,504 (FP16 max) -> +inf
-    K->>K: Division (+inf / +inf) emits NaN across 128k slots
-    K-->>Out: Returns NaN index -> "NaN NaN NaN"
+    Model->>K: logits with one value above 11.1
+    Note over K: exp(z) exceeds 65,504 and becomes inf
+    K->>K: sum is inf, inf / inf is NaN
+    K-->>S: probabilities are all NaN
+    Note over S: argmax or sampling over NaN is undefined: garbage output
 ```
 
-#### The Fix & Architectural Hardening
-1. **Three-Pass Numerically Stable Kernel:** Re-architected the kernel to use the standard 3-pass reduction:
-   - Pass 1: Find $z_{\max} = \max(\mathbf{z})$ in shared memory.
-   - Pass 2: Compute $\sum \exp(z_i - z_{\max})$ using 32-bit float accumulators (`float`, not `half`).
-   - Pass 3: Normalize and cast back to target precision.
-2. **Automated `torch.testing` Assertions:** CI test pipelines were updated with adversarial logit inputs containing values up to $+10,000$ to verify numerical overflow immunity.
+### What Went Wrong, and the Fix
 
+- **The flaw**: the formula was implemented as written, with no thought for the range of the number format. The textbook formula is correct on paper, not in finite precision.
+- **The fix**:
+  1. Subtract the maximum logit before exponentiating (Section 2), so every exponent is at most 0 and every `exp` is in (0, 1].
+  2. Accumulate the sum in 32-bit floats even when the logits are 16-bit, then cast back.
+  3. Test the kernel with adversarial logits (values in the hundreds or thousands) against a reference implementation; "works on simple prompts" does not exercise the overflow region.
 ---
 
-## 5. Multi-Language Production Implementations
+## 5. Runnable Python Example
 
-### Go: Production-Grade Stable Softmax & Entropy Gate
+The program below uses only the standard library, so the Run button on it runs it in your browser. It emulates 16-bit and 32-bit overflow with `struct` (format `'e'` is IEEE half precision). The output shown was produced by running it.
 
-```go
-// Package logits implements high-performance, numerically stable Softmax,
-// Shannon Entropy calculation, and low-confidence prediction gating.
-package main
-
-import (
-	"errors"
-	"fmt"
-	"math"
-)
-
-// PredictionEvaluation captures distribution metrics for operational auditing.
-type PredictionEvaluation struct {
-	TopTokenIndex int
-	TopProbability float64
-	EntropyBits    float64
-	Perplexity     float64
-	IsLowConfidence bool
-}
-
-// StableSoftmax transforms raw logits into probabilities using max-subtraction stabilization.
-func StableSoftmax(logits []float64) ([]float64, error) {
-	if len(logits) == 0 {
-		return nil, errors.New("cannot compute softmax over empty logits")
-	}
-
-	// 1. Find maximum logit to prevent exp() overflow
-	maxLogit := logits[0]
-	for _, val := range logits[1:] {
-		if val > maxLogit {
-			maxLogit = val
-		}
-	}
-
-	// 2. Compute exponentiated shifted logits and their sum
-	probs := make([]float64, len(logits))
-	sumExp := 0.0
-
-	for i, val := range logits {
-		// Shifted logit is guaranteed to be <= 0.0, so exp() <= 1.0 (zero overflow risk)
-		expVal := math.Exp(val - maxLogit)
-		probs[i] = expVal
-		sumExp += expVal
-	}
-
-	if sumExp == 0.0 || math.IsNaN(sumExp) {
-		return nil, errors.New("numerical underflow: sum of exponents is zero")
-	}
-
-	// 3. Normalize into valid probability simplex
-	for i := range probs {
-		probs[i] /= sumExp
-	}
-
-	return probs, nil
-}
-
-// EvaluateDistribution computes Shannon Entropy and Perplexity.
-func EvaluateDistribution(probs []float64, entropyAlertThreshold float64) PredictionEvaluation {
-	topIdx := 0
-	topProb := probs[0]
-	entropy := 0.0
-
-	for i, p := range probs {
-		if p > topProb {
-			topProb = p
-			topIdx = i
-		}
-		if p > 1e-12 { // Avoid log2(0)
-			entropy -= p * math.Log2(p)
-		}
-	}
-
-	ppl := math.Pow(2.0, entropy)
-
-	return PredictionEvaluation{
-		TopTokenIndex:   topIdx,
-		TopProbability:  topProb,
-		EntropyBits:     entropy,
-		Perplexity:      ppl,
-		IsLowConfidence: entropy > entropyAlertThreshold,
-	}
-}
-
-func main() {
-	// Extreme logits that would immediately crash naive softmax
-	hazardousLogits := []float64{1000.0, 1002.5, 999.1, 980.0}
-
-	probs, err := StableSoftmax(hazardousLogits)
-	if err != nil {
-		panic(err)
-	}
-
-	eval := EvaluateDistribution(probs, 1.5)
-
-	fmt.Println("--- NUMERICALLY STABLE SOFTMAX RESULTS ---")
-	fmt.Printf("Top Token Index:     %d\n", eval.TopTokenIndex)
-	fmt.Printf("Top Probability:     %.4f\n", eval.TopProbability)
-	fmt.Printf("Shannon Entropy:     %.4f bits\n", eval.EntropyBits)
-	fmt.Printf("Perplexity:          %.2f\n", eval.Perplexity)
-	fmt.Printf("Low Confidence Flag: %v\n", eval.IsLowConfidence)
-}
-```
-
----
-
-### Node.js / TypeScript: Logprobs Telemetry & Hallucination Risk Analyzer
-
-```typescript
-// logprobAnalyzer.ts
-// Analyzes raw logprobs from OpenAI/vLLM APIs to calculate entropy and detect hallucination flags.
-
-export interface LogprobItem {
-  token: string;
-  logprob: number; // Natural log: ln(P)
-  bytes?: number[];
-}
-
-export interface GenerationStepTelemetry {
-  token: string;
-  topProbability: number;
-  entropyBits: number;
-  perplexity: number;
-  hallucinationRisk: 'LOW' | 'MEDIUM' | 'HIGH';
-}
-
-export class LogprobAnalyzer {
-  /**
-   * Evaluates top_logprobs array for a single autoregressive step.
-   * Converts natural logprobs to probabilities and computes entropy.
-   */
-  public static analyzeStep(
-    chosenToken: string,
-    topLogprobs: LogprobItem[],
-    entropyHighThreshold: number = 2.0
-  ): GenerationStepTelemetry {
-    // 1. Convert ln(P) to discrete probabilities: P = exp(ln(P))
-    const probs = topLogprobs.map((item) => Math.exp(item.logprob));
-
-    // 2. Normalize probabilities over the top-k window
-    const sumProb = probs.reduce((acc, p) => acc + p, 0);
-    const normalizedProbs = probs.map((p) => p / sumProb);
-
-    // 3. Compute Shannon Entropy in bits (log2)
-    let entropyBits = 0;
-    for (const p of normalizedProbs) {
-      if (p > 1e-9) {
-        entropyBits -= p * Math.log2(p);
-      }
-    }
-
-    const perplexity = Math.pow(2, entropyBits);
-    const topProb = Math.max(...normalizedProbs);
-
-    let risk: 'LOW' | 'MEDIUM' | 'HIGH' = 'LOW';
-    if (entropyBits > entropyHighThreshold || topProb < 0.35) {
-      risk = 'HIGH';
-    } else if (entropyBits > 1.0) {
-      risk = 'MEDIUM';
-    }
-
-    return {
-      token: chosenToken,
-      topProbability: Number(topProb.toFixed(4)),
-      entropyBits: Number(entropyBits.toFixed(4)),
-      perplexity: Number(perplexity.toFixed(2)),
-      hallucinationRisk: risk,
-    };
-  }
-}
-
-// Execution and Verification
-// Simulated OpenAI API response chunk with top_logprobs enabled
-const mockTopLogprobs: LogprobItem[] = [
-  { token: ' Paris', logprob: -0.0513 }, // exp(-0.0513) ~= 0.95
-  { token: ' Lyon', logprob: -3.5065 },  // exp(-3.5065) ~= 0.03
-  { token: ' Marseille', logprob: -4.6051 },
-];
-
-const telemetry = LogprobAnalyzer.analyzeStep(' Paris', mockTopLogprobs);
-console.log('--- GENERATION LOGPROB TELEMETRY ---');
-console.log(`Chosen Token:       "${telemetry.token}"`);
-console.log(`Top Probability:    ${telemetry.topProbability}`);
-console.log(`Shannon Entropy:    ${telemetry.entropyBits} bits`);
-console.log(`Perplexity:         ${telemetry.perplexity}`);
-console.log(`Hallucination Risk: ${telemetry.hallucinationRisk}`);
-```
-
----
-
-### Python: NumPy & PyTorch Logit Engine & Over-Confidence Benchmark
+### Python (`softmax_engine.py`)
 
 ```python
 """
 softmax_engine.py
-Compares naive vs stable softmax, benchmarks entropy, and demonstrates
-the Log-Sum-Exp operator on frontier vocabulary sizes.
+Naive vs stable softmax, including an emulation of 16-bit overflow, and entropy / perplexity of a few
+distributions. Standard library only (struct's 'e' format is IEEE half precision).
 """
+import math
+import struct
 
-import numpy as np
-import torch
-import torch.nn.functional as F
+INF = float("inf")
 
-def demonstrate_numerical_stability():
-    print("=== 1. Naive vs. Stable Softmax Demonstration ===")
-    
-    # Extreme logits simulating unnormalized attention outputs
-    extreme_logits = np.array([1000.0, 1002.0, 998.0])
 
-    # A. Naive Softmax (Demonstrates Overflow)
-    with np.errstate(over="ignore", invalid="ignore"):
-        naive_exp = np.exp(extreme_logits)
-        naive_result = naive_exp / np.sum(naive_exp)
-    print(f"Naive Softmax Output:  {naive_result} (Catastrophic NaN Overflow)")
+def fits(fmt: str, x: float) -> bool:
+    """True if x can be stored in the IEEE format: 'e' = float16 (max 65,504), 'f' = float32 (max about 3.4e38)."""
+    try:
+        struct.pack(fmt, x)
+        return True
+    except OverflowError:
+        return False
 
-    # B. Stable Softmax (Max-Shifted)
-    def stable_softmax(logits: np.ndarray) -> np.ndarray:
-        shifted = logits - np.max(logits)
-        exps = np.exp(shifted)
-        return exps / np.sum(exps)
 
-    stable_result = stable_softmax(extreme_logits)
-    print(f"Stable Softmax Output: {stable_result} (Sum = {np.sum(stable_result):.1f})")
+def exp_in(fmt: str, x: float) -> float:
+    """exp(x) as it would come out of float16 ('e'), float32 ('f') or float64 ('d') arithmetic: inf when it does not fit."""
+    value = math.exp(x) if x < 709 else INF
+    return value if fits(fmt, value) else INF
 
-def benchmark_entropy_metrics():
-    print("\n=== 2. Entropy and Perplexity Calibration ===")
 
-    distributions = {
-        "Sharp (Factual Consensus)": np.array([0.96, 0.02, 0.01, 0.01]),
-        "Bimodal (Synonym Ambiguity)": np.array([0.48, 0.48, 0.02, 0.02]),
-        "Diffuse (High Hallucination)": np.array([0.10] * 10),
-    }
+def naive_softmax(logits, fmt: str):
+    exps = [exp_in(fmt, z) for z in logits]
+    total = sum(exps)
+    return [e / total for e in exps]  # inf / inf is nan, finite / inf is 0.0, as in IEEE arithmetic
 
-    print(f"{'Distribution Name':<28} | {'Top-1 P':<8} | {'Entropy (bits)':<14} | {'Perplexity':<10}")
-    print("-" * 68)
 
-    for name, p in distributions.items():
-        # Shannon Entropy: -sum(p * log2(p))
-        entropy = -np.sum(p * np.log2(p + 1e-12))
-        perplexity = 2.0 ** entropy
-        print(f"{name:<28} | {np.max(p):<8.2f} | {entropy:<14.3f} | {perplexity:<10.2f}")
+def stable_softmax(logits, fmt: str = "d"):
+    peak = max(logits)  # subtract the maximum: every exponent is <= 0, so exp(...) is in (0, 1]
+    exps = [exp_in(fmt, z - peak) for z in logits]
+    total = sum(exps)
+    return [e / total for e in exps]
 
-def verify_pytorch_native():
-    print("\n=== 3. PyTorch Native F.softmax Verification ===")
-    # PyTorch natively executes the log-sum-exp stabilization trick in C++/CUDA
-    t_logits = torch.tensor([[1000.0, 1002.0, 998.0]], dtype=torch.float32)
-    py_result = F.softmax(t_logits, dim=-1)
-    print(f"PyTorch Native Softmax: {py_result.numpy()} (Identical to Stable NumPy)")
+
+def entropy_bits(p):
+    return -sum(x * math.log2(x) for x in p if x > 0)
+
+
+def one_hot_plus_uniform(top: float, vocab: int):
+    """A distribution over `vocab` tokens: one token with probability `top`, the rest equal."""
+    return [top] + [(1 - top) / (vocab - 1)] * (vocab - 1)
+
 
 if __name__ == "__main__":
-    demonstrate_numerical_stability()
-    benchmark_entropy_metrics()
-    verify_pytorch_native()
+    print("=== 1. Where exp() stops fitting ===")
+    print(f"ln(65504) = {math.log(65504):.2f}  -> exp(x) overflows float16 for x above this")
+    print(f"ln(3.4e38) = {math.log(3.4028235e38):.2f} -> exp(x) overflows float32 for x above this")
+
+    print("\n=== 2. Naive vs stable softmax ===")
+    for fmt, label, logits in [("e", "float16", [12.0, 13.0, 11.0]),
+                               ("f", "float32", [90.0, 91.0, 89.0]),
+                               ("d", "float64", [1000.0, 1001.0, 999.0])]:
+        print(f"{label}: logits {logits}")
+        print(f"   naive : {[round(v, 4) for v in naive_softmax(logits, fmt)]}")
+        print(f"   stable: {[round(v, 4) for v in stable_softmax(logits)]}")
+
+    print("\n=== 3. Entropy and perplexity (vocabulary of 1,000 tokens, one favourite, the rest equal) ===")
+    print(f"{'Top-1 probability':<18} | {'Entropy (bits)':>14} | {'Perplexity':>10}")
+    for top in (0.999, 0.85, 0.48, 0.05):
+        h = entropy_bits(one_hot_plus_uniform(top, 1000))
+        print(f"{top:<18} | {h:>14.2f} | {2 ** h:>10.1f}")
+
+    print("\n=== 4. The small examples ===")
+    for name, p in [("Sharp   [0.98, 0.01, 0.01]", [0.98, 0.01, 0.01]),
+                    ("Bimodal [0.49, 0.49, 0.02]", [0.49, 0.49, 0.02]),
+                    ("Flat    [0.01] * 100", [0.01] * 100),
+                    ("Two choices [0.5, 0.5]", [0.5, 0.5]),
+                    ("Ten choices [0.1] * 10", [0.1] * 10)]:
+        h = entropy_bits(p)
+        print(f"{name:<28} H = {h:5.2f} bits   perplexity = {2 ** h:6.2f}")
 ```
 
----
+**Output:**
+
+```text
+=== 1. Where exp() stops fitting ===
+ln(65504) = 11.09  -> exp(x) overflows float16 for x above this
+ln(3.4e38) = 88.72 -> exp(x) overflows float32 for x above this
+
+=== 2. Naive vs stable softmax ===
+float16: logits [12.0, 13.0, 11.0]
+   naive : [nan, nan, 0.0]
+   stable: [0.2447, 0.6652, 0.09]
+float32: logits [90.0, 91.0, 89.0]
+   naive : [nan, nan, nan]
+   stable: [0.2447, 0.6652, 0.09]
+float64: logits [1000.0, 1001.0, 999.0]
+   naive : [nan, nan, nan]
+   stable: [0.2447, 0.6652, 0.09]
+
+=== 3. Entropy and perplexity (vocabulary of 1,000 tokens, one favourite, the rest equal) ===
+Top-1 probability  | Entropy (bits) | Perplexity
+0.999              |           0.02 |        1.0
+0.85               |           2.10 |        4.3
+0.48               |           6.18 |       72.5
+0.05               |           9.75 |      862.6
+
+=== 4. The small examples ===
+Sharp   [0.98, 0.01, 0.01]   H =  0.16 bits   perplexity =   1.12
+Bimodal [0.49, 0.49, 0.02]   H =  1.12 bits   perplexity =   2.18
+Flat    [0.01] * 100         H =  6.64 bits   perplexity = 100.00
+Two choices [0.5, 0.5]       H =  1.00 bits   perplexity =   2.00
+Ten choices [0.1] * 10       H =  3.32 bits   perplexity =  10.00
+```
 
 ## 6. Practical Hands-On Verification Workflows
 
-### Verification 1: Inspecting Top-Logprobs via OpenAI API Curl
+### Verification 1: Inspecting Top-Logprobs via an API
 
-Query OpenAI with logprobs enabled to directly inspect model confidence:
+Some hosted APIs return log-probabilities of the chosen and runner-up tokens. This needs an API key and a model that supports log-probabilities (check your provider's API reference; not every model does). It was **not run** for this lesson. Set `OPENAI_MODEL` to a model you have access to:
 
 ```bash
 curl -s https://api.openai.com/v1/chat/completions \
   -H "Authorization: Bearer $OPENAI_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "model": "gpt-4o",
-    "messages": [{"role": "user", "content": "The capital of France is"}],
-    "max_tokens": 1,
-    "logprobs": true,
-    "top_logprobs": 5
-  }' | jq '.choices[0].logprobs.content[0].top_logprobs'
+  -d "{\"model\": \"$OPENAI_MODEL\", \"messages\": [{\"role\": \"user\", \"content\": \"The capital of France is\"}], \"max_tokens\": 1, \"logprobs\": true, \"top_logprobs\": 5}" | jq '.choices[0].logprobs.content[0].top_logprobs'
 ```
 
-*Expected JSON Output:*
-```json
-[
-  { "token": " Paris", "logprob": -0.00042, "bytes": [32, 80, 97, 114, 105, 115] },
-  { "token": " located", "logprob": -9.214, "bytes": [32, 108, 111, 99, 97, 116, 101, 100] }
-]
-```
-*Note: $\exp(-0.00042) \approx 0.99958$, indicating near-zero entropy (total certainty).*
+The reply is a list of `{token, logprob, bytes}` objects. A log-probability is the natural logarithm of a probability, so $P = e^{\text{logprob}}$; a logprob near $0$ means near-certainty, and the entropy over the listed candidates is a lower bound on the true entropy (the unlisted tokens carry the rest of the mass).
 
 ### Verification 2: Reproducing Naive Softmax Overflow in CLI
 
 ```bash
 python -c "
 import numpy as np
-z = np.array([500.0, 501.0])
+z = np.array([1000.0, 1001.0])
 print('Naive:', np.exp(z) / np.sum(np.exp(z)))
 z_safe = z - np.max(z)
 print('Stable:', np.exp(z_safe) / np.sum(np.exp(z_safe)))
 "
 ```
 
-*Output:*
-```text
+**Expected Output** (NumPy also prints a `RuntimeWarning` about overflow on the error stream):
+```
 Naive: [nan nan]
 Stable: [0.26894142 0.73105858]
 ```
@@ -488,18 +317,26 @@ The fix is enforcing the max-subtraction stabilization trick ($z' - \max(z')$) a
 
 ### Scenario 3: Bimodal vs. Diffuse Token Ambiguity
 <details>
-<summary><strong>Question:</strong> Compare two token positions during code generation: Position A has top candidates <code>[';', '\n']</code> with probabilities <code>[0.49, 0.49]</code>. Position B has 10 variable name candidates with probability <code>0.10</code> each. Which position has higher entropy, and how should a speculative decoding engine handle each?</summary>
+<summary><strong>Question:</strong> Compare two token positions during code generation: Position A has top candidates <code>[';', '\n']</code> with probabilities <code>[0.5, 0.5]</code>. Position B has 10 variable name candidates with probability <code>0.10</code> each. Which position has higher entropy, and how should a speculative decoding engine handle each?</summary>
 
 **Answer:**
-- **Position A:** $H = -2 \times (0.49 \times \log_2(0.49)) \approx 1.01\text{ bits}$. This is a **bimodal branch** (binary choice between semicolons and newlines).
+- **Position A:** $H = -2 \times (0.5 \times \log_2(0.5)) = 1.00\text{ bits}$. This is a **bimodal branch** (binary choice between semicolons and newlines).
 - **Position B:** $H = -10 \times (0.10 \times \log_2(0.10)) \approx 3.32\text{ bits}$. This is a **diffuse distribution** (10 equally plausible choices).
 
-Position B has significantly higher entropy ($3.32\text{ bits}$ vs $1.01\text{ bits}$). 
+Position B has higher entropy ($3.32\text{ bits}$ vs $1.00\text{ bit}$); the Section 5 program prints both. 
 
 For speculative decoding:
-- At **Position A**, the speculative draft model can generate a high-confidence tree draft branch covering both top paths with 98% combined probability.
-- At **Position B**, draft predictions have low individual hit rates; speculative tree expansion suffers combinatorial explosion and should fall back to standard sequential execution.
+- At **Position A**, two candidates cover all of the probability mass, so a draft can afford to consider both branches.
+- At **Position B**, ten candidates share it equally, so any single guess is right only 10% of the time and a wide draft tree grows quickly. (This is reasoning about the numbers, not a measurement of any particular engine.)
 </details>
+
+---
+
+## Further Reading & Sources
+
+- [IEEE 754 half precision on Wikipedia](https://en.wikipedia.org/wiki/Half-precision_floating-point_format) - the 65,504 maximum.
+- [Python `struct` module: format characters](https://docs.python.org/3/library/struct.html#format-characters) - `'e'` (half precision) and `'f'` (single), used by the program.
+- [NumPy `exp` documentation](https://numpy.org/doc/stable/reference/generated/numpy.exp.html) - overflow behaviour.
 
 ---
 
@@ -508,7 +345,7 @@ For speculative decoding:
 Next-token prediction transforms high-dimensional latent activations into discrete probabilistic choices. Remember:
 - Softmax maps unbounded real logits onto a normalized probability distribution.
 - Naive softmax overflows on large logits; always apply the $z_i - \max(z)$ stabilization trick.
-- Shannon entropy and perplexity measure predictive confidence, not factual correctness.
+- Shannon entropy and perplexity measure how concentrated the distribution is, not whether the answer is true.
 - Low-temperature scaling amplifies logit magnitudes, increasing numerical overflow risk in FP16/BF16.
 
 Continue to [Module 16: Sampling Strategies: Greedy, Temperature, Top-k, Top-p](../16-sampling-strategies-greedy-temperature-top-k-top-p/README.md) to master decoding hyperparameter tuning, repetition penalties, and min-p sampling algorithms.

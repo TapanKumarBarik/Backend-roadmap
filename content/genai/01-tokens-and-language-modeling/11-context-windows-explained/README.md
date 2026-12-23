@@ -6,7 +6,7 @@
 
 > [!TIP]
 > **The Golden Rule of Context Windows**  
-> Context window size is not merely an API limit; it is an **exponential GPU compute barrier and a linear VRAM memory trap**. Attention matrix computation scales quadratically ($\mathcal{O}(N^2)$), while Key-Value (KV) cache memory scales linearly ($\mathcal{O}(N)$) per active concurrent token. Never send unbudgeted context to an LLM: allocate fixed input reservations, budget dedicated completion headroom, and structure context to counter "Lost in the Middle" attention degradation.
+> Context window size is not merely an API limit; it is a **quadratic compute cost and a linear memory cost**. Attention computation grows with the square of the sequence length ($\mathcal{O}(N^2)$), while Key-Value (KV) cache memory grows linearly ($\mathcal{O}(N)$) per concurrent request. Never send unbudgeted context to an LLM: allocate fixed input reservations, budget dedicated completion headroom, and structure context to counter "Lost in the Middle" attention degradation.
 
 ---
 
@@ -38,12 +38,12 @@ The $Q K^T$ matrix has dimensions $(N \times N)$. Doubling sequence length $N$ q
 
 ```mermaid
 flowchart TD
-    A1["1k Tokens: 1M Ops (1x)"] --> A2["4k Tokens: 16M Ops (16x)"]
-    A2 --> A3["32k Tokens: 1,024M Ops (1,024x)"]
-    A3 --> A4["128k Tokens: 16,384M Ops (16,384x)"]
+    A1["1,024 tokens: 1x"] --> A2["4,096 tokens: 16x"]
+    A2 --> A3["32,768 tokens: 1,024x"]
+    A3 --> A4["131,072 tokens: 16,384x"]
 ```
 
-A 128x increase in sequence length (from 1k to 128k tokens) requires **16,384x more attention operations**, necessitating hardware acceleration techniques such as FlashAttention and chunked prefill.
+A 128x increase in sequence length (1,024 to 131,072 tokens) means **$128^2 = 16{,}384$ times** the attention operations (the Section 5 program prints the absolute figures for Llama-3.1-70B). Techniques such as [FlashAttention](https://arxiv.org/abs/2205.14135) reduce the memory traffic of attention, but not this growth in operations.
 
 ---
 
@@ -59,7 +59,7 @@ sequenceDiagram
     participant H as GPU HBM3
 
     C->>E: Send 32k token prompt
-    E->>H: Prefill QK^T -> Write K, V cache (16.8 GB)
+    E->>H: Prefill: compute and store K, V for every prompt token
     loop Token-by-Token Decode
         E->>H: Read 32k+ K, V -> Append 1 new K, V
         E-->>C: Stream generated token
@@ -83,40 +83,33 @@ Where:
 
 ## 2. Attention Architecture & KV-Cache Sizing Grid
 
-Modern architectures utilize **Grouped-Query Attention (GQA)** or **Multi-Query Attention (MQA)** to compress the KV cache by an order of magnitude compared to legacy **Multi-Head Attention (MHA)**:
+Many modern architectures use **Grouped-Query Attention (GQA)** or **Multi-Query Attention (MQA)** so several query heads share one KV head, which shrinks the KV cache by the sharing ratio compared with **Multi-Head Attention (MHA)**:
 
 ```mermaid
 flowchart TD
-    MHA["MHA (Legacy): 32 Query Heads <-> 32 KV Heads (1:1)"] --> GQA["GQA (Llama 3): 32 Query Heads <-> 8 KV Heads (4:1)"]
+    MHA["MHA (Legacy): 32 Query Heads <-> 32 KV Heads (1:1)"] --> GQA["GQA (Llama 3.1 8B): 32 Query Heads <-> 8 KV Heads (4:1)"]
     GQA --> MQA["MQA: 32 Query Heads <-> 1 KV Head (32:1)"]
 ```
 
-### Production Model KV-Cache Sizing (per Single Stream at FP16)
+### KV-Cache Sizing per Single Sequence at FP16 (computed from each model's `config.json`)
 
-| Model Name | Parameters | Attention Type | Layers | KV Heads | Head Dim | KV Cache (4k Tokens) | KV Cache (32k Tokens) | KV Cache (128k Tokens) | Max Concurrent 128k Streams on 80GB H100* |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Legacy Llama-2-70B** | 70B | MHA | 80 | 64 | 128 | 5.24 GB | 41.94 GB | **167.7 GB** | 0 (Exceeds Single GPU) |
-| **Llama-3.1-8B** | 8B | GQA (8:1) | 32 | 8 | 128 | 0.26 GB | 2.10 GB | **8.39 GB** | ~6 streams |
-| **Llama-3.1-70B** | 70B | GQA (8:1) | 80 | 8 | 128 | 0.65 GB | 5.24 GB | **20.97 GB** | ~2 streams (after weights) |
-| **Mistral-NeMo-12B** | 12B | GQA (4:1) | 40 | 8 | 128 | 0.33 GB | 2.62 GB | **10.49 GB** | ~4 streams |
-| **Qwen-2.5-72B** | 72B | GQA (8:1) | 80 | 8 | 128 | 0.65 GB | 5.24 GB | **20.97 GB** | ~2 streams |
+| Model | Attention | Layers | Query / KV heads | KV cache per token | 4,096 tokens | 32,768 tokens | 131,072 tokens |
+| :--- | :--- | ---: | :--- | ---: | ---: | ---: | ---: |
+| **Llama-2-7B** | MHA | 32 | 32 / 32 | 512 KiB | 2.00 GiB | 16.00 GiB | 64.00 GiB* |
+| **Llama-2-70B** | GQA | 80 | 64 / 8 | 320 KiB | 1.25 GiB | 10.00 GiB | 40.00 GiB* |
+| **Llama-3.1-8B** | GQA | 32 | 32 / 8 | 128 KiB | 0.50 GiB | 4.00 GiB | 16.00 GiB |
+| **Llama-3.1-70B** | GQA | 80 | 64 / 8 | 320 KiB | 1.25 GiB | 10.00 GiB | 40.00 GiB |
+| **Mistral-NeMo-12B** | GQA | 40 | 32 / 8 | 160 KiB | 0.62 GiB | 5.00 GiB | 20.00 GiB |
+| **Qwen2.5-72B** | GQA | 80 | 64 / 8 | 320 KiB | 1.25 GiB | 10.00 GiB | 40.00 GiB* |
 
-*\*Assuming model weights are sharded or offloaded, leaving remaining VRAM for KV-cache blocks managed via PagedAttention.*
+\*For comparison only: Llama 2 was trained with a 4,096-token context and Qwen2.5-72B's `config.json` says 32,768 (longer contexts need extra techniques).
 
+Two things in this table contradict a common belief. Llama-2-70B already uses GQA (8 KV heads), so it is not the "legacy MHA" model: among these, only Llama-2-7B is MHA. And the KV cache is a *per-sequence* cost that multiplies with the number of requests in flight.
 ---
 
 ## 3. Positional Degradation: The "Lost in the Middle" Effect
 
-Empirical research (Liu et al., 2023) proves that transformer attention is **not uniformly distributed across long contexts**. Accuracy forms a characteristic U-shaped curve:
-
-```mermaid
-%%{init: {"xyChart": {"width": 620, "height": 420}}}%%
-xychart-beta
-    title "Retrieval Accuracy vs. Token Position in Long Context"
-    x-axis ["Start (0-10%)", "Early (10-30%)", "Middle (30-70%)", "Late (70-90%)", "End (90-100%)"]
-    y-axis "Accuracy %" 0 --> 100
-    line [94, 68, 41, 72, 91]
-```
+Liu et al. ([*Lost in the Middle: How Language Models Use Long Contexts*](https://arxiv.org/abs/2307.03172)) tested models on multi-document question answering and key-value retrieval while moving the position of the relevant information. Their finding, in their words: "performance is often highest when relevant information occurs at the beginning or end of the input context", and it drops when the information sits in the middle, even for models built for long contexts. That gives a U-shaped accuracy curve over position. The size of the dip depends on the model and the task, so this lesson shows no numbers: test your own model on your own documents.
 
 ### Architectural Placement Strategy
 - **Prompt Primacy:** Place core system instructions, security guardrails, and role definitions at the absolute beginning ($0\%\text{--}10\%$).
@@ -125,333 +118,62 @@ xychart-beta
 
 ---
 
-## 4. Production War Stories: Incident Post-Mortem
+## 4. Worked Example: Sizing a Long-Context Deployment by KV Cache
 
-### The 128k OOM Meltdown on H100 Cluster
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show how the mechanism fails. It names no real company, team or date. Any number that is computed from the stated assumptions shows its arithmetic; nothing here is a measurement from a real system.
 
-- **Severity:** P0 (Total LLM Serving Outage)
-- **Time to Detect:** 8 minutes
-- **Impact:** 100% of API inference queries failed across 14 enterprise microservices; GPU nodes hard-crashed with CUDA out-of-memory kernel panics.
+**Setup (assumptions).** A team serves `Llama-3.1-70B` for a feature that summarizes long filings of about 85,000 tokens. They run it on eight 80 GB accelerators, 640 GB in all. In 16-bit weights the model takes about 70B x 2 bytes = 140 GB. After activations and a safety margin they assume **400 GiB** is left for the KV cache. They set `max_model_len` to 131,072 and leave concurrency at its default, expecting the server to cope.
 
-#### What Happened
-A financial intelligence platform rolled out a feature allowing users to analyze quarterly 10-K SEC filings (~85,000 tokens) using `Llama-3.1-70B-Instruct` served on an 8x NVIDIA H100 (80GB SXM5) cluster via vLLM.
+**The arithmetic (Section 5 program, from the model's config: 80 layers, 8 KV heads, head dimension 128, 2 bytes).**
 
-Engineers configured max model sequence length to 131,072 (`max_model_len: 131072`), but left default concurrency settings (`max_num_seqs: 256`). When market markets opened, 40 financial analysts simultaneously submitted 80k-token reports. 
+- KV bytes per token: $2 \times 80 \times 8 \times 128 \times 2 = 327{,}680$ bytes, which is 320 KiB.
+- One 85,000-token request, in 16-token blocks: about **25.9 GiB**.
+- The pool holds $400 / 25.9 = 15$ such requests (rounded down).
+- If 40 analysts submit at once: $40 \times 25.9 \approx 1{,}038$ GiB, **2.6 times** the assumed pool.
 
-While the model weights occupied 140 GB across the 8 GPUs (via Tensor Parallelism $TP=8$, ~17.5 GB/GPU), the incoming concurrent requests each demanded ~14 GB of KV-cache memory. 40 concurrent requests required:
-
-$$40 \times 14\text{ GB} = 560\text{ GB of KV Cache}$$
-
-Across the cluster's available KV-cache pool (~450 GB), VRAM was completely exhausted within 4 seconds. The vLLM paging subsystem encountered memory starvation, leading to emergency preemption loops, latency spikes from 800ms to 94 seconds, and eventually an unrecoverable CUDA driver crash.
-
-#### The Failure Sequence Diagram
+So at most 15 of the 40 can have their cache resident at the same time. What happens to the other 25 depends on the server and its settings (queueing, or evicting and recomputing someone else's cache), but in every case latency for someone grows, and nothing in the request itself warned the caller.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant U as 40 Analysts
-    participant V as vLLM (8x H100)
-    participant H as HBM Pool (450 GB)
+    participant Users as 40 simultaneous requests
+    participant Server as Inference server
+    participant Pool as KV cache pool (assumed 400 GiB)
 
-    U->>V: 40 concurrent 85k-token 10-K filings
-    V->>H: Allocate PagedAttention blocks (needs 560 GB)
-    H-->>V: CUDA_ERROR_OUT_OF_MEMORY at 450 GB
-    Note over V: Thrashing CPU swap -> PCIe saturated (>90s)
-    V-->>U: 500 Internal Server Error — total outage
+    Users->>Server: 40 requests, each about 85,000 tokens
+    Server->>Pool: each needs 25.9 GiB
+    Note over Pool: room for 15
+    Pool-->>Server: 25 requests cannot be resident
+    Server-->>Users: queueing or preemption: latency grows
 ```
 
-#### The Fix & Architectural Hardening
-1. **Strict Context-Aware Concurrency Limits:** Configured `vllm --max-num-batched-tokens 8192` to enforce chunked prefill, preventing memory spikes during prompt evaluation.
-2. **Dynamic KV-Cache Throttling:** Capped `max_num_seqs` to 8 for long-context (>32k) routes, routing short-context requests to a separate dedicated pool.
-3. **Upstream Token Pre-flight Budgeting:** The API Gateway now calculates precise token budgets using local tokenizers before dispatching requests, rejecting or queuing payloads that exceed provisioned concurrency slots.
+### What Went Wrong, and the Fix
 
+- **The flaw**: sizing by *model weights* and the *maximum context length*, without multiplying the per-request KV cache by the number of concurrent long requests.
+- **The fix** (all from the same arithmetic):
+  1. Compute KV bytes per token from the config, then requests-that-fit = pool / (tokens per request x bytes per token). Put that number in the capacity plan.
+  2. Cap concurrency for long-context requests at the number that fits, and queue the rest at the gateway, where waiting is cheap, instead of inside the engine.
+  3. Reduce the cost per request: a smaller KV precision (FP8 halves it), a model with fewer KV heads, or a shorter context for requests that do not need it.
 ---
 
-## 5. Multi-Language Production Implementations
+## 5. Runnable Python Example
 
-### Go: Context Window Budget Manager & KV-Cache Sizer
+The program below uses only the standard library, so the Run button on it runs it in your browser. The output shown was produced by running it.
 
-```go
-// Package contextmgr implements token budgeting, KV cache VRAM estimation,
-// and conversational history pruning for high-scale LLM microservices.
-package main
-
-import (
-	"errors"
-	"fmt"
-)
-
-// AttentionType defines the KV projection architecture.
-type AttentionType string
-
-const (
-	AttentionMHA AttentionType = "MHA" // Multi-Head Attention
-	AttentionGQA AttentionType = "GQA" // Grouped-Query Attention
-	AttentionMQA AttentionType = "MQA" // Multi-Query Attention
-)
-
-// ModelArchitecture contains structural parameters needed for KV-cache sizing.
-type ModelArchitecture struct {
-	Name          string
-	ContextWindow int
-	NumLayers     int
-	NumHeads      int
-	NumKVHeads    int
-	HeadDim       int
-	BytesPerParam int // 2 for FP16/BF16, 1 for FP8
-}
-
-// TokenBudget allocates strict limits for conversational elements.
-type TokenBudget struct {
-	MaxContextWindow int
-	ReservedOutput   int
-	SystemPrompt     int
-	MaxHistory       int
-	MaxRetrieval     int
-}
-
-// CalculateKVCacheBytes calculates exact VRAM usage for a given sequence length and batch size.
-func (m *ModelArchitecture) CalculateKVCacheBytes(seqLen int, batchSize int) int64 {
-	// Formula: 2 * layers * kv_heads * head_dim * seq_len * batch * bytes_per_param
-	total := int64(2) * int64(m.NumLayers) * int64(m.NumKVHeads) * int64(m.HeadDim) * 
-		int64(seqLen) * int64(batchSize) * int64(m.BytesPerParam)
-	return total
-}
-
-// ContextManager handles conversational budgeting and safe truncation.
-type ContextManager struct {
-	budget TokenBudget
-}
-
-func NewContextManager(budget TokenBudget) *ContextManager {
-	return &ContextManager{budget: budget}
-}
-
-// MessageTurn represents a single conversational message with token count.
-type MessageTurn struct {
-	Role       string
-	Content    string
-	TokenCount int
-}
-
-// PruneConversation applies FIFO sliding-window pruning to fit within budget.
-func (cm *ContextManager) PruneConversation(
-	systemTokens int,
-	history []MessageTurn,
-	queryTokens int,
-	retrievalTokens int,
-) ([]MessageTurn, error) {
-	availableForHistory := cm.budget.MaxContextWindow - 
-		(cm.budget.ReservedOutput + systemTokens + queryTokens + retrievalTokens)
-
-	if availableForHistory < 0 {
-		return nil, errors.New("static components (system + retrieval + query + output) exceed context window")
-	}
-
-	// Work backwards from the most recent message (preserving recency)
-	var preserved []MessageTurn
-	currentTokens := 0
-
-	for i := len(history) - 1; i >= 0; i-- {
-		turn := history[i]
-		if currentTokens+turn.TokenCount <= availableForHistory {
-			preserved = append([]MessageTurn{turn}, preserved...)
-			currentTokens += turn.TokenCount
-		} else {
-			// Older messages are dropped
-			break
-		}
-	}
-
-	return preserved, nil
-}
-
-func main() {
-	llama3_70b := ModelArchitecture{
-		Name:          "Llama-3.1-70B",
-		ContextWindow: 131072,
-		NumLayers:     80,
-		NumHeads:      64,
-		NumKVHeads:    8, // GQA 8:1
-		HeadDim:       128,
-		BytesPerParam: 2, // FP16
-	}
-
-	seqLen := 128000
-	batchSize := 4
-	kvBytes := llama3_70b.CalculateKVCacheBytes(seqLen, batchSize)
-	fmt.Printf("Model: %s\n", llama3_70b.Name)
-	fmt.Printf("KV Cache Footprint for %d tokens across batch %d: %.2f GB\n", 
-		seqLen, batchSize, float64(kvBytes)/(1024*1024*1024))
-
-	budget := TokenBudget{
-		MaxContextWindow: 32768,
-		ReservedOutput:   4096,
-		SystemPrompt:     1000,
-		MaxRetrieval:     12000,
-	}
-
-	cm := NewContextManager(budget)
-	history := []MessageTurn{
-		{Role: "user", Content: "First message", TokenCount: 5000},
-		{Role: "assistant", Content: "First reply", TokenCount: 6000},
-		{Role: "user", Content: "Recent message", TokenCount: 3000},
-	}
-
-	pruned, err := cm.PruneConversation(1000, history, 1500, 12000)
-	if err != nil {
-		fmt.Printf("Error: %v\n", err)
-		return
-	}
-	fmt.Printf("Retained %d of %d turns in conversation history.\n", len(pruned), len(history))
-}
-```
-
----
-
-### Node.js / TypeScript: Sliding-Window Context Orchestrator
-
-```typescript
-// contextWindowManager.ts
-// Production TypeScript context budget manager with character-to-token profiling and sliding window.
-
-export interface ChatTurn {
-  role: 'system' | 'user' | 'assistant';
-  content: string;
-  estimatedTokens?: number;
-}
-
-export interface ContextWindowConfig {
-  maxContextTokens: number;
-  maxOutputTokens: number;
-  safetyMarginTokens: number;
-}
-
-export class ContextWindowManager {
-  private config: ContextWindowConfig;
-
-  constructor(config: ContextWindowConfig) {
-    this.config = config;
-  }
-
-  /**
-   * Fast rule-of-thumb estimator.
-   * Note: In production, substitute with exact WASM tokenizer (e.g. @dqbd/tiktoken).
-   */
-  public estimateTokens(text: string): number {
-    if (!text) return 0;
-    // English prose averages ~4 chars per token; code/json averages ~3 chars per token
-    const isCodeOrJson = /[{}[\]:;<>]/.test(text);
-    const charsPerToken = isCodeOrJson ? 3.2 : 4.0;
-    return Math.ceil(text.length / charsPerToken);
-  }
-
-  /**
-   * Enforces strict context budget allocation and trims old conversation history.
-   */
-  public allocateContext(
-    systemPrompt: string,
-    history: ChatTurn[],
-    userQuery: string,
-    ragContext: string
-  ): {
-    system: string;
-    trimmedHistory: ChatTurn[];
-    userTurn: string;
-    totalTokens: number;
-    headroomRemaining: number;
-  } {
-    const systemTokens = this.estimateTokens(systemPrompt);
-    const userTokens = this.estimateTokens(userQuery);
-    const ragTokens = this.estimateTokens(ragContext);
-
-    // Compute hard ceiling for input components
-    const maxAvailableInput =
-      this.config.maxContextTokens -
-      this.config.maxOutputTokens -
-      this.config.safetyMarginTokens;
-
-    const baseRequiredTokens = systemTokens + userTokens + ragTokens;
-
-    if (baseRequiredTokens > maxAvailableInput) {
-      throw new Error(
-        `Critical: Core components (${baseRequiredTokens} tokens) exceed max allowed input (${maxAvailableInput} tokens).`
-      );
-    }
-
-    const historyBudget = maxAvailableInput - baseRequiredTokens;
-    const trimmedHistory: ChatTurn[] = [];
-    let accumulatedHistoryTokens = 0;
-
-    // Preserve recent conversational turns (reverse FIFO)
-    for (let i = history.length - 1; i >= 0; i--) {
-      const turn = history[i];
-      const tokens = turn.estimatedTokens ?? this.estimateTokens(turn.content);
-
-      if (accumulatedHistoryTokens + tokens <= historyBudget) {
-        trimmedHistory.unshift({ ...turn, estimatedTokens: tokens });
-        accumulatedHistoryTokens += tokens;
-      } else {
-        break; // Drop older context
-      }
-    }
-
-    // Position RAG context according to "Lost in the Middle" mitigation
-    // We append RAG context directly preceding the immediate user turn
-    const combinedUserTurn = `Reference Context:\n${ragContext}\n\nUser Question:\n${userQuery}`;
-
-    const totalInputTokens =
-      systemTokens + accumulatedHistoryTokens + this.estimateTokens(combinedUserTurn);
-    const headroomRemaining =
-      this.config.maxContextTokens - totalInputTokens - this.config.maxOutputTokens;
-
-    return {
-      system: systemPrompt,
-      trimmedHistory,
-      userTurn: combinedUserTurn,
-      totalTokens: totalInputTokens,
-      headroomRemaining,
-    };
-  }
-}
-
-// Execution and Verification
-const manager = new ContextWindowManager({
-  maxContextTokens: 8192,
-  maxOutputTokens: 1024,
-  safetyMarginTokens: 256,
-});
-
-const system = "You are a customer technical support bot.";
-const userQ = "Why is my database replication lagging?";
-const rag = "Runbook 402: Check Postgres pg_stat_replication and replication slot lag bytes.";
-const mockHistory: ChatTurn[] = [
-  { role: 'user', content: 'Hello there' },
-  { role: 'assistant', content: 'Hello! How can I assist you with your infrastructure today?' },
-  { role: 'user', content: 'I am seeing high disk IO on primary' },
-  { role: 'assistant', content: 'Check WAL write throughput and checkpoint frequency.' },
-];
-
-const allocation = manager.allocateContext(system, mockHistory, userQ, rag);
-console.log('--- CONTEXT ALLOCATION REPORT ---');
-console.log(`Retained History Turns: ${allocation.trimmedHistory.length}`);
-console.log(`Total Projected Input Tokens: ${allocation.totalTokens}`);
-console.log(`Guaranteed Completion Headroom: ${allocation.headroomRemaining}`);
-```
-
----
-
-### Python: High-Precision GPU Memory & KV-Cache Allocation Simulator
+### Python (`kv_cache_simulator.py`)
 
 ```python
 """
 kv_cache_simulator.py
-Calculates exact KV-Cache memory consumption, PagedAttention block requirements,
-and quadratic attention FLOPs across leading open-source model architectures.
+Exact KV-cache memory per token, per request and per GPU pool, from the numbers in a model's config.json,
+plus the quadratic attention work. Standard library only.
 """
-
 from dataclasses import dataclass
 import math
+
+GIB = 1024 ** 3
+
 
 @dataclass
 class ArchitectureSpec:
@@ -460,63 +182,85 @@ class ArchitectureSpec:
     num_heads: int
     num_kv_heads: int
     head_dim: int
-    precision_bytes: int  # 2 for FP16/BF16, 1 for FP8, 0.5 for FP4
-    block_size: int = 16  # PagedAttention standard block size
+    precision_bytes: int = 2  # 2 for FP16/BF16, 1 for FP8
+    block_size: int = 16      # a PagedAttention block holds this many tokens
 
-def calculate_kv_cache(
-    spec: ArchitectureSpec, 
-    seq_len: int, 
-    batch_size: int = 1
-) -> dict:
-    """
-    Computes exact KV cache bytes and PagedAttention memory allocations.
-    """
-    # Key + Value tensors = 2
-    elements_per_token = 2 * spec.num_layers * spec.num_kv_heads * spec.head_dim
-    bytes_per_token = elements_per_token * spec.precision_bytes
-    total_bytes = bytes_per_token * seq_len * batch_size
 
-    # PagedAttention block allocation calculation
-    num_blocks_per_seq = math.ceil(seq_len / spec.block_size)
-    bytes_per_block = spec.block_size * bytes_per_token
-    total_paged_bytes = num_blocks_per_seq * bytes_per_block * batch_size
+def kv_bytes_per_token(spec: ArchitectureSpec) -> int:
+    """Keys and values (the 2), for every layer, for every KV head."""
+    return 2 * spec.num_layers * spec.num_kv_heads * spec.head_dim * spec.precision_bytes
 
-    # Attention compute operations (FLOPs for QK^T and Attention*V)
-    # Scaled dot-product attention requires ~4 * num_layers * num_heads * head_dim * seq_len^2 ops
-    attention_flops = 4 * spec.num_layers * spec.num_heads * spec.head_dim * (seq_len ** 2)
 
-    return {
-        "model": spec.name,
-        "sequence_length": seq_len,
-        "batch_size": batch_size,
-        "total_gb": total_bytes / (1024 ** 3),
-        "paged_gb": total_paged_bytes / (1024 ** 3),
-        "attention_tera_flops": attention_flops / 1e12,
-        "bytes_per_token_total": bytes_per_token
-    }
+def kv_cache_gib(spec: ArchitectureSpec, seq_len: int) -> float:
+    return kv_bytes_per_token(spec) * seq_len / GIB
 
-def verify_production_models():
-    # Model Specs
-    llama3_8b = ArchitectureSpec("Llama-3.1-8B (GQA)", 32, 32, 8, 128, precision_bytes=2)
-    llama3_70b = ArchitectureSpec("Llama-3.1-70B (GQA)", 80, 64, 8, 128, precision_bytes=2)
-    legacy_llama2 = ArchitectureSpec("Llama-2-70B (MHA)", 80, 64, 64, 128, precision_bytes=2)
 
-    lengths = [4096, 32768, 131072]
+def paged_kv_cache_gib(spec: ArchitectureSpec, seq_len: int) -> float:
+    """PagedAttention allocates whole blocks, so the last block may be partly empty."""
+    blocks = math.ceil(seq_len / spec.block_size)
+    return blocks * spec.block_size * kv_bytes_per_token(spec) / GIB
 
-    print(f"{'Model':<22} | {'Tokens':<7} | {'KV Cache (GB)':<13} | {'Attn TFLOPs':<12}")
-    print("-" * 62)
 
-    for spec in [legacy_llama2, llama3_70b, llama3_8b]:
-        for n in lengths:
-            res = calculate_kv_cache(spec, seq_len=n, batch_size=1)
-            print(f"{res['model']:<22} | {n:<7} | {res['total_gb']:<13.2f} | {res['attention_tera_flops']:<12.2f}")
-        print("-" * 62)
+def attention_tflops(spec: ArchitectureSpec, seq_len: int) -> float:
+    """QK^T and attention x V: about 4 * layers * heads * head_dim * N^2 operations (a causal mask roughly halves it)."""
+    return 4 * spec.num_layers * spec.num_heads * spec.head_dim * seq_len ** 2 / 1e12
+
+
+# Values read from each model's config.json (public Hugging Face copies).
+MODELS = [
+    ArchitectureSpec("Llama-2-7B (MHA)", 32, 32, 32, 128),
+    ArchitectureSpec("Llama-2-70B (GQA)", 80, 64, 8, 128),
+    ArchitectureSpec("Llama-3.1-8B (GQA)", 32, 32, 8, 128),
+    ArchitectureSpec("Llama-3.1-70B (GQA)", 80, 64, 8, 128),
+    ArchitectureSpec("Mistral-NeMo-12B (GQA)", 40, 32, 8, 128),
+    ArchitectureSpec("Qwen2.5-72B (GQA)", 80, 64, 8, 128),
+]
 
 if __name__ == "__main__":
-    verify_production_models()
+    print("=== KV CACHE PER SEQUENCE, FP16 (GiB) ===")
+    print(f"{'Model':<24} | {'KiB/token':>9} | {'4,096':>7} | {'32,768':>7} | {'131,072':>8}")
+    print("-" * 70)
+    for spec in MODELS:
+        per_token_kib = kv_bytes_per_token(spec) / 1024
+        row = " | ".join(f"{kv_cache_gib(spec, n):>{w}.2f}" for n, w in ((4096, 7), (32768, 7), (131072, 8)))
+        print(f"{spec.name:<24} | {per_token_kib:>9.0f} | {row}")
+
+    print("\n=== QUADRATIC ATTENTION WORK, Llama-3.1-70B ===")
+    spec = MODELS[3]
+    base = attention_tflops(spec, 1024)
+    for n in (1024, 4096, 32768, 131072):
+        print(f"  {n:>7,} tokens: {attention_tflops(spec, n):>10,.1f} TFLOPs per prompt  ({attention_tflops(spec, n) / base:>8,.0f}x the 1,024-token cost)")
+
+    print("\n=== HOW MANY 85,000-TOKEN REQUESTS FIT? (Llama-3.1-70B, assumed 400 GiB left for KV cache) ===")
+    per_request = paged_kv_cache_gib(spec, 85_000)
+    pool = 400
+    print(f"  One request needs {per_request:.1f} GiB of KV cache")
+    print(f"  {pool} GiB holds {int(pool // per_request)} such requests; 40 at once would need {40 * per_request:,.0f} GiB")
 ```
 
----
+**Output:**
+
+```text
+=== KV CACHE PER SEQUENCE, FP16 (GiB) ===
+Model                    | KiB/token |   4,096 |  32,768 |  131,072
+----------------------------------------------------------------------
+Llama-2-7B (MHA)         |       512 |    2.00 |   16.00 |    64.00
+Llama-2-70B (GQA)        |       320 |    1.25 |   10.00 |    40.00
+Llama-3.1-8B (GQA)       |       128 |    0.50 |    4.00 |    16.00
+Llama-3.1-70B (GQA)      |       320 |    1.25 |   10.00 |    40.00
+Mistral-NeMo-12B (GQA)   |       160 |    0.62 |    5.00 |    20.00
+Qwen2.5-72B (GQA)        |       320 |    1.25 |   10.00 |    40.00
+
+=== QUADRATIC ATTENTION WORK, Llama-3.1-70B ===
+    1,024 tokens:        2.7 TFLOPs per prompt  (       1x the 1,024-token cost)
+    4,096 tokens:       44.0 TFLOPs per prompt  (      16x the 1,024-token cost)
+   32,768 tokens:    2,814.7 TFLOPs per prompt  (   1,024x the 1,024-token cost)
+  131,072 tokens:   45,036.0 TFLOPs per prompt  (  16,384x the 1,024-token cost)
+
+=== HOW MANY 85,000-TOKEN REQUESTS FIT? (Llama-3.1-70B, assumed 400 GiB left for KV cache) ===
+  One request needs 25.9 GiB of KV cache
+  400 GiB holds 15 such requests; 40 at once would need 1,038 GiB
+```
 
 ## 6. Practical Hands-On Verification Workflows
 
@@ -543,25 +287,27 @@ for name, text in samples.items():
 "
 ```
 
-*Expected Terminal Output:*
-```text
-English Prose  : Chars=75  Tokens=13  Ratio=5.77 chars/token
-Python Code    : Chars=76  Tokens=21  Ratio=3.62 chars/token
-JSON Payload   : Chars=69  Tokens=22  Ratio=3.14 chars/token
-Raw Numbers    : Chars=39  Tokens=16  Ratio=2.44 chars/token
+**Expected Output:**
 ```
+English Prose  : Chars=75  Tokens=14  Ratio=5.36 chars/token
+Python Code    : Chars=84  Tokens=26  Ratio=3.23 chars/token
+JSON Payload   : Chars=65  Tokens=22  Ratio=2.95 chars/token
+Raw Numbers    : Chars=39  Tokens=13  Ratio=3.00 chars/token
+```
+
+Four short samples are not a benchmark: they show that the ratio of characters to tokens is not constant (prose packs more characters into a token than code, JSON or digits), so a "4 characters per token" budget is a rough guide only.
 
 ### Verification 2: Live Query of vLLM PagedAttention VRAM Utilization
 
-When hosting open models with vLLM, query Prometheus metrics to observe real-time KV cache saturation:
+When hosting open models with vLLM, its Prometheus endpoint exposes KV-cache saturation. This needs a running server and was **not run** for this lesson. Metric names change between vLLM versions; the current [vLLM metrics design page](https://docs.vllm.ai/en/latest/design/metrics/) documents `vllm:kv_cache_usage_perc` ("Fraction of used KV cache blocks (0-1)"), and older versions used other names, so list what your server exposes first:
 
 ```bash
-curl -s http://localhost:8000/metrics | grep -E "vllm:gpu_cache_usage_factor|vllm:num_requests_waiting"
+curl -s http://localhost:8000/metrics | grep -E "^vllm:.*(cache_usage|num_requests_waiting)"
 ```
 
-*Output Interpretation:*
-- `vllm:gpu_cache_usage_factor`: Value between `0.0` and `1.0`. A metric of `0.95` means 95% of GPU KV blocks are claimed; incoming requests will be queued or preempted.
-- `vllm:num_requests_waiting`: If greater than `0`, requests are stalling due to memory starvation.
+*Output interpretation:*
+- the cache-usage gauge, between `0.0` and `1.0`: close to `1.0` means almost every KV block is in use, and new requests will wait or force an eviction;
+- `vllm:num_requests_waiting`: greater than `0` means requests are queued, often because there is no KV room.
 
 ---
 
@@ -578,12 +324,12 @@ Here:
 $$N_{\text{in}} = 30,000 + 500 = 30,500\text{ tokens}$$
 $$N_{\text{total}} = 30,500 + 4,096 = 34,596\text{ tokens}$$
 
-Because $34,596 > 32,768$, the total potential sequence length exceeds the context window. LLM gateways validate the *reservation* ($N_{\text{in}} + \text{max\_tokens}$) upfront before running inference. To fix this, the input document must be truncated or `max_tokens` reduced to $\le 2,268$.
+Because $34,596 > 32,768$, the total potential sequence length exceeds the context window. Many LLM APIs validate the *reservation* ($N_{\text{in}} + \text{max\_tokens}$) before running inference (check your provider's behavior). To fix this, the input document must be truncated or `max_tokens` reduced to $\le 2,268$.
 </details>
 
 ### Scenario 2: The Multi-Head Attention Memory Explosion
 <details>
-<summary><strong>Question:</strong> An engineering team decides to fine-tune a legacy Multi-Head Attention (MHA) model with 80 layers, 64 heads, and 128 head dimension at 128k context length. When deploying 10 concurrent requests at FP16 precision, their 8x 80GB H100 cluster immediately runs out of memory. Why did GQA models not suffer this problem?</summary>
+<summary><strong>Question:</strong> An engineering team deploys a hypothetical Multi-Head Attention (MHA) model with 80 layers, 64 heads (all of them KV heads) and head dimension 128 at 128k context. With 10 concurrent requests at FP16 precision, their 8x 80GB cluster (640 GB) cannot hold the KV cache. Why did GQA models not suffer this problem?</summary>
 
 **Answer:**
 Under standard MHA, there are 64 Key heads and 64 Value heads. At 128,000 tokens for 80 layers and 128 head dimension, a single request requires:
@@ -600,7 +346,7 @@ Under Grouped-Query Attention (GQA) with an 8:1 compression ratio (e.g., Llama-3
 <summary><strong>Question:</strong> In a legal contract analysis RAG pipeline, relevant clauses extracted from 20 documents are concatenated into a single 60,000 token prompt. Analysts notice that key terms appearing in the 10th and 11th documents are regularly overlooked by the model. What architectural prompt changes resolve this without reducing document count?</summary>
 
 **Answer:**
-This is a textbook manifestation of the **"Lost in the Middle"** phenomenon: attention decay in transformer decoders degrades retrieval accuracy in the middle 30%–70% of the context window.
+This looks like the **"Lost in the Middle"** effect that Liu et al. measured: performance is often highest when the relevant information is at the beginning or end of the input and lower when it is in the middle. (The paper reports the effect, not a single cause; test it on your model.)
 
 To resolve this:
 1. **Re-rank and sandwich critical documents:** Place the highest-relevance documents at the very top (start) and very bottom (immediately preceding the user prompt).
@@ -610,12 +356,21 @@ To resolve this:
 
 ---
 
+## Further Reading & Sources
+
+- [Lost in the Middle: How Language Models Use Long Contexts (Liu et al., 2023)](https://arxiv.org/abs/2307.03172) - performance is often highest when relevant information is at the beginning or end of the input.
+- [FlashAttention (Dao et al., 2022)](https://arxiv.org/abs/2205.14135) - attention's time and memory are quadratic in sequence length; an IO-aware exact algorithm.
+- [vLLM metrics design](https://docs.vllm.ai/en/latest/design/metrics/) - `vllm:kv_cache_usage_perc`.
+- Each model's `config.json` on its Hugging Face page (layers, heads, KV heads, head dimension): the inputs to the Section 5 program.
+
+---
+
 ## 8. Summary & Next Steps
 
 Context windows dictate the capacity, latency, and memory footprint of modern LLM applications. Remember:
 - Context window budgets are strictly shared between inputs and max completion tokens.
 - Attention FLOPs scale quadratically ($\mathcal{O}(N^2)$); KV-cache memory scales linearly ($\mathcal{O}(N)$).
-- Modern GQA models compress KV-cache memory by $8\times$ compared to legacy MHA architectures.
-- Information placed in the center of long contexts suffers retrieval degradation; prioritize critical instructions at the start and end.
+- GQA shrinks the KV cache by the sharing ratio: with 64 query heads sharing 8 KV heads it is $8\times$ smaller than the same model with MHA.
+- Information placed in the middle of long contexts is often used less well than information at the start or end (Liu et al.); put critical instructions at the start and end, and test your own model.
 
 Continue to [Module 12: Token Cost Economics](../12-token-cost-economics/README.md) to explore input/output pricing dynamics, prompt caching architectures, and financial ROI modeling.

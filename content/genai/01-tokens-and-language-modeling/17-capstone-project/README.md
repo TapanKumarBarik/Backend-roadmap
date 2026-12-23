@@ -6,7 +6,7 @@
 
 > [!TIP]
 > **The Golden Rule of Domain Tokenization**  
-> Custom tokenizers improve domain compression and lower inference FLOPs, but **they break compatibility with all pre-trained model weights**. Never train a domain tokenizer in isolation unless you intend to train the underlying transformer from scratch or execute surgical vocabulary adaptation with embedding warm-starts. Benchmark honestly on held-out test splits, quantify embedding table VRAM trade-offs, and stress-test for digit and character representation traps.
+> A custom tokenizer can improve compression on a domain, but **it is incompatible with the weights of any model not trained with it**. Do not train a domain tokenizer in isolation unless you will train the model from scratch or adapt a pretrained model's embeddings. Benchmark honestly on held-out data, count the embedding table, and stress-test digits and round trips. And expect modest gains: the measurement in Section 2 shows a custom tokenizer roughly matching `cl100k_base` on code.
 
 ---
 
@@ -25,408 +25,243 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    B["Benchmark: Custom vs cl100k_base vs Llama-3 (128k)"] --> S["Audit: Digit Chunking, Glitch/UNK, Token Cost & VRAM"]
+    B["Benchmark: custom vs cl100k_base vs o200k_base on held-out files"] --> S["Audit: Digit Chunking, Glitch/UNK, Token Cost & VRAM"]
     S --> V["Definitive Engineering Report"]
 ```
 
 ---
 
-## 2. Domain Compression & Trade-off Reference Grid
+## 2. Domain Compression: A Measured Reference
 
-*Empirical benchmark results across typical domain corpora (tested on identical 500 KB held-out test splits):*
+The Section 4 program trains byte-level BPE tokenizers of three sizes on Python standard-library source (the "domain") and compares them with OpenAI's two public encodings on files the custom tokenizers never saw. This is one real run, on **Python 3.13.14** (your standard library, and so your numbers, will differ a little); 312 training files, 79 held-out files, 1,931,226 held-out bytes:
 
-| Corpus Domain | Tokenizer Model | Vocabulary Size | Held-Out Tokens / Word | Compression Ratio (Bytes / Token) | Embedding VRAM Overhead ($d=4096$, FP16) | Digit Chunking Enforced |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Go Code Base** | Custom Byte-Level BPE | 16,384 | **1.21** | **4.92** | 0.13 GB | No (`[0-9]+` merged) |
-| **Go Code Base** | Custom Unigram LM | 16,384 | 1.34 | 4.45 | 0.13 GB | No |
-| **Go Code Base** | OpenAI `cl100k_base` | 100,000 | 1.48 | 4.02 | 0.82 GB | No |
-| **Go Code Base** | Llama-3 BPE | 128,256 | 1.42 | 4.19 | 1.05 GB | **Yes** (Single digit) |
-| **Clinical EHR** | Custom Byte-Level BPE | 32,768 | **1.14** | **5.41** | 0.27 GB | No |
-| **Clinical EHR** | OpenAI `cl100k_base` | 100,000 | 1.38 | 4.46 | 0.82 GB | No |
-| **Clinical EHR** | OpenAI `o200k_base` | 200,000 | 1.29 | 4.78 | 1.64 GB | **Yes** (Single digit) |
+| Tokenizer | Vocabulary | Tokens on held-out files | Bytes per token | Embedding table, fp16, $d=4096$ |
+| :--- | ---: | ---: | ---: | ---: |
+| Custom BPE | 8,192 | 530,875 | 3.64 | 0.07 GB |
+| Custom BPE | 16,384 | 507,568 | 3.80 | 0.13 GB |
+| Custom BPE | 32,768 | 495,196 | 3.90 | 0.27 GB |
+| `cl100k_base` | 100,277 | 491,226 | 3.93 | 0.82 GB |
+| `o200k_base` | 200,019 | 497,532 | 3.88 | 1.64 GB |
 
+Read it honestly. A custom tokenizer trained on 312 files needs a 32,768-entry vocabulary to come within about 1% of `cl100k_base` on held-out code, and does not beat it. What it saves is embedding-table size (0.27 GB against 0.82 GB), not tokens. A gain from a domain tokenizer depends on how specialized the domain is, how much of it you have, and which baseline you compare with; measure all three.
 ---
 
-## 3. Production War Stories: Incident Post-Mortem
+## 3. Worked Example: A Custom Tokenizer on a Pretrained Model
 
-### The Custom Biomedical Tokenizer Catastrophe in Production
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show how the mechanism fails. It names no real company, team or date. Any number that is computed from the stated assumptions shows its arithmetic; nothing here is a measurement from a real system.
 
-- **Severity:** P0 (Total Model Generation Failure)
-- **Time to Detect:** 10 minutes
-- **Impact:** Clinical summarization assistant emitted nonsensical ASCII gibberish and infinite repetition loops; patient intake service halted.
+**Setup (assumptions).** A team trains a tokenizer on its own domain text and is pleased with the compression. To save effort it plugs the new tokenizer in front of an existing pretrained model, which was trained with a different tokenizer, without retraining anything.
 
-#### What Happened
-A healthcare technology startup decided to train a custom biomedical tokenizer using SentencePiece on 5 GB of PubMed Central papers. They achieved a stunning 38% compression improvement on clinical terms like `"hydroxychloroquine"` and `"arteriosclerosis"` compared to standard GPT-4 tokenization.
+**What goes wrong, measured** (Section 4, a custom 16,384-entry byte-level BPE trained on Python standard-library source, compared with `cl100k_base`). The snippet `def total(items):\n    return sum(items)` gets these first eight IDs:
 
-The team then swapped the tokenizer into their inference pipeline, pairing it with `Llama-3-8B-Instruct`. 
-
-However, the engineers failed to understand that **a transformer's embedding weights and self-attention projections are permanently bound to the specific token IDs used during pre-training**:
-
-```python
-# FATAL ARCHITECTURAL MISMATCH:
-# The model weights expect token ID 4021 to mean " the"
-# But the custom biomedical tokenizer assigns ID 4021 to "cardiovascular"!
+```text
+custom tokenizer: [490, 2949, 7, 1534, 303, 263, 337, 4333]   ->  'def', ' total', '(', 'items', '):', '\n   ', ' return', ' sum'
+cl100k_base:      [755, 2860, 25331, 997, 262, 471, 2694, 25331] ->  'def', ' total', '(items', '):\n', '   ', ' return', ' sum', '(items'
 ```
 
-When a doctor typed `"The patient shows no symptoms"`, the custom tokenizer produced token IDs corresponding to completely different semantic concepts in Llama-3's pre-trained embedding table. The model generated incoherent clinical terms and crashed its stopping condition.
-
-#### The Failure Sequence Diagram
+The token `def` is ID 490 in one and 755 in the other. A pretrained model's embedding matrix has one row per ID *of the tokenizer it was trained with*, so it would read ID 490 as whatever token 490 meant in its own vocabulary, not as `def`. For this snippet the two tokenizers share one ID out of nine distinct IDs, and a shared number is not a shared meaning. The model's input is scrambled text; its output IDs would be decoded with the wrong table too.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Clinical App
-    participant Tok as Custom Tok (32k)
-    participant Model as Llama-3 (128k)
+    participant App as Application
+    participant Tok as Custom tokenizer
+    participant Model as Pretrained model (other vocabulary)
 
-    App->>Tok: "Patient diagnosed with asthma."
-    Tok->>Model: Sends IDs [1042, 8901]
-    Note over Model: In Llama-3: 1042='==' and 8901=' __init__'
-    Model-->>App: "== __init__ return self._null_pointer" (gibberish)
+    App->>Tok: "def total(items): ..."
+    Tok->>Model: IDs [490, 2949, 7, ...]
+    Note over Model: Row 490 of its embedding table is a different token
+    Model-->>App: Text that does not follow from the prompt
 ```
 
-#### The Fix & Architectural Hardening
-1. **Never swap tokenizers on pre-trained checkpoints:** To utilize a custom tokenizer, an organization must either:
-   - Pre-train a foundation model from scratch on hundreds of billions of tokens, or
-   - Execute Vocabulary Adaptation (expanding the base model's embedding matrix and fine-tuning on domain text with frozen attention layers).
-2. **Standardized Tokenizer Identification Hashes:** LLM gateways now compute a SHA-256 fingerprint of `tokenizer.json` and verify that it matches the model checkpoint's metadata hash before serving traffic.
+### What Went Wrong, and the Fix
 
+- **The flaw**: treating a tokenizer as a swappable preprocessing step. It is part of the model: the weights are tied to its IDs.
+- **The fix**: use the tokenizer that ships with the model. If you need a different vocabulary, you have two real options: train a model with it from scratch, or adapt a pretrained model (extend or replace its embedding rows and train further), which is a research-and-compute project, not a configuration change.
+- **A guard that is cheap**: record a hash of the tokenizer files next to the model's name and check it at load time, so that a mismatch fails loudly instead of producing garbage.
 ---
 
-## 4. Multi-Language Production Implementations
+## 4. Runnable Python Example
 
-### Go: Production-Grade Held-Out Tokenizer Benchmark Harness
+The program below needs `tiktoken` and `tokenizers`, which the browser's Python does not have, so it has no Run button. Run it on your machine (`pip install tiktoken tokenizers`; it takes about ten seconds); the output shown was produced by running it with tiktoken 0.14.0 and tokenizers 0.23.3 on Python 3.13.14.
 
-```go
-// Package benchmark implements a rigorous evaluation suite for tokenizers,
-// measuring tokens-per-word, character compression ratios, and vocabulary fertility.
-package main
-
-import (
-	"bufio"
-	"fmt"
-	"os"
-	"strings"
-	"unicode"
-)
-
-type BenchmarkResult struct {
-	TokenizerName    string
-	TotalWords       int
-	TotalChars       int
-	TotalTokens      int
-	TokensPerWord    float64
-	CharsPerToken    float64
-	CompressionRatio float64 // Original bytes / (Tokens * 2 bytes)
-}
-
-// MockTokenizer represents a generic tokenizer interface.
-type MockTokenizer interface {
-	Name() string
-	Encode(text string) []int
-}
-
-// SimpleRuleTokenizer simulates a domain subword tokenizer for evaluation.
-type SimpleRuleTokenizer struct {
-	name string
-}
-
-func (t *SimpleRuleTokenizer) Name() string { return t.name }
-
-func (t *SimpleRuleTokenizer) Encode(text string) []int {
-	// Simple subword split simulation: splits on whitespace and punctuation
-	var tokens []int
-	words := strings.Fields(text)
-	for _, w := range words {
-		// Long domain words split into multiple subwords
-		if len(w) > 8 {
-			tokens = append(tokens, 1, 2)
-		} else {
-			tokens = append(tokens, 1)
-		}
-	}
-	return tokens
-}
-
-// EvaluateCorpus reads a held-out text file and computes exact compression metrics.
-func EvaluateCorpus(tokenizer MockTokenizer, corpusText string) BenchmarkResult {
-	words := strings.Fields(corpusText)
-	charCount := len([]rune(corpusText))
-	byteCount := len(corpusText)
-
-	tokens := tokenizer.Encode(corpusText)
-	tokenCount := len(tokens)
-
-	tokensPerWord := float64(tokenCount) / float64(len(words))
-	charsPerToken := float64(charCount) / float64(tokenCount)
-	// Assume 16-bit integer IDs (2 bytes per token ID)
-	compressionRatio := float64(byteCount) / float64(tokenCount*2)
-
-	return BenchmarkResult{
-		TokenizerName:    tokenizer.Name(),
-		TotalWords:       len(words),
-		TotalChars:       charCount,
-		TotalTokens:      tokenCount,
-		TokensPerWord:    tokensPerWord,
-		CharsPerToken:    charsPerToken,
-		CompressionRatio: compressionRatio,
-	}
-}
-
-func main() {
-	sampleCorpus := `
-		func ProcessTransaction(ctx context.Context, tx *sql.Tx, accountID int64, amount decimal.Decimal) error {
-			if amount.LessThanOrEqual(decimal.Zero) {
-				return ErrInvalidAmount
-			}
-			query := "UPDATE accounts SET balance = balance + $1 WHERE id = $2"
-			_, err := tx.ExecContext(ctx, query, amount, accountID)
-			return err
-		}
-	`
-
-	tok := &SimpleRuleTokenizer{name: "Custom-Go-Subword-BPE"}
-	res := EvaluateCorpus(tok, sampleCorpus)
-
-	fmt.Println("=== HELD-OUT CORPUS TOKENIZATION BENCHMARK ===")
-	fmt.Printf("Tokenizer:          %s\n", res.TokenizerName)
-	fmt.Printf("Total Words:        %d\n", res.TotalWords)
-	fmt.Printf("Total Characters:   %d\n", res.TotalChars)
-	fmt.Printf("Total Tokens:       %d\n", res.TotalTokens)
-	fmt.Printf("Tokens per Word:    %.2f (Lower is better)\n", res.TokensPerWord)
-	fmt.Printf("Chars per Token:    %.2f (Higher is better)\n", res.CharsPerToken)
-	fmt.Printf("Compression Ratio:  %.2fx\n", res.CompressionRatio)
-}
-```
-
----
-
-### Node.js / TypeScript: Domain Tokenizer Benchmark & Financial Profiler
-
-```typescript
-// tokenizerProfiler.ts
-// Profiles custom vs production tokenizers on held-out text and models financial impact.
-
-export interface BenchmarkStats {
-  tokenizer: string;
-  wordCount: number;
-  tokenCount: number;
-  tokensPerWord: number;
-  charsPerToken: number;
-  projectedCostPer1MDocsUSD: number;
-}
-
-export class DomainTokenizerProfiler {
-  /**
-   * Evaluates token count metrics on a held-out test string.
-   */
-  public static profile(
-    tokenizerName: string,
-    text: string,
-    tokenCounter: (str: string) => number,
-    pricePer1MInputTokens: number = 2.50
-  ): BenchmarkStats {
-    const words = text.trim().split(/\s+/).filter(Boolean);
-    const tokenCount = tokenCounter(text);
-    const wordCount = words.length;
-
-    const tokensPerWord = Number((tokenCount / wordCount).toFixed(2));
-    const charsPerToken = Number((text.length / tokenCount).toFixed(2));
-
-    // Assume typical document is 1,000 words. Compute monthly input cost for 1,000,000 documents:
-    const tokensPerDoc = tokensPerWord * 1000;
-    const totalTokens = tokensPerDoc * 1_000_000;
-    const projectedCost = (totalTokens / 1_000_000) * pricePer1MInputTokens;
-
-    return {
-      tokenizer: tokenizerName,
-      wordCount,
-      tokenCount,
-      tokensPerWord,
-      charsPerToken,
-      projectedCostPer1MDocsUSD: Number(projectedCost.toFixed(2)),
-    };
-  }
-}
-
-// Execution and Verification
-const heldOutCode = `
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-
-@Injectable()
-export class AuthenticationMiddleware {
-  constructor(private readonly jwtService: JwtService) {}
-  async use(req: Request, res: Response, next: NextFunction) {
-    const authHeader = req.headers['authorization'];
-    if (!authHeader) throw new UnauthorizedException('Token missing');
-  }
-}
-`;
-
-// Simulate token counters
-const mockCustomBPE = (s: string) => Math.ceil(s.length / 4.8); // High compression on code
-const mockStandardBPE = (s: string) => Math.ceil(s.length / 3.4); // Standard general compression
-
-const customStats = DomainTokenizerProfiler.profile("Custom Code BPE (16k)", heldOutCode, mockCustomBPE);
-const standardStats = DomainTokenizerProfiler.profile("Standard cl100k_base (100k)", heldOutCode, mockStandardBPE);
-
-console.log("=== TOKENIZER FINANCIAL & COMPRESSION AUDIT ===");
-console.table([customStats, standardStats]);
-```
-
----
-
-### Python: Complete End-to-End Capstone Training & Stress-Test Pipeline
+### Python (`capstone_tokenizer_trainer.py`)
 
 ```python
 """
 capstone_tokenizer_trainer.py
-End-to-End Capstone Implementation:
-1. Trains Byte-Level BPE and Unigram tokenizers on domain text using Hugging Face tokenizers.
-2. Benchmarks against tiktoken cl100k_base on held-out test data.
-3. Stress-tests digit chunking, whitespace drift, and Unicode handling.
-4. Generates an executive Markdown report.
+Train a domain tokenizer on real code (the Python standard library on YOUR machine), then:
+  1. split the files into train and held-out test (the split is by FILE, so the test text is truly unseen),
+  2. benchmark against tiktoken's cl100k_base and o200k_base on the held-out files,
+  3. show why a custom tokenizer cannot be dropped into a pretrained model (the token IDs disagree),
+  4. stress-test digits and round-trip reversibility, and estimate the embedding-table size.
+Needs: pip install tiktoken tokenizers.   Numbers depend on your Python version's standard library.
 """
+import sysconfig
+from pathlib import Path
 
-import os
 import tiktoken
-from tokenizers import Tokenizer, models, pre_tokenizers, trainers, decoders
+from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
 
-def run_capstone_pipeline():
-    print("=== Step 1: Preparing Domain Corpus ===")
-    # Specialized domain dataset: Go backend microservice code
-    domain_corpus = """
-    package main
+D_MODEL = 4096  # width used for the embedding-table estimate
 
-    import (
-        "context"
-        "database/sql"
-        "fmt"
-        "time"
-    )
 
-    type OrderProcessor struct {
-        db      *sql.DB
-        timeout time.Duration
-    }
+def load_corpus():
+    lib = Path(sysconfig.get_paths()["stdlib"])
+    files = []
+    for path in sorted(lib.glob("*.py")) + sorted(lib.glob("*/*.py")):
+        if any(part in {"test", "tests", "site-packages", "idlelib", "turtledemo", "lib2to3"} for part in path.parts):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        if 2_000 <= len(text) <= 200_000:
+            files.append(text)
+    train = [t for i, t in enumerate(files) if i % 5 != 0]
+    test = [t for i, t in enumerate(files) if i % 5 == 0]
+    return train, test
 
-    func (op *OrderProcessor) ExecuteTransaction(ctx context.Context, orderID int64, amount float64) error {
-        if amount <= 0.00 {
-            return fmt.Errorf("invalid transaction amount: %.2f", amount)
-        }
-        tx, err := op.db.BeginTx(ctx, nil)
-        if err != nil {
-            return err
-        }
-        defer tx.Rollback()
-        return tx.Commit()
-    }
-    """ * 100  # Synthesize sufficient volume for BPE merges
 
-    # 80/20 Train / Held-Out Test Split
-    split_idx = int(len(domain_corpus) * 0.8)
-    train_text = domain_corpus[:split_idx]
-    test_text = domain_corpus[split_idx:]
+def train_bpe(train_texts, vocab_size):
+    tok = Tokenizer(models.BPE())
+    tok.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    tok.decoder = decoders.ByteLevel()
+    trainer = trainers.BpeTrainer(vocab_size=vocab_size, show_progress=False,
+                                  initial_alphabet=pre_tokenizers.ByteLevel.alphabet())
+    tok.train_from_iterator(train_texts, trainer=trainer)
+    return tok
 
-    with open("train_corpus.txt", "w", encoding="utf-8") as f:
-        f.write(train_text)
 
-    print(f"Corpus Prepared: {len(train_text)} train chars | {len(test_text)} held-out chars.\n")
+def count_tokens(encode, texts):
+    return sum(len(encode(t)) for t in texts)
 
-    print("=== Step 2: Training Custom Byte-Level BPE Tokenizer ===")
-    # Initialize Byte-Level BPE model
-    tokenizer_bpe = Tokenizer(models.BPE())
-    tokenizer_bpe.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
-    tokenizer_bpe.decoder = decoders.ByteLevel()
-
-    trainer_bpe = trainers.BpeTrainer(
-        vocab_size=1000, # Compact vocabulary for demonstration
-        special_tokens=["<|pad|>", "<|unk|>", "<|im_start|>", "<|im_end|>"],
-        initial_alphabet=pre_tokenizers.ByteLevel.alphabet()
-    )
-
-    tokenizer_bpe.train(files=["train_corpus.txt"], trainer=trainer_bpe)
-    print(f"BPE Tokenizer Trained! Vocab Size: {tokenizer_bpe.get_vocab_size()}")
-
-    print("\n=== Step 3: Benchmarking on Held-Out Test Corpus ===")
-    enc_cl = tiktoken.get_encoding("cl100k_base")
-
-    # Encode held-out split
-    custom_encoded = tokenizer_bpe.encode(test_text)
-    cl_encoded = enc_cl.encode(test_text)
-
-    num_words = len(test_text.split())
-    custom_tokens = len(custom_encoded.ids)
-    cl_tokens = len(cl_encoded)
-
-    print(f"Total Held-Out Words: {num_words}")
-    print(f"Custom BPE Tokens:     {custom_tokens} ({custom_tokens / num_words:.2f} tokens/word)")
-    print(f"OpenAI cl100k Tokens:  {cl_tokens} ({cl_tokens / num_words:.2f} tokens/word)")
-
-    print("\n=== Step 4: Stress-Testing Pitfalls (Module 13) ===")
-    # 1. Digit Chunking Test
-    numbers = ["123", "123456", "99999999"]
-    print("Digit Chunking Verification:")
-    for num in numbers:
-        chunks = [tokenizer_bpe.decode([t]) for t in tokenizer_bpe.encode(num).ids]
-        print(f"  {num:<10} -> Chunks: {chunks}")
-
-    # 2. Reversibility Test
-    test_snippet = "func (op *OrderProcessor) ExecuteTransaction() { return nil }"
-    encoded_snippet = tokenizer_bpe.encode(test_snippet)
-    decoded_snippet = tokenizer_bpe.decode(encoded_snippet.ids)
-    assert decoded_snippet == test_snippet, "Reversibility failed!"
-    print("  Lossless Round-Trip Reversibility: PASS")
-
-    print("\n=== Step 5: Financial Impact Analysis ===")
-    # Estimate cost difference for 10M API requests
-    diff_pct = ((custom_tokens - cl_tokens) / cl_tokens) * 100.0
-    print(f"Token Difference on Domain Corpus: {diff_pct:+.2f}%")
-    if custom_tokens < cl_tokens:
-        print(f"Custom tokenizer achieved {(cl_tokens - custom_tokens)/cl_tokens * 100:.1f}% context savings!")
-    else:
-        print("Production cl100k_base matched or outperformed custom tokenizer due to massive pre-training merges.")
-
-    # Cleanup temporary file
-    if os.path.exists("train_corpus.txt"):
-        os.remove("train_corpus.txt")
 
 if __name__ == "__main__":
-    run_capstone_pipeline()
+    train, test = load_corpus()
+    test_bytes = sum(len(t.encode("utf-8")) for t in test)
+    print("=== Step 1: corpus (Python standard library source) ===")
+    print(f"{len(train)} training files, {len(test)} held-out files, {test_bytes:,} held-out bytes")
+
+    print("\n=== Step 2: held-out benchmark (bytes per token: higher is better) ===")
+    results = {}
+    for size in (8_192, 16_384, 32_768):
+        tok = train_bpe(train, size)
+        results[f"custom BPE {size:,}"] = (size, count_tokens(lambda t: tok.encode(t).ids, test), tok)
+    for name in ("cl100k_base", "o200k_base"):
+        enc = tiktoken.get_encoding(name)
+        results[name] = (enc.n_vocab, count_tokens(lambda t: enc.encode(t, disallowed_special=()), test), None)
+    print(f"{'tokenizer':<18} | {'vocab':>8} | {'tokens':>9} | {'bytes/token':>11} | {'embedding fp16':>14}")
+    for name, (vocab, tokens, _) in results.items():
+        print(f"{name:<18} | {vocab:>8,} | {tokens:>9,} | {test_bytes / tokens:>11.2f} | {vocab * D_MODEL * 2 / 1e9:>11.2f} GB")
+
+    custom = results["custom BPE 16,384"][2]
+    cl = tiktoken.get_encoding("cl100k_base")
+    print("\n=== Step 3: held-out vs training text (the contamination check) ===")
+    train_sample = train[:len(test)]
+    on_train = sum(len(t.encode("utf-8")) for t in train_sample) / count_tokens(lambda t: custom.encode(t).ids, train_sample)
+    on_test = test_bytes / results["custom BPE 16,384"][1]
+    print(f"custom BPE 16,384 on training files: {on_train:.2f} bytes/token; on held-out files: {on_test:.2f}")
+
+    print("\n=== Step 4: the same text gets different IDs ===")
+    snippet = "def total(items):\n    return sum(items)"
+    mine, theirs = custom.encode(snippet).ids, cl.encode(snippet)
+    print(f"custom tokenizer: {mine[:8]}  ->  {[custom.decode([i]) for i in mine[:8]]}")
+    print(f"cl100k_base:      {theirs[:8]}  ->  {[cl.decode([i]) for i in theirs[:8]]}")
+    same = sum(1 for i in set(mine) if i in set(theirs))
+    print(f"IDs the two tokenizers have in common for this snippet: {same} of {len(set(mine))} distinct")
+
+    print("\n=== Step 5: stress tests ===")
+    for number in ("123", "123456", "99999999"):
+        print(f"  {number:<9} -> {[custom.decode([i]) for i in custom.encode(number).ids]}")
+    for text in (snippet, "naïve café 字 🚀", "    indented\n\ttabbed"):
+        ok = custom.decode(custom.encode(text).ids) == text
+        print(f"  round trip {text[:22]!r:<26} {'PASS' if ok else 'FAIL'}")
 ```
 
----
+**Output:**
+
+```text
+=== Step 1: corpus (Python standard library source) ===
+312 training files, 79 held-out files, 1,931,226 held-out bytes
+
+=== Step 2: held-out benchmark (bytes per token: higher is better) ===
+tokenizer          |    vocab |    tokens | bytes/token | embedding fp16
+custom BPE 8,192   |    8,192 |   530,875 |        3.64 |        0.07 GB
+custom BPE 16,384  |   16,384 |   507,568 |        3.80 |        0.13 GB
+custom BPE 32,768  |   32,768 |   495,196 |        3.90 |        0.27 GB
+cl100k_base        |  100,277 |   491,226 |        3.93 |        0.82 GB
+o200k_base         |  200,019 |   497,532 |        3.88 |        1.64 GB
+
+=== Step 3: held-out vs training text (the contamination check) ===
+custom BPE 16,384 on training files: 4.15 bytes/token; on held-out files: 3.80
+
+=== Step 4: the same text gets different IDs ===
+custom tokenizer: [490, 2949, 7, 1534, 303, 263, 337, 4333]  ->  ['def', ' total', '(', 'items', '):', '\n   ', ' return', ' sum']
+cl100k_base:      [755, 2860, 25331, 997, 262, 471, 2694, 25331]  ->  ['def', ' total', '(items', '):\n', '   ', ' return', ' sum', '(items']
+IDs the two tokenizers have in common for this snippet: 1 of 9 distinct
+
+=== Step 5: stress tests ===
+  123       -> ['123']
+  123456    -> ['1234', '56']
+  99999999  -> ['9999', '9999']
+  round trip 'def total(items):\n    '  PASS
+  round trip 'naïve café 字 🚀'           PASS
+  round trip '    indented\n\ttabbed'   PASS
+```
+
+Three things to read in it. The 16,384-entry tokenizer scores 4.15 bytes per token on its own training files and 3.80 on held-out files: the training-set figure flatters it, which is why you evaluate on held-out data. The digit stress test shows `123456` becoming `1234` and `56`: a custom tokenizer inherits whatever digit behaviour its merges learned, so test it. And all three round trips pass: byte-level BPE can encode any text.
 
 ## 5. Practical Hands-On Verification Workflows
 
-### Verification 1: Inspecting Custom Tokenizer Export
+### Verification 1: Inspecting a Trained Tokenizer's Structure
 
-After training a custom tokenizer, verify its structure in `tokenizer.json`:
+Train a tiny tokenizer on an inline corpus and look at the JSON the library would save (`pip install tokenizers`; merge order for ties can differ between library versions, shown here with tokenizers 0.23.3):
 
 ```bash
 python -c "
 import json
-with open('tokenizer.json') as f:
-    data = json.load(f)
-print('Model Type:', data['model']['type'])
-print('Vocab Size:', len(data['model']['vocab']))
-print('Sample Merges:', data['model']['merges'][:5])
+from tokenizers import Tokenizer, models, pre_tokenizers, trainers
+tok = Tokenizer(models.BPE())
+tok.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+trainer = trainers.BpeTrainer(vocab_size=270, show_progress=False, initial_alphabet=pre_tokenizers.ByteLevel.alphabet())
+tok.train_from_iterator(['low lower newest widest ' * 50], trainer=trainer)
+data = json.loads(tok.to_str())
+print('Model type:', data['model']['type'])
+print('Vocab size:', len(data['model']['vocab']))
+print('Number of merges:', len(data['model']['merges']))
 "
 ```
 
-### Verification 2: Benchmarking Tokens-Per-Word via CLI
+**Expected Output:**
+```
+Model type: BPE
+Vocab size: 270
+Number of merges: 14
+```
+
+### Verification 2: Tokens per Word for English and for Code
 
 ```bash
 python -c "
 import tiktoken
-enc = tiktoken.get_encoding('cl100k_base')
-with open('README.md', 'r', encoding='utf-8') as f:
-    text = f.read()
-words = text.split()
-tokens = enc.encode(text)
-print(f'Words: {len(words)}, Tokens: {len(tokens)}, Ratio: {len(tokens)/len(words):.2f} tokens/word')
+samples = {'English': 'The quick brown fox jumps over the lazy dog.', 'Code': 'for i in range(10): print(i)'}
+for name in ('cl100k_base', 'o200k_base'):
+    enc = tiktoken.get_encoding(name)
+    for label, text in samples.items():
+        words = len(text.split())
+        tokens = len(enc.encode(text))
+        print(f'{name:<12} {label:<8} words={words:<3} tokens={tokens:<3} tokens/word={tokens / words:.2f}')
 "
+```
+
+**Expected Output:**
+```
+cl100k_base  English  words=9   tokens=10  tokens/word=1.11
+cl100k_base  Code     words=5   tokens=10  tokens/word=2.00
+o200k_base   English  words=9   tokens=10  tokens/word=1.11
+o200k_base   Code     words=5   tokens=10  tokens/word=2.00
 ```
 
 ---
@@ -438,26 +273,21 @@ print(f'Words: {len(words)}, Tokens: {len(tokens)}, Ratio: {len(tokens)/len(word
 <summary><strong>Question:</strong> An insurance firm processes 50,000,000 PDF claim documents per year. They train a custom WordPiece tokenizer that reduces average token count per document from 1,200 to 950 (a 20.8% reduction). Why might deploying this custom tokenizer still be an architectural disaster?</summary>
 
 **Answer:**
-While a 20.8% token reduction yields substantial savings on compute and context length, **a custom tokenizer cannot be used with existing off-the-shelf foundation models (GPT-4o, Claude 3.5 Sonnet, Llama-3)**. 
+While a 20.8% token reduction yields substantial savings on compute and context length, **a custom tokenizer cannot be used with an existing pretrained model, hosted or open-weights**. 
 
 Pre-trained model weights are hardwired to their own native vocabulary embeddings. If the firm uses hosted APIs or open-weights foundation models, adopting a custom tokenizer requires:
-1. Training a proprietary LLM from scratch (costing millions of dollars in GPU compute), or
-2. Expanding the embedding layer and performing expensive continuous pre-training on billions of tokens.
+1. Training a model from scratch with the new vocabulary, or
+2. Extending or replacing the embedding rows of a pretrained model and training it further on a large amount of text.
 
-Unless the organization is already committed to pre-training proprietary foundation weights, utilizing an off-the-shelf model with prompt caching and batch discounts is far more cost-effective.
+Both are large projects. Unless the organization already pre-trains models, using an off-the-shelf model with prompt caching and batch discounts (Lesson 12) is usually the practical choice; compare the saving from fewer tokens (here 20.8%) with the cost of that project before deciding.
 </details>
 
 ### Scenario 2: Held-Out Split Contamination
 <details>
-<summary><strong>Question:</strong> An engineer reports that their custom BPE tokenizer achieves an extraordinary 6.8 characters per token on their test corpus, beating GPT-4o by 40%. When tested on incoming customer logs in production, the ratio drops to 3.1 characters per token. What experimental error occurred?</summary>
+<summary><strong>Question:</strong> An engineer reports that their custom BPE tokenizer achieves a much higher bytes-per-token figure than a public tokenizer on their "test corpus". On fresh production data the advantage shrinks or disappears. What experimental error could explain it?</summary>
 
 **Answer:**
-This is classic **training set contamination / overfitting**:
-The engineer evaluated the tokenizer on the exact same data split used during tokenizer training. 
-
-BPE greedily merges the most frequent substrings in the training corpus. When evaluated on identical text, entire sentences collapse into single tokens, creating artificially high compression metrics. 
-
-When evaluated on fresh, held-out production text, novel vocabulary words and identifiers fail to match the overfit merges, fragmenting down to single characters and bytes. Tokenizer evaluation must strictly be conducted on held-out test splits.
+This is **training-set contamination**: the tokenizer was evaluated on text it was trained on. BPE learns the most frequent substrings of its training corpus, so that corpus compresses better than anything new. The Section 4 program shows the size of the effect on a real run: 4.15 bytes per token on the training files, 3.80 on held-out files (a 9% difference with a corpus of 312 files; a smaller training set would show a bigger gap). Evaluate on held-out files, split by file or by document so no near-duplicates leak across.
 </details>
 
 ### Scenario 3: Embedding Matrix Memory Footprint
@@ -472,9 +302,9 @@ At FP16 precision ($2\text{ bytes per parameter}$):
 $$\text{Memory} = 2,097,152,000 \times 2\text{ bytes} \approx 4.19\text{ GB per matrix}$$
 
 Across both the input embedding matrix and the output LM head matrix (if untied), this consumes:
-$$4.19\text{ GB} \times 2 = \mathbf{8.38\text{ GB of VRAM}}$$
+$$4.19\text{ GB} \times 2 = \mathbf{8.39\text{ GB of VRAM}}$$
 
-Nearly 8.4 GB of GPU memory is consumed strictly by vocabulary tables before a single transformer attention layer or KV-cache block is allocated! This reduces available memory for context length and concurrent batch size.
+About 8.4 GB of GPU memory goes to the vocabulary tables before any attention layer or KV-cache block is allocated (Lessons 08 and 11), and tying the two matrices would halve it.
 </details>
 
 ---
@@ -484,9 +314,17 @@ Nearly 8.4 GB of GPU memory is consumed strictly by vocabulary tables before a s
 To successfully complete this capstone, assemble and document:
 1. **The Domain Corpus:** A defined text corpus ($\ge 500\text{ KB}$) partitioned into 80% train and 20% held-out test splits.
 2. **Trained Models:** A verified Byte-Level BPE and/or Unigram LM tokenizer trained using the Hugging Face `tokenizers` library.
-3. **Comparative Benchmark Table:** Exact tokens-per-word and chars-per-token measurements comparing your custom model against `cl100k_base` and Llama-3 on the held-out split.
+3. **Comparative Benchmark Table:** Exact bytes-per-token measurements comparing your custom model against `cl100k_base` and at least one other public tokenizer on the held-out split.
 4. **Pitfall Stress-Test Report:** Documented observations on digit chunking, whitespace stability, and unicode round-trip reversibility.
 5. **Architectural Recommendation:** A definitive "Make vs. Buy" conclusion specifying whether custom tokenizer training is justified for your domain.
+
+---
+
+## Further Reading & Sources
+
+- [Hugging Face `tokenizers`: training from memory and the BPE trainer](https://huggingface.co/docs/tokenizers/quicktour) - the API the program uses.
+- [tiktoken](https://github.com/openai/tiktoken) - `cl100k_base` and `o200k_base`.
+- Lessons 03, 04 and 08 of this track - how BPE merges and vocabulary size trade off.
 
 ---
 
@@ -495,10 +333,10 @@ To successfully complete this capstone, assemble and document:
 Congratulations on completing **Track 01: Tokens and Language Modeling**! You have mastered:
 - UTF-8 byte serialization, Unicode code points, and byte-level BPE algorithms.
 - WordPiece, SentencePiece, and Unigram LM pruning mechanics.
-- Chat template Jinja formatting, special-token security, and role-boundary injection defenses.
+- Chat templates, special-token handling, and role-boundary injection defenses.
 - Context window budgets, quadratic attention scaling, and KV-cache VRAM estimation.
 - Token cost economics, asymmetric input/output pricing, and prompt caching prefix stability.
 - Representation pitfalls: character blindness, digit chunking, and glitch tokens.
-- Next-token prediction, stable softmax, Shannon entropy, and adaptive Min-p sampling.
+- Next-token prediction, stable softmax, Shannon entropy, and the sampling rules (greedy, top-k, top-p, min-p).
 
 Proceed to [Track 02: Transformer Architecture](../../02-transformer-architecture/README.md) to explore multi-head attention, RoPE positional encodings, MLP feed-forward blocks, and deep residual connections.

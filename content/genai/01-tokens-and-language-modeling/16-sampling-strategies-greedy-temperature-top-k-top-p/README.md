@@ -6,7 +6,7 @@
 
 > [!TIP]
 > **The Golden Rule of Decoding & Sampling**  
-> Decoding strategies dictate the trade-off between **determinism and hallucination**. Greedy decoding ($T=0$) maximizes factual consistency but is prone to degenerative repetition loops; Top-k is unadaptive and retains implausible tokens when the model is confident; Top-p dynamically sizes candidate pools but can leak absurd tail tokens; **Min-p ($P \ge \text{ratio} \cdot P_{\max}$)** provides the most robust adaptive truncation. Always apply temperature *before* truncation filtering.
+> Decoding strategies trade determinism against variety. Greedy decoding ($T=0$) always takes the most likely token: reproducible, but it can fall into repetition loops (Section 4). Top-k keeps a fixed number of tokens whatever the model's confidence; top-p keeps the smallest set whose probability adds up to $p$; min-p ($P \ge \text{ratio} \cdot P_{\max}$) keeps tokens relative to the top token. **The order of the steps matters for top-p and min-p, but not for top-k** (Section 5 proves it). Check the order your engine uses.
 
 ---
 
@@ -21,7 +21,7 @@ sequenceDiagram
     participant Filter as Temp & Truncation
     participant Out as Softmax & RNG
 
-    Eng->>Filter: Penalized logits z_i - (freq * count)
+    Eng->>Filter: Penalized logits (repetition, frequency, presence)
     Note over Filter: Scale z'_i = z_i / T, apply Min-P / Top-P / Top-K
     Filter->>Out: Softmax on surviving candidates (sum=1.0)
     Note over Out: Categorical random draw -> Next Token ID
@@ -31,502 +31,259 @@ sequenceDiagram
 
 ## 2. Taxonomy of Decoding Hyperparameters
 
-Selecting the proper decoding parameters depends heavily on whether the downstream task demands strict factual invariance (SQL generation, JSON schema validation) or open-ended reasoning (creative drafting, brainstorming):
+How much randomness you want depends on the task: exact formats (SQL, JSON) favour low randomness, open-ended writing tolerates more. The values below are **common starting points to test on your own task, not rules**:
 
 ```mermaid
 flowchart TD
-    Task["Decoding Strategy by Domain"] --> S1["Factual / JSON: Greedy (T=0.0) or Beam (2–4)<br/>Agentic Tools: T=0.2–0.4, Min-p=0.05"]
-    S1 --> S3["Creative Writing: T=0.7–0.9, Min-p=0.05–0.1<br/>Synthetic Data: T=1.0–1.2, Strict Min-p=0.1"]
+    Task["Decoding strategy by task (starting points)"] --> S1["Exact formats: low or zero temperature<br/>Tool calls: low temperature"]
+    S1 --> S3["Open-ended writing: higher temperature with a truncation rule (top-p or min-p)<br/>Always evaluate on your own prompts"]
 ```
 
 ---
 
 ### Comparative Decoding Strategy Matrix
 
-| Strategy | Formula / Rule | Adaptivity to Certainty | Repetition Risk | Tail-Nonsense Risk | Recommended Task |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Greedy ($T=0$)** | $\text{argmax}_i(z_i)$ | **None** (Takes single top item) | **High** (Prone to cyclic loops) | Zero (Never picks tail) | SQL, Code, JSON schemas, Factual QA |
-| **Temperature ($T$)** | $z_i' = z_i / T$ | Non-truncating (Reshapes curve) | Drops as $T$ rises | High if $T > 1.2$ | Calibrating overall distribution entropy |
-| **Top-k** | Keep fixed $k$ items | **None** (Always keeps $k$ items) | Moderate | High on confident tokens | Legacy heuristic; largely superseded |
-| **Top-p (Nucleus)** | Smallest set: $\sum P_i \ge p$ | **High** (Dynamic candidate pool) | Low | Moderate (Long-tail leakage) | General conversational AI |
-| **Min-p** | Keep $P_i \ge \text{ratio} \cdot P_{\max}$ | **Superior** (Scaled to peak confidence) | Low | **Lowest** (Prunes long tail cleanly) | High-temperature creative generation |
-| **Beam Search** | Track $B$ candidate sequences | Structured sequence search | Low | Zero | Machine translation, ASR correction |
-
----
-
-## 3. Deep Dive: Why Min-p Outperforms Top-p
-
-While Top-p (Nucleus sampling) was a massive leap over fixed Top-k, it suffers from a well-documented mathematical flaw: **Long-Tail Leakage**.
-
-**Step 1: Top-p (p=0.95) Long-Tail Leakage**
-
-```mermaid
-flowchart TD
-    TP1["Top Token: 0.40 + Runner Up: 0.20"] --> TP2["Remaining 0.35 spread across 3,500 obscure tokens"]
-    TP2 --> Note1["Top-p must include 1,500 implausible tokens to reach 0.95"]
-```
-
-**Step 2: Min-p (ratio=0.10) Clean Cutoff**
-
-```mermaid
-flowchart TD
-    MP1["Top Token P_max = 0.40 -> Threshold = 0.10 * 0.40 = 0.04"] --> Note2["Purges all 3,500 tail tokens with P < 0.04"]
-```
-
-### Empirical Verification on Real Distributions
-
-Consider applying filters to two real-world distribution profiles:
-1. **Confident Token** (e.g., following `"The capital of France is"`): $P_{\max} = 0.986$
-2. **Uncertain Token** (e.g., following `"She opened the door and saw a"`): $P_{\max} = 0.150$
-
-| Method & Parameter | Confident Distribution Kept Count | Uncertain Distribution Kept Count | Behavioral Evaluation |
+| Strategy | Formula / Rule | Adapts to the model's confidence? | Notes |
 | :--- | :--- | :--- | :--- |
-| **Top-k ($k=3$)** | **3 tokens** (Keeps garbage tail) | **3 tokens** (Excessively truncates) | Fails in both regimes; lacks adaptivity |
-| **Top-p ($p=0.90$)** | **1 token** | **9 tokens** | Adapts well to confident tokens |
-| **Min-p ($\text{ratio}=0.10$)** | **1 token** | **10 tokens** | Adapts dynamically without cumulative sum tail trap |
+| **Greedy ($T=0$)** | $\text{argmax}_i(z_i)$ | No (single top token) | Deterministic; can loop (Section 4). vLLM: temperature 0 "means greedy sampling" |
+| **Temperature ($T$)** | $z_i' = z_i / T$ | Reshapes the whole curve | Lower $T$ sharpens, higher $T$ flattens; does not remove tail tokens by itself |
+| **Top-k** | Keep the $k$ most likely | No: always $k$ tokens | Keeps the same count when the model is sure (junk survives) or unsure (good tokens dropped) |
+| **Top-p (nucleus)** | Smallest set with $\sum P_i \ge p$ | Yes | Proposed by Holtzman et al. (2019) |
+| **Min-p** | Keep $P_i \ge \text{ratio} \cdot P_{\max}$ | Yes, scaled to the top token | Nguyen et al. report gains at high temperature (see Section 3) |
+| **Beam search** | Track $B$ best partial sequences | Searches over sequences | A search method, not sampling; common in translation |
+
+A column of "repetition risk" and "recommended task" ratings is deliberately left out: those depend on the model and the task, and this lesson has no measurement to support a rating.
 
 ---
 
-## 4. Production War Stories: Incident Post-Mortem
+## 3. Deep Dive: Top-p, Min-p, and What Each Keeps
 
-### The Infinite Code Generation Looping Catastrophe
+Top-p keeps tokens until their *cumulative* probability reaches $p$. When the distribution is flat, that can mean many tokens, including very unlikely ones near the end of the list. Min-p instead compares each token with the *top* token: it keeps $P_i \ge \text{ratio} \cdot P_{\max}$.
 
-- **Severity:** P1 (Production Worker Resource Starvation)
-- **Time to Detect:** 45 minutes
-- **Impact:** 1,800 background code evaluation workers hung at 100% CPU utilization; inference API latency spiked from 350ms to 4 minutes.
+**A worked example.** Suppose the top token has $P_{\max} = 0.40$ and the second 0.20. With min-p ratio 0.10, the threshold is $0.10 \times 0.40 = 0.04$, so every token below 0.04 is dropped, however many there are. Top-p with $p = 0.95$ must keep adding tokens until the running total reaches 0.95, and if the remaining probability is spread thinly over thousands of tokens, a large part of them can end up inside the set. (The $0.40$ and $0.20$ are assumptions chosen to make the arithmetic easy.)
 
-#### What Happened
-A software engineering copilot deployed an autonomous unit test generation feature. To ensure the generated code was strictly deterministic, engineers configured the LLM inference client with:
+The min-p paper ([Nguyen et al., *Turning Up the Heat*, ICLR 2025](https://arxiv.org/abs/2407.01082)) reports that min-p "improves both quality and diversity" for models from 1B to 123B parameters with the largest benefit at higher temperatures. Those are the authors' reported results; if you adopt min-p, check it on your own task.
 
-```json
-{
-  "temperature": 0.0,
-  "max_tokens": 4096,
-  "presence_penalty": 0.0,
-  "frequency_penalty": 0.0
-}
+### Measured on two toy distributions
+
+The Section 5 program applies each rule to two distributions built from made-up logits: a **confident** one (peak probability 0.9863) and an **uncertain** one (peak 0.1505), 10 tokens each:
+
+| Rule | Confident: tokens kept | Uncertain: tokens kept | What it shows |
+| :--- | :--- | :--- | :--- |
+| **Top-k ($k=3$)** | 3 | 3 | Same count in both cases: keeps two unlikely tokens when the model is sure, and drops seven plausible ones when it is not |
+| **Top-p ($p=0.90$)** | 1 | 9 | Adapts |
+| **Min-p (ratio $0.10$)** | 1 | 10 | Adapts |
+
+With only 10 tokens the top-p / min-p difference is small; it is the long tail of a 100,000-token vocabulary where the two rules can differ a lot.
+
+---
+
+## 4. Worked Example: Greedy Decoding Walks Into a Loop
+
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show how the mechanism fails. It names no real company, team or date. Any number that is computed from the stated assumptions shows its arithmetic; nothing here is a measurement from a real system.
+
+**Setup (assumptions).** A feature asks a model to produce text and, wanting reproducible output, sets `temperature` to 0, which in vLLM's documentation "means greedy sampling", and `max_tokens` to 4,096 with no repetition penalty and no stop sequence. A real model's behaviour depends on the model, so the example uses a **toy**: a table of next-word probabilities that depends only on the current word. It is deliberately simple, so you can see the mechanism in full.
+
+**What the Section 5 program shows.** In the toy table, `delay.` leads back to `I` with probability 0.8. Greedy decoding always takes the most likely word, so it takes that edge every time:
+
+```text
+greedy : I apologize for the delay. I apologize for the delay. I apologize for the
+sampled: I apologize for the issue. Thanks.
 ```
 
-An enterprise customer submitted a complex TypeScript file with 14 nested interface definitions. When generating test fixtures, the model completed the code and began closing nested scopes.
+The greedy path is a cycle and nothing in the procedure can leave it. Sampling usually takes the 0.4 branch or the 0.2 exit on some pass, so it ends. Real language models are not bigram tables, but they do condition on their own output, and repeated text in the context can make repeating the most likely continuation; Holtzman et al. ([*The Curious Case of Neural Text Degeneration*](https://arxiv.org/abs/1904.09751)) describe that maximization-based decoding yields text that is "bland and strangely repetitive".
 
-Because greedy decoding ($T=0$) was enforced without repetition penalties, the model entered a **deterministic cyclic attractor**:
-```typescript
-} } } } } } } } } } } ... (repeated 3,800 times until max_tokens was reached)
-```
-
-Because time-to-generate scales linearly with token length, every worker thread spent 4 minutes generating useless closing braces, saturating inference queues and crashing upstream gateway health checks.
-
-#### The Failure Sequence Diagram
+**The cost of a loop.** If a request that should end after 200 tokens runs to `max_tokens` = 4,096, it generates $4096 / 200 = 20.5$ times as many tokens, so it occupies a worker, a slot in the KV cache (Lesson 11) and a share of the bill for about 20 times as long as intended. Many such requests at once exhaust the workers.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant GW as Copilot Gateway
-    participant W as vLLM Worker
-    participant M as Decoder (T=0.0)
+    participant Client as Client
+    participant Worker as Inference worker
+    participant Dec as Greedy decoder
 
-    GW->>W: Dispatch TypeScript test gen (temperature=0.0)
-    W->>M: Autoregressive decode loop
-    Note over M: Attractor lock-in on '}' — repeats 4,096 times
-    W-->>GW: Worker blocked 240s -> 504 Gateway Timeout
+    Client->>Worker: request, temperature 0, max_tokens 4096
+    Worker->>Dec: step 1 ... n
+    Note over Dec: Highest-probability next token returns to an earlier phrase
+    Dec-->>Worker: same phrase again and again until max_tokens
+    Worker-->>Client: very long, repetitive reply
 ```
 
-#### The Fix & Architectural Hardening
-1. **Dynamic Frequency Penalty:** Added a default `frequency_penalty: 0.2` and `repetition_penalty: 1.15` on code endpoints to penalize cyclic attractors.
-2. **Explicit Stop Sequences:** Configured the inference engine with explicit stop tokens (`stop: ["\n\n\n", "describe(", "test("]`) to terminate generation upon test completion.
-3. **Entropy Anomaly Watchdog:** Added a worker hook that aborts requests if the same token ID is selected more than 16 consecutive times.
+### What Went Wrong, and the Fix
 
+- **The flaw**: no guard against runaway output. Determinism and quality are different goals; `temperature` 0 gives the first and no guarantee of the second.
+- **The fixes**, all of which you can test on your own model:
+  1. Set a `max_tokens` close to what the task needs, and add stop sequences for the format's natural end.
+  2. Consider a repetition control (vLLM documents `repetition_penalty`, with values above 1 encouraging new tokens, and `frequency_penalty`/`presence_penalty`) or a small non-zero temperature with min-p.
+  3. Watch for the pattern: a monitor that aborts a request when the same token or n-gram repeats many times in a row.
 ---
 
-## 5. Multi-Language Production Implementations
+## 5. Runnable Python Example
 
-### Go: Production Sampling Engine with Temperature, Min-p, and Repetition Penalty
+The program below uses only the standard library, so the Run button on it runs it in your browser. The output shown was produced by running it.
 
-```go
-// Package sampling implements production-grade decoding filters:
-// Repetition Penalties, Temperature Scaling, and Min-p Truncation.
-package main
-
-import (
-	"errors"
-	"fmt"
-	"math"
-	"math/rand"
-	"sort"
-	"time"
-)
-
-type SamplingConfig struct {
-	Temperature       float64
-	MinPRatio         float64
-	RepetitionPenalty float64 // Typically 1.0 (no penalty) to 1.3
-}
-
-type TokenCandidate struct {
-	Index       int
-	Probability float64
-}
-
-type DecodingEngine struct {
-	rng *rand.Rand
-}
-
-func NewDecodingEngine(seed int64) *DecodingEngine {
-	if seed == 0 {
-		seed = time.Now().UnixNano()
-	}
-	return &DecodingEngine{rng: rand.New(rand.NewSource(seed))}
-}
-
-// ApplyRepetitionPenalty reduces logits for tokens that have already appeared in the sequence.
-func (de *DecodingEngine) ApplyRepetitionPenalty(logits []float64, pastTokens []int, penalty float64) []float64 {
-	if penalty == 1.0 || len(pastTokens) == 0 {
-		return logits
-	}
-
-	adjusted := make([]float64, len(logits))
-	copy(adjusted, logits)
-
-	// Count token frequencies
-	counts := make(map[int]int)
-	for _, id := range pastTokens {
-		counts[id]++
-	}
-
-	for id, count := range counts {
-		if id >= 0 && id < len(adjusted) {
-			if adjusted[id] > 0 {
-				adjusted[id] /= math.Pow(penalty, float64(count))
-			} else {
-				adjusted[id] *= math.Pow(penalty, float64(count))
-			}
-		}
-	}
-	return adjusted
-}
-
-// SampleNextToken processes logits through temperature, min-p, and categorical sampling.
-func (de *DecodingEngine) SampleNextToken(logits []float64, cfg SamplingConfig) (int, error) {
-	if len(logits) == 0 {
-		return 0, errors.New("empty logits array")
-	}
-
-	// 1. Greedy Fast Path
-	if cfg.Temperature <= 1e-4 {
-		topIdx := 0
-		maxVal := logits[0]
-		for i, v := range logits {
-			if v > maxVal {
-				maxVal = v
-				topIdx = i
-			}
-		}
-		return topIdx, nil
-	}
-
-	// 2. Temperature Scaling: z' = z / T
-	scaled := make([]float64, len(logits))
-	maxLogit := -math.MaxFloat64
-	for i, v := range logits {
-		s := v / cfg.Temperature
-		scaled[i] = s
-		if s > maxLogit {
-			maxLogit = s
-		}
-	}
-
-	// 3. Numerically Stable Softmax
-	probs := make([]float64, len(scaled))
-	sumExp := 0.0
-	for i, s := range scaled {
-		p := math.Exp(s - maxLogit)
-		probs[i] = p
-		sumExp += p
-	}
-	for i := range probs {
-		probs[i] /= sumExp
-	}
-
-	// 4. Min-p Truncation: Keep candidates where P >= ratio * P_max
-	maxP := 0.0
-	for _, p := range probs {
-		if p > maxP {
-			maxP = p
-		}
-	}
-
-	cutoff := maxP * cfg.MinPRatio
-	var candidates []TokenCandidate
-	sumRetained := 0.0
-
-	for i, p := range probs {
-		if p >= cutoff {
-			candidates = append(candidates, TokenCandidate{Index: i, Probability: p})
-			sumRetained += p
-		}
-	}
-
-	// 5. Renormalize surviving candidate probabilities
-	for i := range candidates {
-		candidates[i].Probability /= sumRetained
-	}
-
-	// 6. Categorical Sampling
-	r := de.rng.Float64()
-	cum := 0.0
-	for _, c := range candidates {
-		cum += c.Probability
-		if r <= cum {
-			return c.Index, nil
-		}
-	}
-
-	// Fallback to top candidate
-	return candidates[0].Index, nil
-}
-
-func main() {
-	engine := NewDecodingEngine(42)
-
-	// Simulated logits for 5 vocabulary tokens
-	rawLogits := []float64{2.5, 4.0, 1.2, 8.5, 0.4}
-	cfg := SamplingConfig{
-		Temperature:       0.8,
-		MinPRatio:         0.05,
-		RepetitionPenalty: 1.2,
-	}
-
-	pastContext := []int{3, 3, 3} // Token 3 was recently repeated multiple times
-
-	penalized := engine.ApplyRepetitionPenalty(rawLogits, pastContext, cfg.RepetitionPenalty)
-	selected, err := engine.SampleNextToken(penalized, cfg)
-	if err != nil {
-		panic(err)
-	}
-
-	fmt.Printf("Raw Logits:           %v\n", rawLogits)
-	fmt.Printf("Penalized Logits:     %v\n", penalized)
-	fmt.Printf("Selected Token Index: %d\n", selected)
-}
-```
-
----
-
-### Node.js / TypeScript: Min-p & Nucleus Sampling Decoder
-
-```typescript
-// samplingPipeline.ts
-// Production TypeScript implementation of Min-p, Top-p, and Temperature sampling.
-
-export interface SamplingOptions {
-  temperature: number; // 0.0 to 2.0
-  minP?: number;       // e.g. 0.05 to 0.1
-  topP?: number;       // e.g. 0.85 to 0.95
-}
-
-export interface ScoredCandidate {
-  id: number;
-  prob: number;
-}
-
-export class SamplingPipeline {
-  /**
-   * Transforms raw model logits into a sampled token ID using robust truncation.
-   */
-  public static sample(logits: number[], options: SamplingOptions): number {
-    if (options.temperature <= 1e-4) {
-      // Deterministic Greedy Argmax
-      let bestIdx = 0;
-      let maxVal = logits[0];
-      for (let i = 1; i < logits.length; i++) {
-        if (logits[i] > maxVal) {
-          maxVal = logits[i];
-          bestIdx = i;
-        }
-      }
-      return bestIdx;
-    }
-
-    // 1. Temperature Scaling
-    const scaled = logits.map((z) => z / options.temperature);
-
-    // 2. Stable Softmax
-    const maxLogit = Math.max(...scaled);
-    const exps = scaled.map((z) => Math.exp(z - maxLogit));
-    const sumExp = exps.reduce((acc, v) => acc + v, 0);
-    const probs = exps.map((v) => v / sumExp);
-
-    // 3. Truncation Selection (Min-p takes precedence if specified)
-    let candidates: ScoredCandidate[] = probs.map((prob, id) => ({ id, prob }));
-
-    if (options.minP !== undefined && options.minP > 0) {
-      const maxP = Math.max(...probs);
-      const threshold = maxP * options.minP;
-      candidates = candidates.filter((c) => c.prob >= threshold);
-    } else if (options.topP !== undefined && options.topP < 1.0) {
-      // Top-p (Nucleus) filter
-      candidates.sort((a, b) => b.prob - a.prob);
-      let cumulative = 0;
-      const filtered: ScoredCandidate[] = [];
-      for (const c of candidates) {
-        filtered.push(c);
-        cumulative += c.prob;
-        if (cumulative >= options.topP) break;
-      }
-      candidates = filtered;
-    }
-
-    // 4. Renormalize probabilities
-    const sumRetained = candidates.reduce((acc, c) => acc + c.prob, 0);
-    candidates.forEach((c) => (c.prob /= sumRetained));
-
-    // 5. Categorical Sampling via Random Roll
-    const randRoll = Math.random();
-    let accumulated = 0;
-    for (const c of candidates) {
-      accumulated += c.prob;
-      if (randRoll <= accumulated) {
-        return c.id;
-      }
-    }
-
-    return candidates[0].id;
-  }
-}
-
-// Execution and Verification
-const simulatedLogits = [1.2, 8.4, 3.1, 0.4, 2.8];
-const chosen = SamplingPipeline.sample(simulatedLogits, {
-  temperature: 0.7,
-  minP: 0.05,
-});
-
-console.log('--- TYPESCRIPT SAMPLING VERIFICATION ---');
-console.log(`Chosen Token ID via Min-p: ${chosen}`);
-```
-
----
-
-### Python: NumPy Vectorized Sampler & Filter Order Verification
+### Python (`sampling_benchmarks.py`)
 
 ```python
 """
 sampling_benchmarks.py
-Demonstrates verified NumPy implementations of Greedy, Top-k, Top-p, and Min-p.
-Proves that applying truncation before vs after temperature changes the output distribution.
+Greedy, temperature, top-k, top-p and min-p on small distributions; why the ORDER of temperature
+and truncation matters for top-p and min-p but not for top-k; and a toy model that shows a greedy loop.
+Standard library only.
 """
+import math
+import random
 
-import numpy as np
 
-def stable_softmax(logits: np.ndarray) -> np.ndarray:
-    e = np.exp(logits - np.max(logits))
-    return e / np.sum(e)
+def softmax(logits, temperature=1.0):
+    scaled = [z / temperature for z in logits]
+    peak = max(scaled)
+    exps = [math.exp(z - peak) for z in scaled]
+    total = sum(exps)
+    return [e / total for e in exps]
 
-def top_k_filter(probs: np.ndarray, k: int) -> np.ndarray:
-    idx = np.argsort(probs)[::-1][:k]
-    filtered = np.zeros_like(probs)
-    filtered[idx] = probs[idx]
-    return filtered / np.sum(filtered)
 
-def top_p_filter(probs: np.ndarray, p: float) -> tuple[np.ndarray, int]:
-    idx = np.argsort(probs)[::-1]
-    cumulative = np.cumsum(probs[idx])
-    cutoff = np.searchsorted(cumulative, p) + 1
-    keep_idx = idx[:cutoff]
-    filtered = np.zeros_like(probs)
-    filtered[keep_idx] = probs[keep_idx]
-    return filtered / np.sum(filtered), cutoff
+def renormalize(probs, keep):
+    kept = [p if i in keep else 0.0 for i, p in enumerate(probs)]
+    total = sum(kept)
+    return [p / total for p in kept]
 
-def min_p_filter(probs: np.ndarray, ratio: float) -> tuple[np.ndarray, int]:
-    threshold = np.max(probs) * ratio
-    keep_mask = probs >= threshold
-    filtered = np.where(keep_mask, probs, 0.0)
-    return filtered / np.sum(filtered), int(np.sum(keep_mask))
 
-def verify_adaptivity():
-    print("=== 1. Adaptive Kept-Token Counts (Top-K vs Top-P vs Min-P) ===")
-    
-    # 1. Confident Distribution (One dominant peak)
-    confident_logits = np.array([8.0, 3.0, 2.5, 1.0, 0.5, 0.2, 0.1, 0.05, 0.0, -1.0])
-    # 2. Uncertain Distribution (Diffuse flat plateau)
-    uncertain_logits = np.array([2.0, 1.9, 1.8, 1.7, 1.6, 1.5, 1.4, 1.3, 1.2, 1.1])
+def top_k_set(probs, k):
+    return set(sorted(range(len(probs)), key=lambda i: -probs[i])[:k])
 
-    conf_p = stable_softmax(confident_logits)
-    unc_p = stable_softmax(uncertain_logits)
 
-    print(f"Confident Peak Probability: {np.max(conf_p):.4f}")
-    print(f"Uncertain Peak Probability: {np.max(unc_p):.4f}\n")
+def top_p_set(probs, p):
+    keep, mass = set(), 0.0
+    for i in sorted(range(len(probs)), key=lambda i: -probs[i]):
+        keep.add(i)
+        mass += probs[i]
+        if mass >= p:
+            break
+    return keep
 
-    # Benchmarking kept count
-    _, conf_k = top_p_filter(conf_p, 0.90)
-    _, unc_k = top_p_filter(unc_p, 0.90)
 
-    _, conf_min = min_p_filter(conf_p, 0.10)
-    _, unc_min = min_p_filter(unc_p, 0.10)
+def min_p_set(probs, ratio):
+    threshold = ratio * max(probs)
+    return {i for i, p in enumerate(probs) if p >= threshold}
 
-    print(f"{'Method':<16} | {'Confident Kept':<16} | {'Uncertain Kept':<16}")
-    print("-" * 52)
-    print(f"{'Top-k (k=3)':<16} | {'3 tokens (rigid)':<16} | {'3 tokens (rigid)':<16}")
-    print(f"{'Top-p (p=0.90)':<16} | {f'{conf_k} tokens (adaptive)':<16} | {f'{unc_k} tokens (adaptive)':<16}")
-    print(f"{'Min-p (r=0.10)':<16} | {f'{conf_min} tokens (adaptive)':<16} | {f'{unc_min} tokens (adaptive)':<16}")
 
-def verify_filter_order():
-    print("\n=== 2. Verification: Filter Order Changes Probability Mass ===")
-    logits = np.array([6.0, 4.0, 2.0, 1.0])
-    
-    # Order A: Temperature (0.5) THEN Top-k (k=2)
-    scaled_a = logits / 0.5
-    probs_a = stable_softmax(scaled_a)
-    filtered_a = top_k_filter(probs_a, k=2)
+def adaptivity():
+    print("=== 1. How many tokens survive? (top-k=3, top-p=0.90, min-p=0.10) ===")
+    confident = softmax([8.0, 3.0, 2.5, 1.0, 0.5, 0.2, 0.1, 0.05, 0.0, -1.0])
+    uncertain = softmax([2.0, 1.9, 1.8, 1.7, 1.6, 1.5, 1.4, 1.3, 1.2, 1.1])
+    print(f"Peak probability: confident {max(confident):.4f}, uncertain {max(uncertain):.4f}")
+    for name, rule in [("top-k (k=3)", lambda p: top_k_set(p, 3)),
+                       ("top-p (p=0.90)", lambda p: top_p_set(p, 0.90)),
+                       ("min-p (ratio=0.10)", lambda p: min_p_set(p, 0.10))]:
+        print(f"  {name:<20} confident keeps {len(rule(confident)):>2}   uncertain keeps {len(rule(uncertain)):>2}")
 
-    # Order B: Top-k (k=2) on raw probs THEN apply temperature to subset
-    probs_b = stable_softmax(logits)
-    top2_idx = np.argsort(probs_b)[::-1][:2]
-    subset_logits = logits[top2_idx] / 0.5
-    filtered_b_subset = stable_softmax(subset_logits)
 
-    print(f"Order A Top-1 Prob: {filtered_a[0]:.6f}")
-    print(f"Order B Top-1 Prob: {filtered_b_subset[0]:.6f}")
-    print(f"Are distributions identical? {np.isclose(filtered_a[0], filtered_b_subset[0])}")
-    print("Always enforce Temperature BEFORE truncation!")
+def order_of_operations():
+    print("\n=== 2. Does the order of temperature and truncation matter? ===")
+    logits = [6.0, 4.0, 2.0, 1.0, 0.5]
+    T = 2.0
+
+    def final_probs(order, rule):
+        if order == "temperature first":
+            probs = softmax(logits, T)
+            return renormalize(probs, rule(probs))
+        probs = softmax(logits)                      # truncate on the T=1 distribution ...
+        keep = rule(probs)
+        survivors = [logits[i] if i in keep else -1e9 for i in range(len(logits))]
+        return softmax(survivors, T)                 # ... then apply temperature to the survivors
+
+    for name, rule in [("top-k (k=2)", lambda p: top_k_set(p, 2)),
+                       ("top-p (p=0.90)", lambda p: top_p_set(p, 0.90)),
+                       ("min-p (ratio=0.30)", lambda p: min_p_set(p, 0.30))]:
+        a, b = final_probs("temperature first", rule), final_probs("truncate first", rule)
+        kept_a = sum(1 for x in a if x > 0)
+        kept_b = sum(1 for x in b if x > 1e-9)
+        same = all(abs(x - y) < 1e-9 for x, y in zip(a, b))
+        print(f"  {name:<20} kept {kept_a} vs {kept_b} tokens   identical result: {same}")
+    print(f"  (logits {logits}, temperature {T})")
+
+
+def greedy_loop():
+    print("\n=== 3. A toy model where greedy decoding loops ===")
+    # next-token probabilities that depend only on the current token (a bigram table)
+    table = {
+        "I": {"apologize": 0.7, "understand": 0.3},
+        "apologize": {"for": 1.0},
+        "for": {"the": 1.0},
+        "the": {"delay.": 0.6, "issue.": 0.4},
+        "delay.": {"I": 0.8, "Thanks.": 0.2},
+        "issue.": {"Thanks.": 1.0},
+        "understand": {"the": 1.0},
+        "Thanks.": {},
+    }
+
+    def generate(pick, steps=14):
+        out = ["I"]
+        while len(out) < steps and table[out[-1]]:
+            out.append(pick(table[out[-1]]))
+        return " ".join(out)
+
+    greedy = lambda dist: max(dist, key=dist.get)
+    rng = random.Random(3)
+    sampled = lambda dist: rng.choices(list(dist), weights=list(dist.values()))[0]
+    print("  greedy :", generate(greedy))
+    print("  sampled:", generate(sampled))
+
 
 if __name__ == "__main__":
-    verify_adaptivity()
-    verify_filter_order()
+    adaptivity()
+    order_of_operations()
+    greedy_loop()
 ```
 
----
+**Output:**
+
+```text
+=== 1. How many tokens survive? (top-k=3, top-p=0.90, min-p=0.10) ===
+Peak probability: confident 0.9863, uncertain 0.1505
+  top-k (k=3)          confident keeps  3   uncertain keeps  3
+  top-p (p=0.90)       confident keeps  1   uncertain keeps  9
+  min-p (ratio=0.10)   confident keeps  1   uncertain keeps 10
+
+=== 2. Does the order of temperature and truncation matter? ===
+  top-k (k=2)          kept 2 vs 2 tokens   identical result: True
+  top-p (p=0.90)       kept 3 vs 2 tokens   identical result: False
+  min-p (ratio=0.30)   kept 2 vs 1 tokens   identical result: False
+  (logits [6.0, 4.0, 2.0, 1.0, 0.5], temperature 2.0)
+
+=== 3. A toy model where greedy decoding loops ===
+  greedy : I apologize for the delay. I apologize for the delay. I apologize for the
+  sampled: I apologize for the issue. Thanks.
+```
+
+Part 2 is the important correction to a common claim: top-k gives an identical result in either order (temperature does not change the ranking), but top-p and min-p do not, because the temperature changes the probabilities they compare against their thresholds. The framework order is a convention you should know: in Hugging Face `transformers` 5.27.1 the processors are added in the order temperature, top-k, top-p, min-p; vLLM's documentation does not state an order.
 
 ## 6. Practical Hands-On Verification Workflows
 
-### Verification 1: Inspecting Min-p Sampling in vLLM via Curl
+### Verification 1: Min-p in vLLM via curl
 
-vLLM exposes native `min_p` support. Test how Min-p purges tail tokens:
+vLLM's sampling parameters include `min_p` ("the minimum probability for a token to be considered, relative to the probability of the most likely token"). This needs a running vLLM server and a model it serves, and was **not run** for this lesson. Set `MODEL` to the name your server reports:
 
 ```bash
 curl -s http://localhost:8000/v1/completions \
   -H "Content-Type: application/json" \
-  -d '{
-    "model": "meta-llama/Llama-3.1-8B-Instruct",
-    "prompt": "The quick brown fox jumps over the",
-    "temperature": 0.8,
-    "min_p": 0.05,
-    "max_tokens": 16
-  }' | jq .choices[0].text
+  -d "{\"model\": \"$MODEL\", \"prompt\": \"The quick brown fox jumps over the\", \"temperature\": 0.8, \"min_p\": 0.05, \"max_tokens\": 16}" | jq '.choices[0].text'
 ```
 
-### Verification 2: Verifying Repetition Penalty Effects
+Run it several times: with a non-zero temperature the continuations should vary a little but stay plausible.
+
+### Verification 2: Repetition penalty
+
+vLLM documents `repetition_penalty` ("Values > 1 encourage the model to use new tokens"). Compare the same prompt with and without it (same server and `MODEL`; not run for this lesson):
 
 ```bash
-curl -s http://localhost:8000/v1/completions \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "meta-llama/Llama-3.1-8B-Instruct",
-    "prompt": "1, 2, 3, 1, 2, 3, 1, 2, 3,",
-    "repetition_penalty": 1.3,
-    "temperature": 0.0,
-    "max_tokens": 10
-  }' | jq .choices[0].text
+for RP in 1.0 1.3; do
+  curl -s http://localhost:8000/v1/completions \
+    -H "Content-Type: application/json" \
+    -d "{\"model\": \"$MODEL\", \"prompt\": \"1, 2, 3, 1, 2, 3, 1, 2, 3,\", \"repetition_penalty\": $RP, \"temperature\": 0.0, \"max_tokens\": 10}" | jq '.choices[0].text'
+done
 ```
 
 ---
@@ -535,51 +292,41 @@ curl -s http://localhost:8000/v1/completions \
 
 ### Scenario 1: The Greedy Decoding Hallucination Trap
 <details>
-<summary><strong>Question:</strong> A team builds a customer support agent. To minimize hallucinations, the product manager requests setting <code>temperature = 0.0</code>. However, the model frequently repeats apology phrases in an infinite loop ("I apologize for the delay. I apologize for the delay..."). What caused this, and why didn't greedy decoding prevent it?</summary>
+<summary><strong>Question:</strong> A team sets <code>temperature = 0.0</code> to reduce wrong answers. The assistant sometimes repeats an apology in a loop ("I apologize for the delay. I apologize for the delay..."). What caused this, and why didn't greedy decoding prevent it?</summary>
 
 **Answer:**
-Greedy decoding ($T=0$) is purely deterministic; it chooses the single highest-probability token at every step. 
+Greedy decoding is deterministic: it takes the single most probable token at every step. That makes output reproducible, not correct. A model conditions on its own earlier output, so once a phrase is in the context, repeating it can become the most probable continuation, and greedy decoding follows the most probable path every time. Section 5 shows the mechanism on a toy table, where the cheapest path from `delay.` leads back to `I`.
 
-However, autoregressive models condition on their own past output. Once the model emits "I apologize for the delay.", that exact phrase now exists in its input prompt. 
-
-Language models naturally assign high probability to repeating rhythmic rhetorical patterns found in their context. At step $N$, the most probable token is "I", followed by "apologize", creating a positive feedback loop (cyclic attractor). 
-
-Setting $T=0$ does not break this cycle; it guarantees the model will select the cyclic token every time. 
-
-The fix is adding a **repetition penalty** ($\ge 1.15$) or **frequency penalty** ($\ge 0.2$), or switching to low-temperature sampling ($T=0.3$) with Min-p.
+Ways to stop it, each to be tested on your model: a repetition or frequency penalty, a small non-zero temperature with min-p or top-p, a sensible `max_tokens`, and stop sequences. Zero temperature does not reduce hallucination by itself: a confidently wrong token is still the most probable one.
 </details>
 
 ### Scenario 2: Top-p vs. Min-p on Highly Creative Writing
 <details>
-<summary><strong>Question:</strong> An authoring platform generates fantasy novel chapters. At <code>temperature = 1.0</code> and <code>top_p = 0.95</code>, the prose occasionally contains nonsensical gibberish or obscure archaic words. When switching to <code>min_p = 0.08</code>, the prose remains creative while completely eliminating gibberish. What caused this difference?</summary>
+<summary><strong>Question:</strong> An authoring tool generates fiction at <code>temperature = 1.0</code> and <code>top_p = 0.95</code>, and sometimes produces an odd word. After switching to <code>min_p = 0.08</code> the odd words are rarer. What could explain the difference?</summary>
 
 **Answer:**
-This is the classic **Top-p Long-Tail Leakage** failure mode. 
+Top-p keeps tokens until the *cumulative* probability reaches 0.95. If the distribution at some position is flat, with a long tail of tiny probabilities, the set can include many tokens that are individually very unlikely, and one of them can be drawn. Min-p keeps only tokens with $P_i \ge 0.08 \times P_{\max}$: with a top probability of 0.10 the threshold is 0.008, and everything below is dropped whatever it adds up to.
 
-In open-ended creative generation, the probability distribution is diffuse: the top 5 words may only account for 40% of the total probability mass. To satisfy `top_p = 0.95`, the sampler must keep adding thousands of low-probability tail tokens ($P_i < 0.0001$) until the cumulative sum hits 95%. 
-
-Inevitably, an obscure, low-probability token gets drawn. 
-
-**Min-p** evaluates candidate tokens relative to the peak: $P_i \ge 0.08 \times P_{\max}$. If the top token has probability $0.10$, only tokens with $P \ge 0.008$ are retained. 
-
-All 10,000 noise tokens in the long tail are pruned immediately, regardless of their cumulative mass.
+That is a plausible explanation, not a proof: the min-p authors report improvements at high temperatures, and you should confirm on your model and your text by sampling many outputs with each setting.
 </details>
 
 ### Scenario 3: Order of Operations in Custom Inference Gateways
 <details>
-<summary><strong>Question:</strong> A gateway engineer implements sampling by first running Top-k filtering ($k=50$) on raw logits, and then applying temperature scaling $z / T$ to the remaining 50 logits. Why is this mathematically incorrect?</summary>
+<summary><strong>Question:</strong> A gateway applies top-k ($k=50$) to the raw logits and then divides the remaining logits by the temperature $T$. A colleague says this is "mathematically incorrect". Is it?</summary>
 
 **Answer:**
-Temperature reshapes the relative sharpness of the distribution across the *entire* vocabulary. 
+For **top-k, no**: dividing every logit by the same positive $T$ does not change their ranking, so the same 50 tokens are chosen either way, and renormalizing afterwards gives the same probabilities. The program in Section 5 prints `identical result: True` for top-k.
 
-If you apply Top-k truncation *before* temperature scaling, the set of 50 retained tokens is selected based on the unscaled distribution ($T=1.0$). 
-
-If the user requested high temperature ($T=1.5$), tokens outside the top 50 that should have gained relative plausibility under a flatter distribution have already been discarded. 
-
-Conversely, if the user requested low temperature ($T=0.2$), the distribution should have collapsed around 1 or 2 tokens, but the gate still passed 50 candidates. 
-
-The mathematically sound order is: **Logit Bias / Repetition Penalty $\rightarrow$ Temperature Scaling $\rightarrow$ Truncation Filtering (Top-k/Top-p/Min-p) $\rightarrow$ Softmax Normalization $\rightarrow$ Categorical Draw**.
+For **top-p and min-p, yes, it matters**: they compare *probabilities* with a threshold ($p$ or $\text{ratio} \cdot P_{\max}$), and the temperature changes the probabilities. Section 5 shows the same logits and $T = 2.0$ keeping 3 tokens under top-p when temperature comes first and 2 when truncation comes first, and 2 against 1 for min-p. Pick one order, document it, and test it; Hugging Face `transformers` applies temperature, then top-k, top-p and min-p.
 </details>
+
+---
+
+## Further Reading & Sources
+
+- [The Curious Case of Neural Text Degeneration (Holtzman et al., 2019)](https://arxiv.org/abs/1904.09751) - nucleus (top-p) sampling; maximization-based decoding gives "bland and strangely repetitive" text.
+- [Turning Up the Heat: Min-p Sampling for Creative and Coherent LLM Outputs (Nguyen et al.)](https://arxiv.org/abs/2407.01082) - min-p, ICLR 2025.
+- [vLLM `SamplingParams`](https://docs.vllm.ai/en/latest/api/vllm/sampling_params/) - the definitions of `min_p`, `top_p`, `top_k`, `repetition_penalty`, `frequency_penalty`, `presence_penalty`, and temperature 0 meaning greedy sampling.
 
 ---
 
@@ -587,8 +334,8 @@ The mathematically sound order is: **Logit Bias / Repetition Penalty $\rightarro
 
 Decoding and sampling govern how transformer predictions are realized into human text. Remember:
 - Greedy decoding ($T=0$) is deterministic but vulnerable to cyclic repetition loops.
-- Top-k uses an unadaptive fixed count; Top-p dynamically sizes sets but leaks long-tail noise.
-- Min-p ($P_i \ge \text{ratio} \cdot P_{\max}$) provides the cleanest adaptive truncation for generative applications.
-- Always scale logits by temperature *before* executing truncation filters.
+- Top-k keeps a fixed count; top-p and min-p adapt to the shape of the distribution.
+- Min-p ($P_i \ge \text{ratio} \cdot P_{\max}$) is reported to help at high temperature (Nguyen et al.); verify on your task.
+- The order of temperature and truncation matters for top-p and min-p but not for top-k; know your engine's order.
 
 Continue to [Module 17: Capstone Project](../17-capstone-project/README.md) to integrate tokenizer engineering, prompt cache alignment, cost estimation, and injection defense into an end-to-end production AI gateway.

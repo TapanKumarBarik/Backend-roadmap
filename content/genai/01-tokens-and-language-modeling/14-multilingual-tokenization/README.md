@@ -6,36 +6,24 @@
 
 > [!TIP]
 > **The Golden Rule of Multilingual Tokenization**  
-> Never decode streaming tokens in isolation, and never equate character counts to token budgets across languages. Byte-level BPE splits multi-byte UTF-8 code points across token boundaries: decoding single tokens produces corrupt replacement characters (``), while non-Latin scripts suffer a **3x to 5x "Token Tax"** in cost and context window exhaustion. Always deploy incremental UTF-8 stream decoders and benchmark language fertility rates.
+> Never decode streaming tokens in isolation, and never equate character counts to token budgets across languages. Byte-level BPE can split a multi-byte UTF-8 character across token boundaries, so decoding single tokens produces the replacement character (U+FFFD, “�”); and the same sentence can take several times as many tokens in one language as in another, depending on the tokenizer (Section 2 measures it). Use an incremental UTF-8 stream decoder and measure tokens per language for the tokenizer you use.
 
 ---
 
 ## 1. Visual Mental Models: The Multilingual Token Inflation
 
-Modern LLMs process text as UTF-8 byte sequences. English and Latin scripts occupy 1 byte per ASCII character, while non-Latin scripts (Devanagari, CJK, Cyrillic, Arabic) require 2 to 4 bytes per code point. 
-
-When a tokenizer's vocabulary is predominantly trained on English web corpora, English words collapse into single compact tokens, while non-Latin words decompose into individual byte fragments:
+Byte-level tokenizers process text as UTF-8 bytes. English letters take 1 byte each, while Devanagari, CJK and many other scripts take 2 to 4 bytes per character. When a vocabulary was built mostly from English text, English words collapse into single tokens while words in other scripts break into small pieces and sometimes single bytes. Measured with `cl100k_base` on one short sentence each (the Section 4 program):
 
 ```
-Sentence: "The weather is nice today." (English)
-Chars: 26  │ Bytes: 26  │ Tokens: 6  │ Chars/Token: 4.33  (High Compression)
-
-Sentence: "आज मौसम अच्छा है।" (Hindi)
-Chars: 17  │ Bytes: 49  │ Tokens: 21 │ Chars/Token: 0.81  (Negative Compression / Inflation!)
+English: "The weather is pleasant today."   Chars: 30 | Bytes: 30 | Tokens:  6 | Chars/Token: 5.00
+Hindi:   "आज मौसम अच्छा है।"                 Chars: 17 | Bytes: 45 | Tokens: 21 | Chars/Token: 0.81
 ```
 
-```mermaid
-%%{init: {"xyChart": {"width": 620, "height": 420}}}%%
-xychart-beta
-    title "Chars-per-Token Compression Efficiency by Language (cl100k_base)"
-    x-axis ["English", "Spanish", "Arabic", "Japanese", "Hindi", "Chinese"]
-    y-axis "Chars per Token (Higher is Better)" 0 --> 5
-    bar [4.33, 4.25, 1.45, 1.10, 0.81, 0.78]
-```
+The Hindi sentence has fewer characters but 3.5 times the tokens. The tokenizer matters a lot: the same Hindi sentence is 27 tokens in `r50k_base`, 21 in `cl100k_base` and 5 in `o200k_base` (Section 2).
 
 ### The Streaming Mojibake Trap: Split Multi-Byte UTF-8 Tokens
 
-When an LLM streams tokens via Server-Sent Events (SSE), a single multi-byte character (e.g., a 3-byte Hindi character) is frequently emitted across two or three separate token IDs. Naively decoding individual token IDs in isolation yields the invalid Unicode replacement character (`U+FFFD` ``):
+When an LLM streams tokens via Server-Sent Events (SSE), a multi-byte character can be split across two token IDs (measured below: a 3-byte Hindi vowel sign split as 2 bytes + 1 byte). Decoding individual token IDs in isolation yields the Unicode replacement character (`U+FFFD`, �):
 
 **Step 1: Broken Single-Token Decoder (Mojibake)**
 
@@ -46,8 +34,8 @@ sequenceDiagram
     participant Pipe as Broken Decoder
     participant UI as Client UI
 
-    Eng->>Pipe: Token 14210 (Bytes 0xE0, 0xA4 — incomplete UTF-8)
-    Pipe-->>UI: utf8.Decode fails -> emits "" (Mojibake)
+    Eng->>Pipe: Token 12906 (bytes 0xE0 0xA5: incomplete UTF-8)
+    Pipe-->>UI: decoded alone, emits U+FFFD (mojibake)
 ```
 
 **Step 2: Hardened Incremental Decoder**
@@ -59,334 +47,189 @@ sequenceDiagram
     participant Safe as Incremental Decoder
     participant UI as Client UI
 
-    Eng->>Safe: Token 14210 (0xE0, 0xA4) -> buffered
-    Eng->>Safe: Token 104 (0xAE) -> completes 3-byte rune 'म'
-    Safe-->>UI: Emits "म" (clean text stream)
+    Eng->>Safe: Token 12906 (0xE0 0xA5) -> buffered
+    Eng->>Safe: Token 234 (0x8C) -> completes the character
+    Safe-->>UI: Emits the full character (clean stream)
 ```
 
 ---
 
 ## 2. Cross-Lingual Fertility & Token Tax Taxonomy
 
-**Fertility Rate** is defined as the average number of tokens required to represent a single semantic concept or word relative to standard English. A high fertility rate directly inflates latency, context window consumption, and financial billing.
+**Fertility** here means the number of tokens a text needs, compared with the same content in English. A high fertility inflates latency, context use and billing, because all three grow with the token count.
 
 ```mermaid
 flowchart TD
-    T1["1. Financial Cost Tax: 3x–5x higher API invoice"] --> T2["2. Context Shrinkage: 128k effectively shrinks to 32k"]
-    T2 --> T3["3. Latency Tax: More decode steps = 3x slower TTFT/TPS"]
+    T1["1. Cost: you pay per token, so more tokens means a bigger bill"] --> T2["2. Context: a fixed token window holds fewer words"]
+    T2 --> T3["3. Latency: more tokens to generate means more decoding steps"]
 ```
 
-### Comparative Cross-Language Tokenizer Fertility Grid
+### Measured Token Counts for One Sentence per Language
 
-| Language | Script Family | Average UTF-8 Bytes/Char | Legacy GPT-3 (`r50k_base`) Fertility | GPT-4 (`cl100k_base`) Fertility | GPT-4o (`o200k_base`) Fertility | Qwen 2.5 (152k Vocab) Fertility |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **English** | Latin (ASCII) | 1.0 | 1.0x (Baseline) | 1.0x (Baseline) | 1.0x (Baseline) | 1.0x (Baseline) |
-| **Spanish** | Latin (Extended) | 1.1 | 1.2x | 1.1x | 1.05x | 1.1x |
-| **Russian** | Cyrillic | 2.0 | 3.1x | 2.2x | 1.4x | 1.6x |
-| **Arabic** | Arabic | 2.0 | 3.8x | 2.8x | 1.6x | 1.8x |
-| **Hindi** | Devanagari | 3.0 | **5.4x** | **3.8x** | **1.9x** | **2.1x** |
-| **Mandarin** | Hanzi (CJK) | 3.0 | 2.8x | 2.1x | 1.3x | **1.1x** |
-| **Japanese** | Kanji / Kana | 3.0 | 3.2x | 2.4x | 1.4x | 1.3x |
+The Section 4 program tokenizes one short sentence per language (my translations of "The weather is pleasant today."). Token counts, with the ratio to English under the same tokenizer in parentheses. **One sentence per language is a demonstration, not a benchmark**: sentence length differs across languages (the Spanish sentence is shorter than the English), so treat the ratios as rough.
 
-*Notice how frontier models (GPT-4o with 200k vocab, Qwen 2.5 with 152k vocab) dramatically compress non-Latin scripts compared to older 50k vocabularies by dedicating tens of thousands of vocabulary slots to multi-character non-Latin subwords.*
+| Language | Script | `r50k_base` (GPT-3 era) | `cl100k_base` (GPT-4) | `o200k_base` (GPT-4o) | Llama 1/2 SentencePiece, 32k | Qwen 2.5 (151,665 entries) |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| **English** | Latin | 6 (1.0x) | 6 (1.0x) | 6 (1.0x) | 6 (1.0x) | 6 (1.0x) |
+| **Spanish** | Latin | 10 (1.7x) | 6 (1.0x) | 5 (0.8x) | 7 (1.2x) | 6 (1.0x) |
+| **French** | Latin | 15 (2.5x) | 9 (1.5x) | 7 (1.2x) | 10 (1.7x) | 7 (1.2x) |
+| **Russian** | Cyrillic | 27 (4.5x) | 13 (2.2x) | 6 (1.0x) | 10 (1.7x) | 8 (1.3x) |
+| **Arabic** | Arabic | 18 (3.0x) | 13 (2.2x) | 7 (1.2x) | 14 (2.3x) | 8 (1.3x) |
+| **Hindi** | Devanagari | 27 (4.5x) | 21 (3.5x) | 5 (0.8x) | 22 (3.7x) | 17 (2.8x) |
+| **Mandarin** | Han | 11 (1.8x) | 9 (1.5x) | 5 (0.8x) | 12 (2.0x) | 4 (0.7x) |
+| **Japanese** | Kanji and kana | 14 (2.3x) | 10 (1.7x) | 7 (1.2x) | 12 (2.0x) | 6 (1.0x) |
+
+The pattern is clear even with that caveat: a newer, larger vocabulary (`o200k_base`, Qwen 2.5) shrinks the gap a lot, and the older ones leave it wide. For an independent, larger sample, OpenAI's GPT-4o announcement lists 20 languages with token counts under the old and new tokenizer (Hindi 90 to 31, Arabic 53 to 26, Japanese 37 to 26, English 27 to 24).
 
 ---
+---
 
-## 3. Production War Stories: Incident Post-Mortem
+## 3. Worked Example: Garbled Characters in a Streaming Pipeline
 
-### The Broken Real-Time Voice Translation Streaming Outage
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show how the mechanism fails. It names no real company, team or date. Any number that is computed from the stated assumptions shows its arithmetic; nothing here is a measurement from a real system.
 
-- **Severity:** P1 (Regional Customer Experience Failure)
-- **Time to Detect:** 2 hours
-- **Impact:** 100% of Japanese and Indian mobile app users received garbled robotic speech synthesis; Text-to-Speech (TTS) pipelines crashed with invalid unicode exceptions.
+**Setup (assumptions).** A service streams a model's output token by token to a client and, in the same loop, passes each chunk of text to a second system that does not tolerate invalid characters (a speech synthesizer, a database, a strict JSON parser). The loop decodes each token ID on its own:
 
-#### What Happened
-A real-time voice translation app allowed international travelers to speak into their phones and stream synthesized speech in their target language. The backend architecture streamed tokens from an LLM inference cluster to an edge server, which decoded the tokens and passed text chunks into an ultra-low-latency neural TTS engine.
-
-The streaming handler used standard per-token decoding:
-
-```typescript
-// FATAL STREAMING BUG:
-for await (const chunk of llmStream) {
-  const tokenText = tokenizer.decode([chunk.tokenId]); // Decodes single token in isolation
-  ttsEngine.feedChunk(tokenText);
-}
+```python
+for token_id in stream:
+    text = tokenizer.decode([token_id])   # decodes ONE token in isolation
+    downstream.feed(text)
 ```
 
-When translating into Japanese or Hindi, the LLM emitted subwords that ended on partial UTF-8 byte boundaries. The isolated `.decode()` call converted partial bytes into `` (Unicode Replacement Character `U+FFFD`). 
-
-The downstream TTS neural vocoder did not have pronunciation phonemes for the literal glyph ``. It either sputtered static noise into the user's headphones or threw fatal unhandled exceptions, terminating calls mid-sentence.
-
-#### The Failure Sequence Diagram
+**What happens, measured** (Section 4, `cl100k_base`). The Hindi word `मौसम` ("weather") is five tokens. The vowel sign `ौ` is three UTF-8 bytes (`0xE0 0xA5 0x8C`), and the tokenizer put the first two in token 12906 and the last in token 234. Decoded one at a time, those two tokens give `U+FFFD` (`�`) each, so the stream carries `म��सम` instead of `मौसम`. For one such word, 2 of the 5 tokens produce garbage. Any language whose characters take 2 to 4 bytes can show the same effect whenever a character straddles two tokens.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant GW as Translation Gateway
-    participant LLM as Llama-3-70B
-    participant TTS as Neural TTS
+    participant Model as Model stream
+    participant Loop as Per-token decoder
+    participant Down as Downstream system
 
-    GW->>LLM: Stream Japanese translation
-    LLM-->>GW: Token 10928 (partial UTF-8 byte for '駅')
-    GW->>TTS: tokenizer.decode([10928]) -> feedChunk("")
-    TTS-->>GW: Phoneme lookup failed for U+FFFD -> 500 Vocoder Crash
+    Model->>Loop: token 12906 (bytes E0 A5: half a character)
+    Loop->>Down: decode([12906]) gives U+FFFD
+    Model->>Loop: token 234 (byte 8C: the rest)
+    Loop->>Down: decode([234]) gives U+FFFD
+    Note over Down: Receives two replacement characters instead of one letter
 ```
 
-#### The Fix & Architectural Hardening
-1. **Stateful Incremental UTF-8 Decoding:** Replaced naive single-token decoding with an incremental stream decoder that buffers partial byte sequences until a complete, valid UTF-8 code point is assembled.
-2. **Pre-TTS Normalization Sanitizers:** Configured pipeline assertions that scrub any lingering `U+FFFD` replacement characters before text reaches downstream TTS or STT systems.
-3. **Automated Cross-Language E2E Tests:** Added integration tests in CI/CD that assert zero replacement characters across a suite of 25 non-Latin test phrases.
+### What Went Wrong, and the Fix
 
+- **The flaw**: a token is not always a whole character. Decoding each token separately cuts a multi-byte character in half.
+- **The fix**:
+  1. Decode **bytes**, statefully: feed each token's bytes to an incremental UTF-8 decoder (`codecs.getincrementaldecoder("utf-8")` in Python, `StringDecoder` in Node.js), which holds back an unfinished character until the next token completes it. Section 4 shows the output is exactly `मौसम`.
+  2. Many tokenizer libraries offer a streaming decode that does this for you; use it rather than writing your own where you can.
+  3. Test with non-Latin text: a test that streams several languages and asserts the output contains no `U+FFFD`.
 ---
 
-## 4. Multi-Language Production Implementations
+## 4. Runnable Python Example
 
-### Go: Production-Grade Stateful UTF-8 Stream Decoder
+The program below needs `tiktoken`, which the browser's Python does not have, so it has no Run button. Run it on your machine (`pip install tiktoken`; `codecs` is in the standard library); the output shown was produced by running it with tiktoken 0.14.0.
 
-```go
-// Package utf8stream implements an incremental, stateful UTF-8 streaming decoder
-// designed for real-time LLM token streams.
-package main
-
-import (
-	"bytes"
-	"fmt"
-	"unicode/utf8"
-)
-
-// IncrementalDecoder buffers partial UTF-8 byte sequences across LLM token emissions.
-type IncrementalDecoder struct {
-	buffer []byte
-}
-
-func NewIncrementalDecoder() *IncrementalDecoder {
-	return &IncrementalDecoder{
-		buffer: make([]byte, 0, 16),
-	}
-}
-
-// DecodeChunk ingests raw token bytes, appends them to the internal buffer,
-// and extracts only complete, valid UTF-8 strings, retaining incomplete trailing bytes.
-func (d *IncrementalDecoder) DecodeChunk(tokenBytes []byte) string {
-	d.buffer = append(d.buffer, tokenBytes...)
-
-	var result bytes.Buffer
-	for len(d.buffer) > 0 {
-		r, size := utf8.DecodeRune(d.buffer)
-
-		// If the rune is RuneError and size is 1, check if it's due to an incomplete sequence at the end
-		if r == utf8.RuneError && size == 1 {
-			if !utf8.FullRune(d.buffer) {
-				// Incomplete UTF-8 sequence at the end of the buffer; wait for the next token!
-				break
-			}
-			// Genuinely invalid byte: consume it and emit replacement character
-			result.WriteRune(r)
-			d.buffer = d.buffer[1:]
-			continue
-		}
-
-		// Valid UTF-8 rune assembled
-		result.WriteRune(r)
-		d.buffer = d.buffer[size:]
-	}
-
-	return result.String()
-}
-
-// Flush returns any lingering bytes in the buffer as a string (called at end of stream).
-func (d *IncrementalDecoder) Flush() string {
-	if len(d.buffer) == 0 {
-		return ""
-	}
-	res := string(d.buffer)
-	d.buffer = d.buffer[:0]
-	return res
-}
-
-func main() {
-	decoder := NewIncrementalDecoder()
-
-	// Hindi character 'म' (Devanagari letter MA) is 3 UTF-8 bytes: 0xE0, 0xA4, 0xAE
-	// Simulate an LLM emitting these 3 bytes across TWO separate streaming tokens:
-	token1 := []byte{0xE0, 0xA4} // Incomplete 2 bytes
-	token2 := []byte{0xAE}       // Completing 3rd byte
-
-	fmt.Println("--- SIMULATING TOKEN STREAM ---")
-	
-	out1 := decoder.DecodeChunk(token1)
-	fmt.Printf("Token 1 Output: %q (Buffered, zero mojibake emitted)\n", out1)
-
-	out2 := decoder.DecodeChunk(token2)
-	fmt.Printf("Token 2 Output: %q (Complete UTF-8 rune assembled!)\n", out2)
-
-	assertText := out1 + out2
-	fmt.Printf("Final Decoded Result: %s\n", assertText)
-}
-```
-
----
-
-### Node.js / TypeScript: Safe Streaming Decoder & Cross-Lingual Cost Modeler
-
-```typescript
-// safeStreamingDecoder.ts
-// Robust streaming decoder using Node.js StringDecoder to prevent Unicode replacement characters.
-
-import { StringDecoder } from 'string_decoder';
-
-export class SafeStreamingDecoder {
-  private decoder: StringDecoder;
-
-  constructor() {
-    this.decoder = new StringDecoder('utf8');
-  }
-
-  /**
-   * Decodes an incoming Uint8Array/Buffer token slice incrementally.
-   * Incomplete multi-byte characters remain buffered internally until resolved.
-   */
-  public decodeChunk(tokenBytes: Buffer | Uint8Array): string {
-    return this.decoder.write(Buffer.from(tokenBytes));
-  }
-
-  /**
-   * Flushes any remaining bytes at stream completion.
-   */
-  public end(): string {
-    return this.decoder.end();
-  }
-}
-
-export interface LanguageFertilityProfile {
-  language: string;
-  charCount: number;
-  tokenCount: number;
-  charsPerToken: number;
-  relativeCostMultiplier: number;
-}
-
-export class MultilingualBudgetAuditor {
-  /**
-   * Benchmarks relative token inflation against an English baseline.
-   */
-  public static calculateFertility(
-    langName: string,
-    text: string,
-    tokenCount: number,
-    englishTokensForEquivalentMeaning: number
-  ): LanguageFertilityProfile {
-    const charsPerToken = text.length / tokenCount;
-    const relativeCostMultiplier = tokenCount / englishTokensForEquivalentMeaning;
-
-    return {
-      language: langName,
-      charCount: text.length,
-      tokenCount,
-      charsPerToken: Number(charsPerToken.toFixed(2)),
-      relativeCostMultiplier: Number(relativeCostMultiplier.toFixed(2)),
-    };
-  }
-}
-
-// Execution and Verification
-const streamDecoder = new SafeStreamingDecoder();
-
-// UTF-8 for '日' (Japanese Sun/Day) is 3 bytes: 0xE6 0x97 0xA5
-const chunkA = Buffer.from([0xe6, 0x97]); // Split boundary
-const chunkB = Buffer.from([0xa5]);
-
-console.log('--- NODE.JS INCREMENTAL DECODER VERIFICATION ---');
-console.log('Chunk A Output:', JSON.stringify(streamDecoder.decodeChunk(chunkA))); // ""
-console.log('Chunk B Output:', JSON.stringify(streamDecoder.decodeChunk(chunkB))); // "日"
-
-const hindiAudit = MultilingualBudgetAuditor.calculateFertility(
-  'Hindi',
-  'आज मौसम अच्छा है।',
-  21,
-  6 // English baseline tokens
-);
-
-console.log('\n--- MULTILINGUAL BUDGET AUDIT ---');
-console.log(`Language:              ${hindiAudit.language}`);
-console.log(`Tokens Required:       ${hindiAudit.tokenCount}`);
-console.log(`Chars per Token:       ${hindiAudit.charsPerToken}`);
-console.log(`Relative Cost Factor:  ${hindiAudit.relativeCostMultiplier}x (vs English Baseline)`);
-```
-
----
-
-### Python: Incremental UTF-8 Decoding & Cross-Lingual Fertility Benchmark
+### Python (`multilingual_benchmark.py`)
 
 ```python
 """
 multilingual_benchmark.py
-Demonstrates incremental UTF-8 streaming decoding using python codecs,
-reproducing and preventing mojibake, and benchmarking token fertility across scripts.
+1. Reproduce the streaming "mojibake" bug (decoding one token at a time).
+2. Fix it with an incremental UTF-8 decoder from the standard library (codecs).
+3. Measure how many tokens the same short sentence needs in several languages and encodings.
+Needs: pip install tiktoken
 """
 
 import codecs
+
 import tiktoken
 
-def verify_incremental_decoding():
-    # 1. Reproduce Mojibake bug with lone token decoding
+REPLACEMENT = "\ufffd"  # U+FFFD, shown as a question mark in a diamond
+
+
+def verify_incremental_decoding() -> None:
     enc = tiktoken.get_encoding("cl100k_base")
-    hindi_text = "मौसम"
+    hindi_text = "मौसम"  # "weather"
     token_ids = enc.encode(hindi_text)
 
-    print("=== 1. Naive Isolated Decoding (Buggy Mojibake) ===")
-    buggy_chars = [enc.decode([t]) for t in token_ids]
-    print(f"Isolated Token Decoding: {buggy_chars}")
-    assert "" in "".join(buggy_chars), "Expected replacement characters in naive decode!"
-
-    print("\n=== 2. Hardened Incremental Stream Decoding ===")
-    incremental_decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-    clean_stream_parts = []
-
+    print("=== 1. Naive isolated decoding (buggy) ===")
+    print("Token IDs:", token_ids)
     for t in token_ids:
-        # Get raw bytes for token
-        raw_bytes = enc.decode_single_token_bytes(t)
-        # Decode incrementally without flushing incomplete code points
-        decoded_part = incremental_decoder.decode(raw_bytes, final=False)
-        if decoded_part:
-            clean_stream_parts.append(decoded_part)
+        print(f"  token {t:>6}: bytes {enc.decode_single_token_bytes(t)!r:<28} decoded alone -> {enc.decode([t])!r}")
+    buggy = "".join(enc.decode([t]) for t in token_ids)
+    print(f"Joined: {buggy!r}   contains U+FFFD: {REPLACEMENT in buggy}")
 
-    # Final flush
-    clean_stream_parts.append(incremental_decoder.decode(b"", final=True))
-    reconstructed = "".join(clean_stream_parts)
-    print(f"Reconstructed Stream: {reconstructed}")
-    assert reconstructed == hindi_text, "Incremental decode failed to match original text!"
-    print("Zero mojibake detected.")
+    print("\n=== 2. Incremental stream decoding ===")
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    parts = []
+    for t in token_ids:
+        piece = decoder.decode(enc.decode_single_token_bytes(t), final=False)  # buffers an unfinished character
+        parts.append(piece)
+        print(f"  after token {t:>6}: emitted {piece!r}")
+    parts.append(decoder.decode(b"", final=True))
+    reconstructed = "".join(parts)
+    print(f"Reconstructed: {reconstructed!r}   equals original: {reconstructed == hindi_text}")
 
-def benchmark_cross_lingual_fertility():
-    enc = tiktoken.get_encoding("cl100k_base")
+
+def benchmark_cross_lingual_fertility() -> None:
+    # One short sentence per language (the author's translations): a demonstration, not a benchmark.
     corpus = {
         "English": "The weather is pleasant today.",
+        "Spanish": "Hoy hace buen tiempo.",
         "French": "Le temps est agréable aujourd'hui.",
-        "Arabic": "الطقس لطيف اليوم.",
         "Russian": "Сегодня хорошая погода.",
+        "Arabic": "الطقس لطيف اليوم.",
         "Hindi": "आज मौसम अच्छा है।",
-        "Mandarin": "今天天气很好。"
+        "Mandarin": "今天天气很好。",
+        "Japanese": "今日は天気がいいです。",
     }
+    encodings = ["r50k_base", "cl100k_base", "o200k_base"]
+    encoders = {name: tiktoken.get_encoding(name) for name in encodings}
 
-    print("\n=== 3. Cross-Lingual Fertility & Token Inflation Matrix ===")
-    print(f"{'Language':<12} | {'Chars':<6} | {'Bytes':<6} | {'Tokens':<7} | {'Chars/Token':<12}")
-    print("-" * 52)
-
+    print("\n=== 3. Tokens for one sentence per language ===")
+    print(f"{'Language':<9} | {'Chars':>5} | {'Bytes':>5} | " + " | ".join(f"{n:>11}" for n in encodings))
+    print("-" * 66)
     for lang, text in corpus.items():
-        tokens = enc.encode(text)
-        num_chars = len(text)
-        num_bytes = len(text.encode("utf-8"))
-        num_tokens = len(tokens)
-        ratio = num_chars / num_tokens
-        print(f"{lang:<12} | {num_chars:<6} | {num_bytes:<6} | {num_tokens:<7} | {ratio:<12.2f}")
+        counts = [len(encoders[n].encode(text)) for n in encodings]
+        print(f"{lang:<9} | {len(text):>5} | {len(text.encode('utf-8')):>5} | " + " | ".join(f"{c:>11}" for c in counts))
+
 
 if __name__ == "__main__":
     verify_incremental_decoding()
     benchmark_cross_lingual_fertility()
 ```
 
----
+**Output:**
+
+```text
+=== 1. Naive isolated decoding (buggy) ===
+Token IDs: [88344, 12906, 234, 79468, 88344]
+  token  88344: bytes b'\xe0\xa4\xae'              decoded alone -> 'म'
+  token  12906: bytes b'\xe0\xa5'                  decoded alone -> '�'
+  token    234: bytes b'\x8c'                      decoded alone -> '�'
+  token  79468: bytes b'\xe0\xa4\xb8'              decoded alone -> 'स'
+  token  88344: bytes b'\xe0\xa4\xae'              decoded alone -> 'म'
+Joined: 'म��सम'   contains U+FFFD: True
+
+=== 2. Incremental stream decoding ===
+  after token  88344: emitted 'म'
+  after token  12906: emitted ''
+  after token    234: emitted 'ौ'
+  after token  79468: emitted 'स'
+  after token  88344: emitted 'म'
+Reconstructed: 'मौसम'   equals original: True
+
+=== 3. Tokens for one sentence per language ===
+Language  | Chars | Bytes |   r50k_base | cl100k_base |  o200k_base
+------------------------------------------------------------------
+English   |    30 |    30 |           6 |           6 |           6
+Spanish   |    21 |    21 |          10 |           6 |           5
+French    |    34 |    35 |          15 |           9 |           7
+Russian   |    23 |    43 |          27 |          13 |           6
+Arabic    |    17 |    31 |          18 |          13 |           7
+Hindi     |    17 |    45 |          27 |          21 |           5
+Mandarin  |     7 |    21 |          11 |           9 |           5
+Japanese  |    11 |    33 |          14 |          10 |           7
+```
+
+In part 2, the second token produces nothing (the decoder is holding two bytes of an unfinished character) and the third emits the finished character.
 
 ## 5. Practical Hands-On Verification Workflows
 
@@ -406,16 +249,16 @@ print('Correct Decode:', repr(enc.decode(ids)))
 "
 ```
 
-*Expected Terminal Output:*
-```text
-Token IDs:      [14210, 241, 104, 30335, 10767]
-Buggy Decodes:  ['म', '', '', 'स', 'म']
+**Expected Output:**
+```
+Token IDs:      [88344, 12906, 234, 79468, 88344]
+Buggy Decodes:  ['म', '�', '�', 'स', 'म']
 Correct Decode: 'मौसम'
 ```
 
-### Verification 2: Measuring Script Inflation with Curl
+### Verification 2: Measuring Script Inflation
 
-Check the token count of a multilingual payload sent to an OpenAI-compatible endpoint:
+Count the tokens of the same idea in three scripts, with the `o200k_base` encoding:
 
 ```bash
 python -c "
@@ -426,47 +269,61 @@ for phrase in ['Artificial Intelligence', 'कृत्रिम बुद्ध
 "
 ```
 
+**Expected Output:**
+```
+Artificial Intelligence -> 2 tokens
+कृत्रिम बुद्धिमत्ता    -> 7 tokens
+人工智能                   -> 2 tokens
+```
+
 ---
 
 ## 6. Operational Validation Checkpoints
 
 ### Scenario 1: The Multi-Byte SSE Streaming Bug
 <details>
-<summary><strong>Question:</strong> A backend developer writes an SSE streaming proxy in Node.js. In their stream chunk handler, they convert incoming token bytes to string with <code>chunk.toString('utf-8')</code>. Why does their chat UI intermittently display <code></code> characters when processing Chinese, Korean, or Arabic text?</summary>
+<summary><strong>Question:</strong> A backend developer writes an SSE streaming proxy in Node.js. In their stream chunk handler, they convert incoming token bytes to string with <code>chunk.toString('utf-8')</code>. Why does their chat UI intermittently display <code>�</code> characters when processing Chinese, Korean, or Arabic text?</summary>
 
 **Answer:**
 `chunk.toString('utf-8')` is a stateless decode. 
 
-In byte-level BPE tokenizers, tokens are formed at byte-level frequencies. A multi-byte UTF-8 character (which spans 2 to 4 bytes) is frequently split across consecutive tokens. When the first 2 bytes arrive in `chunk1`, `chunk1.toString('utf-8')` encounters an incomplete byte sequence and immediately inserts the replacement character ``. 
+In byte-level BPE tokenizers, a token boundary can fall inside a UTF-8 character (spans 2 to 4 bytes). When the first 2 bytes of a 3-byte character arrive in `chunk1`, `chunk1.toString('utf-8')` meets an incomplete sequence and inserts the replacement character �. 
 
-When the 3rd byte arrives in `chunk2`, it is decoded as another orphan byte, producing a second ``. 
+When the 3rd byte arrives in `chunk2`, it is decoded as another orphan byte, producing a second �. (Section 4 shows this with real tokens: one Hindi vowel sign split 2 + 1 bytes gave two replacement characters.)
 
 The fix is using a stateful decoder (such as Node's `StringDecoder('utf8')` or Python's `codecs.getincrementaldecoder`), which buffers partial code points until subsequent tokens complete the sequence.
 </details>
 
 ### Scenario 2: The Context Window Budget Shrinkage in Multilingual RAG
 <details>
-<summary><strong>Question:</strong> An international enterprise sizes its RAG retrieval context budget to 24,000 English words, calculating this as roughly 32,000 tokens using the 0.75 words/token rule. When launching in Japan and India, user queries crash with <code>context_length_exceeded</code> errors even though document word counts are identical. Why?</summary>
+<summary><strong>Question:</strong> An international enterprise sizes its RAG retrieval context budget to 24,000 English words, calculating this as roughly 32,000 tokens using the 0.75 words per token rule. When launching in Japan and India, queries fail with <code>context_length_exceeded</code> even though the word counts are the same. Why?</summary>
 
 **Answer:**
-The 0.75 words-per-token rule (or ~4 characters-per-token) applies strictly to Latin-script English prose. 
+The 0.75 words-per-token rule (about 4 characters per token) is OpenAI's rule of thumb for English text only. 
 
-In Hindi and Japanese under older tokenizers like `cl100k_base`, word fertility ranges between **2.5x to 3.8x higher**. A document containing 24,000 words in Hindi can generate **80,000 to 95,000 tokens**, vastly exceeding the 32k context window. 
+With `cl100k_base`, the one Hindi sentence of Section 2 needed 3.5 times the tokens of its English counterpart. If that ratio held for a whole document (it is one sample), 32,000 tokens of English becomes about $32{,}000 \times 3.5 = 112{,}000$ tokens, far beyond a 32k window. With `o200k_base` the same sample was 0.8x. 
 
 Architects must dynamically scale retrieval chunk sizes based on the detected language's fertility profile.
 </details>
 
 ### Scenario 3: Vocabulary Size and Cross-Lingual Compression
 <details>
-<summary><strong>Question:</strong> Why did OpenAI expand the vocabulary size from 100,000 in GPT-4 (<code>cl100k_base</code>) to 200,000 in GPT-4o (<code>o200k_base</code>)? How did this specifically benefit non-English users?</summary>
+<summary><strong>Question:</strong> What changed for non-English text when GPT-4o's tokenizer (<code>o200k_base</code>, about 200,000 entries) replaced GPT-4's (<code>cl100k_base</code>, about 100,000)?</summary>
 
 **Answer:**
-Expanding the vocabulary from 100k to 200k tokens allowed OpenAI to allocate tens of thousands of dedicated subword slots to non-Latin scripts (Devanagari, CJK, Cyrillic, Arabic). 
+A larger vocabulary has room for more whole words and word-pieces in more scripts, so text in those scripts splits into fewer pieces. OpenAI's GPT-4o announcement ("Hello GPT-4o", language tokenization section) lists 20 languages with the token count of a sample text under the old and new tokenizer, for example Hindi 90 to 31 (2.9x fewer), Arabic 53 to 26 (2.0x), Japanese 37 to 26 (1.4x), English 27 to 24 (1.1x). Our own one-sentence check agrees: Hindi 21 tokens in `cl100k_base`, 5 in `o200k_base`. Fewer tokens means lower cost, lower latency and more text in the same context window.
 
-In `cl100k_base`, rare non-Latin words were fragmented into single bytes (1 token per byte). In `o200k_base`, common non-Latin multi-character morphemes and whole words earned their own token IDs. 
-
-This reduced token counts for Asian and Middle Eastern languages by **20% to 50%**, directly reducing inference latency, lowering API costs for global users, and doubling the effective context length for non-English documents.
+The announcement does not say why the vocabulary doubled; the vocabulary size and the token counts are what is observable.
 </details>
+
+---
+
+## Further Reading & Sources
+
+- [Hello GPT-4o (OpenAI)](https://openai.com/index/hello-gpt-4o/) - "Language tokenization": token counts for 20 languages under the old and new tokenizer.
+- [Python `codecs` module: incremental decoders](https://docs.python.org/3/library/codecs.html#incremental-decoding-and-encoding) - `getincrementaldecoder`.
+- [Node.js `string_decoder`](https://nodejs.org/api/string_decoder.html) - the stateful decoder that buffers incomplete multi-byte characters.
+- [RFC 3629 (UTF-8)](https://www.rfc-editor.org/rfc/rfc3629) - why a character can be 1 to 4 bytes.
 
 ---
 
@@ -476,6 +333,6 @@ Multilingual tokenization is a crucial dimension of global AI system reliability
 - Non-Latin scripts suffer significant token inflation (fertility tax) under English-centric tokenizers.
 - Byte-level BPE splits multi-byte UTF-8 runes across token boundaries.
 - Never decode individual tokens statelessly; use stateful incremental UTF-8 decoders.
-- Modern large-vocabulary models (GPT-4o, Qwen 2.5) drastically reduce cross-lingual token inflation.
+- Newer, larger vocabularies (`o200k_base`, Qwen 2.5) reduce cross-lingual token inflation a lot in our one-sentence sample; measure your own languages.
 
 Continue to [Module 15: Next-Token Prediction: From Logits to Probabilities](../15-next-token-prediction-from-logits-to-probabilities/README.md) to explore the mathematical mechanics of projection layers, logits distributions, and Softmax transformations.

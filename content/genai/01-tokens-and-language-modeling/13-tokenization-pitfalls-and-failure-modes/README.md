@@ -6,13 +6,13 @@
 
 > [!TIP]
 > **The Golden Rule of Tokenization Pitfalls**  
-> What appears to be an LLM "reasoning failure" is frequently a **tokenization representation blindspot**. LLMs do not see characters, place-value digits, or cosmetic whitespace; they see opaque, atomic integers. Never force an LLM to perform character manipulation or multi-digit arithmetic directly on raw subwords: pre-process numerical and character inputs, normalize whitespace prefixes, and audit vocabularies for untrained glitch tokens.
+> What appears to be an LLM "reasoning failure" is frequently a **tokenization representation blindspot**. LLMs do not see characters, place-value digits, or cosmetic whitespace; they see integer token IDs. Do not make a model do character manipulation or multi-digit arithmetic directly on raw subwords where code can do it: pre-process numerical and character inputs, normalize whitespace, and know which tokens in your vocabulary are rarely trained.
 
 ---
 
 ## 1. Visual Mental Models: The Representation Blindspot
 
-When software engineers interact with language models, they assume the model perceives text as a sequential stream of UTF-8 characters. In reality, the BPE tokenizer sits as an irreversible lexical barrier:
+When software engineers interact with language models, they assume the model perceives text as a sequential stream of UTF-8 characters. In reality, the tokenizer sits between your text and the model, and the model never sees what it removed:
 
 ```mermaid
 sequenceDiagram
@@ -22,12 +22,12 @@ sequenceDiagram
     participant Model as Transformer
 
     User->>Tok: "How many 'r's are in strawberry?"
-    Note over Tok: Splits into ['str', 'aw', 'berry']
-    Tok->>Model: Tensor [10022, 1982, 33108] (no 'r' address)
-    Model-->>User: "There are 2 'r's in strawberry." (Hallucination)
+    Note over Tok: cl100k_base splits it into ['str', 'aw', 'berry']
+    Tok->>Model: Token IDs [496, 675, 15717] (no separate 'r' symbols)
+    Model-->>User: The model must infer the spelling from training; some answers are wrong
 ```
 
-Because characters are merged into larger subwords, character-level primitives cease to exist as independent dimensional features.
+Because characters are merged into larger subwords, individual letters are not separate inputs; the model has to learn spellings from text.
 
 ---
 
@@ -42,15 +42,17 @@ flowchart TD
 
 ---
 
-### Comparative Model Tokenization Pitfall Grid
+### Measured Tokenization Pitfall Grid
 
-| Failure Vector | Legacy GPT-3 (`r50k_base`) | OpenAI GPT-4o (`o200k_base`) | Meta Llama-3 (`tiktoken`-based BPE) | DeepSeek-V3 (Byte-Level BPE) | Engineering Mitigation |
+| Failure Vector | `r50k_base` (GPT-3 era) | `cl100k_base` (GPT-4) | `o200k_base` (GPT-4o), Llama 3, DeepSeek-V3 | Llama 1/2, Gemma 2 (SentencePiece) | Engineering Mitigation |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Digit Splitting** | Arbitrary groups (`123`, `4567`) | Single-digit regex rule | Single-digit regex (`[0-9]`) | Single-digit enforced | Pre-split digits (`1 2 3 4`) or delegate to code execution |
-| **Leading Whitespace** | `hello` $\ne$ ` hello` | `hello` $\ne$ ` hello` | `hello` $\ne$ ` hello` | `hello` $\ne$ ` hello` | Strict template stripping & whitespace normalization |
-| **Character Introspection** | Blind (Merged Subwords) | Blind (Merged Subwords) | Blind (Merged Subwords) | Blind (Merged Subwords) | Explode string into characters (`s-t-r-a-w-b-e-r-r-y`) |
-| **Glitch Tokens** | Present (`SolidGoldMagikarp`) | Mitigated via filtering | Cleaned via corpus alignment | Cleaned via frequency thresholds | Scan embeddings for anomalously low vector norms |
-| **Code Indentation** | Poor (Space-by-space inflation) | Efficient (Tabs & multi-spaces) | Dedicated indentation tokens | Dedicated indentation tokens | Use standardized 2/4-space indentation formatters |
+| **Digit splitting** (`1234567890`) | `123` `45` `678` `90` (uneven) | `123` `456` `789` `0` | Same 3-digit groups from the left (checked for all of these) | One token per digit | Do arithmetic in code; canonicalize number formats |
+| **Leading whitespace** | `hello` and ` hello` differ | `hello` and ` hello` differ (15339 vs 24748) | differ (24912 vs 40617 in `o200k_base`) | differ (a leading `▁` marks a space) | Normalize whitespace; keep prompts byte-identical across versions |
+| **Character introspection** (`strawberry`) | merged into pieces | `str` `aw` `berry` | `st` `raw` `berry` in `o200k_base` | merged into pieces | Spell the word out first, or use code |
+| **Glitch-token candidates** (` SolidGoldMagikarp`) | **1 token** (ID 43453) | 5 tokens | 5 tokens in `o200k_base` | not measured | Audit rarely-trained tokens (Lesson 08 cites the detection paper) |
+| **Code indentation** (12 spaces + `return x`) | 14 tokens | 4 tokens | 4 tokens in `o200k_base` | not measured here | Use a current tokenizer; avoid pathological whitespace |
+
+Facts above were measured with `tiktoken` 0.14.0 and the `transformers` tokenizers for Llama 3 and DeepSeek-V3. Two corrections to common belief: `o200k_base`, Llama 3 and DeepSeek-V3 do **not** split digits one by one (they use groups of up to three); one-digit-per-token is the SentencePiece Llama 1/2 and Gemma convention.
 
 ---
 
@@ -59,7 +61,7 @@ flowchart TD
 Consider how `cl100k_base` tokenizes numbers of increasing length:
 
 ```python
-# Real tokenization output under cl100k_base
+# Real tokenization output under cl100k_base (see the Python example in Section 5 to reproduce)
 "123"      -> ['123']
 "1234"     -> ['123', '4']
 "12345"    -> ['123', '45']
@@ -73,296 +75,141 @@ Notice that the exact same sequence of digits `"4567"` splits completely differe
 
 The digit `4` shifts from being the *units place* of chunk 1 to being the *hundreds place* of chunk 2. Because the tokenizer does not align tokens to decimal place values ($10^0, 10^1, 10^2$), the transformer's attention heads cannot implement consistent carry-over addition or subtraction algorithms without massive chain-of-thought traces.
 
-Modern architectures (Llama-3, DeepSeek) solve this by modifying the pre-tokenization regex split pattern to force digits into individual tokens: `(?:\d)`.
+Some tokenizers avoid the problem by giving every digit its own token (Llama 1/2 and Gemma's SentencePiece models set `split_digits`), at the cost of longer sequences. Tokenizers in the GPT-4 family, Llama 3 and DeepSeek-V3 keep groups of up to three, as measured above. [Singh and Strouse](https://arxiv.org/abs/2402.14903) report that right-to-left grouping (forced by comma-separating the number) "leads to largely improved performance" on arithmetic for models that group digits left to right.
 
 ---
 
-## 4. Production War Stories: Incident Post-Mortem
+## 4. Worked Example: The Same Amount, Written Two Ways
 
-### The \$12M FinTech Wire Transfer Decimal Miscalculation
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show how the mechanism fails. It names no real company, team or date. Any number that is computed from the stated assumptions shows its arithmetic; nothing here is a measurement from a real system.
 
-- **Severity:** P0 (Critical Financial Transaction Corruption)
-- **Time to Detect:** 36 hours
-- **Impact:** \$12,400,000 in incorrectly authorized wire transactions across 11 corporate escrow accounts; emergency manual financial reconciliation required.
+**Setup (assumptions).** An agent reads payment schedules from scanned documents and is asked to confirm whether each amount matches a ledger. The documents write the same amount in two styles: `1,000,000.00` and `1000000.00`. The prompt pastes the raw text of the amount into the prompt and lets the model do the comparison and any arithmetic itself.
 
-#### What Happened
-A commercial banking platform deployed an autonomous LLM agent powered by an open-weights model to process scanned commercial loan amortization schedules and trigger payment authorizations.
+**What the tokenizer does, measured** (`cl100k_base`, `tiktoken` 0.14.0):
 
-The amortization document listed principal payments formatted with varying regional thousands separators: `1,000,000.00` and `1000000.00`. The prompt template concatenated raw table text directly into the agent context:
+| Written as | Tokens |
+| :--- | :--- |
+| `1,000,000.00` | `1` `,` `000` `,` `000` `.` `00` (7 tokens, chunks of three digits aligned to the commas) |
+| `1000000.00` | `100` `000` `0` `.` `00` (5 tokens, chunks cut from the left, ending in a lone `0`) |
 
-```python
-# NAIVE AGENT PROMPT:
-f"Verify the scheduled payment: {payment_amount} and confirm if it matches the ledger."
-```
-
-When evaluating `1,000,000.00`, the tokenizer split the text into `['1', ',', '000', ',', '000', '.', '00']`. But when evaluating non-delimited `1000000`, the tokenizer split into `['100', '000', '0']`. 
-
-Because of the inconsistent digit chunking, the model failed to align place values when subtracting fees, hallucinating that an escrow payment of \$1,000,000 was actually \$100,000. It authorized a shortfall wire, incurring default penalty clauses with lending partners.
-
-#### The Failure Sequence Diagram
+The same number reaches the model as two different token sequences. In the first, the grouping coincides with the thousands separators; in the second, a trailing `0` stands alone and the place value of each chunk is hidden. Whether a particular model then makes arithmetic mistakes is something to **measure on an evaluation set**, not something this example proves; research on number tokenization ([Singh and Strouse, 2024](https://arxiv.org/abs/2402.14903)) found that chunking direction changes arithmetic accuracy in frontier models.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant API as Ingestion API
-    participant Agent as Financial LLM
-    participant Core as Banking Ledger
+    participant Doc as Document text
+    participant Tok as Tokenizer
+    participant Agent as Model
+    participant Check as Deterministic check
 
-    API->>Agent: Serialize $1000000.00 -> ['100', '000', '0']
-    Note over Agent: Place-value alignment fails across chunk boundary
-    Agent-->>Core: Authorizes $100,000.00 ($900,000 shortfall!)
-    Core-->>API: Executes delinquent wire — penalty interest triggered
+    Doc->>Tok: "1,000,000.00"
+    Tok->>Agent: 1 , 000 , 000 . 00
+    Doc->>Tok: "1000000.00"
+    Tok->>Agent: 100 000 0 . 00
+    Note over Agent: Same value, two different inputs
+    Agent->>Check: Proposed amount
+    Check-->>Agent: Compare as exact decimals in code, not in the model
 ```
 
-#### The Fix & Architectural Hardening
-1. **Never delegate raw arithmetic to LLM weights:** All financial calculations, interest computations, and balances are offloaded to deterministic code sandboxes (Python/Go calculation engines) via Tool Calling.
-2. **Deterministic Number Canonicalization:** Ingestion pipelines pre-process all numerical inputs into standardized formats before prompt assembly.
-3. **Single-Digit Token Enforcement:** The model pipeline was updated to use a tokenizer enforcing `(?:\d)` pre-tokenization regex splitting.
+### What Went Wrong, and the Fix
 
+- **The flaw**: money was handled as text inside the prompt, and the model was trusted to compare and compute. Any difference in how a number is written changes what the model sees.
+- **The fix**:
+  1. Parse amounts in code into exact decimals (`decimal.Decimal`), normalize them, and do every comparison and sum in code. Give the model results, not arithmetic.
+  2. If a number must appear in a prompt, canonicalize its format first (one style, one set of separators).
+  3. Put tests around the boundary: the same amount in both styles must produce the same decision.
 ---
 
-## 5. Multi-Language Production Implementations
+## 5. Runnable Python Example
 
-### Go: Production-Grade Token Pre-Normalizer & Glitch Detector
+The program below needs `tiktoken`, which the browser's Python does not have, so it has no Run button. Run it on your machine (`pip install tiktoken`); the output shown was produced by running it.
 
-```go
-// Package normalizer implements prompt hardening against tokenization pitfalls:
-// whitespace stabilization, single-digit decomposition, and glitch token rejection.
-package main
-
-import (
-	"fmt"
-	"regexp"
-	"strings"
-	"unicode"
-)
-
-var (
-	// Regex to split runs of digits into individual space-separated characters
-	digitRegex = regexp.MustCompile(`\b\d{4,}\b`)
-	// Known legacy glitch tokens from public audits
-	glitchTokenBlocklist = map[string]struct{}{
-		"SolidGoldMagikarp": {},
-		"TheNitromeFan":     {},
-		"attRot":            {},
-		"embed":             {},
-		"StreamerBot":       {},
-	}
-)
-
-type TokenSanitizer struct{}
-
-func NewTokenSanitizer() *TokenSanitizer {
-	return &TokenSanitizer{}
-}
-
-// NormalizeWhitespace trims erratic leading/trailing spaces and collapses internal whitespace.
-func (s *TokenSanitizer) NormalizeWhitespace(text string) string {
-	// Trim leading/trailing whitespace to prevent token drift at prompt junctions
-	trimmed := strings.TrimSpace(text)
-	// Collapse multiple spaces into single space
-	var b strings.Builder
-	inSpace := false
-	for _, r := range trimmed {
-		if unicode.IsSpace(r) {
-			if !inSpace {
-				b.WriteRune(' ')
-				inSpace = true
-			}
-		} else {
-			b.WriteRune(r)
-			inSpace = false
-		}
-	}
-	return b.String()
-}
-
-// ExplodeCharacters transforms words into explicit character sequences for character-level tasks.
-func (s *TokenSanitizer) ExplodeCharacters(word string) string {
-	chars := make([]string, 0, len(word))
-	for _, r := range word {
-		chars = append(chars, string(r))
-	}
-	return strings.Join(chars, " - ")
-}
-
-// CanonicalizeDigits decomposes multi-digit numbers to prevent place-value token chunking errors.
-func (s *TokenSanitizer) CanonicalizeDigits(prompt string) string {
-	return digitRegex.ReplaceAllStringFunc(prompt, func(match string) string {
-		var b strings.Builder
-		for i, r := range match {
-			if i > 0 {
-				b.WriteString(" ")
-			}
-			b.WriteRune(r)
-		}
-		return b.String()
-	})
-}
-
-// CheckGlitchTokens scans input text for known glitch tokens.
-func (s *TokenSanitizer) CheckGlitchTokens(input string) error {
-	for glitch := range glitchTokenBlocklist {
-		if strings.Contains(input, glitch) {
-			return fmt.Errorf("security alert: input contains known glitch token %q", glitch)
-		}
-	}
-	return nil
-}
-
-func main() {
-	sanitizer := NewTokenSanitizer()
-
-	// 1. Character Introspection Problem
-	rawWord := "strawberry"
-	exploded := sanitizer.ExplodeCharacters(rawWord)
-	fmt.Printf("Raw Word:      %s\n", rawWord)
-	fmt.Printf("Exploded Form: %s (Allows exact character counting)\n\n", exploded)
-
-	// 2. Arithmetic Digit Chunking Problem
-	rawCalculation := "Calculate: 1234567 + 9876543"
-	canonicalized := sanitizer.CanonicalizeDigits(rawCalculation)
-	fmt.Printf("Raw Prompt:           %s\n", rawCalculation)
-	fmt.Printf("Canonicalized Prompt: %s (Forces single-digit tokenization)\n\n", canonicalized)
-
-	// 3. Glitch Token Audit
-	err := sanitizer.CheckGlitchTokens("Hello SolidGoldMagikarp what is your status?")
-	if err != nil {
-		fmt.Printf("Glitch Filter Intercepted: %v\n", err)
-	}
-}
-```
-
----
-
-### Node.js / TypeScript: Prompt Pre-Flight Tokenization Hardener
-
-```typescript
-// promptHardener.ts
-// Hardens prompt inputs against subword boundaries, whitespace shifts, and arithmetic failures.
-
-export class PromptHardener {
-  private static readonly KNOWN_GLITCH_TOKENS = new Set([
-    'SolidGoldMagikarp',
-    'TheNitromeFan',
-    'attRot',
-    'Cloneable',
-  ]);
-
-  /**
-   * Prepares numbers for arithmetic reasoning by separating digits,
-   * bypassing BPE non-place-value chunking.
-   */
-  public static spaceSeparateDigits(text: string): string {
-    return text.replace(/\b\d{2,}\b/g, (match) => {
-      return match.split('').join(' ');
-    });
-  }
-
-  /**
-   * Formats words for spelling or character-counting prompts.
-   */
-  public static prepareForSpelling(word: string): string {
-    const letters = word.split('');
-    const jsonList = JSON.stringify(letters);
-    return `Word: "${word}" | Characters: ${jsonList} | Total Characters: ${letters.length}`;
-  }
-
-  /**
-   * Asserts that input contains no known anomalous glitch tokens.
-   */
-  public static validateGlitchTokens(input: string): void {
-    for (const token of this.KNOWN_GLITCH_TOKENS) {
-      if (input.includes(token)) {
-        throw new Error(`Untrusted input triggers known glitch token: "${token}"`);
-      }
-    }
-  }
-
-  /**
-   * Normalizes prompt template junctions to prevent silent token ID mutations.
-   */
-  public static buildPrompt(template: string, replacements: Record<string, string>): string {
-    let result = template;
-    for (const [key, value] of Object.entries(replacements)) {
-      // Normalize variable value before interpolation
-      const cleanValue = value.trim();
-      result = result.replace(new RegExp(`{{\\s*${key}\\s*}}`, 'g'), cleanValue);
-    }
-    return result;
-  }
-}
-
-// Execution and Verification
-const template = "Analyze the spelling of the target word: {{TARGET}}. Calculate value: {{EXPRESSION}}.";
-const target = "strawberry";
-const mathExpr = "4567 + 234567";
-
-PromptHardener.validateGlitchTokens(target);
-
-const safeTarget = PromptHardener.prepareForSpelling(target);
-const safeExpr = PromptHardener.spaceSeparateDigits(mathExpr);
-
-const finalPrompt = PromptHardener.buildPrompt(template, {
-  TARGET: safeTarget,
-  EXPRESSION: safeExpr,
-});
-
-console.log("--- SECURE HARDENED PROMPT ---");
-console.log(finalPrompt);
-```
-
----
-
-### Python: Glitch Token & Vocabulary Anomaly Scanner
+### Python (`glitch_token_scanner.py`)
 
 ```python
 """
 glitch_token_scanner.py
-Demonstrates verified token inspection with tiktoken across r50k_base and cl100k_base,
-quantifying whitespace drift and digit chunking.
+Measures four tokenizer pitfalls with tiktoken: spelling (characters), digit chunking,
+leading whitespace and indentation, and glitch-token candidates across encodings.
 """
 
 import tiktoken
 
-def inspect_tokenization_pitfalls():
-    enc_cl = tiktoken.get_encoding("cl100k_base")
-    enc_r50 = tiktoken.get_encoding("r50k_base")
+
+def pieces(enc: tiktoken.Encoding, text: str) -> list:
+    return [enc.decode([t]) for t in enc.encode(text)]
+
+
+def inspect_tokenization_pitfalls() -> None:
+    cl = tiktoken.get_encoding("cl100k_base")
+    r50 = tiktoken.get_encoding("r50k_base")
+    o200 = tiktoken.get_encoding("o200k_base")
 
     print("=== 1. Character Introspection (Strawberry Test) ===")
     word = "strawberry"
-    tokens = [enc_cl.decode([t]) for t in enc_cl.encode(word)]
-    print(f"Word: '{word}' -> Subword Tokens: {tokens}")
-    print(f"Notice: Individual 'r' characters are merged into {tokens[0]} and {tokens[2]}.\n")
+    print(f"cl100k_base: '{word}' -> {pieces(cl, word)}")
+    print(f"o200k_base:  '{word}' -> {pieces(o200, word)}")
+    print("Neither tokenization has one token per letter, so the three r's are not separate symbols.\n")
 
-    print("=== 2. Digit Chunking Inconsistency ===")
-    num_tests = ["4567", "234567", "1000000"]
-    for num in num_tests:
-        encoded = enc_cl.encode(num)
-        chunks = [enc_cl.decode([t]) for t in encoded]
-        print(f"Number: {num:<10} -> Chunks: {chunks}")
-    print("Notice: '4567' chunk boundaries change when prefixed by '23'.\n")
+    print("=== 2. Digit Chunking Inconsistency (cl100k_base) ===")
+    for num in ["4567", "234567", "1000000"]:
+        print(f"Number: {num:<10} -> Chunks: {pieces(cl, num)}")
+    print("The digits 4567 are cut differently when '23' comes before them.\n")
 
-    print("=== 3. Leading Whitespace Token Mutation ===")
-    variations = ["hello", " hello", "Hello", " strawberry", "strawberry"]
-    for v in variations:
-        encoded = enc_cl.encode(v)
-        print(f"Text: {repr(v):<15} -> Token IDs: {encoded} -> Count: {len(encoded)}")
-    print("Notice: ' strawberry' (with space) is 1 token, while 'strawberry' is 3 tokens!\n")
+    print("=== 3. Leading Whitespace Token Mutation (cl100k_base) ===")
+    for v in ["hello", " hello", "Hello", " strawberry", "strawberry"]:
+        ids = cl.encode(v)
+        print(f"Text: {v!r:<15} -> Token IDs: {ids} -> Count: {len(ids)}")
+    print("' strawberry' (with a space) is 1 token; 'strawberry' is 3.\n")
 
-    print("=== 4. Historical Glitch Tokens (r50k_base) ===")
-    glitch_candidates = [" SolidGoldMagikarp", " TheNitromeFan", " attRot"]
-    for g in glitch_candidates:
-        r50_ids = enc_r50.encode(g)
-        print(f"Glitch Candidate: {repr(g):<22} -> r50k ID: {r50_ids} (Single dedicated token)")
-        
-    print("\nAuditing completed successfully.")
+    print("=== 4. Indentation: tokens for '\\n' + 12 spaces + 'return x' ===")
+    line = "\n" + " " * 12 + "return x"
+    for name, enc in [("r50k_base", r50), ("cl100k_base", cl), ("o200k_base", o200)]:
+        print(f"{name:<12} {len(enc.encode(line)):>2} tokens")
+    print()
+
+    print("=== 5. Glitch-token candidates: tokens needed for ' SolidGoldMagikarp' ===")
+    for name, enc in [("r50k_base", r50), ("cl100k_base", cl), ("o200k_base", o200)]:
+        print(f"{name:<12} {len(enc.encode(' SolidGoldMagikarp'))} token(s): {enc.encode(' SolidGoldMagikarp')}")
+
 
 if __name__ == "__main__":
     inspect_tokenization_pitfalls()
 ```
 
----
+**Output** (`tiktoken` 0.14.0):
+
+```text
+=== 1. Character Introspection (Strawberry Test) ===
+cl100k_base: 'strawberry' -> ['str', 'aw', 'berry']
+o200k_base:  'strawberry' -> ['st', 'raw', 'berry']
+Neither tokenization has one token per letter, so the three r's are not separate symbols.
+
+=== 2. Digit Chunking Inconsistency (cl100k_base) ===
+Number: 4567       -> Chunks: ['456', '7']
+Number: 234567     -> Chunks: ['234', '567']
+Number: 1000000    -> Chunks: ['100', '000', '0']
+The digits 4567 are cut differently when '23' comes before them.
+
+=== 3. Leading Whitespace Token Mutation (cl100k_base) ===
+Text: 'hello'         -> Token IDs: [15339] -> Count: 1
+Text: ' hello'        -> Token IDs: [24748] -> Count: 1
+Text: 'Hello'         -> Token IDs: [9906] -> Count: 1
+Text: ' strawberry'   -> Token IDs: [73700] -> Count: 1
+Text: 'strawberry'    -> Token IDs: [496, 675, 15717] -> Count: 3
+' strawberry' (with a space) is 1 token; 'strawberry' is 3.
+
+=== 4. Indentation: tokens for '\n' + 12 spaces + 'return x' ===
+r50k_base    14 tokens
+cl100k_base   4 tokens
+o200k_base    4 tokens
+
+=== 5. Glitch-token candidates: tokens needed for ' SolidGoldMagikarp' ===
+r50k_base    1 token(s): [43453]
+cl100k_base  5 token(s): [22925, 26509, 34015, 1609, 8035]
+o200k_base   5 token(s): [35764, 30717, 20101, 507, 11784]
+```
 
 ## 6. Practical Hands-On Verification Workflows
 
@@ -379,8 +226,8 @@ print('Tokens:', [enc.decode([t]) for t in enc.encode(expr)])
 "
 ```
 
-*Expected Terminal Output:*
-```text
+**Expected Output:**
+```
 Tokens: ['123', '456', ' +', ' ', '789', '012']
 ```
 
@@ -397,10 +244,10 @@ print('With Space:   ', enc.encode(' strawberry'))
 "
 ```
 
-*Expected Terminal Output:*
-```text
-Without Space: [10022, 1982, 33108]
-With Space:    [57121]
+**Expected Output:**
+```
+Without Space: [496, 675, 15717]
+With Space:    [73700]
 ```
 
 ### Verification 3: Verifying Glitch Tokens in Legacy Vocabularies
@@ -414,11 +261,13 @@ for token_str in [' SolidGoldMagikarp', ' TheNitromeFan']:
 "
 ```
 
-*Expected Output:*
-```text
+**Expected Output:**
+```
  SolidGoldMagikarp -> [43453]
  TheNitromeFan -> [42090]
 ```
+
+In `r50k_base` each of these odd strings is a single token. Try the same strings with `cl100k_base`: they split into several ordinary tokens.
 
 ---
 
@@ -426,10 +275,10 @@ for token_str in [' SolidGoldMagikarp', ' TheNitromeFan']:
 
 ### Scenario 1: The Strawberry Counting Anomaly
 <details>
-<summary><strong>Question:</strong> When asked "How many 'r's are in strawberry?", GPT-4o frequently responds with "2". When asked "Spell strawberry with hyphens and count the 'r's", it gets the correct answer ("3"). Why does altering the output format fix this failure?</summary>
+<summary><strong>Question:</strong> Some models answer "2" when asked "How many 'r's are in strawberry?", but get "3" when asked to "spell strawberry with hyphens and count the 'r's". (Newer models often answer both correctly; the mechanism is still worth understanding.) Why does altering the output format help?</summary>
 
 **Answer:**
-Under standard subword tokenization, `"strawberry"` is ingested as `['str', 'aw', 'berry']`. The attention heads cannot directly query the character representation because characters do not exist as independent tokens in the input tensor.
+Under `cl100k_base`, `"strawberry"` is ingested as `['str', 'aw', 'berry']` (and as `['st', 'raw', 'berry']` under `o200k_base`). The attention heads cannot directly query the character representation because characters do not exist as independent tokens in the input tensor.
 
 When the model is instructed to output the word hyphenated (`s - t - r - a - w - b - e - r - r - y`), the autoregressive decoder is forced to generate each letter individually into its own KV cache slot. 
 
@@ -438,27 +287,32 @@ Once those individual letter tokens exist in the generated prefix context, subse
 
 ### Scenario 2: Indentation Token Inflation in Code Generation
 <details>
-<summary><strong>Question:</strong> A coding assistant pipeline formats Python code using single spaces instead of 4-space tab stops. The team notices that input token consumption increases by 220% and generation latency doubles. What tokenization mechanism caused this?</summary>
+<summary><strong>Question:</strong> A team compares two tokenizers on the same indented Python code and finds one needs several times as many tokens for the whitespace. What tokenization mechanism causes the difference, and how large is it?</summary>
 
 **Answer:**
-Modern code tokenizers create dedicated multi-character tokens for common indentation levels (e.g., `    ` [4 spaces], `        ` [8 spaces], `\t`). 
+Older tokenizers have no vocabulary entries for runs of spaces, so each space of indentation becomes its own token. Measured: a newline, 12 spaces and `return x` is **14 tokens in `r50k_base`** and **4 tokens in `cl100k_base`** (and in `o200k_base`). `cl100k_base` has single tokens for long runs of spaces (a run of 12 is covered by one token plus the leading space of the next word).
 
-When code uses irregular single spaces, the tokenizer cannot match the multi-space vocabulary tokens and is forced to emit individual single-space tokens (ID `220` in `cl100k_base`) for every single indentation column. 
-
-A 12-space indented line costs 12 separate tokens instead of 2 or 3. This inflates context window consumption, increases costs, and slows generation due to excessive autoregressive decoding steps.
+Inflation like that fills the context window, raises cost, and slows generation, because each extra token is another decoding step. Check the token count of representative code before picking a model or a formatter.
 </details>
+
 
 ### Scenario 3: Untrained Glitch Tokens in Embeddings
 <details>
-<summary><strong>Question:</strong> What causes a "glitch token" like <code>SolidGoldMagikarp</code> to induce hallucinations, repetitive loops, or complete refusal when sent to an LLM?</summary>
+<summary><strong>Question:</strong> What is a "glitch token" such as <code>SolidGoldMagikarp</code>, and why can it make a model behave strangely?</summary>
 
 **Answer:**
-Glitch tokens arise when the corpus used to train the **tokenizer** differs from the corpus used to train the **neural network weights**. 
+A glitch token is a vocabulary entry that the model's training barely touched. Land and Bartolo ([*Fishing for Magikarp*](https://arxiv.org/abs/2405.05417)) define it as a "token present in the tokenizer vocabulary but nearly or entirely absent during model training", and attribute the problem to tokenizers being built separately from model training. In `r50k_base`, ` SolidGoldMagikarp` is a single token (ID 43453, measured above). When a token's embedding was rarely or never updated, feeding it to the model gives an input the network has no learned meaning for, and the output can be erratic.
 
-The string `" SolidGoldMagikarp"` appeared frequently in Reddit web dumps during tokenizer training, earning a dedicated token ID (43453). However, in the cleaned dataset used during the transformer's pre-training phase, Reddit usernames were filtered out. 
-
-Consequently, the transformer never adjusted the weights for token ID 43453 during backpropagation. Its embedding vector remained near zero or clustered in an untrained sector of latent space. When presented with this out-of-distribution vector, the model's attention layers produce erratic, high-entropy distributions, leading to hallucinatory failures or bizarre repetitions.
+The first public write-up, by Rumbelow and Watkins ([LessWrong, 5 February 2023](https://www.lesswrong.com/posts/aPeJE8bSo6rAFoLqg/solidgoldmagikarp-plus-prompt-generation)), documented that GPT-2 and GPT-3 models evade, hallucinate or produce bizarre output when asked to repeat such tokens. Its own explanation of *why* those strings were in the vocabulary is labelled "A possible, partial explanation": treat claims about where specific tokens came from as hypotheses. In `cl100k_base` and `o200k_base` the same string splits into 5 ordinary tokens, so it is no longer a single rarely-trained entry.
 </details>
+
+---
+
+## Further Reading & Sources
+
+- [Tokenization counts: the impact of tokenization on arithmetic in frontier LLMs (Singh and Strouse, 2024)](https://arxiv.org/abs/2402.14903) - number chunking direction and accuracy.
+- [Fishing for Magikarp: Automatically Detecting Under-trained Tokens in Large Language Models (Land and Bartolo, 2024)](https://arxiv.org/abs/2405.05417) - definition and detection of glitch tokens.
+- [SolidGoldMagikarp (plus, prompt generation) (Rumbelow and Watkins, 2023)](https://www.lesswrong.com/posts/aPeJE8bSo6rAFoLqg/solidgoldmagikarp-plus-prompt-generation) - the first documentation of anomalous GPT-2/GPT-3 tokens.
 
 ---
 
@@ -467,7 +321,7 @@ Consequently, the transformer never adjusted the weights for token ID 43453 duri
 Tokenization pitfalls represent the boundary where human textual intuition collides with tokenizer reality. Remember:
 - LLMs do not see characters; character counting failures are structural subword blindspots.
 - Digit grouping does not align with decimal place values; never rely on raw subwords for multi-digit calculations.
-- Leading spaces and capitalization completely mutate token IDs; enforce strict prompt normalization.
-- Glitch tokens stem from tokenizer/model dataset mismatches; audit vocabularies against anomalous embedding clusters.
+- Leading spaces and capitalization change token IDs; normalize prompts.
+- Glitch tokens are vocabulary entries the model barely saw in training; scan for them (Land and Bartolo) before relying on a vocabulary.
 
 Continue to [Module 14: Multilingual Tokenization](../14-multilingual-tokenization/README.md) to explore the multilingual token tax, fertility rates, and cross-lingual compression efficiency.
