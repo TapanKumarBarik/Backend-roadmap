@@ -1,0 +1,36 @@
+{
+  "title": "Build a Parity Network With Step Units",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/01-xor-problem-and-multi-layer-perceptrons/README.md",
+  "description": "Write the weights of a network of step units with one hidden layer that computes the parity of n bits, using at most n hidden units.",
+  "related": [
+    {
+      "slug": "mlp-forward-pass",
+      "why": "The same two-layer forward pass, here with a step in place of a smooth activation."
+    },
+    {
+      "slug": "maximum-xor",
+      "why": "Another problem where xor and parity of bits do the work."
+    }
+  ],
+  "statement": "Write `parity_network(n)`.\n\nIt returns `(hidden, out)` describing a network of step units. `hidden` is a list of `(weights, bias)` pairs, one per hidden unit, where `weights` is a list of `n` numbers; `out` is a pair `(weights, bias)` with one weight per hidden unit. A unit answers `1` if `sum(weights[i] * inputs[i]) + bias > 0` and `0` otherwise (a sum of exactly 0 answers `0`). The output unit's inputs are the answers of the hidden units, in order.\n\nThe network must answer `1` when an odd number of the `n` input bits are 1 and `0` when the number is even, **for all `2 ** n` inputs**, and it must have **at most `n` hidden units**.\n\n`n` must be an integer from 1 to 8 (a `bool` is not an integer here); anything else raises `ValueError`. Any correct network is accepted.\n\n**Example**\n\n```python\nhidden, out = parity_network(2)   # for example 2 hidden units: \"at least 1 bit on\", \"at least 2 bits on\"\n```",
+  "starter": "def parity_network(n):\n    ...\n",
+  "tests": [
+    "from itertools import product\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef step(z):\n    return 1 if z > 0 else 0\ndef run(net, bits):\n    hidden, (ow, ob) = net\n    h = [step(sum(w * x for w, x in zip(ws, bits)) + b) for ws, b in hidden]\n    return step(sum(w * v for w, v in zip(ow, h)) + ob)\nfor n in range(1, 9):\n    net = parity_network(n)\n    hidden, out = net\n    assert 1 <= len(hidden) <= n, (n, len(hidden))\n    assert all(len(ws) == n for ws, b in hidden), n\n    assert len(out[0]) == len(hidden), n\n    for bits in product((0, 1), repeat=n):\n        assert run(net, bits) == sum(bits) % 2, (n, bits)\nnet1 = parity_network(1)",
+    "assert run(net1, (0,)) == 0 and run(net1, (1,)) == 1",
+    "net3 = parity_network(3)",
+    "assert [run(net3, b) for b in product((0, 1), repeat=3)] == [0, 1, 1, 0, 1, 0, 0, 1]",
+    "assert parity_network(4) is not parity_network(4)",
+    "a = parity_network(2)\na[0][0][0][0] = 123",
+    "assert run(parity_network(2), (1, 0)) == 1",
+    "for bad in (0, 9, -1, True, 2.0, \"2\", None, [3]):\n    assert raises(ValueError, parity_network, bad), bad"
+  ],
+  "hints": [
+    "Let hidden unit `k` answer \"at least `k` inputs are on\": all weights 1 and a bias chosen so that the sum is above 0 for `k` inputs on and not above 0 for `k - 1`.",
+    "Count `s` inputs on: the first `s` hidden units are 1 and the rest 0. Choose output weights so that the sum is 1 when `s` is odd and 0 when it is even.",
+    "Alternating output weights `+1, -1, +1, ...` do it, and a bias of `-0.5` turns the sum 0 or 1 into the answer."
+  ],
+  "solution": "def parity_network(n):\n    if type(n) is not int or not 1 <= n <= 8:\n        raise ValueError(\"n must be an integer from 1 to 8\")\n    # Hidden unit k (k = 1..n) answers 1 when at least k inputs are on. The output unit adds them with signs +1, -1, +1, ...:\n    # with s inputs on the running sum is 1 for odd s and 0 for even s.\n    hidden = [([1] * n, -(k - 0.5)) for k in range(1, n + 1)]\n    out = ([1 if k % 2 == 1 else -1 for k in range(1, n + 1)], -0.5)\n    return hidden, out\n",
+  "explanation": "The construction from the lesson: hidden unit `k` fires when at least `k` of the `n` inputs are on, which is a weighted sum with all weights 1 and a bias of `-(k - 0.5)`. If `s` inputs are on, units `1..s` fire and the rest stay off. The output unit adds the hidden answers with alternating signs `+1, -1, +1, ...`: the sum of the first `s` signs is 1 when `s` is odd and 0 when `s` is even, so a bias of `-0.5` makes the step answer the parity.\n\nThat shows `n` hidden units are enough. It does not show that fewer cannot do it, so the tests only demand **at most** `n` and accept any network that is right on every input. A fresh network is built on every call, so editing one does not change the next."
+}

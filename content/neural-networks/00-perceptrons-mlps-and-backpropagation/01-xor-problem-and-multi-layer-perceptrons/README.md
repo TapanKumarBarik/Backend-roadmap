@@ -1,670 +1,811 @@
 # Module 01: Linear Separability, the XOR Problem, and Hidden Layers
 
-> **Prerequisites:** [Track 00, Module 00: From Biological Neurons to the Artificial Perceptron](../00-biological-neurons-to-artificial-perceptrons/README.md).  
-> **Estimated Reading Time:** 35-45 minutes  
-> **Target Audience:** Systems engineers, backend architects, and machine learning practitioners seeking to understand the geometric boundaries of linear classifiers, the algebraic proof of the XOR impasse, and how multi-layer architectures resolve it through feature space transformation.
->
+> **Prerequisites:** [Module 00: From Biological Neurons to the Artificial Perceptron](../00-biological-neurons-to-artificial-perceptrons/README.md).  
+> **Estimated Time:** 70 to 90 minutes with the lab and the programs  
+> **Target Audience:** Engineers who want to know exactly what one unit cannot compute, why a hidden layer fixes it, and what that costs
+
 > [!TIP]
-> **The Golden Rule of Hidden Layers:** A single linear layer can only partition input space with a flat hyperplane; solving non-linearly separable problems requires intermediate hidden representations that warp coordinate space so the target classes become linearly separable. Never stack linear layers without non-linear activations between them, because any composition of linear transformations collapses into a single trivial matrix product.
+> **The Golden Rule of Hidden Layers:** One unit draws one straight line, so it computes only the functions a line can cut: 14 of the 16 two-input Boolean functions, and a share that collapses as inputs are added. XOR is not among them. Hidden units **with a non-linear activation** move the inputs to new coordinates where one line is enough. Without the activation, any number of layers is one matrix, and nothing has been gained.
 
 ---
 
 ## Why This Matters
 
-In 1969, MIT Artificial Intelligence Laboratory co-founders Marvin Minsky and Seymour Papert published *Perceptrons: An Introduction to Computational Geometry*. The book was a masterwork of mathematical rigor, but its impact on the field of artificial intelligence was catastrophic.
+The usual story goes: in 1969 Marvin Minsky and Seymour Papert published *Perceptrons*, proved that a neuron cannot compute XOR, and neural-network research stopped. The encyclopedia article on the book, which draws on Olazaran's history of the controversy, says of that story:
 
-Minsky and Papert proved that a single-layer perceptron was mathematically incapable of computing the simple boolean Exclusive OR (XOR) function, determining the parity of an input bitstring, or determining topological connectedness in images without an order of weights that grew exponentially with the retina's size. Crucially, they offered a pessimistic conjecture regarding multi-layer extensions:
+> "There are many mistakes in this story."
 
-> *"Our intuitive judgment that the extension is sterile has also been verified by the fact that despite the apparent interest in the problem, there had been no significant progress in the theory of multi-layer networks."*
+According to the article, it was widely known that *networks* of such units can compute any Boolean function (McCulloch and Pitts had shown it in 1943), and what the book proves is narrower: results about perceptrons restricted in their "order", with parity and connectedness as the main examples, including a theorem (3.1.1) that some predicates need a first-layer unit connected to every input. The article also reports that the prologue and epilogue added in 1988 call the extension to multilayer networks "sterile". How much the book changed research funding is a question for historians (see Olazaran 1996), and nothing below depends on it. The quotations here are second-hand: the 1969 text itself is not freely available.
 
-The consequences were immediate and devastating. In the late 1960s, the United States Congress had enacted the Mansfield Amendment, strictly requiring military research funding to be tied to direct, demonstrable defense applications. When DARPA and the scientific community read *Perceptrons*, they interpreted Minsky and Papert's work as a formal mathematical proof that all neural network architectures were dead ends. 
+What a lesson can settle is the mathematics, and it is small enough to do completely. In this module you will:
 
-Funding evaporated overnight. Research programs at universities across North America and Europe were shuttered. The term "neural network" became toxic in academic grant applications, and researchers working on parallel distributed processing were forced into hiding under euphemisms like "adaptive filters" or "pattern recognition." The resulting deep freeze—the **First AI Winter**—persisted for seventeen years until the formalization and popularization of backpropagation in 1986.
-
-For modern backend and deep learning engineers, the XOR problem is not an obsolete historical footnote. It is the minimal canonical example of **non-linear separability**. Whenever a linear classifier, a logistic regression model, or a single linear layer in a transformer fails to capture cross-feature interactions, you are confronting the exact geometric barrier that triggered the First AI Winter.
+- Prove that no single unit computes XOR, and **count** how many Boolean functions one unit can compute (14 of 16 for two inputs, 104 of 256 for three, 1,882 of 65,536 for four).
+- Build a network of two hidden units that computes XOR by hand, find it again by blind search, and see the same search fail when the hidden units have no activation.
+- Watch a hidden layer move four points to where a line separates them, in the lab and in a trained network.
+- See what hidden units do on real data (two interleaved moons, and two Iris species), and what happens when the hidden layer is random and never trained.
 
 ---
 
-## 1. Architectural Mental Model
+## 1. Build It Up: From Four Inequalities to a Network
 
-### 1.1 The Geometry of Boolean Functions on the Unit Hypercube $\{0, 1\}^2$
+### 1.1 By Hand: Why No Line Cuts XOR
 
-Consider the fundamental boolean operations on two binary inputs $x_1, x_2 \in \{0, 1\}$. Every input pair corresponds to a vertex of the two-dimensional unit square $[0, 1]^2$.
+XOR is 1 when exactly one of two bits is 1. One unit answers 1 when $z = w_1 x_1 + w_2 x_2 + b > 0$ and 0 otherwise. For it to compute XOR, all four rows must hold:
 
-| $x_1$ | $x_2$ | AND ($x_1 \land x_2$) | OR ($x_1 \lor x_2$) | NAND ($\neg(x_1 \land x_2)$) | XOR ($x_1 \oplus x_2$) |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| 0 | 0 | **0** | **0** | **1** | **0** |
-| 0 | 1 | **0** | **1** | **1** | **1** |
-| 1 | 0 | **0** | **1** | **1** | **1** |
-| 1 | 1 | **1** | **1** | **0** | **0** |
+| $x_1$ | $x_2$ | XOR | what the unit needs |
+| :---: | :---: | :---: | :---: |
+| 0 | 0 | 0 | $b \le 0$ |
+| 0 | 1 | 1 | $w_2 + b > 0$ |
+| 1 | 0 | 1 | $w_1 + b > 0$ |
+| 1 | 1 | 0 | $w_1 + w_2 + b \le 0$ |
 
+Add the middle two rows: $w_1 + w_2 + 2b > 0$. The last row says $w_1 + w_2 \le -b$, so $w_1 + w_2 + 2b \le b$, and the first row says $b \le 0$. Together $0 < w_1 + w_2 + 2b \le b \le 0$, which is impossible. No weights exist. $\blacksquare$
+
+The same fact has a picture. The two class-1 corners $(0,1)$ and $(1,0)$ are joined by a segment, the two class-0 corners $(0,0)$ and $(1,1)$ by another, and both segments pass through $(0.5, 0.5)$. A line that puts both ends of one segment on one side puts that segment's midpoint there too, and the midpoint is also on the other segment.
+
+![Four plots of the corners of the unit square. A line separates AND, and a line separates OR. For XOR the segment between the two class-1 corners crosses the segment between the two class-0 corners at (0.5, 0.5), and the line x1 plus x2 equals 0.5 gets three of the four XOR corners right and misses the corner (1, 1).](images/xor-no-line.svg)
+
+*AND and OR each have a line. For XOR the two diagonals cross, and the best any line can do is 3 of the 4 corners.*
+
+**Pause here.** There are 16 ways to fill the output column of a two-input truth table. How many of the 16 can one unit compute?
+
+<details><summary>Check your answer</summary>
+
+14: every table except XOR and XNOR. Section 1.2 finds this by search and section 2.2 confirms it with an exact test.
+
+</details>
+
+### 1.2 The Slow Way: Try Every Setting, for All 16 Functions
+
+Let each of $w_1$, $w_2$, $b$ take the values $-5, -4.5, \dots, 5$ (21 values each), and for every one of the 16 truth tables record the best number of rows any setting gets right. The program uses only the standard library, so it runs in the page.
+
+```python
+"""All 16 Boolean functions of two inputs against one unit: which can a single weighted sum and threshold compute? Standard library only."""
+from itertools import product
+
+INPUTS = [(0, 0), (0, 1), (1, 0), (1, 1)]
+NAMES = {"0001": "AND", "0111": "OR", "1110": "NAND", "1000": "NOR", "0110": "XOR", "1001": "XNOR"}
+
+# The dials are w1, w2 and b in steps of 0.5 from -5 to 5, written as whole numbers of half-units.
+HALVES = range(-10, 11)
+SETTINGS = list(product(HALVES, HALVES, HALVES))
+
+
+def outputs(w1, w2, b):
+    """What the unit answers on the four inputs: 1 if the weighted sum is above 0, else 0."""
+    return tuple(1 if w1 * x1 + w2 * x2 + b > 0 else 0 for x1, x2 in INPUTS)
+
+
+# One pass over every setting records which truth tables the unit can produce.
+best = {}
+for s in SETTINGS:
+    out = outputs(*s)
+    for table in product((0, 1), repeat=4):
+        right = sum(1 for a, c in zip(out, table) if a == c)
+        if right > best.get(table, (-1,))[0]:
+            best[table] = (right, s)
+
+computable = [t for t in best if best[t][0] == 4]
+print(f"settings tried: {len(SETTINGS)} (21 values for each of 3 dials)")
+print(f"truth tables a single unit computes: {len(computable)} of 16")
+for table in sorted(best):
+    if best[table][0] < 4:
+        key = "".join(map(str, table))
+        print(f"  {key} ({NAMES.get(key, 'unnamed')}): best of {len(SETTINGS)} settings gets {best[table][0]} of 4 right")
+print("outputs listed in the order of inputs (0,0) (0,1) (1,0) (1,1)")
+for key in ("0001", "0111", "1110", "1000"):
+    t = tuple(int(c) for c in key)
+    w1, w2, b = best[t][1]
+    print(f"  {NAMES[key]:<4} {key}: w1={w1 / 2}, w2={w2 / 2}, b={b / 2}")
 ```
-        AND (Separable)                 OR (Separable)                 XOR (NOT Separable!)
-   x_2                            x_2                            x_2
-    ^                              ^                              ^
-  1 ┼── (0) ────── [1]           1 ┼── [1] ────── [1]           1 ┼── [1] ────── (0)
-    │        \                     │   /                          │    \        /
-    │         \ (Line)             │  / (Line)                    │     \  ??  /  (Crossing Diagonals)
-    │          \                   │ /                            │      \    /
-  0 ┼── (0) ────── (0)           0 ┼── (0) ────── [1]           0 ┼── (0) ────── [1]
-    └──────┼───────┼──> x_1        └──────┼───────┼──> x_1        └──────┼───────┼──> x_1
-           0       1                      0       1                      0       1
 
-   Legend: [1] = Positive Class (+1)      (0) = Negative Class (0)
+**Observed output (Python 3.13.14; the Run button in the page prints the same text):**
+
+```text
+settings tried: 9261 (21 values for each of 3 dials)
+truth tables a single unit computes: 14 of 16
+  0110 (XOR): best of 9261 settings gets 3 of 4 right
+  1001 (XNOR): best of 9261 settings gets 3 of 4 right
+outputs listed in the order of inputs (0,0) (0,1) (1,0) (1,1)
+  AND  0001: w1=0.5, w2=0.5, b=-0.5
+  OR   0111: w1=0.5, w2=0.5, b=0.0
+  NAND 1110: w1=-4.5, w2=-4.5, b=5.0
+  NOR  1000: w1=-5.0, w2=-5.0, b=0.5
 ```
 
-- For **AND**, a single line $x_1 + x_2 - 1.5 = 0$ isolates vertex $(1, 1)$ from the other three vertices.
-- For **OR**, a single line $x_1 + x_2 - 0.5 = 0$ isolates vertex $(0, 0)$ from the other three vertices.
-- For **NAND**, a single line $-x_1 - x_2 + 1.5 = 0$ isolates vertex $(1, 1)$ with inverted signs.
-- For **XOR**, the positive vertices $(0, 1)$ and $(1, 0)$ form a diagonal segment that intersects the diagonal segment connecting the negative vertices $(0, 0)$ and $(1, 1)$ at point $(0.5, 0.5)$. **No single line can separate the two classes.**
+Fourteen of the sixteen tables are reached. XOR and XNOR are not: the best of the 9,261 settings gets 3 of 4 rows. A search over a grid is evidence, not proof (a finer grid might do better), which is why section 1.1 proved it.
 
-### 1.2 Resolving XOR via Feature Space Transformation
+### 1.3 One Change: Give the Unit Two Helpers
 
-How can a neural network compute XOR? The answer lies in **composition**. We decompose the non-linear XOR operator into a combination of linearly separable boolean primitives:
+XOR is "OR but not AND", and both OR and NAND (not AND) are things one unit can do. So add a **hidden layer** of two units, $h_1 = \mathrm{NAND}(x_1, x_2)$ and $h_2 = \mathrm{OR}(x_1, x_2)$, and let an output unit compute $\mathrm{AND}(h_1, h_2)$. With a step activation ($1$ if the sum is above 0, else 0) the weights are
 
-$$\text{XOR}(x_1, x_2) = (x_1 \lor x_2) \land \neg(x_1 \land x_2) = \text{OR}(x_1, x_2) \land \text{NAND}(x_1, x_2)$$
+$$h_1 = \Theta(-x_1 - x_2 + 1.5), \qquad h_2 = \Theta(x_1 + x_2 - 0.5), \qquad y = \Theta(h_1 + h_2 - 1.5)$$
 
-We construct an intermediate **hidden layer** containing two neurons:
-1. Hidden Neuron 1 ($h_1$): Computes $\text{NAND}(x_1, x_2)$.
-2. Hidden Neuron 2 ($h_2$): Computes $\text{OR}(x_1, x_2)$.
+and the hidden units report these coordinates for the four inputs:
 
-Then, an **output neuron** ($y$) computes the conjunction $\text{AND}(h_1, h_2)$.
-
-**Step 1: Transform XOR inputs into hidden features.**
-
-```mermaid
-flowchart TD
-    x1["x_1 in {0, 1}"] -->|"w = -1.0"| h1["h_1 = NAND(x_1, x_2)"]
-    x2["x_2 in {0, 1}"] -->|"w = -1.0"| h1
-    x1 -->|"w = +1.0"| h2["h_2 = OR(x_1, x_2)"]
-    x2["x_2 in {0, 1}"] -->|"w = +1.0"| h2
-```
-
-**Step 2: Classify the transformed features.**
-
-```mermaid
-flowchart TD
-    h1["h_1 = NAND(x_1, x_2)"] -->|"w = +1.0"| y["y = AND(h_1, h_2) = XOR(x_1, x_2)"]
-    h2["h_2 = OR(x_1, x_2)"] -->|"w = +1.0"| y
-```
-
-### 1.3 The Core Intuition: Hidden Layers as Space Warpers
-
-What does the hidden layer actually do geometrically? It acts as a **non-linear coordinate transformation** mapping non-linearly separable inputs $(x_1, x_2) \in \mathbb{R}^2$ into a new latent feature space $(h_1, h_2) \in \{0, 1\}^2$:
-
-| Input $(x_1, x_2)$ | $h_1 = \text{NAND}(x_1, x_2)$ | $h_2 = \text{OR}(x_1, x_2)$ | Hidden Coordinate $(h_1, h_2)$ | Target $y = \text{XOR}$ |
+| $(x_1, x_2)$ | $h_1$ (NAND) | $h_2$ (OR) | $(h_1, h_2)$ | $y$ (XOR) |
 | :---: | :---: | :---: | :---: | :---: |
-| $(0, 0)$ | 1 | 0 | $(1, 0)$ | **0** |
-| $(0, 1)$ | 1 | 1 | $(1, 1)$ | **1** |
-| $(1, 0)$ | 1 | 1 | $(1, 1)$ | **1** |
-| $(1, 1)$ | 0 | 1 | $(0, 1)$ | **0** |
+| $(0,0)$ | 1 | 0 | $(1,0)$ | 0 |
+| $(0,1)$ | 1 | 1 | $(1,1)$ | 1 |
+| $(1,0)$ | 1 | 1 | $(1,1)$ | 1 |
+| $(1,1)$ | 0 | 1 | $(0,1)$ | 0 |
 
-Observe what happened to the coordinates in hidden space:
-- The positive examples $(0, 1)$ and $(1, 0)$ are both mapped to the **exact same point** $(1, 1)$.
-- The negative examples are mapped to $(1, 0)$ and $(0, 1)$.
-- In the new $(h_1, h_2)$ plane, the positive class at $(1, 1)$ is separated from the negative classes at $(1, 0)$ and $(0, 1)$ by a simple line:
-  
-$$h_1 + h_2 - 1.5 = 0$$
+The two class-1 inputs land on the **same point** $(1,1)$, and the line $h_1 + h_2 = 1.5$ separates it from the other two. The hidden layer did not make XOR linear; it moved the points to where a line is enough.
 
-```
-   Original Input Space (x_1, x_2)               Transformed Hidden Space (h_1, h_2)
-   x_2                                            h_2
-    ^                                              ^
-  1 ┼── [1] ────── (0)                           1 ┼── (0) ────── [1]  <-- Both positive inputs
-    │    \        /                                │        \            collapse to (1, 1)!
-    │     \  ??  /  (Non-separable)                │         \ (Separating Line: h1 + h2 = 1.5)
-    │      \    /                                  │          \
-  0 ┼── (0) ────── [1]                           0 ┼──     ────── (0)
-    └──────┼───────┼──> x_1                        └──────┼───────┼──> h_1
-           0       1                                      0       1
-```
+![Four plots of the four XOR inputs. The input square, where no line separates the classes. Two hidden units with no activation, which only shear the grid, so the best line still gets 3 of 4. Two ReLU hidden units, which fold the square along its diagonal so that a line separates the corners. Two step units set by hand, which put the inputs 01 and 10 on the same point so that a line separates them.](images/hidden-fold.svg)
 
-The hidden layer has folded and warped the geometric space so that the output layer only has to solve a trivial, linearly separable task!
+*Top left: the input square, with the grid of the plane drawn. Top right: two units with no activation shear the grid and nothing more. Bottom left: two ReLU units fold it along its diagonal. Bottom right: the step units of the table above.*
 
----
+### 1.4 The Slow Way, Again: Search the Networks
 
-## 2. Mathematical Foundation & Geometric Intuition
-
-### 2.1 Formal Definition of Linear Separability in $\mathbb{R}^n$
-
-Let $S_+, S_- \subset \mathbb{R}^n$ be two non-empty, disjoint sets of points.
-
-**Definition:** The sets $S_+$ and $S_-$ are **strictly linearly separable** if and only if there exists a weight vector $w \in \mathbb{R}^n$ and a scalar bias $b \in \mathbb{R}$ such that:
-
-$$\forall x \in S_+, \quad w^\top x + b > 0$$
-
-$$\forall x \in S_-, \quad w^\top x + b < 0$$
-
-Equivalently, defining the label $y \in \{-1, +1\}$ such that $y = +1$ for $x \in S_+$ and $y = -1$ for $x \in S_-$:
-
-$$\forall (x, y), \quad y (w^\top x + b) > 0$$
-
-### 2.2 The Hyperplane Separation Theorem & Convex Hulls
-
-In convex geometry, the linear separability of two sets is governed by their **convex hulls**.
-
-**Definition:** The convex hull of a set of points $S \subset \mathbb{R}^n$, denoted $\text{conv}(S)$, is the set of all convex combinations of points in $S$:
-
-$$\text{conv}(S) = \left\{ \sum_{i=1}^k \lambda_i x_i \;\middle|\; k \ge 1, \; x_i \in S, \; \lambda_i \ge 0, \; \sum_{i=1}^k \lambda_i = 1 \right\}$$
-
-**Theorem (Separating Hyperplane Theorem):**  
-Two non-empty finite sets $S_+$ and $S_-$ are strictly linearly separable if and only if their convex hulls are completely disjoint:
-
-$$\text{conv}(S_+) \cap \text{conv}(S_-) = \emptyset$$
-
-### 2.3 Mathematical Proof: XOR Is Not Linearly Separable
-
-We now provide two independent mathematical proofs demonstrating that a single-layer perceptron cannot compute XOR.
-
-#### Proof Method 1: Proof by Algebraic Contradiction
-Let the four input points for XOR be:
-- Negative Class ($y = 0$ or $-1$): $x^{(1)} = (0, 0)$ and $x^{(4)} = (1, 1)$.
-- Positive Class ($y = 1$): $x^{(2)} = (0, 1)$ and $x^{(3)} = (1, 0)$.
-
-Suppose there exists a single-layer perceptron with weights $w_1, w_2 \in \mathbb{R}$ and bias $b \in \mathbb{R}$ that correctly classifies all four points. The pre-activation must satisfy:
-
-$$w_1(0) + w_2(0) + b < 0 \implies b < 0 \tag{Inequality 1}$$
-
-$$w_1(0) + w_2(1) + b > 0 \implies w_2 + b > 0 \tag{Inequality 2}$$
-
-$$w_1(1) + w_2(0) + b > 0 \implies w_1 + b > 0 \tag{Inequality 3}$$
-
-$$w_1(1) + w_2(1) + b < 0 \implies w_1 + w_2 + b < 0 \tag{Inequality 4}$$
-
-Now sum Inequalities (2) and (3):
-
-$$(w_2 + b) + (w_1 + b) > 0 + 0 \implies w_1 + w_2 + 2b > 0 \tag{Equation 5}$$
-
-From Inequality (4), subtract $b$ from both sides:
-
-$$w_1 + w_2 < -b$$
-
-Add $2b$ to both sides:
-
-$$w_1 + w_2 + 2b < -b + 2b \implies w_1 + w_2 + 2b < b \tag{Equation 6}$$
-
-Combine Equation (5) and Equation (6):
-
-$$0 < w_1 + w_2 + 2b < b \implies b > 0$$
-
-We have deduced that $b > 0$. However, Inequality (1) mandates that $b < 0$.  
-A scalar cannot be simultaneously strictly positive and strictly negative:
-
-$$b > 0 \quad \text{and} \quad b < 0 \implies \text{Contradiction!} \quad \blacksquare$$
-
-Therefore, no such parameters $(w_1, w_2, b)$ can exist. A single linear perceptron cannot compute the XOR function.
-
----
-
-#### Proof Method 2: Convex Hull Intersection
-Let $S_+ = \{(0, 1), (1, 0)\}$ and $S_- = \{(0, 0), (1, 1)\}$.
-
-1. Compute the convex hull of $S_+$:
-   $$\text{conv}(S_+) = \{ \lambda (0, 1) + (1 - \lambda)(1, 0) \mid 0 \le \lambda \le 1 \} = \{ (1 - \lambda, \lambda) \mid 0 \le \lambda \le 1 \}$$
-   For $\lambda = 0.5$:
-   $$p_+ = (1 - 0.5, 0.5) = (0.5, 0.5) \in \text{conv}(S_+)$$
-
-2. Compute the convex hull of $S_-$:
-   $$\text{conv}(S_-) = \{ \mu (0, 0) + (1 - \mu)(1, 1) \mid 0 \le \mu \le 1 \} = \{ (1 - \mu, 1 - \mu) \mid 0 \le \mu \le 1 \}$$
-   For $\mu = 0.5$:
-   $$p_- = (1 - 0.5, 1 - 0.5) = (0.5, 0.5) \in \text{conv}(S_-)$$
-
-3. Intersect the two convex hulls:
-   $$(0.5, 0.5) \in \text{conv}(S_+) \cap \text{conv}(S_-) \ne \emptyset$$
-
-Because the convex hulls intersect at $(0.5, 0.5)$, by the Separating Hyperplane Theorem, **no separating hyperplane exists in $\mathbb{R}^2$**.
-
-### 2.4 The Multi-Layer Perceptron (MLP) Forward Formulation
-
-To solve XOR, we formalize the equations for a 2-layer network with step activation $\Theta(z)$:
-
-**Hidden Layer Equations:**
-$$z_1^{(1)} = w_{11}^{(1)} x_1 + w_{21}^{(1)} x_2 + b_1^{(1)} = -1.0 x_1 - 1.0 x_2 + 1.5$$
-$$h_1 = \Theta(z_1^{(1)}) = \begin{cases} 1 & \text{if } z_1^{(1)} \ge 0 \\ 0 & \text{if } z_1^{(1)} < 0 \end{cases}$$
-
-$$z_2^{(1)} = w_{12}^{(1)} x_1 + w_{22}^{(1)} x_2 + b_2^{(1)} = 1.0 x_1 + 1.0 x_2 - 0.5$$
-$$h_2 = \Theta(z_2^{(1)}) = \begin{cases} 1 & \text{if } z_2^{(1)} \ge 0 \\ 0 & \text{if } z_2^{(1)} < 0 \end{cases}$$
-
-**Output Layer Equations:**
-$$z^{(2)} = w_1^{(2)} h_1 + w_2^{(2)} h_2 + b^{(2)} = 1.0 h_1 + 1.0 h_2 - 1.5$$
-$$y = \Theta(z^{(2)}) = \begin{cases} 1 & \text{if } z^{(2)} \ge 0 \\ 0 & \text{if } z^{(2)} < 0 \end{cases}$$
-
-Let us verify all four inputs through these equations:
-1. $x = (0, 0)$:
-   - $z_1^{(1)} = 0 + 0 + 1.5 = 1.5 \ge 0 \implies h_1 = 1$
-   - $z_2^{(1)} = 0 + 0 - 0.5 = -0.5 < 0 \implies h_2 = 0$
-   - $z^{(2)} = 1(1) + 1(0) - 1.5 = -0.5 < 0 \implies y = \mathbf{0}$ (Correct!)
-
-2. $x = (0, 1)$:
-   - $z_1^{(1)} = 0 - 1 + 1.5 = 0.5 \ge 0 \implies h_1 = 1$
-   - $z_2^{(1)} = 0 + 1 - 0.5 = 0.5 \ge 0 \implies h_2 = 1$
-   - $z^{(2)} = 1(1) + 1(1) - 1.5 = 0.5 \ge 0 \implies y = \mathbf{1}$ (Correct!)
-
-3. $x = (1, 0)$:
-   - $z_1^{(1)} = -1 + 0 + 1.5 = 0.5 \ge 0 \implies h_1 = 1$
-   - $z_2^{(1)} = 1 + 0 - 0.5 = 0.5 \ge 0 \implies h_2 = 1$
-   - $z^{(2)} = 1(1) + 1(1) - 1.5 = 0.5 \ge 0 \implies y = \mathbf{1}$ (Correct!)
-
-4. $x = (1, 1)$:
-   - $z_1^{(1)} = -1 - 1 + 1.5 = -0.5 < 0 \implies h_1 = 0$
-   - $z_2^{(1)} = 1 + 1 - 0.5 = 1.5 \ge 0 \implies h_2 = 1$
-   - $z^{(2)} = 1(0) + 1(1) - 1.5 = -0.5 < 0 \implies y = \mathbf{0}$ (Correct!)
-
-### 2.5 The Credit Assignment Problem & The Need for Differentiability
-
-While we have manually configured weights that compute XOR, **how does an algorithm discover these weights automatically?**
-
-In a single-layer perceptron, the error $e = (y - \hat{y})$ directly informs which weights to modify because the output is directly connected to the inputs. But in a multi-layer network:
-- The hidden neurons $h_1$ and $h_2$ have no direct ground-truth labels.
-- If the output neuron makes an error ($y \ne \hat{y}$), who is responsible?
-  - Was $w^{(2)}$ wrong?
-  - Was $h_1$ emitting the wrong signal?
-  - Or did $h_2$ fail to activate because $w^{(1)}$ was poorly configured?
-
-This challenge is known as the **Credit Assignment Problem**. With Heaviside step activations $\Theta(z)$, we cannot propagate errors backward because the derivative is zero almost everywhere:
-
-$$\frac{\partial y}{\partial w^{(1)}} = \frac{\partial y}{\partial h} \cdot \frac{\partial h}{\partial z^{(1)}} \cdot \frac{\partial z^{(1)}}{\partial w^{(1)}} = \frac{\partial y}{\partial h} \cdot \mathbf{0} \cdot x = \mathbf{0}$$
-
-No error signal can cross the step-activation barrier. To solve the credit assignment problem automatically with gradient descent, we must replace non-differentiable step thresholds with **smooth, continuous, differentiable activation functions** (such as Sigmoid, Tanh, and ReLU).
-
----
-
-## 3. Real-World Case Study / Production Failure
-
-### The First AI Winter (1969–1986): When Mathematical Rigor Meets Grant Politics
-
-In the late 1960s, academic research into artificial intelligence was divided into two ideological camps:
-1. **The Symbolic AI (Good Old-Fashioned AI / GOFAI) Camp:** Led by Marvin Minsky, John McCarthy, and Allen Newell. They believed intelligence was governed by top-down symbolic manipulation, formal logic, and rule trees.
-2. **The Connectionist (Neural Network) Camp:** Led by Frank Rosenblatt, Bernard Widrow, and others. They believed intelligence emerged bottom-up from networks of adaptive, interconnected processing elements.
-
-**Step 3: Trace the early neural-network funding cycle.**
-
-```mermaid
-sequenceDiagram
-    participant Rosenblatt
-    participant Minsky
-    participant Research
-
-    Rosenblatt->>Research: Predicts perceptrons will walk, talk, and see
-    Minsky->>Research: 1969 book shows single layers fail XOR and multilayers seem sterile
-    Research->>Research: Mansfield Amendment cancels grants, starting a 15+ year AI winter and decade-long deep-learning delay
-    Research->>Research: Werbos derives backprop in 1974 but cannot publish under the neural-net label
-```
-
-#### The Political and Financial Fallout
-- **The Mansfield Amendment (1969):** Passed by the US Congress, it restricted Department of Defense funding to projects with direct military utility. DARPA program managers were forced to eliminate speculative or foundational research.
-- **The Lighthill Report (1973):** In the United Kingdom, Professor Sir James Lighthill published a devastating assessment of artificial intelligence for the Science Research Council. Citing the combinatorial explosion of search trees and the failure of neural nets on basic patterns like XOR, the report recommended cutting AI funding entirely across British universities.
-- **Suppression of Backpropagation:** In 1974, Paul Werbos derived the mathematical formulation of reverse-mode automatic differentiation (backpropagation) in his Harvard Ph.D. dissertation *Beyond Regression: New Tools for Prediction and Analysis in the Behavioral Sciences*. However, because the scientific establishment was convinced that neural networks were mathematically sterile, his work was largely ignored by mainstream computer science for over a decade.
-
-#### Engineering Takeaways for Today
-- **Distinguish between single-layer limitations and multi-layer expressivity:** Linear bottlenecks in modern networks (e.g., removing non-linearities between projection layers in an autoencoder or transformer head) replicate the XOR impasse.
-- **Ensure smooth gradient pathways:** If any intermediate layer in your pipeline contains non-differentiable thresholds (such as hard argmax operations or discrete lookup tables), gradient backpropagation fails identically to Rosenblatt's step function.
-
----
-
-## 4. Hands-on Implementation from Scratch
-
-Below is a complete, runnable NumPy implementation that demonstrates:
-1. The mathematical failure of a single-layer perceptron on the XOR truth table.
-2. The coordinate-warping Multi-Layer Perceptron using step activations that computes XOR with 100% accuracy.
-3. Explicit terminal inspection of intermediate hidden representations $(h_1, h_2)$.
+Could a search find such a network without being told? Take a network of two hidden step units and one output step unit (9 numbers), let each weight be $-1$, $0$ or $1$ and each bias one of $-1.5, -0.5, 0.5, 1.5$, and keep every network that computes XOR. Then run the **same** networks with the hidden step removed, so each hidden unit just passes on its weighted sum.
 
 ```python
-"""
-The XOR Impasse and Multi-Layer Hidden Representation
-=====================================================
-Demonstrates the failure of single-layer linear perceptrons on XOR
-and verifies space transformation via a 2-layer Multi-Layer Perceptron.
-"""
+"""The slow way for a network: try every small setting of a 2-2-1 network of step units and keep the ones that compute XOR.
+Standard library only."""
+from itertools import product
 
-from typing import Tuple
+INPUTS = [(0, 0), (0, 1), (1, 0), (1, 1)]
+XOR = (0, 1, 1, 0)
+
+WEIGHTS = (-1, 0, 1)
+BIASES = (-1.5, -0.5, 0.5, 1.5)
+
+
+def fire(z):
+    return 1 if z > 0 else 0
+
+
+def network(p, x1, x2):
+    """p = (w11, w12, b1, w21, w22, b2, v1, v2, c): two hidden units and one output unit, all with a step."""
+    w11, w12, b1, w21, w22, b2, v1, v2, c = p
+    h1 = fire(w11 * x1 + w12 * x2 + b1)
+    h2 = fire(w21 * x1 + w22 * x2 + b2)
+    return fire(v1 * h1 + v2 * h2 + c)
+
+
+unit = list(product(WEIGHTS, WEIGHTS, BIASES))  # one unit's (w, w, b)
+networks = [h1 + h2 + out for h1 in unit for h2 in unit for out in unit]
+solutions = [p for p in networks if tuple(network(p, *x) for x in INPUTS) == XOR]
+
+print(f"networks tried: {len(networks):,} (weights from {list(WEIGHTS)}, biases from {list(BIASES)})")
+print(f"networks that compute XOR: {len(solutions):,}")
+print("the first three found, as (w11, w12, b1, w21, w22, b2, v1, v2, c):")
+for p in solutions[:3]:
+    print(" ", p)
+
+# The same search when the hidden units are not allowed to bend anything: no step, just a weighted sum.
+def linear_network(p, x1, x2):
+    w11, w12, b1, w21, w22, b2, v1, v2, c = p
+    return fire(v1 * (w11 * x1 + w12 * x2 + b1) + v2 * (w21 * x1 + w22 * x2 + b2) + c)
+
+linear_solutions = [p for p in networks if tuple(linear_network(p, *x) for x in INPUTS) == XOR]
+print(f"the same {len(networks):,} networks with the hidden step removed: {len(linear_solutions)} compute XOR")
+
+# The hand-built one: h1 = NAND, h2 = OR, y = AND of the two.
+hand = (-1, -1, 1.5, 1, 1, -0.5, 1, 1, -1.5)
+print("by hand: x -> (h1, h2) -> y")
+for x in INPUTS:
+    h = (fire(hand[0] * x[0] + hand[1] * x[1] + hand[2]), fire(hand[3] * x[0] + hand[4] * x[1] + hand[5]))
+    print(f"  {x} -> {h} -> {network(hand, *x)}")
+print("the by-hand network is among the solutions:", hand in solutions)
+```
+
+**Observed output (Python 3.13.14; the Run button in the page prints the same text):**
+
+```text
+networks tried: 46,656 (weights from [-1, 0, 1], biases from [-1.5, -0.5, 0.5, 1.5])
+networks that compute XOR: 16
+the first three found, as (w11, w12, b1, w21, w22, b2, v1, v2, c):
+  (-1, -1, 0.5, -1, -1, 1.5, -1, 1, -0.5)
+  (-1, -1, 0.5, 1, 1, -1.5, -1, -1, 0.5)
+  (-1, -1, 1.5, -1, -1, 0.5, 1, -1, -0.5)
+the same 46,656 networks with the hidden step removed: 0 compute XOR
+by hand: x -> (h1, h2) -> y
+  (0, 0) -> (1, 0) -> 0
+  (0, 1) -> (1, 1) -> 1
+  (1, 0) -> (1, 1) -> 1
+  (1, 1) -> (0, 1) -> 0
+the by-hand network is among the solutions: True
+```
+
+What to notice:
+
+- **The by-hand network is one of 16** among 46,656. Search works at this size and is hopeless at a real one: with 21 values for each of 9 numbers it would be 794,280,046,581 networks (Exercise 4), and real networks have millions of numbers.
+- **Without the step, none of the 46,656 networks computes XOR.** The hidden units' weighted sums feed a weighted sum, which is again one weighted sum. The activation is what lets the layer do something a line cannot (section 2.3 proves it).
+
+Play with both facts before reading on.
+
+<!-- play: hidden-fold -->
+
+---
+
+## 2. The Mathematics
+
+### 2.1 Linear Separability
+
+Two finite sets of points $S_+, S_- \subset \mathbb{R}^n$ are **linearly separable** if some $w, b$ give $w^\top x + b > 0$ on $S_+$ and $< 0$ on $S_-$. By the separating hyperplane theorem, for finite sets that happens exactly when their **convex hulls** (all weighted averages of a set's points, with non-negative weights summing to 1) do not touch. For XOR the hulls are the two diagonals of the square, and they share the point $(0.5, 0.5)$, so the theorem gives the same verdict as section 1.1.
+
+### 2.2 How Many Functions Can One Unit Compute?
+
+Section 1.2 found 14 of 16 on a grid. For more inputs a grid is hopeless, but there is an exact test for any one truth table: ask a linear programme whether weights exist with $y_i (w^\top x_i + b) \ge 1$ for every row (scaling $w$ and $b$ turns any positive margin into 1). The program below runs that test on every truth table of 2, 3 and 4 inputs, and then checks what stacked linear layers do.
+
+```python
+"""How many Boolean functions can one unit compute, and what stacking linear layers does. NumPy and SciPy (no Run button)."""
+from itertools import product
+
 import numpy as np
+from scipy.optimize import linprog
 
 
-class SingleLayerPerceptron:
-    """A single-layer threshold perceptron."""
-    def __init__(self, learning_rate: float = 0.5, max_iter: int = 100) -> None:
-        self.lr = learning_rate
-        self.max_iter = max_iter
-        self.weights = np.zeros(2, dtype=np.float64)
-        self.bias = 0.0
-
-    def fit(self, X: np.ndarray, y: np.ndarray) -> bool:
-        """Attempts to fit weights. Returns True if converged, False otherwise."""
-        for epoch in range(1, self.max_iter + 1):
-            mistakes = 0
-            for xi, yi in zip(X, y):
-                z = np.dot(self.weights, xi) + self.bias
-                y_hat = 1 if z >= 0.0 else 0
-                error = yi - y_hat
-                if error != 0:
-                    self.weights += self.lr * error * xi
-                    self.bias += self.lr * error
-                    mistakes += 1
-            if mistakes == 0:
-                return True
-        return False
-
-    def predict(self, X: np.ndarray) -> np.ndarray:
-        z = np.dot(X, self.weights) + self.bias
-        return np.where(z >= 0.0, 1, 0)
+def separable(points, labels):
+    """True when some w, b give  y * (w.x + b) >= 1  for every point (a linear programme with no objective).
+    Scaling w and b makes margin 1 the same as any positive margin, so this is exactly 'a line separates the classes'."""
+    y = np.where(labels, 1.0, -1.0)
+    A = -y[:, None] * np.hstack([points, np.ones((len(points), 1))])
+    result = linprog(np.zeros(points.shape[1] + 1), A_ub=A, b_ub=-np.ones(len(points)), bounds=[(None, None)] * (points.shape[1] + 1), method="highs")
+    return result.status == 0
 
 
-class ManualXORMultiLayerPerceptron:
-    """
-    A 2-layer Multi-Layer Perceptron (2 -> 2 -> 1) solving XOR
-    via explicit coordinate warping:
-        h1 = NAND(x1, x2)
-        h2 = OR(x1, x2)
-        y  = AND(h1, h2)
-    """
-    def __init__(self) -> None:
-        # Layer 1 Weights: shape (2, 2)
-        # Column 0: NAND weights [-1.0, -1.0]
-        # Column 1: OR weights   [+1.0, +1.0]
-        self.W1 = np.array([
-            [-1.0,  1.0],
-            [-1.0,  1.0]
-        ], dtype=np.float64)
-        
-        # Layer 1 Biases: shape (2,)
-        # h1 bias = +1.5, h2 bias = -0.5
-        self.b1 = np.array([1.5, -0.5], dtype=np.float64)
+print("inputs  truth tables  one unit computes  share")
+for n in (2, 3, 4):
+    cube = np.array(list(product((0.0, 1.0), repeat=n)))
+    count = 0
+    for table in product((False, True), repeat=2 ** n):
+        labels = np.array(table)
+        if labels.all() or not labels.any() or separable(cube, labels):  # a constant function needs only a bias
+            count += 1
+    total = 2 ** (2 ** n)
+    print(f"{n:>6}  {total:>12,}  {count:>17,}  {100 * count / total:5.2f}%")
 
-        # Layer 2 Weights: shape (2, 1) -> AND weights [+1.0, +1.0]
-        self.W2 = np.array([[1.0], [1.0]], dtype=np.float64)
-        # Layer 2 Bias: -1.5
-        self.b2 = np.array([-1.5], dtype=np.float64)
-
-    @staticmethod
-    def step_activation(z: np.ndarray) -> np.ndarray:
-        """Heaviside unit step threshold: 1 if z >= 0 else 0."""
-        return np.where(z >= 0.0, 1, 0)
-
-    def forward(self, X: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-        """
-        Execute forward pass returning both hidden representation H and output y.
-        """
-        # Hidden pre-activation: Z1 = X @ W1 + b1
-        Z1 = np.dot(X, self.W1) + self.b1
-        # Hidden activation: H = step(Z1)
-        H = self.step_activation(Z1)
-
-        # Output pre-activation: Z2 = H @ W2 + b2
-        Z2 = np.dot(H, self.W2) + self.b2
-        # Output prediction: y = step(Z2)
-        y_hat = self.step_activation(Z2).flatten()
-
-        return H, y_hat
-
-
-# =====================================================================
-# Execution & Validation Script
-# =====================================================================
-if __name__ == "__main__":
-    print("=" * 70)
-    print("PART 1: THE SINGLE-LAYER PERCEPTRON XOR FAILURE")
-    print("=" * 70)
-
-    # XOR Truth Table Dataset
-    X = np.array([
-        [0.0, 0.0],
-        [0.0, 1.0],
-        [1.0, 0.0],
-        [1.0, 1.0]
-    ], dtype=np.float64)
-    y_xor = np.array([0, 1, 1, 0], dtype=np.int32)
-
-    slp = SingleLayerPerceptron(learning_rate=0.5, max_iter=50)
-    converged = slp.fit(X, y_xor)
-    preds_slp = slp.predict(X)
-    acc_slp = np.mean(preds_slp == y_xor) * 100.0
-
-    print(f"Convergence achieved: {converged}")
-    print(f"Target labels:        {y_xor}")
-    print(f"SLP Predictions:      {preds_slp}")
-    print(f"SLP Accuracy:         {acc_slp:.1f}%")
-    print("Result: A single linear hyperplane CANNOT partition the XOR space.\n")
-
-    print("=" * 70)
-    print("PART 2: RESOLVING XOR VIA A 2-LAYER MULTI-LAYER PERCEPTRON")
-    print("=" * 70)
-
-    mlp = ManualXORMultiLayerPerceptron()
-    H_space, y_pred_mlp = mlp.forward(X)
-
-    print("Feature Space Transformation Mapping:")
-    print("---------------------------------------------------------------")
-    print("  Input (x1, x2)   ==>   Hidden Space (h1, h2)   ==>   Output y")
-    print("---------------------------------------------------------------")
-    for i in range(len(X)):
-        x_str = f"({int(X[i, 0])}, {int(X[i, 1])})"
-        h_str = f"({int(H_space[i, 0])}, {int(H_space[i, 1])})"
-        y_str = f"{int(y_pred_mlp[i])} (Target: {y_xor[i]})"
-        print(f"      {x_str:<12}  ==>        {h_str:<12}       ==>    {y_str}")
-
-    acc_mlp = np.mean(y_pred_mlp == y_xor) * 100.0
-    print("---------------------------------------------------------------")
-    print(f"Multi-Layer Perceptron Accuracy: {acc_mlp:.1f}% (SOLVED!)")
+# Stacked linear layers collapse into one matrix.
+rng = np.random.default_rng(0)
+W1, W2, W3 = rng.normal(size=(2, 8)), rng.normal(size=(8, 8)), rng.normal(size=(8, 1))
+b1, b2, b3 = rng.normal(size=8), rng.normal(size=8), rng.normal(size=1)
+X = np.array([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])
+deep = ((X @ W1 + b1) @ W2 + b2) @ W3 + b3
+W = W1 @ W2 @ W3
+b = (b1 @ W2 + b2) @ W3 + b3
+one = X @ W + b
+print("\nthree linear layers (2 -> 8 -> 8 -> 1) on the four XOR inputs:")
+print("  deep output:  ", np.round(deep.ravel(), 6))
+print("  one layer W,b:", np.round(one.ravel(), 6), "with W =", np.round(W.ravel(), 4), "b =", np.round(b, 4))
+print("  largest difference:", float(np.abs(deep - one).max()))
 ```
 
-### Terminal Output
-```
-======================================================================
-PART 1: THE SINGLE-LAYER PERCEPTRON XOR FAILURE
-======================================================================
-Convergence achieved: False
-Target labels:        [0 1 1 0]
-SLP Predictions:      [1 1 0 0]
-SLP Accuracy:         50.0%
-Result: A single linear hyperplane CANNOT partition the XOR space.
+**Observed output (Python 3.13.14, NumPy 2.5.5, SciPy 1.18; no Run button: NumPy and SciPy do not run in the page yet):**
 
-======================================================================
-PART 2: RESOLVING XOR VIA A 2-LAYER MULTI-LAYER PERCEPTRON
-======================================================================
-Feature Space Transformation Mapping:
----------------------------------------------------------------
-  Input (x1, x2)   ==>   Hidden Space (h1, h2)   ==>   Output y
----------------------------------------------------------------
-      (0, 0)        ==>        (1, 0)              ==>    0 (Target: 0)
-      (0, 1)        ==>        (1, 1)              ==>    1 (Target: 1)
-      (1, 0)        ==>        (1, 1)              ==>    1 (Target: 1)
-      (1, 1)        ==>        (0, 1)              ==>    0 (Target: 0)
----------------------------------------------------------------
-Multi-Layer Perceptron Accuracy: 100.0% (SOLVED!)
+```text
+inputs  truth tables  one unit computes  share
+     2            16                 14  87.50%
+     3           256                104  40.62%
+     4        65,536              1,882   2.87%
+
+three linear layers (2 -> 8 -> 8 -> 1) on the four XOR inputs:
+  deep output:   [7.487619 2.201386 9.772687 4.486454]
+  one layer W,b: [7.487619 2.201386 9.772687 4.486454] with W = [ 2.2851 -5.2862] b = [7.4876]
+  largest difference: 1.7763568394002505e-15
 ```
+
+![A horizontal bar chart. With 2 inputs, 14 of 16 truth tables (87.5 percent) can be computed by one unit; with 3 inputs, 104 of 256 (40.6 percent); with 4 inputs, 1,882 of 65,536 (2.9 percent).](images/separable-counts.svg)
+
+*The share of Boolean functions one unit can compute falls from 87.5% to 40.6% to 2.9% as inputs go from 2 to 3 to 4.* The counts 2, 4, 14, 104, 1,882 are the sequence A000609 of the On-Line Encyclopedia of Integer Sequences ("number of threshold functions of n or fewer variables"), which continues 94,572 for five inputs (out of 4,294,967,296 tables; that term was not recomputed here). XOR is not a corner case of a nearly-complete family: a unit reaches a vanishing fraction of the functions, and more layers are how the rest become reachable.
+
+### 2.3 Why the Activation Is Not Optional
+
+The second half of the program stacks three linear layers ($2 \to 8 \to 8 \to 1$) with random weights and compares them with one layer. A linear layer is $x \mapsto xW + b$, so two in a row give
+
+$$\bigl(xW_1 + b_1\bigr)W_2 + b_2 = x\,(W_1 W_2) + (b_1 W_2 + b_2)$$
+
+which is one layer with weights $W_1 W_2$ and bias $b_1 W_2 + b_2$. By induction any number of linear layers is one linear layer, and the program shows it: the two outputs agree to 1.8e-15 on all four inputs. A line cannot cut XOR, so neither can a network of any depth with nothing between its layers; section 1.4 saw the same thing as 0 solutions among 46,656. The non-linear activation is what makes depth worth having.
+
+### 2.4 Parity: One Construction
+
+XOR of two bits is the parity of two bits. For $n$ bits the same idea gives a network with $n$ hidden units: hidden unit $k$ ($k = 1, \dots, n$) fires when **at least $k$ inputs are on** (all weights 1, bias $-(k - 0.5)$). With $s$ inputs on, units $1, \dots, s$ fire. The output unit adds the hidden answers with signs $+1, -1, +1, \dots$ and a bias of $-0.5$, and the alternating sum of the first $s$ ones is 1 when $s$ is odd and 0 when $s$ is even. The program checks every input pattern for $n = 2$ to $10$.
+
+```python
+"""N-bit parity from N hidden step units: unit k fires when at least k of the inputs are on. Standard library only."""
+from itertools import product
+
+
+def hidden(bits):
+    """Hidden unit k (k = 1..N) answers 1 when the number of on-inputs is above k - 0.5."""
+    n = len(bits)
+    return [1 if sum(bits) - (k - 0.5) > 0 else 0 for k in range(1, n + 1)]
+
+
+def output(h):
+    """Weights +1, -1, +1, ... on the hidden units, bias -0.5: the running alternating sum is 1 when the count is odd and 0 when it is even."""
+    z = sum((1 if k % 2 == 1 else -1) * v for k, v in enumerate(h, start=1)) - 0.5
+    return 1 if z > 0 else 0
+
+
+print("inputs  hidden units  input patterns  right")
+for n in range(2, 11):
+    right = sum(1 for bits in product((0, 1), repeat=n) if output(hidden(bits)) == sum(bits) % 2)
+    print(f"{n:>6}  {n:>12}  {2 ** n:>14}  {right:>5}")
+bits = (1, 0, 1, 1, 0)
+print(f"example, inputs {bits}: hidden units give {hidden(bits)}, the output unit says {output(hidden(bits))}, the parity is {sum(bits) % 2}")
+```
+
+**Observed output (Python 3.13.14; the Run button in the page prints the same text):**
+
+```text
+inputs  hidden units  input patterns  right
+     2             2               4      4
+     3             3               8      8
+     4             4              16     16
+     5             5              32     32
+     6             6              64     64
+     7             7             128    128
+     8             8             256    256
+     9             9             512    512
+    10            10            1024   1024
+example, inputs (1, 0, 1, 1, 0): hidden units give [1, 1, 1, 0, 0], the output unit says 1, the parity is 1
+```
+
+This shows that $n$ hidden units are **enough** for $n$-bit parity. It does not show that fewer cannot do it, and this lesson makes no claim about a minimum. What the parity example does show is how a single hidden layer can turn a function no line can cut into a sum of simple pieces.
+
+### 2.5 What the Hidden Layer Buys, and What It Costs
+
+A famous result, due to Cybenko (1989), says that a network with one hidden layer of sigmoid units can approximate any continuous function on a bounded region to any accuracy, given enough hidden units. It is an existence statement: it does not say how many units, or how to find the weights.
+
+Finding them is the cost. With a step activation the output does not change when a weight changes by a small amount, so the slope is zero almost everywhere (module 00, section 3.3), and the rule of module 00 sees only the output unit's mistakes, not the hidden units'. The way forward is to replace the step with a smooth activation (module 02) and to carry the error back through the layers with the chain rule (modules 05 and 06). Rumelhart, Hinton and Williams (1986) is the paper that made that route widely known. Section 4 uses it through PyTorch.
 
 ---
 
-## 5. Common Pitfalls & Anti-Patterns
+## 3. Hidden Units Without Training, and on Real Data
 
-### Anti-Pattern 1: Stacking Linear Layers Without Non-Linear Activations
+### 3.1 Random Hidden Units
 
-```python
-# DANGEROUS: Stacking linear transformations without an activation function
-class DeepLinearNetwork:
-    def __init__(self):
-        self.W1 = np.random.randn(2, 64)
-        self.W2 = np.random.randn(64, 64)
-        self.W3 = np.random.randn(64, 1)
+Rosenblatt's Mark I had random fixed wiring between its photocells and its association units, and only the last layer was trained (module 00). The same idea is easy to test on XOR: draw the hidden units' weights at random and never change them, then ask whether a line in the resulting hidden coordinates separates the classes (if one exists the perceptron rule of module 00 finds it, by the convergence theorem). The encyclopedia article on *Perceptrons* describes a related design, the Gamba perceptron, with randomly generated masks in the first layer and standard perceptron units after it.
 
-    def forward(self, x):
-        # Linear layer -> Linear layer -> Linear layer
-        z1 = x @ self.W1
-        z2 = z1 @ self.W2
-        y = z2 @ self.W3
-        return y
-```
-
-**The Consequence:** By associativity of matrix multiplication:
-
-$$y = ((x W_1) W_2) W_3 = x (W_1 W_2 W_3) = x W_{\text{effective}}$$
-
-A neural network with 100 stacked linear layers and no non-linear activation functions is mathematically identical to a **single linear layer** with weight matrix $W_{\text{effective}} = W_1 W_2 \cdots W_L$. It has zero additional capacity to solve XOR or any non-linear classification problem.
+The second program of this section does that for 1 to 20 random step units, 1,000 random draws each, and then takes two real comparisons: two interleaved half-circles (`make_moons`, a seeded synthetic data set) and two Iris species. In each comparison it trains a single unit (logistic regression) and a one-hidden-layer network.
 
 ```python
-# ROBUST: Applying non-linear activations between consecutive linear projections
-class RobustNonLinearNetwork:
-    def __init__(self):
-        self.W1 = np.random.randn(2, 64)
-        self.W2 = np.random.randn(64, 64)
-        self.W3 = np.random.randn(64, 1)
+"""Fixed random hidden units plus one learned output unit (the Gamba/Mark I design), then two real comparisons: moons and Iris. NumPy, SciPy, scikit-learn (no Run button)."""
+import warnings
+from itertools import product
 
-    def forward(self, x):
-        z1 = np.maximum(0, x @ self.W1)         # Non-linear ReLU
-        z2 = np.maximum(0, z1 @ self.W2)        # Non-linear ReLU
-        y = z2 @ self.W3                        # Output projection
-        return y
+import numpy as np
+from scipy.optimize import linprog
+from sklearn.datasets import load_iris, make_moons
+from sklearn.exceptions import ConvergenceWarning
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.neural_network import MLPClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+warnings.simplefilter("ignore", ConvergenceWarning)
+
+XOR_X = np.array([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])
+XOR_Y = np.array([-1.0, 1.0, 1.0, -1.0])
+
+
+def line_exists(codes, y):
+    """True when some w, b give y * (w.code + b) >= 1 on every row: a separating line exists in the hidden coordinates."""
+    A = -y[:, None] * np.hstack([codes, np.ones((len(codes), 1))])
+    r = linprog(np.zeros(codes.shape[1] + 1), A_ub=A, b_ub=-np.ones(len(codes)), bounds=[(None, None)] * (codes.shape[1] + 1), method="highs")
+    return r.status == 0
+
+
+print("A. random hidden step units, then a line in the hidden coordinates (XOR, 1000 random draws each)")
+print("hidden units  draws where a line separates XOR")
+rng = np.random.default_rng(0)
+for h in (1, 2, 3, 4, 5, 8, 10, 20):
+    wins = 0
+    for _ in range(1000):
+        W, b = rng.normal(size=(2, h)), rng.normal(size=h)
+        codes = (XOR_X @ W + b > 0).astype(float)
+        wins += line_exists(codes, XOR_Y)
+    print(f"{h:>12}  {wins:>4} of 1000")
+
+print("\nB. moons: 400 points, noise 0.1, random_state 0; half for training; accuracy on the other half (mean of 10 initialisations)")
+X, y = make_moons(n_samples=400, noise=0.1, random_state=0)
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.5, random_state=0, stratify=y)
+lin = LogisticRegression().fit(Xtr, ytr)
+print(f"logistic regression (one unit):            train {lin.score(Xtr, ytr):.3f}  test {lin.score(Xte, yte):.3f}")
+for activation, hidden in (("identity", 8), ("tanh", 1), ("tanh", 2), ("tanh", 4), ("tanh", 8)):
+    tr, te = [], []
+    for seed in range(10):
+        m = MLPClassifier(hidden_layer_sizes=(hidden,), activation=activation, solver="lbfgs", max_iter=3000, random_state=seed).fit(Xtr, ytr)
+        tr.append(m.score(Xtr, ytr))
+        te.append(m.score(Xte, yte))
+    print(f"MLP, {hidden} hidden {activation:<8} units:      train {np.mean(tr):.3f}  test {np.mean(te):.3f}   (test range {min(te):.3f} to {max(te):.3f})")
+
+print("\nC. Iris, versicolor against virginica, 5-fold cross-validation, features standardised")
+iris = load_iris()
+mask = iris.target > 0
+Xi, yi = iris.data[mask], iris.target[mask]
+cv = StratifiedKFold(5, shuffle=True, random_state=0)
+for name, model in (
+    ("logistic regression", make_pipeline(StandardScaler(), LogisticRegression())),
+    ("MLP, 8 tanh hidden units", make_pipeline(StandardScaler(), MLPClassifier(hidden_layer_sizes=(8,), activation="tanh", solver="lbfgs", max_iter=3000, random_state=0))),
+):
+    scores = cross_val_score(model, Xi, yi, cv=cv)
+    print(f"{name:<26} mean accuracy {scores.mean():.3f}  (folds: {', '.join(f'{s:.2f}' for s in scores)})")
 ```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, SciPy 1.18, scikit-learn 1.10; no Run button):**
+
+```text
+A. random hidden step units, then a line in the hidden coordinates (XOR, 1000 random draws each)
+hidden units  draws where a line separates XOR
+           1     0 of 1000
+           2    20 of 1000
+           3    54 of 1000
+           4   154 of 1000
+           5   250 of 1000
+           8   537 of 1000
+          10   677 of 1000
+          20   964 of 1000
+
+B. moons: 400 points, noise 0.1, random_state 0; half for training; accuracy on the other half (mean of 10 initialisations)
+logistic regression (one unit):            train 0.845  test 0.905
+MLP, 8 hidden identity units:      train 0.850  test 0.920   (test range 0.920 to 0.920)
+MLP, 1 hidden tanh     units:      train 0.848  test 0.916   (test range 0.910 to 0.920)
+MLP, 2 hidden tanh     units:      train 0.888  test 0.928   (test range 0.875 to 0.990)
+MLP, 4 hidden tanh     units:      train 0.988  test 0.980   (test range 0.890 to 1.000)
+MLP, 8 hidden tanh     units:      train 1.000  test 0.992   (test range 0.985 to 1.000)
+
+C. Iris, versicolor against virginica, 5-fold cross-validation, features standardised
+logistic regression        mean accuracy 0.950  (folds: 0.90, 0.95, 1.00, 1.00, 0.90)
+MLP, 8 tanh hidden units   mean accuracy 0.950  (folds: 0.90, 0.95, 1.00, 1.00, 0.90)
+```
+
+![A line chart. For 1, 2, 3, 4, 5, 8, 10 and 20 random step units, the percentage of 1000 random draws where a line separates XOR in the hidden coordinates is 0, 2, 5.4, 15.4, 25, 53.7, 67.7 and 96.4.](images/random-features.svg)
+
+*Random hidden units do work, but it takes about 20 of them to succeed in nearly every draw; two units chosen by hand always work.*
+
+![Two scatter plots of the same training points of the two moons data set. On the left, logistic regression draws one straight boundary that cuts across both moons. On the right, a network with 8 tanh hidden units draws a curved boundary that follows the gap between the moons.](images/moons-boundaries.svg)
+
+*Left: one unit. Right: 8 hidden tanh units. The numbers in the titles are for the single initialisation drawn here (seed 0).*
+
+What to notice:
+
+- **One random unit never works, and two work rarely.** With 1 hidden unit the output unit sees a single number, so the pair is again one unit and cannot compute XOR: 0 of 1000; with 2 units, 20 of 1000. With 20, 964 of 1000. A random layer is cheap to build and wasteful in units. (This tests XOR, not the claims in the book: the article reports Minsky and Papert's conjecture that such machines would need "an enormous number" of units, which is a statement about different, much larger problems.)
+- **On the moons a hidden layer helps only if it has the units and the activation for it.** Logistic regression gets 0.905 on the held-out half. Eight hidden units with **no** activation (`identity`) get 0.920: still a straight boundary, and 0.905 against 0.920 is the difference between two linear models trained differently on the same data. One tanh unit gets 0.916: a single hidden unit followed by an output unit is still one line. Two tanh units are unreliable (0.875 to 0.990 over 10 initialisations), four reach 0.980 on average and eight 0.992.
+- **On Iris versicolor against virginica the hidden layer buys nothing.** Both models score 0.950 in cross-validation, fold for fold the same. Extra capacity is for problems that need it, and the data decide.
 
 ---
 
-### Anti-Pattern 2: Confusing XOR with Parity in Higher Dimensions
+## 4. Let the Weights Be Found: PyTorch 2.16
 
-A common mistake in systems design is assuming that a network designed for 2-input XOR will automatically generalize to $N$-bit parity:
-
-$$\text{Parity}(x_1, x_2, \dots, x_N) = x_1 \oplus x_2 \oplus \dots \oplus x_N$$
-
-For $N = 2$, XOR requires only 2 hidden units. For an $N$-bit parity function with a single hidden layer of threshold units, Minsky and Papert proved that **at least $N$ hidden units** are required. Attempting to solve high-dimensional parity problems using low-capacity bottleneck layers will result in complete training stagnation.
-
----
-
-### Anti-Pattern 3: Attempting Gradient Descent on Step Threshold Networks
+Sections 1 to 3 chose the hidden weights by hand or at random. Here they are learned: a $2 \to H \to 1$ network with a smooth hidden activation, trained by gradient descent (full batch, Adam with rate 0.05, 500 steps, binary cross-entropy) from 50 different random starts for each size and activation. The gradients come from `loss.backward()`; module 06 derives what that call does.
 
 ```python
-# DANGEROUS: Computing loss on step functions and expecting PyTorch autograd to work
+"""Let the weights be found: a 2 - H - 1 network on XOR, trained from 50 different random starts. PyTorch 2.16 (no Run button)."""
 import torch
+from torch import nn
 
-def bad_xor_training():
-    x = torch.tensor([[0., 0.], [0., 1.], [1., 0.], [1., 1.]])
-    w = torch.randn(2, 1, requires_grad=True)
-    
-    # Step function thresholding
-    pred = (x @ w >= 0.0).float()
-    loss = torch.mean((pred - 1.0)**2)
-    
-    loss.backward()
-    print("Weight gradient:", w.grad)  # None or 0.0! Learning completely fails.
+torch.set_num_threads(1)
+
+X = torch.tensor([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])
+Y = torch.tensor([[0.0], [1.0], [1.0], [0.0]])
+
+
+def train(hidden, activation, seed, steps=500, constant=None):
+    """Full-batch Adam (learning rate 0.05) on the binary cross-entropy of a 2 - hidden - 1 network. Returns (all four right, final loss, the model)."""
+    torch.manual_seed(seed)
+    model = nn.Sequential(nn.Linear(2, hidden), activation(), nn.Linear(hidden, 1))
+    if constant is not None:  # every weight and bias the same number
+        for prm in model.parameters():
+            nn.init.constant_(prm, constant)
+    opt = torch.optim.Adam(model.parameters(), lr=0.05)
+    loss_fn = nn.BCEWithLogitsLoss()
+    for _ in range(steps):
+        opt.zero_grad()
+        loss = loss_fn(model(X), Y)
+        loss.backward()
+        opt.step()
+    with torch.no_grad():
+        right = bool(((model(X) > 0).float() == Y).all())
+    return right, float(loss.detach()), model
+
+
+print("hidden units, activation   starts that learn XOR (of 50)   median final loss of the others")
+for hidden, name, act in ((1, "tanh", nn.Tanh), (2, "tanh", nn.Tanh), (3, "tanh", nn.Tanh), (4, "tanh", nn.Tanh), (2, "ReLU", nn.ReLU), (4, "ReLU", nn.ReLU), (4, "none (identity)", nn.Identity)):
+    runs = [train(hidden, act, seed)[:2] for seed in range(50)]
+    ok = sum(r for r, _ in runs)
+    failed = sorted(loss for r, loss in runs if not r)
+    median = f"{failed[len(failed) // 2]:.3f}" if failed else "-"
+    print(f"{hidden:>2} {name:<16}       {ok:>3}                              {median}")
+
+# What one successful 2 - 2 - 1 tanh network does to the four corners.
+for seed in range(50):
+    right, loss, model = train(2, nn.Tanh, seed)
+    if right:
+        break
+with torch.no_grad():
+    hidden_coords = torch.tanh(model[0](X))
+    p = torch.sigmoid(model(X))
+print(f"\nfirst start that works: seed {seed}, final loss {loss:.4f}")
+print("input  -> hidden coordinates (tanh)    -> P(class 1)")
+for x, h, q in zip(X.tolist(), hidden_coords.tolist(), p.flatten().tolist()):
+    print(f"{tuple(int(v) for v in x)} -> ({h[0]:+.2f}, {h[1]:+.2f})   -> {q:.3f}")
+
+# The trap of equal starts: every weight 0.5, two hidden units.
+right, loss, model = train(2, nn.Tanh, 0, constant=0.5)
+with torch.no_grad():
+    h = torch.tanh(model[0](X))
+print(f"\nall weights start at 0.5, 2 tanh hidden units, 500 steps: all four right = {right}, final loss {loss:.4f}")
+print("  the two hidden units still give identical outputs on every input:", bool(torch.equal(h[:, 0], h[:, 1])))
 ```
 
-**The Consequence:** Because PyTorch cannot backpropagate through the non-differentiable `x @ w >= 0.0` comparison, the computational graph is severed. The gradient is identically zero, and no parameter updates can occur. Modern deep learning networks **must** use continuous, differentiable activation functions.
+**Observed output (PyTorch 2.16; no Run button):**
+
+```text
+hidden units, activation   starts that learn XOR (of 50)   median final loss of the others
+ 1 tanh                     0                              0.478
+ 2 tanh                    27                              0.347
+ 3 tanh                    44                              0.347
+ 4 tanh                    49                              0.347
+ 2 ReLU                    10                              0.693
+ 4 ReLU                    32                              0.478
+ 4 none (identity)          0                              0.693
+
+first start that works: seed 0, final loss 0.0019
+input  -> hidden coordinates (tanh)    -> P(class 1)
+(0, 0) -> (-0.98, -0.94)   -> 0.001
+(0, 1) -> (+0.98, -1.00)   -> 0.998
+(1, 0) -> (-1.00, +0.97)   -> 0.997
+(1, 1) -> (-0.98, -0.97)   -> 0.001
+
+all weights start at 0.5, 2 tanh hidden units, 500 steps: all four right = False, final loss 0.4781
+  the two hidden units still give identical outputs on every input: True
+```
+
+What to notice:
+
+- **One hidden unit never works, and neither do four units with no activation.** Both rows are 0 of 50: a single hidden unit followed by an output unit is again one line, and linear units compose into one layer (section 2.3).
+- **More hidden units make training more reliable, not certain.** Two tanh units learn XOR from 27 of 50 starts, three from 44 and four from 49. The runs that fail end after 500 steps at a loss near 0.35 or higher, with at least one input still wrong.
+- **ReLU units can fail more often.** Two ReLU units learn XOR from 10 of 50 starts and four from 32. A final loss of 0.693 is the loss of answering 0.5 on every input; whether each failed run had all its hidden outputs at zero was not checked.
+- **The learned hidden layer is a fold.** In the first start that works, the class-0 inputs $(0,0)$ and $(1,1)$ land near the same corner, $(-0.98,-0.94)$ and $(-0.98,-0.97)$, and the two class-1 inputs on the other two corners; the output answers 0.001, 0.998, 0.997, 0.001. The tanh units are close to saturated, so they behave much like the step units of section 1.3, now with a slope to learn from.
+- **Equal starting weights fail.** With every weight at 0.5 the two hidden units give identical outputs on every input after 500 steps, and the loss is 0.478 with not all four inputs right.
 
 ---
 
-## 6. Self-Check & Exercises
+## 5. Hands-On Exercises
 
-### Exercise 1: Linear Separability of XNOR
-The XNOR (Equivalence) boolean gate outputs $1$ if both inputs are equal ($x_1 = x_2$) and $0$ otherwise.
-1. Write the truth table for $\text{XNOR}(x_1, x_2)$.
-2. Prove algebraically whether XNOR is linearly separable by a single hyperplane in $\mathbb{R}^2$.
+The programs that produced the numbers in the answers are in one place:
 
-<details>
-<summary>View Detailed Solution</summary>
+```python
+"""Checks for the answers to the exercises. Standard library only."""
+from itertools import product
 
-**Part 1: Truth Table**
-- $(0, 0) \to 1$
-- $(0, 1) \to 0$
-- $(1, 0) \to 0$
-- $(1, 1) \to 1$
+INPUTS = [(0, 0), (0, 1), (1, 0), (1, 1)]
 
-**Part 2: Algebraic Proof**  
-Assume there exist weights $w_1, w_2$ and bias $b$ such that:
-1. $(0, 0) \in S_+ \implies b > 0$
-2. $(0, 1) \in S_- \implies w_2 + b < 0$
-3. $(1, 0) \in S_- \implies w_1 + b < 0$
-4. $(1, 1) \in S_+ \implies w_1 + w_2 + b > 0$
 
-Sum inequalities (2) and (3):
-$$(w_2 + b) + (w_1 + b) < 0 \implies w_1 + w_2 + 2b < 0$$
+def fire(z):
+    return 1 if z > 0 else 0
 
-From inequality (4), $w_1 + w_2 > -b$. Adding $2b$ to both sides:
-$$w_1 + w_2 + 2b > b$$
 
-Combining the two:
-$$b < w_1 + w_2 + 2b < 0 \implies b < 0$$
+# Exercise 1: XNOR. The best any setting of the dials gets, over w1, w2, b in steps of 0.5 from -5 to 5.
+best = 0
+for k1, k2, kb in product(range(-10, 11), repeat=3):
+    right = sum(1 for (x1, x2), t in zip(INPUTS, (1, 0, 0, 1)) if fire(k1 * x1 + k2 * x2 + kb) == t)
+    best = max(best, right)
+print(f"Exercise 1: best of 9,261 settings on XNOR gets {best} of 4 right")
 
-This directly contradicts inequality (1) ($b > 0$).  
-Thus, **XNOR is NOT linearly separable in $\mathbb{R}^2$**.
+# Exercise 2: hidden units OR and AND, output  h1 - h2 - 0.5.
+print("Exercise 2: x -> (OR, AND) -> y")
+for x1, x2 in INPUTS:
+    h1, h2 = fire(x1 + x2 - 0.5), fire(x1 + x2 - 1.5)
+    print(f"  {(x1, x2)} -> {(h1, h2)} -> {fire(h1 - h2 - 0.5)}")
+
+# Exercise 3: 3-bit parity with 3 hidden units "at least k inputs are on".
+print("Exercise 3: three inputs, hidden units 'at least k on' for k = 1, 2, 3, output h1 - h2 + h3 - 0.5")
+for bits in product((0, 1), repeat=3):
+    h = [fire(sum(bits) - (k - 0.5)) for k in (1, 2, 3)]
+    y = fire(h[0] - h[1] + h[2] - 0.5)
+    print(f"  {bits} -> {tuple(h)} -> {y}   parity {sum(bits) % 2}")
+pos = [b for b in product((0, 1), repeat=3) if sum(b) % 2 == 1]
+neg = [b for b in product((0, 1), repeat=3) if sum(b) % 2 == 0]
+centroid = lambda pts: tuple(sum(p[i] for p in pts) / len(pts) for i in range(3))
+print(f"  class 1 has {len(pos)} corners, centroid {centroid(pos)}; class 0 has {len(neg)} corners, centroid {centroid(neg)}")
+
+# Exercise 4: the price of the slow way for a 2-2-1 network (9 numbers), at an assumed rate of 1,000,000 networks checked per second.
+for values in (5, 21):
+    print(f"Exercise 4: {values} values for each of 9 numbers: {values ** 9:,} networks")
+seconds = 21 ** 9 / 1_000_000
+print(f"  at an assumed 1,000,000 networks checked per second, 21 values each takes {seconds:,.0f} seconds = {seconds / 86400:.1f} days")
+```
+
+```text
+Exercise 1: best of 9,261 settings on XNOR gets 3 of 4 right
+Exercise 2: x -> (OR, AND) -> y
+  (0, 0) -> (0, 0) -> 0
+  (0, 1) -> (1, 0) -> 1
+  (1, 0) -> (1, 0) -> 1
+  (1, 1) -> (1, 1) -> 0
+Exercise 3: three inputs, hidden units 'at least k on' for k = 1, 2, 3, output h1 - h2 + h3 - 0.5
+  (0, 0, 0) -> (0, 0, 0) -> 0   parity 0
+  (0, 0, 1) -> (1, 0, 0) -> 1   parity 1
+  (0, 1, 0) -> (1, 0, 0) -> 1   parity 1
+  (0, 1, 1) -> (1, 1, 0) -> 0   parity 0
+  (1, 0, 0) -> (1, 0, 0) -> 1   parity 1
+  (1, 0, 1) -> (1, 1, 0) -> 0   parity 0
+  (1, 1, 0) -> (1, 1, 0) -> 0   parity 0
+  (1, 1, 1) -> (1, 1, 1) -> 1   parity 1
+  class 1 has 4 corners, centroid (0.5, 0.5, 0.5); class 0 has 4 corners, centroid (0.5, 0.5, 0.5)
+Exercise 4: 5 values for each of 9 numbers: 1,953,125 networks
+Exercise 4: 21 values for each of 9 numbers: 794,280,046,581 networks
+  at an assumed 1,000,000 networks checked per second, 21 values each takes 794,280 seconds = 9.2 days
+```
+
+1. **XNOR.** XNOR is 1 when the two inputs are equal. Prove algebraically that one unit cannot compute it.
+2. **Another network for XOR.** Use hidden units $h_1 = \mathrm{OR}(x_1, x_2)$ and $h_2 = \mathrm{AND}(x_1, x_2)$ with step activations, and choose the output unit's weights and bias so that $y = \mathrm{XOR}(x_1, x_2)$.
+3. **Three-bit parity.** List the corners of the cube $\{0,1\}^3$ with an odd number of ones and the centroid of each class, and say what the centroids show. Then give the hidden answers of the construction in section 2.4 for each of the 8 inputs.
+4. **The price of the slow way.** A 2-2-1 network has 9 numbers. How many networks are there if every number takes 5 values? 21 values? At an assumed rate of 1,000,000 networks checked per second, how long does the 21-value search take?
+
+<details><summary>Answers</summary>
+
+1. The rows need $b > 0$ for $(0,0)$, $w_2 + b \le 0$, $w_1 + b \le 0$ and $w_1 + w_2 + b > 0$. Adding the middle two gives $w_1 + w_2 + 2b \le 0$, while the last gives $w_1 + w_2 > -b$, so $w_1 + w_2 + 2b > b > 0$. A number cannot be both at most 0 and above 0. The program agrees: no grid setting gets more than 3 of 4 rows of XNOR.
+2. Output $y = \Theta(h_1 - h_2 - 0.5)$: weights $(1, -1)$ and bias $-0.5$. The hidden answers $(h_1, h_2)$ for the inputs are $(0,0)$, $(1,0)$, $(1,0)$, $(1,1)$, and the output is $0, 1, 1, 0$, as the program prints. Here two inputs land on one point, as in section 1.3.
+3. The odd corners are $(1,0,0)$, $(0,1,0)$, $(0,0,1)$ and $(1,1,1)$; the even ones are $(0,0,0)$, $(1,1,0)$, $(1,0,1)$ and $(0,1,1)$. Both classes have centroid $(0.5, 0.5, 0.5)$, so their convex hulls share a point and no plane separates them: 3-bit parity is not computable by one unit. With the construction the 8 inputs give hidden answers $(0,0,0)$ for no bit on, $(1,0,0)$ for one bit on, $(1,1,0)$ for two and $(1,1,1)$ for three, and the output $h_1 - h_2 + h_3 - 0.5$ turns those into $0, 1, 0, 1$ (the program lists all 8).
+4. $5^9 = 1{,}953{,}125$ networks and $21^9 = 794{,}280{,}046{,}581$. At the assumed rate the second is 794,280 seconds, 9.2 days, for a network of 9 numbers.
 
 </details>
 
 ---
 
-### Exercise 2: Alternate 2-Layer Architecture for XOR
-Recall that boolean XOR can also be expressed as:
+## 6. Common Mistakes and Troubleshooting
 
-$$\text{XOR}(x_1, x_2) = (x_1 \lor x_2) \land \neg(x_1 \land x_2)$$
+### Anti-Pattern 1: Stacking Linear Layers With Nothing Between Them
 
-Design an alternate 2-layer network where:
-- Hidden neuron 1 computes $\text{OR}(x_1, x_2)$
-- Hidden neuron 2 computes $\text{AND}(x_1, x_2)$
-- The output neuron combines $(h_1, h_2)$ to produce XOR.
+Writing a deeper model and leaving out the activation between layers gives, by section 2.3, one linear layer with fewer degrees of freedom than the code suggests: the three-layer example above agreed with its one-layer collapse to 1.8e-15. A model that stops improving when you add layers is worth checking for exactly this, in every place a `Linear` is followed by another `Linear`.
 
-Specify the exact weights and biases for all three neurons using unit step activations $\Theta(z)$.
+### Anti-Pattern 2: Starting Every Hidden Unit the Same
 
-<details>
-<summary>View Detailed Solution</summary>
+If all weights start at the same number, the hidden units compute the same thing, receive the same gradient, and so stay identical (the run confirms it for 500 steps), and a layer of $H$ units behaves as one. The last block of the program in section 4 starts every weight at 0.5 with two tanh hidden units and, after 500 steps, the two hidden units still give identical outputs on every input, the loss is 0.478 and not all four inputs are right. Start from different random weights (the default in `nn.Linear`).
 
-1. **Neuron $h_1 = \text{OR}(x_1, x_2)$:**
-   - Pre-activation: $z_1 = 1.0 x_1 + 1.0 x_2 - 0.5$
-   - $h_1 = \Theta(z_1)$
-   - Weights: $w_{11} = 1.0, w_{21} = 1.0$, Bias: $b_1 = -0.5$.
+### Anti-Pattern 3: Judging a Network by One Seed
 
-2. **Neuron $h_2 = \text{AND}(x_1, x_2)$:**
-   - Pre-activation: $z_2 = 1.0 x_1 + 1.0 x_2 - 1.5$
-   - $h_2 = \Theta(z_2)$
-   - Weights: $w_{12} = 1.0, w_{22} = 1.0$, Bias: $b_2 = -1.5$.
+The table in section 4 is the point: with the same architecture some starts learn XOR and some do not. One lucky run says the model *can* work, not that training is reliable. Report the rate over several seeds, and look at the loss of the failures.
 
-3. **Output Neuron $y = h_1 \land \neg h_2$:**
-   We want $y = 1$ when $h_1 = 1$ and $h_2 = 0$.
-   - Pre-activation: $z_{\text{out}} = 1.0 h_1 - 1.0 h_2 - 0.5$
-   - Test $(h_1, h_2)$ pairs:
-     - For input $(0, 0)$: $h_1 = 0, h_2 = 0 \implies z_{\text{out}} = 0 - 0 - 0.5 = -0.5 < 0 \implies y = 0$.
-     - For input $(0, 1)$: $h_1 = 1, h_2 = 0 \implies z_{\text{out}} = 1 - 0 - 0.5 = 0.5 \ge 0 \implies y = 1$.
-     - For input $(1, 0)$: $h_1 = 1, h_2 = 0 \implies z_{\text{out}} = 1 - 0 - 0.5 = 0.5 \ge 0 \implies y = 1$.
-     - For input $(1, 1)$: $h_1 = 1, h_2 = 1 \implies z_{\text{out}} = 1 - 1 - 0.5 = -0.5 < 0 \implies y = 0$.
-   - Output Weights: $w_1 = 1.0, w_2 = -1.0$, Output Bias: $b = -0.5$.
+### Anti-Pattern 4: Quoting a Bound This Lesson Did Not Prove
 
-This configuration successfully computes XOR with 100% accuracy.
+Section 2.4 shows that $n$ hidden units suffice for $n$-bit parity. It does not show that $n$ are needed, and the statement "a network needs at least $n$ hidden units for parity" should not be repeated from here.
+
+---
+
+## 7. Problems to Solve in the Code Editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Collapse Stacked Linear Layers Into One](/practice/code/nn00-01-collapse-linear-layers/):** merge a list of `(W, b)` layers with no activation into the one layer that computes the same thing.
+- **[Count the Boolean Functions One Unit Can Compute](/practice/code/nn00-01-count-threshold-functions/):** enumerate every small setting of a threshold unit and count the distinct truth tables.
+- **[Build a Parity Network With Step Units](/practice/code/nn00-01-parity-network/):** write the weights of a one-hidden-layer network of step units that computes the parity of `n` bits.
+
+---
+
+## 8. Operational Validation Checkpoints and Checkpoint Quiz
+
+<details><summary><strong>Checkpoint 1: A new model with three fully connected layers does no better than logistic regression. What do you check, in order?</strong></summary>
+
+First that there is an activation between the layers: without one the model is a single linear layer (section 2.3). Then that the activation is not saturated or dead (a ReLU unit whose input is always negative outputs 0 for every example), then that the hidden units do not start identical, then the learning rate. Compare several seeds, not one, and compare against a logistic regression on the same split: on Iris versicolor against virginica the two tied, which means there was nothing for the hidden layer to find.
+
+</details>
+
+### Checkpoint Quiz
+
+1. Why can no single unit compute XOR? Give the algebraic reason and the geometric one.
+2. How many of the 16 two-input Boolean functions can one unit compute, and which are the exceptions?
+3. What does a hidden layer do geometrically, and why does it need a non-linear activation?
+4. What does the 1.8e-15 in section 2.3 show?
+5. Why can Rosenblatt's perceptron rule not train the hidden step units of the network in section 1.3?
+
+<details><summary>Answers</summary>
+
+1. The four rows give inequalities that add up to a contradiction ($0 < w_1 + w_2 + 2b \le b \le 0$). Geometrically, the two diagonals of the square cross at $(0.5, 0.5)$, so the hulls of the two classes touch and no line separates them.
+2. 14. XOR and XNOR are the exceptions (found by grid search and confirmed by the exact linear-programming test).
+3. It moves the input points to new coordinates (the hidden layer's outputs), where a single line can separate the classes, as with NAND and OR in section 1.3. A linear map keeps lines lines, so without an activation the new coordinates are just a linear image of the old and the problem is no easier.
+4. Three stacked linear layers computed the same outputs as one layer with weights $W_1 W_2 W_3$ and a carried bias, up to rounding error: depth with no activation adds nothing.
+5. The rule needs a label for the unit that made the mistake, and hidden units have none; and with a step activation the output does not change under a small weight change, so there is no slope to follow. Smooth activations and backpropagation (modules 02, 05, 06) address both.
+
+</details>
+
+For more practice, take the quiz set [XOR, hidden layers and what one unit can compute](/practice/quiz/nn00-01-xor-hidden-layers/) (16 questions).
+
+---
+
+## 9. Interview Practice
+
+> [!interview]
+> Why can't a single perceptron learn XOR, and how does one hidden layer fix it?
+
+<details><summary>What a strong answer covers</summary>
+
+- One unit draws one line; the XOR classes' convex hulls meet at $(0.5, 0.5)$, and four inequalities contradict each other.
+- A hidden layer computes new features: with $h_1 = \mathrm{NAND}$ and $h_2 = \mathrm{OR}$ the two class-1 inputs land on one point and a line separates the classes. Two units are enough, and the weights can be written down by hand.
+- The activation matters: without it the layers compose into one linear map. Evidence: 0 of 46,656 small networks compute XOR without the hidden step.
+
+</details>
+
+> [!interview]
+> A teammate says "multi-layer networks are no more powerful than single-layer ones" after seeing a deep network fail. What do you check?
+
+<details><summary>What a strong answer covers</summary>
+
+- Whether there is a non-linearity between the layers; with none, any depth is one matrix (shown numerically to 1.8e-15).
+- Whether the hidden layer is wide enough and the units are alive (the moons example: one tanh hidden unit is still a line, four or more bend it), and whether training was judged over several seeds.
+- That the claim, in its 1969 form, was not what the book proved (the article on the book reports the proofs concern restricted-order perceptrons, parity and connectedness).
+
+</details>
+
+> [!interview]
+> What can you say about how many functions one threshold unit can compute?
+
+<details><summary>What a strong answer covers</summary>
+
+- 14 of 16 for two inputs, 104 of 256 for three, 1,882 of 65,536 for four (exact, by linear programming), a share that falls from 87.5% to 2.9%.
+- The count grows far more slowly than the number of functions, so most functions need more than one unit.
+- Cybenko's theorem says one hidden layer is enough to approximate any continuous function on a bounded region, but not how many units or how to train them.
+
+</details>
+
+### Senior Drill: Random Features Against Trained Features
+
+**Question:** A fixed random hidden layer followed by a trained output unit solved XOR in 964 of 1,000 draws with 20 units. Why would you still train the hidden layer, and when would you not?
+
+<details><summary>View Detailed Solution</summary>
+
+Random features cost no training of the hidden weights and the output problem is easy (a perceptron or logistic regression on the hidden coordinates, which converges when a separating line exists). But in section 3.1 it took about 20 units to reach 96% where two chosen units always work: random features spend units, and so memory and compute, on directions that do not matter. Training the hidden layer lets each unit move to a direction the problem needs, which is the point of the smooth activations and gradients of the next modules.
+
+You would keep a layer fixed when training it is expensive or unnecessary: a very wide random layer with a convex output problem is cheap, and it is a legitimate baseline. The test is the one used here: fix the architecture, vary the seed, and compare accuracy with the number of units and the training cost.
 
 </details>
 
 ---
 
-### Exercise 3: Geometric Intuition of Convex Hulls in $\mathbb{R}^3$
-For a 3-input parity function $y = x_1 \oplus x_2 \oplus x_3$ on vertices $\{0, 1\}^3$:
-1. How many total vertices belong to the positive class ($y = 1$)? List them.
-2. What is the centroid (mean coordinate) of the positive class?
-3. What is the centroid of the negative class?
-4. Using these centroids, prove that the convex hulls of the two classes intersect.
+## Further Reading and Sources
 
-<details>
-<summary>View Detailed Solution</summary>
+- [Perceptrons (book) (Wikipedia)](https://en.wikipedia.org/wiki/Perceptrons_(book)): the contents of the book, the "XOR affair" section quoted in Why This Matters, and Theorem 3.1.1, each with its sources.
+- [Olazaran, "A Sociological Study of the Official History of the Perceptrons Controversy", *Social Studies of Science* 26(3):611 to 659 (1996)](https://doi.org/10.1177/030631296026003005): a careful account of what was claimed, by whom, and what followed (Crossref-confirmed record; the publisher refuses automated requests).
+- [McCulloch and Pitts, "A Logical Calculus of the Ideas Immanent in Nervous Activity", *Bulletin of Mathematical Biophysics* 5:115 to 133 (1943)](https://doi.org/10.1007/BF02478259): networks of threshold units and Boolean functions.
+- [Hyperplane separation theorem (Wikipedia)](https://en.wikipedia.org/wiki/Hyperplane_separation_theorem): the theorem of section 2.1.
+- [A000609, number of threshold functions of n or fewer variables (OEIS)](https://oeis.org/A000609): 2, 4, 14, 104, 1882, 94572, ..., the counts of section 2.2.
+- [Cybenko, "Approximation by superpositions of a sigmoidal function", *Mathematics of Control, Signals and Systems* 2:303 to 314 (1989)](https://doi.org/10.1007/BF02551274): one hidden layer is enough to approximate continuous functions (Crossref-confirmed record).
+- [Rumelhart, Hinton and Williams, "Learning representations by back-propagating errors", *Nature* 323:533 to 536 (1986)](https://doi.org/10.1038/323533a0): the route to training hidden layers, taken up in module 06.
+- [`sklearn.datasets.make_moons`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.make_moons.html) and [`MLPClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.neural_network.MLPClassifier.html): the data and the model of section 3.
 
-**Part 1:**  
-Positive class vertices have an odd number of 1s (either one or three 1s):
-$$S_+ = \{(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)\}$$
-Total vertices = 4.
+## Cheat Sheet
 
-**Part 2:**  
-The centroid $c_+$ is the average of all points in $S_+$:
-$$c_+ = \frac{1}{4} \left( (1, 0, 0) + (0, 1, 0) + (0, 0, 1) + (1, 1, 1) \right) = \frac{1}{4} (2, 2, 2) = (0.5, 0.5, 0.5)$$
+> [!cheatsheet] XOR and hidden layers
+> ### The moves
+> - One unit: $z = w^\top x + b$, answer 1 if $z > 0$. One straight line.
+> - XOR needs two hidden units: $h_1 = \mathrm{NAND}$, $h_2 = \mathrm{OR}$, output $\mathrm{AND}(h_1, h_2)$.
+> - Linear layers compose: $(xW_1 + b_1)W_2 + b_2 = x(W_1W_2) + (b_1W_2 + b_2)$.
+> - $n$-bit parity: $n$ hidden units "at least $k$ on", output weights $+1, -1, +1, \dots$, bias $-0.5$ (sufficient, not shown necessary).
+>
+> ### Decide
+> - Classes separable by one line: use one unit (or logistic regression).
+> - Not separable in the given features: add a hidden layer **with an activation**, or add the missing feature.
+> - Unsure: compare against logistic regression over several seeds before adding depth.
+> - Weights must be learned: smooth activation plus backpropagation (modules 02, 05, 06).
+>
+> ### Numbers worth remembering
+> - Functions one unit computes: 14 of 16 (2 inputs), 104 of 256 (3), 1,882 of 65,536 (4).
+> - Grid search of section 1.2: 9,261 settings; XOR and XNOR best 3 of 4.
+> - Network search of section 1.4: 46,656 networks, 16 compute XOR, 0 without the hidden step.
+> - Random hidden step units, XOR: 20 units give 964 of 1,000 draws; 2 units give 20.
+> - Moons, held-out accuracy: one unit 0.905, 8 tanh hidden units 0.992.
+>
+> ### Traps
+> - No activation between layers: one matrix, whatever the depth.
+> - All hidden weights equal: the units stay identical.
+> - One seed: a lucky run is not a reliable method.
+> - A parity "bound" from this lesson: only sufficiency was shown.
+>
+> ### Before you ship
+> - [ ] Every `Linear` that is followed by a `Linear` has an activation between them, or the pair is meant to be one layer.
+> - [ ] Hidden weights start different (random init).
+> - [ ] Accuracy is reported over several seeds and against a linear baseline.
+> - [ ] The evaluation data was not used to choose the architecture.
 
-**Part 3:**  
-Negative class vertices have an even number of 1s (zero or two 1s):
-$$S_- = \{(0, 0, 0), (1, 1, 0), (1, 0, 1), (0, 1, 1)\}$$
-The centroid $c_-$ is:
-$$c_- = \frac{1}{4} \left( (0, 0, 0) + (1, 1, 0) + (1, 0, 1) + (0, 1, 1) \right) = \frac{1}{4} (2, 2, 2) = (0.5, 0.5, 0.5)$$
+## Next
 
-**Part 4:**  
-Because the centroid of a finite set is a convex combination of its points (with all weights $\lambda_i = 1/4 \ge 0$ summing to 1):
-$$c_+ \in \text{conv}(S_+) \quad \text{and} \quad c_- \in \text{conv}(S_-)$$
-Since $c_+ = c_- = (0.5, 0.5, 0.5)$:
-$$\text{conv}(S_+) \cap \text{conv}(S_-) \ne \emptyset$$
-Their convex hulls intersect at the center of the 3D unit cube. Therefore, 3-bit parity cannot be separated by any plane in $\mathbb{R}^3$.
+Continue to **[Module 02: Activation Functions](../02-activation-functions-sigmoid-tanh-relu-gelu-swiglu/README.md)**, which replaces the step with smooth units and shows what each choice does to the slope.
 
-</details>
-
----
-
-[$\leftarrow$ Previous Module](../00-biological-neurons-to-artificial-perceptrons/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../02-activation-functions-sigmoid-tanh-relu-gelu-swiglu/README.md)
+[← Previous Module](../00-biological-neurons-to-artificial-perceptrons/README.md) | [Track Overview](../README.md) | [Next Module →](../02-activation-functions-sigmoid-tanh-relu-gelu-swiglu/README.md)

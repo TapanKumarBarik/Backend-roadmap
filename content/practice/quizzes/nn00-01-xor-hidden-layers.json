@@ -1,0 +1,427 @@
+{
+  "title": "XOR, hidden layers and what one unit can compute",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/01-xor-problem-and-multi-layer-perceptrons/README.md",
+  "description": "Why one unit cannot compute XOR, how two hidden units can, why linear layers collapse, and what the counts and runs of the lesson show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the algebraic proof that one unit cannot compute XOR, which two rows of the truth table do you add first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The rows for (0,0) and (1,1), which both need a sum of at most 0"
+        },
+        {
+          "id": "b",
+          "text": "The rows for (0,0) and (0,1)"
+        },
+        {
+          "id": "c",
+          "text": "The rows for (1,0) and (1,1)"
+        },
+        {
+          "id": "d",
+          "text": "The rows for (0,1) and (1,0), which both need a positive sum"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Adding w2 + b > 0 and w1 + b > 0 gives w1 + w2 + 2b > 0. The row for (1,1) says w1 + w2 + b <= 0, which makes w1 + w2 + 2b <= b, and the row for (0,0) says b <= 0, so the sum would have to be both above 0 and at most 0. The other pairs do not lead to a contradiction."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "A network with several linear layers and no activation between them can compute XOR if it is deep enough.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Linear layers compose: (xW1 + b1)W2 + b2 = x(W1W2) + (b1W2 + b2), one linear layer. A line cannot cut XOR, so no depth of purely linear layers can. The lesson's program showed three stacked layers agreeing with their one-layer collapse to 1.8e-15."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the largest number of the four XOR corners that any straight line can put on the correct side?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Three: for example the line x1 + x2 = 0.5 gets (0,0), (0,1) and (1,0) right and misses (1,1). Four is impossible because the class-1 segment and the class-0 segment cross at (0.5, 0.5). The grid search of 9,261 settings never found more than 3."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many of the 16 two-input Boolean functions can one threshold unit compute, and which ones cannot it compute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14: all except XOR and XNOR"
+        },
+        {
+          "id": "b",
+          "text": "15: all except XOR"
+        },
+        {
+          "id": "c",
+          "text": "12: all except XOR, XNOR, AND and OR"
+        },
+        {
+          "id": "d",
+          "text": "16: all of them, if the weights are large enough"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The grid search and the exact linear-programming test both give 14. XOR and XNOR are the two that need the cross of the diagonals to be cut. AND and OR (and NAND and NOR) are computed by one unit, and no choice of weights helps the other two."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Of the 256 Boolean functions of three inputs, how many can one threshold unit compute (found by an exact linear-programming test)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "256"
+        },
+        {
+          "id": "b",
+          "text": "128"
+        },
+        {
+          "id": "c",
+          "text": "14"
+        },
+        {
+          "id": "d",
+          "text": "104"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "104, which is 40.6% of 256. Two inputs gave 14 of 16 (87.5%), three give 104 of 256 and four give 1,882 of 65,536 (2.9%): the share falls quickly as inputs are added."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the PyTorch run, a 2-2-1 tanh network had every weight and bias set to 0.5 before training. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It learned XOR in the same number of steps as a random start"
+        },
+        {
+          "id": "b",
+          "text": "The two hidden units drifted apart after the first step"
+        },
+        {
+          "id": "c",
+          "text": "After 500 steps the two hidden units still gave identical outputs on every input and not all four inputs were right"
+        },
+        {
+          "id": "d",
+          "text": "It learned XOR faster, because the starting point is symmetric"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With equal weights the two hidden units compute the same thing and receive the same gradient, so they stay equal: the layer behaves as one unit and cannot compute XOR. The run ended at a loss of 0.478 with identical hidden outputs. Random initial weights are what break the symmetry."
+    },
+    {
+      "id": "q7",
+      "type": "multiple",
+      "text": "Which of these two-hidden-unit designs, with step activations, computes XOR? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two hidden units with identical weights and biases, and a step output"
+        },
+        {
+          "id": "b",
+          "text": "h1 = OR, h2 = AND, output = h1 AND NOT h2 (weights 1, -1, bias -0.5)"
+        },
+        {
+          "id": "c",
+          "text": "h1 = NAND, h2 = OR, output = AND of the two"
+        },
+        {
+          "id": "d",
+          "text": "Two hidden units with no activation (identity) and a step output"
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "The first two are the networks of the lesson and Exercise 2; both were run on all four inputs. With identity hidden units the network is one linear layer followed by a step, which is one line. Two identical hidden units give one number twice, which is again one line."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the NAND/OR network, where in hidden space do the inputs (0,1) and (1,0) land?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both at (1,1), the same point"
+        },
+        {
+          "id": "b",
+          "text": "At (0,1) and (1,0) respectively"
+        },
+        {
+          "id": "c",
+          "text": "At (0,0)"
+        },
+        {
+          "id": "d",
+          "text": "At (1,0) and (1,1) respectively"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "NAND(0,1) = NAND(1,0) = 1 and OR(0,1) = OR(1,0) = 1, so both inputs are mapped to (1,1). The class-0 inputs land at (1,0) and (0,1), and the line h1 + h2 = 1.5 separates (1,1) from them."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "On the two moons, a network with 8 hidden units and no activation function (identity) scored about the same as logistic regression, since both draw a straight boundary.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Held-out accuracy was 0.920 for the eight linear hidden units and 0.905 for logistic regression: two linear models. Eight tanh hidden units reached 0.992. The hidden layer helps because of its non-linear activation, not because of its width."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Two linear layers x -> xW1 + b1 and then y -> yW2 + b2 are applied one after the other. Which single layer computes the same function?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Weights W2 W1 and bias b1 W2 + b2"
+        },
+        {
+          "id": "b",
+          "text": "Weights W1 + W2 and bias b1 + b2"
+        },
+        {
+          "id": "c",
+          "text": "Weights W1 W2 and bias b1 W2 + b2"
+        },
+        {
+          "id": "d",
+          "text": "Weights W1 W2 and bias b1 + b2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "(xW1 + b1)W2 + b2 = x(W1 W2) + (b1 W2 + b2). The first bias passes through the second layer's weights, and the second bias is added at the end. The order of the matrix product matters, and the weights multiply, they do not add."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the n-bit parity construction, hidden unit k fires when at least k inputs are on. If s of the n inputs are on, which hidden units fire?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Units s + 1 to n"
+        },
+        {
+          "id": "b",
+          "text": "Units 1 to s"
+        },
+        {
+          "id": "c",
+          "text": "Only unit s"
+        },
+        {
+          "id": "d",
+          "text": "Units s to n"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Unit k fires when s >= k, that is for k = 1, ..., s. The output unit adds the hidden answers with signs +1, -1, +1, ..., and the running sum of the first s of them is 1 when s is odd and 0 when s is even."
+    },
+    {
+      "id": "q12",
+      "type": "multiple",
+      "text": "What does the n-hidden-unit parity construction establish? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "n hidden step units are enough for n-bit parity"
+        },
+        {
+          "id": "b",
+          "text": "The network was checked on every input pattern for n = 2 to 10"
+        },
+        {
+          "id": "c",
+          "text": "Fewer than n hidden units can never compute n-bit parity"
+        },
+        {
+          "id": "d",
+          "text": "One hidden unit is enough for 3-bit parity"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "It is a construction, so it shows sufficiency, and the program checked every pattern for n from 2 to 10. It shows nothing about a minimum, so the third statement is not established here. The fourth is false: one hidden unit followed by an output unit is a single line, and 3-bit parity has no separating line (the centroids of both classes are (0.5, 0.5, 0.5))."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With fixed random hidden step units and no training of them, how often did a separating line exist for XOR (1000 random draws each)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1000 of 1000 with 2 units"
+        },
+        {
+          "id": "b",
+          "text": "About the same for 1 unit and for 20 units"
+        },
+        {
+          "id": "c",
+          "text": "0 of 1000 for every number of units"
+        },
+        {
+          "id": "d",
+          "text": "0 of 1000 with 1 unit, 20 with 2 units, 964 with 20 units"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One unit cannot work, two work in 2% of draws, and twenty in 96.4%. Random features can solve XOR, but they spend many units on directions that do not matter."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "On the moons data, why did a network with one tanh hidden unit do no better than logistic regression?",
+      "options": [
+        {
+          "id": "a",
+          "text": "tanh is not allowed to be the only hidden unit"
+        },
+        {
+          "id": "b",
+          "text": "It did better: it scored 0.992"
+        },
+        {
+          "id": "c",
+          "text": "The output unit sees one number, so the network still draws a single straight boundary"
+        },
+        {
+          "id": "d",
+          "text": "One tanh unit cannot output negative numbers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A single hidden unit gives a score along one direction, and an output unit thresholds it: the boundary is still a line. The one-tanh-unit network scored 0.916 against 0.905 for logistic regression. Bending the boundary takes at least two hidden units, and four or eight gave 0.980 and 0.992."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "On Iris versicolor against virginica, logistic regression and an 8-unit tanh network both scored 0.950 in 5-fold cross-validation. What does that say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The network was too small; with more units it would win"
+        },
+        {
+          "id": "b",
+          "text": "The hidden layer gained nothing here; the data did not need it"
+        },
+        {
+          "id": "c",
+          "text": "Neural networks are never better than logistic regression"
+        },
+        {
+          "id": "d",
+          "text": "The cross-validation was wrong"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Same score, fold for fold. A hidden layer adds capacity, which pays when the classes cannot be cut by a line (the moons) and does not when a line is nearly enough. It says nothing about every data set, and nothing about what more units might do."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the PyTorch runs a 2-2-1 tanh network learned XOR from 27 of 50 random starts. What is the right conclusion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The architecture can compute XOR but training is not reliable, so results should be reported over several seeds"
+        },
+        {
+          "id": "b",
+          "text": "The architecture cannot compute XOR, since half the runs failed"
+        },
+        {
+          "id": "c",
+          "text": "Learning works if you pick the best seed and report only that one"
+        },
+        {
+          "id": "d",
+          "text": "The failed runs were too short, and every run would succeed given enough steps"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The architecture can (some starts reach a loss near 0.002), but plenty of starts end stuck after 500 steps, so a single seed is not evidence of reliability. Whether longer training would rescue every failed run was not tested here."
+    }
+  ]
+}

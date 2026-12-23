@@ -1,0 +1,46 @@
+{
+  "title": "Count the Boolean Functions One Unit Can Compute",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/01-xor-problem-and-multi-layer-perceptrons/README.md",
+  "description": "Brute-force every small setting of one threshold unit and count how many different truth tables it can produce for n inputs.",
+  "related": [
+    {
+      "slug": "logistic-regression-step",
+      "why": "The same weighted sum of the inputs plus a bias."
+    },
+    {
+      "slug": "counting-bits",
+      "why": "Another problem about the 0/1 patterns of a few bits."
+    }
+  ],
+  "statement": "Write `count_threshold_functions(n, limit)`.\n\nA threshold unit with `n` inputs has an integer weight `w[i]` for each input and an integer bias `b`. On a 0/1 input `x` it answers `1` if `sum(w[i] * x[i]) + b > 0` and `0` otherwise (a sum of exactly 0 answers `0`). Its **truth table** is the tuple of its answers on all `2 ** n` inputs.\n\nTry every unit whose weights are integers from `-limit` to `limit` (both included) and whose bias is an integer from `-n * limit` to `n * limit` (both included), and return how many **different** truth tables they produce.\n\n`n` must be an integer from 1 to 4 and `limit` an integer of at least 0 (a `bool` is not an integer here); anything else raises `ValueError`.\n\n**Example**\n\n```python\ncount_threshold_functions(1, 1)   # 4: always 0, always 1, \"x\" and \"not x\"\ncount_threshold_functions(2, 1)   # 14: every two-input function except XOR and XNOR\n```",
+  "starter": "def count_threshold_functions(n, limit):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert count_threshold_functions(1, 0) == 1",
+    "assert count_threshold_functions(1, 1) == 4",
+    "assert count_threshold_functions(2, 0) == 1",
+    "assert count_threshold_functions(2, 1) == 14",
+    "assert count_threshold_functions(2, 2) == 14",
+    "assert count_threshold_functions(2, 5) == 14",
+    "assert count_threshold_functions(3, 0) == 1",
+    "assert count_threshold_functions(3, 1) == 56",
+    "assert count_threshold_functions(3, 2) == 104",
+    "assert count_threshold_functions(3, 3) == 104",
+    "assert count_threshold_functions(3, 4) == 104",
+    "assert count_threshold_functions(4, 0) == 1",
+    "assert count_threshold_functions(4, 1) == 218",
+    "assert count_threshold_functions(4, 2) == 986",
+    "assert count_threshold_functions(4, 3) == 1882",
+    "assert type(count_threshold_functions(2, 1)) is int",
+    "for bad in ((0, 1), (5, 1), (-1, 1), (2, -1), (True, 1), (2, True), (2.0, 1), (2, 1.0), (\"2\", 1), (2, None), (None, 1)):\n    assert raises(ValueError, count_threshold_functions, *bad), bad"
+  ],
+  "hints": [
+    "Turn each setting into a tuple of answers over `product((0, 1), repeat=n)` and put it in a set.",
+    "`range(-limit, limit + 1)` includes `limit`; the bias range is `-n * limit` to `n * limit`, also both included.",
+    "`product(range(...), repeat=n)` walks every weight vector."
+  ],
+  "solution": "from itertools import product\n\n\ndef count_threshold_functions(n, limit):\n    if type(n) is not int or type(limit) is not int or not 1 <= n <= 4 or limit < 0:\n        raise ValueError(\"n must be an integer from 1 to 4 and limit an integer of at least 0\")\n    inputs = list(product((0, 1), repeat=n))\n    tables = set()\n    reach = n * limit\n    for w in product(range(-limit, limit + 1), repeat=n):\n        sums = [sum(wi * xi for wi, xi in zip(w, x)) for x in inputs]\n        for b in range(-reach, reach + 1):\n            tables.add(tuple(1 if s + b > 0 else 0 for s in sums))\n    return len(tables)\n",
+  "explanation": "Each setting of the dials gives one truth table; many settings give the same one, so collect the tables in a **set** of tuples and count the set. The weighted sums do not depend on the bias, so compute them once per weight vector and only add `b` inside the loop over biases.\n\nThe numbers are the ones in the lesson: with `n = 2` all 14 functions that one unit can compute already appear with weights in `-1..1` (XOR and XNOR never do, at any `limit`); with `n = 3` the full 104 needs weights up to 2, and with `n = 4` the full 1,882 needs weights up to 3. Count only what the dials can reach: a smaller `limit` gives a smaller answer, which is why the tests pin the smaller limits too. With `limit = 0` every weight is 0 and the only bias is 0, so the single unit always answers 0 and the count is 1."
+}
