@@ -471,6 +471,28 @@ The report gives a lot of evidence about behaviour and none of the facts that si
 
 ---
 
+## Key takeaways
+
+- **What does the GPT-4 report say about the model?** That it is a Transformer-style model pre-trained to predict the next token, fine-tuned with RLHF, accepting image and text input and producing text, and that it contains no further details about architecture (including model size), hardware, training compute, dataset construction or training method.
+- **What is predictable scaling?** Fitting $L(C) = aC^{b} + c$ to the final losses of small runs (at most 10,000x less compute for the loss prediction) and predicting the big run; in the lab's toy, five runs gave a prediction 1.29% low and 2% noise made it 8.33% low.
+- **Why are the fitted constants not the point?** The toy's fit chose an irreducible loss of 0.874 against the true 1.0 and still predicted well, so the extrapolation depends on the curve, the range of compute and the noise.
+- **How do you read an exam result such as the bar exam?** As a simulated exam of 298 out of 400 (about the 90th percentile) for the RLHF model, with questions that overlapped training data handled by reporting the lower of two scores.
+- **What do the report's benchmark rows mean?** GPT-4 against GPT-3.5 and the best external language model, each row in its own shot setting, with GSM-8K starred because part of its training set was in the pre-training mix.
+- **What can you not do for GPT-4 that you can do for GPT-3 and Llama 3?** Compute parameters, memory, cache or training compute from published layers, width, heads, tokens and compute, because the report states none of them.
+- **What do you do for any new closed model?** Open its own report or system card, fill the ledger, quote its sentences, and mark everything else unverified.
+
+## Glossary: terms in one line
+
+- **technical report**: a document that describes a model and its evaluations, which may omit architecture and training details by choice.
+- **predictable scaling**: engineering a training stack so that small runs predict the loss of a much larger one.
+- **irreducible loss**: the floor $c$ in $L(C) = aC^{b} + c$, the loss that more compute does not remove under the fitted form.
+- **RLHF**: reinforcement learning from human feedback, the fine-tuning step the report says came after pretraining.
+- **calibration**: the match between a model's stated confidence and how often it is right.
+- **contamination**: test items that were also in the training data, which can inflate a score.
+- **system card**: a document attached to a model release that describes risks and mitigations.
+
+---
+
 ## Further Reading & Sources
 
 - [GPT-4 Technical Report (OpenAI, 2023)](https://arxiv.org/abs/2303.08774) - Section 2 (scope and limitations), Section 3 (predictable scaling), Section 4 (exam and benchmark tables), Sections 5 and 6, Appendices A to C.

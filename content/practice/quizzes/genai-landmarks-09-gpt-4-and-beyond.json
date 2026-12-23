@@ -1,0 +1,543 @@
+{
+  "title": "GenAI Landmarks 09: GPT-4 and Beyond",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/09-gpt-4-and-beyond/README.md",
+  "description": "What the GPT-4 technical report states and withholds, how predictable scaling works on a toy, how to read its exam and benchmark tables with their caveats, and what to do when a model's size is unknown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the GPT-4 technical report say about the model's architecture and size?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It gives no details about architecture or size, hardware, compute, data or training method"
+        },
+        {
+          "id": "b",
+          "text": "It states a parameter count in Section 2 and gives layers and width in a table"
+        },
+        {
+          "id": "c",
+          "text": "It gives the number of layers and the width but leaves out the parameter total"
+        },
+        {
+          "id": "d",
+          "text": "It states that the model is a mixture of experts and names the number of experts"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The scope section says exactly that, citing the competitive landscape and safety implications. No figure circulating elsewhere is confirmed by the report."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the report say GPT-4 is?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A diffusion model trained on pairs of images and their written captions"
+        },
+        {
+          "id": "b",
+          "text": "An encoder-decoder model trained with a denoising objective on documents"
+        },
+        {
+          "id": "c",
+          "text": "Transformer-style, next-token pretrained, RLHF-tuned, image and text in and text out"
+        },
+        {
+          "id": "d",
+          "text": "A bidirectional model trained to fill in randomly masked tokens only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "These are the facts the report states. It does not give more about the architecture."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A blog post gives a specific parameter count for GPT-4. How should an engineer treat it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As confirmed, if the blog post is widely shared and discussed on social media"
+        },
+        {
+          "id": "b",
+          "text": "As confirmed, if three other blogs and an interview repeat the same figure"
+        },
+        {
+          "id": "c",
+          "text": "As the official size, since the report implies it in a footnote elsewhere"
+        },
+        {
+          "id": "d",
+          "text": "As unverified, since the report states no size and a blog is not a primary source"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A claim about a closed model is only as good as its primary source. Repetition does not verify it, and the lesson states no GPT-4 size."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The report says its loss prediction used runs of at most how much of GPT-4's compute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About half of GPT-4's compute, to keep the fit stable"
+        },
+        {
+          "id": "b",
+          "text": "At most 1/10,000th of GPT-4's compute"
+        },
+        {
+          "id": "c",
+          "text": "About one tenth of GPT-4's compute, in a short pilot"
+        },
+        {
+          "id": "d",
+          "text": "Exactly the same compute as GPT-4 used for its training"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Section 3.1 says 'at most 10,000x less compute than GPT-4'. The abstract says some aspects of performance were predicted from models using no more than 1/1,000th."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What functional form does the report fit for the loss as a function of compute C?",
+      "options": [
+        {
+          "id": "a",
+          "text": "L(C) = a C^b + c, a power law with an irreducible term"
+        },
+        {
+          "id": "b",
+          "text": "L(C) = a log C, with no other terms in the fit"
+        },
+        {
+          "id": "c",
+          "text": "L(C) = a / (1 + C), a saturating curve in compute"
+        },
+        {
+          "id": "d",
+          "text": "A straight line in C, fitted by least squares"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The report fits a scaling law with an irreducible loss term. The constants are not published, so the prediction can be reproduced as a method but not as numbers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the lab's toy, five small runs and a fit with an irreducible term predicted the big run's loss to within about what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10% above the true value of the big run"
+        },
+        {
+          "id": "b",
+          "text": "Exactly the true value, with no error"
+        },
+        {
+          "id": "c",
+          "text": "1.3% below the true value of 1.6000"
+        },
+        {
+          "id": "d",
+          "text": "50% below the true value of the big run"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The prediction was 1.5794 against 1.6000, 1.29% low. The fitted irreducible loss was 0.874, not the true 1.0, and the prediction was still close."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the toy, what happened when the fit used only the three smallest runs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The error fell to zero in this case"
+        },
+        {
+          "id": "b",
+          "text": "The error rose to about 7% low"
+        },
+        {
+          "id": "c",
+          "text": "The fit failed to run at all"
+        },
+        {
+          "id": "d",
+          "text": "The error stayed at 1.3% as before"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fewer points over a shorter range of compute predicted 1.4880 against 1.6000, 7.00% low."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Raising the toy's noise from 0.2% to 2% made the prediction...",
+      "options": [
+        {
+          "id": "a",
+          "text": "More accurate, since the noise averages out across the runs"
+        },
+        {
+          "id": "b",
+          "text": "Unchanged, since the law that generates the data is the same"
+        },
+        {
+          "id": "c",
+          "text": "Impossible to compute with noise at that level in the data"
+        },
+        {
+          "id": "d",
+          "text": "About 8% low, with the fitted floor collapsing to 0"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With 2% noise over four decades of compute the search could not tell a floor of 1.0 from none, and the pure power law predicted 1.4667, 8.33% low."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: the data in the lab's predictable-scaling toy are real GPT-4 training measurements.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "They are generated by a made-up law plus noise, so that the truth is known and the prediction can be graded. The report's own curves are not available as numbers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which fact does the GPT-3 paper give that the GPT-4 report does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the model is a Transformer"
+        },
+        {
+          "id": "b",
+          "text": "That the model was trained on text"
+        },
+        {
+          "id": "c",
+          "text": "The number of layers, 96"
+        },
+        {
+          "id": "d",
+          "text": "That the model has a context window"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The GPT-3 paper gives layers, width, heads, parameters, tokens and compute. The GPT-4 report states none of them as a value."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's disclosure ledger, how many of ten facts does the GPT-4 report give as values?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All ten as values, as the GPT-3 paper does for itself"
+        },
+        {
+          "id": "b",
+          "text": "None as values, three coarsely, seven not at all"
+        },
+        {
+          "id": "c",
+          "text": "Five as values and five not stated at all in the report"
+        },
+        {
+          "id": "d",
+          "text": "Eight as values and two stated only in coarse terms"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The ledger shows the architecture family, the data in general terms and the compute as a ratio as coarse statements, and the rest absent."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The Llama 3 paper gives which training compute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3.8 x 10^25 operations for the 405B model"
+        },
+        {
+          "id": "b",
+          "text": "About 3.14 x 10^23 operations for the 405B model"
+        },
+        {
+          "id": "c",
+          "text": "It gives no compute figure for any model"
+        },
+        {
+          "id": "d",
+          "text": "About 10^18 operations for the 405B model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Section 1 gives 3.8 x 10^25 FLOPs for the flagship, almost 50 times the largest Llama 2. 3.14 x 10^23 is GPT-3's."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the headline bar exam result in the report, and for which model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About the 10th percentile for GPT-4 on the real exam as it is sat"
+        },
+        {
+          "id": "b",
+          "text": "100% on the real bar exam as it is sat by human candidates in a state"
+        },
+        {
+          "id": "c",
+          "text": "About the 50th percentile for GPT-3.5 on the same simulated exam"
+        },
+        {
+          "id": "d",
+          "text": "298 of 400, about the 90th percentile, simulated exam, RLHF model"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "GPT-3.5 scored 213 out of 400 (about the 10th percentile). The exams used the post-trained RLHF model."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which statements does the report make about its exams? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ran a variant without them and reported the lower of the two scores"
+        },
+        {
+          "id": "b",
+          "text": "It ignored the issue, since only a minority were seen"
+        },
+        {
+          "id": "c",
+          "text": "It removed every exam where any overlap occurred"
+        },
+        {
+          "id": "d",
+          "text": "It reported the higher of the two scores for each exam"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The first three are in Section 4. The exams used the post-trained RLHF model (footnote 4), and the report says RLHF did not significantly change multiple-choice performance."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the report say about the RLHF model compared with the base model on multiple-choice exam questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RLHF is far better than the base model on these exams"
+        },
+        {
+          "id": "b",
+          "text": "They perform equally well on average across the exams tested"
+        },
+        {
+          "id": "c",
+          "text": "The base model is far better than the RLHF model"
+        },
+        {
+          "id": "d",
+          "text": "The report does not compare the two models at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The report says capabilities on exams appear to stem primarily from pre-training and are not significantly affected by RLHF."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the lab's AP table, which statement is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Higher on 9 of 15 exams, equal on 6 and lower on none"
+        },
+        {
+          "id": "b",
+          "text": "Higher on all 15 AP exams without a single exception"
+        },
+        {
+          "id": "c",
+          "text": "Lower than GPT-3.5 on 3 of the 15 exams in the table"
+        },
+        {
+          "id": "d",
+          "text": "Equal on 12 of the 15 AP exams, higher on only 3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The mean AP score is 4.33 against 3.33. Both stay at 2 on the two English exams."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which version of the model did the report evaluate on the traditional academic benchmarks of its Table 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The RLHF model only, since it is the released one"
+        },
+        {
+          "id": "b",
+          "text": "A fine-tuned code model made for the benchmarks"
+        },
+        {
+          "id": "c",
+          "text": "The pre-trained base model"
+        },
+        {
+          "id": "d",
+          "text": "GPT-3.5, with GPT-4 added from the exams"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The report says it evaluated the pre-trained base GPT-4 model on traditional benchmarks, after contamination checks. The exams used the RLHF model."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Why does the GSM-8K row of the benchmark table carry an asterisk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its scores are estimated rather than measured in the report"
+        },
+        {
+          "id": "b",
+          "text": "It was evaluated zero-shot, while the other rows are few-shot"
+        },
+        {
+          "id": "c",
+          "text": "It needs images as part of every problem it contains"
+        },
+        {
+          "id": "d",
+          "text": "Part of its training set was in the pre-training mix"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The report notes it included part of the GSM-8K training set in the pre-training mix, so the score is not a clean held-out result."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Which of these does the report say about calibration?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The pre-trained model is highly calibrated, post-training reduces it"
+        },
+        {
+          "id": "b",
+          "text": "Post-training improves the calibration of the model a lot"
+        },
+        {
+          "id": "c",
+          "text": "The model is not calibrated at any stage of its training"
+        },
+        {
+          "id": "d",
+          "text": "The report does not discuss calibration anywhere in its text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Figure 8 shows calibration plots for the pre-trained and the post-trained model on a subset of MMLU. The pre-trained one is much better."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "The lesson computes cache and score growth with GPT-3's shape. How do they grow when N goes up 64-fold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both 64-fold, since both depend on N"
+        },
+        {
+          "id": "b",
+          "text": "Both about 4,096-fold, since both depend on N squared"
+        },
+        {
+          "id": "c",
+          "text": "The cache 64-fold, the causal score matrix about 4,094-fold"
+        },
+        {
+          "id": "d",
+          "text": "The cache about 4,096-fold and the scores 64-fold"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The cache is a fixed number of bytes per token, linear in N. A causal score matrix has about N^2/2 entries per head. The lesson does not claim these are GPT-4's numbers."
+    }
+  ]
+}
