@@ -1,471 +1,247 @@
-# Module 00: The Problem Transformers Solve
+# The Problem Transformers Solve
 
-> **Prerequisites:** [Track 01: Tokens and Language Modeling](../../01-tokens-and-language-modeling/README.md)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, Systems Architects, Deep Learning Engineers
+> **Difficulty**: Intermediate | **Estimated Time**: 30m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Sequence Architectures**  
-> Transformers do not reduce total compute; they trade **computational complexity for hardware parallelism and constant path length**. Recurrent architectures (RNNs, LSTMs) force an $\mathcal{O}(N)$ sequential dependency chain with a maximum path length of $N-1$, causing vanishing gradients and severe GPU under-utilization. Self-attention reduces the maximum path length between any two tokens to **$\mathcal{O}(1)$**, enabling full parallel matrix multiplication on modern tensor accelerators.
+> **The Golden Rule of Sequence Architectures:**
+> **A Transformer does not do less arithmetic than a recurrent network; it does the arithmetic in a different shape.** A recurrent layer has to run its $n$ steps one after another, and a signal from the first word reaches the last word through $n - 1$ of them. Self-attention connects every pair of positions directly and can compute all of them at once. The price is a cost that grows with $n^2$.
 
 ---
+
+**The question this lesson answers.** Why did the field replace recurrent networks with attention, and what exactly did it gain and pay for? After it you can name the three measures the Transformer paper used to compare layer types (cost per layer, sequential steps, path length), compute them for a given sequence length, and say when attention is cheaper than recurrence and when it is not.
 
 ## 1. Visual Mental Models: Recurrence vs. Self-Attention
 
-Before the Transformer (Vaswani et al., 2017), sequence modeling relied on recurrent neural networks (RNNs, LSTMs, GRUs). In recurrence, the hidden state at step $t$ strictly requires the hidden state at step $t-1$:
+A recurrent network reads a sequence one position at a time. The state after position $t$ is a function of the state after $t - 1$ and the input at $t$:
 
 $$h_t = f(h_{t-1}, x_t)$$
 
-This sequential dependency prohibits parallelization during training and prompt prefill.
+The Transformer paper ([arXiv:1706.03762](https://arxiv.org/abs/1706.03762)) puts the consequence this way: this "inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths". Attention was already used at the time, "in conjunction with a recurrent network" in all but a few cases; the paper's step was to drop the recurrence.
 
-**Step 1: Recurrent Bottleneck — O(N) Sequential Steps, Path Length = N-1**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant T as Tokens (0..N)
-    participant RNN as Hidden State Chain
-
-    T->>RNN: Step 0 -> h_0 (Wait for h_0)
-    T->>RNN: Step 1 (h_0 + x_1) -> h_1 (Wait for h_1)
-    T-->>RNN: ... N intermediate hops ... -> h_N
-```
-
-**Step 2: Transformer Self-Attention — O(1) Sequential Steps, Path Length = 1**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant In as Sequence X [N x d]
-    participant QKV as Q, K, V & Q*K^T
-    participant Out as Output [N x d]
-
-    In->>QKV: Broadcast all N tokens simultaneously
-    QKV->>Out: Single GPU kernel -> all states in O(1) steps
-```
-
----
-
-## 2. Graph Connectivity & Maximum Path Length
-
-The fundamental theoretical metric distinguishing sequence models is the **Maximum Path Length** between any two positions:
-
-**Step 1: Recurrent Network — Path Length = N - 1**
-
-```mermaid
-flowchart LR
-    R0["x_0"] --> R1["x_1"] --> R2["x_2"] --> R3["x_3"] --> RN["x_N-1"]
-    style R0 fill:#4a1515,stroke:#e74c3c
-    style RN fill:#4a1515,stroke:#e74c3c
-```
-
-**Step 2: Transformer Self-Attention — Path Length = 1**
+**Step 1: a recurrent layer. Each state waits for the one before it.**
 
 ```mermaid
 flowchart TD
-    A0["x_0"] <--> A1["x_1"]
-    A0 <--> A2["x_2"]
-    A0 <--> AN["x_N-1"]
-    A1 <--> A2
-    A2 <--> AN
-    style A0 fill:#154a15,stroke:#2ecc71
-    style AN fill:#154a15,stroke:#2ecc71
+    X0["x0: first word"] --> H0["h0"]
+    H0 --> H1["h1: needs h0"]
+    H1 --> H2["h2: needs h1"]
+    H2 --> HN["h(n-1): n - 1 hops after x0"]
 ```
 
-In an RNN, information from token $0$ must survive $N-1$ successive non-linear matrix multiplications to reach token $N-1$. During backpropagation, the gradient $\frac{\partial L}{\partial h_0}$ is computed via the chain rule:
-
-$$\frac{\partial h_N}{\partial h_0} = \prod_{j=1}^N \frac{\partial h_j}{\partial h_{j-1}}$$
-
-If the eigenvalues of the transition matrices are $< 1$, gradients vanish exponentially to $0$; if $> 1$, they explode. In self-attention, token $0$ and token $N-1$ interact directly via a single dot-product operation: the path length is strictly **$1$**, regardless of whether $N = 8$ or $N = 128,000$.
-
----
-
-## 3. Systematic Architecture Comparison Matrix
-
-*Table adapted from the foundational Vaswani et al. (2017) analysis:*
-
-| Layer Architecture | Computational Complexity per Layer | Sequential Operations | Maximum Path Length | Hardware Flops Saturation (MFU) | Inductive Bias |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Recurrent (RNN/LSTM)** | $\mathcal{O}(N \cdot d^2)$ | $\mathcal{O}(N)$ (Strictly sequential) | $\mathcal{O}(N)$ | **Low (< 15%)** (Memory bandwidth bound) | Strong temporal ordering |
-| **Dilated Convolution (WaveNet)** | $\mathcal{O}(k \cdot N \cdot d^2)$ | $\mathcal{O}(1)$ | $\mathcal{O}(\log_k(N))$ | Moderate (~35%) | Local spatial neighborhood |
-| **Self-Attention (Transformer)** | $\mathcal{O}(N^2 \cdot d + N \cdot d^2)$ | $\mathcal{O}(1)$ (Fully parallel) | $\mathcal{O}(1)$ | **High (> 55%)** (Compute bound GEMM) | Weak (Permutation equivariant) |
-| **Linear Attention (State Space / Mamba)** | $\mathcal{O}(N \cdot d)$ | $\mathcal{O}(1)$ (Associative scan) | $\mathcal{O}(1)$ | High (~50%) | Continuous-time dynamical systems |
-
----
-
-## 4. Production War Stories: Incident Post-Mortem
-
-### The 100k-Token Clinical Note Vanishing Gradient Outage in LSTM Pipeline
-
-- **Severity:** P1 (Critical Clinical Decision Support Failure)
-- **Time to Detect:** 14 days (discovered during retrospective clinical audit)
-- **Impact:** An automated hospital discharge validation pipeline failed to flag penicillin allergies in 42 patients; 3 patients experienced adverse allergic reactions before emergency intervention.
-
-#### What Happened
-A healthcare software enterprise maintained an NLP extraction pipeline powered by a bidirectional LSTM (bi-LSTM) with 512 hidden units. The system parsed hospital Electronic Health Records (EHR) to flag contraindications before pharmacy dispensing.
-
-The LSTM was originally validated on short clinical notes (~200 tokens) with a 98.4% F1-score. However, when the hospital migrated to an integrated EHR platform, clinical documents grew to comprehensive longitudinal records spanning 8,000 to 25,000 tokens.
-
-In these long documents, the critical allergy warning:
-```text
-"ALLERGIES: Severe anaphylactic reaction to Penicillin and Beta-lactams."
-```
-was placed at the very top of the intake section, while the medication prescription:
-```text
-"Prescribe Amoxicillin 500mg TID for 10 days."
-```
-appeared at token position 14,200. 
-
-Because the bi-LSTM had an effective gradient propagation horizon of $\approx 150$ tokens, the backward gradient vanished completely over the 14,000 intermediate token hops. The model had zero context memory of the allergy warning when evaluating the amoxicillin order, leading to silent false negatives.
-
-#### The Failure Sequence Diagram
-
-**Step 1: Legacy bi-LSTM Failure (14,200-Step Decay)**
+**Step 2: a self-attention layer. Every position reads every other directly.**
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant Ingest as Ingestion (15k tok)
-    participant LSTM as Legacy bi-LSTM
-    participant Pharm as Pharmacy Core
-
-    Note over Ingest: Tok 0: "Penicillin Allergy" — Tok 14,200: "Amoxicillin"
-    Ingest->>LSTM: Process 14,200 sequential steps
-    Note over LSTM: Gradient decays past ~150 tokens
-    LSTM-->>Pharm: 0 Flags ("No contraindications" — False Negative)
+flowchart TD
+    A["All n positions go in together"] --> B["One matrix product gives all n x n scores"]
+    B --> C["Softmax, then weighted sum of values"]
+    C --> D["All n outputs come out together"]
 ```
 
-**Step 2: Transformer Fix (Direct Path Length = 1)**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Ingest as Ingestion (15k tok)
-    participant Trans as BioBERT (FlashAttn)
-    participant Pharm as Pharmacy Core
-
-    Ingest->>Trans: Process full sequence in parallel
-    Note over Trans: Token 14,200 attends directly to Token 0
-    Trans-->>Pharm: CRITICAL ALERT: Penicillin Contraindication!
-```
-
-#### The Fix & Architectural Hardening
-1. **Retire Recurrence on Long Sequences:** Replaced the legacy bi-LSTM pipeline with a domain-adapted Transformer model (BioBERT / Clinical-Longformer).
-2. **Direct Attention Connectivity:** Verified that self-attention layers created direct attention links between the allergy header and prescription tokens in a single forward pass.
-3. **Synthetic Distance Stress Tests:** Added automated CI tests that place allergy warnings and contraindicating drugs at varying token distances ($N \in [500, 2000, 8000, 32000]$) to assert recall stability.
+The first word and the last word are one hop apart in step 2 (the score between them), however long the sequence is. In step 1 they are $n - 1$ hops apart.
 
 ---
 
-## 5. Multi-Language Production Implementations
+## 2. The Three Measures the Paper Used
 
-### Go: Graph Path Length & Sequential Latency Simulator
+Section 4 of the paper compares layer types on three things. Here $n$ is the sequence length, $d$ the width of each position's vector, $k$ the kernel size of a convolution and $r$ the neighbourhood of "restricted" attention. The entries are from the paper's Table 1:
 
-```go
-// Package architecture implements graph-theoretic path length calculations
-// and parallel execution time estimation comparing RNNs and Transformers.
-package main
+| Layer type | Cost per layer | Sequential operations | Maximum path length |
+| :--- | :--- | :--- | :--- |
+| Self-attention | $O(n^2 \cdot d)$ | $O(1)$ | $O(1)$ |
+| Recurrent | $O(n \cdot d^2)$ | $O(n)$ | $O(n)$ |
+| Convolutional | $O(k \cdot n \cdot d^2)$ | $O(1)$ | $O(\log_k n)$ with dilated kernels |
+| Self-attention, restricted to a neighbourhood $r$ | $O(r \cdot n \cdot d)$ | $O(1)$ | $O(n/r)$ |
 
-import (
-	"container/list"
-	"fmt"
-	"math"
-)
+- **Cost per layer** is the work in one layer. Attention scores every pair of positions, which is $n^2$ pairs of $d$-dimensional vectors. The paper says self-attention is cheaper than recurrence "when the sequence length $n$ is smaller than the representation dimensionality $d$".
+- **Sequential operations** is how many steps cannot start until an earlier one has finished. This is what decides how well the work spreads over a GPU's thousands of cores.
+- **Maximum path length** is how many layer hops a signal needs between the farthest pair of positions. The paper's argument: "the shorter these paths... the easier it is to learn long-range dependencies".
 
-// ArchitectureProfile models theoretical latency and sequential complexity.
-type ArchitectureProfile struct {
-	Name            string
-	MaxPathLength   int
-	SequentialSteps int
-	TotalFlops      float64
-}
-
-// ComputeShortestPath executes BFS over an adjacency function to measure path length.
-func ComputeShortestPath(n int, adjFunc func(u, n int) []int, start, end int) int {
-	dist := make(map[int]int)
-	dist[start] = 0
-
-	queue := list.New()
-	queue.PushBack(start)
-
-	for queue.Len() > 0 {
-		elem := queue.Front()
-		queue.Remove(elem)
-		u := elem.Value.(int)
-
-		if u == end {
-			return dist[u]
-		}
-
-		for _, v := range adjFunc(u, n) {
-			if _, visited := dist[v]; !visited {
-				dist[v] = dist[u] + 1
-				queue.PushBack(v)
-			}
-		}
-	}
-
-	return -1
-}
-
-// RNNAdjacency connects each token strictly to its immediate sequential neighbor.
-func RNNAdjacency(u, n int) []int {
-	var neighbors []int
-	if u+1 < n {
-		neighbors = append(neighbors, u+1)
-	}
-	return neighbors
-}
-
-// TransformerAdjacency connects every token directly to all other tokens.
-func TransformerAdjacency(u, n int) []int {
-	neighbors := make([]int, 0, n-1)
-	for v := 0; v < n; v++ {
-		if v != u {
-			neighbors = append(neighbors, v)
-		}
-	}
-	return neighbors
-}
-
-func main() {
-	sequenceLengths := []int{8, 64, 512, 4096}
-	dModel := 4096
-
-	fmt.Printf("%-8s | %-15s | %-15s | %-18s\n", "SeqLen", "RNN Path Len", "Transformer Path", "Attn Flops (GFLOPs)")
-	fmt.Println("----------------------------------------------------------------------")
-
-	for _, n := range sequenceLengths {
-		rnnPath := ComputeShortestPath(n, RNNAdjacency, 0, n-1)
-		attnPath := ComputeShortestPath(n, TransformerAdjacency, 0, n-1)
-
-		// Flops formula: 2 * n^2 * dModel (QK^T and Attn*V matrix multiplications)
-		attnFlops := (2.0 * math.Pow(float64(n), 2) * float64(dModel)) / 1e9
-
-		fmt.Printf("%-8d | %-15d | %-15d | %-18.2f\n", n, rnnPath, attnPath, attnFlops)
-	}
-}
-```
+The paper also names a cost of the new design: "reduced effective resolution due to averaging attention-weighted positions", which it counters with multiple heads (Lesson 08).
 
 ---
 
-### Node.js / TypeScript: Architectural Complexity Profiler
+## 3. Worked Example: How Far Does a Signal Travel?
 
-```typescript
-// sequenceProfiler.ts
-// Profiles computational complexity and gradient attenuation risk between sequence models.
+> [!NOTE]
+> **A constructed example, not a real incident.** It uses a one-number recurrent network and hand-set attention scores, so that every number can be reproduced by the program in Section 4. It says nothing about any particular trained model, and no real system, company or measurement is described.
 
-export interface ArchitectureMetrics {
-  sequenceLength: number;
-  rnnSequentialSteps: number;
-  transformerSequentialSteps: number;
-  rnnMaxPathLength: number;
-  transformerMaxPathLength: number;
-  gradientAttenuationFactor: number; // Simulated decay across hops
-}
+**Setup.** Take a recurrent network whose whole state is one number, $h_t = \tanh(w \, h_{t-1} + x_t)$. Feed it a first input of $0.5$ and zeros after that. Bump the first input by $10^{-6}$ and see how much the **last** state moves. That ratio is how much the last state depends on the first input: roughly, the size of the signal that survives the trip.
 
-export class SequenceArchitectureProfiler {
-  /**
-   * Models the degradation of backward gradient signals across sequence length.
-   * Assuming an average Jacobian spectral radius of 0.95 per recurrent hop.
-   */
-  public static profile(seqLen: number, decayRate: number = 0.95): ArchitectureMetrics {
-    const rnnMaxPathLength = seqLen - 1;
-    const transformerMaxPathLength = 1;
+| Sequence length $n$ | Hops | Influence, $w = 0.9$ | Influence, $w = 1.0$ |
+| ---: | ---: | ---: | ---: |
+| 8 | 7 | 0.2096 | 0.2726 |
+| 64 | 63 | 0.0005013 | 0.02431 |
+| 256 | 255 | 8.2e-13 | 0.003368 |
+| 1,024 | 1,023 | 5.9e-48 | 0.0004329 |
 
-    // Recurrent gradient attenuates as decayRate ^ (seqLen - 1)
-    const gradientAttenuationFactor = Math.pow(decayRate, rnnMaxPathLength);
+With $w = 0.9$ every hop shrinks the signal, so after 1,023 hops it is about $10^{-48}$ and no training signal could use it. With $w = 1.0$ the loss is slower, because the derivative of $\tanh$ is below 1 once the state is away from 0, but it still falls by a factor of 7 to 8 for every 4 times the length. (With a factor above 1 per hop the opposite happens and the signal blows up. Long recurrent networks have to live between the two.) The same recurrence is what the backward pass multiplies through, which is the vanishing-gradient problem; gated cells like the LSTM were built to ease it, and the paper's point is only that a path of length $n$ is harder to learn through than a path of length 1.
 
-    return {
-      sequenceLength: seqLen,
-      rnnSequentialSteps: seqLen,
-      transformerSequentialSteps: 1, // Single parallel forward pass
-      rnnMaxPathLength,
-      transformerMaxPathLength,
-      gradientAttenuationFactor: Number(gradientAttenuationFactor.toExponential(3)),
-    };
-  }
-}
+**Attention instead.** The last position sums over all $n$ positions in a single softmax, so position 0 is one hop away. Whether it receives weight depends on its score against the others. With the score of position 0 set by hand to $s$ and every other score 0, the weight on position 0 is $e^s / (e^s + n - 1)$:
 
-// Execution and Verification
-const testLengths = [10, 50, 200, 1000];
-console.log("=== ARCHITECTURAL CONNECTIVITY & GRADIENT RETENTION ===");
-console.table(testLengths.map((n) => SequenceArchitectureProfiler.profile(n)));
-```
+| $n$ | $s = 5$ | $s = 10$ | $s = 15$ |
+| ---: | ---: | ---: | ---: |
+| 8 | 0.9550 | 0.9997 | 1.0000 |
+| 64 | 0.7020 | 0.9971 | 1.0000 |
+| 512 | 0.2251 | 0.9773 | 0.9998 |
+| 4,096 | 0.0350 | 0.8432 | 0.9987 |
+
+Two things to read off. The path is always one hop, so a high enough score reaches position 0 at any length. And the weight dilutes as $n$ grows: a score of 5 that dominates at $n = 8$ is nearly lost at $n = 4,096$, so a trained model has to learn to score what matters high enough. That is a different problem from vanishing signals, and an easier one to optimise.
+
+**The cost side.** With $d = 512$ (the width of the paper's base model), the attention layer's $n^2 d$ is 134,217,728 at $n = 512$, equal to the recurrent layer's $n d^2$, and 8 times larger at $n = 4,096$. Below $n = d$ attention is the cheaper layer, above it the more expensive one, exactly as the paper's sentence says.
 
 ---
 
-### Python: PyTorch Parallelism & Wall-Clock Benchmark (RNN vs. Self-Attention)
+## 4. Runnable Python Example: The Three Tables
+
+The program below uses only the standard library, so the Run button runs it in your browser. It produces the three tables of Section 3; the output shown is pasted from a run.
 
 ```python
-"""
-benchmark_rnn_vs_attention.py
-Benchmarks raw forward-pass execution latency of sequential Recurrence vs.
-parallel Self-Attention across sequence lengths N in [128, 512, 2048, 8192].
-"""
+import math
 
-import time
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+def rnn_last_state(xs, w):
+    """A one-number recurrent network: h_t = tanh(w * h_(t-1) + x_t), starting from h = 0."""
+    h = 0.0
+    for x in xs:
+        h = math.tanh(w * h + x)
+    return h
 
-class MinimalSelfAttention(nn.Module):
-    def __init__(self, d_model: int):
-        super().__init__()
-        self.d_model = d_model
-        self.qkv_proj = nn.Linear(d_model, 3 * d_model, bias=False)
-        self.out_proj = nn.Linear(d_model, d_model, bias=False)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        B, N, D = x.shape
-        qkv = self.qkv_proj(x).reshape(B, N, 3, D).permute(2, 0, 1, 3)
-        q, k, v = qkv[0], qkv[1], qkv[2]
-        scores = torch.matmul(q, k.transpose(-2, -1)) / (D ** 0.5)
-        attn = F.softmax(scores, dim=-1)
-        out = torch.matmul(attn, v)
-        return self.out_proj(out)
+# 1. How much does the LAST state depend on the FIRST input after n steps?
+print("influence of the first input on the last state (finite difference, bump of 1e-6):")
+print(f"{'n':>6} {'path':>6} {'w=0.9':>12} {'w=1.0':>12}")
+for n in (8, 64, 256, 1024):
+    cells = []
+    for w in (0.9, 1.0):
+        xs = [0.5] + [0.0] * (n - 1)
+        bumped = [0.5 + 1e-6] + [0.0] * (n - 1)
+        slope = (rnn_last_state(bumped, w) - rnn_last_state(xs, w)) / 1e-6
+        cells.append(slope)
+    print(f"{n:>6} {n - 1:>6} {cells[0]:12.3e} {cells[1]:12.3e}")
 
-def benchmark_architectures():
-    d_model = 512
-    batch_size = 2
-    sequence_lengths = [128, 512, 2048, 4096]
+# 2. Attention: one softmax over n scores. The last position looks back at position 0.
+print()
+print("weight the last position puts on position 0 (its score is s, every other score is 0):")
+print(f"{'n':>6} {'s=5':>10} {'s=10':>10} {'s=15':>10}")
+for n in (8, 64, 512, 4096):
+    row = []
+    for s in (5, 10, 15):
+        row.append(math.exp(s) / (math.exp(s) + (n - 1)))
+    print(f"{n:>6} " + " ".join(f"{v:10.4f}" for v in row))
 
-    rnn_cell = nn.LSTM(input_size=d_model, hidden_size=d_model, batch_first=True).to(device)
-    attn_layer = MinimalSelfAttention(d_model=d_model).to(device)
-
-    print(f"Running on Device: {device}")
-    print(f"{'Seq Length':<12} | {'LSTM Forward (ms)':<18} | {'Self-Attention (ms)':<20} | {'Speedup':<10}")
-    print("-" * 68)
-
-    for seq_len in sequence_lengths:
-        x = torch.randn(batch_size, seq_len, d_model, device=device)
-
-        # Warmup
-        _ = rnn_cell(x)
-        _ = attn_layer(x)
-        if torch.cuda.is_available():
-            torch.cuda.synchronize()
-
-        # Benchmark LSTM
-        start = time.perf_counter()
-        for _ in range(10):
-            _ = rnn_cell(x)
-        if torch.cuda.is_available():
-            torch.cuda.synchronize()
-        lstm_ms = ((time.perf_counter() - start) / 10) * 1000
-
-        # Benchmark Self-Attention
-        start = time.perf_counter()
-        for _ in range(10):
-            _ = attn_layer(x)
-        if torch.cuda.is_available():
-            torch.cuda.synchronize()
-        attn_ms = ((time.perf_counter() - start) / 10) * 1000
-
-        speedup = lstm_ms / attn_ms
-        print(f"{seq_len:<12} | {lstm_ms:<18.2f} | {attn_ms:<20.2f} | {speedup:<10.2f}x")
-
-if __name__ == "__main__":
-    benchmark_architectures()
+# 3. Cost: n^2 * d for attention against n * d^2 for a recurrent layer (constants dropped)
+d = 512
+print()
+print(f"per-layer cost with d = {d} (units of multiply-adds, constants dropped):")
+print(f"{'n':>6} {'attention n^2*d':>18} {'recurrent n*d^2':>18} {'ratio n/d':>10}")
+for n in (64, 512, 4096):
+    print(f"{n:>6} {n * n * d:>18,} {n * d * d:>18,} {n / d:>10.3f}")
 ```
 
----
+**Output:**
 
-## 6. Practical Hands-On Verification Workflows
-
-### Verification 1: Inspecting Graph Path Length via Python BFS
-
-Run this CLI one-liner to verify path length invariance:
-
-```bash
-python -c "
-from collections import deque
-def bfs(adj, n):
-    q, d = deque([0]), {0: 0}
-    while q:
-        u = q.popleft()
-        for v in adj(u, n):
-            if v not in d:
-                d[v] = d[u] + 1; q.append(v)
-    return d[n-1]
-
-print('RNN Path (N=1000):', bfs(lambda u, n: [u+1] if u+1 < n else [], 1000))
-print('Attn Path (N=1000):', bfs(lambda u, n: [v for v in range(n) if v != u], 1000))
-"
-```
-
-*Expected Terminal Output:*
 ```text
-RNN Path (N=1000): 999
-Attn Path (N=1000): 1
+influence of the first input on the last state (finite difference, bump of 1e-6):
+     n   path        w=0.9        w=1.0
+     8      7    2.096e-01    2.726e-01
+    64     63    5.013e-04    2.431e-02
+   256    255    8.215e-13    3.368e-03
+  1024   1023    5.927e-48    4.329e-04
+
+weight the last position puts on position 0 (its score is s, every other score is 0):
+     n        s=5       s=10       s=15
+     8     0.9550     0.9997     1.0000
+    64     0.7020     0.9971     1.0000
+   512     0.2251     0.9773     0.9998
+  4096     0.0350     0.8432     0.9987
+
+per-layer cost with d = 512 (units of multiply-adds, constants dropped):
+     n    attention n^2*d    recurrent n*d^2  ratio n/d
+    64          2,097,152         16,777,216      0.125
+   512        134,217,728        134,217,728      1.000
+  4096      8,589,934,592      1,073,741,824      8.000
 ```
 
-### Verification 2: Checking Memory Bandwidth Utilization via Nvidia-SMI
-
-During model inference prefill, observe GPU Tensor Core utilization:
-
-```bash
-nvidia-smi --query-gpu=utilization.gpu,utilization.memory --format=csv -l 1
-```
-*Notice that self-attention prefill spikes GPU compute utilization to > 80%, whereas recurrent inference is throttled by memory bus latency.*
+The scores in part 2 are set by hand. A trained model's scores come from learned matrices (Lessons 03 to 06), so these numbers show the shape of the effect, not what any real model does.
 
 ---
 
-## 7. Operational Validation Checkpoints
+## Going deeper: what the $n^2$ costs, and what stayed sequential
 
-### Scenario 1: The Total Compute vs. Parallelism Paradox
-<details>
-<summary><strong>Question:</strong> A junior engineer asks: "If an RNN requires $\mathcal{O}(N \cdot d^2)$ total operations while Self-Attention requires $\mathcal{O}(N^2 \cdot d + N \cdot d^2)$ operations, why is a Transformer faster to train on long sequences than an RNN?"</summary>
+**The $n \times n$ score matrix.** Attention builds one score for every pair of positions, per head and per layer. If a program stores the full matrix in 16-bit numbers, one head of one layer needs $n^2 \times 2$ bytes:
 
-**Answer:**
-The key distinction is **Sequential Operations versus Total Operations**.
+| $n$ | Scores | Memory per head per layer |
+| ---: | ---: | ---: |
+| 512 | 262,144 | 0.5 MiB |
+| 4,096 | 16,777,216 | 32 MiB |
+| 32,768 | 1,073,741,824 | 2,048 MiB |
+| 131,072 | 17,179,869,184 | 32,768 MiB |
 
-In an RNN, the $\mathcal{O}(N)$ sequential steps require GPU Tensor Cores to pause after every token, waiting for the hidden state $h_{t-1}$ to be stored and retrieved from GPU registers. This serial execution leaves 90% of GPU compute units idle (low Model FLOPs Utilization, MFU).
+Each factor of 8 in length is a factor of 64 in scores. This is why long context is expensive, and why the paper's restricted attention, with path length $O(n/r)$, is a trade it flagged as future work. (Some implementations avoid ever storing the whole matrix; this lesson does not cover them.)
 
-Self-Attention requires more raw floating-point operations ($\mathcal{O}(N^2)$), but all $N \times N$ calculations are cast as large, highly parallel Matrix Multiplications (GEMMs). Modern GPUs are massively parallel array processors designed specifically to saturate thousands of CUDA/Tensor cores simultaneously on large GEMMs. 
+**What attention does not fix.** Attention parallelises the pass over a sequence you already have, as in training and in reading a prompt. A decoder that generates text is still autoregressive: the paper says the decoder generates "one element at a time", each step consuming the previous outputs, so producing 500 tokens takes 500 sequential steps even in a Transformer.
 
-Even though the total operations are higher, executing them in $\mathcal{O}(1)$ sequential steps results in dramatically lower wall-clock training time.
-</details>
-
-### Scenario 2: Maximum Path Length and Vanishing Gradients
-<details>
-<summary><strong>Question:</strong> Why do LSTMs fail to capture dependencies across 5,000 tokens despite having "constant error carousels" (cell memory gates)?</summary>
-
-**Answer:**
-LSTMs use additive gates ($c_t = f_t \odot c_{t-1} + i_t \odot \tilde{c}_t$) to mitigate exponential gradient decay, theoretically creating a highway for gradients. 
-
-However, in practice, the forget gate $f_t$ is bounded by $\sigma(x) \in (0, 1)$. Across 5,000 sequential steps, repeated multiplication by values even slightly less than 1.0 (e.g., $0.99^{5000} \approx 1.5 \times 10^{-22}$) drives the gradient signal to zero. 
-
-Furthermore, intermediate cell updates overwrite previous states with new information. 
-
-In Transformers, token 0 and token 5,000 interact directly via dot-product attention in layer 1. The maximum path length is strictly **1**, eliminating intermediate state degradation.
-</details>
-
-### Scenario 3: Permutation Equivariance in Transformers
-<details>
-<summary><strong>Question:</strong> Because Self-Attention connects every token directly to every other token with path length 1, what fundamental inductive bias does it lack compared to an RNN, and how is this compensated for?</summary>
-
-**Answer:**
-Self-attention is **permutation equivariant**:
-$$\text{Attention}(P X) = P \text{Attention}(X)$$
-where $P$ is an arbitrary permutation matrix. 
-
-If you shuffle the words in an input sentence, the output vectors are identical except for being shuffled in the exact same order. The model has **zero inherent awareness of word order or sequence position**.
-
-RNNs inherently encode order through their sequential step structure ($t=0, 1, 2$). 
-
-To compensate for this missing inductive bias, Transformers must explicitly inject **Positional Encodings** (Sinusoidal embeddings or Rotary Position Embeddings / RoPE) into the token representations (covered in Modules 09–11).
-</details>
+**What attention loses.** Attention treats its input as a set: swap two words and the output rows swap with them, nothing else changes (Lesson 05 shows it). A recurrent network gets word order for free from its structure; the Transformer has to add it back (Lessons 09 to 11). It also gives up the recurrent network's built-in assumption that nearby words matter most, which has to be learned from data instead.
 
 ---
 
-## 8. Summary & Next Steps
+## Hands-on lab: measure the signal and the cost yourself
 
-The Transformer revolution was driven by fundamental computational and graph-connectivity principles. Remember:
-- Recurrent models impose an $\mathcal{O}(N)$ sequential dependency chain with an $N-1$ path length.
-- Self-attention achieves an $\mathcal{O}(1)$ maximum path length, connecting all tokens directly.
-- Parallel GEMM computation maximizes GPU hardware utilization (MFU).
-- Constant path length eliminates vanishing gradient bottlenecks on long contexts.
+**Goal.** By the end you will have reproduced the three tables of Section 3, found the sequence length at which a fixed attention score stops dominating, and seen that the recurrent signal loss depends on $w$.
 
-Continue to [Module 01: The Math You Actually Need: Vectors, Matrices, Dot Products](../01-the-math-you-actually-need-vectors-matrices-dot-products/README.md) to build the core linear algebra foundations required for transformer engineering.
+**Setup.** Python 3, standard library only. Paste the program of Section 4 into a file and run it, or press Run.
+
+1. **Run it.** The output should match the one printed above, to the digits shown. If part 1 differs in the last digit, the cause is the version of the math library; the orders of magnitude should still agree.
+2. **Read part 1 down a column.** For $w = 0.9$, divide the influence at $n = 64$ by the one at $n = 8$. The result is 0.0024, close to $0.9^{56} = 0.0027$, because 56 extra hops each multiply by about $0.9$ (the $\tanh$ slope shrinks the signal slightly more).
+3. **Read part 2 across a row.** At $n = 512$ the weights are 0.2251, 0.9773 and 0.9998. Each extra 5 points of score multiplies the odds against position 0 by $e^{-5}$, which is about 0.0067.
+4. **Read part 3.** Find the row where the two costs are equal. It is $n = d$.
+
+### Change one thing and predict
+
+Keep $s = 10$ and keep growing $n$. **Before you run it**, predict the length at which the weight on position 0 falls to exactly one half.
+
+<details>
+<summary>Answer</summary>
+
+The weight is $e^{10} / (e^{10} + n - 1)$, which equals 0.5 when $n - 1 = e^{10} = 22,026.47$, so $n \approx 22,027$. Checking by running the formula at $n = 22{,}027$ gives 0.500005. A score of 10 is therefore plenty at $n = 4,096$ (0.8432) and only a coin flip at about 22,000 positions.
+</details>
+
+### Stretch
+
+Change the recurrent network so that its decay is as slow as you can make it while the signal still reaches $n = 1,024$ at above $10^{-3}$ (try $w$ between 1.0 and 1.3, and try zeros after the first input versus small random inputs). What happens to the last state when $w$ is large? No solution is given.
+
+### What you should have noticed
+
+A recurrent signal has to survive every hop, and a slightly-less-than-1 factor per hop is a disaster after a thousand of them. An attention signal has one hop, but has to win a softmax against every other position, and a fixed score loses ground as the sequence lengthens. Neither architecture is "free": they move the difficulty somewhere else, and the cost of the Transformer's choice is the $n^2$ in the table.
+
+---
+
+## Key takeaways
+
+- **What is the Transformer paper's complaint about recurrence?** Its "inherently sequential nature precludes parallelization within training examples", which gets worse at longer sequence lengths; a recurrent layer needs $O(n)$ sequential operations and has a maximum path length of $O(n)$.
+- **What does self-attention give instead?** $O(1)$ sequential operations and $O(1)$ path length: every position reads every other in one step, at a cost of $O(n^2 \cdot d)$ per layer.
+- **When is attention cheaper than a recurrent layer?** When $n$ is smaller than $d$, since $n^2 d$ against $n d^2$ has the ratio $n / d$; at $d = 512$ and $n = 4,096$ attention costs 8 times as much.
+- **Why does a long path hurt?** In the one-number example a factor of 0.9 per hop leaves a signal of $5.9 \times 10^{-48}$ after 1,023 hops, so nothing can be learned through it.
+- **Does attention fix every long-range problem?** No: the weight a fixed score earns shrinks as $n$ grows (0.9550 at $n = 8$ and 0.0350 at $n = 4,096$ for a score of 5), and the score matrix grows as $n^2$.
+- **Does a Transformer generate text in parallel?** Only the pass over known text is parallel; a decoder still produces one token per step.
+
+## Glossary: terms in one line
+
+- **recurrent network**: a model that reads a sequence one position at a time, carrying a state from step to step.
+- **sequential operations**: the number of steps in a layer that cannot start before an earlier step ends.
+- **maximum path length**: the largest number of hops a signal needs between two positions in the layer.
+- **self-attention**: a layer in which each position forms a weighted average of all positions, with weights from pairwise scores.
+- **vanishing gradient**: a training signal that shrinks towards zero as it is multiplied through many steps.
+- **autoregressive**: producing one output at a time, each depending on the ones before it.
+
+---
+
+## Further Reading & Sources
+
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Sections 1 and 4 and Table 1: the complaint about sequential computation and the comparison of layer types used in this lesson.
+
+---
+
+## Next
+
+Continue to **[01-the-math-you-actually-need-vectors-matrices-dot-products](../01-the-math-you-actually-need-vectors-matrices-dot-products/README.md)** for the dot product and the matrix product, the two operations all the scores above are made of.
