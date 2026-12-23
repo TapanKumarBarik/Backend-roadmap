@@ -1,647 +1,426 @@
-# Module 12: Mixture of Experts — The Core Idea
+# Mixture of Experts: The Core Idea
 
-> **Prerequisites:** [Track 02, Module 09: The Feed-Forward Network — Per-Token Processing](../../02-transformer-architecture/12-the-feed-forward-network/README.md) and Modules 09 & 11 (beyond GPT-4 trends, total vs. active parameter accounting)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, Distributed Systems Architects, ML Infrastructure Engineers
+> **Difficulty**: Advanced | **Estimated Time**: 40m | **Hands-On**: Mandatory
+
+**The question this lesson answers:** how can a model hold several times more parameters than another and still cost about the same to run for each token, and what is the price you pay for that? By the end you can split any mixture-of-experts (MoE) spec sheet into a *total* parameter count (what you must store) and an *active* parameter count (what one token computes with), and you will have done that split yourself on a real model, Mixtral 8x7B, down to the byte.
 
 > [!TIP]
-> **The Golden Rule of Mixture-of-Experts (MoE):** **VRAM footprint scales with total parameters; per-token compute scales only with active parameters.** Because an MoE layer replaces the per-token feed-forward network (FFN) with $E$ parallel experts and a top-$k$ router ($k \ll E$), you still must hold all $E$ experts in memory while executing FLOPs for only $k$ chosen experts per token.
+> **The Golden Rule of Mixture-of-Experts:**
+> **Memory follows total parameters; compute per token follows active parameters.** An MoE layer replaces one feed-forward block with $E$ parallel feed-forward blocks (the experts) and a small router that sends each token to only $k$ of them. All $E$ experts must be in memory, because the next token may need any of them, but each token pays for only $k$.
 
 ---
 
-## Why this matters
+## 1. Visual Mental Models: One Feed-Forward Block Becomes Many
 
-Every model this track has run code against so far — BERT, GPT-2, Llama's architecture family — is **dense**: every parameter participates in every forward pass, for every token. Module 09 named mixture-of-experts (MoE) as one of three real, documented industry trends beyond GPT-4, and Module 11's Reference table listed "total parameter count" and "active compute per token" as two different numbers for the first time without fully explaining why they can differ.
+A dense Transformer block has two parts: attention (tokens look at each other) and one feed-forward network (FFN) that processes every token on its own. Every parameter is used for every token. An MoE block keeps attention exactly as it is and swaps the single FFN for a router plus several FFNs.
 
-This module makes that concrete: it builds a tiny MoE layer from scratch, counts its actual parameters, and — critically — counts how many of them a single token's forward pass actually *touches*. The verified result is the entire selling point of MoE in one number: total parameters roughly quadruple with four experts, but a single token's forward pass still only calls one expert — the same amount of compute as the plain dense feed-forward layer it replaced. This module also surfaces, honestly, the problem this creates and leaves unsolved: an untrained router's expert choices are not evenly distributed, which is exactly what Module 13 (routing and load balancing) exists to fix.
-
----
-
-## 1. Visual Mental Models & Architecture
-
-### Dense FFN vs. Sparse Top-1 Mixture-of-Experts Block
-
-**Dense Transformer Layer (BERT, GPT-2, Llama)**
+**Dense block versus MoE block**
 
 ```mermaid
 flowchart TD
-    DA["Self-Attention<br/>(Cross-Token Mixing)"] --> DF["Single Dense FFN<br/>(280 Active Params/Token)"]
-    DF --> DO["Token Output"]
+    A["Self-attention (unchanged)"] --> F["Dense: one FFN, every token uses it"]
+    A --> R["MoE: router scores E experts for each token"]
+    R -- top-k --> X["Only k experts run for this token"]
 ```
 
-**Sparse MoE Transformer Layer (Top-1 Routing)**
+**What happens to one token in an MoE layer** (Mixtral's setting, 8 experts and k = 2)
 
 ```mermaid
 flowchart TD
-    MA["Self-Attention"] --> MR["Router Gate (Scores E0..E3)"]
-    MR -->|"Top-1: E2"| ME2["Expert 2 (280 Active)"]
-    MR -.->|"Skipped"| Idle["Experts 0, 1, 3 (Idle)"]
-    ME2 --> MO["Output (1,156 Total Params,<br/>Same Per-Token Compute)"]
+    T["Token vector x"] --> S["Router: 8 scores"]
+    S -- keep best 2 --> G["Softmax over those 2 scores"]
+    G --> E["Run the 2 chosen experts, add their outputs weighted by the gates"]
 ```
 
-### Observed Untrained Router Load Imbalance (6 Tokens, 4 Experts)
-
-```mermaid
-flowchart TD
-    Batch["6 Tokens (Seed 0)"] --> Gate["Untrained Router argmax"]
-    Gate -->|"1 Tok"| E1["E1 (Light)"]
-    Gate -->|"5 Tok"| E2["E2 (Overloaded)"]
-    Gate -.->|"0 Tok"| E03["E0 & E3 (Starved)"]
-```
+The idea is old. The 2017 paper by Shazeer and colleagues ([arXiv:1701.06538](https://arxiv.org/abs/1701.06538), first submitted 23 January 2017) put a "sparsely-gated mixture-of-experts layer", up to thousands of feed-forward sub-networks, between stacked LSTM layers, reached up to 137 billion parameters, and reported "greater than 1000x improvements in model capacity" with only minor losses in computational efficiency. GShard ([arXiv:2006.16668](https://arxiv.org/abs/2006.16668), June 2020) moved the idea into the Transformer, replacing every other feed-forward layer with a top-2 MoE layer, and trained a translation model of more than 600 billion parameters. Switch Transformers ([arXiv:2101.03961](https://arxiv.org/abs/2101.03961), January 2021) simplified routing to a single expert per token. Mixtral 8x7B ([arXiv:2401.04088](https://arxiv.org/abs/2401.04088), January 2024) brought a top-2 design into an open-weight decoder-only language model. Lessons 13 and 14 cover routing details and Mixtral.
 
 ---
 
-## 2. Core Mechanics, Verified Experiments & Systematic Comparison Matrix
+## 2. The Mechanics
 
-### Where MoE lives: replacing the feed-forward block, not attention
+**The formula.** For one token vector $x$, an MoE layer with experts $E_0, \dots, E_{n-1}$ and a gating function $G$ outputs
 
-[Track 02, Module 09: The Feed-Forward Network — Per-Token Processing](../../02-transformer-architecture/12-the-feed-forward-network/README.md) established that a transformer block's feed-forward network (FFN) processes each token independently — no mixing across positions, unlike attention. That per-token independence is exactly what makes the FFN swappable for a mixture-of-experts layer: instead of one FFN every token passes through, an MoE layer has **several** FFNs ("experts") of identical shape, plus a small **router** (a linear layer mapping each token's vector to a score per expert) that decides which expert(s) handle each token.
+$$y = \sum_{i=0}^{n-1} G(x)_i \cdot E_i(x)$$
 
-### Verified Experiment 1: total parameters scale with expert count, active-per-token compute does not
+The gate $G(x)$ has $n$ entries but only $k$ are non-zero, so the experts whose gate is zero are never run. Mixtral's paper uses the simplest gate: a linear layer produces one logit per expert, everything outside the top $k$ is set to minus infinity, and a softmax turns the survivors into weights that sum to 1: $G(x) = \text{Softmax}(\text{TopK}(x \cdot W_g))$.
 
-Building four small expert FFNs (identical shape to a single dense FFN) plus a router, and comparing real parameter counts:
+**Why the feed-forward block and not attention.** The FFN treats every token separately (no mixing across positions), so one token can go to expert 3 and its neighbour to expert 5 without breaking anything. Attention mixes positions, which makes a per-token split much harder to define. The Mixtral paper says it directly: the MoE layer "is applied independently per token and replaces the feed-forward (FFN) sub-block of the transformer block".
 
-```python
-import torch
-import torch.nn as nn
+**Two counts, not one.**
 
-torch.manual_seed(0)
-d_model, d_ff, num_experts = 8, 16, 4
+| Count | Formula | What it decides |
+| :--- | :--- | :--- |
+| **Total parameters** | shared parts + $n$ experts + router | How much memory the weights need |
+| **Active parameters** | shared parts + $k$ experts + router | How much arithmetic one token costs |
 
-class Expert(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.fc1 = nn.Linear(d_model, d_ff)
-        self.fc2 = nn.Linear(d_ff, d_model)
-    def forward(self, x):
-        return self.fc2(torch.relu(self.fc1(x)))
+Mixtral's paper puts it this way: if you raise $n$ while keeping $K$ fixed you "can increase the model's parameter count while keeping its computational cost effectively constant". It also warns that its "13B active parameters" figure "does not consider the memory costs and hardware utilization", which follow the 47B total.
 
-experts = nn.ModuleList([Expert() for _ in range(num_experts)])
-router = nn.Linear(d_model, num_experts)
-dense = Expert()  # identical shape, used as the "plain FFN" baseline
-
-def count_params(m):
-    return sum(p.numel() for p in m.parameters())
-
-total_moe_params = sum(count_params(e) for e in experts) + count_params(router)
-print('single expert params:', count_params(experts[0]))
-print('single dense FFN params (same shape):', count_params(dense))
-print('total MoE params (4 experts + router):', total_moe_params)
-print('MoE total / dense ratio:', total_moe_params / count_params(dense))
-```
-
-**Verified output:**
-
-```text
-single expert params: 280
-single dense FFN params (same shape): 280
-total MoE params (4 experts + router): 1156
-MoE total / dense ratio: 4.128571428571429
-```
-
-Four experts of identical shape to the dense baseline produce roughly `4.13x` the parameters (`4x` from the experts themselves, plus a small router overhead of `36` parameters) — more weight matrices means more parameters. The actually interesting question is how much compute a **single token's forward pass** uses:
-
-```python
-tokens = torch.randn(6, d_model)
-gate_logits = router(tokens)
-chosen = gate_logits.argmax(dim=-1)  # top-1 routing: highest-scoring expert wins
-
-out = torch.zeros(tokens.shape[0], d_model)
-active_expert_calls = 0
-for i in range(tokens.shape[0]):
-    out[i] = experts[chosen[i].item()](tokens[i])
-    active_expert_calls += 1
-
-print('tokens:', tokens.shape[0], ' active expert calls:', active_expert_calls)
-print('chosen expert per token:', chosen.tolist())
-```
-
-**Verified output:**
-
-```text
-tokens: 6  active expert calls: 6
-chosen expert per token: [2, 2, 1, 2, 2, 2]
-```
-
-**Six tokens produced exactly six expert calls — not 24** (which is what `num_experts x num_tokens` would be if every expert ran on every token, the way an ensemble would). Each token invokes exactly one expert, the same as it would through the single dense FFN baseline. This is the whole idea verified in two numbers from the same code: **~4x the total parameters, but the same per-token active compute as the dense baseline it replaced.** More total capacity to specialize into, without a proportional increase in the cost of processing any single token — exactly the trade-off Module 09 named without yet demonstrating it.
-
-### Verified Experiment 2: an untrained router's expert choices are not evenly distributed
-
-The `chosen` list above — `[2, 2, 1, 2, 2, 2]` — is not a coincidence of this random seed being unusual; it's the router's real, current behavior on this input. Tallying it:
-
-```python
-import collections
-print(dict(collections.Counter(chosen.tolist())))
-```
-
-**Verified output:**
-
-```text
-{2: 5, 1: 1}
-```
-
-Five of six tokens went to expert 2. Experts 0 and 3 received **zero** tokens. With an untrained, randomly initialized router, there is nothing yet steering tokens toward balanced usage — some experts can end up starved of tokens (and therefore of gradient signal during training) while one dominates. This is a genuinely open problem this module does **not** solve — it is exactly what Module 13 (MoE routing and load balancing) exists to address, with real auxiliary losses designed to push routing toward balance ([Shazeer et al., 2017](https://arxiv.org/abs/1701.06538); [Switch Transformers, Fedus et al., 2021](https://arxiv.org/abs/2101.03961)). This module's job was to make the problem concretely visible with real numbers, not to solve it prematurely.
-
-### Systematic Architecture & Parameter Accounting Matrix ($d_{\text{model}}=8, d_{\text{ff}}=16, E=4$)
-
-| Layer Variant | Total Parameters (Weight Memory) | Active Parameters per Token (Compute) | Expert Calls for 6 Tokens | Load-Balancing Risk |
-| :--- | :--- | :--- | :--- | :--- |
-| **Dense FFN (Baseline)** | 280 (`1.00x`) | 280 (`1.00x`) | 6 calls (single FFN) | None (all tokens hit one FFN) |
-| **Dense Ensemble ($E=4$)** | 1,120 (`4.00x`) | 1,120 (`4.00x`) | **24 calls** (`E x tokens`) | None (every expert runs on every token) |
-| **Top-1 Sparse MoE ([Switch Transformers](https://arxiv.org/abs/2101.03961))** | **1,156** (`4.13x`, includes 36-param router) | **316** (`280` expert + `36` router) | **6 calls** (`1 x tokens`) | **High** without auxiliary balancing loss |
-| **Top-2 Sparse MoE (Module 14 Mixtral pattern)** | **1,156** (`4.13x`) | **596** (`2 x 280` experts + `36` router) | **12 calls** (`2 x tokens`) | Moderate–High without auxiliary balancing loss |
-
-### MoE Core Terminology Reference Matrix
-
-| Term | Meaning |
-| :--- | :--- |
-| **Expert** | One feed-forward network among several, identical in shape to a dense FFN it could otherwise be |
-| **Router / gate** | A small linear layer scoring every token against every expert; its argmax (`top-1`, this module) or `top-k` (modules 13/14) picks which expert(s) run |
-| **Sparse activation** | Only a subset of experts run per token — the property this module verified numerically (`6` tokens -> `6` expert calls, not `24`) |
-| **Total parameters** | Sum across ALL experts + router — what a MoE checkpoint's file size / "parameter count" headline reflects (verified: `~4.13x` a dense baseline with 4 experts) |
-| **Active parameters** | What a SINGLE token's forward pass actually touches — router + one chosen expert (or `top-k` experts) — the number that matters for inference compute cost, not the headline total |
-| **Load imbalance** | Some experts receiving many more tokens than others — verified above with an untrained router (`5` of `6` tokens to one expert); module 13's topic |
+| Variant | Experts run per token | Total parameters | Source |
+| :--- | :--- | :--- | :--- |
+| Dense FFN | the one FFN | 1 FFN | any Transformer |
+| Top-1 (Switch) | 1 of $n$ | $n$ FFNs + router | Fedus et al. 2021 |
+| Top-2 (GShard, Mixtral) | 2 of $n$ | $n$ FFNs + router | Lepikhin et al. 2020, Jiang et al. 2024 |
+| Dense ensemble (not MoE) | all $n$ | $n$ FFNs | every expert runs on every token |
 
 ---
 
-## 3. Production War Story Post-Mortem
+## 3. Worked Example: Sizing a Server From a Spec Sheet
 
-### Active-Param-Based VRAM Under-Provisioning & Router Expert Hotspotting Outage
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The planning question below is invented to show the arithmetic. The model figures are Mixtral 8x7B's published ones, and every number is computed by the code in the lab (Step 3).
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Rollout Cluster OOM Crash & Tail-Latency Collapse) |
-| **Detection / Resolution Time** | OOM detected in 3 minutes / Hotspotting resolved in 55 minutes |
-| **Impact** | `CrashLoopBackOff` across all inference replicas during initial deploy; after reprovisioning VRAM, `6.4x` p99 decode latency spike on skewed SQL batch traffic (`\$4,800` wasted idle expert GPU hours) |
+**Setup.** Someone proposes serving an MoE model whose paper says "47B parameters, 13B active". Two colleagues disagree. One says "it is a 13B model, so it needs about 26 GB for weights". The other says "it is a 47B model, so it is 3.6 times slower than a 13B one". Both are half right.
 
-#### What Happened
+**What the arithmetic says** (Mixtral 8x7B, computed exactly from its config in the lab):
 
-An AI infrastructure team deployed an open-weight 4-expert MoE model whose headline active parameter count matched their previous dense model. Assuming "same active parameters = same GPU memory requirement," they deployed the model onto single-GPU pods sized strictly for the dense baseline. Every pod immediately crashed with `CUDA Out of Memory` because **all four experts + router weights (`~4.13x` FFN weights)** had to stay resident in VRAM so any token could route to any expert.
+| Quantity | Value | Follows |
+| :--- | :--- | :--- |
+| Total parameters | 46,702,792,704 | memory |
+| Active parameters per token (top-2) | 12,879,925,248 | compute |
+| Weights in bfloat16 | 93.4 GB (87.0 GiB) | total |
+| Rough multiply-adds per token (2 per active weight) | about 25.8 billion | active |
+| Same model if it were dense with the same total | about 93.4 billion per token | for comparison |
 
-After scaling up to a 4-GPU expert-parallel node (one expert per GPU), the team sent a massive batch of homogenous SQL analytics prompts through the cluster. Because the router heavily favored Expert 2 for SQL syntax tokens, GPU 2 received over 80% of tokens in every microbatch while GPUs holding Experts 0 and 3 sat largely idle, turning a balanced parallel node into a single-GPU bottleneck.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Deploy as K8s Rollout
-    participant Node as Single/EP Node
-    participant GPU2 as GPU 2 (Hot Expert 2)
-
-    Deploy->>Node: Load 4-expert MoE on 1 GPU (4.13x FFN)
-    Node-->>Deploy: CUDA OOMKilled (exceeds VRAM)
-    Deploy->>Node: Reprovision on 4-GPU EP node
-    Node->>GPU2: SQL batch routes 82% of tokens to E2
-    Note over Node,GPU2: Experts 0 & 3 idle while GPU 2 queues
-    GPU2-->>Deploy: p99 latency spikes 6.4x (straggler skew)
-```
-
-#### Root Cause Analysis
-
-1. **Conflating active parameters with VRAM footprint:** Per-token active compute only touches `top-k` experts, but serving arbitrary inputs requires keeping 100% of total parameters (`sum(experts) + router`) resident in fast GPU memory or aggressively paged.
-2. **Router expert skew under domain-homogeneous traffic:** Even well-trained routers skew sharply on narrow batch distributions, causing single-expert stragglers under expert parallelism.
-
-#### The Fix & Architectural Hardening
-
-1. **Provision VRAM from total parameters, throughput from active parameters:** Updated cluster sizing calculators to allocate memory strictly using `total_parameters * bytes_per_weight + kv_cache`, reserving active-parameter FLOPs strictly for latency/throughput modeling.
-2. **Capacity factors & multi-domain microbatch mixing:** Added token-routing telemetry tracking per-expert utilization skew and mixed diverse traffic streams inside continuous batching queues to prevent homogeneous batch hotspotting.
+- The first colleague is wrong about memory. Every expert must be loaded, so the weights alone are 93.4 GB: more than one 80 GB GPU holds, before any key-value cache. The 26 GB figure is what the *active* weights would take, and no token knows in advance which weights it will need.
+- The second colleague is wrong about speed. Per token, the model does about the arithmetic of a 12.9B dense model, 27.6% of the work a dense 46.7B model would do.
+- Both fixes come from the Golden Rule. Memory is sized from the total, per-token arithmetic from the active count. (Real serving speed also depends on routing overhead and on how many tokens share a batch, which Lesson 14 returns to; Mixtral's authors note MoE layers suit batched workloads.)
 
 ---
 
-## 4. Multi-Language Production Implementation
+## 4. Runnable Python Example: A Tiny MoE Layer You Can Count
 
-These four implementations model sparse top-$k$ MoE layers, separate total weight VRAM footprints from active per-token compute counts, and detect expert starvation or router hotspotting across batches.
+The program below uses only the standard library, so the Run button runs it in your browser. It counts the parameters of a dense FFN ($d_{model} = 8$, $d_{ff} = 16$, with biases) and of a 4-expert MoE layer built from the same FFN shape, then pushes six random tokens through an untrained top-1 and top-2 layer and counts how many expert runs actually happen. The output was produced by running it.
 
-````carousel
-```go
-// Package moe models total-vs-active parameter accounting and top-k sparse routing telemetry.
-package moe
+### Python (`tiny_moe.py`)
 
-import (
-	"fmt"
-	"sort"
-)
+```python
+import math
+import random
+from collections import Counter
 
-type LayerDimensions struct {
-	DModel     int
-	DFF        int
-	NumExperts int
-	TopK       int
-}
+D_MODEL, D_FF, N_EXPERTS = 8, 16, 4
 
-type AccountingReport struct {
-	DenseFFNParams       int64
-	RouterParams         int64
-	TotalMoEParams       int64
-	ActiveParamsPerToken int64
-	TotalToDenseRatio    float64
-	ActiveCallsForBatch  int
-	EnsembleCalls        int
-}
 
-func ComputeParamAccounting(dim LayerDimensions, batchTokens int) (AccountingReport, error) {
-	if dim.TopK <= 0 || dim.TopK > dim.NumExperts {
-		return AccountingReport{}, fmt.Errorf("invalid topK=%d for numExperts=%d", dim.TopK, dim.NumExperts)
-	}
-	// fc1 (d_model*d_ff + d_ff) + fc2 (d_ff*d_model + d_model)
-	singleExpert := int64(dim.DModel*dim.DFF + dim.DFF + dim.DFF*dim.DModel + dim.DModel)
-	router := int64(dim.DModel*dim.NumExperts + dim.NumExperts)
-	total := int64(dim.NumExperts)*singleExpert + router
-	active := int64(dim.TopK)*singleExpert + router
+def ffn_params(d_model, d_ff):
+    """One feed-forward block with biases: d_model->d_ff, then d_ff->d_model."""
+    return (d_model * d_ff + d_ff) + (d_ff * d_model + d_model)
 
-	return AccountingReport{
-		DenseFFNParams:       singleExpert,
-		RouterParams:         router,
-		TotalMoEParams:       total,
-		ActiveParamsPerToken: active,
-		TotalToDenseRatio:    float64(total) / float64(singleExpert),
-		ActiveCallsForBatch:  batchTokens * dim.TopK,
-		EnsembleCalls:        batchTokens * dim.NumExperts,
-	}, nil
-}
 
-// DispatchTopK routes each token score slice to its top-k experts and reports per-expert counts.
-func DispatchTopK(gateScores [][]float64, topK int) (map[int]int, []int) {
-	counts := make(map[int]int)
-	if len(gateScores) == 0 {
-		return counts, nil
-	}
-	numExperts := len(gateScores[0])
-	type indexedScore struct {
-		idx   int
-		score float64
-	}
-	for _, row := range gateScores {
-		pairs := make([]indexedScore, numExperts)
-		for e, s := range row {
-			pairs[e] = indexedScore{idx: e, score: s}
-		}
-		sort.Slice(pairs, func(i, j int) bool { return pairs[i].score > pairs[j].score })
-		for k := 0; k < topK; k++ {
-			counts[pairs[k].idx]++
-		}
-	}
-	var starved []int
-	for e := 0; e < numExperts; e++ {
-		if counts[e] == 0 {
-			starved = append(starved, e)
-		}
-	}
-	return counts, starved
-}
-```
-<!-- slide -->
-```typescript
-// sparseMoeSimulator.ts
-// Separates VRAM capacity planning (total params) from compute FLOPs (active params) and flags skew.
+def router_params(d_model, n_experts):
+    return d_model * n_experts + n_experts
 
-export interface MoESpec {
-  dModel: number;
-  dFf: number;
-  numExperts: number;
-  topK: number;
-}
 
-export interface MoEResourceSummary {
-  singleExpertParams: number;
-  totalParams: number;
-  activeParamsPerToken: number;
-  vramMultiplierVsDense: number;
-  activeExpertCalls: number;
-  ensembleExpertCalls: number;
-}
+dense = ffn_params(D_MODEL, D_FF)
+router = router_params(D_MODEL, N_EXPERTS)
+total = N_EXPERTS * dense + router
+print(f"dense FFN                : {dense} parameters")
+print(f"router (8 -> 4 + bias)   : {router} parameters")
+print(f"MoE total (4 experts)    : {total} parameters = {total / dense:.2f} x the dense FFN")
+for k in (1, 2):
+    active = k * dense + router
+    print(f"active per token, top-{k}  : {active} parameters = {active / dense:.2f} x the dense FFN")
 
-export interface DispatchTelemetry {
-  expertHistogram: Record<number, number>;
-  starvedExperts: number[];
-  maxSkewRatio: number;
-}
+# A tiny working MoE layer: random weights, no training.
+rng = random.Random(0)
 
-export class SparseMoeSimulator {
-  public static summarizeResources(spec: MoESpec, numTokens: number): MoEResourceSummary {
-    const singleExpertParams =
-      spec.dModel * spec.dFf + spec.dFf + spec.dFf * spec.dModel + spec.dModel;
-    const routerParams = spec.dModel * spec.numExperts + spec.numExperts;
-    const totalParams = spec.numExperts * singleExpertParams + routerParams;
-    const activeParamsPerToken = spec.topK * singleExpertParams + routerParams;
 
+def make_ffn():
     return {
-      singleExpertParams,
-      totalParams,
-      activeParamsPerToken,
-      vramMultiplierVsDense: Number((totalParams / singleExpertParams).toFixed(4)),
-      activeExpertCalls: numTokens * spec.topK,
-      ensembleExpertCalls: numTokens * spec.numExperts,
-    };
-  }
-
-  public static routeAndMeasureBalance(gateLogits: number[][], topK: number): DispatchTelemetry {
-    const numExperts = gateLogits[0]?.length ?? 0;
-    const histogram: Record<number, number> = {};
-    for (let e = 0; e < numExperts; e++) histogram[e] = 0;
-
-    for (const row of gateLogits) {
-      const topIndices = row
-        .map((score, idx) => ({ score, idx }))
-        .sort((a, b) => b.score - a.score)
-        .slice(0, topK)
-        .map((item) => item.idx);
-      for (const idx of topIndices) histogram[idx] += 1;
+        "w1": [[rng.gauss(0, 0.5) for _ in range(D_FF)] for _ in range(D_MODEL)],
+        "b1": [0.0] * D_FF,
+        "w2": [[rng.gauss(0, 0.5) for _ in range(D_MODEL)] for _ in range(D_FF)],
+        "b2": [0.0] * D_MODEL,
     }
 
-    const counts = Object.values(histogram);
-    const totalCalls = counts.reduce((acc, c) => acc + c, 0);
-    const meanLoad = totalCalls / Math.max(1, numExperts);
-    const maxLoad = Math.max(...counts);
-    const starvedExperts = Object.entries(histogram)
-      .filter(([, count]) => count === 0)
-      .map(([idx]) => Number(idx));
 
-    return {
-      expertHistogram: histogram,
-      starvedExperts,
-      maxSkewRatio: Number((maxLoad / Math.max(1e-9, meanLoad)).toFixed(2)),
-    };
-  }
-}
+def run_ffn(p, x):
+    h = [max(0.0, sum(x[i] * p["w1"][i][j] for i in range(D_MODEL)) + p["b1"][j]) for j in range(D_FF)]
+    return [sum(h[j] * p["w2"][j][o] for j in range(D_FF)) + p["b2"][o] for o in range(D_MODEL)]
+
+
+experts = [make_ffn() for _ in range(N_EXPERTS)]
+w_router = [[rng.gauss(0, 1) for _ in range(N_EXPERTS)] for _ in range(D_MODEL)]
+tokens = [[rng.gauss(0, 1) for _ in range(D_MODEL)] for _ in range(6)]
+
+
+def moe_layer(x, k):
+    logits = [sum(x[i] * w_router[i][e] for i in range(D_MODEL)) for e in range(N_EXPERTS)]
+    chosen = sorted(range(N_EXPERTS), key=lambda e: -logits[e])[:k]
+    top = max(logits[e] for e in chosen)
+    exps = {e: math.exp(logits[e] - top) for e in chosen}      # softmax over the chosen logits only
+    z = sum(exps.values())
+    gates = {e: exps[e] / z for e in chosen}
+    out = [0.0] * D_MODEL
+    for e in chosen:                                           # only these experts are run
+        y = run_ffn(experts[e], x)
+        out = [o + gates[e] * v for o, v in zip(out, y)]
+    return out, chosen, gates
+
+
+for k in (1, 2):
+    calls, tally = 0, Counter()
+    for x in tokens:
+        _, chosen, gates = moe_layer(x, k)
+        calls += len(chosen)
+        tally.update(chosen)
+        assert abs(sum(gates.values()) - 1.0) < 1e-12
+    print(f"\ntop-{k}: 6 tokens -> {calls} expert runs (an ensemble would run {6 * N_EXPERTS}); "
+          f"tokens per expert {[tally[e] for e in range(N_EXPERTS)]}")
+_, chosen, gates = moe_layer(tokens[0], 2)
+print("token 0, top-2 gates:", {e: round(g, 3) for e, g in gates.items()})
 ```
-<!-- slide -->
-```python
-"""
-sparse_moe_layer.py
-Clean top-k Mixture-of-Experts PyTorch module exposing total vs. active parameter
-accounting and per-batch expert utilization histograms.
-"""
 
-import collections
-from dataclasses import dataclass
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
+**Output:**
 
+```text
+dense FFN                : 280 parameters
+router (8 -> 4 + bias)   : 36 parameters
+MoE total (4 experts)    : 1156 parameters = 4.13 x the dense FFN
+active per token, top-1  : 316 parameters = 1.13 x the dense FFN
+active per token, top-2  : 596 parameters = 2.13 x the dense FFN
 
-class ExpertFFN(nn.Module):
-    def __init__(self, d_model: int, d_ff: int):
-        super().__init__()
-        self.fc1 = nn.Linear(d_model, d_ff)
-        self.fc2 = nn.Linear(d_ff, d_model)
+top-1: 6 tokens -> 6 expert runs (an ensemble would run 24); tokens per expert [2, 0, 2, 2]
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.fc2(F.relu(self.fc1(x)))
-
-
-@dataclass(frozen=True)
-class MoEForwardStats:
-    total_params: int
-    active_params_per_token: int
-    active_expert_calls: int
-    expert_histogram: dict[int, int]
-
-
-class SparseMoELayer(nn.Module):
-    def __init__(self, d_model: int, d_ff: int, num_experts: int = 4, top_k: int = 1):
-        super().__init__()
-        if not 1 <= top_k <= num_experts:
-            raise ValueError(f"top_k={top_k} must satisfy 1 <= top_k <= {num_experts}")
-        self.num_experts = num_experts
-        self.top_k = top_k
-        self.router = nn.Linear(d_model, num_experts)
-        self.experts = nn.ModuleList([ExpertFFN(d_model, d_ff) for _ in range(num_experts)])
-
-    def forward(self, tokens: torch.Tensor) -> tuple[torch.Tensor, MoEForwardStats]:
-        gate_logits = self.router(tokens)
-        top_vals, top_idx = gate_logits.topk(self.top_k, dim=-1)
-        weights = F.softmax(top_vals, dim=-1)
-
-        out = torch.zeros_like(tokens)
-        calls = 0
-        chosen_experts: list[int] = []
-
-        for tok_i in range(tokens.shape[0]):
-            for slot in range(self.top_k):
-                exp_id = int(top_idx[tok_i, slot].item())
-                out[tok_i] += weights[tok_i, slot] * self.experts[exp_id](tokens[tok_i])
-                calls += 1
-                chosen_experts.append(exp_id)
-
-        single_expert_params = sum(p.numel() for p in self.experts[0].parameters())
-        router_params = sum(p.numel() for p in self.router.parameters())
-        total_params = self.num_experts * single_expert_params + router_params
-        active_params = self.top_k * single_expert_params + router_params
-
-        stats = MoEForwardStats(
-            total_params=total_params,
-            active_params_per_token=active_params,
-            active_expert_calls=calls,
-            expert_histogram=dict(sorted(collections.Counter(chosen_experts).items())),
-        )
-        return out, stats
+top-2: 6 tokens -> 12 expert runs (an ensemble would run 24); tokens per expert [2, 1, 5, 4]
+token 0, top-2 gates: {0: 0.736, 1: 0.264}
 ```
-<!-- slide -->
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
 
-namespace BackendRoadmap.GenAI.MixtureOfExperts;
-
-public sealed record MoECapacityMetrics(
-    long DenseBaselineParams,
-    long TotalMoEParams,
-    long ActiveParamsPerToken,
-    double TotalToDenseRatio,
-    int ActiveExpertCalls,
-    int EnsembleExpertCalls);
-
-public static class SparseMoERouter
-{
-    public static MoECapacityMetrics AnalyzeLayer(
-        int dModel,
-        int dFf,
-        int numExperts,
-        int topK,
-        int batchTokens)
-    {
-        if (topK < 1 || topK > numExperts)
-            throw new ArgumentOutOfRangeException(nameof(topK));
-
-        long singleExpert = ((long)dModel * dFf + dFf) + ((long)dFf * dModel + dModel);
-        long router = (long)dModel * numExperts + numExperts;
-        long total = numExperts * singleExpert + router;
-        long active = topK * singleExpert + router;
-
-        return new MoECapacityMetrics(
-            DenseBaselineParams: singleExpert,
-            TotalMoEParams: total,
-            ActiveParamsPerToken: active,
-            TotalToDenseRatio: total / (double)singleExpert,
-            ActiveExpertCalls: batchTokens * topK,
-            EnsembleExpertCalls: batchTokens * numExperts);
-    }
-
-    public static IReadOnlyDictionary<int, int> TallyTopKDispatch(double[][] gateLogits, int topK)
-    {
-        var counts = new Dictionary<int, int>();
-        foreach (double[] row in gateLogits)
-        {
-            var topExperts = row
-                .Select((score, idx) => (score, idx))
-                .OrderByDescending(x => x.score)
-                .Take(topK);
-
-            foreach (var (_, idx) in topExperts)
-            {
-                counts[idx] = counts.GetValueOrDefault(idx) + 1;
-            }
-        }
-        return counts;
-    }
-}
-```
-````
+Four experts give 4.13 times the parameters of one FFN (4 times from the experts, a little extra from the 36-parameter router), but six tokens cause only 6 expert runs with top-1 and 12 with top-2, not the 24 a dense ensemble would run. The weights are random and untrained, so the router's choices and the gate values mean nothing; the program shows the *counting*, not what a trained router learns. Even this untrained router left one of the four experts with no tokens under top-1 (the top-1 tally has a `0` in it); the lab measures how much of that is just six being a small sample.
 
 ---
 
-## 5. Practical Hands-On Verification CLI Workflows
+## Going deeper: the same count on a real model
 
-### CLI Verification 1: Exact Parameter Scaling vs. Active Compute ($E \in \{1, 4, 8\}$, Top-1 & Top-2)
+The toy has four experts and biases. A real MoE model has more, larger experts, no biases, and many other parts that are *not* duplicated. Mixtral 8x7B's Table 1 gives: `dim` 4096, 32 layers, 32 heads of width 128, 8 key/value heads, `hidden_dim` 14,336, 32,000 vocabulary entries, 8 experts, top 2. Its config on the Hugging Face Hub adds that the input embedding and output head are not tied, and the weight listing shows per layer one `gate.weight` (the router), eight experts each with three matrices (`w1`, `w2`, `w3`, the SwiGLU of Lesson 11) and two norm weights.
 
-Verify directly in Python how total parameter count scales linearly with $E$ (`280 -> 1156 -> 2312`) while active expert calls depend strictly on `tokens x top_k` rather than `num_experts x tokens`:
+```python
+dim, hidden, layers, n_heads, n_kv, head_dim = 4096, 14336, 32, 32, 8, 128
+experts, top_k, vocab = 8, 2, 32000
 
-```bash
-python -c "
+expert = 3 * dim * hidden                                  # SwiGLU: gate, up, down (no biases)
+attention = 2 * dim * dim + 2 * dim * (n_kv * head_dim)    # q, o and k, v
+router = dim * experts
+norms = 2 * dim
+embed = 2 * vocab * dim                                    # input embedding and output head, not tied
+
+shared_per_layer = attention + router + norms
+total = layers * (shared_per_layer + experts * expert) + embed + dim
+active = layers * (shared_per_layer + top_k * expert) + embed + dim
+
+print(f"one expert (SwiGLU)      {expert:>15,}")
+print(f"all 8 experts, one layer {experts * expert:>15,}")
+print(f"total parameters         {total:>15,}")
+print(f"active per token (top-2) {active:>15,}")
+print(f"bf16 weights, total      {total * 2:>15,} bytes")
+print(f"files listed on the Hub  {93_405_585_408:>15,} bytes   difference: {total * 2 - 93_405_585_408}")
+print(f"experts' share of total  {100 * layers * experts * expert / total:.1f}%")
+print(f"active / total           {100 * active / total:.1f}%")
+```
+
+**Output:**
+
+```text
+one expert (SwiGLU)          176,160,768
+all 8 experts, one layer   1,409,286,144
+total parameters          46,702,792,704
+active per token (top-2)  12,879,925,248
+bf16 weights, total       93,405,585,408 bytes
+files listed on the Hub   93,405,585,408 bytes   difference: 0
+experts' share of total  96.6%
+active / total           27.6%
+```
+
+The `93,405,585,408` is `metadata.total_size` from the `model.safetensors.index.json` of `mistralai/Mixtral-8x7B-v0.1` on the Hugging Face Hub (read on 2026-12-23), so the count matches the published files to the byte, and it also matches the paper's rounded "47B" and "13B". Things to read off it:
+
+- **The experts are almost the whole model.** 96.6% of the weights are expert weights. "8x7B" does not mean 8 times a 7B model: attention, embeddings and norms are shared, which is why the total is 46.7B and not 56B. (The Mixtral abstract says it has the same architecture as Mistral 7B, except that each layer is composed of 8 feed-forward blocks.)
+- **The router is almost free.** One router is $4096 \times 8 = 32{,}768$ numbers, about 0.002% of one layer's expert weights.
+- **Active means 2 experts in every layer, not 2 experts in total.** It is the shared parts plus 2 of the 8 experts in each of the 32 layers, and each layer picks its own two, so a token can use a different pair in each of 32 layers. That is why the paper says each token "has access to 47B parameters" yet uses only 13B.
+- **GShard did it differently.** It replaced *every other* feed-forward layer by an MoE layer (Section 2.1 of its paper); Mixtral replaces all of them.
+
+**One honest limit.** Active parameters predict *arithmetic*, not wall-clock time. Routing adds work, experts spread over several GPUs must exchange tokens, and at a batch of one token the weights of two experts per layer still have to be read from memory. The Mixtral authors say sparse layers "are more suitable for batched workloads". Treat active-parameter ratios as a first estimate, never as a speed promise.
+
+---
+
+## Hands-on lab: count what an MoE layer stores and what a token uses
+
+**Goal.** By the end you will have swept the expert count and top-k on the toy layer and seen that total grows with experts while active grows with k; measured how unbalanced an untrained random router really is on 6 tokens and on 600; and turned Mixtral's counts into memory and per-token arithmetic for a sizing question. All three steps are standard-library Python (Run button).
+
+### Step 1: Sweep experts and top-k
+
+```python
 d_model, d_ff = 8, 16
 dense = (d_model * d_ff + d_ff) + (d_ff * d_model + d_model)
-for e in (1, 4, 8):
+print(f"dense FFN = {dense} parameters\n")
+print(f"{'experts':>7} {'top-k':>5} {'total':>6} {'x dense':>8} {'active':>7} {'x dense':>8} {'runs for 6 tokens':>18} {'ensemble runs':>14}")
+for e in (1, 4, 8, 64):
     router = d_model * e + e if e > 1 else 0
-    total = e * dense + router
     for k in ([1] if e == 1 else [1, 2]):
-        active = k * dense + router
-        print(f'E={e} top-{k} | dense={dense} | total={total:<4} ({total/dense:.2f}x) | active={active:<3} | calls_for_6_toks={6*k} (vs ensemble {6*e})')
-"
+        total, active = e * dense + router, k * dense + router
+        print(f"{e:>7} {k:>5} {total:>6} {total / dense:>8.2f} {active:>7} {active / dense:>8.2f} {6 * k:>18} {6 * e:>14}")
 ```
 
-**Expected Output:**
+**Output:**
+
 ```text
-E=1 top-1 | dense=280 | total=280  (1.00x) | active=280 | calls_for_6_toks=6 (vs ensemble 6)
-E=4 top-1 | dense=280 | total=1156 (4.13x) | active=316 | calls_for_6_toks=6 (vs ensemble 24)
-E=4 top-2 | dense=280 | total=1156 (4.13x) | active=596 | calls_for_6_toks=12 (vs ensemble 24)
-E=8 top-1 | dense=280 | total=2312 (8.26x) | active=352 | calls_for_6_toks=6 (vs ensemble 48)
-E=8 top-2 | dense=280 | total=2312 (8.26x) | active=632 | calls_for_6_toks=12 (vs ensemble 48)
+dense FFN = 280 parameters
+
+experts top-k  total  x dense  active  x dense  runs for 6 tokens  ensemble runs
+      1     1    280     1.00     280     1.00                  6              6
+      4     1   1156     4.13     316     1.13                  6             24
+      4     2   1156     4.13     596     2.13                 12             24
+      8     1   2312     8.26     352     1.26                  6             48
+      8     2   2312     8.26     632     2.26                 12             48
+     64     1  18496    66.06     856     3.06                  6            384
+     64     2  18496    66.06    1136     4.06                 12            384
 ```
 
-### CLI Verification 2: Untrained Router Load Skew & Expert Starvation Across Seeds
+With 64 experts the layer stores 66 times the parameters of one FFN, yet a token with top-1 uses only 3.06 times (the router's 576 numbers are what grow) and the six tokens still cost 6 expert runs. Total grows with the number of experts, active grows with $k$, and the ensemble column, which is what you would pay without sparse routing, grows with both tokens and experts.
 
-Verify across multiple random seeds that an untrained linear router repeatedly produces uneven tallies and starved (`0`-token) experts:
+### Change one thing and predict
 
-```bash
-python -c "
-import random, collections
-for seed in (0, 7, 42):
+Change the loop to `for e in (8,)` and `for k in [1, 2, 4]`. **Before you run it**, predict the active parameters for $k = 4$ and the ratio to the dense FFN.
+
+<details>
+<summary>Answer</summary>
+
+The router for 8 experts is $8 \times 8 + 8 = 72$ numbers and each expert is 280, so active = $4 \times 280 + 72 = 1{,}192$, which is $1{,}192 / 280 = 4.26$ times the dense FFN, while the total stays at 2,312 (8.26 times). Going from $k = 2$ to $k = 4$ doubled the per-token expert work and left the memory unchanged: $k$ is a compute dial, the number of experts is a memory dial.
+</details>
+
+### Step 2: How unbalanced is a random router?
+
+An untrained router is a random linear layer. Count which expert each token picks (top-1), for six seeds with 6 tokens each, then for three seeds with 600 tokens.
+
+```python
+import random
+from collections import Counter
+
+D_MODEL, N_EXPERTS = 8, 4
+
+
+def tally_for_seed(seed, n_tokens=6):
+    """Untrained random router: which expert does each token pick (top-1)?"""
     rng = random.Random(seed)
-    weights = [[rng.gauss(0, 1) for _ in range(4)] for _ in range(8)]
-    bias = [rng.gauss(0, 0.5) for _ in range(4)]
-    chosen = []
-    for _ in range(6):
-        tok = [rng.gauss(0, 1) for _ in range(8)]
-        scores = [sum(tok[j]*weights[j][e] for j in range(8)) + bias[e] for e in range(4)]
-        chosen.append(scores.index(max(scores)))
-    counts = dict(sorted(collections.Counter(chosen).items()))
-    starved = [e for e in range(4) if e not in counts]
-    print(f'seed={seed:<2} | chosen={chosen} | tally={counts} | starved_experts={starved}')
-"
+    w = [[rng.gauss(0, 1) for _ in range(N_EXPERTS)] for _ in range(D_MODEL)]
+    picks = []
+    for _ in range(n_tokens):
+        x = [rng.gauss(0, 1) for _ in range(D_MODEL)]
+        logits = [sum(x[i] * w[i][e] for i in range(D_MODEL)) for e in range(N_EXPERTS)]
+        picks.append(logits.index(max(logits)))
+    return Counter(picks)
+
+
+for seed in range(6):
+    c = tally_for_seed(seed)
+    counts = [c[e] for e in range(N_EXPERTS)]
+    idle = counts.count(0)
+    print(f"seed {seed}: tokens per expert {counts}, idle experts {idle}, busiest expert has {max(counts)} of 6")
+
+# with 600 tokens the imbalance looks different
+for seed in range(3):
+    c = tally_for_seed(seed, 600)
+    print(f"seed {seed}, 600 tokens: tokens per expert {[c[e] for e in range(N_EXPERTS)]}")
 ```
 
-**Expected Output:**
+**Output:**
+
 ```text
-seed=0  | chosen=[2, 1, 0, 3, 1, 0] | tally={0: 2, 1: 2, 2: 1, 3: 1} | starved_experts=[]
-seed=7  | chosen=[3, 3, 2, 3, 3, 3] | tally={2: 1, 3: 5} | starved_experts=[0, 1]
-seed=42 | chosen=[3, 3, 2, 1, 1, 1] | tally={1: 3, 2: 1, 3: 2} | starved_experts=[0]
+seed 0: tokens per expert [1, 0, 2, 3], idle experts 1, busiest expert has 3 of 6
+seed 1: tokens per expert [2, 3, 0, 1], idle experts 1, busiest expert has 3 of 6
+seed 2: tokens per expert [0, 3, 1, 2], idle experts 1, busiest expert has 3 of 6
+seed 3: tokens per expert [1, 1, 3, 1], idle experts 0, busiest expert has 3 of 6
+seed 4: tokens per expert [2, 2, 1, 1], idle experts 0, busiest expert has 2 of 6
+seed 5: tokens per expert [0, 1, 4, 1], idle experts 1, busiest expert has 4 of 6
+seed 0, 600 tokens: tokens per expert [182, 141, 125, 152]
+seed 1, 600 tokens: tokens per expert [115, 186, 132, 167]
+seed 2, 600 tokens: tokens per expert [175, 183, 87, 155]
 ```
 
-### Hands-on exercises
+With 6 tokens an idle expert is common (4 seeds of 6), but that is mostly a small-sample effect: with 600 tokens no expert is idle, and the shares run from 87 to 186 against a perfectly even 150. So a random router is only *moderately* uneven. The serious problem is different and happens during training: Shazeer et al. observed that the gating network "tends to converge to a state where it always produces large weights for the same few experts" and that this is "self-reinforcing, as the favored experts are trained more rapidly and thus are selected even more". Lesson 13 is about stopping that.
 
-#### 1. Reproduce the parameter-count and active-compute comparison at a different expert count
+### Step 3: Size the server from the spec sheet
 
-Re-run the verified PyTorch code above with `num_experts = 8` instead of `4`. Confirm the total-params-to-dense ratio moves toward roughly `8x` (plus router overhead) while the number of active expert calls for the same 6 tokens stays exactly `6` — the ratio scales with expert count, the active-compute count does not.
+```python
+total, active = 46_702_792_704, 12_879_925_248     # Mixtral 8x7B, from the Going deeper block
+for name, n in (("total (what you store)", total), ("active (what a token uses)", active)):
+    print(f"{name:<27} weights in bf16 {n * 2 / 1e9:6.1f} GB ({n * 2 / 2**30:5.1f} GiB), about {2 * n / 1e9:5.1f} GFLOPs per token")
+print(f"active / total = {active / total:.3f}")
+print(f"an 80 GiB GPU = {80 * 2**30 / 1e9:.1f} GB; Mixtral's files = {93_405_585_408 / 2**30:.1f} GiB")
+```
 
-#### 2. Switch from top-1 to top-2 routing and recount active calls
+**Output:**
 
-Modify the routing loop to select each token's **top-2** highest-scoring experts (`gate_logits.topk(2, dim=-1)`) instead of the single argmax, and run both chosen experts per token (a common real-world choice — covered further in module 14's Mixtral). Confirm the active expert calls for 6 tokens becomes `12`, not `6` — twice the per-token compute of top-1, still far less than running all `num_experts` experts on every token.
+```text
+total (what you store)      weights in bf16   93.4 GB ( 87.0 GiB), about  93.4 GFLOPs per token
+active (what a token uses)  weights in bf16   25.8 GB ( 24.0 GiB), about  25.8 GFLOPs per token
+active / total = 0.276
+an 80 GiB GPU = 85.9 GB; Mixtral's files = 87.0 GiB
+```
 
-#### 3. Observe load imbalance across several random seeds
+"GFLOPs per token" uses the usual rule of thumb of 2 operations (one multiply, one add) per weight used, and ignores the attention scores, so it is an estimate of the matrix-multiply work only. The weights alone, 87.0 GiB, are larger than an 80 GiB GPU, before any key-value cache, while the active weights alone would be 24.0 GiB.
 
-Re-run the six-token routing example with three different `torch.manual_seed()` values. Confirm that an uneven distribution (some experts near-zero, one or two dominant) appears repeatedly with an untrained router, rather than being a one-off property of seed `0` — this is what motivates module 13's load-balancing losses as a real training concern, not a hypothetical one.
+### Stretch
 
-### Independent challenge
+A layer has $d_{model} = 1024$, a SwiGLU expert of width 4096 with no biases (three matrices), 64 experts, top-2, and a bias-free router. Compute the total and the active parameter count of this one layer and the ratio between them. No solution is given.
 
-A colleague reviewing a MoE model's spec sheet says: "This model has 8x more parameters than our current dense model, so it must need roughly 8x the GPU memory and 8x the inference latency to serve." Using this module's verified findings, explain what's right and what's wrong about this statement.
+### What you should have noticed
 
-<details><summary>Discussion</summary>
+Parameters and per-token work come apart in an MoE layer, and they come apart along two different dials: the number of experts sets memory, $k$ sets compute. On a real model the arithmetic landed exactly on the published file size, which means the two-count habit (total for memory, active for compute) is not an approximation you can wave away, it is a bookkeeping rule you can check. And a random router's imbalance is mild; the dangerous imbalance appears when training reinforces it.
 
-The memory claim is largely right: serving a model means holding (or being able to page in) all of its weights, so an `8x`-larger total parameter count does mean roughly `8x` more storage/memory footprint for the weights themselves — this module's own parameter count (`1156` vs. `280`, roughly `4x` with 4 experts) confirms total params scale directly with expert count. The latency claim is wrong, and this module verified exactly why: a single token's forward pass through a top-1-routed MoE layer calls only **one** expert, the same active compute as the dense baseline — verified directly (`6` tokens, `6` expert calls, not `num_experts x 6`). Per-token inference latency for the MoE layer itself is much closer to the dense model's latency than to "8x the compute," which is the entire trade-off MoE architectures are designed around: more capacity (and more memory to hold it) without a proportional per-token compute cost. The one caveat worth raising back: if experts are unevenly loaded (this module's own verified finding), real-world serving batches may not distribute perfectly evenly across experts, which can matter for actual measured throughput — a nuance worth flagging, but a separate concern from the "8x latency" claim itself, which this module's active-compute count directly contradicts.
+---
 
+## Operational Validation Checkpoints
+
+<details>
+<summary><b>Checkpoint 1: A spec sheet says "8x more parameters than our dense model". What do you conclude about memory and latency?</b></summary>
+
+**Analysis:** Memory: roughly 8 times more weights must be stored (if the extra is all expert weights, a little less because shared parts do not grow). Compute per token: it depends on $k$, not on the 8. If the model routes each token to 1 or 2 experts, per-token arithmetic is a small multiple of one dense FFN's. Latency in practice also depends on batching and on how experts are placed across devices, so ask for measurements before promising a number.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: Why does an MoE layer replace the FFN and not the attention block?</b></summary>
+
+**Analysis:** The FFN works on each token separately, so different tokens can go to different experts without affecting each other. Attention combines information across positions, so there is no per-token unit of work to hand to an expert. The Mixtral paper states that the MoE layer "is applied independently per token and replaces the feed-forward (FFN) sub-block".
+</details>
+
+<details>
+<summary><b>Checkpoint 3: Is an MoE model with 8 experts the same as an ensemble of 8 models?</b></summary>
+
+**Analysis:** No. An ensemble runs all 8 models on every input and averages them. An MoE layer runs only the chosen $k$ experts per token, and in Mixtral the choice is made again at every layer for every token. Attention, embeddings and norms are shared by all experts, which is why Mixtral's total is 46.7B and not 8 times 7B.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Assuming "N experts" means N times the compute per token.** This module's own verified numbers show active expert calls equal the number of tokens processed (times `top-k`, if `k > 1`), not `num_experts x num_tokens` — total *parameters* scale with expert count; per-token active *compute* does not.
-- **Assuming a randomly initialized router already balances load.** This module's own verified tally (`{2: 5, 1: 1}` out of 4 possible experts, on 6 tokens) shows the opposite — real load balancing needs a mechanism, which module 13 covers. Don't assume it's automatic.
-- **Confusing "total parameters" and "active parameters" when reading a MoE model's spec sheet.** A headline parameter count for a MoE model reflects every expert's weights combined (this module's `~4.13x`-a-dense-baseline number); the number that predicts per-token inference compute is the much smaller active-parameter count (the router plus whichever expert(s) it chose).
-- **Assuming MoE replaces attention.** It doesn't — this module's MoE layer replaces the feed-forward block specifically, reusing Track 02 Module 09's finding that the FFN processes each token independently (which is exactly what makes per-token expert routing possible in the first place; attention's cross-token mixing has no equivalent per-token routing decision to make).
-- **Treating this module's top-1 routing as the only real-world choice.** Top-2 (or higher) routing is common and covered in Exercise 2 and Module 14 (Mixtral); this module used top-1 specifically because it's the simplest version to verify the core parameter-vs-compute trade-off cleanly.
+- **What is an MoE layer?** A router plus $E$ parallel feed-forward blocks (experts) that replaces the single FFN of a Transformer block; each token is sent to only the top $k$ experts and their outputs are added with softmax weights.
+- **Which count decides memory and which decides speed?** Total parameters decide memory (Mixtral 8x7B: 46,702,792,704, which is 93.4 GB in bfloat16), and active parameters decide per-token arithmetic (12,879,925,248, about 27.6% of the total).
+- **How can the toy layer have 4.13 times the parameters at 1.13 times the cost?** Four experts of 280 parameters plus a 36-parameter router give 1,156 stored, but with top-1 a token runs one expert and the router, 316.
+- **Why does MoE replace the feed-forward block and not attention?** The FFN treats each token separately, so tokens can be routed independently, while attention mixes positions.
+- **Is "8x7B" eight times a 7B model?** No: only the feed-forward blocks are multiplied by 8 while attention, embeddings and norms are shared, so the experts hold 96.6% of the weights and the total is 46.7B, not 56B.
+- **Is a random router badly unbalanced?** Only a little: with 600 tokens the shares ranged from 87 to 186 against an even 150; the dangerous imbalance is the self-reinforcing one that Shazeer et al. saw during training.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Sizing GPU VRAM vs. compute throughput from an MoE spec sheet</strong></summary>
-
-When deploying an 8-expert top-2 MoE model, allocate **GPU VRAM** from **total parameters** (all 8 experts must stay resident or rapidly pageable in GPU memory), while forecasting **per-token FLOPs and compute latency** from **active parameters** (`2` chosen experts + router + shared attention stack), accounting separately for all-to-all communication and potential expert skew.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Why MoE replaces the FFN sub-layer instead of self-attention</strong></summary>
-
-Self-attention mixes information across all tokens in a sequence, requiring every token to query keys/values across sequence positions. By contrast, the FFN operates strictly token-by-token (`[batch, seq, d_model]`), allowing a lightweight linear router to dispatch token $i$ to Expert 2 and token $j$ to Expert 1 independently without breaking cross-token sequence math.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Diagnosing starved experts and training collapse</strong></summary>
-
-If early training metrics show an untrained router sending `5/6` (or `> 80%`) of tokens to one expert while two experts receive `0` tokens, those unvisited experts receive zero gradient updates and never learn useful representations — creating a self-reinforcing rich-get-richer collapse. Module 13 solves this with auxiliary load-balancing losses.
-
-</details>
-
-### Checkpoint quiz
-
-1. What did the verified parameter-count comparison show about total MoE parameters versus a same-shape dense FFN, using 4 experts?
-2. For 6 input tokens routed top-1 across 4 experts, how many total expert calls were verified — and how does that number relate to `num_experts x num_tokens`?
-3. What did the verified expert-usage tally show about an untrained router's load distribution, and which later module addresses this directly?
-4. What specific transformer sub-layer does an MoE layer typically replace, and what property of that sub-layer (established in Track 02) makes per-token expert routing possible?
-5. Why is "total parameter count" alone a misleading number for predicting a MoE model's per-token inference cost, per this module's own verified findings?
-
-<details><summary>Answers</summary>
-
-1. Four experts (plus a small router) produced roughly `4.13x` the parameters of a single same-shape dense FFN (`1156` vs. `280`) — close to the expected `4x` from four full-sized expert FFNs, plus router overhead.
-2. Exactly `6` — one expert call per token, verified directly in code. This is far less than `num_experts x num_tokens` (which would be `24` for 4 experts and 6 tokens) — top-1 routing means each token only ever touches one expert, not all of them.
-3. It showed a real, uneven distribution: `5` of `6` tokens routed to one expert, `1` to another, and `2` of the `4` experts receiving zero tokens at all. Module 13 (MoE Routing and Load Balancing) covers the auxiliary losses designed to fix this.
-4. The feed-forward network (FFN). Track 02 Module 09 established that the FFN processes each token independently with no cross-token mixing, which is exactly what allows different tokens to be routed to different experts without disturbing each other.
-5. Total parameter count reflects every expert's weights combined, but a single token's forward pass only activates the router plus its chosen expert(s) — this module verified active expert calls equal the token count (times `top-k`), not the expert count times the token count, so per-token compute stays close to a single dense FFN's cost regardless of how many total experts exist.
-
-</details>
+- **expert**: one feed-forward block among several in an MoE layer, all of the same shape.
+- **router (gate)**: a small linear layer that gives each token a score for every expert.
+- **top-k routing**: only the $k$ highest-scoring experts run for a token, and a softmax over their scores gives the weights.
+- **total (sparse) parameters**: every weight in the model, all experts included; this sets memory.
+- **active parameters**: the weights a single token actually passes through; this sets arithmetic per token.
+- **conditional computation**: using only part of a network for each input.
+- **dense ensemble**: running every model on every input and combining them, which MoE avoids.
 
 ---
 
-## Further reading & sources
+## Further Reading & Sources
 
-- [Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer (Shazeer et al., 2017)](https://arxiv.org/abs/1701.06538) - the paper that introduced the sparsely-gated MoE layer this module's verified top-1 routing example is modeled on, including the load-imbalance problem this module surfaced and module 13 addresses.
-- [Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity (Fedus et al., 2021)](https://arxiv.org/abs/2101.03961) - simplifies routing to top-1 (exactly this module's choice) and reports real total-vs-active parameter trade-offs at much larger scale than this module's toy example.
-- [Track 02, Module 09: The Feed-Forward Network — Per-Token Processing](../../02-transformer-architecture/12-the-feed-forward-network/README.md) - the source of the "FFN processes each token independently" finding this module relies on to explain why per-token expert routing is architecturally possible.
+- [Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer (Shazeer et al., 2017)](https://arxiv.org/abs/1701.06538) - the layer, up to 137B parameters, and Section 4 on balancing expert utilization.
+- [GShard: Scaling Giant Models with Conditional Computation and Automatic Sharding (Lepikhin et al., 2020)](https://arxiv.org/abs/2006.16668) - MoE in a Transformer: every other FFN layer, top-2 gating, expert capacity.
+- [Switch Transformers (Fedus, Zoph, Shazeer, 2021)](https://arxiv.org/abs/2101.03961) - top-1 routing and the expert capacity formula.
+- [Mixtral of Experts (Jiang et al., 2024)](https://arxiv.org/abs/2401.04088) - Table 1 (the configuration), Section 2.1 (the gate and active versus total parameters).
+- [Mixtral-8x7B-v0.1 on the Hugging Face Hub](https://huggingface.co/mistralai/Mixtral-8x7B-v0.1) - `config.json` and `model.safetensors.index.json` used for the count.
+
+---
 
 ## Next
 
-[Module 13: MoE Routing and Load Balancing](../13-moe-routing-and-load-balancing/README.md)
+Continue to **[13-moe-routing-and-load-balancing](../13-moe-routing-and-load-balancing/README.md)** to see how routers are trained to spread tokens across experts, and what happens to tokens that arrive at a full expert.
