@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="140" viewBox="0 0 428 140" role="img">
+<title>Green offsets are complete. The checkpoint cannot skip an unfinished record.</title>
+<rect x=".5" y=".5" width="427" height="139" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<rect x="15.5" y="15" width="65" height="30" rx="5" fill="#ecebef"/>
+<text x="48" y="35" font-size="14" fill="#233654">10</text>
+<rect x="93.5" y="15" width="65" height="30" rx="5" fill="#ecebef"/>
+<text x="126" y="35" font-size="14" fill="#233654">11</text>
+<rect x="171.5" y="15" width="65" height="30" rx="5" fill="#096959"/>
+<text x="204" y="35" font-size="14" fill="white">12</text>
+<text x="326" y="35" font-size="14" fill="#233654">Resume at 10</text>
+<rect x="15.5" y="55" width="65" height="30" rx="5" fill="#096959"/>
+<text x="48" y="75" font-size="14" fill="white">10</text>
+<rect x="93.5" y="55" width="65" height="30" rx="5" fill="#ecebef"/>
+<text x="126" y="75" font-size="14" fill="#233654">11</text>
+<rect x="171.5" y="55" width="65" height="30" rx="5" fill="#096959"/>
+<text x="204" y="75" font-size="14" fill="white">12</text>
+<text x="326" y="75" font-size="14" fill="#233654">Resume at 11</text>
+<rect x="15.5" y="95" width="65" height="30" rx="5" fill="#096959"/>
+<text x="48" y="115" font-size="14" fill="white">10</text>
+<rect x="93.5" y="95" width="65" height="30" rx="5" fill="#096959"/>
+<text x="126" y="115" font-size="14" fill="white">11</text>
+<rect x="171.5" y="95" width="65" height="30" rx="5" fill="#096959"/>
+<text x="204" y="115" font-size="14" fill="white">12</text>
+<text x="326" y="115" font-size="14" fill="#233654">Resume at 13</text>
+</g></svg>

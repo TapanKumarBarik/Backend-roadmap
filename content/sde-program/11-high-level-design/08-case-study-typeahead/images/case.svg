@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="141" viewBox="0 0 428 141" role="img">
+<title>At hour 2 cat leads. The tie between cab and car breaks alphabetically.</title>
+<rect x=".5" y=".5" width="427" height="140" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<path d="M111 71 L188 29" stroke="#61718b" stroke-width="1.8"/>
+<path d="M188 29 L185 35" stroke="#61718b" stroke-width="1.8"/>
+<path d="M188 29 L181 29" stroke="#61718b" stroke-width="1.8"/>
+<rect x="189" y="14" width="68" height="30" rx="5" fill="#e2ebfa"/>
+<text x="223" y="34" font-size="14" fill="#233654">cat</text>
+<rect x="270" y="19" width="102" height="20" fill="#096959"/>
+<text x="387" y="34" font-size="14" fill="#233654">3</text>
+<path d="M111 71 L188 71" stroke="#61718b" stroke-width="1.8"/>
+<path d="M188 71 L182 75" stroke="#61718b" stroke-width="1.8"/>
+<path d="M188 71 L182 67" stroke="#61718b" stroke-width="1.8"/>
+<rect x="189" y="56" width="68" height="30" rx="5" fill="#e2ebfa"/>
+<text x="223" y="76" font-size="14" fill="#233654">cab</text>
+<rect x="270" y="61" width="68" height="20" fill="#096959"/>
+<text x="387" y="76" font-size="14" fill="#233654">2</text>
+<path d="M111 71 L188 113" stroke="#61718b" stroke-width="1.8"/>
+<path d="M188 113 L181 113" stroke="#61718b" stroke-width="1.8"/>
+<path d="M188 113 L185 107" stroke="#61718b" stroke-width="1.8"/>
+<rect x="189" y="98" width="68" height="30" rx="5" fill="#e2ebfa"/>
+<text x="223" y="118" font-size="14" fill="#233654">car</text>
+<rect x="270" y="103" width="68" height="20" fill="#096959"/>
+<text x="387" y="118" font-size="14" fill="#233654">2</text>
+<rect x="16.5" y="56" width="93" height="30" rx="5" fill="#096959"/>
+<text x="63" y="76" font-size="14" fill="white">ca</text>
+</g></svg>

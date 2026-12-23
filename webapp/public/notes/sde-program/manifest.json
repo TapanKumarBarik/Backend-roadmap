@@ -534,6 +534,24 @@
       "source": "ec8b6ee1a0cf3e23",
       "pages": 9,
       "bytes": 576828
+    },
+    "11-high-level-design/01-hld-basics-and-consistent-hashing": {
+      "file": "notes/sde-program/11-high-level-design/01-hld-basics-and-consistent-hashing.pdf",
+      "source": "21c3fea6662d2818",
+      "pages": 10,
+      "bytes": 613224
+    },
+    "11-high-level-design/07-nosql-internals": {
+      "file": "notes/sde-program/11-high-level-design/07-nosql-internals.pdf",
+      "source": "43848bbd1ef85ada",
+      "pages": 10,
+      "bytes": 604524
+    },
+    "11-high-level-design/13-s3-and-quadtrees": {
+      "file": "notes/sde-program/11-high-level-design/13-s3-and-quadtrees.pdf",
+      "source": "488c5ddd2292095d",
+      "pages": 10,
+      "bytes": 603593
     }
   }
 }

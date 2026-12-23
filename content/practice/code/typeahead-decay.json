@@ -1,0 +1,50 @@
+{
+  "title": "Typeahead with time decay",
+  "topic": "backend-coding",
+  "difficulty": "advanced",
+  "module": "sde-program/11-high-level-design/08-case-study-typeahead/README.md",
+  "description": "Rank matching phrases by decayed popularity at a fixed hour.",
+  "statement": "Implement `suggest(events, prefix, now, k)`. Each event is a tuple `(hour, phrase, count)` of a nonnegative integer hour, a nonempty lowercase ASCII phrase and a positive count. Hours can arrive out of order. Ignore events after `now`. Score each matching event as `count / (2 ** (now - hour))`. Add contributions for the same phrase before ranking.\n\nReturn at most `k` distinct phrases starting with the exact prefix, highest score first. Break ties alphabetically. An empty prefix matches everything. Return an empty list when `k <= 0` or nothing matches. All hours including `now` are between 0 and 48 inclusive. There can be up to 10,000 events.\n\nFor `[(0, \"car\", 8), (2, \"cat\", 3)]` at hour 2 with prefix `\"ca\"` and k = 2, return `[\"cat\", \"car\"]`. Their scores are 3 and 2.",
+  "starter": "def suggest(events, prefix, now, k):\n    \"\"\"Rank matching phrases by decayed popularity at a fixed hour.\"\"\"\n    ...\n",
+  "tests": [
+    {
+      "name": "recent activity wins",
+      "code": "assert suggest([(0,\"car\",8),(2,\"cat\",3)],\"ca\",2,2)==[\"cat\",\"car\"]"
+    },
+    {
+      "name": "merge repeated phrases",
+      "code": "assert suggest([(3,\"tea\",2),(2,\"ten\",5),(1,\"tea\",3)],\"te\",3,1)==[\"tea\"]"
+    },
+    {
+      "name": "future and unrelated events",
+      "code": "assert suggest([(4,\"p\",9),(2,\"abc\",44),(1,\"pin\",1)],\"p\",2,3)==[\"pin\"]"
+    },
+    {
+      "name": "alphabetical tie",
+      "code": "assert suggest([(0,\"cap\",4),(2,\"cab\",1)],\"\",2,3)==[\"cab\",\"cap\"]"
+    },
+    {
+      "name": "no results",
+      "code": "assert suggest([],\"a\",0,2)==[]"
+    },
+    {
+      "name": "limit zero",
+      "code": "assert suggest([(1,\"a\",1)],\"\",1,0)==[]"
+    },
+    {
+      "name": "fraction remains significant",
+      "code": "assert suggest([(0,\"ab\",1),(0,\"az\",2)],\"a\",48,1)==[\"az\"]"
+    },
+    {
+      "name": "negative limit",
+      "code": "assert suggest([(0,\"a\",1)],\"\",0,-2)==[]"
+    }
+  ],
+  "hints": [
+    "Filter future events before grouping.",
+    "Every score has the same denominator after multiplying by 2 ** now.",
+    "Sort by negative accumulated weight and then phrase."
+  ],
+  "solution": "def suggest(events, prefix, now, k):\n    if k <= 0:\n        return []\n    scores = {}\n    for hour, phrase, count in events:\n        if hour <= now and phrase.startswith(prefix):\n            scores[phrase] = scores.get(phrase, 0) + (count << hour)\n    return sorted(scores, key=lambda p: (-scores[p], p))[:k]\n",
+  "explanation": "Multiply all scores by the same positive factor `2 ** now`. Each contribution becomes an integer `count * 2 ** hour`. Integer addition avoids premature rounding and preserves ties. For e events, prefix length p and m matching phrases, filtering takes O(e · (p + 1)) time and sorting uses O(m log m) comparisons. The map and sorted keys use O(m) extra space. A serving system could materialize these ranked lists per popular prefix."
+}

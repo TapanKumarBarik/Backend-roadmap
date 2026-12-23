@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="104" viewBox="0 0 428 104" role="img">
+<title>A retry with the same ID and payload reuses the saved sequence.</title>
+<rect x=".5" y=".5" width="427" height="103" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<rect x="15" y="13" width="118" height="30" rx="5" fill="#e2ebfa"/>
+<text x="74" y="33" font-size="14" fill="#233654">Send a</text>
+<path d="M133 28 L152 28" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 28 L146 32" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 28 L146 24" stroke="#61718b" stroke-width="1.8"/>
+<rect x="155" y="13" width="118" height="30" rx="5" fill="#096959"/>
+<text x="214" y="33" font-size="14" fill="white">Append 1</text>
+<path d="M273 28 L292 28" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 28 L286 32" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 28 L286 24" stroke="#61718b" stroke-width="1.8"/>
+<rect x="295" y="13" width="118" height="30" rx="5" fill="#f6e5ca"/>
+<text x="354" y="33" font-size="14" fill="#233654">Reply lost</text>
+<rect x="15" y="60" width="118" height="30" rx="5" fill="#ecebef"/>
+<text x="74" y="80" font-size="14" fill="#233654">Retry a</text>
+<path d="M133 75 L152 75" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 75 L146 79" stroke="#61718b" stroke-width="1.8"/>
+<path d="M152 75 L146 71" stroke="#61718b" stroke-width="1.8"/>
+<rect x="155" y="60" width="118" height="30" rx="5" fill="#e2ebfa"/>
+<text x="214" y="80" font-size="14" fill="#233654">Find 1</text>
+<path d="M273 75 L292 75" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 75 L286 79" stroke="#61718b" stroke-width="1.8"/>
+<path d="M292 75 L286 71" stroke="#61718b" stroke-width="1.8"/>
+<rect x="295" y="60" width="118" height="30" rx="5" fill="#096959"/>
+<text x="354" y="80" font-size="14" fill="white">Return 1</text>
+</g></svg>

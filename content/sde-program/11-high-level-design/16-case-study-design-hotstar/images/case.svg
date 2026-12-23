@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="157" viewBox="0 0 428 157" role="img">
+<title>At a fixed edge request rate, twice the misses mean twice the origin load.</title>
+<rect x=".5" y=".5" width="427" height="156" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<text x="214" y="26" font-size="14" fill="#233654">Origin requests per second</text>
+<text x="60" y="60" font-size="14" fill="#233654">99% hits</text>
+<rect x="114" y="45" width="22.727272727272727" height="20" fill="#096959"/>
+<text x="382" y="60" font-size="14" fill="#233654">5,000</text>
+<text x="60" y="96" font-size="14" fill="#233654">98% hits</text>
+<rect x="114" y="81" width="45.45454545454545" height="20" fill="#096959"/>
+<text x="382" y="96" font-size="14" fill="#233654">10,000</text>
+<text x="60" y="132" font-size="14" fill="#233654">90% hits</text>
+<rect x="114" y="117" width="227.27272727272728" height="20" fill="#096959"/>
+<text x="382" y="132" font-size="14" fill="#233654">50,000</text>
+</g></svg>

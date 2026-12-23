@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="127" viewBox="0 0 428 127" role="img">
+<title>The timestamp at zero has left the window. A new request now fits.</title>
+<rect x=".5" y=".5" width="427" height="126" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<text x="214" y="26" font-size="14" fill="#233654">User A · rolling window at t = 10</text>
+<path d="M46 77 L388 77" stroke="#61718b" stroke-width="1.8"/>
+<path d="M388 77 L382 81" stroke="#61718b" stroke-width="1.8"/>
+<path d="M388 77 L382 73" stroke="#61718b" stroke-width="1.8"/>
+<circle cx="58" cy="77" r="5" fill="#61718b"/>
+<text x="58" y="59" font-size="14" fill="#233654">0</text>
+<text x="58" y="108" font-size="13" fill="#61718b">Expired</text>
+<circle cx="111" cy="77" r="5" fill="#096959"/>
+<text x="111" y="59" font-size="14" fill="#233654">1</text>
+<text x="111" y="108" font-size="13" fill="#096959">Kept</text>
+<circle cx="357" cy="77" r="5" fill="#096959"/>
+<text x="357" y="59" font-size="14" fill="#233654">10</text>
+<text x="357" y="108" font-size="13" fill="#096959">New</text>
+</g></svg>

@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 450,
-    "todo": 310
+    "exists": 454,
+    "todo": 306
   },
   "problems": [
     {
@@ -1487,8 +1487,8 @@
       "companies": [],
       "description": "Reduce typeahead write load by counting only a 1% sample of searches and scaling counts.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "typeahead-one-percent",
+      "status": "exists"
     },
     {
       "slug": "typehead-search",
@@ -1500,8 +1500,8 @@
       "companies": [],
       "description": "Design typeahead search: return the top suggestions for a prefix quickly (trie with top-K, caching, sharding).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "typeahead-prefix-index",
+      "status": "exists"
     },
     {
       "slug": "typehead-search-decay",
@@ -1513,8 +1513,8 @@
       "companies": [],
       "description": "Extend typeahead so suggestion scores decay over time and recent searches rank higher.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "typeahead-decay",
+      "status": "exists"
     },
     {
       "slug": "allocate-books",
@@ -1778,8 +1778,8 @@
       "companies": [],
       "description": "Design a rate limiter (token bucket, sliding window) that limits requests per user or API key.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sliding-window-rate-limiter",
+      "status": "exists"
     },
     {
       "slug": "design-linked-list",

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="206" viewBox="0 0 428 206" role="img">
+<title>The green arc moves from token 80 to the new token at 50.</title>
+<rect x=".5" y=".5" width="427" height="205" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<circle cx="103" cy="99" r="66" fill="none" stroke="#61718b" stroke-width="2"/><path d="M166 119 A66 66 0 0 1 103 165" fill="none" stroke="#096959" stroke-width="6"/>
+<circle cx="142" cy="46" r="5" fill="#233654"/>
+<text x="154" y="34" font-size="14" fill="#233654">10</text>
+<circle cx="166" cy="119" r="5" fill="#233654"/>
+<text x="185" y="131" font-size="14" fill="#233654">30</text>
+<circle cx="103" cy="165" r="5" fill="#096959"/>
+<text x="103" y="190" font-size="14" fill="#233654">50</text>
+<circle cx="40" cy="79" r="5" fill="#233654"/>
+<text x="21" y="77" font-size="14" fill="#233654">80</text>
+<rect x="230" y="33" width="160" height="30" rx="5" fill="#096959"/>
+<text x="310" y="53" font-size="14" fill="white">Join at 50</text>
+<text x="310" y="99" font-size="14" fill="#233654">31–50 change owner</text>
+<text x="310" y="134" font-size="14" fill="#233654">99 wraps to 10</text>
+</g></svg>

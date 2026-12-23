@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="188" viewBox="0 0 428 188" role="img">
+<title>The nearest photo is in the next leaf across the vertical split.</title>
+<rect x=".5" y=".5" width="427" height="187" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<path d="M28 24 L210 24" stroke="#61718b" stroke-width="1.8"/>
+<path d="M28 24 L28 164" stroke="#61718b" stroke-width="1.8"/>
+<path d="M28 164 L210 164" stroke="#61718b" stroke-width="1.8"/>
+<path d="M210 24 L210 164" stroke="#61718b" stroke-width="1.8"/>
+<path d="M119 24 L119 164" stroke="#61718b" stroke-width="1.8"/>
+<path d="M28 94 L210 94" stroke="#61718b" stroke-width="1.8"/>
+<circle cx="86" cy="130" r="3" fill="#233654"/>
+<text x="94" y="118" font-size="14" fill="#233654">W</text>
+<circle cx="117" cy="130" r="3" fill="#ae6400"/>
+<text x="108" y="118" font-size="14" fill="#ae6400">Q</text>
+<circle cx="123" cy="130" r="3" fill="#096959"/>
+<text x="131" y="152" font-size="14" fill="#096959">E</text>
+<text x="319" y="45" font-size="14" fill="#233654">Query Q at 49</text>
+<rect x="235" y="69" width="168" height="30" rx="5" fill="#e2ebfa"/>
+<text x="319" y="89" font-size="14" fill="#233654">West · 17 units</text>
+<rect x="235" y="116" width="168" height="30" rx="5" fill="#096959"/>
+<text x="319" y="136" font-size="14" fill="white">East · 2 units</text>
+</g></svg>

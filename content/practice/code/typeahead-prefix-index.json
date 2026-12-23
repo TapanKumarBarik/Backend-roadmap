@@ -1,0 +1,46 @@
+{
+  "title": "Typeahead prefix index",
+  "topic": "backend-coding",
+  "difficulty": "advanced",
+  "module": "sde-program/11-high-level-design/08-case-study-typeahead/README.md",
+  "description": "Build a trie that stores the top k phrases for every prefix.",
+  "statement": "Implement `suggestions(counts, prefixes, k)`. The dictionary `counts` maps distinct nonempty lowercase ASCII words to positive popularity counts. Return one list per prefix, in request order. Each list contains at most k matching words sorted by decreasing count, then alphabetically. An empty prefix matches every word. Return an empty list for a missing prefix. If k is zero, every result is empty.\n\nFor `{\"car\": 8, \"cart\": 4, \"cat\": 8}` with prefixes `[\"ca\", \"car\", \"x\"]` and k = 2, return `[[\"car\", \"cat\"], [\"car\", \"cart\"], []]`.\n\nPrepare the index once. Aim for query time proportional to prefix length plus the number of results. There are at most 10,000 words, 10,000 prefixes, 30 characters per string and 10 suggestions per prefix.",
+  "starter": "def suggestions(counts, prefixes, k):\n    \"\"\"Build a trie that stores the top k phrases for every prefix.\"\"\"\n    ...\n",
+  "tests": [
+    {
+      "name": "prefix word and longer match",
+      "code": "assert suggestions({\"car\":8,\"cart\":4,\"cat\":8},[\"ca\",\"car\",\"x\"],2)==[[\"car\",\"cat\"],[\"car\",\"cart\"],[]]"
+    },
+    {
+      "name": "deep result outside parent top k",
+      "code": "assert suggestions({\"can\":20,\"cape\":9,\"cave\":3},[\"ca\",\"cav\"],1)==[[\"can\"],[\"cave\"]]"
+    },
+    {
+      "name": "empty prefix and repeated request",
+      "code": "assert suggestions({\"b\":2,\"a\":2},[\"\",\"b\",\"b\"],4)==[[\"a\",\"b\"],[\"b\"],[\"b\"]]"
+    },
+    {
+      "name": "empty dictionary",
+      "code": "assert suggestions({},[\"\",\"a\"],2)==[[],[]]"
+    },
+    {
+      "name": "zero limit",
+      "code": "assert suggestions({\"bike\":4},[\"b\",\"\"],0)==[[],[]]"
+    },
+    {
+      "name": "no prefixes",
+      "code": "assert suggestions({\"t\":2},[],3)==[]"
+    },
+    {
+      "name": "popularity before word order",
+      "code": "assert suggestions({\"cab\":2,\"cat\":9,\"car\":3},[\"c\"],2)==[[\"cat\",\"car\"]]"
+    }
+  ],
+  "hints": [
+    "Sort all words once in final rank order.",
+    "A node only needs the first k words passing through it.",
+    "Keep walking into deeper prefixes even if an ancestor already has k answers."
+  ],
+  "solution": "def suggestions(counts, prefixes, k):\n    root = {}\n    for word in sorted(counts, key=lambda w: (-counts[w], w)):\n        node = root\n        for char in [None, *word]:\n            if char is not None:\n                node = node.setdefault(char, {})\n            top = node.setdefault(None, [])\n            if len(top) < k:\n                top.append(word)\n\n    results = []\n    for prefix in prefixes:\n        node = root\n        for char in prefix:\n            node = node.get(char, {})\n            if not node:\n                break\n        results.append(list(node.get(None, [])))\n    return results\n",
+  "explanation": "Insert words in global rank order. The first k visitors at any node are its best completions because every visitor matches that prefix. The root stores results for the empty prefix. Each query follows a path and copies its small list. Sorting costs O(n log n) comparisons, insertion visits each input character once, and a query takes O(prefix length + k). Each node holds at most k references."
+}

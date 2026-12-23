@@ -1,0 +1,41 @@
+{
+  "title": "One percent search sampling",
+  "topic": "backend-coding",
+  "difficulty": "beginner",
+  "module": "sde-program/11-high-level-design/08-case-study-typeahead/README.md",
+  "description": "Estimate search counts from the events assigned to bucket zero.",
+  "statement": "Implement `estimate(events)`. Each pair `(term, bucket)` represents one search. An upstream sampler independently draws a uniform integer bucket from 0 to 99 for each event. Keep only bucket 0. Every retained event contributes 100 to that exact case-sensitive term. Return a dictionary of estimates for terms with at least one retained event. Return `{}` for an empty sample. Do not draw fresh random numbers.\n\nFor `[(\"tea\", 0), (\"tea\", 41), (\"tea\", 0), (\"pie\", 2)]` return `{\"tea\": 200}`. The estimate can exceed the actual count in a small batch.",
+  "starter": "def estimate(events):\n    \"\"\"Estimate search counts from the events assigned to bucket zero.\"\"\"\n    ...\n",
+  "tests": [
+    {
+      "name": "empty input",
+      "code": "assert estimate([])=={}"
+    },
+    {
+      "name": "no selected searches",
+      "code": "assert estimate([(\"a\",1),(\"a\",99)])=={}"
+    },
+    {
+      "name": "repeated searches",
+      "code": "assert estimate([(\"a\",0),(\"b\",2),(\"a\",0)])=={\"a\":200}"
+    },
+    {
+      "name": "terms preserve case",
+      "code": "assert estimate([(\"Tea\",0),(\"tea\",0)])=={\"Tea\":100,\"tea\":100}"
+    },
+    {
+      "name": "one complete bucket cycle",
+      "code": "assert estimate([(\"train\",i) for i in range(100)])=={\"train\":100}"
+    },
+    {
+      "name": "every occurrence counts",
+      "code": "assert estimate([(\"cab\",0)]*20)=={\"cab\":2000}"
+    }
+  ],
+  "hints": [
+    "Use the supplied bucket as your sampling decision.",
+    "One divided by the inclusion probability is 100."
+  ],
+  "solution": "def estimate(events):\n    estimates = {}\n    for term, bucket in events:\n        if bucket == 0:\n            estimates[term] = estimates.get(term, 0) + 100\n    return estimates\n",
+  "explanation": "A search contributes 100 with probability 0.01 and zero otherwise. Its expected contribution is one. This does not make the estimate exact for a given batch. One pass takes expected O(n) time and O(u) space for u observed terms."
+}
