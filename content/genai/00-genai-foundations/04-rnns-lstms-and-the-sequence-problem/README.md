@@ -4,7 +4,7 @@
 
 > [!TIP]
 > **The Golden Rule of Sequence Architectures:**
-> **Recurrence is the enemy of GPU parallelization.** Because an RNN or LSTM computes its hidden state $h_t$ strictly as a function of the preceding state $h_{t-1}$, computing step $500$ requires waiting for steps $1$ through $499$ to complete sequentially. This strict $O(T)$ temporal dependency prevents massive SIMD parallel execution across modern GPU clusters, which is why Transformers completely replaced recurrent networks.
+> **Recurrence is the enemy of parallelism across time.** An RNN or LSTM computes its hidden state $h_t$ from the preceding state $h_{t-1}$, so step 500 cannot start until steps 1 to 499 are done. The Transformer paper counts it in its Table 1: a recurrent layer needs $O(n)$ sequential operations over a sequence of length $n$, a self-attention layer needs $O(1)$ ([Vaswani et al., 2017](https://arxiv.org/abs/1706.03762)). That is the main reason attention-based models took over large-scale language modeling.
 
 ---
 
@@ -40,28 +40,25 @@ flowchart TD
 
 ## 2. The Vanishing & Exploding Gradient Trap
 
-To update the shared weight matrix $W_{hh}$, the network calculates gradients via **Backpropagation Through Time (BPTT)**. The gradient of the loss at step $T$ with respect to the initial hidden state $h_0$ requires computing a chain of matrix multiplications:
+To update the shared weight matrix $W_{hh}$, the network calculates gradients via **Backpropagation Through Time (BPTT)**. The gradient of the loss at step $T$ with respect to the initial hidden state $h_0$ is a chain of Jacobians, one per step:
 
-$$\frac{\partial \mathcal{L}_T}{\partial h_0} = \frac{\partial \mathcal{L}_T}{\partial h_T} \prod_{t=1}^{T} \frac{\partial h_t}{\partial h_{t-1}} = \frac{\partial \mathcal{L}_T}{\partial h_T} \prod_{t=1}^{T} \text{diag}(1 - \tanh^2(\cdot)) W_{hh}^T$$
+$$\frac{\partial \mathcal{L}_T}{\partial h_0} = \frac{\partial \mathcal{L}_T}{\partial h_T} \prod_{t=1}^{T} \frac{\partial h_t}{\partial h_{t-1}}, \qquad \frac{\partial h_t}{\partial h_{t-1}} = \text{diag}(1 - h_t^2)\, W_{hh}$$
 
-```
-                           The Exponential Decay of Gradients
-                           
- Time Step:     t = 1         t = 10        t = 25        t = 50        t = 100
- Gradient:     1.0000        0.3486        0.0071        0.0000005     0.0000000000001 (VANISHED)
-               (Strong update)             (Faint signal)              (Zero learning occurs)
-```
+Each factor is a matrix, and a product of $T$ of them either shrinks or grows roughly exponentially in $T$. The effect was analysed by Hochreiter in 1991 and by Bengio et al. in 1994, and Pascanu et al. later wrote the standard account ([arXiv:1211.5063](https://arxiv.org/abs/1211.5063)). For a *linear* recurrence they show that it is sufficient for the largest eigenvalue of the recurrent weight matrix to be below 1 for long-term gradient components to vanish, and necessary for it to be above 1 for gradients to explode. With $\tanh$ the factor $1 - h_t^2$ is at most 1, which pushes further towards vanishing.
 
-- **Vanishing Gradients ($\|W_{hh}\| < 1$)**: When backpropagating across 50+ tokens, gradients shrink exponentially towards zero. The model cannot learn long-range grammatical agreements (e.g. connecting a plural subject at word 1 with a plural verb at word 40).
-- **Exploding Gradients ($\|W_{hh}\| > 1$)**: Gradients grow exponentially, resulting in numerical overflow (`NaN` weights). While **Gradient Clipping** mitigates explosions, it cannot fix vanishing gradients.
+- **Vanishing gradients**: when backpropagating across tens of tokens the gradient from distant steps shrinks towards zero, so the model cannot learn that a plural subject at word 1 must agree with a verb at word 40. Section 6 computes how fast with a constant factor of 0.8.
+- **Exploding gradients**: the product grows without bound, and weights become `NaN`. Pascanu et al. describe **gradient clipping** (rescaling the gradient when its norm passes a threshold) as the remedy for explosions. Clipping cannot create a signal that has already vanished.
 
 ---
 
 ## 3. LSTMs and GRUs: Gating the Memory Pipeline
 
-In 1997, Sepp Hochreiter and Jürgen Schmidhuber invented the **Long Short-Term Memory (LSTM)** network to bypass the vanishing gradient problem.
+In 1997, Sepp Hochreiter and Jürgen Schmidhuber introduced **Long Short-Term Memory (LSTM)** to attack the vanishing-gradient problem ([Neural Computation 9(8)](https://doi.org/10.1162/neco.1997.9.8.1735)). Their abstract says LSTM can bridge time lags "in excess of 1000 discrete time steps" on artificial tasks by enforcing constant error flow through "constant error carrousels" inside special units, with multiplicative gate units that learn to open and close access to that flow.
 
-Instead of passing the hidden state through a lossy $\tanh$ multiplication at every step, LSTMs introduce an isolated **Cell State ($C_t$)**—an "information superhighway" updated primarily through **additive linear operations**.
+Instead of passing the whole state through a squashing $\tanh$ at every step, an LSTM keeps an isolated **Cell State ($C_t$)** that is updated mainly through an **addition**.
+
+> [!NOTE]
+> **Which gates are original?** The 1997 paper has an input gate and an output gate. The **forget gate** used in the equations below was added three years later by Gers, Schmidhuber and Cummins in "Learning to Forget: Continual Prediction with LSTM" (Neural Computation 12, 2000), because without a way to reset, the cell state can grow without limit on a continuous input stream. What most libraries call an LSTM today is the version with all three gates.
 
 **Step 1: Gate Computations**
 
@@ -81,216 +78,148 @@ flowchart TD
 
 ### The Three Gates of an LSTM
 
-1. **Forget Gate ($f_t \in [0, 1]$)**: Decides what percentage of old memories to erase. If $f_t = 0$, old memories are wiped; if $f_t = 1$, memories pass through unaltered.
-2. **Input Gate ($i_t \in [0, 1]$)**: Decides which newly observed tokens are important enough to write into long-term memory.
-3. **Output Gate ($o_t \in [0, 1]$)**: Filters the internal cell state to produce the visible hidden state $h_t$ for predictions.
+1. **Forget Gate ($f_t \in [0, 1]$)**: Decides what fraction of the old cell state to keep. If $f_t = 0$, old memories are wiped; if $f_t = 1$, they pass through unaltered.
+2. **Input Gate ($i_t \in [0, 1]$)**: Decides how much of the new candidate to write into the cell state.
+3. **Output Gate ($o_t \in [0, 1]$)**: Filters the cell state to produce the visible hidden state $h_t$.
 
-Because $\Delta C_t = f_t C_{t-1} + i_t \tilde{C}_t$ is an **addition**, gradients backpropagate across hundreds of time steps with minimal attenuation!
-
----
-
-## 4. Production War Story: The 3-Week Stalled Training Job
-
-```
-INCIDENT SUMMARY: INC-6612
-SEVERITY: P1 - Compute Resource Exhaustion & Model Failure
-IMPACT: $120,000 in wasted GPU cloud instances; multi-month enterprise contract translation project failed.
-ROOT CAUSE: Attempting to train a 4-layer bidirectional LSTM on 1,000-token legal documents; GPU utilization hovered at 8%.
-```
-
-### Incident Timeline
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant T as ML Team
-    participant C as 64x V100 Cluster
-    participant M as Deep Bi-LSTM
-
-    T->>C: Launch 3-week run on 2M contracts
-    Note over C: Seq len = 1,000 tokens — sequential wait<br/>CUDA cores sit idle 92% of the time
-    Note over M: Throughput stalls at 45 tok/s per GPU<br/>Loss plateaus after 2 weeks
-    T->>M: Evaluate 500-word contract translation
-    Note over M: Forgets subject from Paragraph 1 by Paragraph 3
-    M-->>T: Swaps Licensor and Licensee roles
-```
-
-### The Post-Mortem
-
-- **The Structural Flaw**:
-  1. **Hardware Starvation**: Modern GPUs excel at massive matrix-matrix multiplications ($C = A \cdot B$) executed in parallel. An LSTM forces the GPU into thousands of sequential vector-matrix multiplications ($h_t = W h_{t-1}$), rendering modern tensor cores useless.
-  2. **Information Bottleneck**: Compressing a 1,000-token legal document into a fixed 512-dimensional vector $h_T$ inevitably discards critical fine-grained entity relationships.
-- **The Solution**:
-  1. Abandoned LSTMs completely.
-  2. Migrated to a **Transformer architecture** with Self-Attention.
-  3. Training time dropped from **3 weeks to 18 hours**, GPU utilization reached **94%**, and long-range translation accuracy achieved state-of-the-art benchmarks.
+Because $C_t = f_t \odot C_{t-1} + i_t \odot \tilde{C}_t$ is an **addition**, the gradient along the cell-state path is multiplied only by the forget gates, $\partial C_t / \partial C_{t-1} = f_t$ (the other paths through the gates add to it), instead of by a weight matrix and a $\tanh$ derivative at every step. When the forget gates stay near 1, that path decays slowly.
 
 ---
 
-## 5. Multi-Language Production Implementations: LSTM Cell Simulation
+## 4. Worked Example: Why a Long Document Stalls an LSTM Stack
 
-To understand how gates operate at the tensor level, study this pure mathematical implementation of an LSTM forward pass.
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The setup below is invented to show the mechanism. It names no real company, team or date, and no cost or accuracy figure is claimed. Every number shown is computed from the stated assumptions.
+
+**Setup (assumptions).** A team wants to translate or classify 1,000-token documents with a 4-layer LSTM stack with a hidden width of 512, and compares it with a 4-layer Transformer on the same hardware.
+
+**What can run at the same time?** In the unrolled graph, cell $(l, t)$ needs cell $(l, t-1)$ from the same layer and cell $(l-1, t)$ from the layer below. The longest chain of cells that must run one after another (counted by the second program in Section 5) is $L + T - 1$:
+
+| Model | Cells or layers | Longest sequential chain |
+| :--- | :--- | :--- |
+| 4-layer LSTM, 1,000 tokens | 4 x 1,000 = 4,000 cells | 4 + 1,000 - 1 = **1,003** cells |
+| 1-layer LSTM, 1,000 tokens | 1,000 cells | **1,000** cells |
+| 4-layer LSTM, 100 tokens | 400 cells | **103** cells |
+| 4-layer Transformer, 1,000 tokens | 4 layers | **4** layers (all tokens inside a layer at once) |
+
+Layers can overlap in a wavefront, so stacking layers adds only $L - 1$ to the chain, but the sequence length $T$ is a hard floor. Making the document ten times longer makes the LSTM's chain ten times longer; it does not change the Transformer's chain, though the Transformer pays quadratic attention cost instead (Lesson 05).
+
+**What gets compressed?** An encoder-decoder LSTM that summarises the whole document in its final state squeezes 1,000 x 512 = 512,000 numbers produced along the way into the 512 numbers of one state. That is the **information bottleneck** that Lesson 05 fixes with attention.
+
+### What Goes Wrong, and the Fix
+
+- **The flaw**: sequential dependence along the time axis (a chain of 1,000 cells that cannot be parallelised) and a fixed-size summary.
+- **A check that does NOT show the problem**: model quality on 20-token examples. Both costs only appear as the sequence gets long.
+- **Checks that do**: measure training throughput at several sequence lengths (expect the LSTM's to fall as length grows when the chain dominates), and evaluate on documents whose answer depends on the first paragraph.
+- **The fix the field adopted**: attention over all positions ([Bahdanau et al., 2014](https://arxiv.org/abs/1409.0473)), then the Transformer ([Vaswani et al., 2017](https://arxiv.org/abs/1706.03762)).
+
+---
+
+## 5. Runnable Python Example: An LSTM Cell in Plain Python
+
+The program below uses only the standard library, so the Run button on it runs it in your browser. It builds a 2-unit LSTM layer with fixed-seed weights, feeds it four inputs and prints the forget gate, the cell state and the hidden state at each step. The output shown was produced by running it.
 
 ### Python (`lstm_cell_simulation.py`)
 
-````carousel
 ```python
-import numpy as np
+import math
+import random
 
-def sigmoid(x: np.ndarray) -> np.ndarray:
-    return 1.0 / (1.0 + np.exp(-np.clip(x, -15, 15)))
+
+def sigmoid(x):
+    return 1.0 / (1.0 + math.exp(-x))
+
+
+def matvec(rows, vec):
+    return [sum(w * v for w, v in zip(row, vec)) for row in rows]
+
 
 class MinimalLSTMCell:
-    def __init__(self, input_dim: int, hidden_dim: int):
-        self.input_dim = input_dim
+    """One LSTM layer step in plain Python: four gates computed from [h_prev, x]."""
+
+    def __init__(self, input_dim, hidden_dim, seed=42):
+        rng = random.Random(seed)
         self.hidden_dim = hidden_dim
+        width = hidden_dim + input_dim
+        # one weight matrix per gate: forget, input, candidate, output
+        self.W = {g: [[rng.uniform(-0.5, 0.5) for _ in range(width)] for _ in range(hidden_dim)]
+                  for g in "fico"}
+        self.b = {g: [0.0] * hidden_dim for g in "fico"}
+        self.b["f"] = [1.0] * hidden_dim      # a common choice: start with the forget gate mostly open
 
-        # Combined weight matrix for efficiency: [W_f, W_i, W_c, W_o]
-        combined_dim = input_dim + hidden_dim
-        self.W = np.random.randn(4 * hidden_dim, combined_dim) * 0.1
-        self.b = np.zeros((4 * hidden_dim, 1))
+    def step(self, x, h_prev, c_prev):
+        z = h_prev + x                         # concatenate [h_prev, x]
+        pre = {g: [a + b for a, b in zip(matvec(self.W[g], z), self.b[g])] for g in "fico"}
+        f = [sigmoid(v) for v in pre["f"]]     # forget gate
+        i = [sigmoid(v) for v in pre["i"]]     # input gate
+        cand = [math.tanh(v) for v in pre["c"]]  # candidate memory
+        o = [sigmoid(v) for v in pre["o"]]     # output gate
+        c = [fj * cp + ij * cj for fj, cp, ij, cj in zip(f, c_prev, i, cand)]   # additive update
+        h = [oj * math.tanh(cj) for oj, cj in zip(o, c)]
+        return h, c, f, i, o
 
-    def forward(self, x: np.ndarray, h_prev: np.ndarray, c_prev: np.ndarray):
-        """
-        Executes a single time-step forward pass.
-        x: (input_dim, 1)
-        h_prev: (hidden_dim, 1)
-        c_prev: (hidden_dim, 1)
-        """
-        # 1. Concatenate input and previous hidden state
-        combined = np.vstack((h_prev, x))
-
-        # 2. Compute all 4 gates in a single matrix multiply
-        gates = np.dot(self.W, combined) + self.b
-        H = self.hidden_dim
-
-        # 3. Unpack and apply non-linearities
-        f = sigmoid(gates[0*H : 1*H])        # Forget gate
-        i = sigmoid(gates[1*H : 2*H])        # Input gate
-        c_cand = np.tanh(gates[2*H : 3*H])   # Candidate cell state
-        o = sigmoid(gates[3*H : 4*H])        # Output gate
-
-        # 4. Additive Cell State update (No vanishing gradient!)
-        c_next = f * c_prev + i * c_cand
-
-        # 5. Output Hidden State
-        h_next = o * np.tanh(c_next)
-
-        return h_next, c_next, {"f": f, "i": i, "o": o}
 
 if __name__ == "__main__":
-    np.random.seed(42)
-    cell = MinimalLSTMCell(input_dim=8, hidden_dim=4)
-    x = np.random.randn(8, 1)
-    h0 = np.zeros((4, 1))
-    c0 = np.zeros((4, 1))
-
-    h1, c1, gates = cell.forward(x, h0, c0)
-    print("=== LSTM STEP 1 FORWARD PASS ===")
-    print("Forget Gate Mean: ", np.mean(gates["f"]))
-    print("Input Gate Mean:  ", np.mean(gates["i"]))
-    print("Output Gate Mean: ", np.mean(gates["o"]))
-    print("Hidden State h_1: \n", h1.T)
+    cell = MinimalLSTMCell(input_dim=3, hidden_dim=2)
+    inputs = [[1.0, 0.0, 0.5], [0.0, 1.0, -0.5], [0.5, 0.5, 0.0], [0.0, 0.0, 0.0]]
+    h, c = [0.0, 0.0], [0.0, 0.0]
+    print("step  forget gate        c (cell state)      h (hidden state)")
+    for t, x in enumerate(inputs, start=1):
+        h, c, f, i, o = cell.step(x, h, c)
+        print(f"{t:>4}  {[round(v, 3) for v in f]}  {[round(v, 3) for v in c]}  {[round(v, 3) for v in h]}")
 ```
 
-<!-- slide -->
+**Output:**
 
-### TypeScript / Node.js (`lstm_cell.ts`)
-```typescript
-export function sigmoid(x: number): number {
-  return 1 / (1 + Math.exp(-Math.max(Math.min(x, 15), -15)));
-}
-
-export interface LSTMState {
-  h: number[];
-  c: number[];
-}
-
-export function simulateLSTMStep(
-  x: number,
-  prevState: LSTMState,
-  weights: { wf: number; wi: number; wc: number; wo: number }
-): LSTMState {
-  const h_prev = prevState.h[0] || 0;
-  const c_prev = prevState.c[0] || 0;
-
-  // 1. Evaluate Gates
-  const f = sigmoid(weights.wf * (x + h_prev));
-  const i = sigmoid(weights.wi * (x + h_prev));
-  const c_cand = Math.tanh(weights.wc * (x + h_prev));
-  const o = sigmoid(weights.wo * (x + h_prev));
-
-  // 2. Additive update to cell state
-  const c_next = f * c_prev + i * c_cand;
-
-  // 3. Compute hidden state
-  const h_next = o * Math.tanh(c_next);
-
-  return { h: [h_next], c: [c_next] };
-}
-
-// Verification
-const state0: LSTMState = { h: [0.0], c: [0.0] };
-const weights = { wf: 0.8, wi: 0.5, wc: 0.9, wo: 0.7 };
-const state1 = simulateLSTMStep(1.2, state0, weights);
-console.log('Next hidden state:', state1.h[0].toFixed(4));
+```text
+step  forget gate        c (cell state)      h (hidden state)
+   1  [0.71, 0.587]  [0.028, -0.156]  [0.014, -0.083]
+   2  [0.656, 0.755]  [-0.196, 0.085]  [-0.121, 0.049]
+   3  [0.67, 0.68]  [-0.244, 0.043]  [-0.133, 0.024]
+   4  [0.725, 0.728]  [-0.195, 0.037]  [-0.095, 0.019]
 ```
 
-<!-- slide -->
+The weights are random (but seeded), so the numbers carry no meaning; the point is the structure: the new cell state is `f * c_prev + i * cand`, an addition of two terms, and the hidden state is a filtered view of it.
 
-### Go (`lstm_step.go`)
-```go
-package main
+The table in Section 4 comes from a second small program, which counts the longest chain of cells in an unrolled stack:
 
-import (
-	"fmt"
-	"math"
-)
+```python
+def longest_chain(layers, steps):
+    """Longest chain of cells that must run one after another in an unrolled stacked RNN.
+    Cell (l, t) needs cell (l, t-1) (same layer, previous step) and cell (l-1, t) (layer below)."""
+    depth = [[0] * steps for _ in range(layers)]
+    for l in range(layers):
+        for t in range(steps):
+            below = depth[l - 1][t] if l > 0 else 0
+            before = depth[l][t - 1] if t > 0 else 0
+            depth[l][t] = 1 + max(below, before)
+    return depth[-1][-1]
 
-func sigmoid(x float64) float64 {
-	return 1.0 / (1.0 + math.Exp(-x))
-}
 
-type LSTMState struct {
-	H float64
-	C float64
-}
+for layers, steps in [(4, 1000), (1, 1000), (4, 100)]:
+    chain = longest_chain(layers, steps)
+    print(f"{layers} layers x {steps:>4} tokens: {layers * steps:>5} cells, longest chain {chain:>4} = {layers} + {steps} - 1")
 
-func Step(x float64, prev LSTMState, wf, wi, wc, wo float64) LSTMState {
-	f := sigmoid(wf * (x + prev.H))
-	i := sigmoid(wi * (x + prev.H))
-	cCand := math.Tanh(wc * (x + prev.H))
-	o := sigmoid(wo * (x + prev.H))
-
-	cNext := f*prev.C + i*cCand
-	hNext := o * math.Tanh(cNext)
-
-	return LSTMState{H: hNext, C: cNext}
-}
-
-func main() {
-	state := LSTMState{H: 0.0, C: 0.0}
-	tokens := []float64{0.5, -0.8, 1.2, 0.3}
-
-	for step, t := range tokens {
-		state = Step(t, state, 0.9, 0.4, 0.8, 0.6)
-		fmt.Printf("Step %d | Hidden: %.4f | Cell: %.4f\n", step+1, state.H, state.C)
-	}
-}
+print(f"Numbers one hidden state can hold vs numbers the 1000 tokens produced (width 512): {512} vs {1000 * 512:,}")
 ```
-````
+
+**Output:**
+
+```text
+4 layers x 1000 tokens:  4000 cells, longest chain 1003 = 4 + 1000 - 1
+1 layers x 1000 tokens:  1000 cells, longest chain 1000 = 1 + 1000 - 1
+4 layers x  100 tokens:   400 cells, longest chain  103 = 4 + 100 - 1
+Numbers one hidden state can hold vs numbers the 1000 tokens produced (width 512): 512 vs 512,000
+```
 
 ---
 
 ## 6. Practical CLI Workflows
 
-Observe the vanishing gradient phenomenon directly by running an unrolled backpropagation pass in Python:
+Watch a gradient shrink when every step multiplies it by the same factor, here 0.8 (a stand-in for the Jacobian factor of Section 2). It is standard-library Python:
 
 ```bash
 python -c "
-import numpy as np
-
-# Simulate 30 backprop steps with weight scale 0.8 (< 1.0)
 steps = 30
 w = 0.8
 gradient = 1.0
@@ -304,8 +233,9 @@ for t in range(steps):
 "
 ```
 
-**Expected Output:**
-```
+**Output:**
+
+```text
 Step  | Gradient Magnitude
 --------------------------
    0  |   1.00000000
@@ -317,7 +247,7 @@ Step  | Gradient Magnitude
   29  |   0.00154743
 ```
 
-By step 29, the gradient has degraded by over **99.8%**, demonstrating why plain RNNs cannot learn long-term dependencies!
+At step 29 the gradient is $0.8^{29} \approx 0.0015$, about 99.8% smaller than at the start. A real RNN's factor is not constant, so this is the shape of the effect, not a measurement of any network; the hands-on lab below computes the real thing for a small tanh RNN.
 
 ---
 
@@ -326,31 +256,42 @@ By step 29, the gradient has degraded by over **99.8%**, demonstrating why plain
 Confirm your understanding of sequential neural networks and their limitations.
 
 <details>
-<summary><b>Checkpoint 1: Why did LSTMs completely solve the vanishing gradient problem in theory, but still fail at scale in practice?</b></summary>
+<summary><b>Checkpoint 1: Why does the LSTM's additive cell state help gradients, and why did LSTMs still lose to Transformers for large language models?</b></summary>
 
 **Analysis:**
-- **Why they solved it in theory:** The cell state update is an **additive linear operation** ($\mathbf{C}_t = \mathbf{f}_t \odot \mathbf{C}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{C}}_t$). When backpropagating, gradients can flow across the cell state additions without being repeatedly multiplied by sub-unitary weight matrices.
-- **Why they failed at scale in practice:**
-  1. **The Sequential GPU Bottleneck:** Computation remains inherently serial. You cannot process token 200 without waiting for token 199. GPUs are massively parallel processors; sequential dependencies starve their execution pipelines.
-  2. **Fixed-Size Memory Degradation:** In practice, an LSTM cell state vector of 512 floats cannot preserve the precise semantic details of a 2,000-word document.
+- **Why it helps:** along the cell-state path the gradient is multiplied only by the forget gates ($\partial C_t / \partial C_{t-1} = f_t$), not by a weight matrix and a $\tanh$ derivative at every step. With $f_t$ close to 1 the signal survives many steps; the 1997 paper reports bridging lags of more than 1,000 steps on artificial tasks.
+- **Why it was not enough:**
+  1. **Sequential computation:** the chain of $T$ cells in Section 4 cannot be parallelised along time, however good the gradient is.
+  2. **A fixed-size summary:** in an encoder-decoder, one final state must carry the whole input; [Bahdanau et al. (2014)](https://arxiv.org/abs/1409.0473) conjectured that this is a bottleneck and showed the basic encoder-decoder's quality dropping as sentences got longer.
 </details>
 
 <details>
 <summary><b>Checkpoint 2: What is the primary difference between an LSTM and a GRU (Gated Recurrent Unit)?</b></summary>
 
 **Architecture Differences:**
-- **GRU Simplification:** Proposed by Cho et al. in 2014, the GRU merges the cell state and hidden state into a **single state vector $h_t$**.
-- **Gate Count:** A GRU replaces the LSTM's three gates with **two gates**: the **Update Gate ($z_t$)** (merging forget and input logic) and the **Reset Gate ($r_t$)**.
-- **Operational Tradeoff:** GRUs have ~25% fewer parameters than LSTMs, training faster with less memory while matching LSTM accuracy on moderate-length sequences. However, they share the identical sequential parallelization limitation.
+- **GRU Simplification:** Proposed by Cho et al. in 2014 ([arXiv:1406.1078](https://arxiv.org/abs/1406.1078)), the GRU has no separate cell state: a single state vector $h_t$.
+- **Gate Count:** a GRU has **two gates**, an **update gate** ($z_t$) and a **reset gate** ($r_t$), where the LSTM has three gates plus a candidate.
+- **Operational Tradeoff:** a GRU layer of the same width has three weight blocks where an LSTM has four, so **25% fewer parameters** (the lab counts them). Which one is more accurate depends on the task. Both are sequential, so both have the limitation of Section 4.
 </details>
 
 <details>
 <summary><b>Checkpoint 3: Explain why bidirectional RNNs (Bi-RNNs) cannot be used for autoregressive text generation.</b></summary>
 
 **Causality Violation:**
-- **Bidirectional RNN:** Passes one hidden state forward ($h_1 \to h_T$) and a second hidden state backward ($h_T \to h_1$). This allows the model to condition on both past and *future* tokens simultaneously. It is ideal for sequence tagging, classification, and discriminative tasks (like BERT).
-- **Autoregressive Generation:** Requires predicting the *next* token when the future does not yet exist! Allowing a generative model to look forward during next-token generation is a catastrophic causal leak; the model simply copies the next word instead of learning to predict it.
+- **Bidirectional RNN:** runs one RNN forward ($h_1 \to h_T$) and a second backward ($h_T \to h_1$), so the representation at each position depends on past and *future* tokens. It suits tagging and classification, where the whole input is known. (Encoder-only Transformers such as BERT get the same two-sided view from attention, not from recurrence.)
+- **Autoregressive Generation:** requires predicting the *next* token when the future does not yet exist. Letting a model see the future during training would let it copy the answer instead of learning to predict it.
 </details>
+
+---
+
+## Further Reading & Sources
+
+- [Long Short-Term Memory (Hochreiter and Schmidhuber, Neural Computation 9(8), 1997)](https://doi.org/10.1162/neco.1997.9.8.1735) - the original LSTM: constant error carrousels, input and output gates, lags over 1,000 steps on artificial tasks.
+- [Learning to Forget: Continual Prediction with LSTM (Gers, Schmidhuber, Cummins, 2000)](https://mlanthology.org/neco/2000/gers2000neco-learning) - where the forget gate comes from.
+- [On the difficulty of training Recurrent Neural Networks (Pascanu, Mikolov, Bengio)](https://arxiv.org/abs/1211.5063) - the vanishing and exploding gradient analysis and gradient clipping.
+- [Learning Phrase Representations using RNN Encoder-Decoder (Cho et al., 2014)](https://arxiv.org/abs/1406.1078) - the GRU and the encoder-decoder.
+- [Neural Machine Translation by Jointly Learning to Align and Translate (Bahdanau, Cho, Bengio)](https://arxiv.org/abs/1409.0473) - the fixed-length-vector bottleneck and the fix.
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Table 1 compares sequential operations and path lengths of recurrent and self-attention layers.
 
 ---
 
