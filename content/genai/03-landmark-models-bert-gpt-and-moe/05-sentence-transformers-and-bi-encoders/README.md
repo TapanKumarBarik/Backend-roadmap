@@ -1,715 +1,521 @@
 # Module 05: Sentence Transformers and Bi-Encoders
 
-> **Prerequisites:** Track 03 Modules 02–03 (BERT Architecture and Fine-Tuning), and [Track 02, Module 01: Vectors, Matrices, Dot Products](../../02-transformer-architecture/01-the-math-you-actually-need-vectors-matrices-dot-products/README.md)  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Backend Engineers, Search & Retrieval Engineers, ML Platform Architects
+> **Difficulty**: Advanced | **Estimated Time**: 55m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Semantic Retrieval**  
-> **Encode once with a bi-encoder; re-rank few with a cross-encoder.** A bi-encoder embeds each text independently into a fixed vector so corpus search reduces to sub-millisecond dot products ($\mathcal{O}(1)$ model forward passes per query). Reserve cross-encoders—which attend jointly across both texts ($\mathcal{O}(N)$ forward passes per query)—exclusively for re-ranking a bi-encoder's top-$K$ shortlist.
+> **The Golden Rule of Semantic Retrieval:**
+> **Encode once with a bi-encoder, re-rank a few with a cross-encoder, and never trust a raw BERT vector.** A bi-encoder turns each text into one vector independently, so a corpus is encoded once and every query is one encode plus a matrix product. A cross-encoder reads the query and one candidate together, which is more accurate per pair but needs a full forward pass for every pair, so it can only afford a short list. And the vector itself has to be trained for similarity: the `[CLS]` vector of a stock `bert-base-uncased` scored 31.7 on a sentence-similarity benchmark where a trained 22-million-parameter encoder scored 86.7.
+
+**The question this lesson answers:** when the task is "which of these texts is closest in meaning to this one", how do you get from BERT's token vectors to something you can search, what does the sentence-transformers recipe add, what do the two architectures cost, and where does the whole thing silently break (padding, truncation, no-answer queries)? You should leave able to compute and rank cosine similarities, to read a sentence-transformers model's folder, to measure a bi-encoder against a cross-encoder on a benchmark you ran yourself, and to design the two-stage search that retrieval-augmented generation (RAG) systems use.
 
 ---
 
-## Why this matters
+## 1. Visual Mental Models: Two Ways to Compare Two Texts
 
-Module 02 verified `bert-base-uncased`'s `pooler_output` — a single 768-dimensional vector derived from `[CLS]`, meant to summarize a whole sequence (or sequence pair). Module 03 fine-tuned that representation for classification with a real, verified experiment (loss 0.679 → 0.039 over 6 examples). This module asks a narrower architectural question: when the task is "how similar are text A and text B?", does the model need to see A and B *together*, or can it encode each one *independently* and compare the results afterward? The answer splits every similarity/retrieval architecture into two families — **bi-encoders** and **cross-encoders** — and this module verifies, with real code and real timings, exactly what each buys and costs. This distinction is previewed here because later tracks' retrieval-augmented generation (RAG) systems are built almost entirely on bi-encoders, for a reason this module makes concrete.
+**Step 1: bi-encoder and cross-encoder side by side**
+
+```mermaid
+flowchart TD
+    A1["Text A"] --> E1["Encoder"]
+    B1["Text B"] --> E2["Same encoder"]
+    E1 --> VA["Vector u"]
+    E2 --> VB["Vector v"]
+    VA --> S1["Bi-encoder score: cosine of u and v"]
+    VB --> S1
+    A2["Cross-encoder input: CLS A SEP B SEP"] --> E3["One encoder pass over the pair"]
+    E3 --> S2["Cross-encoder score"]
+```
+
+**Step 2: how a sentence-transformers model is built from BERT**
+
+```mermaid
+flowchart TD
+    T["Text"] --> B["Transformer<br/>token vectors, 384 wide"]
+    B --> P["Mean pooling<br/>over real tokens only"]
+    P --> N["Normalise<br/>length 1"]
+    N --> V["Sentence vector<br/>384 numbers"]
+    V --> D["Dot product = cosine"]
+```
+
+**Step 3: two-stage retrieval**
+
+```mermaid
+flowchart TD
+    Q["Query"] --> E["Encode once"]
+    E --> I["Search the vector index<br/>whole corpus, milliseconds"]
+    I --> K["Top K candidates<br/>K around 50 to 200"]
+    K --> R["Cross-encoder re-ranks<br/>K pairs"]
+    R --> O["Final top 5 to 10"]
+```
+
+Module 02 ended with two outputs of BERT: a vector per token and a pooled `[CLS]` vector. The obvious plan for similarity is to take one of them as the sentence vector and compare with cosine. The Sentence-BERT paper (Reimers and Gurevych, 2019) says that plan "yields rather bad sentence embeddings, often worse than averaging GloVe embeddings", and the lab measures it: raw BERT vectors rank sentence pairs poorly because nothing in pretraining ever asked two similar sentences to land near each other. Sentence-BERT's fix is to put BERT in a siamese network (the same encoder applied to both sentences), add a pooling step, and fine-tune on pairs whose relationship is known so that cosine means similarity.
+
+The alternative that the paper starts from is the cross-encoder, which feeds `[CLS] A [SEP] B [SEP]` through BERT and reads a score off the pair. It is the format of Module 02's worked example, and it is accurate because every token of A attends to every token of B from the first layer. The cost is that nothing about A can be computed in advance of B. The paper's example: finding the most similar pair among 10,000 sentences takes "about 50 million inference computations (~65 hours) with BERT", against embedding 10,000 sentences once (about 5 seconds) and comparing with cosine similarity (about 0.01 seconds).
+
+**What changed in training since 2019.** The model used in this lesson, `sentence-transformers/all-MiniLM-L6-v2`, is a 6-layer, 384-wide BERT-style encoder (`nreimers/MiniLM-L6-H384-uncased`) fine-tuned with a contrastive objective on more than 1 billion sentence pairs: for each sentence in a batch the model must pick out its true partner from the other sentences in the batch, scored by cosine similarity and trained with cross-entropy. The model card gives the schedule (100,000 steps, batch size 1,024, learning rate 2e-5, sequences limited to 128 tokens). That is a very different recipe from the paper's one epoch on natural-language-inference pairs, and it is why a small model can do well.
 
 ---
 
-## 1. Architectural Mental Models & Verified Experiments
+## 2. Reference: Bi-Encoder Versus Cross-Encoder
 
-### Two ways to compare two texts
+| Property | Bi-encoder | Cross-encoder |
+| :--- | :--- | :--- |
+| **Library entry point** | `SentenceTransformer` | `CrossEncoder` |
+| **Output** | One vector per text (384 numbers here) | One score per pair, no vector |
+| **Comparison** | Cosine or dot product | The model's output |
+| **Corpus can be precomputed** | Yes: the central advantage | No |
+| **Cost per query over N documents** | 1 encode plus N dot products | N full forward passes |
+| **Accuracy per pair** | Lower: everything is squeezed through one vector | Higher: tokens attend across the pair |
+| **Index with an approximate-nearest-neighbour structure** | Yes (HNSW, IVF, `pgvector`, FAISS and others) | No |
+| **Typical role** | Stage 1 over the whole corpus | Stage 2 over a short list |
 
-**Option A: Bi-Encoder (Independent Siamese Encoding)**
+| Pooling choice | What it does | Where it stands in this lesson's measurements |
+| :--- | :--- | :--- |
+| `[CLS]` vector | The first token's last-layer vector | 31.74 on STS-B (raw BERT) |
+| `pooler_output` | `[CLS]` through tanh(dense), trained by NSP | 15.57 (raw BERT) |
+| Mean of token vectors, padding masked | Average over real tokens | 59.32 (raw BERT), the paper's default |
+| Mean including padding | Average over all positions, pad included | 57.22 (raw BERT): a silent bug |
+| Max over tokens | Largest value per dimension | 62.10 (raw BERT) |
+| Mean, after contrastive training | `all-MiniLM-L6-v2` | 86.72 |
 
-```mermaid
-flowchart TD
-    TA["Text A (Query)"] -->|"Query-time forward pass"| EncQ["Shared Encoder (MiniLM-L6-v2)"]
-    EncQ --> VA["Vector A (384-d)"]
-    TB["Text B (Corpus Doc)"] -->|"Encoded ONCE offline"| EncD["Shared Encoder (Same Checkpoint)"]
-    EncD --> Cache["Cached Vector B (384-d)"]
-    VA --> Cos["Cosine Similarity (Dot Product)"]
-    Cache --> Cos
+---
+
+## 3. Worked Example: A Search Box With No Good Answer
+
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The product, team and queries are invented, and no traffic or satisfaction figures are claimed. Every score, ranking and timing below comes from the programs in the lab, run on a public sentence set.
+
+**Setup (assumptions).** A team builds a similar-sentence search over a corpus of 1,000 short sentences (here, the first 1,000 distinct `sentence1` values of the STS-B training set, short sentences from captions, news and forums). They embed the corpus once with `all-MiniLM-L6-v2` and answer queries by taking the three nearest vectors by cosine.
+
+**What the five queries returned (top 3, cosine in brackets):**
+
+| Query | Best match | Score | Reading |
+| :--- | :--- | :--- | :--- |
+| a man plays a guitar | A man plays a guitar. | 0.997 | an exact paraphrase, ranked first |
+| someone is cutting vegetables | someone is slicing a vegetable. | 0.849 | a paraphrase with different words |
+| a plane is landing | A plane is taking off. | 0.754 | related, but the opposite event |
+| a child is playing outside | A kid is playing an instrument. | 0.604 | related only through "kid playing" |
+| stocks fell today | Someone fell off a horse. | 0.258 | the corpus has nothing relevant, and the search still returns three results |
+
+Two lessons are in that table. First, similarity is not truth: "taking off" is the opposite of "landing" and still scores 0.754, because the vectors capture the topic (planes, airports) and not the direction of the event. Second, the last row: a nearest-neighbour search always returns its nearest neighbours, whether or not any of them is relevant. The only signal that nothing matched is the score itself (0.258 against 0.6 to 0.997 for the others), so a production system needs a threshold, chosen on held-out queries, below which it answers "no result". The 0.258 here comes from one corpus and one model; the threshold has to be re-measured for yours.
+
+A cross-encoder re-ranking the top 10 for "a man plays a guitar" kept the same top three, which says the bi-encoder had already put the paraphrases first. Re-ranking earns its cost when the shortlist is noisy, not when it is clean.
+
+---
+
+## 4. Runnable Python Example: Pooling, Cosine, and the Cost Arithmetic
+
+The program below uses only the standard library (Run button). It shows why padding must be masked out of the mean, that cosine equals the dot product after normalising, and the arithmetic that makes cross-encoders unaffordable as a first stage. The vectors in parts 1 and 2 are toy numbers; parts 3 to 5 are exact arithmetic. The output was produced by running it.
+
+### Python (`pooling_cosine_cost.py`)
+
+```python
+import math
+
+# 1. Mean pooling must ignore padding
+tokens = {"cat": [1.0, 0.0, 2.0], "sat": [0.0, 1.0, 2.0], "down": [1.0, 1.0, 0.0]}
+real = [tokens["cat"], tokens["sat"], tokens["down"]]
+pad = [0.0, 0.0, 0.0]
+
+
+def mean(vectors, mask=None):
+    keep = [v for v, m in zip(vectors, mask or [1] * len(vectors)) if m]
+    return [sum(col) / len(keep) for col in zip(*keep)]
+
+
+alone = mean(real)
+padded = real + [pad, pad]                       # the same sentence in a batch whose longest sentence has 5 tokens
+print("sentence alone:                ", [round(x, 3) for x in alone])
+print("padded to 5, mean over all 5:  ", [round(x, 3) for x in mean(padded)], " <- changes with batch composition")
+print("padded to 5, masked mean:      ", [round(x, 3) for x in mean(padded, [1, 1, 1, 0, 0])], " <- stable")
+
+
+# 2. Cosine, normalisation and brute-force search
+def normalise(v):
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v]
+
+
+def dot(u, v):
+    return sum(a * b for a, b in zip(u, v))
+
+
+docs = {"cat on mat": [0.9, 0.1, 0.0], "dog in park": [0.7, 0.6, 0.1], "stock market": [0.0, 0.1, 0.95], "kitten on rug": [0.8, 0.0, 0.1]}
+query = [0.85, 0.05, 0.05]
+q = normalise(query)
+unit = {k: normalise(v) for k, v in docs.items()}
+print("\ncosine == dot product after normalising:")
+for name, v in sorted(unit.items(), key=lambda kv: -dot(q, kv[1])):
+    raw_cos = dot(query, docs[name]) / (math.sqrt(dot(query, query)) * math.sqrt(dot(docs[name], docs[name])))
+    print(f"  {name:<14} dot {dot(q, v):.4f}   cosine {raw_cos:.4f}")
+
+# 3. Why pairs do not scale: cross-encoder work versus bi-encoder work
+n = 10_000
+pairs = n * (n - 1) // 2
+print(f"\n{n:,} sentences: all-pairs cross-encoder passes = {pairs:,}; bi-encoder encodes = {n:,}")
+print(f"  paper's figure: about 65 hours for those pairs -> {pairs / (65 * 3600):.0f} pairs per second")
+
+# 4. Index memory
+print("\nindex size for 1,000,000 documents:")
+for dims in (384, 768, 1536):
+    print(f"  {dims:>4} dims: float32 {1_000_000 * dims * 4 / 1e9:5.2f} GB   int8 {1_000_000 * dims / 1e9:5.2f} GB")
+
+# 5. A latency budget: how many pairs can a cross-encoder score per query? (t_pair values are assumptions)
+budget_ms = 200
+for t_pair in (1, 5, 20):
+    print(f"if one pair costs {t_pair:>2} ms, a {budget_ms} ms budget re-ranks {budget_ms // t_pair:>3} candidates, "
+          f"and scores a 1,000,000-document corpus in {1_000_000 * t_pair / 3.6e6:,.1f} hours")
 ```
 
-**Option B: Cross-Encoder (Joint Pair Attention)**
+**Output:**
 
-```mermaid
-flowchart TD
-    PA["Text A (Query)"] --> Pair["Joint Input: CLS A SEP B SEP"]
-    PB["Text B (Candidate)"] --> Pair
-    Pair -->|"Full forward pass per pair"| Joint["Single Joint Model (TinyBERT-L4)"]
-    Joint --> Score["Direct Similarity Score<br/>(No Cached Vector)"]
+```text
+sentence alone:                 [0.667, 0.667, 1.333]
+padded to 5, mean over all 5:   [0.4, 0.4, 0.8]  <- changes with batch composition
+padded to 5, masked mean:       [0.667, 0.667, 1.333]  <- stable
+
+cosine == dot product after normalising:
+  cat on mat     dot 0.9969   cosine 0.9969
+  kitten on rug  dot 0.9961   cosine 0.9961
+  dog in park    dot 0.7965   cosine 0.7965
+  stock market   dot 0.0644   cosine 0.0644
+
+10,000 sentences: all-pairs cross-encoder passes = 49,995,000; bi-encoder encodes = 10,000
+  paper's figure: about 65 hours for those pairs -> 214 pairs per second
+
+index size for 1,000,000 documents:
+   384 dims: float32  1.54 GB   int8  0.38 GB
+   768 dims: float32  3.07 GB   int8  0.77 GB
+  1536 dims: float32  6.14 GB   int8  1.54 GB
+if one pair costs  1 ms, a 200 ms budget re-ranks 200 candidates, and scores a 1,000,000-document corpus in 0.3 hours
+if one pair costs  5 ms, a 200 ms budget re-ranks  40 candidates, and scores a 1,000,000-document corpus in 1.4 hours
+if one pair costs 20 ms, a 200 ms budget re-ranks  10 candidates, and scores a 1,000,000-document corpus in 5.6 hours
 ```
 
-A bi-encoder is exactly what module 02 verified `[CLS]`/`pooler_output` producing for a *single* text: one fixed-size vector per input, independent of anything it will later be compared against. A cross-encoder is what module 02's sentence-pair tokenization produced — `[CLS] text A [SEP] text B [SEP]`, one joint sequence, `token_type_ids` marking segments — fed through the model *together*, exactly the same input shape module 02 built for BERT's Next Sentence Prediction objective. `sentence-transformers` is the standard library for the bi-encoder side; `AutoModelForSequenceClassification` on a concatenated pair (or `sentence_transformers.CrossEncoder`, a thin wrapper around the same idea) is the cross-encoder side.
+Reading it. The same three-token sentence gets the vector (0.667, 0.667, 1.333) alone and (0.4, 0.4, 0.8) once two padding positions are averaged in: its embedding would depend on which other sentences share the batch. The paper's 10,000 sentences make 49,995,000 pairs, and 65 hours for them is 214 pairs per second; the bi-encoder does 10,000 encodes. A million 384-wide float32 vectors take 1.54 GB, and 8-bit storage quarters that (at some cost in accuracy that has to be measured). The last lines turn a latency budget into a candidate count: at the assumed 5 ms per pair, 200 ms re-ranks 40 documents, and scoring a million of them would take 1.4 hours. The toy `pad` in part 1 is zeros for clarity; in a real model padded positions hold non-zero vectors, which is why the lab finds the bug costs 2 points, not more.
 
-### Verified: a bi-encoder's cached embeddings need zero re-encoding to compare against a new query
+---
+
+## 5. Practical CLI Workflows: Read a Sentence-Transformers Model Before You Use It
+
+A sentence-transformers checkpoint is a folder of small JSON files plus a transformer. Reading them tells you the three things that matter: how texts are pooled, whether vectors are normalised, and how long an input can be.
+
+**The module list** (`modules.json`) shows the pipeline order:
+
+```bash
+curl -sL https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/modules.json
+```
+
+```text
+[
+  {"idx": 0, "name": "0", "path": "",           "type": "sentence_transformers.models.Transformer"},
+  {"idx": 1, "name": "1", "path": "1_Pooling",  "type": "sentence_transformers.models.Pooling"},
+  {"idx": 2, "name": "2", "path": "2_Normalize","type": "sentence_transformers.models.Normalize"}
+]
+```
+
+(Compacted to one line per module.) Transformer, then pooling, then normalisation: the three boxes of the second diagram.
+
+**The pooling and length settings:**
+
+```bash
+curl -sL https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/1_Pooling/config.json
+curl -sL https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/sentence_bert_config.json
+```
+
+```text
+{
+  "word_embedding_dimension": 384,
+  "pooling_mode_cls_token": false,
+  "pooling_mode_mean_tokens": true,
+  "pooling_mode_max_tokens": false,
+  "pooling_mode_mean_sqrt_len_tokens": false
+}
+{
+  "max_seq_length": 256,
+  "do_lower_case": false
+}
+```
+
+Mean pooling over tokens is on, `[CLS]` pooling is off, and the maximum sequence length is 256 word pieces. The model card says the same: "By default, input text longer than 256 word pieces is truncated", even though the underlying BERT body accepts 512 and the training sequences were limited to 128 tokens. Whatever the document, only its first 256 pieces are seen.
+
+**The body's config** (`config.json`, abridged): `"hidden_size": 384`, `"intermediate_size": 1536`, `"num_attention_heads": 12`, `"num_hidden_layers": 6`, `"vocab_size": 30522`, `"type_vocab_size": 2`, `"max_position_embeddings": 512`, `"model_type": "bert"`. It is a BERT: 6 layers instead of 12, 384 wide instead of 768, the same vocabulary. Loaded with the library, the whole pipeline has 22,713,216 parameters, about a fifth of `bert-base-uncased`.
+
+**Print the loaded model and one embedding:**
 
 ```python
 from sentence_transformers import SentenceTransformer
-import numpy as np, time
+import numpy as np
 
 model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
-
-sentences = [
-    "The cat sat on the mat.",
-    "A dog is playing in the park.",
-    "The stock market fell sharply today.",
-    "Photosynthesis converts sunlight into chemical energy.",
-]
-
-t0 = time.perf_counter()
-cached = model.encode(sentences)          # encode ONCE, store the vectors
-t1 = time.perf_counter()
-print(t1 - t0, cached.shape)
-
-query = "A feline is resting on a rug."
-t0 = time.perf_counter()
-q_emb = model.encode([query])[0]           # only the NEW text is encoded
-t1 = time.perf_counter()
-print(t1 - t0)
-
-def cos(a, b):
-    return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
-
-for s, c in zip(sentences, cached):
-    print(f"{cos(q_emb, c):.4f}  {s}")
+print("max_seq_length", model.max_seq_length, "params", f"{sum(p.numel() for p in model.parameters()):,}")
+print(model)
+sentences = ["The cat sat on the mat.", "A dog is playing in the park.",
+             "The stock market fell sharply today.", "Photosynthesis converts sunlight into chemical energy."]
+emb = model.encode(sentences)
+q = model.encode(["A feline is resting on a rug."])[0]
+print(emb.shape, [round(float(np.dot(q, e)), 4) for e in emb], "norms", [round(float(np.linalg.norm(e)), 4) for e in emb])
 ```
-
-Verified output:
 
 ```text
-cache-build time (4 sentences): 0.1468 s
-cached embedding shape:         (4, 384)
-new-query encode time:          0.0483 s
-
-0.5634  The cat sat on the mat.
-0.1347  A dog is playing in the park.
-0.0916  The stock market fell sharply today.
-0.0158  Photosynthesis converts sunlight into chemical energy.
-```
-
-Two things verified at once. First, the semantic-similarity check this module set out to confirm actually works: "A feline is resting on a rug." scores highest (0.5634) against "The cat sat on the mat." — correctly outranking the unrelated dog/market/photosynthesis sentences, purely from cosine similarity (track 02 module 01's direction-not-magnitude measure) between two independently-produced 384-dimensional vectors (`all-MiniLM-L6-v2`'s output size — smaller than `bert-base-uncased`'s 768, verified in module 02, since MiniLM is a distilled, compressed encoder). Second, and architecturally central: comparing the new query against the four cached sentences required encoding **only the query**. The four cached vectors were produced once and reused unmodified — nothing about "what will this be compared against" was needed to produce them.
-
-### Verified: this holds at scale — cached comparison is dot products, not re-encoding
-
-```python
-topics = ["cat","dog","weather","stock market","photosynthesis",
-          "space travel","cooking pasta","football match",
-          "ancient rome","quantum physics"]
-candidates = [f"This is sentence number {i} about {topics[i % len(topics)]} "
-              f"and related topics." for i in range(100)]
-
-t0 = time.perf_counter(); cached = model.encode(candidates); t1 = time.perf_counter()
-print("one-time cache-build (100 sentences):", t1 - t0)
-
-query = "Tell me something about cats and pets."
-t0 = time.perf_counter(); q = model.encode([query])[0]; t1 = time.perf_counter()
-print("new query encode:", t1 - t0)
-
-t0 = time.perf_counter()
-sims = (cached @ q) / (np.linalg.norm(cached, axis=1) * np.linalg.norm(q))
-t1 = time.perf_counter()
-print("compare vs 100 cached embeddings (dot products only):", t1 - t0)
-```
-
-Verified output:
-
-```text
-one-time cache-build (100 sentences):              0.6656 s
-new query encode:                                  0.1496 s
-compare vs 100 cached embeddings (dot products only): 0.0020 s
-top match: "This is sentence number 10 about cat and related topics." (sim 0.6319)
-```
-
-The 100-sentence corpus is encoded once (0.6656 s total) and never touched again. Every subsequent query costs one encode of *that query alone* ($\approx 0.15\text{ s}$) plus a comparison against the whole cached corpus that is essentially free (0.002 s — 100 dot products). This is the concrete mechanism behind large-scale retrieval, previewed here for later RAG-focused tracks: a corpus of embeddings is built once, stored, and searched cheaply against arbitrarily many future queries.
-
-### Verified: a cross-encoder repeats the full joint computation for every query, every time
-
-```python
-from sentence_transformers import CrossEncoder
-
-ce = CrossEncoder("cross-encoder/stsb-TinyBERT-L4")
-pairs = [[query, c] for c in candidates]        # 100 joint (query, candidate) pairs
-
-t0 = time.perf_counter(); scores = ce.predict(pairs); t1 = time.perf_counter()
-print("cross-encoder, 100 joint forward passes, query 1:", t1 - t0)
-
-query2 = "What is the latest news on the stock market?"
-pairs2 = [[query2, c] for c in candidates]
-t0 = time.perf_counter(); scores2 = ce.predict(pairs2); t1 = time.perf_counter()
-print("cross-encoder, 100 joint forward passes, query 2:", t1 - t0)
-```
-
-Verified output:
-
-```text
-cross-encoder, 100 joint forward passes, query 1:  0.4172 s
-  top match: "...sentence number 0 about cat..."       (score 0.5020)
-cross-encoder, 100 joint forward passes, query 2:  0.3528 s
-  top match: "...sentence number 3 about stock market..." (score 0.4306)
-```
-
-Notice what did *not* happen: there is no step where the 100 candidates are "encoded once and reused." Each of the 100 `[query, candidate]` pairs is fed through `stsb-TinyBERT-L4` jointly — exactly module 02's sentence-pair format, `[CLS] query [SEP] candidate [SEP]` — and the model's output *is* the similarity score directly, with no intermediate per-text vector ever materializing. Query 2 needed the **same full 100 forward passes** as query 1; nothing from query 1's run could be reused, because a cross-encoder's score for a pair is not decomposable into separately-cached per-text representations at all — the two texts' tokens attend to each other from the first layer on, so nothing "belongs" to just one text.
-
-### The scaling argument this predicts
-
-```text
-                          1 corpus-build      cost per NEW query
-                          (100 items)          (against same 100)
- Bi-encoder      0.6656 s (one time)      0.1496 s encode + 0.0020 s compare
- Cross-encoder   none (nothing cached)    0.4172 s (100 full forward passes)
-
- 10,000 queries against the same 100-item corpus:
-   bi-encoder:   0.6656 s + 10,000 * 0.152 s  ≈ 1,520 s of *query* work
-   cross-encoder: 10,000 * ~0.38 s            ≈ 3,800 s
-
-   (bi-encoder's 100-item corpus is paid for exactly ONCE, ever;
-    the cross-encoder pays its full per-query cost every single time)
-```
-
-This is why bi-encoders (`sentence-transformers`) are the standard choice for large-scale retrieval — encode a corpus of millions of documents once, then compare cheaply against any number of future queries — while cross-encoders, despite typically being *more accurate* per pair (they let the two texts' tokens attend to each other directly, rather than being squeezed through fixed independent vectors first), are normally reserved for **re-ranking a short candidate list a bi-encoder has already narrowed down** — e.g., bi-encoder retrieves the top 100 of a million documents cheaply, then a cross-encoder re-scores just those 100 for a more accurate final order. A later RAG-focused track builds on exactly this two-stage retrieve-then-rerank pattern.
-
----
-
-## 2. Systematic Comparison Matrix & Reference
-
-### Bi-Encoder vs. Cross-Encoder Architectural Matrix
-
-| Property | Bi-Encoder | Cross-Encoder |
-| :--- | :--- | :--- |
-| **Library / Class** | `sentence_transformers.SentenceTransformer` | `AutoModelForSequenceClassification` or `sentence_transformers.CrossEncoder` |
-| **What Is Produced per Text** | One fixed dense vector (e.g., 384-d or 768-d) | No per-text vector output at all (scalar logit directly) |
-| **How Comparison Is Done** | Cosine similarity / inner product (Track 02 Module 01) | Score IS the model's output across joint sequence |
-| **Can Precompute & Cache Corpus?** | **Yes** — the core architectural win | **No** — full pair reprocessed every query |
-| **Encoder Passes per Query ($N$ docs)** | $\mathcal{O}(1)$ — 1 query encode + $N$ dot products | $\mathcal{O}(N)$ — $N$ full joint forward passes |
-| **Token-Level Cross-Attention** | None between query and document | Full bidirectional self-attention from Layer 1 |
-| **Typical Accuracy per Pair** | Lower (bottlenecked through independent vectors) | **Higher** (direct token-to-token alignment) |
-| **Typical Production Role** | Stage 1: Large-scale retrieval ($10^5$–$10^8$ docs) | Stage 2: Re-ranking a short shortlist ($K \le 100$) |
-| **Input Format Echoes (Module 02)** | Single-text `pooler_output` / mean-pooled hidden states | Sentence-pair `[CLS] A [SEP] B [SEP]` |
-| **ANN / Vector DB Compatible** | Yes (HNSW, IVF, `pgvector`, Qdrant, FAISS) | Incompatible (no standalone vector to index) |
-
-### Similarity Math & Break-Even Reference
-
-| Formula / Concept | Definition | Operational Meaning |
-| :--- | :--- | :--- |
-| **Cosine Similarity** | $\cos(\mathbf{q}, \mathbf{d}) = \frac{\mathbf{q} \cdot \mathbf{d}}{\|\mathbf{q}\|_2 \|\mathbf{d}\|_2}$ | Direction-only similarity in $[-1, 1]$ invariant to vector norm |
-| **Unit-Normalized Inner Product** | If $\|\hat{\mathbf{q}}\|_2 = \|\hat{\mathbf{d}}\|_2 = 1$, then $\cos(\mathbf{q}, \mathbf{d}) = \hat{\mathbf{q}} \cdot \hat{\mathbf{d}}$ | Pre-normalize offline so retrieval becomes a pure matrix multiply `cached @ q` |
-| **Break-Even Query Count** | $Q^* = \frac{T_{\text{build}}(N)}{T_{\text{ce}}(N) - T_{\text{bi}}(N)}$ | Queries needed to amortize one-time corpus indexing (often 1–3 queries for $N \ge 100$) |
-
----
-
-## 3. Production War Story Post-Mortem: Cross-Encoder Primary Search Collapse at 500k Support Tickets
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Search API p99 Timeout Cascade & GPU Autoscale Exhaustion) |
-| **Detection / Resolution Time** | Detected in 4 minutes via API Gateway `504` alerts / Mitigated in 35 minutes via Two-Stage Bi-Encoder Cutover |
-| **Impact** | 100% of `/v1/kb/search` requests timed out (>30 s gateway limit); autoscale GPU pool saturated at `\$1,800`/hour |
-
-### What Happened
-
-A customer-support platform launched semantic search across 500,000 knowledge-base articles. Motivated by higher offline NDCG benchmarks, the ML team wired `cross-encoder/stsb-TinyBERT-L4` directly into the live search endpoint, pre-filtering only by SQL tenant/product category (averaging 25,000 articles per query). In local staging with 50 mock articles, latency averaged ~180 ms. In production, evaluating 25,000 `[query, article]` pairs at ~3.5 ms per pair required **~87.5 seconds per search request**. Requests backed up behind the API gateway, triggering client retries, GPU VRAM saturation, and `504 Gateway Timeout` errors across all tenants.
-
-**Incident Path: Unbounded Cross-Encoder Retrieval**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Agent
-    participant API as Search API
-    participant CE as Cross-Encoder
-
-    User->>API: GET /v1/kb/search?q=billing
-    API->>CE: Score 25,000 (query, article) pairs
-    Note over CE: 25,000 passes x 3.5 ms = 87.5 s
-    CE--xAPI: 504 Timeout (30 s SLA exceeded)
-    API-->>User: HTTP 504 Service Unavailable
-```
-
-**Hardened Path: Two-Stage Retrieve-then-Rerank**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant API as Search API
-    participant Vec as Bi-Encoder + HNSW
-    participant CE as Cross-Encoder
-
-    API->>Vec: Encode query (15 ms) + ANN top-50 (4 ms)
-    Vec-->>API: Top-50 candidate article IDs
-    API->>CE: Re-rank ONLY 50 pairs (~160 ms)
-    CE-->>API: Sorted top-10 (total ~185 ms)
-```
-
-### Root Cause Analysis
-
-1. **Linear $\mathcal{O}(N)$ Forward-Pass Scaling per Query**: Staging tested $N = 50$ articles where cross-encoder cost was negligible (~180 ms), masking linear growth to 87.5 s at production $N = 25,000$.
-2. **Zero Corpus Reuse Across Queries**: Because cross-encoders produce no standalone per-document embeddings, no intermediate tensor could be cached in memory or indexed in a vector database.
-3. **Missing Shortlist Bound & Load Test Gate**: No CI load test exercised production tenant cardinality, and the reranker lacked a hard `max_candidates` guard.
-
-### The Fix & Architectural Hardening
-
-- Precomputed L2-normalized `all-MiniLM-L6-v2` embeddings for all 500,000 articles offline and indexed them in an HNSW vector store (`< 5 ms` ANN lookup).
-- Configured Stage 1 bi-encoder retrieval to fetch strictly `top_k = 50` candidates per query, then passed only those 50 pairs to the cross-encoder (`~160 ms` rerank).
-- Added a hard server-side circuit breaker rejecting any cross-encoder batch with `len(pairs) > 100`.
-
----
-
-## 4. Multi-Language Production Implementation: Two-Stage Retrieve-then-Rerank
-
-The four implementations below model production-grade bi-encoder caching (L2-normalized vectors, vectorized dot-product Stage 1 shortlist) paired with bounded Stage 2 cross-encoder re-ranking.
-
-````carousel
-```go
-package retrieval
-
-import (
-	"bytes"
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"math"
-	"net/http"
-	"sort"
-	"time"
+max_seq_length 256 params 22,713,216
+SentenceTransformer(
+  (0): Transformer({... 'architecture': 'BertModel'})
+  (1): Pooling({'embedding_dimension': 384, 'pooling_mode': 'mean', 'include_prompt': True})
+  (2): Normalize({...})
 )
-
-type IndexedDoc struct {
-	ID        string
-	Text      string
-	UnitVec   []float32 // Pre-normalized offline so cosine == dot product
-}
-
-type ScoredDoc struct {
-	ID    string
-	Text  string
-	Score float64
-}
-
-type TwoStageRetriever struct {
-	Corpus         []IndexedDoc
-	EmbedEndpoint  string
-	RerankEndpoint string
-	HTTP           *http.Client
-	MaxRerankK     int
-}
-
-func NormalizeL2(v []float32) ([]float32, error) {
-	var sumSq float64
-	for _, x := range v {
-		sumSq += float64(x) * float64(x)
-	}
-	norm := math.Sqrt(sumSq)
-	if norm == 0 {
-		return nil, errors.New("zero-norm embedding vector cannot be normalized")
-	}
-	out := make([]float32, len(v))
-	for i, x := range v {
-		out[i] = float32(float64(x) / norm)
-	}
-	return out, nil
-}
-
-func DotProduct(a, b []float32) float64 {
-	var sum float64
-	for i := range a {
-		sum += float64(a[i]) * float64(b[i])
-	}
-	return sum
-}
-
-func (r *TwoStageRetriever) RetrieveTopK(queryUnitVec []float32, k int) []ScoredDoc {
-	if k > r.MaxRerankK {
-		k = r.MaxRerankK // Enforce strict Stage-2 shortlist cap
-	}
-	scored := make([]ScoredDoc, 0, len(r.Corpus))
-	for _, doc := range r.Corpus {
-		scored = append(scored, ScoredDoc{
-			ID:    doc.ID,
-			Text:  doc.Text,
-			Score: DotProduct(queryUnitVec, doc.UnitVec),
-		})
-	}
-	sort.Slice(scored, func(i, j int) bool { return scored[i].Score > scored[j].Score })
-	if len(scored) > k {
-		return scored[:k]
-	}
-	return scored
-}
-
-func (r *TwoStageRetriever) RerankShortlist(ctx context.Context, query string, shortlist []ScoredDoc) ([]ScoredDoc, error) {
-	if len(shortlist) > r.MaxRerankK {
-		return nil, fmt.Errorf("shortlist size %d exceeds MaxRerankK %d", len(shortlist), r.MaxRerankK)
-	}
-	texts := make([]string, len(shortlist))
-	for i, d := range shortlist {
-		texts[i] = d.Text
-	}
-	payload, _ := json.Marshal(map[string]any{"query": query, "documents": texts})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.RerankEndpoint, bytes.NewReader(payload))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	client := r.HTTP
-	if client == nil {
-		client = &http.Client{Timeout: 2 * time.Second}
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("cross-encoder reranker returned HTTP %d", resp.StatusCode)
-	}
-	var scores []float64
-	if err := json.NewDecoder(resp.Body).Decode(&scores); err != nil {
-		return nil, err
-	}
-	reranked := make([]ScoredDoc, len(shortlist))
-	for i, d := range shortlist {
-		reranked[i] = ScoredDoc{ID: d.ID, Text: d.Text, Score: scores[i]}
-	}
-	sort.Slice(reranked, func(i, j int) bool { return reranked[i].Score > reranked[j].Score })
-	return reranked, nil
-}
+(4, 384) [0.5634, 0.1347, 0.0916, 0.0158] norms [1.0, 1.0, 1.0, 1.0]
 ```
-<!-- slide -->
-```typescript
-// twoStageRetriever.ts
-// Stage 1: In-memory L2-normalized bi-encoder cosine retrieval.
-// Stage 2: Bounded top-K cross-encoder reranking call.
 
-export interface CachedDocument {
-  id: string;
-  text: string;
-  unitVector: Float32Array;
-}
+The norms are 1.0 because of the `Normalize` module, so a plain dot product `np.dot(q, e)` is already the cosine: 0.5634 for the cat sentence against the paraphrase "A feline is resting on a rug.", and 0.0158 for photosynthesis. (The middle lines are abridged.) If you skip normalisation in your own pipeline, divide by the norms or the ranking changes.
 
-export interface SearchHit {
-  id: string;
-  text: string;
-  score: number;
-}
+**Drive the same checkpoint with plain `transformers` and verify the pooling yourself.** The model card shows the recipe: run `AutoModel`, take the mean of token vectors weighted by the attention mask, normalise. That reproduces `model.encode`, which is the check to run before moving a model into a different serving stack.
 
-export class TwoStageSemanticSearch {
-  private readonly maxRerankCandidates = 100;
+---
 
-  constructor(
-    private readonly corpus: CachedDocument[],
-    private readonly encodeQuery: (query: string) => Promise<Float32Array>,
-    private readonly crossEncodePairs: (pairs: Array<[string, string]>) => Promise<number[]>
-  ) {}
+## Going deeper: why the stock vector fails, and what the training objectives are
 
-  public static normalizeL2(vec: Float32Array): Float32Array {
-    let sumSq = 0;
-    for (let i = 0; i < vec.length; i++) sumSq += vec[i] * vec[i];
-    const norm = Math.sqrt(sumSq);
-    if (norm === 0) throw new Error("Cannot normalize zero-magnitude embedding");
-    const out = new Float32Array(vec.length);
-    for (let i = 0; i < vec.length; i++) out[i] = vec[i] / norm;
-    return out;
-  }
+**What the paper trains.** Sentence-BERT fine-tunes on the SNLI (570,000 sentence pairs) and Multi-Genre NLI (430,000) data sets, with sentence pairs labelled entailment, contradiction or neutral. Its default configuration is a siamese BERT with mean pooling. The classification objective concatenates the two sentence vectors with their element-wise difference, multiplies by a trainable matrix of shape 3n by k and applies a softmax: `o = softmax(W(u, v, |u - v|))`, trained with cross-entropy for one epoch (batch size 16, Adam at 2e-5, linear warm-up over 10% of the training data). At inference the difference vector is dropped and only cosine similarity is used. Two other objectives are described: regression on a similarity score with mean squared error on the cosine, and a triplet loss that makes an anchor closer to a positive than to a negative by a margin (Euclidean distance, margin 1 in the paper).
 
-  private dot(a: Float32Array, b: Float32Array): number {
-    let acc = 0;
-    for (let i = 0; i < a.length; i++) acc += a[i] * b[i];
-    return acc;
-  }
+**What the paper measured.** Spearman correlation between cosine similarity and the human labels on seven semantic-similarity sets (Table 1). On the STS benchmark: averaged GloVe embeddings 58.02, averaged BERT embeddings 46.35, BERT `[CLS]` 16.50, SBERT-NLI-base 77.03. The averaged BERT embeddings of the paper average 54.81 over its seven sets and the `[CLS]` vector 29.19, which agrees in shape with this lesson's measurement on the 1,500-pair development set: 59.32 for the mean and 31.74 for `[CLS]`. (The two sets of numbers are not comparable digit for digit: the paper evaluates under its own protocol, and this lesson uses the 1,500-pair development split of the benchmark as distributed in GLUE.)
 
-  public async search(query: string, topK = 10, shortlistSize = 50): Promise<SearchHit[]> {
-    if (shortlistSize > this.maxRerankCandidates) {
-      throw new Error(`Shortlist ${shortlistSize} exceeds cross-encoder cap ${this.maxRerankCandidates}`);
-    }
-    const qUnit = TwoStageSemanticSearch.normalizeL2(await this.encodeQuery(query));
+**What the contrastive objective changes.** The batch-wise loss of `all-MiniLM-L6-v2` treats every other sentence in the batch as a negative, so a batch of 1,024 provides 1,023 negatives per sentence for free. The model card lists the data (726 million Reddit comment pairs, 116 million S2ORC citation pairs, 77 million WikiAnswers duplicate-question pairs, and many smaller sets) and states "the total number of sentence pairs is above 1 billion". Large batches make the objective harder and the vector space better organised; the card notes the project ran on TPU hardware (7 TPU v3-8) because of that batch size.
 
-    // Stage 1: O(N) vector dot products (zero document re-encoding)
-    const stage1: SearchHit[] = this.corpus.map((doc) => ({
-      id: doc.id,
-      text: doc.text,
-      score: this.dot(qUnit, doc.unitVector),
-    }));
-    stage1.sort((a, b) => b.score - a.score);
-    const shortlist = stage1.slice(0, shortlistSize);
+**Cosine, dot product and distance.** For unit vectors cosine similarity equals the dot product and the squared Euclidean distance is 2 minus twice the cosine, so the three rank documents identically. That is why a model with a `Normalize` module can be served with whichever your vector database does fastest. Without normalisation the three can disagree, because the vector lengths enter the dot product and the distance.
 
-    // Stage 2: Bounded O(K) cross-encoder joint scoring
-    const pairs: Array<[string, string]> = shortlist.map((item) => [query, item.text]);
-    const ceScores = await this.crossEncodePairs(pairs);
-    return shortlist
-      .map((item, idx) => ({ id: item.id, text: item.text, score: ceScores[idx] }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, topK);
-  }
-}
-```
-<!-- slide -->
+**Asymmetric search.** Queries and documents differ in length and style ("a man plays a guitar" against a paragraph). Models trained on question-and-answer pairs handle this, and some families add instruction prefixes to the text for queries and documents; the model card for the model you pick says whether to. A model trained on symmetric paraphrase pairs can do worse at retrieving a long passage for a short question, and only a held-out set of your own queries tells you.
+
+**The 256-piece limit and long documents.** Anything past the limit is ignored (lab step 3 shows an exact cosine of 1.0 between a text and the same text with a different ending). Long documents are split into chunks of at most the limit, embedded separately and indexed as separate entries, usually with some overlap so that a sentence is not cut in half. The choice of chunk size is a modelling decision: small chunks match specific questions but lose context, large ones the reverse.
+
+**Index size and speed.** Exact search is a matrix product, which the lab measured at 0.269 milliseconds for 1,000 documents and which grows linearly with the corpus (a million documents is roughly a thousand times that, about 270 milliseconds on that machine, if memory allows). Approximate indexes (HNSW graphs, inverted-file indexes) trade a small loss of recall for sub-linear time; the recall loss is measured against the exact search on your data, and the stage-2 re-ranker can repair some of it.
+
+**What is not known from this lesson.** The model card does not report a retrieval benchmark score for the 6-layer model in the text opened here, so this lesson does not claim one; the 86.72 is the lesson's own measurement of the model on the STS-B development set, a similarity task and not a retrieval task.
+
+---
+
+## Hands-on lab: climb the ladder from raw BERT to a trained bi-encoder, break the pipeline, and time the two stages
+
+**Goal.** By the end you will have scored five pooling choices of raw BERT, a trained bi-encoder and a cross-encoder on the same 1,500 sentence pairs, shown that padding in the mean and truncation at 256 pieces silently change results, run a nearest-neighbour search with an irrelevant query, and timed the two-stage pipeline.
+
+**Setup.** Step 1 is the standard-library program of Section 4 (Run button). Steps 2 to 4 need `pip install torch transformers sentence-transformers datasets scipy` and download `bert-base-uncased`, `all-MiniLM-L6-v2` (a few hundred megabytes in total), the cross-encoders `cross-encoder/stsb-TinyBERT-L4` and `cross-encoder/ms-marco-MiniLM-L6-v2`, and the STS-B data from the GLUE benchmark. They are plain code blocks. Versions: transformers 5.27.1, torch 2.16.0 (CPU), sentence-transformers from the same environment. Timings are from a CPU that other jobs were also using, so read ratios; step 2 takes about 20 minutes on that machine.
+
+### Step 1: Pooling, cosine and cost
+
+Run the program of Section 4. Find (a) the two different means of the padded sentence, (b) the number of pairs among 10,000 sentences, and (c) how many candidates fit in 200 ms at 5 ms per pair.
+
+### Change one thing and predict
+
+In part 1, change `padded = real + [pad, pad]` to `padded = real + [pad] * 7`. **Before you run it**, predict the unmasked mean and the masked mean.
+
+<details>
+<summary>Answer</summary>
+
+With ten positions of which seven are zeros, the unmasked mean is the sum of the three real vectors (2, 2, 4) divided by 10, which is (0.2, 0.2, 0.4): the more padding in the batch, the smaller the vector. The masked mean is unchanged at (0.667, 0.667, 1.333). A normalised embedding is less affected than this raw one (the direction stays the same for zero padding), but real padded positions are not zero, so the direction changes as well, which is why the next step finds the unmasked mean 2 points worse.
+</details>
+
+### Step 2: The ladder on the STS benchmark
+
 ```python
-"""two_stage_retriever.py — Production Bi-Encoder Index + Cross-Encoder Reranker."""
-from dataclasses import dataclass
-from typing import List, Tuple
-import numpy as np
+import numpy as np, torch
+from scipy.stats import spearmanr
+from datasets import load_dataset
+from transformers import AutoTokenizer, AutoModel
 from sentence_transformers import SentenceTransformer, CrossEncoder
 
+dev = load_dataset("nyu-mll/glue", "stsb")["validation"]
+s1, s2, gold = dev["sentence1"], dev["sentence2"], np.array(dev["label"])
+print("pairs", len(gold), "gold range", gold.min(), gold.max())
 
-@dataclass
-class RetrievalResult:
-    doc_index: int
-    text: str
-    bi_encoder_cosine: float
-    cross_encoder_score: float
+tok = AutoTokenizer.from_pretrained("bert-base-uncased")
+bert = AutoModel.from_pretrained("bert-base-uncased").eval()
 
+def raw_bert(sentences, mode, bs=64):
+    out = []
+    for i in range(0, len(sentences), bs):
+        enc = tok(sentences[i:i + bs], padding=True, truncation=True, max_length=128, return_tensors="pt")
+        with torch.no_grad():
+            o = bert(**enc)
+        h, m = o.last_hidden_state, enc["attention_mask"].unsqueeze(-1).float()
+        if mode == "cls": v = h[:, 0]
+        elif mode == "pooler": v = o.pooler_output
+        elif mode == "mean": v = (h * m).sum(1) / m.sum(1)
+        elif mode == "mean_with_padding": v = h.mean(1)
+        elif mode == "max": v = h.masked_fill(m == 0, -1e9).max(1).values
+        out.append(v)
+    return torch.cat(out).numpy()
 
-class RetrieveAndRerankEngine:
-    MAX_RERANK_SHORTLIST = 100
+def cos(a, b):
+    a = a / np.linalg.norm(a, axis=1, keepdims=True); b = b / np.linalg.norm(b, axis=1, keepdims=True)
+    return (a * b).sum(1)
 
-    def __init__(
-        self,
-        bi_model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
-        ce_model_name: str = "cross-encoder/stsb-TinyBERT-L4",
-    ):
-        self.bi_encoder = SentenceTransformer(bi_model_name)
-        self.cross_encoder = CrossEncoder(ce_model_name)
-        self.corpus_texts: List[str] = []
-        self.corpus_matrix: np.ndarray | None = None
+def report(name, scores):
+    print(f"{name:<42} Spearman x100 = {100 * spearmanr(scores, gold).correlation:6.2f}", flush=True)
 
-    def index_corpus(self, documents: List[str]) -> None:
-        """Encode and L2-normalize all documents ONCE offline."""
-        self.corpus_texts = list(documents)
-        self.corpus_matrix = self.bi_encoder.encode(
-            self.corpus_texts, normalize_embeddings=True, convert_to_numpy=True
-        )
+for mode in ("cls", "pooler", "mean", "mean_with_padding", "max"):
+    report(f"raw bert-base-uncased, {mode}", cos(raw_bert(s1, mode), raw_bert(s2, mode)))
 
-    def search(self, query: str, shortlist_k: int = 20, final_k: int = 5) -> List[RetrievalResult]:
-        if self.corpus_matrix is None:
-            raise RuntimeError("Corpus must be indexed before searching")
-        if shortlist_k > self.MAX_RERANK_SHORTLIST:
-            raise ValueError(f"shortlist_k={shortlist_k} exceeds cap {self.MAX_RERANK_SHORTLIST}")
-
-        # Stage 1: Encode ONLY the query and multiply against unit-normalized cache
-        q_vec = self.bi_encoder.encode([query], normalize_embeddings=True, convert_to_numpy=True)[0]
-        cosines = self.corpus_matrix @ q_vec
-        top_indices = np.argsort(cosines)[::-1][:shortlist_k]
-
-        # Stage 2: Jointly score ONLY top shortlist_k candidates with CrossEncoder
-        pairs: List[Tuple[str, str]] = [(query, self.corpus_texts[i]) for i in top_indices]
-        ce_scores = self.cross_encoder.predict(pairs)
-
-        results = [
-            RetrievalResult(
-                doc_index=int(idx),
-                text=self.corpus_texts[idx],
-                bi_encoder_cosine=float(cosines[idx]),
-                cross_encoder_score=float(ce_score),
-            )
-            for idx, ce_score in zip(top_indices, ce_scores)
-        ]
-        results.sort(key=lambda r: r.cross_encoder_score, reverse=True)
-        return results[:final_k]
+st = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+report("all-MiniLM-L6-v2 (bi-encoder)", cos(st.encode(s1), st.encode(s2)))
+ce = CrossEncoder("cross-encoder/stsb-TinyBERT-L4")
+report("stsb-TinyBERT-L4 (cross-encoder)", np.array(ce.predict(list(zip(s1, s2)))))
 ```
-<!-- slide -->
-```csharp
-using System.Numerics.Tensors;
 
-namespace GenAI.Retrieval;
+**Output:**
 
-public sealed record CachedChunk(string Id, string Text, float[] UnitEmbedding);
-public sealed record RankedHit(string Id, string Text, double Score);
-
-public sealed class TwoStageSemanticRetriever
-{
-    private const int MaxRerankCap = 100;
-    private readonly IReadOnlyList<CachedChunk> _corpus;
-
-    public TwoStageSemanticRetriever(IReadOnlyList<CachedChunk> corpus) => _corpus = corpus;
-
-    public static float[] NormalizeL2(ReadOnlySpan<float> vector)
-    {
-        float norm = MathF.Sqrt(TensorPrimitives.SumOfSquares(vector));
-        if (norm == 0f) throw new ArgumentException("Zero-magnitude vector cannot be normalized.");
-        var result = new float[vector.Length];
-        TensorPrimitives.Divide(vector, norm, result);
-        return result;
-    }
-
-    public async Task<IReadOnlyList<RankedHit>> SearchAsync(
-        string query,
-        Func<string, CancellationToken, Task<float[]>> encodeQueryAsync,
-        Func<string, IReadOnlyList<string>, CancellationToken, Task<double[]>> rerankAsync,
-        int shortlistK = 50,
-        int finalK = 10,
-        CancellationToken ct = default)
-    {
-        if (shortlistK > MaxRerankCap)
-            throw new ArgumentOutOfRangeException(nameof(shortlistK), $"Must be <= {MaxRerankCap} to bound latency.");
-
-        float[] qUnit = NormalizeL2(await encodeQueryAsync(query, ct));
-
-        // Stage 1: Pure dot products over pre-normalized cached embeddings
-        var shortlist = _corpus
-            .Select(doc => new RankedHit(doc.Id, doc.Text, TensorPrimitives.Dot(qUnit, doc.UnitEmbedding)))
-            .OrderByDescending(h => h.Score)
-            .Take(shortlistK)
-            .ToList();
-
-        // Stage 2: Joint cross-encoder scoring over bounded shortlist only
-        double[] ceScores = await rerankAsync(query, shortlist.Select(s => s.Text).ToList(), ct);
-        return shortlist
-            .Select((hit, i) => hit with { Score = ceScores[i] })
-            .OrderByDescending(h => h.Score)
-            .Take(finalK)
-            .ToList();
-    }
-}
+```text
+pairs 1500 gold range 0.0 5.0
+raw bert-base-uncased, cls                 Spearman x100 =  31.74
+raw bert-base-uncased, pooler              Spearman x100 =  15.57
+raw bert-base-uncased, mean                Spearman x100 =  59.32
+raw bert-base-uncased, mean_with_padding   Spearman x100 =  57.22
+raw bert-base-uncased, max                 Spearman x100 =  62.10
+all-MiniLM-L6-v2 (bi-encoder)              Spearman x100 =  86.72
+stsb-TinyBERT-L4 (cross-encoder)           Spearman x100 =  88.87
 ```
-````
 
----
+Spearman correlation compares the ranking of the model's scores with the ranking of the 1,500 human similarity ratings (0 to 5), multiplied by 100. Read the ladder from the top. The pooled `[CLS]` vector of Module 02, the one the next-sentence task trained, is the worst at 15.57, because that training taught it to separate adjacent from random sentences and not to measure similarity. The raw `[CLS]` is 31.74, the mean over real tokens 59.32 and the max 62.10: any pooling of token vectors beats the special tokens, as the paper said. Averaging in the padding costs 2.10 points (57.22 against 59.32): a real but modest bug, invisible in any loss curve. Training for similarity moves the number to 86.72, with 22.7 million parameters instead of 109 million; and the cross-encoder, which its model card says was trained on the STS benchmark data, reaches 88.87, which is the price of reading the pair together, 2.15 points above the bi-encoder here. The cross-encoder had direct supervision on this task and the bi-encoder was not trained on it, so the gap is a floor on what direct training buys, not a fair accuracy comparison.
 
-## 5. Practical Hands-On Verification & CLI Workflows
+### Step 3: Break the pipeline: truncation, and a query with no answer
 
-### CLI Verification 1: Bi-Encoder Cache Reuse & Cosine Ranking
-
-Run this one-liner to verify independent vector caching (`(4, 384)`) and semantic cosine ranking:
-
-```bash
-python -c "
+```python
+import numpy as np
+from datasets import load_dataset
 from sentence_transformers import SentenceTransformer
-import numpy as np, time
 
-model = SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')
-sentences = [
-    'The cat sat on the mat.',
-    'A dog is playing in the park.',
-    'The stock market fell sharply today.',
-    'Photosynthesis converts sunlight into chemical energy.',
-]
-t0 = time.perf_counter(); cached = model.encode(sentences); t_cache = time.perf_counter() - t0
-t0 = time.perf_counter(); q = model.encode(['A feline is resting on a rug.'])[0]; t_q = time.perf_counter() - t0
-print(f'cache shape={cached.shape}, cache_s={t_cache:.4f}, query_s={t_q:.4f}')
-for s, c in zip(sentences, cached):
-    sim = float(np.dot(q, c) / (np.linalg.norm(q) * np.linalg.norm(c)))
-    print(f'{sim:.4f}  {s}')
-"
+model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+tk = model.tokenizer
+head = "The cat sat on the mat and purred. " * 40
+tail = "Meanwhile the stock market fell sharply and banks reported large losses."
+a, b = head, head + tail
+print("word pieces:", len(tk(a)["input_ids"]), len(tk(b)["input_ids"]))
+ea, eb = model.encode([a, b])
+print("cosine(head, head+tail) =", round(float(np.dot(ea, eb)), 6))
+es = model.encode(["The stock market fell sharply and banks reported large losses."])[0]
+print("cosine(head+tail, tail alone) =", round(float(np.dot(eb, es)), 4), " cosine(head, tail alone) =", round(float(np.dot(ea, es)), 4))
+
+train = load_dataset("nyu-mll/glue", "stsb")["train"]
+corpus = list(dict.fromkeys(train["sentence1"]))[:1000]
+C = model.encode(corpus, batch_size=64)
+for qu in ["a man plays a guitar", "someone is cutting vegetables", "a plane is landing", "stocks fell today", "a child is playing outside"]:
+    sims = C @ model.encode([qu])[0]
+    print(repr(qu), [(corpus[i][:55], round(float(sims[i]), 3)) for i in np.argsort(-sims)[:3]])
 ```
 
-**Expected Output:**
+**Output:**
+
 ```text
-cache shape=(4, 384), cache_s=0.1468, query_s=0.0483
-0.5634  The cat sat on the mat.
-0.1347  A dog is playing in the park.
-0.0916  The stock market fell sharply today.
-0.0158  Photosynthesis converts sunlight into chemical energy.
-```
-*(Exact wall-clock milliseconds vary slightly by CPU/GPU hardware; vector shape `(4, 384)` and cosine values `0.5634`, `0.1347`, `0.0916`, `0.0158` remain deterministic for the same checkpoint.)*
-
-### CLI Verification 2: Break-Even Query Count Calculator
-
-Verify how quickly a bi-encoder amortizes its one-time indexing cost relative to a cross-encoder:
-
-```bash
-python -c "
-t_corpus_build = 0.6656   # N=100 bi-encoder corpus encode
-t_bi_query = 0.1496 + 0.0020
-t_ce_query = 0.4172       # N=100 cross-encoder forward passes
-break_even = t_corpus_build / (t_ce_query - t_bi_query)
-print(f'Per-query savings: {t_ce_query - t_bi_query:.4f} s')
-print(f'Break-even queries: {break_even:.2f} (amortized by query #{int(break_even) + 1})')
-"
+word pieces: 402 414
+cosine(head, head+tail) = 1.0
+cosine(head+tail, tail alone) = -0.0316  cosine(head, tail alone) = -0.0316
+'a man plays a guitar' [('A man plays a guitar.', 0.997), ('A man plays the guitar.', 0.992), ('A man is playing a guitar.', 0.981)]
+'someone is cutting vegetables' [('someone is slicing a vegetable.', 0.849), ('A man is slicing vegetables.', 0.808), ('A woman cuts up a vegetable.', 0.775)]
+'a plane is landing' [('A plane is taking off.', 0.754), ('An airplane is flying in the air.', 0.73), ('A plane flying at a distance.', 0.691)]
+'stocks fell today' [('Someone fell off a horse.', 0.258), ('Meat is dropped into a pan.', 0.242), ('Train going down the tracks.', 0.229)]
+'a child is playing outside' [('A kid is playing an instrument.', 0.604), ('A kid plays with a toy phone.', 0.581), ('A boy is playing with a toy.', 0.562)]
 ```
 
-**Expected Output:**
+The two texts have 402 and 414 pieces and the tail about the stock market is in the part past 256, so the embeddings are identical: cosine 1.0, and the long text is exactly as far from its own tail (-0.0316) as the head alone is. A document whose key content is late is invisible to the index; the library prints a warning but does not stop. The five queries are the table of Section 3, including the one with no relevant answer.
+
+### Step 4: The two-stage pipeline, timed
+
+```python
+import time, statistics
+from sentence_transformers import CrossEncoder
+
+t0 = time.perf_counter(); C = model.encode(corpus, batch_size=64); t_build = time.perf_counter() - t0
+print(f"corpus {len(corpus)} docs, shape {C.shape}, build {t_build:.2f} s")
+tq, ts = [], []
+for qu in ["a man plays a guitar", "someone is cutting vegetables", "a plane is landing", "stocks fell today", "a child is playing outside"]:
+    t0 = time.perf_counter(); qv = model.encode([qu])[0]; tq.append(time.perf_counter() - t0)
+    t0 = time.perf_counter(); sims = C @ qv; top = np.argsort(-sims)[:3]; ts.append(time.perf_counter() - t0)
+print(f"median query encode {1000 * statistics.median(tq):.1f} ms, median search over 1,000 docs {1000 * statistics.median(ts):.3f} ms")
+
+ce = CrossEncoder("cross-encoder/ms-marco-MiniLM-L6-v2")
+qu = "a man plays a guitar"
+qv = model.encode([qu])[0]; sims = C @ qv; order = np.argsort(-sims)
+for K in (10, 50, 200):
+    pairs = [(qu, corpus[i]) for i in order[:K]]
+    t0 = time.perf_counter(); sc = ce.predict(pairs); dt = time.perf_counter() - t0
+    print(f"cross-encoder over top {K:>3}: {dt:.2f} s  ({1000 * dt / K:.1f} ms per pair)")
+```
+
+**Output:**
+
 ```text
-Per-query savings: 0.2656 s
-Break-even queries: 2.51 (amortized by query #3)
+corpus 1000 docs, shape (1000, 384), build 9.34 s
+median query encode 63.6 ms, median search over 1,000 docs 0.269 ms
+cross-encoder over top  10: 0.12 s  (12.4 ms per pair)
+cross-encoder over top  50: 0.52 s  (10.5 ms per pair)
+cross-encoder over top 200: 1.59 s  (7.9 ms per pair)
 ```
 
-### Hands-on exercises
+Encoding the 1,000-document corpus took 9.34 seconds once; after that a query costs one encode (63.6 ms median on this loaded CPU) and 0.269 ms to search all 1,000 vectors. The cross-encoder takes 7.9 to 12.4 ms per pair, so re-ranking the top 200 costs 1.59 s and scoring all 1,000 documents would cost about 8 to 12 s per query, against 64 ms for the bi-encoder path. The per-pair cost fell as the batch grew (12.4, 10.5, 7.9 ms): batching amortises overhead, which is also why the lesson's constant-per-pair assumption in Section 4 is a simplification. Re-ranking the top 10 for the guitar query did not change the top three; the cross-encoder is worth its cost when the shortlist is noisy.
 
-#### 1 — reproduce the cache-once, compare-many verification
+### Stretch
 
-Load `all-MiniLM-L6-v2`, encode a set of at least 5 sentences of your choosing, and confirm that comparing a new query against them requires encoding only the query (time it, as verified above). Confirm the correct sentence ranks highest by cosine similarity for at least one query where you know which sentence should match best.
+Take 20 questions of your own and a corpus of 200 sentences you know the answers to. Measure recall at 3 (does the correct sentence appear in the top 3) for the bi-encoder alone, and for the bi-encoder with `ms-marco-MiniLM-L6-v2` re-ranking the top 10. Find a score threshold on the bi-encoder cosine that rejects your out-of-corpus questions. No solution is given.
 
-#### 2 — reproduce the cross-encoder timing at N=100
+### What you should have noticed
 
-Run the `CrossEncoder("cross-encoder/stsb-TinyBERT-L4")` comparison above with your own 100-candidate list and two different queries. Confirm both queries take a comparable amount of time (full reprocessing each time) rather than the second being faster.
+The leap from 31.74 to 86.72 came from training for similarity, not from a bigger model; a fifth of BERT's parameters beat it by 55 points. The two quiet bugs, padding in the mean and truncation past 256 pieces, changed results without any error. The search always answers, so "no answer" has to be defined by a threshold on the score. And the cost model is the whole reason for two stages: a dot product against the whole corpus is a fraction of a millisecond, a cross-encoder pair is about ten milliseconds.
 
-#### 3 — compute the break-even point
+---
 
-Using your own measured per-query costs (bi-encoder: one encode + N dot products; cross-encoder: N forward passes), write a small script that computes, for a corpus of a given size N, how many queries it takes before the bi-encoder's one-time corpus-encoding cost is paid back relative to the cross-encoder's per-query cost. Confirm the break-even point is very small (often 1-2 queries) once N is more than a few dozen candidates.
+## 6. Operational Validation Checkpoints
 
-### Independent challenge
+<details>
+<summary><b>Checkpoint 1: Your index was built with a library that padded batches and averaged all positions. Scores look slightly off but nothing fails. What do you do?</b></summary>
 
-A colleague is building a document-search feature over 2 million support articles and proposes using a cross-encoder for every search, arguing "it's more accurate per comparison, so let's just use the best tool." Using this module's verified timings, write two or three sentences on what would actually happen if this were deployed as described, and what architecture you'd recommend instead.
+Recompute a few embeddings with the model's own pipeline (or `model.encode`) and compare with the stored vectors; the lab showed a 2.10-point drop on the STS benchmark from this bug alone, with no error. The check is cheap: embed the same sentence alone and inside a batch of different-length sentences and require identical vectors (up to floating-point noise). If they differ, re-index with masked mean pooling.
+</details>
 
-<details><summary>Discussion</summary>
+<details>
+<summary><b>Checkpoint 2: Users say a long policy document is never found for queries about its last section. What is the first suspect?</b></summary>
 
-At 2 million articles, a cross-encoder would need 2 million full joint forward passes for every single search query — verified above at even 100 candidates, a cross-encoder pass takes roughly 3-4 ms per pair, so 2 million pairs would take on the order of an hour per query, which is unusable for an interactive search feature. The verified numbers point to the standard two-stage pattern instead: a bi-encoder embeds all 2 million articles once (an expensive but one-time cost, paid back after a handful of queries per this module's break-even exercise), each search encodes only the new query and does a cheap vector comparison (nearest-neighbor search) against the cached corpus to get, say, the top 100 candidates, and only then does a cross-encoder re-rank *those* 100 for the final, more accurate order — getting the cross-encoder's per-pair accuracy where it matters most (the final short list) without ever paying its cost against the full 2-million-document corpus.
+Truncation. Anything past 256 word pieces is dropped from the embedding (lab step 3 gave cosine 1.0 between a text and the same text with a different ending). Check the length of the indexed chunks in word pieces with the model's own tokenizer, split documents into chunks below the limit (with some overlap), and index each chunk separately.
+</details>
 
+<details>
+<summary><b>Checkpoint 3: A query about a topic your corpus does not cover returns three confident-looking results. How do you prevent misleading answers?</b></summary>
+
+A nearest-neighbour search always returns neighbours. Set a score threshold from a held-out set of in-scope and out-of-scope queries: in the lab, "stocks fell today" scored 0.258 for its best match against 0.604 to 0.997 for answerable queries. Below the threshold return "no result" (or fall back to another source), and re-measure the threshold whenever the corpus or model changes. For a cross-encoder stage, apply the same idea to its scores on a separate validation set.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Assuming a bi-encoder's embeddings are comparable across different models or checkpoints.** Cosine similarity between vectors from `all-MiniLM-L6-v2` and vectors from a different model is meaningless — the vector space itself is model-specific; always encode both sides of a comparison with the *same* model instance.
-- **Treating a cross-encoder's score as if it were reusable.** Verified above: a cross-encoder produces no intermediate per-text vector at all — there is nothing to cache. A cross-encoder score for (A, B) tells you nothing about a score for (A, C) without a fresh forward pass.
-- **Deploying a cross-encoder as a primary retrieval mechanism over a large corpus.** As the independent challenge shows, this scales linearly with corpus size *per query* — workable for re-ranking dozens to low hundreds of candidates, not for searching millions of documents directly.
-- **Confusing this module's bi-encoder pooling with module 02's raw `bert-base-uncased` `pooler_output`.** `sentence-transformers` models are specifically fine-tuned (often with a pooling layer over `last_hidden_state`, plus a similarity-focused training objective) to produce embeddings that are meaningfully comparable via cosine similarity — an off-the-shelf, non-fine-tuned BERT's `pooler_output` was not trained for this and typically performs worse for semantic similarity out of the box (module 02's independent challenge flagged exactly this gap).
-- **Skipping L2 normalization before inner-product ANN indexing.** Vector indexes configured for Maximum Inner Product Search (`IP`) will bias results toward longer-magnitude vectors unless both indexed corpus vectors and query vectors are L2-normalized (`normalize_embeddings=True`).
+- **Why not use BERT's `[CLS]` vector for similarity?** On 1,500 STS-B development pairs the raw `[CLS]` vector scored 31.74 and the pooled output 15.57 (Spearman x 100), against 59.32 for a mean of token vectors and 86.72 for the trained all-MiniLM-L6-v2.
+- **What does sentence-transformers add?** A pooling layer (mean over real tokens), optional normalisation, and fine-tuning on sentence pairs (the paper: SNLI and MultiNLI, 1.0 million pairs; all-MiniLM-L6-v2: a contrastive objective on more than 1 billion pairs) so that cosine means similarity.
+- **What is the cost difference?** Finding the most similar pair among 10,000 sentences is 49,995,000 pair computations (about 65 hours in the paper) for a cross-encoder and 10,000 encodes for a bi-encoder; the lab's search of 1,000 stored vectors took 0.269 ms while a cross-encoder pair took 8 to 12 ms.
+- **What silently breaks a bi-encoder?** Padding averaged into the mean (2.10 points lost here) and truncation at 256 word pieces (a text and the same text with a different ending had cosine 1.0).
+- **Why do you need a threshold?** Nearest-neighbour search always returns results: the best match for a query with no answer scored 0.258, against 0.604 to 0.997 for answerable queries.
+- **What is the standard design?** Encode once, retrieve a few hundred candidates with the bi-encoder, re-rank them with a cross-encoder, and measure both stages on your own queries, because the re-ranker did not change the top three in the clean example.
+
+## Glossary: terms in one line
+
+- **bi-encoder (siamese encoder)**: one encoder applied to each text separately to give a vector, compared by cosine.
+- **cross-encoder**: an encoder that reads both texts as one sequence and outputs a score for the pair.
+- **mean pooling**: averaging the token vectors of a text, using the attention mask to skip padding.
+- **cosine similarity**: the dot product of two vectors divided by their lengths; equal to the dot product for unit vectors.
+- **contrastive loss (in-batch negatives)**: a loss that makes each pair's two texts closer than a text and the other texts in the batch.
+- **Spearman correlation**: the correlation between two rankings, here model scores and human similarity ratings.
+- **recall at K**: the share of queries whose correct document appears in the top K results.
+- **approximate nearest neighbour (ANN)**: an index that finds close vectors faster than a full scan at some loss of recall.
 
 ---
 
-## 7. Operational Validation Checkpoints & Quiz
+## Further Reading & Sources
 
-### Operational Validation Checkpoints
+- [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks (Reimers and Gurevych, 2019)](https://arxiv.org/abs/1908.10084) - the siamese architecture, pooling choices, training objectives, Table 1 (STS results) and the 65-hours figure.
+- [all-MiniLM-L6-v2 model card](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) - the training recipe, the 256-piece truncation note and the files read in Section 5.
+- [Sentence Transformers documentation](https://www.sbert.net) - `SentenceTransformer`, `CrossEncoder` and the retrieve-and-rerank pattern.
+- [GLUE: A Multi-Task Benchmark and Analysis Platform for Natural Language Understanding (Wang et al., 2018)](https://arxiv.org/abs/1804.07461) - the benchmark that contains STS-B.
+- [cross-encoder/stsb-TinyBERT-L4](https://huggingface.co/cross-encoder/stsb-TinyBERT-L4) and [cross-encoder/ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) - the model cards of the two cross-encoders used in the lab (trained on the STS benchmark and on MS MARCO passage ranking respectively).
+- [SemEval-2017 Task 1: Semantic Textual Similarity (Cer et al., 2017)](https://arxiv.org/abs/1708.00055) - the STS benchmark's data and its 0 to 5 similarity scale.
+- [BERT (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - the encoder the whole lesson starts from.
 
-<details><summary><strong>Checkpoint 1: Diagnosing sudden search quality collapse after a partial model upgrade</strong></summary>
-
-A team upgrades the live search API's query encoder from `all-MiniLM-L6-v2` (384-d) to `BAAI/bge-small-en-v1.5` (384-d) without re-indexing the 2M cached corpus vectors. Because both happen to emit 384-dimensional arrays, dot products execute without throwing a shape error, yet relevance drops to random noise. The fix is atomic versioned indexing: every stored embedding must carry a `model_version` tag, and the query encoder can never switch until the entire corpus has been re-encoded by the identical checkpoint.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Latency budgeting a two-stage RAG pipeline over 5M documents</strong></summary>
-
-With 5M documents offline-encoded into an HNSW index, Stage 1 consumes ~12 ms for one query encode (`all-MiniLM-L6-v2` on GPU) plus ~8 ms for ANN top-$K$ lookup. If the SLA ceiling is 200 ms and `stsb-TinyBERT-L4` takes ~3.5 ms per candidate pair on batched GPU (or ~0.8 ms batched), `shortlist_k` must be capped around 50–100 documents so Stage 2 stays safely within ~150 ms.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Why raw BERT [CLS] fails out-of-the-box semantic search</strong></summary>
-
-Pretrained `bert-base-uncased` optimizes Masked Language Modeling and Next Sentence Prediction, not metric distance between sentence vectors. Fine-tuning with Siamese/contrastive objectives and mean pooling (`SentenceTransformer`) aligns semantically similar sentences geometrically so cosine similarity separates true matches (`0.5634`) from unrelated domains (`0.0158`).
-
-</details>
-
-### Checkpoint quiz
-
-1. What is the fundamental architectural difference between a bi-encoder and a cross-encoder, in terms of when each text is processed relative to the other?
-2. In the verified 100-candidate experiment, why did the cross-encoder take roughly the same time for a second, different query as it did for the first?
-3. Verified above: comparing a new query against 100 cached bi-encoder embeddings took about 0.002 s. What specific operation is that time measuring, and why is it so much cheaper than encoding?
-4. Why is a cross-encoder typically more accurate per comparison than a bi-encoder, despite being far more expensive at scale?
-5. What two-stage retrieval pattern combines both architectures, and what does each stage contribute?
-
-<details><summary>Answers</summary>
-
-1. A bi-encoder encodes each text independently into a fixed vector, with no knowledge of what it will be compared against; a cross-encoder feeds both texts into one model jointly (module 02's sentence-pair format) and produces a score directly, with no separate per-text representation ever existing.
-2. Because a cross-encoder has no reusable per-text representation to fall back on — verified above, each of the 100 `[query, candidate]` pairs must be run through the full joint model again for any new query, so the cost does not decrease on a second query.
-3. It's measuring 100 dot products (cosine similarity computations) between one new query vector and the 100 already-cached embeddings — no model forward pass at all, just arithmetic on already-computed vectors, which is why it's roughly two orders of magnitude cheaper than the ~0.15 s it took to encode the query itself.
-4. Because its two texts' tokens can attend to each other directly, from the first transformer layer on, rather than each text being compressed into a fixed-size vector independently first (which necessarily discards some information about how the two texts relate to each other specifically).
-5. Retrieve-then-rerank: a bi-encoder embeds a large corpus once and cheaply retrieves a small candidate shortlist (e.g., top 100 of a million) for a new query via cached-embedding comparison; a cross-encoder then re-scores just that short list for a more accurate final ranking, getting joint-attention accuracy without paying its cost against the full corpus.
-
-</details>
-
-## Further reading & sources
-
-- [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks (Reimers & Gurevych, 2019)](https://arxiv.org/abs/1908.10084) - the original paper introducing the bi-encoder fine-tuning approach this module's `sentence-transformers` models implement.
-- [sentence-transformers documentation: SentenceTransformer](https://sbert.net/docs/sentence_transformer/usage/usage.html) - the real bi-encoder class used throughout this module's verification code.
-- [sentence-transformers documentation: CrossEncoder](https://sbert.net/docs/cross_encoder/usage/usage.html) - the real cross-encoder class used in this module's timing comparison, including retrieve-then-rerank guidance.
-- [Hugging Face model card: cross-encoder/stsb-TinyBERT-L4](https://huggingface.co/cross-encoder/stsb-TinyBERT-L4) - the specific cross-encoder model verified in this module.
-- [Track 02, Module 01: The Math You Actually Need — Vectors, Matrices, Dot Products](../../02-transformer-architecture/01-the-math-you-actually-need-vectors-matrices-dot-products/README.md) - the cosine similarity mechanics used throughout this module's bi-encoder comparisons.
+---
 
 ## Next
 
