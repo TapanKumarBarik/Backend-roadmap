@@ -1,0 +1,51 @@
+{
+  "title": "Find Where the Gradient Vanishes",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/02-activation-functions-sigmoid-tanh-relu-gelu-swiglu/README.md",
+  "description": "From the pre-activation of each layer and an activation, compute how much of the gradient reaches every layer, and list the layers below a floor.",
+  "related": [
+    {
+      "slug": "nn00-02-stable-activations",
+      "why": "The activations whose slopes are multiplied here."
+    }
+  ],
+  "statement": "Backpropagation multiplies the gradient by the slope of the activation at each layer it crosses. Given the pre-activation of every layer, you can say how much of the gradient survives to each layer, from the activations alone.\n\nWrite two functions.\n\n`gradient_factors(pre_activations, name)` takes `pre_activations`, a list of numbers `[z_1, ..., z_L]` (one per layer, layer 1 next to the input), and `name`, one of `\"sigmoid\"`, `\"tanh\"`, `\"relu\"`. It returns a list of `L` floats: entry `k - 1` is the product of the slopes at layers `k, k+1, ..., L`. That is the factor by which the gradient at the output has been multiplied when it arrives at layer `k`.\n\n- sigmoid slope: $\\sigma(z)(1 - \\sigma(z))$. tanh slope: $1 - \\tanh^2 z$. ReLU slope: `1.0` if `z > 0`, else `0.0`.\n\n`vanishing_layers(pre_activations, name, floor)` returns the layer numbers (counting from 1, in increasing order) whose factor is **strictly below** `floor`.\n\nBad input raises `ValueError`: an empty list, an unknown `name`, an entry that is not an `int` or `float` (or is a `bool` or `nan`), and a `floor` that is not a number above 0.\n\n**Example**\n\n```python\ngradient_factors([0, 0, 0], \"sigmoid\")            # [0.015625, 0.0625, 0.25]\nvanishing_layers([0] * 10, \"sigmoid\", 1e-3)       # [1, 2, 3, 4, 5, 6]\n```",
+  "starter": "import math\n\n\ndef gradient_factors(pre_activations, name):\n    ...\n\n\ndef vanishing_layers(pre_activations, name, floor):\n    ...\n",
+  "tests": [
+    "import math\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert gradient_factors([0, 0, 0], \"sigmoid\") == [0.015625, 0.0625, 0.25]",
+    "assert gradient_factors([0.0], \"tanh\") == [1.0] and gradient_factors([2.0], \"relu\") == [1.0] and gradient_factors([-2.0], \"relu\") == [0.0]",
+    "assert gradient_factors([0, 0, 0, 0], \"tanh\") == [1.0, 1.0, 1.0, 1.0]",
+    "f = gradient_factors([1.0, 2.0, 3.0], \"tanh\")\nslopes = [1 - math.tanh(z) ** 2 for z in (1.0, 2.0, 3.0)]",
+    "assert len(f) == 3 and abs(f[2] - slopes[2]) < 1e-15 and abs(f[1] - slopes[1] * slopes[2]) < 1e-15 and abs(f[0] - slopes[0] * slopes[1] * slopes[2]) < 1e-15",
+    "g = gradient_factors([3.0, -3.0], \"sigmoid\")\ns3 = 1 / (1 + math.exp(-3.0))",
+    "assert abs(g[1] - s3 * (1 - s3)) < 1e-15 and abs(g[0] - g[1] * s3 * (1 - s3)) < 1e-15",
+    "assert gradient_factors([1, 2, -1, 3], \"relu\") == [0.0, 0.0, 0.0, 1.0]",
+    "assert gradient_factors([1, 2, 0, 3], \"relu\") == [0.0, 0.0, 0.0, 1.0]",
+    "assert gradient_factors([5.0, 1.0, 2.0], \"relu\") == [1.0, 1.0, 1.0]",
+    "assert gradient_factors([0.0, 0.0], \"relu\") == [0.0, 0.0]",
+    "zs = [0.5, -0.5, 1.5]",
+    "assert gradient_factors(zs, \"sigmoid\")[0] == gradient_factors(zs[:], \"sigmoid\")[0] and zs == [0.5, -0.5, 1.5]",
+    "assert abs(gradient_factors([800.0, -800.0, 0.0], \"sigmoid\")[0]) < 1e-300",
+    "assert vanishing_layers([0] * 10, \"sigmoid\", 1e-3) == [1, 2, 3, 4, 5, 6]",
+    "assert vanishing_layers([0] * 10, \"sigmoid\", 0.25) == [1, 2, 3, 4, 5, 6, 7, 8, 9]",
+    "assert vanishing_layers([0] * 10, \"sigmoid\", 0.2500001) == list(range(1, 11))",
+    "assert vanishing_layers([0] * 10, \"sigmoid\", 1e-30) == []",
+    "assert vanishing_layers([0] * 10, \"tanh\", 0.5) == []",
+    "assert vanishing_layers([1, 2, -1, 3], \"relu\", 0.5) == [1, 2, 3]",
+    "assert vanishing_layers([1, 2, 3, 4], \"relu\", 0.5) == []",
+    "assert vanishing_layers([-1, 2, 3, 4], \"relu\", 0.5) == [1]",
+    "assert vanishing_layers([3.0] * 6, \"sigmoid\", 1e-3) == [1, 2, 3, 4]",
+    "assert vanishing_layers([2.5], \"tanh\", 0.5) == [1]",
+    "assert vanishing_layers((0, 0, 0), \"sigmoid\", 0.1) == [1, 2]",
+    "for bad in ([], (), None):\n    assert raises(ValueError, gradient_factors, bad, \"relu\") and raises(ValueError, vanishing_layers, bad, \"relu\", 0.1)\nfor name in (\"gelu\", \"\", \"Sigmoid\", None, 3):\n    assert raises(ValueError, gradient_factors, [0.0], name) and raises(ValueError, vanishing_layers, [0.0], name, 0.1)\nfor bad in ([True], [\"1\"], [None], [float(\"nan\")], [0.0, float(\"nan\")], [1.0, True, 2.0]):\n    assert raises(ValueError, gradient_factors, bad, \"sigmoid\") and raises(ValueError, vanishing_layers, bad, \"sigmoid\", 0.1)\nfor floor in (0, -1, -0.5, \"0.1\", None, True, float(\"nan\")):\n    assert raises(ValueError, vanishing_layers, [0.0, 1.0], \"sigmoid\", floor), floor"
+  ],
+  "hints": [
+    "Loop from the last layer to the first, keeping a running product.",
+    "Validate before computing: the name, the list, every entry (`bool` is an `int` in Python, so check `type(x)`), then the floor.",
+    "`vanishing_layers` is `gradient_factors` plus a filter with `<`, and layer numbers start at 1."
+  ],
+  "solution": "import math\n\ndef _sigmoid_slope(z):\n    e = math.exp(-abs(z))\n    return e / (1.0 + e) ** 2\n\n\n_SLOPES = {\n    \"sigmoid\": _sigmoid_slope,\n    \"tanh\": lambda z: 1.0 - math.tanh(z) ** 2,\n    \"relu\": lambda z: 1.0 if z > 0 else 0.0,\n}\n\n\ndef _number(x):\n    return type(x) in (int, float) and x == x\n\n\ndef gradient_factors(pre_activations, name):\n    if name not in _SLOPES:\n        raise ValueError(\"unknown activation\")\n    zs = list(pre_activations) if isinstance(pre_activations, (list, tuple)) else None\n    if not zs:\n        raise ValueError(\"need at least one layer\")\n    if not all(_number(z) for z in zs):\n        raise ValueError(\"every pre-activation must be a number\")\n    slope = _SLOPES[name]\n    factors = [0.0] * len(zs)\n    running = 1.0\n    for k in range(len(zs) - 1, -1, -1):\n        running *= slope(float(zs[k]))\n        factors[k] = running\n    return factors\n\n\ndef vanishing_layers(pre_activations, name, floor):\n    if not _number(floor) or floor <= 0:\n        raise ValueError(\"floor must be a number above 0\")\n    factors = gradient_factors(pre_activations, name)\n    return [k + 1 for k, f in enumerate(factors) if f < floor]\n",
+  "explanation": "The factor at layer `k` is a running product from the output back, so one backward loop fills the whole list: start at 1.0, multiply by the slope of layer `L`, store, multiply by the slope of layer `L - 1`, store, and so on. That is exactly the shape of backpropagation.\n\nTwo details carry the tests. The sigmoid slope is written as $e/(1+e)^2$ with $e = e^{-|z|}$, which is the same number for `z` and `-z` and never exponentiates a large positive number, the same care as the previous problem, so a pre-activation of -800 gives 0 instead of an `OverflowError`. And the comparison with the floor is *strictly* below: a layer that sits exactly on the floor is not reported.\n\nIn the lesson's network the same list, computed from the real pre-activations, is what the gradient table shows at initialisation: factors that fall by a constant ratio per layer are the signature of a vanishing gradient."
+}

@@ -1,0 +1,44 @@
+{
+  "title": "Activations That Do Not Overflow",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/02-activation-functions-sigmoid-tanh-relu-gelu-swiglu/README.md",
+  "description": "Write sigmoid, softplus, SiLU and GELU so that none of them overflows, loses its tail to rounding, or fails on infinity.",
+  "related": [
+    {
+      "slug": "nn00-04-softmax-cross-entropy",
+      "why": "The same care with exp, in the softmax of module 04."
+    }
+  ],
+  "statement": "Write four functions of one number `z`. Each must return a finite, correct answer for **every** finite `float`, including `1000.0` and `-1000.0`, where the textbook formulas fail.\n\n- `sigmoid(z)`: $1 / (1 + e^{-z})$. No overflow: `sigmoid(-1000.0)` is `0.0` and `sigmoid(1000.0)` is `1.0`. Also `sigmoid(0.0)` is `0.5`.\n- `softplus(z)`: $\\ln(1 + e^{z})$, the smooth cousin of ReLU. `softplus(1000.0)` is `1000.0`, `softplus(-1000.0)` is `0.0`, `softplus(0.0)` is $\\ln 2$.\n- `silu(z)`: $z \\cdot \\sigma(z)$.\n- `gelu(z)`: $z \\cdot \\Phi(z)$, with $\\Phi$ the standard normal distribution function, $\\Phi(z) = \\tfrac12 \\operatorname{erfc}(-z/\\sqrt2)$. The tail must keep its relative accuracy: `gelu(-10.0)` is about `-7.62e-23`, not `0.0`.\n\nInfinity is allowed as input: `sigmoid(inf)` is `1.0`, `sigmoid(-inf)` is `0.0`, `softplus(inf)` is `inf`, `softplus(-inf)` is `0.0`, `silu(inf)` and `gelu(inf)` are `inf`, and `silu(-inf)` and `gelu(-inf)` are `0.0`.\n\nBad input: a `bool` or anything that is not an `int` or `float` raises `TypeError`; `nan` raises `ValueError`.\n\n**Example**\n\n```python\nsigmoid(2.0)    # 0.8807970779778823\ngelu(1.0)       # 0.8413447460685429\n```",
+  "starter": "import math\n\n\ndef sigmoid(z):\n    ...\n\n\ndef softplus(z):\n    ...\n\n\ndef silu(z):\n    ...\n\n\ndef gelu(z):\n    ...\n",
+  "tests": [
+    "import math\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ninf = float(\"inf\")",
+    "assert sigmoid(0.0) == 0.5 and sigmoid(0) == 0.5",
+    "assert abs(sigmoid(2.0) - 0.8807970779778823) < 1e-12 and abs(sigmoid(-3.0) - 0.04742587317756678) < 1e-12",
+    "assert sigmoid(1000.0) == 1.0 and sigmoid(-1000.0) == 0.0 and sigmoid(inf) == 1.0 and sigmoid(-inf) == 0.0",
+    "assert sigmoid(-745.0) > 0.0 and abs(sigmoid(-700.0) / 9.85967654375977e-305 - 1) < 1e-9",
+    "assert all(abs(sigmoid(z) + sigmoid(-z) - 1.0) < 1e-12 for z in (0.1, 1.0, 5.0, 20.0, 36.0))",
+    "assert abs(softplus(0.0) - math.log(2)) < 1e-15 and abs(softplus(1.0) - 1.3132616875182228) < 1e-12",
+    "assert softplus(1000.0) == 1000.0 and softplus(-1000.0) == 0.0 and softplus(inf) == inf and softplus(-inf) == 0.0",
+    "assert abs(softplus(-30.0) / 9.357622968839299e-14 - 1) < 1e-9 and softplus(40.0) == 40.0 + math.log1p(math.exp(-40.0))",
+    "assert abs(softplus(5.0) - softplus(-5.0) - 5.0) < 1e-12",
+    "assert silu(0.0) == 0.0 and abs(silu(1.0) - 0.7310585786300049) < 1e-12 and abs(silu(-1.0) + 0.2689414213699951) < 1e-12",
+    "assert silu(1000.0) == 1000.0 and silu(-1000.0) == 0.0 and silu(inf) == inf and silu(-inf) == 0.0",
+    "assert abs(silu(-1.278) - (-0.27846454276107373)) < 1e-6",
+    "assert gelu(0.0) == 0.0 and abs(gelu(1.0) - 0.8413447460685429) < 1e-12 and abs(gelu(-1.0) + 0.15865525393145707) < 1e-12",
+    "assert abs(gelu(2.0) - 1.9544997361036416) < 1e-12 and abs(gelu(-0.752) - (-0.16999)) < 1e-4",
+    "assert abs(gelu(-10.0) / -7.619853024160527e-23 - 1) < 1e-9",
+    "assert abs(gelu(-6.0) / -5.919525870226167e-09 - 1) < 1e-8",
+    "assert gelu(1000.0) == 1000.0 and gelu(-1000.0) == 0.0 and gelu(inf) == inf and gelu(-inf) == 0.0",
+    "assert type(sigmoid(1)) is float and type(softplus(1)) is float and type(gelu(1)) is float",
+    "for f in (sigmoid, softplus, silu, gelu):\n    assert raises(TypeError, f, True) and raises(TypeError, f, \"1.0\") and raises(TypeError, f, None) and raises(TypeError, f, [1.0])\n    assert raises(ValueError, f, float(\"nan\"))"
+  ],
+  "hints": [
+    "For `z >= 0` the expression `exp(-z)` is safe. For `z < 0` write the sigmoid as `e / (1 + e)` with `e = exp(z)`.",
+    "`softplus(z) = max(z, 0) + log1p(exp(-abs(z)))` never exponentiates a positive number.",
+    "`math.erfc(x)` is `1 - erf(x)` computed without the subtraction. Use `erfc(-z / sqrt(2))` for the normal distribution function."
+  ],
+  "solution": "import math\n\n\ndef _check(z):\n    if type(z) not in (int, float):\n        raise TypeError(\"z must be an int or a float\")\n    if z != z:\n        raise ValueError(\"z must not be nan\")\n    return float(z)\n\n\ndef sigmoid(z):\n    z = _check(z)\n    if z >= 0:\n        return 1.0 / (1.0 + math.exp(-z))\n    e = math.exp(z)\n    return e / (1.0 + e)\n\n\ndef softplus(z):\n    z = _check(z)\n    return max(z, 0.0) + math.log1p(math.exp(-abs(z)))\n\n\ndef silu(z):\n    z = _check(z)\n    if z == float(\"-inf\"):\n        return 0.0\n    return z * sigmoid(z)\n\n\ndef gelu(z):\n    z = _check(z)\n    if z == float(\"-inf\"):\n        return 0.0\n    return z * 0.5 * math.erfc(-z / math.sqrt(2.0))\n",
+  "explanation": "The textbook sigmoid `1 / (1 + exp(-z))` raises `OverflowError` for `z = -1000`, because `exp(1000)` is bigger than any float. The fix is to never exponentiate a large positive number: for `z >= 0` use `exp(-z)`, which is at most 1, and for `z < 0` rewrite the same value as `exp(z) / (1 + exp(z))`. The two forms are algebraically equal and each is safe on its side.\n\n`softplus` has the same problem and a neater cure. $\\ln(1 + e^z) = \\max(z, 0) + \\ln(1 + e^{-|z|})$: the exponent is always at most 0, and `log1p` keeps the digits when `exp(-|z|)` is tiny (for `z = -30` the answer is 9.36e-14, which `log(1 + 9.36e-14)` would round badly).\n\n`gelu` is the lesson of the tail. Writing $\\Phi(z)$ as $\\tfrac12 (1 + \\operatorname{erf}(z/\\sqrt2))$ subtracts two numbers that are almost equal when `z` is very negative: `erf(-7.07)` is `-1.0` to the last digit, so `1 + erf` is exactly 0 and `gelu(-10)` comes out as 0 instead of -7.6e-23. `erfc` computes the tail directly, so the relative accuracy survives. The one place left to guard is $-\\infty$, where `z * 0.0` would be `nan`."
+}

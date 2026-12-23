@@ -1,0 +1,420 @@
+{
+  "title": "Activation functions and gradient flow",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/02-activation-functions-sigmoid-tanh-relu-gelu-swiglu/README.md",
+  "description": "Why layers need an activation, how slopes multiply through depth, dead ReLU units, GELU, SiLU and sizing a SwiGLU block.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A network has two linear layers with no activation between them: $y = (xW_1 + b_1)W_2 + b_2$. Which single layer computes exactly the same function?",
+      "options": [
+        {
+          "id": "a",
+          "text": "$W = W_1 + W_2$ and $b = b_1 + b_2$"
+        },
+        {
+          "id": "b",
+          "text": "$W = W_2 W_1$ and $b = b_2$"
+        },
+        {
+          "id": "c",
+          "text": "None: two layers can represent functions that one layer cannot"
+        },
+        {
+          "id": "d",
+          "text": "$W = W_1 W_2$ and $b = b_1 W_2 + b_2$"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Distribute: $(xW_1 + b_1)W_2 + b_2 = x(W_1W_2) + (b_1W_2 + b_2)$. Adding the matrices ($W_1 + W_2$) is not what composition does. The product with the factors in the order $W_2W_1$ and a bias of only $b_2$ is wrong for row vectors and drops the carried bias $b_1W_2$. The claim that two layers can represent functions one layer cannot is true only when something nonlinear sits between the layers."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The lesson's network has $W_1 = [[1, -1, 2], [2, 1, -1]]$, $b_1 = (0, 1, -1)$, $W_2 = (1, 2, -1)^T$, $b_2 = 0.5$. For the input $x = (1, 2)$ with a ReLU on the hidden layer, what is the output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11.5"
+        },
+        {
+          "id": "b",
+          "text": "10.5"
+        },
+        {
+          "id": "c",
+          "text": "9.5"
+        },
+        {
+          "id": "d",
+          "text": "5.5"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The hidden pre-activation is $(5, 2, -1)$. The ReLU turns it into $(5, 2, 0)$, and $5 \\cdot 1 + 2 \\cdot 2 + 0 \\cdot (-1) + 0.5 = 9.5$. Without the ReLU the third unit contributes $(-1)(-1) = +1$ and the output is 10.5, which is the one-layer answer; the ReLU is what makes the two differ."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "The sigmoid's slope is at most 0.25, and it is exactly 0.25 at $z = 0$.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "$\\sigma'(z) = \\sigma(z)(1 - \\sigma(z))$ and $\\sigma(1 - \\sigma)$ is largest when $\\sigma = 0.5$, at $z = 0$, where it is $0.5 \\times 0.5 = 0.25$."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Ten sigmoid layers each have their pre-activation at exactly $z = 0$ (the sigmoid's best case). By what factor do the activations alone scale a gradient that goes back through all ten?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About $0.25$"
+        },
+        {
+          "id": "b",
+          "text": "About $9.5 \\times 10^{-7}$"
+        },
+        {
+          "id": "c",
+          "text": "Exactly 1"
+        },
+        {
+          "id": "d",
+          "text": "About $2.5 \\times 10^{-3}$"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each layer multiplies by 0.25, so ten layers multiply by $0.25^{10} = 9.54 \\times 10^{-7}$. 0.25 would be one layer. $2.5 \\times 10^{-3}$ is not a power of 0.25 that matches ten layers. The factor 1 belongs to tanh at $z = 0$, not to the sigmoid."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A sigmoid unit has pre-activation $z = 3$, where $\\sigma(3) = 0.9526$. What is its slope there?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.0474"
+        },
+        {
+          "id": "b",
+          "text": "0.9526"
+        },
+        {
+          "id": "c",
+          "text": "0.25"
+        },
+        {
+          "id": "d",
+          "text": "0.0452"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The slope is $\\sigma(1 - \\sigma) = 0.9526 \\times 0.0474 = 0.0452$. 0.0474 is $1 - \\sigma(3)$, a factor of the product and not the product; 0.25 is the slope at 0, not at 3; 0.9526 is the value of the function, not its slope."
+    },
+    {
+      "id": "q6",
+      "type": "multiple",
+      "text": "In the lesson's experiment (ten hidden layers on the 1,797 digits, each activation with its matching initialisation), which statements does the printed output support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For sigmoid, the gradient of layer 1 is about $7 \\times 10^{-7}$ of the gradient of layer 11"
+        },
+        {
+          "id": "b",
+          "text": "For tanh, the gradients of layer 1 and layer 11 are of similar size (their ratio is about 1.3)"
+        },
+        {
+          "id": "c",
+          "text": "A sigmoid network can never learn this task, whatever the training"
+        },
+        {
+          "id": "d",
+          "text": "After 500 steps the sigmoid network's test accuracy is 0.102, which is chance level for ten classes"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "The table gives 5.28e-07 against 0.750 for sigmoid (ratio 7e-07) and a ratio of 1.3 for tanh, and every sigmoid run ends at test accuracy 0.102, about 1 in 10. The statement that a sigmoid network can never learn this task goes beyond the evidence: the run shows that this network does not learn in 500 steps of this training, not that no training could succeed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A ten-class classifier's training loss starts at 2.30 and stays at 2.302 for hundreds of steps, and its accuracy is about 10%. What is the most direct reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It predicts about the same probability, 0.1, for every class: it has learned nothing from the input, and a vanishing gradient is one possible cause"
+        },
+        {
+          "id": "b",
+          "text": "It has memorised the training set"
+        },
+        {
+          "id": "c",
+          "text": "The test set is leaking into training"
+        },
+        {
+          "id": "d",
+          "text": "The learning rate is too low by exactly a factor of ten"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "$\\ln 10 = 2.303$ is the cross-entropy of a model that spreads probability evenly over ten classes. Memorising would give a loss near 0; a learning rate cannot be diagnosed to a factor of ten from this; leakage lowers the loss, it does not pin it at chance."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can a ReLU unit that is off for every training example never come back to life through its own training?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its weights are set to 0 permanently by the framework"
+        },
+        {
+          "id": "b",
+          "text": "ReLU units cannot have negative biases"
+        },
+        {
+          "id": "c",
+          "text": "Its gradient with respect to its weights and bias is exactly 0 on every example, so no update moves them"
+        },
+        {
+          "id": "d",
+          "text": "The optimiser removes units that output 0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For a negative input the ReLU's slope is exactly 0, so the chain rule gives a zero gradient for that unit's weights and bias on every example, and an update by a zero gradient changes nothing. Nothing is removed or reset by the framework, and negative biases are allowed (a very negative one is one way to kill a unit)."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Leaky ReLU guarantees that no unit dies and so fixes a learning rate that is too high.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Leaky ReLU keeps a small slope (0.01) for negative inputs, so a unit's gradient is not exactly 0. But in the lesson's runs at learning rate 2.0 two of three leaky-ReLU networks diverged to NaN, and the third ended at a loss of 1.3: the learning rate was the problem, and the activation did not repair it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the slope of GELU at $z = 0$?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.5"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "0.25"
+        },
+        {
+          "id": "d",
+          "text": "1.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "$\\text{GELU}'(z) = \\Phi(z) + z\\,\\phi(z)$. At 0, $\\Phi(0) = 0.5$ and the second term is $0 \\cdot \\phi(0) = 0$, so the slope is 0.5: twice the sigmoid's peak and half of ReLU's slope for positive inputs. It is SiLU's slope at 0 as well."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which statement about SiLU, $z\\,\\sigma(z)$, is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is flat (slope exactly 0) for all $z < 0$"
+        },
+        {
+          "id": "b",
+          "text": "It dips below zero, to about $-0.28$ near $z = -1.28$, and then returns toward 0 for very negative $z$"
+        },
+        {
+          "id": "c",
+          "text": "It is never negative"
+        },
+        {
+          "id": "d",
+          "text": "Its slope at 0 is 1, like ReLU's"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson's program finds the minimum at $-0.2785$ at $z = -1.278$. SiLU is negative on the negative axis, so it is not never-negative; its slope is zero only at the minimum, not on a whole half line (that is ReLU); and its slope at 0 is 0.5."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A transformer feed-forward block is changed from two matrices with $d_{ff} = 4d$ to SwiGLU with three matrices, keeping $d_{ff} = 4d$. How do the weights of the block change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They fall by a third"
+        },
+        {
+          "id": "b",
+          "text": "They double"
+        },
+        {
+          "id": "c",
+          "text": "They grow by 50% ($12d^2$ instead of $8d^2$)"
+        },
+        {
+          "id": "d",
+          "text": "They stay the same"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A plain block has $2 \\cdot d \\cdot 4d = 8d^2$ weights; SwiGLU at the same $d_{ff}$ has $3 \\cdot d \\cdot 4d = 12d^2$, which is 1.5 times as many. That is why the width is cut to about $8d/3$: three matrices of $d \\times 8d/3$ give $8d^2$ again."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does a stable sigmoid branch on the sign of $z$?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make the function faster by skipping the exponential"
+        },
+        {
+          "id": "b",
+          "text": "Because the sigmoid is a different function for negative inputs"
+        },
+        {
+          "id": "c",
+          "text": "To make the output symmetric around 0"
+        },
+        {
+          "id": "d",
+          "text": "So that the exponential is always of a non-positive number: $e^{-z}$ for $z \\ge 0$ and $e^{z}/(1 + e^{z})$ for $z < 0$ cannot overflow"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both branches compute the same number. `1 / (1 + exp(-z))` for $z = -1000$ asks for $e^{1000}$, which is larger than any float and raises an overflow. Writing the negative side as $e^{z}/(1 + e^{z})$ exponentiates a negative number, which is at most 1. There is no speed gain and no change in the value."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Computing GELU as $0.5\\,z\\,(1 + \\mathrm{erf}(z/\\sqrt2))$ keeps full relative accuracy for very negative $z$ such as $-10$.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "For $z = -10$, $\\mathrm{erf}(z/\\sqrt2)$ rounds to exactly $-1$, so $1 + \\mathrm{erf}$ is 0 and the result is 0 where the true value is about $-7.6 \\times 10^{-23}$. Using the complementary error function, $0.5\\,z\\,\\mathrm{erfc}(-z/\\sqrt2)$, computes the tail directly and keeps the digits."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "You print the weight-gradient norm of every layer of a 12-layer network on one batch before training. Which readings point to a vanishing gradient?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The norms are within a factor of 3 of each other across all layers"
+        },
+        {
+          "id": "b",
+          "text": "The norm of the last layer is the largest and layer 1 the smallest by a few percent"
+        },
+        {
+          "id": "c",
+          "text": "The norm of layer 1 is about $10^{-6}$ times the norm of the last layer"
+        },
+        {
+          "id": "d",
+          "text": "The norms fall by roughly the same factor with every step from the output toward the input"
+        }
+      ],
+      "answer": [
+        "c",
+        "d"
+      ],
+      "explanation": "A ratio of $10^{-6}$ and a roughly constant factor per layer (a straight line on a log plot) are the signature in the lesson's sigmoid run. Norms within a factor of 3, as for tanh, ReLU and GELU in the same run, are healthy. A difference of a few percent between the ends is also not vanishing."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A sigmoid is a fine choice for the last layer of a binary classifier but a poor one for every hidden layer of a 10-layer network. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the last layer its slope multiplies the gradient once; in every hidden layer it multiplies it again, and the factors, each at most 0.25, compound"
+        },
+        {
+          "id": "b",
+          "text": "Hidden layers cannot be differentiable"
+        },
+        {
+          "id": "c",
+          "text": "The sigmoid is slower to compute in hidden layers"
+        },
+        {
+          "id": "d",
+          "text": "Sigmoid outputs are not probabilities in hidden layers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Backpropagation multiplies by one slope per layer. One factor of at most 0.25 at the output is a modest loss (and the usual loss function cancels it); ten of them is at most $0.25^{10} \\approx 10^{-6}$. The other options are false: the function is the same everywhere and equally differentiable, and the cost is not the issue."
+    }
+  ]
+}

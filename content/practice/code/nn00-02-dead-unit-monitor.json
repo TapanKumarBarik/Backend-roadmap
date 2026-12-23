@@ -1,0 +1,57 @@
+{
+  "title": "Dead Unit Monitor",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/02-activation-functions-sigmoid-tanh-relu-gelu-swiglu/README.md",
+  "description": "Build a class that watches batches of pre-activations go by and reports the ReLU units that were never above zero on any example.",
+  "related": [
+    {
+      "slug": "nn00-02-gradient-flow-checker",
+      "why": "The other health check of this module: the gradient per layer."
+    }
+  ],
+  "statement": "A ReLU unit is **dead on the data seen so far** if its pre-activation was never above `0` on any example. Write `UnitMonitor`, which watches the pre-activations of one layer batch by batch.\n\n- `UnitMonitor(n_units)`: `n_units` is an `int` of at least 1 (not a `bool`); otherwise `ValueError`.\n- `update(batch)`: `batch` is a list of rows; each row is a list or tuple of exactly `n_units` numbers (one per unit, `int` or `float`, not `bool`, not `nan`). It records the batch. An empty batch, a row of the wrong length, or a bad entry raises `ValueError` and records **nothing** from that batch, even the rows before the bad one.\n- `examples_seen`: the number of rows recorded so far (a property).\n- `dead_units()`: the sorted list of unit indices (from 0) that were never strictly above `0` in any recorded row. A pre-activation of exactly `0.0` does not count as active. If nothing has been recorded, raise `RuntimeError`.\n- `fraction_dead()`: `len(dead_units()) / n_units`.\n- `reset()`: forget everything.\n\n**Example**\n\n```python\nm = UnitMonitor(3)\nm.update([[1.0, -2.0, 0.0], [0.5, -1.0, 0.0]])\nm.dead_units()      # [1, 2]\nm.update([[-1.0, 3.0, 0.0]])\nm.dead_units()      # [2]\n```",
+  "starter": "class UnitMonitor:\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nm = UnitMonitor(3)",
+    "assert m.examples_seen == 0 and raises(RuntimeError, m.dead_units) and raises(RuntimeError, m.fraction_dead)",
+    "m.update([[1.0, -2.0, 0.0], [0.5, -1.0, 0.0]])",
+    "assert m.examples_seen == 2 and m.dead_units() == [1, 2]",
+    "m.update([[-1.0, 3.0, 0.0]])",
+    "assert m.examples_seen == 3 and m.dead_units() == [2]",
+    "assert abs(m.fraction_dead() - 1 / 3) < 1e-12",
+    "m.update([(0.0, 0.0, 1e-300)])",
+    "assert m.dead_units() == [] and m.fraction_dead() == 0.0",
+    "m.reset()",
+    "assert m.examples_seen == 0 and raises(RuntimeError, m.dead_units)",
+    "m.update([[-1, -2, -3]])",
+    "assert m.dead_units() == [0, 1, 2] and m.fraction_dead() == 1.0",
+    "n = UnitMonitor(2)\nn.update([[1, -1]])\nn.update([[-1, -1], [-1, -1]])",
+    "assert n.dead_units() == [1] and n.examples_seen == 3",
+    "n.update([[0, 0]])",
+    "assert n.dead_units() == [1] and n.examples_seen == 4",
+    "o = UnitMonitor(2)",
+    "assert raises(ValueError, o.update, [[5.0, 5.0], [1.0]]) and o.examples_seen == 0",
+    "assert raises(ValueError, o.update, [[5.0, 5.0], [1.0, float(\"nan\")]]) and o.examples_seen == 0",
+    "assert raises(ValueError, o.update, [[5.0, 5.0], [1.0, True]]) and o.examples_seen == 0",
+    "o.update([[-1.0, -1.0]])",
+    "assert raises(ValueError, o.update, [[2.0, 2.0], [3.0, \"x\"]]) and o.examples_seen == 1 and o.dead_units() == [0, 1]",
+    "for bad in ([], (), [[]], [[1.0, 2.0, 3.0]], [[1.0]], [None], [1.0, 2.0], \"ab\", [[1.0, None]], [[1.0, [2.0]]]):\n    assert raises(ValueError, o.update, bad), bad",
+    "assert o.examples_seen == 1 and o.dead_units() == [0, 1]",
+    "p = UnitMonitor(1)\np.update([[float(\"inf\")]])",
+    "assert p.dead_units() == []",
+    "q = UnitMonitor(1)\nq.update([[float(\"-inf\")]])",
+    "assert q.dead_units() == [0]",
+    "for bad in (0, -1, 2.0, \"3\", None, True, False):\n    assert raises(ValueError, UnitMonitor, bad), bad\na, b = UnitMonitor(2), UnitMonitor(2)\na.update([[1.0, -1.0]])",
+    "assert b.examples_seen == 0 and a.examples_seen == 1",
+    "r = UnitMonitor(2)\nrows = [[1.0, -1.0], [-1.0, -1.0]]\nr.update(rows)\nrows[0][1] = 5.0",
+    "assert r.dead_units() == [1]"
+  ],
+  "hints": [
+    "Keep a list of booleans, one per unit, set to `True` the first time a unit is above 0.",
+    "Validate the whole batch before touching the state: build the new flags in a local list and merge at the end.",
+    "`type(x) in (int, float)` rejects `bool`; `x != x` is how you spot `nan`."
+  ],
+  "solution": "class UnitMonitor:\n    def __init__(self, n_units):\n        if type(n_units) is not int or n_units < 1:\n            raise ValueError(\"n_units must be an int of at least 1\")\n        self._n = n_units\n        self.reset()\n\n    def reset(self):\n        self._active = [False] * self._n\n        self._count = 0\n\n    @property\n    def examples_seen(self):\n        return self._count\n\n    def update(self, batch):\n        if not isinstance(batch, (list, tuple)) or not batch:\n            raise ValueError(\"a batch is a non-empty list of rows\")\n        seen = [False] * self._n\n        for row in batch:\n            if not isinstance(row, (list, tuple)) or len(row) != self._n:\n                raise ValueError(\"every row needs one number per unit\")\n            for i, x in enumerate(row):\n                if type(x) not in (int, float) or x != x:\n                    raise ValueError(\"pre-activations must be numbers, not bool or nan\")\n                if x > 0:\n                    seen[i] = True\n        self._active = [a or s for a, s in zip(self._active, seen)]\n        self._count += len(batch)\n\n    def dead_units(self):\n        if self._count == 0:\n            raise RuntimeError(\"no examples seen yet\")\n        return [i for i, a in enumerate(self._active) if not a]\n\n    def fraction_dead(self):\n        return len(self.dead_units()) / self._n\n",
+  "explanation": "The monitor keeps one flag per unit, \"has been above 0 at least once\", and nothing else: memory is `n_units` booleans however many examples go by, which is what you want when the monitor sits inside a training loop.\n\nAtomic updates are the part worth thinking about. A batch with a bad row in the middle must not leave the earlier rows half recorded, or the counts silently disagree with the data. The solution validates and accumulates into a local `seen` list and only then merges it into the real state. The comparison is `x > 0`, strict, because a ReLU unit at exactly 0 has slope 0 under the usual convention and so does not receive a gradient: a unit whose pre-activation is always exactly 0 is dead.\n\nThis is the check the lesson runs on real networks: units whose input never exceeds 0 on the training set cannot be moved by training."
+}
