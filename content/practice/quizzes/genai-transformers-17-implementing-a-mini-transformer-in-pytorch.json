@@ -1,0 +1,541 @@
+{
+  "title": "GenAI Transformers 17: Implementing a Mini Transformer in PyTorch",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/02-transformer-architecture/17-implementing-a-mini-transformer-in-pytorch/README.md",
+  "description": "A 106,240-parameter character model on a checkable grammar: the shifted target, the entropy floor and a lookup-table baseline, five pre-training checks, command-line inspection, temperature, and the unshifted-target failure.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In next-character training, what is the target y for the input window x = c_t ... c_(t+T-1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same characters c_t ... c_(t+T-1)"
+        },
+        {
+          "id": "b",
+          "text": "Only the final character of the window"
+        },
+        {
+          "id": "c",
+          "text": "The characters c_(t+1) ... c_(t+T): the input shifted one position to the left"
+        },
+        {
+          "id": "d",
+          "text": "The characters c_(t-1) ... c_(t+T-2), shifted to the right"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Position i reads characters up to i and must predict character i+1. One forward pass over T positions gives T training examples."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The corpus has 5 subjects, 4 verbs, 4 objects and 3 endings chosen independently. How many different sentences are possible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "240"
+        },
+        {
+          "id": "b",
+          "text": "60"
+        },
+        {
+          "id": "c",
+          "text": "13"
+        },
+        {
+          "id": "d",
+          "text": "480"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "5 x 4 x 4 x 3 = 240, and the information per sentence is ln 240 = 5.4806 nats."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the entropy floor of this corpus per character, and how is it computed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.1355 nats: the log of the 23-character alphabet"
+        },
+        {
+          "id": "b",
+          "text": "5.4806 nats: the loss per character equals the loss per sentence"
+        },
+        {
+          "id": "c",
+          "text": "0.0 nats: a large enough model can memorize everything"
+        },
+        {
+          "id": "d",
+          "text": "0.1947 nats: 5.4806 nats per sentence divided by 28.16 characters per sentence"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The sentences are random, so even a perfect model cannot predict which of the 240 comes next. 3.1355 is the loss of guessing uniformly over characters."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lookup-table baseline, what does the model with context length k = 0 score on held-out sentences?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.1947 nats per character"
+        },
+        {
+          "id": "b",
+          "text": "2.8336 nats per character: it only knows how common each character is"
+        },
+        {
+          "id": "c",
+          "text": "3.1355 nats per character, exactly the uniform guess"
+        },
+        {
+          "id": "d",
+          "text": "0.0 nats per character"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With no context the table predicts by overall character frequency, a little better than the uniform 3.1355 but far from the floor."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which context length first brought the lookup table to about the entropy floor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 character (1.3014)"
+        },
+        {
+          "id": "b",
+          "text": "About 6 characters (0.1942 held-out)"
+        },
+        {
+          "id": "c",
+          "text": "3 characters (0.2412)"
+        },
+        {
+          "id": "d",
+          "text": "None: the table never reached the floor"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "k = 6 gave 0.1942, k = 8 gave 0.1952 and k = 12 gave 0.1975. Values slightly below 0.1947 are sampling noise from 500 held-out sentences."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The trained Transformer reached a held-out loss of 0.2179. How does that compare with the lookup tables?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Better than every table, which proves attention beats counting"
+        },
+        {
+          "id": "b",
+          "text": "Worse than the order-1 table"
+        },
+        {
+          "id": "c",
+          "text": "Identical to the order-6 table"
+        },
+        {
+          "id": "d",
+          "text": "Better than the order-4 table (0.2296), worse than the order-6 table (0.1942)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "On this simple grammar a count table with a 6-character window already reaches the floor. The lesson uses it as a yardstick, not as a competitor."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the model, the parameter tensor attn.qkv.weight has shape (192, 64). What does it hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The query, key and value projections stacked: 3 x 64 rows of 64 inputs"
+        },
+        {
+          "id": "b",
+          "text": "The position table for 192 positions"
+        },
+        {
+          "id": "c",
+          "text": "Three attention heads of width 64"
+        },
+        {
+          "id": "d",
+          "text": "The output projection of the attention"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "192 = 3 x 64. The code views the output as (batch, position, 3, heads, 16) and splits it into q, k and v. The output projection is attn.out (64, 64)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the model's check 'y[0, :5] is x[0, 1:6]: True' verify?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the causal mask hides the future"
+        },
+        {
+          "id": "b",
+          "text": "That the embedding table has 5 rows"
+        },
+        {
+          "id": "c",
+          "text": "That the target window is the input window moved one character left"
+        },
+        {
+          "id": "d",
+          "text": "That the batch has 32 sequences"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It is the shift check. The inspection program prints the decoded x and y, where y starts one character later than x."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The model has 106,240 parameters and the formula V d + T d + L(4d^2 + 3 d d_ff + 2d) + d gives the same number. What does the match show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the model will train well"
+        },
+        {
+          "id": "b",
+          "text": "That the learning rate is correct"
+        },
+        {
+          "id": "c",
+          "text": "No matrix is missing or doubled in the code"
+        },
+        {
+          "id": "d",
+          "text": "That the vocabulary has 23 characters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It is a wiring check: the count by formula (V = 23, T = 64, d = 64, d_ff = 176, L = 2) equals what PyTorch counted, so no tensor was forgotten."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A fresh model starts with a loss of 3.1711 where ln 23 = 3.1355. What do you conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The initialization is sane: the model starts near the uniform guess"
+        },
+        {
+          "id": "b",
+          "text": "The model has already learned something"
+        },
+        {
+          "id": "c",
+          "text": "The data is shuffled wrongly"
+        },
+        {
+          "id": "d",
+          "text": "The embedding is far too large"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Within a few hundredths of ln V is what small weights give. A much larger first loss would point to a scale problem such as an oversized embedding."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the causal check in the lesson do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Changes the first input character and requires every later logit to be identical"
+        },
+        {
+          "id": "b",
+          "text": "Removes the mask and requires the loss to be zero"
+        },
+        {
+          "id": "c",
+          "text": "Counts the zeros in the attention weights"
+        },
+        {
+          "id": "d",
+          "text": "Changes the last input character and requires every earlier logit to be identical"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It printed True: earlier positions did not move. Changing the first character would legitimately move all later positions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With the model trained 600 steps, what are the held-out loss and its gap to the floor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.1947, no gap"
+        },
+        {
+          "id": "b",
+          "text": "0.2179, a gap of about 0.023 nats per character"
+        },
+        {
+          "id": "c",
+          "text": "0.0062, below the floor"
+        },
+        {
+          "id": "d",
+          "text": "3.1355, no learning"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The held-out text is fresh sentences from the same grammar. The gap of 0.023 over 28 characters is about 0.65 nats per sentence of mass on things the grammar never produces."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does the inspection program's last line, IndexError: index out of range in self for a 65-character window, indicate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The vocabulary is too small"
+        },
+        {
+          "id": "b",
+          "text": "The learned position table has only 64 rows, so position 64 does not exist"
+        },
+        {
+          "id": "c",
+          "text": "The batch is too large for memory"
+        },
+        {
+          "id": "d",
+          "text": "Attention cannot handle odd lengths"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "pos.weight has shape (64, 64). Positions beyond the table's rows cannot be looked up. Rotary or sinusoidal positions have no such table."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does torch.save report for the lesson's model, and what does it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "106,240 bytes, one byte per parameter"
+        },
+        {
+          "id": "b",
+          "text": "848,000 bytes, two copies of the weights"
+        },
+        {
+          "id": "c",
+          "text": "About 16 GB, as for Llama 3 8B"
+        },
+        {
+          "id": "d",
+          "text": "431,024 bytes: the 424,960 bytes of float32 weights plus a few kilobytes of overhead"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "106,240 float32 numbers are 424,960 bytes. The same arithmetic at 2 bytes per parameter gives the 16 GB of the 8B model's files."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the unshifted-target run (shift = 0), what are the train loss at step 150 and the held-out loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.0062 and 8.0542: the training loss is below the floor while the real task is worse than guessing"
+        },
+        {
+          "id": "b",
+          "text": "0.1947 and 0.1947: both reach the floor"
+        },
+        {
+          "id": "c",
+          "text": "8.0542 and 0.0062: the reverse"
+        },
+        {
+          "id": "d",
+          "text": "Both about 3.1355"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With the target equal to the input, the model copies the character it reads. The held-out loss always asks for the true next character, so the copy is wrong almost everywhere."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does text generated by the unshifted-target model look like?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Grammatical sentences, slightly shuffled"
+        },
+        {
+          "id": "b",
+          "text": "Random characters with no structure"
+        },
+        {
+          "id": "c",
+          "text": "The seed character, a newline, repeated forever"
+        },
+        {
+          "id": "d",
+          "text": "The training text word for word"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model learned to output the character it was given, so from a newline seed it writes newlines. The grammar match was 0.0%."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which result in the lesson is a sign that the training loss is impossible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A held-out loss of 0.2179"
+        },
+        {
+          "id": "b",
+          "text": "An initial loss of 3.1711"
+        },
+        {
+          "id": "c",
+          "text": "A training loss of 0.006, below the entropy floor of 0.1947"
+        },
+        {
+          "id": "d",
+          "text": "A gradient norm of 1.0 after clipping"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No model can honestly reach below the entropy of the data-generating process. A lower number means the answer is reaching the model another way."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the temperature run, what happened when the temperature went from 1.0 to 0.1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Grammatical sentences rose from 62.3% to 100%, while different sentences fell from 85 to 30"
+        },
+        {
+          "id": "b",
+          "text": "Both the grammatical share and the variety rose"
+        },
+        {
+          "id": "c",
+          "text": "The grammatical share fell and the variety rose"
+        },
+        {
+          "id": "d",
+          "text": "Nothing changed because temperature only affects training"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dividing the logits by a small temperature concentrates the choice on the most likely characters: more valid sentences, less variety. The numbers come from about 100 sentences per row."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "A tied-head model's first loss is 12.48 with a 23-character vocabulary. What did the lesson's check find about the embedding at that scale?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The embedding is initialized to zero"
+        },
+        {
+          "id": "b",
+          "text": "The position table is too short"
+        },
+        {
+          "id": "c",
+          "text": "The vocabulary is larger than the table"
+        },
+        {
+          "id": "d",
+          "text": "The highest logit is the character just read, so the model 'predicts' its own input"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With a tied head, the final vector is dominated by the position's own input embedding, and the dot product with the same table makes that token's logit highest. At embedding std 0.02 the effect is tiny, at 0.2 the loss was 12.4812."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "Because the loss was close to the entropy floor, the lesson concludes that all generated sentences are grammatical.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The loss was within 0.023 nats per character of the floor, yet 29% (one run) and 38% (another run) of sentences were invalid at temperature 1.0. Errors compound over a sentence."
+    }
+  ]
+}
