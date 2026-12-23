@@ -1,0 +1,488 @@
+{
+  "title": "GenAI Tokens 12: Token cost economics",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/01-tokens-and-language-modeling/12-token-cost-economics/README.md",
+  "description": "Output versus input prices, what a prompt cache write costs and when it pays back, the lifetime cliff, parallel bursts, and how much of a prompt can be shared.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Lab Step 1 (14,000-token prefix, 1.25x write, 0.1x read): from which request on is the 5-minute cache cheaper in total than no caching?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 1st request"
+        },
+        {
+          "id": "b",
+          "text": "The 2nd request"
+        },
+        {
+          "id": "c",
+          "text": "The 3rd request"
+        },
+        {
+          "id": "d",
+          "text": "Never: a write always costs more than it saves"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Request 1 costs 19,750 units against 16,250 with no cache, a loss of 3,500. Request 2 costs 3,650, a saving of 12,600, so after two requests the cache is ahead (23,400 against 32,500). The write surcharge is a one-time premium, not a permanent loss."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the 1-hour write (2x) need a third request to pay back, when the 5-minute write needs only a second?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reads are billed at a higher rate when the lifetime is one hour long"
+        },
+        {
+          "id": "b",
+          "text": "The 1-hour cache can only be read once, never twice"
+        },
+        {
+          "id": "c",
+          "text": "Output tokens are billed a second time from the third request on"
+        },
+        {
+          "id": "d",
+          "text": "Its 14,000-unit premium exceeds the 12,600 one read saves"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Premium over no caching: (2 - 1) x 14,000 = 14,000. Saving per read: 16,250 - 3,650 = 12,600. One read leaves 1,400 units still to repay (33,900 against 32,500 at request 2); the second read clears it (37,550 against 48,750). The read price is the same for both lifetimes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With the 1-hour write, how many extra units does the first request cost compared with sending the same request with no caching?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14,000 (30,250 against 16,250)"
+        },
+        {
+          "id": "b",
+          "text": "3,500 (19,750 against 16,250)"
+        },
+        {
+          "id": "c",
+          "text": "30,250 (the cost of the request itself)"
+        },
+        {
+          "id": "d",
+          "text": "12,600 (the saving of one read)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "30,250 is what the request costs, not the extra. The 3,500 figure is the 5-minute write's premium, and 12,600 is what a later read saves. The 1-hour premium is the whole 14,000 tokens times the extra 1.0x of write price."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Change-and-predict in the lab: cache reads cost 0.5x instead of 0.1x. From which request does the 1-hour write (2x) become cheaper than no caching?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 2nd request, after one read has repaid it"
+        },
+        {
+          "id": "b",
+          "text": "The 3rd request, as with a 0.1x read"
+        },
+        {
+          "id": "c",
+          "text": "The 4th (the 3rd is a tie at 48,750 units)"
+        },
+        {
+          "id": "d",
+          "text": "The 5th request, after four full reads"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A read now costs 9,250 and saves 7,000, so two reads are needed to repay the 14,000 premium and a tie is not a saving: 48,750 against 48,750 at request 3, then 58,000 against 65,000 at request 4. A dearer read pushes the break-even later."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the break-even number of requests depend on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The absolute dollar price of the model you use"
+        },
+        {
+          "id": "b",
+          "text": "How many output tokens each response contains"
+        },
+        {
+          "id": "c",
+          "text": "Which tokenizer the provider happens to use"
+        },
+        {
+          "id": "d",
+          "text": "Write premium divided by the saving per read"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The output tokens and the variable tokens cost the same with or without a cache, so they cancel. Only the prefix is priced differently, and the prefix length scales both the premium and the saving. The ratio of write and read multipliers is what remains."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Lab Step 2: 20 requests, one every 6 minutes, 5-minute cache. What does the total cost compare to no caching?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.22x: worse than no caching"
+        },
+        {
+          "id": "b",
+          "text": "0.27x: caching still saves most of the cost"
+        },
+        {
+          "id": "c",
+          "text": "0.31x: the 1-hour option's cost"
+        },
+        {
+          "id": "d",
+          "text": "1.00x: the same as no caching"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each request starts more than 5 minutes after the previous one, so no entry is alive: 0 hits, and every request pays the 1.25x write (19,750 units each, 395,000 against 325,000). The 0.27x figure is the same cache with a 4-minute gap; 0.31x is the 1-hour cache."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does a request every 6 minutes never hit a 5-minute cache, even though the prefix is identical each time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Identical prefixes can only be cached once in any given hour"
+        },
+        {
+          "id": "b",
+          "text": "The entry lives 5 minutes from its last use and had expired"
+        },
+        {
+          "id": "c",
+          "text": "Cache hits need at least ten requests to arrive in a row"
+        },
+        {
+          "id": "d",
+          "text": "The second request's tokens differ from the first request's tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The prefix is the same, so the match is not the problem; the entry is gone. Anthropic's page measures the lifetime from the start of the request that wrote or read the entry. A 6-minute gap is longer than 5, so each request is a miss and a new write."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Lab Step 2, 90-minute gap. Which of the three options has the lowest total cost over the 20 requests?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 5-minute cache (395,000 units)"
+        },
+        {
+          "id": "b",
+          "text": "The 1-hour cache (605,000 units)"
+        },
+        {
+          "id": "c",
+          "text": "No caching at all (325,000 units)"
+        },
+        {
+          "id": "d",
+          "text": "They all cost the same"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At a 90-minute gap both entries have expired every time, so both caches pay a write on every request: 1.25x gives 395,000, and the 2x write of the 1-hour option gives 605,000 (1.86x). A cache you cannot reuse is a surcharge."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: according to the documentation quoted in the lesson, a stream of requests 4 minutes apart keeps a 5-minute entry alive, and refreshing it costs nothing extra.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Anthropic's page says the cache \"is refreshed for no additional cost each time the cached content is used\". The lab's 4-minute row shows it: 19 hits in 20 requests, 0.27x of no caching. Only the first request pays the write."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Lab Step 2, 4-minute gap, 20 requests. How many of them are cache hits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20"
+        },
+        {
+          "id": "b",
+          "text": "18"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "19"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first request finds nothing and writes the entry; each of the other 19 starts within 5 minutes of the previous use and reads it. A cache cannot hit on the request that creates it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Lab Step 3: ten identical requests are sent at the same moment (5-minute write). About how many times more do they cost than one request followed by nine?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.75 times (197,500 against 52,600)"
+        },
+        {
+          "id": "b",
+          "text": "1.25 times (the write premium)"
+        },
+        {
+          "id": "c",
+          "text": "10 times (one per request)"
+        },
+        {
+          "id": "d",
+          "text": "5.41 times (the changing-prefix ratio)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Ten writes cost 10 x 19,750 = 197,500. One write plus nine reads costs 19,750 + 9 x 3,650 = 52,600. The ratio is 3.75. 5.41 is the earlier ratio of a changing prefix to a warm cache for a single request, a different comparison."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do ten requests sent at the same moment all pay the write?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The provider allows one read per prefix per second"
+        },
+        {
+          "id": "b",
+          "text": "Parallel requests are always billed at the output price"
+        },
+        {
+          "id": "c",
+          "text": "An entry exists only after the first response starts"
+        },
+        {
+          "id": "d",
+          "text": "Entries are only written for prompts over 10,000 tokens"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Anthropic's page says \"A cache entry becomes available only after the first response starts\" and advises waiting for it before sending the rest. Nothing else in the lab depends on rate limits or on a size threshold."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Lab Step 4, audit line first: how many of the 6,035 prompt tokens do two requests share?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "3,042"
+        },
+        {
+          "id": "d",
+          "text": "6,001"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Not 0: the audit line's opening words (\"System Audit: RequestID=\") are identical in both prompts, so the first 5 tokens match. The match stops at the first token that differs (the random ID), and nothing after it can be reused. 3,042 and 6,001 are the other two layouts."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does the timestamp-in-the-middle layout share only 3,042 of 6,028 tokens, when the second half of the document is identical in both prompts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Matching stops at the first different token, so later text is lost"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer splits the second half differently in each of the two prompts"
+        },
+        {
+          "id": "c",
+          "text": "Providers cache only the first half of any prompt, by design of the API"
+        },
+        {
+          "id": "d",
+          "text": "The timestamp changes what the whole document means to the model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A prefix cache compares from the start and stops at the first difference. The second half is the same text but sits behind the timestamp, so it is processed and billed at full price. The tokenization of that half is not the problem."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "Which two changes would lower the shared (cacheable) part of the prompts in Step 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Put the user's question after the document"
+        },
+        {
+          "id": "b",
+          "text": "Put a random request ID before the system prompt"
+        },
+        {
+          "id": "c",
+          "text": "Move the current time into the final user message"
+        },
+        {
+          "id": "d",
+          "text": "Put the current time in the middle of the document"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "A difference near the start (the ID) or in the middle (the timestamp) cuts the shared prefix at that point. Putting the question after the document and moving the time into the last message keep the document at the front, which is the Step 4 'data last' layout (99.5% shared)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Feature A removes 300 input tokens, but the prompt is served from a cache read at 0.1x. How many input-token equivalents does Feature A save per request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "300"
+        },
+        {
+          "id": "b",
+          "text": "100"
+        },
+        {
+          "id": "c",
+          "text": "30"
+        },
+        {
+          "id": "d",
+          "text": "1,500"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "300 tokens x 0.1 = 30 units. Feature B (100 output tokens at 5x) saves 500, so it beats A by even more than the uncached 300 against 500. 1,500 would be the 300 tokens priced at the output multiplier, which is the wrong price."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Section 5's Anthropic-style usage is {input_tokens: 250, cache_creation_input_tokens: 0, cache_read_input_tokens: 14000}. What cache-hit percentage does the function print?",
+      "options": [
+        {
+          "id": "a",
+          "text": "88.0"
+        },
+        {
+          "id": "b",
+          "text": "100.0"
+        },
+        {
+          "id": "c",
+          "text": "1.8"
+        },
+        {
+          "id": "d",
+          "text": "98.2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The three counts are separate: 14,000 / (250 + 0 + 14,000) = 98.2%. 88.0 is the OpenAI-style sample in the same program (11,000 of 12,500). 1.8 is the share that was not cached, and 100 would ignore the 250 fresh tokens."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The lab says the 99.5% shared prefix is an upper bound on what can be served from a cache. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Entries end at a marked block, and short prompts are not cached"
+        },
+        {
+          "id": "b",
+          "text": "Tokenizers silently drop about 0.5% of the tokens of every prompt they see"
+        },
+        {
+          "id": "c",
+          "text": "Cached tokens are billed at the output price instead of the input price"
+        },
+        {
+          "id": "d",
+          "text": "A given prompt can be cached only once per day at most, on every provider"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Anthropic's page describes an entry as a hash of the prefix ending at a block you mark, so the tokens after the last marked block are not served from the cache, and short prompts are processed without caching and without an error. The shared-token count shows what could match, not what a given request will bill as cached."
+    }
+  ]
+}
