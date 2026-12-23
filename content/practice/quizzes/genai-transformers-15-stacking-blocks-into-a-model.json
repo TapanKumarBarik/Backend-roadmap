@@ -124,7 +124,7 @@
         },
         {
           "id": "b",
-          "text": "The tied output head: large embedding rows give logits with standard deviation near 4"
+          "text": "The tied output head: the token just read gets the highest logit, which is the wrong answer"
         },
         {
           "id": "c",
@@ -138,7 +138,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "The stream's length stayed at 4.92 in that row. The final norm makes vectors of length 4, and multiplying by a tied matrix with std 1 gives logits of std about 4, far from uniform."
+      "explanation": "The stream's length stayed at 4.92 in that row. The position's vector is mostly its own input embedding, and the tied head is the same table, so the input token scores highest (at 88% of positions) while the target is the next token."
     },
     {
       "id": "q6",
