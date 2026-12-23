@@ -1,0 +1,460 @@
+{
+  "title": "GenAI Transformers 16: Encoder-Only vs Decoder-Only vs Encoder-Decoder",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/02-transformer-architecture/16-encoder-only-vs-decoder-only-vs-encoder-decoder/README.md",
+  "description": "The three Transformer families as one block with different masks, attention weights worked on four tokens, cross-attention output length, what BERT, GPT-3, T5 and the controlled comparisons reported, and how to tell the families apart in weight files.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What actually differs between an encoder-only and a decoder-only Transformer block?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The decoder-only block has no feed-forward network"
+        },
+        {
+          "id": "b",
+          "text": "The encoder-only block uses RMSNorm and the decoder-only uses BatchNorm"
+        },
+        {
+          "id": "c",
+          "text": "The attention mask: bidirectional against causal"
+        },
+        {
+          "id": "d",
+          "text": "The encoder-only block has cross-attention and the decoder-only does not"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The block is the same recipe. The masks differ: every token sees every token in an encoder, and token i sees tokens 0 to i in a causal decoder."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the worked example, token 1 has dot products (0, 1, 1, 1) with the four tokens. What are its bidirectional attention weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(0.1412, 0.2863, 0.2863, 0.2863)"
+        },
+        {
+          "id": "b",
+          "text": "(0.25, 0.25, 0.25, 0.25)"
+        },
+        {
+          "id": "c",
+          "text": "(0.3302, 0.6698, 0, 0)"
+        },
+        {
+          "id": "d",
+          "text": "(0, 0.3333, 0.3333, 0.3333)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Scaled scores (0, 0.7071, 0.7071, 0.7071) give exponentials 1 and 2.0281 three times, total 7.0843. The second option is the causal row."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are token 1's causal attention weights over the four tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(0.1412, 0.2863, 0.2863, 0.2863)"
+        },
+        {
+          "id": "b",
+          "text": "(0.5, 0.5, 0, 0)"
+        },
+        {
+          "id": "c",
+          "text": "(0, 1, 0, 0)"
+        },
+        {
+          "id": "d",
+          "text": "(0.3302, 0.6698, 0, 0)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Positions 2 and 3 are set to minus infinity before the softmax. The remaining scores (0, 0.7071) give 1/3.0281 = 0.3302 and 2.0281/3.0281 = 0.6698."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is the last row of the causal weight matrix equal to the last row of the bidirectional one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the mask is applied only to the first token"
+        },
+        {
+          "id": "b",
+          "text": "The final token may look at all earlier tokens anyway, so the mask removes nothing for it"
+        },
+        {
+          "id": "c",
+          "text": "Because the softmax ignores the mask in the last row"
+        },
+        {
+          "id": "d",
+          "text": "Because both matrices are symmetric"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both final rows read (0.0646, 0.2657, 0.1310, 0.5388): the causal mask only hides tokens to the right of the diagonal, and the last row has none."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A cross-attention layer has 3 decoder queries and 5 encoder tokens. What are the shapes of its weight matrix and its output (d = 2)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Weights 5 x 3, output 5 x 2"
+        },
+        {
+          "id": "b",
+          "text": "Weights 3 x 5, output 3 x 2"
+        },
+        {
+          "id": "c",
+          "text": "Weights 3 x 3, output 3 x 2"
+        },
+        {
+          "id": "d",
+          "text": "Weights 5 x 5, output 5 x 2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each query gets one row of weights over the 5 keys, and the output has one row per query. The program printed 3 rows for both 5 and 9 encoder tokens."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What decides the length of a cross-attention output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of encoder tokens"
+        },
+        {
+          "id": "b",
+          "text": "The sum of encoder and decoder lengths"
+        },
+        {
+          "id": "c",
+          "text": "The vocabulary size"
+        },
+        {
+          "id": "d",
+          "text": "The number of decoder queries, not the encoder length"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The weights are multiplied by the encoder's values, but there is one output row per query: 3 rows whether the encoder had 5 or 9 tokens."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where do the queries, keys and values of cross-attention come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Queries from the decoder; keys and values from the encoder output"
+        },
+        {
+          "id": "b",
+          "text": "Queries from the encoder; keys and values from the decoder"
+        },
+        {
+          "id": "c",
+          "text": "All three from the decoder"
+        },
+        {
+          "id": "d",
+          "text": "All three from the encoder"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 2017 paper's 'encoder-decoder attention' layers take their queries from the previous decoder layer and their keys and values from the encoder output."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the leak test, the last token is changed. Which rows move for the causal mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All four rows"
+        },
+        {
+          "id": "b",
+          "text": "Only the first row"
+        },
+        {
+          "id": "c",
+          "text": "Only the last row: [False, False, False, True]"
+        },
+        {
+          "id": "d",
+          "text": "None of them"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Row i depends only on tokens 0 to i. With the bidirectional mask all four rows moved."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the change-one-thing exercise the mask is j <= i + 1 (one token of look-ahead). Which rows move when the last token changes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only row 3"
+        },
+        {
+          "id": "b",
+          "text": "Rows 0 and 1 only"
+        },
+        {
+          "id": "c",
+          "text": "Rows 2 and 3"
+        },
+        {
+          "id": "d",
+          "text": "All four rows"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Row 2 can now see token 3 one step ahead, so it moves too; rows 0 and 1 still cannot reach token 3. The program printed [False, False, True, True]."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is a single token of look-ahead already a problem for next-token training?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The output at a position would depend on the very token it is supposed to predict"
+        },
+        {
+          "id": "b",
+          "text": "It makes the softmax weights sum to more than 1"
+        },
+        {
+          "id": "c",
+          "text": "It doubles the number of parameters"
+        },
+        {
+          "id": "d",
+          "text": "It makes the model unable to read the first token"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Position 2's output feeds the prediction of token 3. If it can read token 3, the answer is in the input and the loss tells nothing about generalization."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does BERT choose and treat the tokens it must predict?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It hides the last 15% of every sentence"
+        },
+        {
+          "id": "b",
+          "text": "It replaces every word by [MASK] and predicts all of them"
+        },
+        {
+          "id": "c",
+          "text": "It masks one random sentence per document"
+        },
+        {
+          "id": "d",
+          "text": "It picks 15% of the positions; of those, 80% become [MASK], 10% a random token, 10% stay unchanged"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That is the procedure described in the BERT paper's masked-LM section. T5, by contrast, replaces each run of corrupted tokens with one sentinel."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did the T5 paper find when it compared architectures under a common setup?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The decoder-only language model performed best on all tasks"
+        },
+        {
+          "id": "b",
+          "text": "The encoder-decoder with the denoising objective performed best on all tasks, with 2P parameters at the cost of a P-parameter decoder-only model"
+        },
+        {
+          "id": "c",
+          "text": "The encoder-only model performed best, with half the parameters"
+        },
+        {
+          "id": "d",
+          "text": "All three architectures tied within noise"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper adds that sharing parameters between encoder and decoder performed nearly as well, while halving the number of layers hurt."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did Wang et al. (2022) find with models of over 5 billion parameters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decoder-only models were best in every setting they tested"
+        },
+        {
+          "id": "b",
+          "text": "Causal decoder-only models were strongest zero-shot after unsupervised pretraining; masked-LM models with multitask finetuning did best overall"
+        },
+        {
+          "id": "c",
+          "text": "Encoder-decoder models were worst in every setting"
+        },
+        {
+          "id": "d",
+          "text": "Architecture made no difference to zero-shot results"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The abstract says both: causal decoder-only with an autoregressive objective had the strongest zero-shot generalization after purely unsupervised pretraining, and non-causal models with MLM plus multitask finetuning performed best among their experiments."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which statement about product-level architectures does the lesson support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All large chat products are decoder-only, as their makers have confirmed"
+        },
+        {
+          "id": "b",
+          "text": "Encoder-decoder models have disappeared from use"
+        },
+        {
+          "id": "c",
+          "text": "Decoder-only models are always cheaper to serve"
+        },
+        {
+          "id": "d",
+          "text": "It documents GPT-3, Llama 3, BERT, T5 and Whisper; for a model with no public paper or code the family is only a guess"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lesson lists what the papers say and marks claims about efficiency or unpublished architectures as not established."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the weight-file listing, which model has cross-attention query matrices?",
+      "options": [
+        {
+          "id": "a",
+          "text": "T5 base: 12, one in each decoder block"
+        },
+        {
+          "id": "b",
+          "text": "BERT base: 12, one per encoder block"
+        },
+        {
+          "id": "c",
+          "text": "GPT-2 small: 12, one per block"
+        },
+        {
+          "id": "d",
+          "text": "All three models have them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "T5 decoder blocks hold EncDecAttention tensors. BERT base and GPT-2 small printed 0 cross-attention query matrices."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why can't a tensor listing alone tell BERT base from GPT-2 small?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because BERT and GPT-2 have identical vocabulary sizes"
+        },
+        {
+          "id": "b",
+          "text": "Because safetensors files hide tensor names"
+        },
+        {
+          "id": "c",
+          "text": "Both are 12 plain blocks; the mask is applied in code and is not stored in the weights"
+        },
+        {
+          "id": "d",
+          "text": "Because GPT-2 secretly has cross-attention"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The file lists the same kind of attention and feed-forward tensors; whether the mask is causal is a property of the model code or paper."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "In an encoder-decoder, the keys and values of cross-attention depend only on the encoder output, so they can be computed once and reused for every decoded token.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "They are projections of the encoder output, which does not change while the decoder writes the target. This follows from the definition of cross-attention."
+    }
+  ]
+}
