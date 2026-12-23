@@ -251,59 +251,32 @@
     {
       "id": "q10",
       "type": "single",
-      "text": "Why did the lab check its backward pass against a finite difference?",
+      "text": "In the Post-LN versus Pre-LN toy, what is the norm of the residual stream after each block of the Post-LN stack?",
       "options": [
         {
           "id": "a",
-          "text": "A hand-written gradient can be wrong without any error message, so the numbers must be compared with an independent estimate"
+          "text": "Exactly 4.000, the square root of the width 16, because every block ends in LayerNorm"
         },
         {
           "id": "b",
-          "text": "Because finite differences are faster than backpropagation"
+          "text": "It grows from 3.5 to about 10"
         },
         {
           "id": "c",
-          "text": "Because Python cannot compute tanh derivatives"
+          "text": "It shrinks to nearly zero"
         },
         {
           "id": "d",
-          "text": "Because the weights change after every forward pass"
+          "text": "It is 1.000 because LayerNorm gives unit norm"
         }
       ],
       "answer": [
         "a"
       ],
-      "explanation": "Backprop and finite difference agreed to the digits shown (for example 8.438 for Post-LN block 22), so the table is not the result of a bug."
-    },
-    {
-      "id": "q11",
-      "type": "single",
-      "text": "In the Post-LN versus Pre-LN toy, what is the norm of the residual stream after each block of the Post-LN stack?",
-      "options": [
-        {
-          "id": "a",
-          "text": "It grows from 3.5 to about 10"
-        },
-        {
-          "id": "b",
-          "text": "It shrinks to nearly zero"
-        },
-        {
-          "id": "c",
-          "text": "It is 1.000 because LayerNorm gives unit norm"
-        },
-        {
-          "id": "d",
-          "text": "Exactly 4.000, the square root of the width 16, because every block ends in LayerNorm"
-        }
-      ],
-      "answer": [
-        "d"
-      ],
       "explanation": "LayerNorm without scale gives variance 1 over 16 features, so the vector's norm is sqrt(16) = 4. The Pre-LN stream, which is a running sum, grew from 3.5 to about 10."
     },
     {
-      "id": "q12",
+      "id": "q11",
       "type": "single",
       "text": "Which statement fits the toy's weight-gradient table for Post-LN?",
       "options": [
@@ -313,24 +286,24 @@
         },
         {
           "id": "b",
-          "text": "It is smallest in the middle (2.3 at block 12) and rises towards the output (8.4 at block 22)"
-        },
-        {
-          "id": "c",
           "text": "It is the same at every block"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "It is exactly zero at the output blocks"
+        },
+        {
+          "id": "d",
+          "text": "It is smallest in the middle (2.3 at block 12) and rises towards the output (8.4 at block 22)"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "The table reads 4.985 at block 0, 2.342 at block 12 and 8.438 at block 22. That is the direction of Xiong et al.'s claim, shown only in a toy network."
     },
     {
-      "id": "q13",
+      "id": "q12",
       "type": "single",
       "text": "What does the lesson say the toy comparison proves about real Transformer training?",
       "options": [
@@ -357,7 +330,7 @@
       "explanation": "Nothing in the toy blows up. Xiong et al. prove their claim with mean-field theory about gradients at initialization, and the lesson stresses that Pre-LN being easier to train is not the same as being better in every setting."
     },
     {
-      "id": "q14",
+      "id": "q13",
       "type": "single",
       "text": "What does the GPT-2 paper say it did with layer normalization?",
       "options": [
@@ -367,65 +340,65 @@
         },
         {
           "id": "b",
-          "text": "Removed it from the first and last block"
+          "text": "Moved it to the input of each sub-block and added one more after the final block"
         },
         {
           "id": "c",
-          "text": "Applied it only to the attention scores"
+          "text": "Removed it from the first and last block"
         },
         {
           "id": "d",
-          "text": "Moved it to the input of each sub-block and added one more after the final block"
+          "text": "Applied it only to the attention scores"
         }
       ],
       "answer": [
-        "d"
+        "b"
       ],
       "explanation": "The paper says layer normalization 'was moved to the input of each sub-block' and an additional one was added after the final self-attention block. It also scales residual-layer weights at initialization by 1/sqrt(N)."
     },
     {
-      "id": "q15",
+      "id": "q14",
       "type": "single",
       "text": "From the weight-file header, what are GPT-2 small's block-0 norm tensors and Llama 3 8B's layer-0 norm tensors?",
       "options": [
         {
           "id": "a",
-          "text": "GPT-2 has weight and bias for ln_1 and ln_2; Llama 3 8B has only weights for two norms"
-        },
-        {
-          "id": "b",
           "text": "Both models have weights only, with one norm per block"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "GPT-2 has weights only, Llama has weight and bias"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Both have three norms per block"
+        },
+        {
+          "id": "d",
+          "text": "GPT-2 has weight and bias for ln_1 and ln_2; Llama 3 8B has only weights for two norms"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "GPT-2 lists h.0.ln_1.weight and .bias and ln_2.weight and .bias (768 each). Llama lists input_layernorm.weight and post_attention_layernorm.weight (4096 each), which is RMSNorm without a bias."
     },
     {
-      "id": "q16",
+      "id": "q15",
       "type": "single",
       "text": "What share of the parameters do all the norms hold in Llama 3 8B?",
       "options": [
         {
           "id": "a",
-          "text": "About 3% of the total"
+          "text": "About 0.003% (266,240 of 8,030,261,248)"
         },
         {
           "id": "b",
-          "text": "About 30% of the total"
+          "text": "About 3% of the total"
         },
         {
           "id": "c",
-          "text": "About 0.003% (266,240 of 8,030,261,248)"
+          "text": "About 30% of the total"
         },
         {
           "id": "d",
@@ -433,12 +406,12 @@
         }
       ],
       "answer": [
-        "c"
+        "a"
       ],
       "explanation": "32 layers x 2 norms x 4,096 plus the final 4,096 is 266,240, which is 0.0033%. For GPT-2 small it is 38,400, about 0.03%. RMSNorm still has the scale gamma."
     },
     {
-      "id": "q17",
+      "id": "q16",
       "type": "single",
       "text": "Why is the case for RMSNorm described as 'work per token' and not 'storage'?",
       "options": [
@@ -465,7 +438,88 @@
       "explanation": "The lab counted norms at 0.003% and 0.03% of the parameters. The RMSNorm paper's 7% to 64% figure is a running-time reduction on the models it tried, not a parameter saving."
     },
     {
+      "id": "q17",
+      "type": "single",
+      "text": "The scale-invariance test shrinks the input x = (2, -1, 3, -2) by 0.0001. What does the length of the LayerNorm output do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stays at 2.0, since LayerNorm is exactly scale invariant"
+        },
+        {
+          "id": "b",
+          "text": "It rises to 20, because the input is tiny"
+        },
+        {
+          "id": "c",
+          "text": "It falls from 2.0 to 0.1301, because the variance is no longer large against epsilon"
+        },
+        {
+          "id": "d",
+          "text": "It becomes exactly 0, because the variance is 0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both norms print length 2.0000 for scales 100 and 1, then 1.9769 (0.01), 1.0922 (0.001) and 0.1301 (0.0001). The epsilon of 1e-5 starts to dominate the denominator."
+    },
+    {
       "id": "q18",
+      "type": "single",
+      "text": "What does the T5 paper say about its layer normalization?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is a simplified version where activations are only rescaled, with no additive bias, applied to the input of each sub-component"
+        },
+        {
+          "id": "b",
+          "text": "It is the 2017 Post-LN with an extra bias"
+        },
+        {
+          "id": "c",
+          "text": "It is BatchNorm applied across the sequence"
+        },
+        {
+          "id": "d",
+          "text": "It is applied only after the final layer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The T5 base file has 62 norm tensors, all weights only, and epsilon 1e-06 in its config: consistent with the paper's description of a rescale-only, Pre-LN norm."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "A hidden state with entries of 300 is squared in float16. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is rounded to 65,504 silently with no warning"
+        },
+        {
+          "id": "b",
+          "text": "It becomes 0, because float16 cannot hold large numbers"
+        },
+        {
+          "id": "c",
+          "text": "It is exact, since float16 has a 16-digit mantissa"
+        },
+        {
+          "id": "d",
+          "text": "300 x 300 = 90,000 exceeds the float16 maximum of 65,504, so the result is inf"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "NumPy printed inf for the element square and for the sum of squares, with overflow warnings, while float32 held 3.6864e+08. An epsilon of 1e-8 also became exactly 0 in float16."
+    },
+    {
+      "id": "q20",
       "type": "truefalse",
       "text": "Because of its residual connections, a deep Transformer needs no normalization and no careful initialization.",
       "options": [
