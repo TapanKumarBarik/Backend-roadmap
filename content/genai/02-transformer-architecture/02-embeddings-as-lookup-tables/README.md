@@ -1,489 +1,236 @@
-# Module 02: Embeddings as Lookup Tables
+# Embeddings as Lookup Tables
 
-> **Prerequisites:** [Module 01: The Math You Actually Need](../01-the-math-you-actually-need-vectors-matrices-dot-products/README.md), [Track 01, Module 08: Vocabulary Size Tradeoffs](../../01-tokens-and-language-modeling/08-vocabulary-size-tradeoffs/README.md)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, Systems Programmers, Infrastructure Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 30m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Embedding Tables**  
-> An embedding lookup is **not an esoteric dictionary lookup; it is mathematically identical to multiplying a one-hot vector by a weight matrix** ($\mathbf{e}_i = \mathbf{1}_i E$). In production, frameworks execute an optimized memory gather ($E[i]$) to avoid materializing sparse matrices. Furthermore, **Weight Tying** reuses this exact embedding matrix transposed ($E^T$) as the final output projection head, saving hundreds of millions of parameters and gigabytes of GPU VRAM.
+> **The Golden Rule of Embedding Tables:**
+> **An embedding layer is a table with one row per token, and "embedding a token" means reading its row.** It gives exactly the answer a one-hot vector times a weight matrix would give, without doing the multiplication. The table is learned together with the rest of the model, and in some models the same table is reused, transposed, to turn the final hidden state back into one score per token.
 
 ---
 
-## 1. Visual Mental Models: Embedding Gather & Weight Tying
+**The question this lesson answers.** How does a Transformer turn the integer ids from a tokenizer into the vectors that attention works on, and how many parameters does that cost? After it you can show that a lookup equals a one-hot matrix product, say what weight tying means, and compute the size of an embedding table from a model's configuration.
 
-When a tokenizer emits integer token IDs (e.g., `[1042, 891, 33]`), the transformer converts these discrete integers into continuous latent vectors $\mathbf{x} \in \mathbb{R}^{d_{\text{model}}}$ using the **Embedding Matrix** $E \in \mathbb{R}^{|V| \times d_{\text{model}}}$.
+## 1. Visual Mental Models: From Id to Vector and Back
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Table as Input Matrix E
-    participant Core as Transformer Layers
-    participant Tied as Output Head E^T
-
-    Note over Table: Token ID = 3 -> Gather Row 3
-    Table->>Core: Vector x_0 in R^{d_model} (N layers)
-    Core->>Tied: Final state h_N in R^{d_model}
-    Note over Tied: Weight Tying: h_N @ E^T -> Logits z in R^{|V|}
-```
-
----
-
-## 2. Mathematical Proof: Index Lookup $\equiv$ One-Hot Matrix Multiply
-
-Let $E \in \mathbb{R}^{|V| \times d}$ be the embedding matrix, where row $k$ contains the vector $\mathbf{e}_k$.  
-Let $\mathbf{1}_k \in \mathbb{R}^{1 \times |V|}$ be a one-hot vector with a $1$ at index $k$ and $0$ elsewhere:
-
-$$\mathbf{1}_k = [0, 0, \dots, 1, \dots, 0]$$
-
-When computing the matrix product $\mathbf{1}_k E$:
-
-$$\mathbf{y} = \mathbf{1}_k E = \sum_{j=1}^{|V|} (\mathbf{1}_k)_j E_{j, :} = 0 \cdot E_{0, :} + \dots + 1 \cdot E_{k, :} + \dots + 0 \cdot E_{|V|-1, :} = E_{k, :}$$
-
-**Step 1: Mathematical Formulation (One-Hot Matmul)**
+The tokenizer (Track 01) produces integers. The first layer of the model replaces each integer with a vector of $d_{model}$ numbers by reading one row of a matrix $E$ with $|V|$ rows, one per token in the vocabulary. At the other end of the model, a final matrix turns the last hidden state into one score (a logit) per vocabulary entry.
 
 ```mermaid
 flowchart TD
-    O["One-Hot Vector 1_k [0, 0, 1, 0, 0] @ Matrix E [|V| x d_model]"] --> Res1["Vector e_k in R^{d_model}"]
+    A["Token ids: 3, 1, 3"] --> B["Read rows 3, 1, 3 of E (|V| x d_model)"]
+    B --> C["Vectors, one per position, into the attention layers"]
+    C --> D["Final hidden state h (d_model numbers)"]
+    D --> E2["Output head: one dot product per vocabulary row"]
+    E2 --> F["Logits: |V| scores"]
 ```
 
-**Step 2: Physical GPU Execution (O(1) Pointer Gather)**
+If the output head is the same matrix $E$ (read the other way: $h E^T$), the model is **weight-tied**. If it is a second matrix of the same shape, the model is **untied** and carries the table twice.
 
-```mermaid
-flowchart TD
-    ID["Token ID: 2 + Contiguous DRAM/HBM Buffer"] -->|"Pointer Offset: id * d_model * sizeof(fp16)"| Res2["Vector e_k in R^{d_model}"]
-```
-
-The mathematical result is identical. However, materializing a one-hot vector of dimension $|V| = 128,000$ and executing a general matrix multiply would waste billions of FLOPs on multiplying zeros. Production runtimes (PyTorch `nn.Embedding`, CUDA kernels) implement an $\mathcal{O}(1)$ direct pointer offset gather:
-
-$$\text{Pointer Offset} = \text{base\_address} + (\text{token\_id} \times d_{\text{model}} \times \text{bytes\_per\_elem})$$
+The original Transformer paper ([arXiv:1706.03762](https://arxiv.org/abs/1706.03762), Section 3.4) does both things at once: it uses "learned embeddings to convert the input tokens and output tokens to vectors of dimension $d_{model}$", shares "the same weight matrix between the two embedding layers and the pre-softmax linear transformation", and "in the embedding layers, we multiply those weights by $\sqrt{d_{model}}$" (22.63 for the paper's $d_{model} = 512$). The paper does not say why it scales; the lesson does not guess.
 
 ---
 
-## 3. Systematic Model Embedding Parameter Grid
+## 2. Why a Lookup Is a One-Hot Matrix Product
 
-| Model Architecture | Vocabulary Size ($|V|$) | Hidden Dim ($d_{\text{model}}$) | Embedding Parameters | Weight Tying Enabled | Embedding Table VRAM (FP16) | % of Total Model Parameters |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **GPT-2 Small** | 50,257 | 768 | 38,597,376 | **Yes** (Shared $E$) | 0.077 GB | **31.1%** |
-| **GPT-3 (175B)** | 50,257 | 12,288 | 617,558,016 | **No** (Untied) | 1.235 GB | 0.35% |
-| **Llama-2-7B** | 32,000 | 4,096 | 131,072,000 | **No** (Untied) | 0.262 GB | 1.9% |
-| **Llama-3.1-8B** | 128,256 | 4,096 | 525,336,576 | **No** (Untied) | 1.051 GB | **6.5%** |
-| **Llama-3.1-70B** | 128,256 | 8,192 | 1,050,673,152 | **No** (Untied) | 2.101 GB | 1.5% |
-| **Gemma-2-9B** | 256,000 | 3,584 | 917,504,000 | **Yes** (Shared $E$) | 1.835 GB | **9.9%** |
+Let $E$ have $|V|$ rows and let $\mathbf{1}_k$ be the row vector with a 1 at position $k$ and 0 everywhere else. Then
 
-*Notice that for smaller models and models with large vocabularies (Gemma-2, Llama-3-8B), embedding tables account for up to 10% to 30% of total parameters, making weight tying an impactful architectural optimization.*
+$$\mathbf{1}_k E = \sum_{j} (\mathbf{1}_k)_j \, E_{j,:} = 0 \cdot E_{0,:} + \dots + 1 \cdot E_{k,:} + \dots + 0 \cdot E_{|V|-1,:} = E_{k,:}$$
 
----
+Every term but one is multiplied by zero, so the product is row $k$. That is the whole proof, and it is why this lesson can call the embedding layer a matrix product that nobody computes. A framework reads the row directly: it finds the memory at `base + k * d_model * bytes_per_number` and copies $d_{model}$ numbers.
 
-## 4. Production War Stories: Incident Post-Mortem
+The difference is cost. For Llama 3 8B ($|V| = 128{,}256$, $d_{model} = 4{,}096$) the one-hot product would do $128{,}256 \times 4{,}096 = 525{,}336{,}576$ multiply-adds per token, nearly all of them by zero, against reading 4,096 numbers. The result is identical.
 
-### The Untied Embedding VRAM Exhaustion Incident
-
-- **Severity:** P1 (Fine-Tuning Cluster Outage)
-- **Time to Detect:** 30 minutes
-- **Impact:** Distributed multi-node training job crashed 4 hours into execution; \$18,000 in GPU cloud compute credits wasted due to uncheckpointed VRAM overflow.
-
-#### What Happened
-An enterprise ML platform initiated LoRA fine-tuning for `Llama-3-70B` across 8x NVIDIA A100 (80GB) GPUs using DeepSpeed ZeRO-3. 
-
-The engineering team configured the training recipe using a custom Hugging Face configuration where they mistakenly set:
-```json
-{
-  "tie_word_embeddings": false
-}
-```
-Llama-3 uses a vocabulary size of 128,256 and hidden dimension $d_{\text{model}} = 8,192$. 
-
-When `tie_word_embeddings: false` was set, the model instantiated two completely distinct matrices:
-1. `embed_tokens.weight`: $128,256 \times 8,192 \approx 1.05\text{ Billion parameters}$
-2. `lm_head.weight`: $128,256 \times 8,192 \approx 1.05\text{ Billion parameters}$
-
-At FP16 precision, each matrix consumes **2.10 GB of VRAM**. During forward passes, backward gradient computations, and Adam optimizer state allocation ($12\text{ bytes per parameter}$ in FP32 master weights + momentum + variance), the un-tied `lm_head` required an additional:
-
-$$1.05\text{B} \times 16\text{ bytes} \approx 16.8\text{ GB of VRAM across the cluster}$$
-
-During gradient accumulation on batch step 450, memory allocated for activation tensors intersected the optimizer state overhead, triggering a cluster-wide `CUDA_ERROR_OUT_OF_MEMORY` crash.
-
-#### The Failure Sequence Diagram
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant DS as DeepSpeed ZeRO-3
-    participant GPU as 8x A100 (80GB)
-    participant Opti as Backward Optimizer
-
-    DS->>GPU: Allocate embed_tokens (2.1GB) + untied lm_head (2.1GB)
-    Note over GPU: Static weights: 140 GB — ~62 GB free/GPU
-    DS->>Opti: Step 450: Backprop through untied lm_head
-    Opti->>GPU: Allocate Adam states (16 bytes/param = +16.8 GB)
-    GPU-->>DS: 72GB -> 78GB -> 80.2GB -> CUDA OOM Kill
-```
-
-#### The Fix & Architectural Hardening
-1. **Enforce Weight Tying Where Supported:** Configured `tie_word_embeddings: true` for models that support shared projection heads.
-2. **Gradient Checkpointing on LM Head:** Offloaded `lm_head` gradient computations using activation checkpointing.
-3. **Automated Static Memory Budget Check:** Pre-flight CI checks now multiply `vocab_size * d_model * (2 if untied else 1) * 16 bytes` to verify optimizer headroom before reserving GPU nodes.
+One more consequence, which the next lessons use: the table is the only place the model sees which token it is. Two occurrences of the same token get the same vector here (the program below checks it). Everything that tells them apart, their position and their neighbours, is added later.
 
 ---
 
-## 5. Multi-Language Production Implementations
+## 3. Worked Example: A Six-Token Table
 
-### Go: Production-Grade In-Memory Embedding Table with Weight Tying
+> [!NOTE]
+> **A constructed example, not a real model.** The six rows below are made up so the arithmetic fits on a page. No tokenizer or trained model produced them. The numbers in the tables are printed by the program in Section 4.
 
-```go
-// Package embedding implements high-speed in-memory embedding table gather,
-// transposed weight-tied projection, and memory-aligned float lookups.
-package main
+The table $E$ has 6 rows and 4 columns. The tokenizer returned the ids $[3, 1, 3]$.
 
-import (
-	"errors"
-	"fmt"
-	"math"
-)
+- **Lookup**: row 3 is $[0.2, 0.2, 0.2, -0.5]$ and row 1 is $[0.5, 0.1, -0.4, 0.2]$. The sequence becomes three vectors: row 3, row 1, row 3.
+- **One-hot product**: $\mathbf{1}_3 E$ gives the same row 3, and $\mathbf{1}_1 E$ the same row 1. For all three tokens the two routes agree exactly, and the two occurrences of id 3 get the same vector.
 
-// EmbeddingTable represents a contiguous 2D float64 parameter matrix.
-type EmbeddingTable struct {
-	VocabSize int
-	DModel    int
-	Weights   []float64 // Contiguous 1D backing array: size = VocabSize * DModel
-}
+Now the output side with a tied head. Take a made-up final hidden state $h = [0.4, -0.1, 0.5, 0.2]$. The logit of token $i$ is the dot product of $h$ with row $i$ of $E$, so all six logits come from one product $h E^T$:
 
-func NewEmbeddingTable(vocabSize, dModel int) *EmbeddingTable {
-	table := &EmbeddingTable{
-		VocabSize: vocabSize,
-		DModel:    dModel,
-		Weights:   make([]float64, vocabSize*dModel),
-	}
-	// Initialize with small random weights (simulating trained parameters)
-	for i := range table.Weights {
-		table.Weights[i] = (float64(i%100) - 50.0) / 1000.0
-	}
-	return table
-}
+| token id | 0 | 1 | 2 | 3 | 4 | 5 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| logit | 0.21 | 0.03 | -0.16 | 0.06 | 0.42 | -0.21 |
 
-// Lookup (Gather) extracts the continuous embedding vector for a given token ID.
-// Direct O(1) memory offset: tokenID * DModel.
-func (et *EmbeddingTable) Lookup(tokenID int) ([]float64, error) {
-	if tokenID < 0 || tokenID >= et.VocabSize {
-		return nil, fmt.Errorf("token ID %d out of bounds for vocab size %d", tokenID, et.VocabSize)
-	}
-
-	offset := tokenID * et.DModel
-	vector := make([]float64, et.DModel)
-	copy(vector, et.Weights[offset:offset+et.DModel])
-	return vector, nil
-}
-
-// ProjectLogits executes weight-tied projection: logits = hiddenState @ E^T.
-// Projects d_model hidden state back into vocab_size logits.
-func (et *EmbeddingTable) ProjectLogits(hiddenState []float64) ([]float64, error) {
-	if len(hiddenState) != et.DModel {
-		return nil, errors.New("hidden state dimension mismatch with d_model")
-	}
-
-	logits := make([]float64, et.VocabSize)
-
-	// Multiply hiddenState (1 x d_model) by E^T (d_model x vocab_size)
-	// Equivalent to taking the dot product of hiddenState with every row i of E
-	for i := 0; i < et.VocabSize; i++ {
-		offset := i * et.DModel
-		sum := 0.0
-		for j := 0; j < et.DModel; j++ {
-			sum += hiddenState[j] * et.Weights[offset+j]
-		}
-		logits[i] = sum
-	}
-
-	return logits, nil
-}
-
-func main() {
-	vocabSize := 1000
-	dModel := 64
-	table := NewEmbeddingTable(vocabSize, dModel)
-
-	// 1. Gather Token Embeddings
-	tokenIDs := []int{42, 108, 999}
-	fmt.Println("=== EMBEDDING LOOKUP (MEMORY GATHER) ===")
-	for _, id := range tokenIDs {
-		vec, err := table.Lookup(id)
-		if err != nil {
-			panic(err)
-		}
-		fmt.Printf("Token %3d -> Vector Head: [%.4f, %.4f, %.4f, ...]\n", id, vec[0], vec[1], vec[2])
-	}
-
-	// 2. Weight-Tied Projection
-	hiddenState := make([]float64, dModel)
-	for i := range hiddenState {
-		hiddenState[i] = 1.0 / math.Sqrt(float64(dModel))
-	}
-
-	logits, err := table.ProjectLogits(hiddenState)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Printf("\n=== WEIGHT-TIED PROJECTION (h @ E^T) ===\n")
-	fmt.Printf("Projected %d logits from %d-dim hidden state.\n", len(logits), dModel)
-	fmt.Printf("Top Logit at Index 0: %.4f | Index 999: %.4f\n", logits[0], logits[999])
-}
-```
+Token 4 has the highest logit because its row, $[0.0, -0.1, 0.7, 0.3]$, has the largest dot product with $h$. In a tied model, the same row that was read to represent token 4 on the way in is the one that scores token 4 on the way out; that is the sharing, and it is why tied models spend half as many numbers on the vocabulary.
 
 ---
 
-### Node.js / TypeScript: Contiguous Float32Array Embedding Gather
+## 4. Runnable Python Example: Lookup, One-Hot, Tied Head, Table Sizes
 
-```typescript
-// embeddingStore.ts
-// Memory-optimized Float32Array embedding storage with zero-copy sub-array views.
-
-export class EmbeddingStore {
-  private readonly vocabSize: number;
-  private readonly dModel: number;
-  private readonly buffer: Float32Array;
-
-  constructor(vocabSize: number, dModel: number) {
-    this.vocabSize = vocabSize;
-    this.dModel = dModel;
-    // Allocate contiguous backing buffer
-    this.buffer = new Float32Array(vocabSize * dModel);
-
-    // Initialize with mock weights
-    for (let i = 0; i < this.buffer.length; i++) {
-      this.buffer[i] = (Math.sin(i) * 0.1);
-    }
-  }
-
-  /**
-   * Returns a zero-copy Float32Array slice for the requested token ID.
-   */
-  public lookup(tokenId: number): Float32Array {
-    if (tokenId < 0 || tokenId >= this.vocabSize) {
-      throw new RangeError(`Token ID ${tokenId} exceeds vocab size ${this.vocabSize}`);
-    }
-
-    const start = tokenId * this.dModel;
-    return this.buffer.subarray(start, start + this.dModel);
-  }
-
-  /**
-   * Reuses the embedding buffer to project hidden states into logits (Weight Tying).
-   */
-  public projectLogits(hiddenState: Float32Array): Float32Array {
-    if (hiddenState.length !== this.dModel) {
-      throw new Error(`Hidden state dimension ${hiddenState.length} !== d_model ${this.dModel}`);
-    }
-
-    const logits = new Float32Array(this.vocabSize);
-    for (let v = 0; v < this.vocabSize; v++) {
-      const rowOffset = v * this.dModel;
-      let dot = 0;
-      for (let d = 0; d < this.dModel; d++) {
-        dot += hiddenState[d] * this.buffer[rowOffset + d];
-      }
-      logits[v] = dot;
-    }
-
-    return logits;
-  }
-}
-
-// Execution and Verification
-const store = new EmbeddingStore(50_000, 768);
-const tokenVector = store.lookup(1042);
-console.log("=== TYPESCRIPT EMBEDDING GATHER ===");
-console.log(`Vector Length: ${tokenVector.length}`);
-console.log(`Sample Elements: [${tokenVector[0].toFixed(4)}, ${tokenVector[1].toFixed(4)}, ${tokenVector[2].toFixed(4)}]`);
-```
-
----
-
-### Python: PyTorch Verification: One-Hot Matmul vs. Memory Gather
+The program uses only the standard library, so the Run button runs it in your browser. The model rows at the end use totals taken from published files (see Going deeper); the rest is computed. The output shown was produced by running it.
 
 ```python
-"""
-embedding_verification.py
-Proves mathematical equivalence between index gather and one-hot matrix multiplication.
-Benchmarks wall-clock memory and latency differences.
-"""
+import math
 
-import time
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
+# A tiny embedding table: 6 tokens, 4 numbers each (made up for the example).
+E = [[0.10, -0.20, 0.30, 0.00],
+     [0.50, 0.10, -0.40, 0.20],
+     [-0.30, 0.60, 0.00, 0.10],
+     [0.20, 0.20, 0.20, -0.50],
+     [0.00, -0.10, 0.70, 0.30],
+     [-0.60, 0.40, 0.10, 0.10]]
+ids = [3, 1, 3]                                   # the token ids a tokenizer produced
 
-def verify_one_hot_equivalence():
-    print("=== 1. Mathematical Equivalence: Lookup vs. One-Hot Matmul ===")
-    torch.manual_seed(42)
-    vocab_size = 10
-    d_model = 4
-    
-    emb = nn.Embedding(num_embeddings=vocab_size, embedding_dim=d_model)
-    token_ids = torch.tensor([2, 5, 8])
 
-    # Method A: Direct Index Gather
-    gathered = emb(token_ids)
+def one_hot(i, size):
+    return [1.0 if j == i else 0.0 for j in range(size)]
 
-    # Method B: One-Hot Matrix Multiply (1_k @ E)
-    one_hot = F.one_hot(token_ids, num_classes=vocab_size).float()
-    matmul_result = one_hot @ emb.weight
 
-    print(f"Gather Result:\n{gathered}")
-    print(f"One-Hot Matmul Result:\n{matmul_result}")
-    
-    assert torch.allclose(gathered, matmul_result), "Equivalence check failed!"
-    print("Proof Confirmed: Index gather and one-hot matmul are mathematically identical.\n")
+def vec_mat(v, m):
+    return [sum(v[k] * m[k][j] for k in range(len(m))) for j in range(len(m[0]))]
 
-def benchmark_gather_vs_matmul():
-    print("=== 2. Computational Latency Benchmark ===")
-    vocab_size = 50_000
-    d_model = 768
-    batch_tokens = 512
 
-    emb = nn.Embedding(num_embeddings=vocab_size, embedding_dim=d_model)
-    token_ids = torch.randint(0, vocab_size, (batch_tokens,))
+gathered = [E[i] for i in ids]                                    # what a framework does: read row i
+multiplied = [vec_mat(one_hot(i, len(E)), E) for i in ids]        # the same thing as a one-hot matrix product
+print("rows by lookup  :", gathered[0], gathered[1])
+print("rows by one-hot :", multiplied[0], multiplied[1])
+print("identical for all", len(ids), "tokens:", gathered == multiplied)
+print("same id, same vector:", gathered[0] == gathered[2])
 
-    # Timing Gather
-    t0 = time.perf_counter()
-    for _ in range(100):
-        _ = emb(token_ids)
-    t_gather = (time.perf_counter() - t0) * 10
+# What the one-hot route would cost for a real vocabulary
+V, d = 128_256, 4096                                # Llama 3 8B
+print(f"\nper token: gather reads {d:,} numbers; the one-hot product does {V * d:,} multiply-adds")
 
-    # Timing One-Hot Matmul
-    t0 = time.perf_counter()
-    for _ in range(100):
-        oh = F.one_hot(token_ids, num_classes=vocab_size).float()
-        _ = oh @ emb.weight
-    t_matmul = (time.perf_counter() - t0) * 10
+# The output side with tied weights: logits = h . E^T, one dot product per vocabulary row
+h = [0.4, -0.1, 0.5, 0.2]                           # a made-up final hidden state
+logits = [sum(a * b for a, b in zip(h, row)) for row in E]
+top = max(range(len(E)), key=lambda i: logits[i])
+print("\nlogits with a tied output head:", [round(x, 3) for x in logits], "-> best token", top)
 
-    print(f"Vocabulary Size:          {vocab_size}")
-    print(f"Hidden Dimension:         {d_model}")
-    print(f"Direct Gather Latency:    {t_gather:.4f} ms")
-    print(f"One-Hot Matmul Latency:   {t_matmul:.2f} ms")
-    print(f"Gather Speedup:           {t_matmul / t_gather:.1f}x faster!")
+# Parameters in the embedding table, from published configs
+print()
+print(f"{'model':<14}{'vocab':>9}{'width':>7}{'embedding':>14}{'total':>16}{'tied':>6}{'share of total':>16}")
+for name, vocab, width, total, tied in [
+        ("GPT-2 small", 50257, 768, 124_439_808, True),
+        ("Llama 2 7B", 32000, 4096, 6_738_415_616, False),
+        ("Llama 3 8B", 128256, 4096, 8_030_261_248, False),
+        ("Gemma 2 9B", 256000, 3584, 9_241_705_984, True)]:
+    emb = vocab * width
+    share = 100 * emb / total
+    print(f"{name:<14}{vocab:>9,}{width:>7,}{emb:>14,}{total:>16,}{str(tied):>6}{share:>15.1f}%")
 
-def verify_weight_tying():
-    print("\n=== 3. Weight Tying Verification ===")
-    vocab_size = 1000
-    d_model = 64
-    
-    emb = nn.Embedding(vocab_size, d_model)
-    lm_head = nn.Linear(d_model, vocab_size, bias=False)
-
-    # Enforce Weight Tying
-    lm_head.weight = emb.weight
-
-    hidden = torch.randn(2, d_model)
-    logits = lm_head(hidden)
-
-    print(f"Hidden Shape: {hidden.shape}")
-    print(f"Logits Shape: {logits.shape}")
-    print(f"Shared Tensor Storage: {lm_head.weight.data_ptr() == emb.weight.data_ptr()}")
-    assert lm_head.weight.data_ptr() == emb.weight.data_ptr(), "Weight tying failed!"
-    print("Weight tying confirmed: Both modules share the exact same physical memory buffer.")
-
-if __name__ == "__main__":
-    verify_one_hot_equivalence()
-    benchmark_gather_vs_matmul()
-    verify_weight_tying()
+# An id outside the table is an error, not a silent wrong answer, in a bounds-checked lookup
+try:
+    E[6]
+except IndexError as err:
+    print("\nid 6 in a 6-row table:", err)
 ```
 
----
+**Output:**
 
-## 6. Practical Hands-On Verification Workflows
-
-### Verification 1: Inspecting Embedding Table Memory Footprint in CLI
-
-Calculate the exact VRAM consumed by an embedding table:
-
-```bash
-python -c "
-def calc_emb_mem(vocab, d_model, precision_bytes=2):
-    params = vocab * d_model
-    gb = (params * precision_bytes) / (1024**3)
-    print(f'Vocab: {vocab:<7} | Dim: {d_model:<5} | Params: {params:<12,} | VRAM: {gb:.3f} GB')
-
-calc_emb_mem(50257, 768)     # GPT-2
-calc_emb_mem(32000, 4096)    # Llama-2
-calc_emb_mem(128256, 4096)   # Llama-3-8B
-calc_emb_mem(128256, 8192)   # Llama-3-70B
-calc_emb_mem(256000, 3584)   # Gemma-2
-"
-```
-
-*Expected Terminal Output:*
 ```text
-Vocab: 50257   | Dim: 768   | Params: 38,597,376   | VRAM: 0.072 GB
-Vocab: 32000   | Dim: 4096  | Params: 131,072,000  | VRAM: 0.244 GB
-Vocab: 128256  | Dim: 4096  | Params: 525,336,576  | VRAM: 0.978 GB
-Vocab: 128256  | Dim: 8192  | Params: 1,050,673,152| VRAM: 1.957 GB
-Vocab: 256000  | Dim: 3584  | Params: 917,504,000  | VRAM: 1.709 GB
+rows by lookup  : [0.2, 0.2, 0.2, -0.5] [0.5, 0.1, -0.4, 0.2]
+rows by one-hot : [0.2, 0.2, 0.2, -0.5] [0.5, 0.1, -0.4, 0.2]
+identical for all 3 tokens: True
+same id, same vector: True
+
+per token: gather reads 4,096 numbers; the one-hot product does 525,336,576 multiply-adds
+
+logits with a tied output head: [0.21, 0.03, -0.16, 0.06, 0.42, -0.21] -> best token 4
+
+model             vocab  width     embedding           total  tied  share of total
+GPT-2 small      50,257    768    38,597,376     124,439,808  True           31.0%
+Llama 2 7B       32,000  4,096   131,072,000   6,738,415,616 False            1.9%
+Llama 3 8B      128,256  4,096   525,336,576   8,030,261,248 False            6.5%
+Gemma 2 9B      256,000  3,584   917,504,000   9,241,705,984  True            9.9%
+
+id 6 in a 6-row table: list index out of range
 ```
 
-### Verification 2: Verifying One-Hot Matmul Equivalence via Torch CLI
-
-```bash
-python -c "
-import torch, torch.nn.functional as F
-emb = torch.nn.Embedding(5, 3)
-idx = torch.tensor([1, 3])
-print('Equal:', torch.allclose(emb(idx), F.one_hot(idx, 5).float() @ emb.weight))
-"
-```
-
-*Expected Output:*
-```text
-Equal: True
-```
+The last line shows what a bounds-checked lookup does with an id outside the table: it fails loudly. What a given framework does with a bad id depends on the framework and the device, so check that every id is smaller than the vocabulary size before the lookup.
 
 ---
 
-## 7. Operational Validation Checkpoints
+## Going deeper: how big is the table, and who ties it?
 
-### Scenario 1: Why Not Use Static Word2Vec in Transformers?
-<details>
-<summary><strong>Question:</strong> Why do modern Transformers train their embedding tables jointly from random initialization rather than freezing pre-trained static Word2Vec or GloVe embeddings?</summary>
+The sizes in the program's last table come from the models' own files, opened for this lesson:
 
-**Answer:**
-1. **Context-Specific Objectives:** Word2Vec was trained on shallow local co-occurrence (skip-gram with negative sampling across 5-word windows). Transformers optimize for complex cross-layer causal language modeling over thousands of tokens.
-2. **Subword Alignment:** Word2Vec vectors are whole-word embeddings; modern LLMs use Byte-Pair Encoding (BPE) subwords and byte fragments.
-3. **End-to-End Latent Optimization:** When embeddings are learned jointly via backpropagation, the gradients from downstream self-attention heads shape the embedding vectors to align directly with the Query, Key, and Value projection spaces. Static embeddings restrict representation learning to an incompatible coordinate system.
-</details>
+| Model | Source | What the files show |
+| :--- | :--- | :--- |
+| GPT-2 small | `openai-community/gpt2` on the Hugging Face Hub | `config.json`: `n_embd` 768, `vocab_size` 50,257. The weights file has a tensor `wte` of shape 50,257 x 768 and no separate output matrix, so the head reuses it (tied). |
+| Llama 2 7B | `NousResearch/Llama-2-7b-hf` (a public mirror) | `vocab_size` 32,000, `hidden_size` 4,096, `tie_word_embeddings: false`; the weight index lists both `model.embed_tokens.weight` and `lm_head.weight`. |
+| Llama 3 8B | `NousResearch/Meta-Llama-3-8B` (a public mirror) | `vocab_size` 128,256, `hidden_size` 4,096, `tie_word_embeddings: false`. |
+| Gemma 2 9B | `unsloth/gemma-2-9b` (a public mirror) | `vocab_size` 256,000, `hidden_size` 3,584; the weight index lists `model.embed_tokens.weight` and no `lm_head` entry, so the head reuses it (tied). |
 
-### Scenario 2: The Trade-offs of Weight Tying
-<details>
-<summary><strong>Question:</strong> Weight tying halves the parameter count of embedding layers. Why did Meta choose NOT to tie word embeddings in Llama-2 and Llama-3, while Google tied them in Gemma-2?</summary>
+The totals are the parameter counts the Hub reports for those files, except GPT-2: its file also stores 12 attention-mask buffers of 1,024 x 1,024 (12,582,912 numbers that are not parameters), so its total of 137,022,720 is cut to the standard 124,439,808.
 
-**Answer:**
-- **In Favor of Untying (Meta Llama):**
-  - **Representation Asymmetry:** The role of an input embedding is to represent token meaning *before* context is applied. The role of the output LM head is to map rich, contextualized representations onto a vocabulary classification boundary. Untying allows the input and output weights to specialize independently.
-  - **Minor Parameter Fraction:** In 70B models, a 1B embedding matrix accounts for only 1.5% of total parameters, making memory savings negligible relative to model capacity.
-- **In Favor of Tying (Google Gemma-2):**
-  - **Massive Vocabulary Impact:** Gemma-2 uses a 256,000 vocabulary. Untying would require $2 \times 917\text{M} \approx 1.83\text{ Billion parameters}$—over **20% of the entire 9B model**! Tying saves ~1.8 GB of VRAM and prevents embedding parameters from dominating the model.
-</details>
+What the table says:
 
-### Scenario 3: Token Out-of-Bounds CUDA Kernel Panics
-<details>
-<summary><strong>Question:</strong> A developer builds a custom inference pipeline. The tokenizer emits token ID 128,005, but the model's embedding table was initialized with <code>num_embeddings: 128000</code>. What happens on the GPU during inference?</summary>
-
-**Answer:**
-On GPU execution, `nn.Embedding` calls an optimized CUDA gather kernel. If bounds checking is disabled for performance, querying index `128,005` results in **illegal out-of-bounds memory access**:
-1. The kernel attempts to read memory beyond the allocated HBM buffer: `base_addr + 128005 * d_model * sizeof(float16)`.
-2. This triggers a fatal `CUDA: an illegal memory access was encountered` device-side assertion.
-3. The entire CUDA context terminates, forcing the serving process (vLLM / Triton) to crash.
-
-Tokenizers and inference gateways must validate that $\max(\text{token\_ids}) < |V|$ before passing tensors to the embedding layer.
-</details>
+- **The share depends on the vocabulary and the model size.** GPT-2 small spends 31.0% of its parameters on the one table it has; Llama 2 7B spends 1.9% on its input table; Gemma 2 9B's 256,000-entry vocabulary makes up 9.9% of the model.
+- **Tying is a decision, not a law.** Of the four models, two tie and two do not. This lesson does not claim to know why Meta or Google chose as they did, because the files do not say.
+- **Untying costs a second table.** Llama 3 8B carries 1,050,673,152 numbers for its two vocabulary matrices, 13.1% of 8,030,261,248. Were Gemma 2 9B untied, its two tables would be 1,835,008,000 of 10,159,209,984, which is 18.1%.
+- **Memory.** The Llama 3 8B input table at 2 bytes per number is 1,050,673,152 bytes, which is 1.05 GB in decimal units or 0.98 GiB in binary ones. Check which unit a source uses before comparing two sizes.
 
 ---
 
-## 8. Summary & Next Steps
+## Hands-on lab: look up, multiply, tie
 
-Embedding tables provide the bridge between discrete token symbols and high-dimensional geometric spaces. Remember:
-- Embedding lookup is mathematically equivalent to sparse matrix multiplication ($\mathbf{1}_k E$).
-- Direct memory gather avoids materializing multi-gigabyte one-hot matrices.
-- Transformer embeddings are learned jointly end-to-end via gradient backpropagation.
-- Weight tying shares the embedding matrix transposed with the output classification head.
+**Goal.** By the end you will have shown that a lookup equals a one-hot product on your own numbers, scored a vocabulary with a tied head, and computed the size and share of an embedding table for a configuration you choose.
 
-Continue to [Module 03: What Attention Actually Computes](../03-what-attention-actually-computes/README.md) to explore the fundamental mechanics of self-attention as a content-based soft lookup.
+**Setup.** Python 3, standard library only (Run button). The program of Section 4 is the starting point.
+
+1. **Run the program.** The output should match the one above exactly (all the numbers are deterministic).
+2. **Change a row.** Edit row 3 of `E`, run again, and check that both occurrences of id 3 changed together and that the lookup and the one-hot product still agree.
+3. **Move the hidden state.** Replace `h` with a copy of row 2 of `E`. Predict which token gets the highest logit, then run it. (Token 2 should win with 0.46, with token 5 close behind at 0.43: a row does not have to be the only good match.)
+4. **Add a model.** Add a line for a model of your own to the last table: its vocabulary, width and total, from a `config.json` you have opened.
+
+### Change one thing and predict
+
+In the table of models, change Gemma 2 9B from `True` to `False` as if it were untied: add a second table of the same size to the total. **Before you run it**, predict the share of vocabulary matrices in the model.
+
+<details>
+<summary>Answer</summary>
+
+The total becomes 9,241,705,984 + 917,504,000 = 10,159,209,984, and the two tables hold 2 x 917,504,000 = 1,835,008,000 numbers, which is 18.1% of it (the tied model's single table was 9.9%). Untying nearly doubles the share and adds 917,504,000 parameters, about 1.7 GiB in 16-bit numbers.
+</details>
+
+### Stretch
+
+For a vocabulary of 50,000 tokens, find the width $d_{model}$ at which an untied embedding and output head together would be 10% of a model of 1 billion parameters. Then say whether a model that wide is plausible. No solution is given.
+
+### What you should have noticed
+
+An embedding is a table read, the one-hot product is only a way of describing the read, and the output head is a second table of the same shape unless the model ties it. The table's size is vocabulary times width, so it matters most for small models and for models with very large vocabularies.
+
+---
+
+## Key takeaways
+
+- **What is an embedding layer?** A matrix with one row per vocabulary entry; embedding a token id means reading that row, giving a vector of $d_{model}$ numbers.
+- **Why is a lookup the same as a one-hot matrix product?** The one-hot vector multiplies every row by zero except the chosen one, so the product is that row; for Llama 3 8B skipping the product saves 525,336,576 multiply-adds per token.
+- **What is weight tying?** Reusing the embedding matrix, transposed, as the output head, so the logit of a token is the dot product of the hidden state with that token's row.
+- **How big is an embedding table?** Vocabulary size times $d_{model}$: 525,336,576 numbers for Llama 3 8B, 917,504,000 for Gemma 2 9B, 38,597,376 for GPT-2 small.
+- **Do all models tie?** No: GPT-2 small and Gemma 2 9B do (their files hold one table), Llama 2 7B and Llama 3 8B do not (two tables).
+- **What does the table not know?** Position and context: two occurrences of the same token get the same vector from it, so everything that tells them apart is added by later layers.
+
+## Glossary: terms in one line
+
+- **embedding matrix**: the table of $|V|$ rows and $d_{model}$ columns that holds one learned vector per token.
+- **one-hot vector**: a vector of zeros with a single 1, whose product with a matrix selects one row.
+- **weight tying**: using the embedding matrix, transposed, as the output head as well.
+- **logit**: the unnormalised score for a token before the softmax.
+- **vocabulary size**: the number of rows in the table, which fixes the range of valid token ids.
+- **hidden size**: the width $d_{model}$ of each position's vector, the number of columns of the table.
+
+---
+
+## Further Reading & Sources
+
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Section 3.4: learned embeddings, the shared weight matrix and the scaling by the square root of $d_{model}$.
+- [openai-community/gpt2](https://huggingface.co/openai-community/gpt2) - config and weights file (tensor names and shapes) for GPT-2 small.
+- [NousResearch/Llama-2-7b-hf](https://huggingface.co/NousResearch/Llama-2-7b-hf) and [NousResearch/Meta-Llama-3-8B](https://huggingface.co/NousResearch/Meta-Llama-3-8B) - public mirrors whose `config.json` files give the Llama 2 and Llama 3 settings used above.
+- [unsloth/gemma-2-9b](https://huggingface.co/unsloth/gemma-2-9b) - a public mirror of the Gemma 2 9B config and weight index.
+
+---
+
+## Next
+
+Continue to **[03-what-attention-actually-computes](../03-what-attention-actually-computes/README.md)** to see how the vectors this layer produces are mixed together by attention.
