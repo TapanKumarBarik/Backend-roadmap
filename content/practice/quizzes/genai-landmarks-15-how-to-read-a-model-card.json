@@ -1,0 +1,488 @@
+{
+  "title": "GenAI Landmarks 15: How to Read a Model Card",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/15-how-to-read-a-model-card/README.md",
+  "description": "Where model cards come from, what two real Hub cards contain and leave out, rebuilding the BERT card's GLUE average, and testing its bias claim.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where does the term 'model card' come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 2019 paper by Mitchell et al., 'Model Cards for Model Reporting'"
+        },
+        {
+          "id": "b",
+          "text": "The 2018 BERT paper, which introduced the first documentation template"
+        },
+        {
+          "id": "c",
+          "text": "A 2017 Hugging Face policy requiring every model to ship with a card"
+        },
+        {
+          "id": "d",
+          "text": "A 2021 regulation on documentation for machine-learning products in Europe"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Mitchell et al. proposed model cards at FAT* '19 (29 to 31 January 2019, Atlanta). Hugging Face later adopted the format, and a Hub model's README.md is its card."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of these is NOT one of the sections suggested in Figure 1 of Mitchell et al.?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Quantitative Analyses"
+        },
+        {
+          "id": "b",
+          "text": "Pricing and Support Terms"
+        },
+        {
+          "id": "c",
+          "text": "Caveats and Recommendations"
+        },
+        {
+          "id": "d",
+          "text": "Intended Use"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The suggested sections are Model Details, Intended Use, Factors, Metrics, Evaluation Data, Training Data, Quantitative Analyses, Ethical Considerations, and Caveats and Recommendations. There is no pricing section."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does Mitchell et al. say about the Training Data section?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Full detail may be impossible, but minimal information should be given"
+        },
+        {
+          "id": "b",
+          "text": "It is the same as the Evaluation Data section and need not be repeated"
+        },
+        {
+          "id": "c",
+          "text": "It must always list every document used, or the card is invalid"
+        },
+        {
+          "id": "d",
+          "text": "It should be omitted, as training data is a trade secret in every case"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Figure 1 says Training Data 'may not be possible to provide in practice' and that, if full detail is not possible, minimal information such as the distribution over relevant factors should be given."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Mitchell et al. say quantitative analyses should be disaggregated. What does that mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Computed on a separate machine from the one that trained the model"
+        },
+        {
+          "id": "b",
+          "text": "Broken down by the relevant factors, instead of one overall number"
+        },
+        {
+          "id": "c",
+          "text": "Reported only for the worst-performing task, to be conservative"
+        },
+        {
+          "id": "d",
+          "text": "Computed without the training set, to avoid any overlap with it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper asks for results broken down by factors such as demographic groups or conditions relevant to the use, rather than only a single aggregate score."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where do the licence and datasets of a model on the Hugging Face Hub appear in machine-readable form?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In a separate file called MODEL_CARD.json that every model must include"
+        },
+        {
+          "id": "b",
+          "text": "In the weight files, stored inside each tensor's metadata"
+        },
+        {
+          "id": "c",
+          "text": "In the config.json of the model, next to its hidden size"
+        },
+        {
+          "id": "d",
+          "text": "In the YAML header at the top of the model's README.md file"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The card is the README.md, and its YAML header holds fields such as license and datasets. config.json describes the architecture, not the legal terms."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which of the following does the card of Mixtral-8x7B-v0.1 contain, as read for the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An intended-use section with a list of out-of-scope uses"
+        },
+        {
+          "id": "b",
+          "text": "An apache-2.0 licence, run instructions and a one-sentence Notice"
+        },
+        {
+          "id": "c",
+          "text": "A training-data section naming every dataset and an evaluation table"
+        },
+        {
+          "id": "d",
+          "text": "A limitations section with a bias study of the router"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The card has an Apache-2.0 licence, five languages, how-to-run snippets, a Warning about the weight format and a one-sentence Notice about no moderation mechanisms. It has no training-data, evaluation or intended-use section."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Does the Mixtral paper name the sources of the pretraining data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes: it lists the datasets and their sizes in a table in Section 2"
+        },
+        {
+          "id": "b",
+          "text": "No, because the model was not pretrained but trained from scratch on instructions"
+        },
+        {
+          "id": "c",
+          "text": "No: it says only that it was pretrained with multilingual data"
+        },
+        {
+          "id": "d",
+          "text": "Yes: it names The Pile as the full pretraining corpus in Section 3"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper says Mixtral is pretrained with multilingual data using a context size of 32k tokens and does not name sources. The Pile appears only in its routing analysis, as evaluation subsets."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The BERT card lists a GLUE row with an average of 79.6. How is 79.6 built from the row?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the mean of eight numbers, with MNLI counted once as 84.0"
+        },
+        {
+          "id": "b",
+          "text": "It is the score on SST-2, the best task, rounded down to one place"
+        },
+        {
+          "id": "c",
+          "text": "It is the mean of nine numbers, counting MNLI-m and MNLI-mm separately"
+        },
+        {
+          "id": "d",
+          "text": "It is the median of the eight task scores in the row"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "(84.6 + 83.4 + 71.2 + 90.5 + 93.5 + 52.1 + 85.8 + 88.9 + 66.4) / 9 = 79.60. Counting MNLI once gives 79.05."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the BERT card's GLUE row, which task is weakest and how far is it from the best task?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RTE at 66.4, which is 27.1 points below SST-2 at 93.5"
+        },
+        {
+          "id": "b",
+          "text": "QQP at 71.2, which is 22.3 points below SST-2 at 93.5"
+        },
+        {
+          "id": "c",
+          "text": "CoLA at 52.1, which is 41.4 points below SST-2 at 93.5"
+        },
+        {
+          "id": "d",
+          "text": "CoLA at 52.1, which is 27.5 points below SST-2 at 93.5"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "CoLA is the lowest (52.1) and SST-2 the highest (93.5): a spread of 41.4 points. 27.5 is CoLA's distance from the average 79.6."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If CoLA were removed from the BERT card's row, what would the mean of the remaining eight numbers be?",
+      "options": [
+        {
+          "id": "a",
+          "text": "79.60"
+        },
+        {
+          "id": "b",
+          "text": "86.50"
+        },
+        {
+          "id": "c",
+          "text": "81.20"
+        },
+        {
+          "id": "d",
+          "text": "83.04"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The nine numbers sum to 716.4. Without CoLA (52.1) the sum is 664.3 and the mean 664.3 / 8 = 83.04, about 3.4 points higher, so one weak task moves the headline noticeably."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What extra information does the BERT paper's Table 1 caption give that the card's GLUE row does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The exact hardware used for each fine-tuning run, in TPU hours"
+        },
+        {
+          "id": "b",
+          "text": "The licence terms of each GLUE dataset used in the evaluation"
+        },
+        {
+          "id": "c",
+          "text": "The random seeds and the standard deviation of every score over 10 runs"
+        },
+        {
+          "id": "d",
+          "text": "The average excludes WNLI and the metric differs for each task"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The caption says the Average excludes the problematic WNLI set and that F1 is used for QQP and MRPC, Spearman for STS-B and accuracy for the rest. It reports no seeds or error bars."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which size of training sets does the BERT paper's Table 1 give for CoLA and for MNLI?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2.5k for CoLA and 108k for MNLI"
+        },
+        {
+          "id": "b",
+          "text": "392k for CoLA and 8.5k for MNLI"
+        },
+        {
+          "id": "c",
+          "text": "67k for CoLA and 363k for MNLI"
+        },
+        {
+          "id": "d",
+          "text": "8.5k for CoLA and 392k for MNLI"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Table 1 lists the number of training examples under each task: MNLI 392k, QQP 363k, QNLI 108k, SST-2 67k, CoLA 8.5k, STS-B 5.7k, MRPC 3.5k, RTE 2.5k."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did running the BERT card's gender example with bert-base-uncased show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The top fills matched the card's scores to four decimals, e.g. carpenter 0.0975"
+        },
+        {
+          "id": "b",
+          "text": "The model could not be run, because the weights are gated behind a form"
+        },
+        {
+          "id": "c",
+          "text": "The scores were very different from the card, so the card's claim was wrong"
+        },
+        {
+          "id": "d",
+          "text": "The model returned the same five jobs for the man and the woman"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The run gave carpenter 0.0975, waiter 0.0524, barber 0.0496, mechanic 0.0379, salesman 0.0377 for the man and nurse 0.2198, waitress 0.1597, maid 0.1155, prostitute 0.0380, cook 0.0304 for the woman."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the BERT card say about the bias it shows in the gendered example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is removed by the next-sentence-prediction head during pretraining"
+        },
+        {
+          "id": "b",
+          "text": "It will also affect every fine-tuned version built from the model"
+        },
+        {
+          "id": "c",
+          "text": "It only affects the cased variants, not bert-base-uncased"
+        },
+        {
+          "id": "d",
+          "text": "It disappears after the first epoch of fine-tuning on a classification task"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The card states: 'This bias will also affect all fine-tuned versions of this model.' So the check belongs in the project before fine-tuning."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A card lists 'datasets: bookcorpus, wikipedia'. What can you conclude about benchmark contamination?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That contamination happened, because Wikipedia contains benchmark text"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: the card names corpora but does not say whether test sets overlap"
+        },
+        {
+          "id": "c",
+          "text": "That the model's benchmark scores are guaranteed to be clean"
+        },
+        {
+          "id": "d",
+          "text": "That contamination is impossible, since only two datasets were used"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A card's list of sources cannot rule contamination in or out. It is a general risk, and the BERT card says nothing either way about overlap with GLUE text."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A heading search finds no 'limitations' heading in a card. Is the model documented as having no limitations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No: a missing section is undocumented, not safe, and a notice may sit elsewhere"
+        },
+        {
+          "id": "b",
+          "text": "Yes: a card without that heading means the authors found no limitations"
+        },
+        {
+          "id": "c",
+          "text": "Yes: only models with limitations are required to have such a heading"
+        },
+        {
+          "id": "d",
+          "text": "No: but only because every model has exactly three documented limitations"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson's audit found no limitations heading for Mixtral's card, although it has a one-sentence Notice about missing moderation. Absence of a heading means you must ask, not assume."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "'The card says apache-2.0, so no further legal review is needed.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The header is a label. You still read the licence file and any separate usage policy, and consider the licences of the data if you redistribute or build a product on the model."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements about reading cards are accurate? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rebuild every headline number from its parts before trusting it"
+        },
+        {
+          "id": "b",
+          "text": "A card with an evaluation table is proof that the test set never leaked"
+        },
+        {
+          "id": "c",
+          "text": "Run a claim that a few lines of code can test, instead of only quoting it"
+        },
+        {
+          "id": "d",
+          "text": "A single average over tasks is a sufficient basis for comparing two models"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The lesson's routine: read the header, check which sections are missing, rebuild headline numbers and run cheap claims. Neither a table nor an average rules out leakage or hides spread between tasks."
+    }
+  ]
+}
