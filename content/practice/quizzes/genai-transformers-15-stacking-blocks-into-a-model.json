@@ -439,6 +439,87 @@
     },
     {
       "id": "q17",
+      "type": "single",
+      "text": "In the toy row with embedding standard deviation 1.0 (loss 10.6210), how often was the highest logit the token that had just been read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At 0% of the positions"
+        },
+        {
+          "id": "b",
+          "text": "At about 3% of the positions, chance level for 32 tokens"
+        },
+        {
+          "id": "c",
+          "text": "At 88% of the positions: the tied head scores the input token highest, which is the wrong answer for next-token prediction"
+        },
+        {
+          "id": "d",
+          "text": "At 100% of the positions, and the loss was near ln V"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At initialization a position's vector is mostly its own input embedding, and the tied head is the same table, so the token just read scores highest. The row where every weight was 1.0 showed 0%, because large block outputs dominated."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "You add one new token to the vocabulary. How many parameters does that add in GPT-2 small and in Llama 3 8B?",
+      "options": [
+        {
+          "id": "a",
+          "text": "768 in GPT-2 (tied: one table row) and 8,192 in Llama 3 8B (untied: a row in each of two tables)"
+        },
+        {
+          "id": "b",
+          "text": "768 in both, since d_model is the same idea"
+        },
+        {
+          "id": "c",
+          "text": "8,192 in GPT-2 and 768 in Llama 3 8B"
+        },
+        {
+          "id": "d",
+          "text": "Zero in both: the vocabulary does not hold parameters"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "GPT-2 shares one table between input and output, so a new id adds one row of 768. Llama 3 8B has separate embed_tokens and lm_head tables of width 4,096, so it adds 2 x 4,096."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "You count GPT-2 small as an embedding, 12 blocks and a separate output head and get 163,037,184. What went wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The position table was counted twice"
+        },
+        {
+          "id": "b",
+          "text": "The model card is wrong"
+        },
+        {
+          "id": "c",
+          "text": "The biases were left out"
+        },
+        {
+          "id": "d",
+          "text": "The tied table wte (50,257 x 768 = 38,597,376) was counted twice; the file has 124,439,808 distinct weights"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "124,439,808 + 38,597,376 = 163,037,184. GPT-2 has no lm_head tensor: the output matrix is wte read transposed."
+    },
+    {
+      "id": "q20",
       "type": "truefalse",
       "text": "A step-zero loss near ln(V) proves that the data pipeline is correct and the model will train well.",
       "options": [
