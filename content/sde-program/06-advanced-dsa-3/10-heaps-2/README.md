@@ -392,23 +392,23 @@ Keep a window of the next `b + 1` numbers. Take the smallest of the window by lo
 ```python
 def sort_scan(a, b):
     # the number that comes next is one of the next b + 1 numbers
-    window = a[:b + 1]
+    pool = a[:b + 1]
     nxt = b + 1
     out = []
     looks = 0
-    while window:
+    while pool:
         best = 0
-        for j in range(1, len(window)):  # look at every one of them
+        for j in range(1, len(pool)):  # look at every one of them
             looks += 1
-            if window[j] < window[best]:
+            if pool[j] < pool[best]:
                 best = j
-        out.append(window[best])
+        out.append(pool[best])
         if nxt < len(a):
-            window[best] = a[nxt]  # the next number takes its place
+            pool[best] = a[nxt]  # the next number takes its place
             nxt += 1
         else:
-            window[best] = window[-1]
-            window.pop()
+            pool[best] = pool[-1]
+            pool.pop()
     return out, looks
 
 
@@ -453,23 +453,23 @@ sorted: True
 ```javascript
 function sortScan(a, b) {
   // the number that comes next is one of the next b + 1 numbers
-  const window = a.slice(0, b + 1);
+  const pool = a.slice(0, b + 1);
   let nxt = b + 1;
   const out = [];
   let looks = 0;
-  while (window.length) {
+  while (pool.length) {
     let best = 0;
-    for (let j = 1; j < window.length; j++) { // look at every one of them
+    for (let j = 1; j < pool.length; j++) { // look at every one of them
       looks++;
-      if (window[j] < window[best]) best = j;
+      if (pool[j] < pool[best]) best = j;
     }
-    out.push(window[best]);
+    out.push(pool[best]);
     if (nxt < a.length) {
-      window[best] = a[nxt]; // the next number takes its place
+      pool[best] = a[nxt]; // the next number takes its place
       nxt++;
     } else {
-      window[best] = window[window.length - 1];
-      window.pop();
+      pool[best] = pool[pool.length - 1];
+      pool.pop();
     }
   }
   return [out, looks];
