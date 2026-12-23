@@ -1,333 +1,268 @@
-# Module 16: Encoder-Only vs. Decoder-Only vs. Encoder-Decoder
+# Encoder-Only vs. Decoder-Only vs. Encoder-Decoder
 
-> **Prerequisites:** [Module 06: Scaled Dot-Product Attention](../06-scaled-dot-product-attention/README.md), [Module 07: Attention Masks and Causal Masking](../07-attention-masks-and-causal-masking/README.md), [Module 15: Stacking Blocks Into a Model](../15-stacking-blocks-into-a-model/README.md).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Systems Architects, LLM Platform Engineers, Machine Learning Researchers.
-
----
+> **Difficulty**: Intermediate | **Estimated Time**: 40m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Transformer Topologies:**  
-> Choose the topology that matches your information flow: use **Encoder-Only** with bidirectional attention for full-context representation; use **Decoder-Only** with causal masking for autoregressive generative streaming; use **Encoder-Decoder** with cross-attention when mapping an immutable input sequence to a variable-length target.
+> **The question this lesson answers:** the Transformer comes in three shapes (encoder-only, decoder-only, encoder-decoder). What exactly differs between them, what does each one let you do, and what is known (and not known) about which to choose?
+> **Answer in one line:** the block is the same. The families differ in two things: the **mask** (which tokens may look at which) and whether the decoder has an extra **cross-attention** layer that reads another sequence. Encoder-only models read in both directions, decoder-only models read left to right, and encoder-decoder models read a source fully and write a target left to right.
+
+After this lesson you can draw the three masks, compute the attention weights for each on a small example, tell the families apart by looking at the tensors in a weight file, and say what published comparisons found.
 
 ---
 
-## Visual Mental Models: The Three Structural Families
-
-All transformer families share identical underlying dot-product attention mathematics. Their profound operational differences stem entirely from **attention connectivity masks** and the presence of **cross-attention**:
+## 1. Same block, three wirings
 
 ```mermaid
 flowchart TD
-    E["1. Encoder-Only (BERT, RoBERTa)<br/>[B, S_enc] -> Bidirectional Self-Attn -> [B, S_enc, d_model]"] --> D["2. Decoder-Only (GPT-4, LLaMA, Mistral)<br/>[B, S_dec] -> Causal Self-Attn (j <= i) -> [B, S_dec, Vocab]"]
-    D --> ED["3. Encoder-Decoder (T5, BART, Whisper)<br/>Encoder (Bidirectional) -> K,V to Decoder Cross-Attn -> [B, S_tgt, Vocab]"]
+    E["Encoder-only: every token sees every token"] --> D["Decoder-only: token i sees tokens 0 to i"]
+    D --> ED["Encoder-decoder: encoder sees all, decoder sees its past plus the whole source"]
 ```
 
-### The Cross-Attention Invariant
-
-In self-attention, queries, keys, and values all derive from the same sequence ($Q, K, V \in \mathbb{R}^{S \times d}$). In **cross-attention**, queries originate from the decoder ($Q \in \mathbb{R}^{S_{dec} \times d}$) while keys and values originate from the encoder output ($K, V \in \mathbb{R}^{S_{enc} \times d}$):
-
-$$\text{CrossAttention}(Q, K, V) = \text{softmax}\left(\frac{Q K^\top}{\sqrt{d_k}}\right) V$$
-
-$$\text{Shape Matrix:} \quad \left( [S_{dec} \times d] \times [d \times S_{enc}] \right) \times [S_{enc} \times d] = [S_{dec} \times d]$$
-
-The output length of cross-attention is strictly determined by the **Query sequence length** ($S_{dec}$), completely independent of the source document length ($S_{enc}$).
-
----
-
-## Systematic Taxonomic Comparison: Architectural Trade-Offs
-
-| Dimension | Encoder-Only | Decoder-Only | Encoder-Decoder |
+| | Encoder-only | Decoder-only | Encoder-decoder |
 | :--- | :--- | :--- | :--- |
-| **Primary Representatives** | BERT, RoBERTa, ModernBERT | GPT-4, LLaMA 3, Mistral, Claude | T5, ByT5, BART, Whisper |
-| **Attention Pattern** | Bidirectional (Unmasked) | Strictly Causal (Lower Triangular) | Enc: Bidirectional, Dec: Causal + Cross |
-| **Cross-Attention Present?** | No | No | Yes (in every decoder block) |
-| **Pretraining Objective** | Masked Language Modeling (MLM) | Causal Next-Token Prediction | Span Corruption / Denoising |
-| **Generation Capability** | Extremely inefficient ($O(N)$ re-passes) | Native Autoregressive Streaming | Native Autoregressive Streaming |
-| **Optimal Use Cases** | Embeddings, Semantic Search, NER | Chat, Code Generation, Reasoning | Translation, Summarization, ASR |
-| **KV Caching Mechanics** | None (Single forward pass) | Standard Self-Attention KV Cache | Decoder Self KV + Static Cross KV |
+| Mask in self-attention | none (bidirectional) | causal (lower triangle) | encoder: none; decoder: causal |
+| Extra layer | none | none | cross-attention in every decoder block |
+| Pre-training task in the cited papers | masked tokens (BERT) | next token (GPT-3) | corrupted spans (T5) |
+| Example | BERT | GPT-2, GPT-3, Llama 3 | the original 2017 model, T5, Whisper |
+
+**Cross-attention.** In self-attention the queries, keys and values come from the same sequence. In cross-attention (called "encoder-decoder attention" in the 2017 paper) the queries come from the decoder and the keys and values from the encoder output. If the decoder has $S_{dec}$ positions and the encoder $S_{enc}$, the score matrix is $S_{dec} \times S_{enc}$ and the result has $S_{dec}$ rows, whatever $S_{enc}$ is:
+
+$$\text{softmax}\!\left(\frac{Q K^\top}{\sqrt{d_k}}\right) V, \quad Q: S_{dec} \times d, \quad K, V: S_{enc} \times d \;\Rightarrow\; S_{dec} \times d$$
+
+Where each paper says what it did: BERT trains by masking tokens: it chooses 15% of the positions and, of those, replaces 80% by `[MASK]`, 10% by a random token and leaves 10% unchanged. T5 corrupts spans: each consecutive run of corrupted tokens is replaced by a single sentinel token. GPT-3 is described in its paper as "an autoregressive language model with 175 billion parameters" with "the same model and architecture as GPT-2". The Llama 3 paper says it uses "a standard, dense Transformer architecture". Whisper is, per its paper, an "encoder-decoder Transformer".
 
 ---
 
-## Production War Story: Latency Meltdown from Misapplied Decoder Architectures
+## 2. Worked Example: the same four tokens under two masks
 
-### Incident Post-Mortem
+> [!NOTE]
+> **A constructed example, not real embeddings.** Four tokens of two numbers each, with queries, keys and values all equal to the vectors themselves, so the arithmetic is easy to follow: $x_0 = (1, 0)$, $x_1 = (0, 1)$, $x_2 = (1, 1)$, $x_3 = (-1, 1)$. The program in Section 3 prints every number below.
 
-- **System:** Enterprise semantic document retrieval engine indexing 20 million legal clauses.
-- **Incident Severity:** SEV-1 (Search p99 latency spiked from 35ms to 1,450ms; GPU cluster cost tripled).
-- **Detection Time:** 20 minutes after v2 release rollout.
-- **Root Cause:** The data engineering team replaced a BERT-based bi-encoder embedding model with a 7B Decoder-Only model (using the last token's hidden state as document embeddings). Because Decoder-Only models use causal masking, earlier tokens cannot attend to subsequent tokens. To produce a coherent semantic representation, the 7B model required $30\times$ more parameters and lacked true bidirectional contextualization, degrading semantic recall while saturating inference memory bandwidth.
+Take token 1. Its dot products with the four tokens are $(0, 1, 1, 1)$, divided by $\sqrt{2}$ (the head width is 2): $(0, 0.7071, 0.7071, 0.7071)$.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Search as Search Gateway
-    participant BERT as BERT (110M Enc)
-    participant LLM as Causal LLM (7B Dec)
+- **Bidirectional (encoder).** Softmax over all four: $e^{0} = 1$ and $e^{0.7071} = 2.0281$ three times, total 7.0843, so the weights are $(0.1412, 0.2863, 0.2863, 0.2863)$. Token 1 pays 0.2863 of its attention to token 3, a token that comes after it.
+- **Causal (decoder).** Positions 2 and 3 are set to $-\infty$ before the softmax, leaving $(0, 0.7071)$: $1 / 3.0281 = 0.3302$ and $2.0281 / 3.0281 = 0.6698$, so the weights are $(0.3302, 0.6698, 0, 0)$. The future gets weight exactly 0.
 
-    Search->>BERT: Embed Document (Len=512)
-    Note over BERT: 1 parallel bidirectional pass (8ms, 220 MB)
-    BERT-->>Search: Vector [768] (8ms)
-    Search->>LLM: Embed Document via Causal LLM (7B)
-    Note over LLM: Causal mask blocks future context -> 35x slower (280ms, 14 GB)
-    LLM-->>Search: Vector [4096] (280ms)
-```
+For the cross-attention case the program takes 3 decoder queries and 5 encoder tokens: the weight matrix is 3 by 5, each row sums to 1, and the output has 3 rows.
 
-### The Architectural Hardening & Fix
-
-1. **Topology Alignment Policy:** Strict infrastructure rule: use modern Encoder-Only models (such as ModernBERT or BGE-large) for embedding generation, classification, and vector indexing.
-2. **Decoder-Only Reservation:** Reserve Decoder-Only LLMs strictly for generative synthesis, reasoning, and autoregressive dialogue.
+The practical test of the difference is the leak test of lesson 07: change the last token and see which output rows move. Bidirectional: all four rows. Causal: only the last.
 
 ---
 
-## Multi-Language Production Implementations
+## 3. Runnable Python Example: three masks on one set of vectors
 
-````carousel
-### Python: The Three Architectural Families in PyTorch
+Standard library only (Run button). It prints the bidirectional and causal weight matrices, a cross-attention weight matrix, the output length for two different encoder lengths, and the leak test for both masks. The output was pasted from a run.
+
 ```python
-"""
-Comparative Implementation of Transformer Architectural Families.
-Demonstrates Bidirectional, Causal, and Cross-Attention mechanics.
-"""
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
+import math
 
-class ArchitecturalFamiliesDemo:
-    @staticmethod
-    def run_encoder_only(x: torch.Tensor) -> torch.Tensor:
-        """
-        Encoder-Only (BERT style):
-        Bidirectional self-attention where every token attends to all tokens.
-        """
-        # is_causal=False allows full NxN attention visibility
-        return F.scaled_dot_product_attention(x, x, x, is_causal=False)
+# Four token vectors, d = 2. Queries, keys and values are the vectors themselves (no projections), to keep it checkable.
+X = [(1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (-1.0, 1.0)]
+ENC = X + [(0.0, -1.0)]                      # a 5-token "source" sequence for cross-attention
 
-    @staticmethod
-    def run_decoder_only(x: torch.Tensor) -> torch.Tensor:
-        """
-        Decoder-Only (GPT style):
-        Causal self-attention preventing tokens from looking into the future.
-        """
-        # is_causal=True applies lower-triangular causal mask
-        return F.scaled_dot_product_attention(x, x, x, is_causal=True)
 
-    @staticmethod
-    def run_cross_attention(q_dec: torch.Tensor, kv_enc: torch.Tensor) -> torch.Tensor:
-        """
-        Encoder-Decoder Cross-Attention (T5 style):
-        Queries from decoder [B, S_dec, d], Keys and Values from encoder [B, S_enc, d].
-        Output length strictly equals S_dec!
-        """
-        # Output shape is strictly [B, S_dec, d]
-        return F.scaled_dot_product_attention(q_dec, kv_enc, kv_enc, is_causal=False)
+def attend(Q, K, V, mask=None):
+    """softmax(Q K^T / sqrt(d)) V. mask[i][j] False means 'not allowed to look'. Returns (weights, output)."""
+    d = len(Q[0])
+    weights, out = [], []
+    for i, q in enumerate(Q):
+        s = [sum(a * b for a, b in zip(q, k)) / math.sqrt(d) for k in K]
+        s = [v if (mask is None or mask[i][j]) else -math.inf for j, v in enumerate(s)]
+        m = max(s)
+        e = [math.exp(v - m) for v in s]
+        w = [v / sum(e) for v in e]
+        weights.append(w)
+        out.append([sum(w[j] * V[j][c] for j in range(len(V))) for c in range(len(V[0]))])
+    return weights, out
 
-if __name__ == "__main__":
-    torch.manual_seed(42)
-    b, d = 1, 64
-    s_enc = 10 # Encoder input length (e.g. source document)
-    s_dec = 4  # Decoder prefix length (e.g. translation target)
 
-    enc_input = torch.randn(b, s_enc, d)
-    dec_input = torch.randn(b, s_dec, d)
+def show(title, rows):
+    print(title)
+    for r in rows:
+        print("   " + "  ".join(f"{v:6.4f}" for v in r))
 
-    demo = ArchitecturalFamiliesDemo()
-    
-    # 1. Encoder forward pass
-    enc_out = demo.run_encoder_only(enc_input)
-    print(f"1. Encoder-Only Output Shape:     {enc_out.shape} (Matches input {s_enc})")
 
-    # 2. Decoder self-attention
-    dec_self_out = demo.run_decoder_only(dec_input)
-    print(f"2. Decoder-Only Output Shape:     {dec_self_out.shape} (Matches input {s_dec})")
+n = len(X)
+causal = [[j <= i for j in range(n)] for i in range(n)]
 
-    # 3. Cross-attention
-    cross_out = demo.run_cross_attention(dec_input, enc_out)
-    print(f"3. Cross-Attention Output Shape:  {cross_out.shape} (Matches query length {s_dec}, NOT key length {s_enc}!)")
-    
-    assert cross_out.shape == (b, s_dec, d)
-    print("Verification Passed: Cross-attention output length is strictly query-driven.")
+wb, ob = attend(X, X, X)                              # encoder-style: every token sees every token
+wc, oc = attend(X, X, X, causal)                      # decoder-style: token i sees tokens 0..i
+show("bidirectional weights (rows = query token, columns = key token)", wb)
+show("causal weights", wc)
+
+wx, ox = attend(X[:3], ENC, ENC)                      # cross-attention: 3 decoder queries over 5 encoder tokens
+show("cross-attention weights (3 decoder queries x 5 encoder keys)", wx)
+print(f"cross-attention output has {len(ox)} rows (decoder length), whatever the encoder length:")
+_, ox9 = attend(X[:3], ENC + ENC[:4], ENC + ENC[:4])
+print(f"   5 encoder tokens -> {len(ox)} rows, 9 encoder tokens -> {len(ox9)} rows")
+
+# Leak test: change the LAST token and see which output rows move.
+X2 = X[:3] + [(5.0, -5.0)]
+moved = lambda a, b: [max(abs(x - y) for x, y in zip(r1, r2)) > 0 for r1, r2 in zip(a, b)]
+print()
+print("change the last token; which output rows move?")
+print("   bidirectional:", moved(ob, attend(X2, X2, X2)[1]))
+print("   causal:       ", moved(oc, attend(X2, X2, X2, causal)[1]))
 ```
 
-<!-- slide -->
+**Output:**
 
-### TypeScript: Cross-Attention Resolution Engine
-```typescript
-/**
- * Cross-Attention Dimension Dispatcher in TypeScript / Node.js.
- * Demonstrates query-key length asymmetry in sequence-to-sequence transformers.
- */
-export class CrossAttentionEngine {
-  private readonly dModel: number;
+```text
+bidirectional weights (rows = query token, columns = key token)
+   0.3655  0.1802  0.3655  0.0889
+   0.1412  0.2863  0.2863  0.2863
+   0.2212  0.2212  0.4486  0.1091
+   0.0646  0.2657  0.1310  0.5388
+causal weights
+   1.0000  0.0000  0.0000  0.0000
+   0.3302  0.6698  0.0000  0.0000
+   0.2483  0.2483  0.5035  0.0000
+   0.0646  0.2657  0.1310  0.5388
+cross-attention weights (3 decoder queries x 5 encoder keys)
+   0.3097  0.1527  0.3097  0.0753  0.1527
+   0.1320  0.2677  0.2677  0.2677  0.0651
+   0.2099  0.2099  0.4257  0.1035  0.0510
+cross-attention output has 3 rows (decoder length), whatever the encoder length:
+   5 encoder tokens -> 3 rows, 9 encoder tokens -> 3 rows
 
-  constructor(dModel: number) {
-    this.dModel = dModel;
-  }
-
-  /**
-   * Simulates Cross-Attention output dimension resolution.
-   * Q: [seqDec, dModel]
-   * K, V: [seqEnc, dModel]
-   * Output: [seqDec, dModel]
-   */
-  public resolveDimensions(seqDec: number, seqEnc: number): {
-    attentionMatrixShape: [number, number];
-    outputShape: [number, number];
-  } {
-    return {
-      attentionMatrixShape: [seqDec, seqEnc], // Queries attend over Keys
-      outputShape: [seqDec, this.dModel],      // Weights multiply Values [seqEnc, dModel]
-    };
-  }
-}
-
-// Verification benchmark
-const engine = new CrossAttentionEngine(768);
-const dims = engine.resolveDimensions(12, 512); // Generating 12 tokens from 512 source tokens
-console.log("Attention Matrix (Dec x Enc):", dims.attentionMatrixShape);
-console.log("Output Shape (Dec x dModel):  ", dims.outputShape);
+change the last token; which output rows move?
+   bidirectional: [True, True, True, True]
+   causal:        [False, False, False, True]
 ```
 
-<!-- slide -->
-
-### Go: Multi-Topology Pipeline Router
-```go
-package main
-
-import (
-	"fmt"
-)
-
-// TransformerTopology denotes the structural family.
-type TransformerTopology string
-
-const (
-	EncoderOnly    TransformerTopology = "ENCODER_ONLY"
-	DecoderOnly    TransformerTopology = "DECODER_ONLY"
-	EncoderDecoder TransformerTopology = "ENCODER_DECODER"
-)
-
-// PipelineSpec defines operational characteristics.
-type PipelineSpec struct {
-	Topology         TransformerTopology
-	HasCrossAttention bool
-	IsCausal         bool
-	PrimaryWorkload  string
-}
-
-func GetSpec(t TransformerTopology) PipelineSpec {
-	switch t {
-	case EncoderOnly:
-		return PipelineSpec{Topology: t, HasCrossAttention: false, IsCausal: false, PrimaryWorkload: "Embeddings / Extraction"}
-	case DecoderOnly:
-		return PipelineSpec{Topology: t, HasCrossAttention: false, IsCausal: true, PrimaryWorkload: "Autoregressive Chat / Reasoning"}
-	case EncoderDecoder:
-		return PipelineSpec{Topology: t, HasCrossAttention: true, IsCausal: true, PrimaryWorkload: "Translation / Audio Transcription"}
-	default:
-		panic("unknown topology")
-	}
-}
-
-func main() {
-	topologies := []TransformerTopology{EncoderOnly, DecoderOnly, EncoderDecoder}
-	fmt.Println("--- Transformer Architectural Topologies ---")
-	for _, top := range topologies {
-		spec := GetSpec(top)
-		fmt.Printf("[%s]\n  Causal: %t | Cross-Attn: %t | Target: %s\n",
-			spec.Topology, spec.IsCausal, spec.HasCrossAttention, spec.PrimaryWorkload)
-	}
-}
-```
-````
+Row 1 of the bidirectional matrix is the $(0.1412, 0.2863, 0.2863, 0.2863)$ you computed by hand, and row 1 of the causal one is $(0.3302, 0.6698, 0, 0)$. The last causal row equals the last bidirectional row: the final token may look at everything before it anyway, so the mask changes nothing for it.
 
 ---
 
-## Practical Verification Workflows: CLI & Mathematical Invariance
+## Going deeper: what the comparisons found
 
-Verify that cross-attention output sequence length depends strictly on Query length ($S_{dec}$) regardless of Key/Value length ($S_{enc}$):
+**Why masks decide what a model can do.** A bidirectional encoder produces, for every token, a vector that has read the whole input, so it can classify or tag a text it has been given. The BERT paper tests that on sentence and span tasks such as GLUE and SQuAD. A causal model's vector at position $i$ has read only positions up to $i$, which is exactly what is needed to predict token $i+1$ without seeing it, and so to generate. An encoder-decoder gets both: the source is read in both directions once, and the decoder writes the target with a causal mask and reads the source through cross-attention. The source's keys and values depend only on the encoder output, so they can be computed once and reused for every decoded token.
 
-```bash
-python -c '
-import torch
-import torch.nn.functional as F
+**What controlled comparisons say.** Two papers compared the families directly.
 
-d = 16
-s_dec = 5
+- T5 (Raffel et al., 2019, Section 3.2) compared an encoder-decoder, a decoder-only language model and a prefix variant, under one common setup. Its finding: "for all tasks, the encoder-decoder architecture with the denoising objective performed best", with the highest parameter count ($2P$) but the same computational cost as the $P$-parameter decoder-only models. In the same section it reports that sharing parameters between encoder and decoder performed nearly as well with half the parameters.
+- Wang et al. (2022), training models of over 5 billion parameters on over 170 billion tokens: causal decoder-only models trained with an autoregressive objective had the strongest zero-shot generalization after purely unsupervised pre-training, but models with non-causal visibility on their input, trained with masked language modelling and then multitask-finetuned, performed best among all their experiments.
 
-for s_enc in [10, 50, 200, 1000]:
-    q = torch.randn(1, s_dec, d)
-    k = torch.randn(1, s_enc, d)
-    v = torch.randn(1, s_enc, d)
-    
-    out = F.scaled_dot_product_attention(q, k, v)
-    print(f"Query Len: {s_dec:2d} | Key/Val Len: {s_enc:4d} -> Output Shape: {list(out.shape)}")
-    assert out.shape == (1, s_dec, d)
+So there is no one winner: the result depends on the setting, and the two studies used different tasks. **Not established here:** statements that one family is cheaper to serve or has a more efficient cache, and statements about the architecture of products whose makers have not published it. The sources above document GPT-3, Llama 3, BERT, T5 and Whisper; for a model whose paper or code is not public, the family is a guess.
 
-print("All cross-attention output lengths verified invariant to source sequence length.")
-'
-```
-
-### Expected Wire Output
-
-```
-Query Len:  5 | Key/Val Len:   10 -> Output Shape: [1, 5, 16]
-Query Len:  5 | Key/Val Len:   50 -> Output Shape: [1, 5, 16]
-Query Len:  5 | Key/Val Len:  200 -> Output Shape: [1, 5, 16]
-Query Len:  5 | Key/Val Len: 1000 -> Output Shape: [1, 5, 16]
-All cross-attention output lengths verified invariant to source sequence length.
-```
+**What it costs in a file.** Lab step 2 reads three weight files. BERT base has 12 encoder blocks and no cross-attention tensors. GPT-2 small has 12 blocks, each with one attention. T5 base has 12 encoder blocks and 12 decoder blocks, and every decoder block holds a second attention (`EncDecAttention`, with its own $W_Q$, $W_K$, $W_V$, $W_O$). The T5 paper puts such a model at roughly 220 million parameters: 222,903,936 weights in the file.
 
 ---
 
-## Operational Validation Checkpoints
+## Hands-on lab: draw the masks, then find them in real files
 
-### Scenario 1: Why Decoder-Only LLMs Won the Generative AI Race
-Why did modern foundation models (LLaMA, GPT-4, Mistral, DeepSeek) converge almost universally on the Decoder-Only architecture rather than Encoder-Decoder models like T5?
+**Goal.** By the end you will have computed attention under both masks by hand and by program, seen the output length of cross-attention depend only on the decoder, and used the tensor names in three real weight files to tell the families apart.
+
+**Setup.** Step 1 is standard-library Python (Run button). Step 2 needs network access (it reads only the headers of three public files).
+
+### Step 1: Run Section 3 and check row 1 by hand
+
+Verify that every row of the causal matrix has zeros to the right of the diagonal, and that every row of every matrix sums to 1.
+
+### Change one thing and predict
+
+Change the mask line to `causal = [[j <= i + 1 for j in range(n)] for i in range(n)]`, so that each token may also look one token ahead. **Before you run it**, predict which rows move when the last token changes.
 
 <details>
-<summary>View Diagnostic Solution</summary>
+<summary>Answer</summary>
 
-**Answer:**  
-Decoder-Only architectures offer three decisive scaling advantages:
-1. **Unified Compute Graph:** Every single token in the input prompt and output completion is trained under the exact same causal next-token objective, maximizing compute and sample efficiency.
-2. **Zero-Shot Flexibility:** In-context learning, few-shot prompting, and arbitrary instruction following occur naturally within a single prefix-completion sequence without requiring separate encoding passes.
-3. **Optimized KV Caching:** Inference engines (like vLLM) only need to manage a single causal KV cache stream rather than dual encoder-decoder memory systems.
+Rows 2 and 3 move (`[False, False, True, True]`). Row 3 contains token 3 itself, and row 2 can now see token 3 one step ahead; rows 0 and 1 still cannot reach token 3. A single token of look-ahead is enough to break the guarantee that makes next-token training honest: the output at position 2 now depends on token 3, which is the very token it is supposed to predict.
 
 </details>
 
-### Scenario 2: KV Cache Behavior in Cross-Attention
-In an Encoder-Decoder model (like Whisper or T5), how does KV caching in cross-attention differ from self-attention during autoregressive decoding?
+### Step 2: Tell the families apart from their weight files
 
-<details>
-<summary>View Diagnostic Solution</summary>
+```python
+import json
+import math
+import re
+import struct
+import urllib.request
 
-**Answer:**  
-In decoder self-attention, the KV cache grows by 1 token at every decoding step ($K, V \in \mathbb{R}^{t \times d}$). In cross-attention, the Keys and Values derive from the **encoder output**, which is computed once from the static source prompt. Therefore, cross-attention Keys and Values ($K_{enc}, V_{enc} \in \mathbb{R}^{S_{enc} \times d}$) are completely static and cached once at step 0. They are never updated or appended to during the entire generation process.
 
-</details>
+def header(url):
+    """Read only the JSON header of a .safetensors file (names and shapes), not the weights."""
+    def get(a, b):
+        return urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={a}-{b}"})).read()
+    n = struct.unpack("<Q", get(0, 7))[0]
+    h = json.loads(get(8, 7 + n))
+    h.pop("__metadata__", None)
+    return h
 
-### Scenario 3: Masked Language Modeling vs Autoregressive Pretraining
-Why is BERT (Encoder-Only) unsuited for zero-shot text generation?
 
-<details>
-<summary>View Diagnostic Solution</summary>
+FILES = {
+    "BERT base (encoder-only)": "https://huggingface.co/google-bert/bert-base-uncased/resolve/main/model.safetensors",
+    "GPT-2 small (decoder-only)": "https://huggingface.co/openai-community/gpt2/resolve/main/model.safetensors",
+    "T5 base (encoder-decoder)": "https://huggingface.co/google-t5/t5-base/resolve/main/model.safetensors",
+}
+for name, url in FILES.items():
+    h = header(url)
+    total = sum(math.prod(v["shape"]) for k, v in h.items() if not k.endswith(".attn.bias"))   # skip GPT-2's fixed mask buffers
+    enc = {int(m.group(1)) for k in h if (m := re.search(r"(?:encoder\.layer|encoder\.block)\.(\d+)\.", k))}
+    dec = {int(m.group(1)) for k in h if (m := re.search(r"decoder\.block\.(\d+)\.", k))}
+    gpt = {int(m.group(1)) for k in h if (m := re.match(r"h\.(\d+)\.", k))}
+    cross = [k for k in h if "EncDecAttention" in k and k.endswith(".q.weight")]
+    print(f"{name}")
+    print(f"   encoder blocks {len(enc)}, decoder blocks {len(dec) or len(gpt)}, cross-attention query matrices {len(cross)}, "
+          f"total weights in the file {total:,}")
+```
 
-**Answer:**  
-BERT is pretrained using Masked Language Modeling (MLM), where 15% of tokens are replaced with `[MASK]` and predicted using bidirectional context. Generating a sequence of length $N$ autoregressively with BERT would require running $N$ complete bidirectional forward passes (placing a `[MASK]` token, running the entire network, sampling the token, placing another `[MASK]`, and repeating), scaling with $O(N^2)$ forward passes with no KV-caching capability. Furthermore, BERT has never been trained on open-ended generation where past tokens predict future tokens without bidirectional lookahead.
+**Output:**
 
-</details>
+```text
+BERT base (encoder-only)
+   encoder blocks 12, decoder blocks 0, cross-attention query matrices 0, total weights in the file 110,106,428
+GPT-2 small (decoder-only)
+   encoder blocks 0, decoder blocks 12, cross-attention query matrices 0, total weights in the file 124,439,808
+T5 base (encoder-decoder)
+   encoder blocks 12, decoder blocks 12, cross-attention query matrices 12, total weights in the file 222,903,936
+```
+
+Only T5 has cross-attention query matrices (one per decoder block). BERT and GPT-2 have the same kind of block, 12 of them; the mask is not stored in the weights, which is why a tensor listing cannot tell BERT from GPT-2 by itself: you need the model's code or paper to know which mask is applied. The totals match the papers' round numbers: 110M for BERT base, 220M for T5 base; GPT-2 small's 124,439,808 is the count of lesson 12.
+
+### Stretch
+
+Add a padding mask to the cross-attention: pretend the last encoder token is padding (set its column to `False` for every query) and check that the weights over the first 4 encoder tokens sum to 1 and the fifth is exactly 0. No solution is given.
+
+### What you should have noticed
+
+The three families are one block with three mask settings, and one extra attention layer for the third. Everything that distinguishes them in practice follows from who is allowed to read whom: whether you can generate token by token, whether a token's vector knows its future, and whether you pay for a second sequence. What is *better* is an empirical question, and the two controlled studies answer it for their own settings only.
+
+---
+
+## Key takeaways
+
+- **What distinguishes the three families?** The mask (none, causal, or both) and the presence of cross-attention: the block itself is the same.
+- **What does a causal mask guarantee?** Row $i$ depends only on tokens $0$ to $i$: changing the last token moved only the last row (`[False, False, False, True]`), while without the mask all four moved.
+- **How long is the output of cross-attention?** As long as the decoder sequence: 3 rows for 3 decoder queries, whether the encoder had 5 tokens or 9.
+- **What did T5's comparison find?** The encoder-decoder with the denoising objective performed best on all tasks, with $2P$ parameters at the computational cost of a $P$-parameter decoder-only model.
+- **Is decoder-only simply the best?** Not in general: Wang et al. found it strongest for zero-shot generalization after unsupervised pre-training, while a masked-language-model model with multitask finetuning did best of all their experiments.
+- **How do you recognize an encoder-decoder in a weight file?** Look for cross-attention tensors: T5 base has 12 `EncDecAttention` query matrices, BERT base and GPT-2 small have none.
+
+## Glossary: terms in one line
+
+- **encoder-only**: a stack of bidirectional blocks (BERT) whose outputs are a vector per input token.
+- **decoder-only**: a stack of causal blocks (GPT-3, Llama 3) trained to predict the next token.
+- **encoder-decoder**: a bidirectional encoder plus a causal decoder with cross-attention (T5, Whisper).
+- **cross-attention**: attention whose queries come from the decoder and whose keys and values come from the encoder output.
+- **masked language modelling**: training by hiding some input tokens and predicting them, as in BERT.
+- **span corruption**: T5's objective, in which each run of corrupted tokens is replaced by one sentinel token.
+- **bidirectional**: every position may attend to every other position.
 
 ---
 
 ## Further Reading & Sources
 
-- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - The original Encoder-Decoder architecture for neural machine translation.
-- [BERT: Pre-training of Deep Bidirectional Transformers (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - Seminal Encoder-Only model for natural language understanding.
-- [Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer (Raffel et al., 2019 - T5)](https://arxiv.org/abs/1910.10683) - Benchmark Encoder-Decoder architecture across all NLP tasks.
-- [Track 02, Module 07: Attention Masks and Causal Masking](../07-attention-masks-and-causal-masking/README.md) - The fundamental masking mechanism governing bidirectional vs causal visibility.
-- [Track 02, Module 17: Implementing a Mini Transformer in PyTorch](../17-implementing-a-mini-transformer-in-pytorch/README.md) - Training a decoder-only model end-to-end.
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - the encoder-decoder design and its encoder-decoder attention (Section 3.2.3).
+- [BERT: Pre-training of Deep Bidirectional Transformers (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - the masked-language-model objective and BERT base (L=12, H=768, A=12, 110M).
+- [Language Models are Few-Shot Learners (GPT-3, Brown et al., 2020)](https://arxiv.org/abs/2005.14165) - an autoregressive model with the architecture of GPT-2.
+- [Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer (T5)](https://arxiv.org/abs/1910.10683) - span corruption and the architecture comparison of Section 3.2.
+- [What Language Model Architecture and Pretraining Objective Work Best for Zero-Shot Generalization? (Wang et al., 2022)](https://arxiv.org/abs/2204.05832) - the controlled comparison.
+- [Robust Speech Recognition via Large-Scale Weak Supervision (Whisper)](https://arxiv.org/abs/2212.04356) - an encoder-decoder Transformer for speech.
+- [The Llama 3 Herd of Models (Meta, 2024)](https://arxiv.org/abs/2407.21783) - "a standard, dense Transformer architecture".
 
 ---
 
 ## Next
 
-[Module 17: Implementing a Mini Transformer in PyTorch](../17-implementing-a-mini-transformer-in-pytorch/README.md)
+Continue to **[17-implementing-a-mini-transformer-in-pytorch](../17-implementing-a-mini-transformer-in-pytorch/README.md)**.
