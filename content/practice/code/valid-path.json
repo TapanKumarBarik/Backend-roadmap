@@ -1,0 +1,45 @@
+{
+  "title": "Valid Path",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+  "description": "Check whether you can go from (0,0) to (x,y) in a rectangle without touching any circle.",
+  "related": [
+    {
+      "slug": "number-of-islands",
+      "why": "Another graph that is never written down: the neighbours of a cell come from a rule."
+    },
+    {
+      "slug": "rotting-oranges",
+      "why": "A grid search with blocked cells."
+    }
+  ],
+  "statement": "Write `valid_path(x, y, r, circles)`. A rectangle has its lower left corner at (0, 0) and its upper right corner at (x, y). You may stand only on points with whole-number coordinates inside the rectangle, borders included. `circles` is a list of centres [cx, cy] of circles that all have radius r. A point is blocked if it lies inside a circle or on its edge, that is if (px - cx)² + (py - cy)² ≤ r². In one move you go from a point to any of its 8 neighbours (up, down, left, right and the four diagonals) as long as the new point is inside the rectangle and not blocked. Return True if you can get from (0, 0) to (x, y), and False otherwise. If either of those two points is blocked the answer is False.\n\n- 0 ≤ x, y ≤ 100, 1 ≤ r ≤ 100 and there are at most 1,000 circles. Every centre lies inside the rectangle.\n\n**Examples**\n\n```python\nvalid_path(6, 4, 1, [[3,0],[3,4]])        # True\nvalid_path(6, 4, 1, [[3,0],[3,4],[3,2]])  # False\n```",
+  "starter": "def valid_path(x, y, r, circles):\n    ...\n",
+  "tests": [
+    "assert valid_path(6, 4, 1, [[3,0],[3,4]]) == True",
+    "assert valid_path(6, 4, 1, [[3,0],[3,4],[3,2]]) == False",
+    "assert valid_path(0, 0, 1, []) == True",
+    "assert valid_path(3, 3, 1, [[0,0]]) == False",
+    "assert valid_path(3, 3, 1, [[3,3]]) == False",
+    "assert valid_path(2, 2, 1, [[1,1]]) == False",
+    "assert valid_path(4, 0, 1, [[2,0]]) == False",
+    "assert valid_path(3, 3, 1, [[0,2],[2,0]]) == True",
+    "assert valid_path(5, 5, 100, [[2,2]]) == False",
+    "assert valid_path(8, 4, 1, [[4,0],[4,4]]) == True",
+    "assert valid_path(8, 3, 1, [[4,0],[4,2]]) == False",
+    "assert valid_path(10, 10, 2, [[0,10],[3,9],[6,8]]) == True",
+    "assert valid_path(10, 10, 2, [[0,10],[3,9],[6,8],[9,7]]) == False",
+    "assert valid_path(100, 100, 3, [[10 * k, 5 + 10 * j] for k in range(10) for j in range(10)]) == True",
+    "assert valid_path(100, 100, 5, [[10 * k, 50] for k in range(11)]) == False",
+    "assert valid_path(100, 100, 5, [[10 * k, 50] for k in range(10)]) == True",
+    "assert valid_path(100, 100, 2, [[(37 * i) % 101, (53 * i) % 101] for i in range(1000)]) == False"
+  ],
+  "hints": [
+    "Think of every allowed point as a stop and every legal move as a road. You never have to write the roads down: the 8 neighbours of a point follow from its coordinates.",
+    "First decide which points are blocked, once, in a table. Then run an ordinary breadth-first (or depth-first) search from (0, 0) that skips blocked and already seen points.",
+    "To fill the table quickly, let each circle mark only the points of the square around its centre instead of asking every circle about every point. Touching the edge counts, so use ≤."
+  ],
+  "solution": "from collections import deque\n\n\ndef valid_path(x, y, r, circles):\n    blocked = [[False] * (y + 1) for _ in range(x + 1)]\n    for cx, cy in circles:            # a circle marks only its own square\n        for px in range(max(0, cx - r), min(x, cx + r) + 1):\n            for py in range(max(0, cy - r), min(y, cy + r) + 1):\n                if (px - cx) ** 2 + (py - cy) ** 2 <= r * r:\n                    blocked[px][py] = True\n    if blocked[0][0] or blocked[x][y]:\n        return False\n    seen = [[False] * (y + 1) for _ in range(x + 1)]\n    seen[0][0] = True\n    queue = deque([(0, 0)])\n    while queue:\n        px, py = queue.popleft()\n        if px == x and py == y:\n            return True\n        for dx in (-1, 0, 1):\n            for dy in (-1, 0, 1):\n                nx, ny = px + dx, py + dy\n                if 0 <= nx <= x and 0 <= ny <= y:\n                    if not seen[nx][ny] and not blocked[nx][ny]:\n                        seen[nx][ny] = True\n                        queue.append((nx, ny))\n    return False\n",
+  "explanation": "**The idea.** The rectangle is a graph you never write down. Its vertices are the free whole-number points and its edges are the 8 moves, so a search can ask \"which neighbours does this point have?\" by adding -1, 0 or 1 to each coordinate. The answer is True exactly when (0, 0) can reach (x, y) in that graph.\n\n**Blocked points.** Decide once which points lie within r of a centre. A search that asks every circle each time it looks at a point repeats the same test up to 8 times for every blocked point. A table that tests each of the (x + 1)(y + 1) points against each circle does it once, which is about 10 million tests for 1,000 circles on a 101 by 101 grid. Letting each circle mark only the (2r + 1)² points around its centre costs at most 1,000 * (2r + 1)² tests, far fewer when r is small.\n\n**Search.** Mark a point when it is put in the queue, so that each point enters once. At most 8 neighbours per point give O(x * y) time after the table is built.\n\n**Details the tests check.** A point exactly r away is blocked (≤, not <). A path may squeeze diagonally between two blocked points that touch only at a corner. The start or the end being blocked gives False, even if the rest is free. A circle can reach beyond the rectangle; clip its square to 0..x and 0..y, or negative indexes will wrap round in Python and block the wrong points.\n\n**Usual mistakes.** Using 4 moves; < instead of ≤; painting the whole square and not only the circle; swapping x and y in the table."
+}

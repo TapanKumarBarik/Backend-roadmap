@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="190" viewBox="0 0 428 190" role="img">
+<title>A ring of five stops needs three colours. A ring of six needs two.</title>
+<rect x=".5" y=".5" width="427" height="189" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle">
+<line x1="123.7" y1="40.0" x2="151.3" y2="60.0" stroke="#61718b" stroke-width="2.4"/>
+<line x1="159.8" y1="86.2" x2="149.2" y2="118.8" stroke="#61718b" stroke-width="2.4"/>
+<line x1="127.0" y1="135.0" x2="93.0" y2="135.0" stroke="#61718b" stroke-width="2.4"/>
+<line x1="70.8" y1="118.8" x2="60.2" y2="86.2" stroke="#61718b" stroke-width="2.4"/>
+<line x1="68.7" y1="60.0" x2="96.3" y2="40.0" stroke="#61718b" stroke-width="2.4"/>
+<circle cx="110" cy="30" r="16" fill="#087766" stroke="#61718b" stroke-width="1.2"/><text x="110" y="35" fill="white">1</text>
+<circle cx="165" cy="70" r="16" fill="#e2ebfa" stroke="#61718b" stroke-width="1.2"/><text x="165" y="75" fill="#253656">2</text>
+<circle cx="144" cy="135" r="16" fill="#087766" stroke="#61718b" stroke-width="1.2"/><text x="144" y="140" fill="white">3</text>
+<circle cx="76" cy="135" r="16" fill="#e2ebfa" stroke="#61718b" stroke-width="1.2"/><text x="76" y="140" fill="#253656">4</text>
+<circle cx="55" cy="70" r="16" fill="#fff0dd" stroke="#61718b" stroke-width="1.2"/><text x="55" y="75" fill="#253656">5</text>
+<line x1="332.7" y1="38.5" x2="353.3" y2="50.5" stroke="#61718b" stroke-width="2.4"/>
+<line x1="368.0" y1="76.0" x2="368.0" y2="100.0" stroke="#61718b" stroke-width="2.4"/>
+<line x1="353.3" y1="125.5" x2="332.7" y2="137.5" stroke="#61718b" stroke-width="2.4"/>
+<line x1="303.3" y1="137.5" x2="282.7" y2="125.5" stroke="#61718b" stroke-width="2.4"/>
+<line x1="268.0" y1="100.0" x2="268.0" y2="76.0" stroke="#61718b" stroke-width="2.4"/>
+<line x1="282.7" y1="50.5" x2="303.3" y2="38.5" stroke="#61718b" stroke-width="2.4"/>
+<circle cx="318" cy="30" r="16" fill="#087766" stroke="#61718b" stroke-width="1.2"/><text x="318" y="35" fill="white">1</text>
+<circle cx="368" cy="59" r="16" fill="#e2ebfa" stroke="#61718b" stroke-width="1.2"/><text x="368" y="64" fill="#253656">2</text>
+<circle cx="368" cy="117" r="16" fill="#087766" stroke="#61718b" stroke-width="1.2"/><text x="368" y="122" fill="white">3</text>
+<circle cx="318" cy="146" r="16" fill="#e2ebfa" stroke="#61718b" stroke-width="1.2"/><text x="318" y="151" fill="#253656">4</text>
+<circle cx="268" cy="117" r="16" fill="#087766" stroke="#61718b" stroke-width="1.2"/><text x="268" y="122" fill="white">5</text>
+<circle cx="268" cy="59" r="16" fill="#e2ebfa" stroke="#61718b" stroke-width="1.2"/><text x="268" y="64" fill="#253656">6</text>
+<text x="110" y="172" font-size="13" font-weight="normal" fill="#253656" text-anchor="middle">5 stops: 1, 2, 1, 2, then 3</text>
+<text x="318" y="172" font-size="13" font-weight="normal" fill="#253656" text-anchor="middle">6 stops: 1, 2, 1, 2, 1, 2</text>
+</g>
+</svg>

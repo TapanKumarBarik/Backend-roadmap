@@ -1,0 +1,34 @@
+{
+  "title": "Coloring a Cycle Graph",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "beginner",
+  "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+  "description": "Find the minimum number of colours needed to colour a cycle graph (2 if even length, 3 if odd).",
+  "related": [
+    {
+      "slug": "is-bipartite-graph",
+      "why": "Two colours are enough exactly when the graph can be split into two groups."
+    }
+  ],
+  "statement": "Write `cycle_colours(n)`. A ring road has n stops numbered 1 through n. Stop i is joined to stop i + 1, and stop n is joined to stop 1. Paint every stop with a colour so that two stops joined by a road never share a colour. Return the smallest number of colours that makes this possible.\n\n- n is at least 3.\n- n can be as large as 1,000,000,000, so you cannot paint the stops one by one.\n\n**Examples**\n\n```python\ncycle_colours(4)  # 2\ncycle_colours(5)  # 3\n```",
+  "starter": "def cycle_colours(n):\n    ...\n",
+  "tests": [
+    "assert cycle_colours(4) == 2",
+    "assert cycle_colours(5) == 3",
+    "assert cycle_colours(3) == 3",
+    "assert cycle_colours(6) == 2",
+    "assert cycle_colours(7) == 3",
+    "assert cycle_colours(10) == 2",
+    "assert cycle_colours(11) == 3",
+    "assert cycle_colours(100001) == 3",
+    "assert cycle_colours(1000000000) == 2",
+    "assert cycle_colours(999999999) == 3"
+  ],
+  "hints": [
+    "Paint stop 1 with colour A. What colour can stop 2 have if you want to use as few colours as possible?",
+    "Going round the ring, the colours alternate A, B, A, B. Where does the walk meet stop 1 again, and what colour does the last stop need?",
+    "When n is odd the last stop touches a B and an A, so two colours cannot work, but three always can: give the last stop a third colour."
+  ],
+  "solution": "def cycle_colours(n):\n    # walking round the ring, colours alternate; the walk closes up\n    # cleanly only when the number of stops is even\n    return 2 if n % 2 == 0 else 3\n",
+  "explanation": "**The idea.** With two colours there is no choice: once stop 1 is A, stop 2 must be B, stop 3 must be A, and so on. Stop i gets A when i is odd and B when i is even. The ring closes when stop n meets stop 1. If n is even, stop n is B and stop 1 is A, so the closing road is fine and two colours work. If n is odd, stop n would be A, the same colour as stop 1, so two colours fail on every odd ring.\n\n**Three always suffices.** For odd n give stops 1 to n - 1 the alternating A, B colours (stop n - 1 is B) and give stop n a third colour C. It touches B and A, never C. One colour is impossible because every stop has a neighbour.\n\n**Cost.** One remainder: O(1) time and space. Painting the stops is only needed to see the pattern.\n\n**Usual mistakes.** Answering 2 for every cycle, or looking at n % 3. The parity of n is the only thing that matters. A two-colouring of a graph exists exactly when it has no cycle of odd length, which is what the next problems build on."
+}

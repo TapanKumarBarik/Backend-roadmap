@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="240" viewBox="0 0 428 240" role="img">
+<title>A rectangle of whole-number points. Two circles of radius 1 leave a gap at (3, 2).</title>
+<rect x=".5" y=".5" width="427" height="239" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle">
+<circle cx="58" cy="196.4" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="58" cy="154.8" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="58" cy="113.2" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="58" cy="71.6" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="58" cy="30.0" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="110" cy="196.4" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="110" cy="154.8" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="110" cy="113.2" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="110" cy="71.6" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="110" cy="30.0" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="162" cy="196.4" r="9" fill="#61718b"/>
+<circle cx="162" cy="154.8" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="162" cy="113.2" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="162" cy="71.6" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="162" cy="30.0" r="9" fill="#61718b"/>
+<circle cx="214" cy="196.4" r="9" fill="#61718b"/>
+<circle cx="214" cy="154.8" r="9" fill="#61718b"/>
+<circle cx="214" cy="113.2" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="214" cy="71.6" r="9" fill="#61718b"/>
+<circle cx="214" cy="30.0" r="9" fill="#61718b"/>
+<circle cx="266" cy="196.4" r="9" fill="#61718b"/>
+<circle cx="266" cy="154.8" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="266" cy="113.2" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="266" cy="71.6" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="266" cy="30.0" r="9" fill="#61718b"/>
+<circle cx="318" cy="196.4" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="318" cy="154.8" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="318" cy="113.2" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="318" cy="71.6" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="318" cy="30.0" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="370" cy="196.4" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="370" cy="154.8" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="370" cy="113.2" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="370" cy="71.6" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<circle cx="370" cy="30.0" r="5" fill="none" stroke="#61718b" stroke-width="1.4"/>
+<ellipse cx="214" cy="196.4" rx="52" ry="41.6" fill="none" stroke="#61718b" stroke-width="1.6" stroke-dasharray="4 4"/>
+<ellipse cx="214" cy="30.0" rx="52" ry="41.6" fill="none" stroke="#61718b" stroke-width="1.6" stroke-dasharray="4 4"/>
+<line x1="58" y1="196.4" x2="110" y2="154.8" stroke="#087766" stroke-width="3"/>
+<line x1="110" y1="154.8" x2="162" y2="113.2" stroke="#087766" stroke-width="3"/>
+<line x1="162" y1="113.2" x2="214" y2="113.2" stroke="#087766" stroke-width="3"/>
+<line x1="214" y1="113.2" x2="266" y2="113.2" stroke="#087766" stroke-width="3"/>
+<line x1="266" y1="113.2" x2="318" y2="71.6" stroke="#087766" stroke-width="3"/>
+<line x1="318" y1="71.6" x2="370" y2="30.0" stroke="#087766" stroke-width="3"/>
+<circle cx="58" cy="196.4" r="12" fill="#087766"/><text x="58" y="201.4" fill="white">S</text>
+<circle cx="370" cy="30.0" r="12" fill="#087766"/><text x="370" y="35.0" fill="white">E</text>
+<text x="58" y="232" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">0</text>
+<text x="110" y="232" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">1</text>
+<text x="162" y="232" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">2</text>
+<text x="214" y="232" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">3</text>
+<text x="266" y="232" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">4</text>
+<text x="318" y="232" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">5</text>
+<text x="370" y="232" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">6</text>
+<text x="18" y="200.4" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">0</text>
+<text x="18" y="158.8" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">1</text>
+<text x="18" y="117.2" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">2</text>
+<text x="18" y="75.6" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">3</text>
+<text x="18" y="34.0" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">4</text>
+</g>
+</svg>

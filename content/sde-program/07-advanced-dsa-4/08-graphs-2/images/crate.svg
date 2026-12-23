@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="170" viewBox="0 0 428 170" role="img">
+<title>The minute each orange rots when both rotten oranges spread at once.</title>
+<rect x=".5" y=".5" width="427" height="169" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle">
+<rect x="70" y="22" width="60" height="36" rx="6" fill="#087766" stroke="#61718b" stroke-width="1.2"/><text x="100" y="46" fill="white">0</text>
+<rect x="140" y="22" width="60" height="36" rx="6" fill="#e2ebfa" stroke="#61718b" stroke-width="1.2"/><text x="170" y="46" fill="#253656">1</text>
+<rect x="210" y="22" width="60" height="36" rx="6" fill="#c9d9f5" stroke="#61718b" stroke-width="1.2"/><text x="240" y="46" fill="#253656">2</text>
+<rect x="280" y="22" width="60" height="36" rx="6" fill="#f1f1ee" stroke="#61718b" stroke-width="1.2"/><text x="310" y="46" fill="#61718b">-</text>
+<rect x="70" y="66" width="60" height="36" rx="6" fill="#e2ebfa" stroke="#61718b" stroke-width="1.2"/><text x="100" y="90" fill="#253656">1</text>
+<rect x="140" y="66" width="60" height="36" rx="6" fill="#c9d9f5" stroke="#61718b" stroke-width="1.2"/><text x="170" y="90" fill="#253656">2</text>
+<rect x="210" y="66" width="60" height="36" rx="6" fill="#f1f1ee" stroke="#61718b" stroke-width="1.2"/><text x="240" y="90" fill="#61718b">-</text>
+<rect x="280" y="66" width="60" height="36" rx="6" fill="#e2ebfa" stroke="#61718b" stroke-width="1.2"/><text x="310" y="90" fill="#253656">1</text>
+<rect x="70" y="110" width="60" height="36" rx="6" fill="#f1f1ee" stroke="#61718b" stroke-width="1.2"/><text x="100" y="134" fill="#61718b">-</text>
+<rect x="140" y="110" width="60" height="36" rx="6" fill="#c9d9f5" stroke="#61718b" stroke-width="1.2"/><text x="170" y="134" fill="#253656">2</text>
+<rect x="210" y="110" width="60" height="36" rx="6" fill="#e2ebfa" stroke="#61718b" stroke-width="1.2"/><text x="240" y="134" fill="#253656">1</text>
+<rect x="280" y="110" width="60" height="36" rx="6" fill="#087766" stroke="#61718b" stroke-width="1.2"/><text x="310" y="134" fill="white">0</text>
+<text x="214" y="162" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">Dark: rotten at the start. A dash: an empty cell.</text>
+</g>
+</svg>

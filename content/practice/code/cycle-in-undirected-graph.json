@@ -1,0 +1,43 @@
+{
+  "title": "Cycle in Undirected Graph",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "beginner",
+  "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+  "description": "Detect a cycle in an undirected graph.",
+  "related": [
+    {
+      "slug": "check-bipartite-graph",
+      "why": "A cycle of odd length is what stops a graph from being two-colourable."
+    },
+    {
+      "slug": "number-of-islands",
+      "why": "The same marking rule, on a grid."
+    }
+  ],
+  "statement": "Write `has_cycle(n, roads)`. There are n stops numbered 1 through n. Each pair [u, v] in `roads` is a two-way road between u and v. Return True if you can leave some stop, follow roads without using the same road twice, and arrive back at the stop you started from. Return False otherwise.\n\n- No road joins a stop to itself, and no pair of stops is listed twice.\n- The map may fall apart into several groups, and the cycle can be in any of them.\n- 1 ≤ n ≤ 100,000 and there are at most 100,000 roads. Do not use deep recursion.\n\n**Examples**\n\n```python\nhas_cycle(3, [[1,2],[2,3],[3,1]])  # True\nhas_cycle(3, [[1,2],[2,3]])        # False\n```",
+  "starter": "def has_cycle(n, roads):\n    ...\n",
+  "tests": [
+    "assert has_cycle(3, [[1,2],[2,3],[3,1]]) == True",
+    "assert has_cycle(3, [[1,2],[2,3]]) == False",
+    "assert has_cycle(2, [[1,2]]) == False",
+    "assert has_cycle(3, [[1,2],[3,1]]) == False",
+    "assert has_cycle(1, []) == False",
+    "assert has_cycle(4, []) == False",
+    "assert has_cycle(4, [[1,2],[2,3],[3,4],[4,1]]) == True",
+    "assert has_cycle(5, [[1,2],[3,4],[4,5],[5,3]]) == True",
+    "assert has_cycle(4, [[2,3],[3,4],[4,2]]) == True",
+    "assert has_cycle(5, [[1,2],[2,3],[3,4],[4,5],[5,3]]) == True",
+    "assert has_cycle(7, [[1,2],[1,3],[1,4],[4,5],[4,6],[6,7]]) == False",
+    "assert has_cycle(7, [[1,2],[1,3],[1,4],[4,5],[4,6],[6,7],[5,6]]) == True",
+    "assert has_cycle(10, [[1,2],[2,3],[3,4],[5,6],[6,7],[8,9],[9,10]]) == False",
+    "assert has_cycle(100000, [[i, i + 1] for i in range(1, 100000)]) == False",
+    "assert has_cycle(100000, [[i, i % 100000 + 1] for i in range(1, 100001)]) == True"
+  ],
+  "hints": [
+    "Search the map and mark each stop when you first meet it. What does it mean if you reach a stop that is already marked?",
+    "Careful: the stop you came from is always marked, and that is just the road you walked along. Remember each stop's parent and ignore it.",
+    "Any other marked neighbour means a second route to it, so the two routes together close a cycle. Start a search in every group, not only at stop 1. A map with a cycle has more roads than a forest on the same stops could have."
+  ],
+  "solution": "def has_cycle(n, roads):\n    adj = [[] for _ in range(n + 1)]\n    for u, v in roads:\n        adj[u].append(v)\n        adj[v].append(u)\n    seen = [False] * (n + 1)\n    parent = [0] * (n + 1)\n    for start in range(1, n + 1):     # every group needs its own search\n        if seen[start]:\n            continue\n        seen[start] = True\n        stack = [start]\n        while stack:\n            u = stack.pop()\n            for v in adj[u]:\n                if v == parent[u]:\n                    continue          # the road we just came along\n                if seen[v]:\n                    return True       # reached by another way: a cycle\n                seen[v] = True\n                parent[v] = u\n                stack.append(v)\n    return False\n",
+  "explanation": "**The idea.** Search the map and record, for each stop, the stop it was first reached from (its parent). The roads that discovered a new stop form a forest, with no cycle. Any other road leads from a stop to a stop that was already reached some other way, and the road together with the two tree routes forms a cycle. So: a marked neighbour that is not your parent means a cycle.\n\n**The parent matters.** Every road you walk along leads back to a marked stop, namely the one you came from. Without the parent test every map with a road would be reported as having a cycle. Because the map has no repeated roads, skipping the parent skips exactly the road you used.\n\n**Several groups.** The cycle may sit in a group that stop 1 never reaches, so a new search starts at every unmarked stop.\n\n**Cost.** Each stop is stacked once and each road is read twice: O(n + m) time and O(n + m) space. A stack instead of recursion keeps a path of 100,000 stops from overflowing the call stack.\n\n**A second way to see it.** A forest on n stops with g groups has exactly n - g roads, and every extra road closes a cycle. So the map has a cycle exactly when the number of roads is larger than n - g, where g counts the groups.\n\n**Usual mistakes.** Starting only at stop 1; forgetting the parent; marking a stop only when it is taken off the stack, which lets two stops both stack the same neighbour."
+}

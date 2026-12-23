@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="200" viewBox="0 0 428 200" role="img">
+<title>Roads 1-2, 2-3, 3-4, 4-5 and 2-4. The triangle 2, 3, 4 is a cycle. Stop 6 is alone.</title>
+<rect x=".5" y=".5" width="427" height="199" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle">
+<line x1="53.0" y1="100.0" x2="95.0" y2="100.0" stroke="#61718b" stroke-width="2.4"/>
+<line x1="205.0" y1="150.0" x2="263.0" y2="150.0" stroke="#61718b" stroke-width="2.4"/>
+<line x1="126.2" y1="90.7" x2="173.8" y2="59.3" stroke="#087766" stroke-width="3.4"/>
+<line x1="188.0" y1="67.0" x2="188.0" y2="133.0" stroke="#087766" stroke-width="3.4"/>
+<line x1="126.2" y1="109.3" x2="173.8" y2="140.7" stroke="#087766" stroke-width="3.4"/>
+<circle cx="36" cy="100" r="16" fill="#e2ebfa" stroke="#61718b" stroke-width="1.2"/><text x="36" y="105" fill="#253656">1</text>
+<circle cx="112" cy="100" r="16" fill="#087766" stroke="#61718b" stroke-width="1.2"/><text x="112" y="105" fill="white">2</text>
+<circle cx="188" cy="50" r="16" fill="#087766" stroke="#61718b" stroke-width="1.2"/><text x="188" y="55" fill="white">3</text>
+<circle cx="188" cy="150" r="16" fill="#087766" stroke="#61718b" stroke-width="1.2"/><text x="188" y="155" fill="white">4</text>
+<circle cx="280" cy="150" r="16" fill="#e2ebfa" stroke="#61718b" stroke-width="1.2"/><text x="280" y="155" fill="#253656">5</text>
+<circle cx="380" cy="60" r="16" fill="#e2ebfa" stroke="#61718b" stroke-width="1.2"/><text x="380" y="65" fill="#253656">6</text>
+<text x="150" y="15" font-size="12" font-weight="normal" fill="#253656" text-anchor="middle"></text>
+<text x="214" y="192" font-size="12" font-weight="normal" fill="#61718b" text-anchor="middle">Highlighted: the three roads that lie on the cycle</text>
+</g>
+</svg>

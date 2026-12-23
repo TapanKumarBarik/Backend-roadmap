@@ -1,0 +1,46 @@
+{
+  "title": "Check Bipartite Graph",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+  "description": "Check whether an undirected graph is bipartite.",
+  "related": [
+    {
+      "slug": "is-bipartite-graph",
+      "why": "The same question with an adjacency list and nodes numbered from 0."
+    },
+    {
+      "slug": "coloring-a-cycle-graph",
+      "why": "A ring is two-colourable exactly when it has an even number of stops."
+    }
+  ],
+  "statement": "Write `is_bipartite(n, roads)`. There are n stops numbered 1 through n. Each pair [u, v] in `roads` is a two-way road between u and v. Return True if the stops can be split into two teams so that every road joins stops of different teams, and False if no such split exists.\n\n- The map may fall apart into several separate groups, and some stops may have no road at all.\n- The same road can be listed more than once.\n- A road can join a stop to itself, which can never join two different teams.\n- 1 ≤ n ≤ 100,000 and there are at most 300,000 roads, so the search must not use recursion deeper than a few hundred levels.\n\n**Examples**\n\n```python\nis_bipartite(4, [[1,2],[2,3],[3,4],[4,1]])\n# True: teams {1, 3} and {2, 4}\nis_bipartite(3, [[1,2],[2,3],[3,1]])\n# False: a triangle\n```",
+  "starter": "def is_bipartite(n, roads):\n    ...\n",
+  "tests": [
+    "def ring(n):\n    return [[i, i % n + 1] for i in range(1, n + 1)]",
+    "assert is_bipartite(4, [[1,2],[2,3],[3,4],[4,1]]) == True",
+    "assert is_bipartite(3, [[1,2],[2,3],[3,1]]) == False",
+    "assert is_bipartite(1, []) == True",
+    "assert is_bipartite(5, []) == True",
+    "assert is_bipartite(2, [[1,1]]) == False",
+    "assert is_bipartite(3, [[1,2],[3,1]]) == True",
+    "assert is_bipartite(3, [[2,3],[2,3],[3,2]]) == True",
+    "assert is_bipartite(5, [[1,2],[3,4],[4,5],[5,3]]) == False",
+    "assert is_bipartite(7, [[1,2],[2,3],[3,4],[4,1],[5,6],[6,7]]) == True",
+    "assert is_bipartite(5, [[1,2],[2,3],[3,4],[4,1],[4,5]]) == True",
+    "assert is_bipartite(5, [[1,2],[2,3],[3,4],[4,1],[4,5],[2,4]]) == False",
+    "assert is_bipartite(6, [[i, j] for i in (1,2,3) for j in (4,5,6)]) == True",
+    "assert is_bipartite(4, [[i, j] for i in range(1,5) for j in range(i+1,5)]) == False",
+    "assert is_bipartite(6, [[5,4],[4,3],[3,2],[2,1],[6,6]]) == False",
+    "assert is_bipartite(100000, [[i, i + 1] for i in range(1, 100000)]) == True",
+    "assert is_bipartite(100000, ring(100000)) == True",
+    "assert is_bipartite(99999, ring(99999)) == False"
+  ],
+  "hints": [
+    "Put stop 1 on team 1. Which team must each of its neighbours be on? And their neighbours?",
+    "Search the map and give every newly met stop the team opposite to the stop you reached it from. A neighbour that already has a team is not a problem unless the team is the same as yours.",
+    "The map can have several groups: start a fresh search from every stop that still has no team. A road from a stop to itself is a clash, and the search finds it because the neighbour has your own team."
+  ],
+  "solution": "from collections import deque\n\n\ndef is_bipartite(n, roads):\n    adj = [[] for _ in range(n + 1)]\n    for u, v in roads:\n        adj[u].append(v)\n        adj[v].append(u)\n    team = [0] * (n + 1)              # 0 = not met yet, otherwise 1 or 2\n    for start in range(1, n + 1):     # every separate group needs a search\n        if team[start]:\n            continue\n        team[start] = 1\n        queue = deque([start])\n        while queue:\n            u = queue.popleft()\n            for v in adj[u]:\n                if team[v] == 0:\n                    team[v] = 3 - team[u]      # forced onto the other team\n                    queue.append(v)\n                elif team[v] == team[u]:\n                    return False               # a road inside one team\n    return True\n",
+  "explanation": "**The idea.** Fix the team of one stop and the team of every stop reachable from it is forced: the neighbours of a team-1 stop must be team 2, their neighbours team 1, and so on. So a search does not guess, it deduces. The map is bipartite exactly when no road ever joins two stops that the search put on the same team.\n\n**Why it is enough.** A clash means two stops u and v with a road between them and the same team. Both teams were deduced from the same start, so the two routes from the start have the same parity and the roads joined together form an odd cycle, which no split can fix. If the search ends with no clash, the teams it wrote down are a valid split.\n\n**Several groups.** Stops that cannot be reached from stop 1 form their own groups. Each group is independent, so begin a new search at every stop that is still unmet. Forgetting this is the usual bug: the first group is fine and a later group has the odd cycle.\n\n**Cost.** Each stop is queued once and each road is read twice: O(n + m) time and O(n + m) space. A queue (or an explicit stack) avoids the recursion limit on a ring of 100,000 stops.\n\n**Usual mistakes.** Starting only at stop 1; marking a stop when it is taken out of the queue instead of when it is put in; treating a repeated road as a problem (it joins the same two teams again, which is fine) while forgetting that a road from a stop to itself always is."
+}

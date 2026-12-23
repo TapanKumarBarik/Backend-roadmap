@@ -1,0 +1,42 @@
+{
+  "title": "Distance of nearest cell",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+  "description": "For every cell of a binary matrix, find the distance to the nearest 1 (multi-source BFS).",
+  "related": [
+    {
+      "slug": "rotting-oranges",
+      "why": "The same search with several starting cells, where the answer is the largest distance."
+    },
+    {
+      "slug": "shortest-path-in-a-grid",
+      "why": "A grid search from one cell."
+    }
+  ],
+  "statement": "Write `nearest_one(grid)`. The grid is a rectangle of 0s and 1s. Return a grid of the same size whose cell (r, c) holds the smallest number of up, down, left or right steps you need to go from (r, c) to a cell that contains 1. A cell that contains 1 has distance 0. You may walk through any cell, including cells that contain 0.\n\n- The grid contains at least one 1 and has between 1 and 40,000 cells; its rows and columns are not necessarily equal.\n- Return a new grid. The tests compare it with the expected grid.\n\n**Examples**\n\n```python\nnearest_one([[0,0,0,1],\n             [0,0,0,0],\n             [1,0,0,0]])\n# [[2,2,1,0],\n#  [1,2,2,1],\n#  [0,1,2,2]]\nnearest_one([[1]])  # [[0]]\n```",
+  "starter": "def nearest_one(grid):\n    ...\n",
+  "tests": [
+    "def valid_distances(grid, got):\n    # a grid of distances is right exactly when: 1s are 0, nothing else\n    # is 0, neighbours differ by at most 1, and every other cell has a\n    # neighbour that is one step closer\n    rows, cols = len(grid), len(grid[0])\n    assert len(got) == rows and all(len(row) == cols for row in got), 'wrong shape'\n    for r in range(rows):\n        for c in range(cols):\n            assert (got[r][c] == 0) == (grid[r][c] == 1), 'zero at (%d, %d)' % (r, c)\n            closer = False\n            for a, b in ((r+1, c), (r-1, c), (r, c+1), (r, c-1)):\n                if 0 <= a < rows and 0 <= b < cols:\n                    assert abs(got[a][b] - got[r][c]) <= 1, 'jump at (%d, %d)' % (r, c)\n                    closer = closer or got[a][b] == got[r][c] - 1\n            assert got[r][c] == 0 or closer, 'no way down from (%d, %d)' % (r, c)\n    return True",
+    "assert nearest_one([[0,0,0,1],[0,0,0,0],[1,0,0,0]]) == [[2,2,1,0],[1,2,2,1],[0,1,2,2]]",
+    "assert nearest_one([[1]]) == [[0]]",
+    "assert nearest_one([[0,0,1]]) == [[2,1,0]]",
+    "assert nearest_one([[0],[0],[1],[0]]) == [[2],[1],[0],[1]]",
+    "assert nearest_one([[1,1],[1,1]]) == [[0,0],[0,0]]",
+    "assert nearest_one([[1,0,0],[0,0,0],[0,0,0],[0,0,0]]) == [[0,1,2],[1,2,3],[2,3,4],[3,4,5]]",
+    "assert nearest_one([[0,0,0,0,0],[0,0,1,0,0],[0,0,0,0,0]]) == [[3,2,1,2,3],[2,1,0,1,2],[3,2,1,2,3]]",
+    "assert nearest_one([[0,0,0],[0,0,0],[0,0,0],[0,0,1]]) == [[5,4,3],[4,3,2],[3,2,1],[2,1,0]]",
+    "wide = [[0] * 200 for _ in range(200)]\nwide[0][0] = 1",
+    "assert valid_distances(wide, nearest_one(wide))",
+    "assert nearest_one(wide)[199][199] == 398",
+    "dots = [[1 if (r * 200 + c) % 7 == 3 else 0 for c in range(200)] for r in range(200)]",
+    "assert valid_distances(dots, nearest_one(dots))"
+  ],
+  "hints": [
+    "For one cell you could scan the whole grid for 1s. That repeats the same work for every cell. Can you do all the cells together?",
+    "Breadth-first search visits cells in order of distance from its start. Put every cell that holds a 1 in the queue before the search begins, each with distance 0.",
+    "Mark a cell with its distance when you put it in the queue, and only enqueue neighbours that have no distance yet. Check the bounds before reading a neighbour: a negative index wraps round to the other side in Python."
+  ],
+  "solution": "from collections import deque\n\n\ndef nearest_one(grid):\n    rows, cols = len(grid), len(grid[0])\n    dist = [[-1] * cols for _ in range(rows)]\n    queue = deque()\n    for r in range(rows):             # every 1 starts the search at once\n        for c in range(cols):\n            if grid[r][c] == 1:\n                dist[r][c] = 0\n                queue.append((r, c))\n    while queue:\n        r, c = queue.popleft()\n        for a, b in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):\n            if 0 <= a < rows and 0 <= b < cols and dist[a][b] == -1:\n                dist[a][b] = dist[r][c] + 1\n                queue.append((a, b))\n    return dist\n",
+  "explanation": "**The idea.** The distance of a cell is the number of steps to the *nearest* 1. A breadth-first search from one cell finds distances in layers: distance 0, then 1, then 2. Start the search from all the 1s at once (a multi-source search): put them all in the queue with distance 0 and run the ordinary loop. Layer k of this search is exactly the set of cells whose nearest 1 is k steps away, because a cell is reached the first time any 1 reaches it, and the first time is the shortest one.\n\n**Why not one search per 1.** Searching from every 1 separately and keeping the smallest value works but costs (number of 1s) times (number of cells). The slow idea of measuring every cell against every 1 is the same product. With 2,000 ones on a 200 by 200 grid that is 80 million measurements; one multi-source search reads each cell once.\n\n**Cost.** Every cell is queued once and looks at 4 neighbours: O(rows * cols) time and space.\n\n**Walking through zeros.** Nothing blocks a path in this problem, so the answer equals |r - a| + |c - b| for the nearest 1 at (a, b). The search is the way to find the nearest 1 for all cells at once; when some cells are walls (Rotten Oranges has empty cells) only the search gives the right distances.\n\n**Usual mistakes.** Starting the search from the first 1 only; marking cells when they leave the queue; allowing diagonal steps; swapping rows and columns on a grid that is not square; letting a negative index wrap round in Python."
+}

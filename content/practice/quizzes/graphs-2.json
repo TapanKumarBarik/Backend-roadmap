@@ -1,0 +1,377 @@
+{
+  "title": "Graphs 2",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/08-graphs-2/README.md",
+  "description": "Practise multi-source search, cycle detection with a parent, two-colouring and the odd cycle, and counting roads in a tree.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A crate has two rotten oranges. One alone would need 4 minutes, the other alone 5. Together the crate needs 2. Why is the answer not 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An orange rots when the first rotten orange reaches it"
+        },
+        {
+          "id": "b",
+          "text": "The larger number is always halved"
+        },
+        {
+          "id": "c",
+          "text": "Rot spreads faster when there are two sources"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each orange rots at the earliest minute any rotten orange reaches it, which is its distance to the nearest one."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What goes into the queue before a multi-source search starts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every source, each at distance 0"
+        },
+        {
+          "id": "b",
+          "text": "Only the first source"
+        },
+        {
+          "id": "c",
+          "text": "Every cell of the grid"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "All sources are the layer at distance 0; the ordinary loop then produces the layers 1, 2, 3."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Rotten Oranges the queue empties but one fresh orange is left. What is returned?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-1"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "The last minute counted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nothing can reach that orange, for example because empty cells surround it, so the answer is -1."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A 200 by 200 crate has one rotten corner. Rescanning every cell each minute costs 399 scans of 40,000 cells. How many looks is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15,960,000"
+        },
+        {
+          "id": "b",
+          "text": "160,000"
+        },
+        {
+          "id": "c",
+          "text": "79,600"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "399 times 40,000 is 15,960,000. The queue visits each cell once, 40,000 visits."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Distance of nearest cell a cell holds 1. What distance does it get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of 1s in the grid"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A cell that already holds a 1 is a source and is at distance 0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why check a neighbour's row and column before reading the grid in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A negative index wraps round to the other end"
+        },
+        {
+          "id": "b",
+          "text": "Python lists cannot be indexed by sums"
+        },
+        {
+          "id": "c",
+          "text": "The grid is read only once"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "grid[-1] is the last row, so a missing neighbour above row 0 would be read as a real cell."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A point is exactly r away from a circle's centre. In Valid Path is it blocked?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, only the inside blocks"
+        },
+        {
+          "id": "b",
+          "text": "Only if it is on the border of the rectangle"
+        },
+        {
+          "id": "c",
+          "text": "Yes, the edge of the circle counts"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The statement blocks points with (px - cx)^2 + (py - cy)^2 <= r^2, so the edge is blocked."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many moves does a point have in Valid Path?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "8, with the diagonals"
+        },
+        {
+          "id": "c",
+          "text": "4, up, down, left and right"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Up, down, left, right and the four diagonals. Two blocked points that touch at a corner do not seal a gap."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In an undirected search, stop 4 reads stop 2, which is marked, and 2 is the stop that found 4. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A cycle exists"
+        },
+        {
+          "id": "b",
+          "text": "Mark 2 again"
+        },
+        {
+          "id": "c",
+          "text": "Skip it: it is the parent"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every road is read once from each end, so the road we came along always leads to a marked stop, the parent."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In an undirected search, stop 4 reads stop 3, which is marked, and 3 is not 4's parent. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stop 3 must be unmarked"
+        },
+        {
+          "id": "b",
+          "text": "Skip it"
+        },
+        {
+          "id": "c",
+          "text": "A cycle exists"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Stop 3 was reached by another route, and that route plus the roads to 4 closes a cycle."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A map has 8 stops in 3 groups and 6 roads. Without searching, what do you know?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is a forest"
+        },
+        {
+          "id": "b",
+          "text": "It has a cycle"
+        },
+        {
+          "id": "c",
+          "text": "It has no cycle only if it is bipartite"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A forest on 8 stops in 3 groups has exactly 5 roads. Six roads is one too many, so some road closes a cycle."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many colours does a ring of 12 stops need, and a ring of 13?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 and 2"
+        },
+        {
+          "id": "b",
+          "text": "2 and 2"
+        },
+        {
+          "id": "c",
+          "text": "2 and 3"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A ring needs 2 colours when its length is even and 3 when it is odd."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a two-team search stop 1 is on team A. Stop 1 has the neighbour 2, which has the neighbour 3, and 1 and 3 are joined by a road. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The road 1-3 joins two stops of team A, so no split exists"
+        },
+        {
+          "id": "b",
+          "text": "Stop 2 goes on team A"
+        },
+        {
+          "id": "c",
+          "text": "Stop 3 goes on team B"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Stop 2 is on B and so 3 is on A, and 1 and 3 are both on A: a triangle, an odd cycle."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A graph has several separate groups. What must a bipartite check do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Search only from stop 1"
+        },
+        {
+          "id": "b",
+          "text": "Start a new search from every stop that has no team"
+        },
+        {
+          "id": "c",
+          "text": "Ignore groups with one stop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An odd cycle can sit in any group, so every group needs its own search."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A tree on 9 cities splits into teams of 4 and 5. How many roads can be added so that it stays bipartite?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20"
+        },
+        {
+          "id": "b",
+          "text": "12"
+        },
+        {
+          "id": "c",
+          "text": "16"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "4 times 5 is 20 pairs on opposite teams, and 8 of them already have a road: 20 - 8 = 12."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does a road from a stop to itself do to a bipartite check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the answer False"
+        },
+        {
+          "id": "b",
+          "text": "It makes the stop a group of its own"
+        },
+        {
+          "id": "c",
+          "text": "Nothing, it is ignored"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The stop would have to be on a different team from itself, so no split exists."
+    }
+  ]
+}
