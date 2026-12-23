@@ -1,0 +1,7 @@
+input + every A + labels + scalar: 471,044 bytes;  every hidden Z once: 393,216 bytes
+ReLU         471,044 bytes   extra over the reference:        0  = 0.0 x every hidden Z
+LeakyReLU    864,260 bytes   extra over the reference:  393,216  = 1.0 x every hidden Z
+Tanh         471,044 bytes   extra over the reference:        0  = 0.0 x every hidden Z
+Sigmoid      471,044 bytes   extra over the reference:        0  = 0.0 x every hidden Z
+GELU         864,260 bytes   extra over the reference:  393,216  = 1.0 x every hidden Z
+SiLU         864,260 bytes   extra over the reference:  393,216  = 1.0 x every hidden Z

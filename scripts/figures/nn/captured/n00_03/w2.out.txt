@@ -1,0 +1,13 @@
+widths [64, 256, 128, 10], batch 256
+parameters: 50,826 = 198.5 KiB in float32
+multiply-adds per batch: 12,910,592  (FLOPs, 2 per multiply-add: 25,821,184)
+
+formula 'keep the input and both Z and A of every layer': 872,448 bytes
+formula 'keep the input and A of every layer':            468,992 bytes
+measured, hidden activation ReLU : 471,044 bytes
+measured, hidden activation GELU : 864,260 bytes
+
+the measured number grows with the batch (ReLU):
+batch    64:   117,764 bytes   (parameters: 203,304 bytes)
+batch   256:   471,044 bytes   (parameters: 203,304 bytes)
+batch  1024: 1,884,164 bytes   (parameters: 203,304 bytes)

@@ -1,0 +1,12 @@
+
+one 4096 x 4096 float32 layer (64 MiB of weights): time and throughput by batch size
+ batch        ms   GFLOP/s  ms per sample
+     1     1.817      18.5         1.8167
+     4     6.974      19.2         1.7435
+    16     7.494      71.6         0.4683
+    64    15.689     136.9         0.2451
+   256    49.816     172.4         0.1946
+  1024   196.779     174.6         0.1922
+
+(256, 1024) @ a 1024 x 1024 weight: using W.T (a view) 2.968 ms, using a contiguous copy 2.931 ms, making the copy 3.749 ms
+same answer: True

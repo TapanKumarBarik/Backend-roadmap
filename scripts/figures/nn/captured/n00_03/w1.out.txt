@@ -1,0 +1,12 @@
+X @ W: matmul: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (n?,k),(k,m?)->(n?,m?) (size 784 is different from 28)
+B = 4, D = 6: operands could not be broadcast together with shapes (4,6) (4,) 
+B = 4, D = 4: Z + per_sample has shape (4, 4); row 0 = [0.0, 1.0, 2.0, 3.0], row 3 = [0.0, 1.0, 2.0, 3.0]
+
+W   shape (4, 3) strides (24, 8) C-contiguous True
+W.T shape (3, 4) strides (8, 24) C-contiguous False shares memory with W True
+
+nn.Linear(3, 2): weight (2, 3) bias (2,)
+layer(x) equals x @ weight.T + bias: True   shape (5, 2)
+weight.T is contiguous: False   weight is contiguous: True
+
+batch of 6 equals six batches of 1: True  largest difference 3.0e-08

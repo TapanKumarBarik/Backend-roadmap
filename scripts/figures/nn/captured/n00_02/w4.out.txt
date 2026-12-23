@@ -1,0 +1,20 @@
+largest |exact GELU - tanh approximation| on [-8, 8]: 4.7e-04 at z = -2.70
+matches torch.nn.functional.gelu: exact 8.9e-16, tanh 8.9e-16; silu 1.8e-15
+
+where each function is lowest (z in [-8, 0]):
+GELU: minimum -0.1700 at z = -0.752
+SiLU: minimum -0.2785 at z = -1.278
+
+slopes at z = 0 (central difference): GELU 0.500, SiLU 0.500, sigmoid 0.250
+
+d_model = 512, d_ff = 4 d = 2048: input (4, 16, 512) -> SwiGLU output (4, 16, 512)
+  SwiGLU parameters 3,145,728   plain ReLU FFN with d_ff = 4 d: 2,097,152
+
+d_model = 512, d_ff = floor(8 d / 3) = 1365: input (4, 16, 512) -> SwiGLU output (4, 16, 512)
+  SwiGLU parameters 2,096,640   plain ReLU FFN with d_ff = 4 d: 2,097,152
+
+the width that keeps the parameter count (no biases): three d x d_ff matrices against two d x 4d
+d_model 512: 8d/3 = 1365.33 -> floor 1365 -> rounded up to a multiple of 256: 1536
+  plain FFN 2,097,152 parameters; SwiGLU at 1365: 2,096,640; at 1536: 2,359,296
+d_model 4096: 8d/3 = 10922.67 -> floor 10922 -> rounded up to a multiple of 256: 11008
+  plain FFN 134,217,728 parameters; SwiGLU at 10922: 134,209,536; at 11008: 135,266,304

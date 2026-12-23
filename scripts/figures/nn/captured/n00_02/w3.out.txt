@@ -1,0 +1,23 @@
+a ReLU unit with bias -50 on 8 images: pre-activation largest -50.2, output sum 0.0
+gradient norm of its weights 0.0, of its bias 0.0
+the same unit with a leaky ReLU (slope 0.01): gradient norm of its weights 0.32
+
+learning rate  activation   seed  final loss  never active (layer 1 / layer 2, of 64)  test accuracy
+          0.1  ReLU            0       0.112                    1 / 7                0.969
+          0.1  ReLU            1       0.111                    4 / 10               0.964
+          0.1  ReLU            2       0.117                    4 / 7                0.964
+          0.1  leaky 0.01      0       0.112                    1 / 7                0.969
+          0.1  leaky 0.01      1       0.111                    4 / 10               0.964
+          0.1  leaky 0.01      2       0.117                    4 / 8                0.964
+          1.0  ReLU            0       0.014                   37 / 5                0.969
+          1.0  ReLU            1       2.301                   43 / 55               0.111
+          1.0  ReLU            2       0.016                   28 / 2                0.962
+          1.0  leaky 0.01      0       0.085                   47 / 11               0.949
+          1.0  leaky 0.01      1       0.019                   30 / 3                0.971
+          1.0  leaky 0.01      2       0.011                   22 / 5                0.969
+          2.0  ReLU            0       2.302                   54 / 63               0.102
+          2.0  ReLU            1       2.302                   55 / 63               0.102
+          2.0  ReLU            2       2.302                   32 / 63               0.102
+          2.0  leaky 0.01      0         nan                   64 / 64               0.100
+          2.0  leaky 0.01      1         nan                   64 / 64               0.100
+          2.0  leaky 0.01      2       1.303                   59 / 52               0.604
