@@ -38,6 +38,18 @@ export function record(state, item, correct, today, rules) {
   return { ...state, [item]: { box, due: addDays(today, intervals[box]) } };
 }
 
+/**
+ * The state with `item` put in box `box` (0 is the first), due after that box's interval, whether or not it was in the queue: a reader choosing "review this
+ * in 3 days" for a problem they just solved. A box past the last is the last. The state given is not changed.
+ * @param {Record<string, { box: number, due: string }>} state
+ * @param {{ intervals: number[] }} rules
+ */
+export function scheduleBox(state, item, box, today, rules) {
+  const { intervals } = rules;
+  const at = Math.max(0, Math.min(box, intervals.length - 1));
+  return { ...state, [item]: { box: at, due: addDays(today, intervals[at]) } };
+}
+
 /** The items due on `today` or before, the longest waiting first (then the lower box, then by name so the order is stable). */
 export function dueItems(state, today) {
   return Object.entries(state)

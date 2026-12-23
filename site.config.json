@@ -698,7 +698,9 @@
     "trackerSync": "docs.trackerSync",
     "focusMode": "docs.focusMode",
     "focusSession": "docs.focusSession",
-    "cardsStart": "docs.cardsStart"
+    "cardsStart": "docs.cardsStart",
+    "codeWorkspace": "docs.codeWorkspace",
+    "codeTimes": "docs.codeTimes"
   },
   "assistant": {
     "maxInputChars": 12000,
@@ -739,7 +741,7 @@
       "PathPicker": 14,
       "Reward": 12,
       "PracticeView": 29,
-      "CodeProblemView": 36,
+      "CodeProblemView": 38,
       "DrillView": 31
     }
   },

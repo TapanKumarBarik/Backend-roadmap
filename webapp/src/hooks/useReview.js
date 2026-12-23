@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useLocalJson } from './useLocalJson.js';
-import { counts, dueItems, forget, record } from '../lib/practice/review.js';
+import { counts, dueItems, forget, record, scheduleBox } from '../lib/practice/review.js';
 import { dayName } from '../lib/practice/days.js';
 import { REVIEW_RULES, STORAGE } from '../config/index.js';
 
@@ -15,6 +15,8 @@ export function useReview() {
   const tally = useMemo(() => counts(state, today), [state, today]);
   /** Says that `item` (lib/practice/review.js questionItem / problemItem) was answered `correct` or not; `addIfNew` also queues a right answer (a problem just solved). */
   const answered = useCallback((item, correct, { addIfNew = false } = {}) => setState((old) => record(old || NONE, item, correct, dayName(), { ...RULES, addIfNew })), [setState]);
+  /** Puts `item` in box `box` of the queue (its first box is 0), due after that box's gap: "review this in 3 days". */
+  const schedule = useCallback((item, box) => setState((old) => scheduleBox(old || NONE, item, box, dayName(), RULES)), [setState]);
   const remove = useCallback((item) => setState((old) => forget(old || NONE, item)), [setState]);
-  return { state, due, counts: tally, answered, remove };
+  return { state, due, counts: tally, answered, schedule, remove };
 }

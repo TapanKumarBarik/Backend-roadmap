@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, cardItem, counts, dueItems, enqueueCards, forget, isCardItem, parseCardItem, problemItem, questionItem, record } from './review.js';
+import { addDays, cardItem, counts, dueItems, enqueueCards, forget, isCardItem, parseCardItem, problemItem, questionItem, record, scheduleBox } from './review.js';
 
 const RULES = { intervals: [1, 3, 7, 14, 30] };
 const TODAY = '2026-11-12';
@@ -84,4 +84,16 @@ test('lesson flash cards enqueue into box 0 and respect the daily new-card cap',
   });
   assert.equal(second.added, 0);
   assert.equal(second.state, first.state);
+});
+
+test('a problem can be set to come back in a chosen box, whether or not it was in the queue', () => {
+  const item = problemItem('two-sum');
+  assert.deepEqual(scheduleBox({}, item, 1, TODAY, RULES), { [item]: { box: 1, due: '2026-11-15' } });
+  const queued = { [item]: { box: 0, due: '2026-11-13' }, other: { box: 2, due: '2026-11-19' } };
+  const moved = scheduleBox(queued, item, 1, TODAY, RULES);
+  assert.deepEqual(moved[item], { box: 1, due: '2026-11-15' });
+  assert.deepEqual(moved.other, queued.other, 'nothing else changes');
+  assert.deepEqual(queued[item], { box: 0, due: '2026-11-13' }, 'the state given is not changed');
+  assert.equal(scheduleBox({}, item, 99, TODAY, RULES)[item].box, 4, 'a box past the last is the last');
+  assert.equal(scheduleBox({}, item, -3, TODAY, RULES)[item].box, 0);
 });
