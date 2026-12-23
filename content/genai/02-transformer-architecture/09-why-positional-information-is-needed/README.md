@@ -169,6 +169,147 @@ Reading it:
 - **Part 3, a distance penalty $|i - j|$.** 3 distinct: it cannot tell a sentence from its reverse, because distances are symmetric. Lab step 3 shows the signed version.
 - **Part 3, added position vectors.** 6 distinct.
 
+## 5. Practical CLI Workflows: Where Position Lives in Real Models
+
+Every claim of this lesson can be checked on published models. The questions are where a model keeps its position information, how much it costs, what a learned table looks like once trained, and whether the equivariance of Section 2 shows up in a real layer. The programs use only the standard library and read single tensors by byte range (the helper `gpt2_layer0.py` of Lesson 06 is needed for the last two).
+
+**Step A: is there a table, and how big is it?** A model with learned absolute positions stores a table, and the tensor headers show its shape. A model with RoPE stores none, and its config holds a base frequency instead:
+
+```python
+import json
+import math
+import struct
+import urllib.request
+
+
+def header(url):
+    def get(a, b):
+        return urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={a}-{b}", "User-Agent": "lesson-check"}), timeout=120).read()
+    (n,) = struct.unpack("<Q", get(0, 7))
+    return json.loads(get(8, 8 + n - 1))
+
+
+HUB = "https://huggingface.co/"
+for label, repo, position_tensor, skip in (("GPT-2 small", "openai-community/gpt2", "wpe.weight", "attn.bias"),
+                                           ("BERT base", "google-bert/bert-base-uncased", "bert.embeddings.position_embeddings.weight", "")):
+    h = header(HUB + repo + "/resolve/main/model.safetensors")
+    sizes = {name: math.prod(info["shape"]) for name, info in h.items() if name != "__metadata__" and not (skip and name.endswith(skip))}
+    pos = sizes[position_tensor]
+    print(f"{label:<12} position table {position_tensor}: {h[position_tensor]['shape']} = {pos:,} numbers = {pos / sum(sizes.values()):.2%} of the {sum(sizes.values()):,} stored")
+
+for repo in ("NousResearch/Meta-Llama-3-8B", "mistralai/Mistral-7B-v0.1"):
+    cfg = json.load(urllib.request.urlopen(urllib.request.Request(HUB + repo + "/resolve/main/config.json", headers={"User-Agent": "lesson-check"}), timeout=60))
+    print(f"{repo:<30} stored position table: none; rope_theta = {cfg['rope_theta']:,.0f}, max_position_embeddings = {cfg['max_position_embeddings']:,}")
+```
+
+**Output:**
+
+```text
+GPT-2 small  position table wpe.weight: [1024, 768] = 786,432 numbers = 0.63% of the 124,412,160 stored
+BERT base    position table bert.embeddings.position_embeddings.weight: [512, 768] = 393,216 numbers = 0.36% of the 110,106,428 stored
+NousResearch/Meta-Llama-3-8B   stored position table: none; rope_theta = 500,000, max_position_embeddings = 8,192
+mistralai/Mistral-7B-v0.1      stored position table: none; rope_theta = 10,000, max_position_embeddings = 32,768
+```
+
+GPT-2 small keeps a 1,024 by 768 table, 786,432 numbers and 0.63% of what the file stores; BERT base keeps 512 by 768, 393,216 numbers and 0.36%. These tables are small next to the whole model, so the cost of learned positions is not memory. It is the limit: a token beyond row 1,023 of GPT-2 or row 511 of BERT has no vector, the failure of lab step 2. Llama 3 8B and Mistral 7B store no position table at all; their configs give `rope_theta` (500,000 and 10,000) and a maximum number of positions (8,192 and 32,768), and the rotation is computed from the position numbers.
+
+**Step B: what a learned table looks like.** Nothing forces a learned table to be smooth, so the program measures it: the mean cosine similarity between the vector of position $p$ and that of position $p + k$, for both learned tables and for the sinusoidal one of Lesson 10 at the same width of 768:
+
+```python
+import array
+import json
+import math
+import struct
+import urllib.request
+from gpt2_layer0 import WPE                                          # GPT-2's learned table: 1024 positions x 768, row-major
+
+
+def read_tensor(url, name):
+    def get(a, b):
+        return urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={a}-{b}", "User-Agent": "lesson-check"}), timeout=120).read()
+    (n,) = struct.unpack("<Q", get(0, 7))
+    info = json.loads(get(8, 8 + n - 1))[name]
+    lo, hi = info["data_offsets"]
+    out = array.array("f")
+    out.frombytes(get(8 + n + lo, 8 + n + hi - 1))
+    return out
+
+
+def cos(a, b):
+    return sum(x * y for x, y in zip(a, b)) / math.sqrt(sum(x * x for x in a) * sum(y * y for y in b))
+
+
+def sinusoidal(pos, d=768):
+    row = []
+    for i in range(d // 2):
+        angle = pos / 10000 ** (2 * i / d)
+        row += [math.sin(angle), math.cos(angle)]
+    return row
+
+
+bert = read_tensor("https://huggingface.co/google-bert/bert-base-uncased/resolve/main/model.safetensors", "bert.embeddings.position_embeddings.weight")
+tables = {"GPT-2 learned": ([WPE[p * 768:(p + 1) * 768] for p in range(1024)], 1024),
+          "BERT learned": ([bert[p * 768:(p + 1) * 768] for p in range(512)], 512),
+          "sinusoidal": ([sinusoidal(p) for p in range(512)], 512)}
+print("mean cosine similarity between the vector of position p and position p + k (all tables 768 wide)")
+print(f"{'k':>4}" + "".join(f"{name:>16}" for name in tables))
+for k in (1, 2, 4, 8, 16, 64, 128, 256):
+    cells = []
+    for rows, n in tables.values():
+        vals = [cos(rows[p], rows[p + k]) for p in range(0, n - k, 4)]
+        cells.append(sum(vals) / len(vals))
+    print(f"{k:>4}" + "".join(f"{c:>16.3f}" for c in cells))
+gpt2 = tables["GPT-2 learned"][0]
+print("GPT-2 row lengths at positions 0, 1, 100, 1000:", [round(math.sqrt(sum(x * x for x in gpt2[p])), 2) for p in (0, 1, 100, 1000)])
+```
+
+**Output:**
+
+```text
+mean cosine similarity between the vector of position p and position p + k (all tables 768 wide)
+   k   GPT-2 learned    BERT learned      sinusoidal
+   1           0.997           0.640           0.973
+   2           0.997           0.512           0.906
+   4           0.995           0.404           0.769
+   8           0.990           0.199           0.723
+  16           0.972           0.161           0.632
+  64           0.730           0.031           0.486
+ 128           0.259          -0.024           0.408
+ 256          -0.446          -0.032           0.340
+GPT-2 row lengths at positions 0, 1, 100, 1000: [9.88, 5.19, 3.36, 3.67]
+```
+
+The learned tables are not random: neighbours are similar and distant positions are not. In GPT-2 the similarity is 0.997 for neighbours, 0.972 at distance 16 and 0.730 at 64, then turns negative (-0.446 at 256). BERT's neighbours are less alike (0.640 at distance 1) and the similarity is near 0 from distance 64 on. The sinusoidal table falls smoothly from 0.973 to 0.340 and never turns negative at these distances. So the three tables share the property that near positions are similar, but they are not the same function, which fits the Transformer paper's finding that learned and sinusoidal embeddings gave nearly identical translation results while looking different. The row lengths of GPT-2 (9.88 at position 0, 5.19 at 1, and about 3.4 to 3.7 at 100 and 1,000) show that the first positions are unusually large, a feature of this one trained table that a formula would not produce. This describes two tables; it says nothing about how the models use them.
+
+**Step C: the proof of Section 2 on real weights.** The equivariance was proved for any attention layer and checked on random vectors. The program runs layer 0 of GPT-2 small on "The cat sat on the mat", shuffles the tokens, and measures how far the shuffled output is from "shuffle the original output" under four conditions:
+
+```python
+from gpt2_layer0 import IDS, qkv, attend
+
+ids = IDS[:6]                                    # The cat sat on the mat
+order = [5, 3, 0, 4, 1, 2]                       # a shuffle: new position n holds the old token order[n]
+shuffled = [ids[o] for o in order]
+print("layer 0 of GPT-2 small, 6 tokens, shuffled. Equivariant means: row n of the shuffled output equals row order[n] of the original.")
+for label, positions, mask in (("no positions, no mask", False, "none"), ("positions added, no mask", True, "none"),
+                               ("no positions, causal mask", False, "causal"), ("positions + causal mask (as trained)", True, "causal")):
+    _, before = attend(*qkv(ids, positions=positions), mask=mask)
+    _, after = attend(*qkv(shuffled, positions=positions), mask=mask)
+    gap = max(max(abs(a - b) for a, b in zip(after[n], before[order[n]])) for n in range(6))
+    print(f"{label:<37} largest gap {gap:.2e}")
+```
+
+**Output:**
+
+```text
+layer 0 of GPT-2 small, 6 tokens, shuffled. Equivariant means: row n of the shuffled output equals row order[n] of the original.
+no positions, no mask                 largest gap 0.00e+00
+positions added, no mask              largest gap 5.39e-01
+no positions, causal mask             largest gap 1.89e+00
+positions + causal mask (as trained)  largest gap 9.70e-01
+```
+
+Without positions and without a mask the gap is exactly 0.0, on real trained weights: the layer cannot see the order. Adding the position embeddings makes the gap 0.539 and a causal mask alone makes it 1.89, so each of them breaks the symmetry, as the counts of Section 4 predicted. The condition the model was trained under, positions plus the causal mask, gives 0.970. The same experiment on any layer you can run is a quick way to confirm that your position mechanism is actually wired in: if the gap is 0 with positions switched on, they are not reaching the attention.
+
 ---
 
 ## Going deeper: three places to put position, and what is known about each
@@ -317,9 +458,67 @@ Replace the distance penalty `abs(i - j)` in the program of Section 4 by the sig
 All 6 (the row label was renamed to "signed penalty" for this run). A signed penalty gives the pair $(i, j)$ and the pair $(j, i)$ different biases, so a sentence and its reverse are no longer the same to the layer. A symmetric distance cannot tell left from right; a signed one can.
 </details>
 
+### Step 3: Five words, 120 orderings
+
+The counting of Step 2 scales with the number of words, so five words show the pattern more sharply. The program is the one of Step 2 with a fifth word, a position table with five rows, and a fourth row in the output for added position vectors:
+
+```python
+import math
+import random
+from itertools import permutations
+
+random.seed(3)
+D = 4
+WORDS = {w: [random.gauss(0, 1) for _ in range(D)] for w in ("dog", "bites", "man", "today", "loudly")}
+POS = [[random.gauss(0, 1) for _ in range(D)] for _ in range(5)]
+W_Q, W_K, W_V = ([[random.gauss(0, 1) / 2 for _ in range(D)] for _ in range(D)] for _ in range(3))
+
+
+def matmul(a, b):
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
+
+
+def attention(sentence, positions=False, causal=False, distance_bias=0.0):
+    x = [WORDS[w][:] for w in sentence]
+    if positions:
+        x = [[a + b for a, b in zip(row, POS[i])] for i, row in enumerate(x)]
+    q, k, v = matmul(x, W_Q), matmul(x, W_K), matmul(x, W_V)
+    out = []
+    for i, qi in enumerate(q):
+        scores = []
+        for j, kj in enumerate(k):
+            s = sum(a * b for a, b in zip(qi, kj)) / math.sqrt(D) - distance_bias * abs(i - j)
+            scores.append(-math.inf if causal and j > i else s)
+        top = max(scores)
+        e = [math.exp(s - top) for s in scores]
+        w = [t / sum(e) for t in e]
+        out.append([sum(w[j] * v[j][c] for j in range(len(v))) for c in range(D)])
+    return out
+
+
+def pooled(rows):
+    return tuple(round(sum(r[c] for r in rows) / len(rows), 6) for c in range(D))
+
+
+orders = list(permutations(["dog", "bites", "man", "today", "loudly"]))   # 120 orderings of 5 words
+for label, kwargs in (("bare attention", {}), ("causal mask only", {"causal": True}), ("distance penalty |i - j|", {"distance_bias": 0.5}), ("added position vectors", {"positions": True})):
+    print(f"{label:<26} {len({pooled(attention(list(o), **kwargs)) for o in orders})} distinct of {len(orders)}")
+```
+
+**Output:**
+
+```text
+bare attention             1 distinct of 120
+causal mask only           120 distinct of 120
+distance penalty |i - j|   60 distinct of 120
+added position vectors     120 distinct of 120
+```
+
+Bare attention separates 1 of the 120 orderings and the causal mask or added positions separate all 120, while the symmetric distance penalty separates 60: each ordering and its reverse look the same, so the count is $120 / 2$. The pattern (1, all, half, all) held for 3, 4 and 5 words.
+
 ### Stretch
 
-For five words, how many orderings do you expect the four schemes of Section 4 to separate? Predict from the pattern (1, all, half, all) and then adapt the program to count 120 orderings. No solution is given.
+For six words (720 orderings), what would you expect the four schemes to separate, and what changes if the distance penalty uses the signed distance? Predict first, then adapt the program of Step 3. No solution is given.
 
 ### What you should have noticed
 
@@ -327,24 +526,33 @@ Without positions the layer gave one answer to all 6 orderings (and to all 24), 
 
 ---
 
-## 5. Operational Validation Checkpoints
+## 6. Operational Validation Checkpoints
 
 <details>
 <summary><b>Checkpoint 1: An RNN processes tokens in order. Why does a Transformer need an extra signal?</b></summary>
 
 **Analysis:** A recurrent network reads the tokens one after another, so order is part of its computation. Attention compares every pair of tokens at once and its output for a row depends on the set of other rows, so a layer with no mask and no positions gives each word the same vector in every ordering (part 1, and 120 orderings in lab step 1). The paper therefore adds a position signal, because the model contains "no recurrence and no convolution".
+
+
+**Check to run:** the shuffle test of Step C on your own layer with positions switched on: a gap of exactly 0.0 means the position signal is not reaching the attention.
 </details>
 
 <details>
 <summary><b>Checkpoint 2: A decoder with a causal mask and no positional encoding still separated all 6 orderings. Does that make positions unnecessary?</b></summary>
 
 **Analysis:** It shows that a causal mask carries some order information, because rows differ in how much they can see. Whether that is enough is an empirical question: one study (Kazemnejad et al.) found no positional encoding competitive for length generalization on its tasks, while most released models still use explicit positions. A mean-pooled count over a toy layer is not evidence either way.
+
+
+**Check to run:** the counting program of Step 2 with the causal mask on and the position vectors off; then read the model's config (Step A) to see what the real model uses.
 </details>
 
 <details>
 <summary><b>Checkpoint 3: Why might a symmetric distance penalty be a problem in a bidirectional model?</b></summary>
 
 **Analysis:** It depends only on $|i - j|$, so it cannot distinguish a token to the left from one to the right at the same distance. For three words that made a sentence and its reverse look identical (3 distinct of 6, then 12 of 24). A signed bias, or a decoder with a causal mask, removes the problem.
+
+
+**Check to run:** count the distinct pooled vectors over all orderings of four words with the penalty written as $|i - j|$ and as $i - j$ (Step 2 and the change-one-thing task): 12 of 24 against 24 of 24.
 </details>
 
 ---
@@ -356,7 +564,8 @@ Without positions the layer gave one answer to all 6 orderings (and to all 24), 
 - **Does adding position vectors fix it?** For the same two sentences the vectors for "man" differed, with a cosine similarity of 0.251, and all 6 orderings were separated.
 - **Does a causal mask carry order?** Partly: 6 of 6 and 24 of 24 orderings were separated with a causal mask alone, because the rows see different subsets. Whether that suffices is an empirical question.
 - **What does a symmetric distance penalty lose?** Direction: 3 of 6 and 12 of 24 orderings, since a sentence and its reverse have the same distances; a signed penalty separated all 6.
-- **What is the limit of a learned table?** Its size: 512 positions of 512 dimensions is 262,144 numbers, and a fourth token with a 3-row table raised an IndexError.
+- **What is the limit of a learned table?** Its size: 512 positions of 512 dimensions is 262,144 numbers, and a fourth token with a 3-row table raised an IndexError; GPT-2 small's real table is 1,024 by 768 (0.63% of its stored numbers) and BERT base's is 512 by 768.
+- **Do the trained models store a position table?** GPT-2 and BERT do. Llama 3 8B and Mistral 7B store none and give `rope_theta` (500,000 and 10,000) in the config, and on real GPT-2 weights the shuffle test gave a gap of exactly 0.0 without positions and a mask, 0.539 with positions, and 1.89 with a causal mask alone.
 - **Where else can position go?** Into the scores (T5's offset embeddings, ALiBi's distance penalty) or onto the queries and keys (RoPE, used by Llama 3), the topic of Lesson 11.
 
 ## Glossary: terms in one line

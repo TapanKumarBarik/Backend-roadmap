@@ -463,6 +463,87 @@
         "b"
       ],
       "explanation": "Equivariance means the set of output rows is the same under reordering, so any symmetric pooling such as a mean gives identical values. Part 1 showed a pooled difference of exactly 0."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Step A read tensor headers. What position storage did GPT-2 small, BERT base and Llama 3 8B have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GPT-2: no table at all, BERT: a 1,024 x 768 table, Llama 3: an 8,192 x 4096 table"
+        },
+        {
+          "id": "b",
+          "text": "All three store a table of 1,024 x 768 numbers, one row per position"
+        },
+        {
+          "id": "c",
+          "text": "GPT-2 and BERT store sinusoidal formulas as code, and Llama 3 stores a learned table"
+        },
+        {
+          "id": "d",
+          "text": "GPT-2: 1,024 x 768 table; BERT: 512 x 768; Llama 3: none, only rope_theta"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The headers show wpe.weight [1024, 768] and bert.embeddings.position_embeddings.weight [512, 768]. No tensor in Llama 3's index has 'position' or 'rot' in its name; its config gives rope_theta 500,000."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Step B compared the cosine similarity of position vectors p and p + k. Which statement matches the output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All three tables were close to 0 at every k, so the learned tables are random noise"
+        },
+        {
+          "id": "b",
+          "text": "The sinusoidal table turned negative at k = 256, while GPT-2's learned table stayed positive"
+        },
+        {
+          "id": "c",
+          "text": "GPT-2's learned table went from 0.997 to -0.446 while the sinusoidal stayed positive"
+        },
+        {
+          "id": "d",
+          "text": "BERT's learned table was above 0.9 at every k up to 256, like GPT-2's at small k"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Near positions were similar in every table, but the shapes differ: GPT-2 0.997 to -0.446, BERT 0.640 to -0.032, sinusoidal 0.973 to 0.340. It describes the tables, not how the models use them."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "On real GPT-2 layer 0 weights, the shuffle test (Step C) gave which largest gaps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.0 without positions and mask; 0.539 with positions; 1.89 with a causal mask alone; 0.970 with both"
+        },
+        {
+          "id": "b",
+          "text": "0.539 in every condition, since the weights are the same in all four runs"
+        },
+        {
+          "id": "c",
+          "text": "0.0 in every condition, since attention is permutation equivariant whatever is added"
+        },
+        {
+          "id": "d",
+          "text": "1.89 without positions and mask, and 0.0 with both positions and the causal mask"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first condition was exactly equivariant on real weights. Each of positions and the causal mask broke the symmetry, and the combination used in training gave 0.970."
     }
   ]
 }
