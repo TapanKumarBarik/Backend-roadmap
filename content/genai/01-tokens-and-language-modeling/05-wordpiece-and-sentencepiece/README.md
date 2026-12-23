@@ -240,6 +240,261 @@ Read the output rather than trusting the lesson: if either model file moves or c
 
 ---
 
+## Going deeper: three small decisions that change what a tokenizer can do
+
+The lesson's table compares the families by name. The differences come down to three concrete decisions, each of which the lab lets you run.
+
+1. **What to merge.** BPE picks the most frequent pair. WordPiece divides that frequency by the frequencies of the two parts, so a pair of very common pieces no longer wins just because both parts are common. The score is $\text{count}(AB) / (\text{count}(A) \times \text{count}(B))$.
+2. **What to do at inference.** WordPiece does not replay merges. It takes the longest vocabulary entry that matches at the start of the word, then repeats on the rest. If any piece cannot be matched, the *whole word* becomes `[UNK]`. That is fast and simple, and it has two consequences: one odd character can erase a whole word, and "longest first" is not "fewest pieces".
+3. **What to do with spaces and unusual characters.** SentencePiece turns spaces into `▁` and works on the raw string, so decoding is a join, but *what survives* depends on the model's normalizer and on its fallback (bytes or an unknown token). Two real models, T5's and a Llama-family one, make opposite choices.
+
+---
+
+## Hands-on lab: score pairs, match greedily, round-trip two real tokenizers
+
+**Goal.** By the end you will have scored merge candidates both ways and seen WordPiece prefer a different pair from BPE, found a word that greedy longest match splits into more pieces than necessary and one it turns into `[UNK]`, tested which of eight awkward strings survive a round trip through T5's and a Llama-family tokenizer, and compared token counts on English, Japanese and Hindi.
+
+**Setup.** Steps 1 and 2 are standard-library Python (Run button). Steps 3 and 4 need `pip install sentencepiece tiktoken` and download two small model files (about 0.8 MB and 0.5 MB) from the Hugging Face Hub the first time. `sentencepiece` 0.2.3 and `tiktoken` 0.14.0 produced the outputs.
+
+### Step 1: Two ways to rank the same pairs
+
+A small corpus of five words with their frequencies, in WordPiece's starting form (first letter bare, later letters marked `##`).
+
+```python
+from collections import Counter
+
+WORDS = {"hug": 10, "pug": 5, "pun": 12, "bun": 4, "hugs": 5}   # word: how often it occurs   (try "hugs": 20)
+
+
+def start_state():
+    """WordPiece style: first letter bare, later letters marked ##."""
+    return [([w[0]] + ["##" + c for c in w[1:]], f) for w, f in WORDS.items()]
+
+
+def stats(corpus):
+    unit, pair = Counter(), Counter()
+    for symbols, f in corpus:
+        for s in symbols:
+            unit[s] += f
+        for p in zip(symbols, symbols[1:]):
+            pair[p] += f
+    return unit, pair
+
+
+unit, pair = stats(start_state())
+rows = []
+for (a, b), n in pair.items():
+    rows.append((n, n / (unit[a] * unit[b]), (a, b)))
+
+print("by frequency (BPE):")
+for n, score, p in sorted(rows, reverse=True)[:4]:
+    print(f"  {p!s:18} count {n:>2}   score {n}/({unit[p[0]]}*{unit[p[1]]}) = {score:.4f}")
+print("by score (WordPiece):")
+for n, score, p in sorted(rows, key=lambda r: r[1], reverse=True)[:4]:
+    print(f"  {p!s:18} count {n:>2}   score {n}/({unit[p[0]]}*{unit[p[1]]}) = {score:.4f}")
+```
+
+**Output:**
+
+```text
+by frequency (BPE):
+  ('##u', '##g')     count 20   score 20/(36*20) = 0.0278
+  ('p', '##u')       count 17   score 17/(17*36) = 0.0278
+  ('##u', '##n')     count 16   score 16/(36*16) = 0.0278
+  ('h', '##u')       count 15   score 15/(15*36) = 0.0278
+by score (WordPiece):
+  ('##g', '##s')     count  5   score 5/(20*5) = 0.0500
+  ('h', '##u')       count 15   score 15/(15*36) = 0.0278
+  ('##u', '##g')     count 20   score 20/(36*20) = 0.0278
+  ('p', '##u')       count 17   score 17/(17*36) = 0.0278
+```
+
+BPE's first choice is `##u` + `##g` (count 20), a pair that is frequent mostly because `##u` is everywhere (36 occurrences). WordPiece's choice is `##g` + `##s` with only 5 occurrences: `##s` occurs only after `##g`, so whenever you see one you also see the other, and the score $5 / (20 \times 5) = 0.05$ is the highest. Different rule, different first merge, therefore a different vocabulary.
+
+### Change one thing and predict
+
+Change the weight of `hugs` from 5 to 20 (the comment on the `WORDS` line shows how). **Before you run it**, predict two things: does WordPiece still pick `##g` + `##s` first, and what happens to its score?
+
+<details>
+<summary>Answer</summary>
+
+by frequency (BPE):
+  ('##u', '##g')     count 35   score 35/(51*35) = 0.0196
+  ('h', '##u')       count 30   score 30/(30*51) = 0.0196
+  ('##g', '##s')     count 20   score 20/(35*20) = 0.0286
+  ('p', '##u')       count 17   score 17/(17*51) = 0.0196
+by score (WordPiece):
+  ('##g', '##s')     count 20   score 20/(35*20) = 0.0286
+  ('h', '##u')       count 30   score 30/(30*51) = 0.0196
+  ('##u', '##g')     count 35   score 35/(51*35) = 0.0196
+  ('p', '##u')       count 17   score 17/(17*51) = 0.0196
+
+Yes, WordPiece still picks `##g` + `##s`, but its score fell from 0.0500 to 0.0286, because `##g` is now much more common (35 occurrences) and the score divides by that. BPE still picks `##u` + `##g`, now with a count of 35. The two rules keep disagreeing: one is rewarded by how often the parts appear together, the other by how little they appear apart.
+</details>
+
+### Step 2: Greedy longest match
+
+The lesson's WordPiece matcher, run on the words of its demo plus three awkward ones, next to a dynamic-programming search for the fewest possible pieces.
+
+```python
+def wordpiece(word, vocab):
+    """Greedy longest match first, as in the lesson; one unmatched piece makes the whole word [UNK]."""
+    pieces, start = [], 0
+    while start < len(word):
+        end, found = len(word), None
+        while start < end:
+            cand = word[start:end] if start == 0 else "##" + word[start:end]
+            if cand in vocab:
+                found = cand
+                break
+            end -= 1
+        if found is None:
+            return ["[UNK]"]
+        pieces.append(found)
+        start = end
+    return pieces
+
+
+def fewest_pieces(word, vocab):
+    """Dynamic programming: the smallest number of vocabulary pieces that spell the word."""
+    best = [0] + [10**9] * len(word)
+    for end in range(1, len(word) + 1):
+        for start in range(end):
+            cand = word[start:end] if start == 0 else "##" + word[start:end]
+            if cand in vocab:
+                best[end] = min(best[end], best[start] + 1)
+    return best[-1]
+
+
+BERT_SUBSET = {"token", "##ization", "play", "##ing", "playing", "##s"}
+for w in ["tokenization", "playings", "playing", "tokenizationq", "xyz"]:
+    print(f"{w:14} -> {wordpiece(w, BERT_SUBSET)}")
+
+toy = {"ab", "a", "##bcd", "##c", "##d"}
+print()
+got = wordpiece("abcd", toy)
+print(f"'abcd' with {sorted(toy)}:")
+print(f"  greedy longest match: {got} ({len(got)} pieces); the fewest possible is {fewest_pieces('abcd', toy)}")
+```
+
+**Output:**
+
+```text
+tokenization   -> ['token', '##ization']
+playings       -> ['playing', '##s']
+playing        -> ['playing']
+tokenizationq  -> ['[UNK]']
+xyz            -> ['[UNK]']
+
+'abcd' with ['##bcd', '##c', '##d', 'a', 'ab']:
+  greedy longest match: ['ab', '##c', '##d'] (3 pieces); the fewest possible is 2
+```
+
+`tokenizationq` has one unmatchable tail, so the whole word becomes `[UNK]`, including the perfectly good `token` and `##ization`. For `abcd` the vocabulary has a two-piece spelling (`a` + `##bcd`), but "longest first" grabs `ab` and is then forced into `##c` and `##d`. This is the same family of effect as greedy BPE in Lesson 03: a fast rule that is consistent with training, not a search for the best split.
+
+### Step 3: Round-trip real models
+
+Encode each awkward string to IDs (what a model would see), decode the IDs, and compare. Note the `sp.decode(sp.encode(text))` form: encoding to *strings* (`out_type=str`) returns the original characters for unknown pieces and would hide the loss.
+
+```python
+import os
+import tempfile
+import urllib.request
+
+import sentencepiece as spm
+
+URLS = {
+    "t5": "https://huggingface.co/google-t5/t5-small/resolve/main/spiece.model",
+    "llama": "https://huggingface.co/hf-internal-testing/llama-tokenizer/resolve/main/tokenizer.model",
+}
+models = {}
+for name, url in URLS.items():
+    path = os.path.join(tempfile.gettempdir(), name + ".spm")
+    if not os.path.exists(path):
+        urllib.request.urlretrieve(url, path)
+    models[name] = spm.SentencePieceProcessor(model_file=path)
+
+samples = {
+    "double space": "a  b",
+    "newline": "a\nb",
+    "tab": "a\tb",
+    "indented code": "if x:\n    return 1",
+    "leading space": " hello",
+    "literal U+2581": "a" + chr(0x2581) + "b",
+    "emoji": "ok " + chr(0x1F680),
+    "Japanese": "今日は",
+}
+for label, text in samples.items():
+    row = []
+    for name, sp in models.items():
+        decoded = sp.decode(sp.encode(text))          # encode to IDs, as a model would see them
+        row.append(f"{name}: {'same' if decoded == text else repr(decoded)}")
+    print(f"{label:15} " + " | ".join(row))
+```
+
+**Output:**
+
+```text
+double space    t5: 'a b' | llama: same
+newline         t5: 'a b' | llama: same
+tab             t5: 'a b' | llama: same
+indented code   t5: 'if x: return 1' | llama: same
+leading space   t5: 'hello' | llama: same
+literal U+2581  t5: 'a b' | llama: 'a b'
+emoji           t5: 'ok  ⁇ ' | llama: same
+Japanese        t5: ' ⁇ ' | llama: same
+```
+
+T5 loses the second space, the newline, the tab and the indentation (everything collapses to single spaces, so `if x:\n    return 1` becomes `if x: return 1`), drops a leading space, and turns the emoji and the Japanese text into `⁇`, its unknown token. The Llama-family model preserves all of them, using byte pieces where it has no entry (`<0x0A>` for a newline, `<0xF0>` and its three neighbours for the emoji). Both treat a literal `▁` in the input as a space, because the escape symbol cannot be told apart from an escaped space: "lossless" has a corner even in the lossless model.
+
+### Step 4: Token counts
+
+On your machine: the same three sentences, counted by the Llama-family SentencePiece model and by two tiktoken encodings.
+
+```python
+import os
+import tempfile
+
+import sentencepiece as spm
+import tiktoken
+
+llama = spm.SentencePieceProcessor(model_file=os.path.join(tempfile.gettempdir(), "llama.spm"))   # downloaded in Step 1
+cl100k = tiktoken.get_encoding("cl100k_base")
+o200k = tiktoken.get_encoding("o200k_base")
+
+samples = {
+    "English": "The capital of Japan is Tokyo, and it is a very large city.",
+    "Japanese": "東京は日本の首都で、とても大きな都市です。",
+    "Hindi": "टोक्यो जापान की राजधानी है और यह बहुत बड़ा शहर है।",
+}
+print(f"{'sample':9} {'chars':>5} {'llama SP':>8} {'(byte pieces)':>13} {'cl100k':>7} {'o200k':>6}")
+for name, s in samples.items():
+    pieces = llama.encode(s, out_type=str)
+    fallback = sum(1 for p in pieces if p.startswith("<0x"))
+    print(f"{name:9} {len(s):>5} {len(pieces):>8} {fallback:>13} {len(cl100k.encode(s)):>7} {len(o200k.encode(s)):>6}")
+```
+
+**Output:**
+
+```text
+sample    chars llama SP (byte pieces)  cl100k  o200k
+English      59       15             0      15     15
+Japanese     21       22             0      21     15
+Hindi        50       53             3      54     15
+```
+
+English costs 15 tokens everywhere. The Japanese sentence is 21 characters and 22, 21 and 15 tokens. The Hindi sentence is 50 characters and costs 53 tokens in the Llama-family model (3 of them byte pieces), 54 in `cl100k_base` and 15 in `o200k_base`. These are single sentences, so treat them as illustrations; they agree with the lesson's point that a vocabulary built mostly on English text spends more tokens on other scripts, and that newer vocabularies have narrowed the gap.
+
+### Stretch
+
+Write a function that, given a SentencePiece model and a string, reports the first position where `decode(encode(text))` differs from the text and names the likely cause (normalizer, unknown token, escape symbol). Run it on a paragraph of your own code. No solution is given.
+
+### What you should have noticed
+
+"WordPiece", "BPE" and "SentencePiece" are not interchangeable labels: they differ in how pairs are scored, in whether encoding replays merges or matches greedily, and in what happens to whitespace and unknown characters. The last one is the one that bites in production, because a tokenizer that silently normalises your text (collapses whitespace, replaces characters with an unknown token) changes the prompt before the model sees it. Test the round trip on your own inputs, with IDs, not strings.
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 Confirm your mastery of tokenizer family trade-offs.
@@ -271,6 +526,25 @@ Languages like Chinese and Japanese have no spaces between words:
 - **Unigram LM (Top-Down):** Starts with a **large** initial vocabulary (e.g. all frequent substrings) and iteratively **prunes** the tokens whose removal hurts the training-corpus likelihood the least.
 - Unigram LM computes a probabilistic score for multiple possible segmentations of the same word, allowing **subword regularization** (stochastically sampling different tokenizations of the same text during training, so the network sees varied segmentations; Lesson 06).
 </details>
+
+---
+
+## Key takeaways
+
+- **How does WordPiece pick a pair differently from BPE?** It divides the pair count by the product of the part counts: on the lab corpus BPE chose `##u` + `##g` (count 20) while WordPiece chose `##g` + `##s` (count 5, score 0.05).
+- **What happens when WordPiece cannot match part of a word?** The whole word becomes `[UNK]`: `tokenizationq` lost its good pieces `token` and `##ization`.
+- **Is greedy longest match the fewest pieces?** No: with `ab`, `a`, `##bcd`, `##c` and `##d` the word `abcd` splits into 3 pieces under longest match, though 2 are possible.
+- **Which normalisations does T5's SentencePiece apply?** It collapses repeated spaces, newlines, tabs and indentation to single spaces, drops a leading space and maps an emoji or Japanese text to its unknown token.
+- **Is the Llama-family model lossless?** It round-tripped every lab string except a literal `▁`, which both models decode as a space, using one byte piece per byte (the newline is the piece for byte 0x0A) where it has no entry.
+- **Why test a round trip with IDs, not strings?** Encoding to strings returns the original characters for unknown pieces, so T5's emoji loss only shows when you decode the IDs.
+
+## Glossary: terms in one line
+
+- **WordPiece**: a subword scheme that scores merges by pair count over the product of part counts and encodes by greedy longest match with `##` continuations.
+- **SentencePiece**: a toolkit that trains BPE or unigram on raw text and writes the space as a visible `▁` symbol.
+- **meta symbol**: the character `▁` (U+2581) that stands in for a space inside SentencePiece pieces.
+- **dummy prefix**: the extra space SentencePiece adds at the start of the text so the first word is spelled like any other.
+- **byte fallback**: spelling a character with no entry as its UTF-8 bytes, written as one piece per byte.
 
 ---
 

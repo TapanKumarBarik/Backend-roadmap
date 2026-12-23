@@ -1,0 +1,470 @@
+{
+  "title": "GenAI Tokens 05: WordPiece and SentencePiece",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/01-tokens-and-language-modeling/05-wordpiece-and-sentencepiece/README.md",
+  "description": "How WordPiece scores and matches, how SentencePiece writes spaces, which models round-trip your text, and what the lab's runs show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does WordPiece mark a piece that continues a word, as in token + ##ization?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With a leading underscore on the first piece"
+        },
+        {
+          "id": "b",
+          "text": "With a ## prefix on every continuation piece"
+        },
+        {
+          "id": "c",
+          "text": "With a trailing space on the last piece"
+        },
+        {
+          "id": "d",
+          "text": "With the symbol ▁ in front of the word"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "WordPiece pre-splits on spaces and writes the pieces of a word after the first with ##. The ▁ symbol is SentencePiece's way of marking where a word starts, and the leading-space convention belongs to byte-level BPE."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does WordPiece use to choose the next merge, according to the Hugging Face course summary in the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The raw pair count, with no other term in the formula"
+        },
+        {
+          "id": "b",
+          "text": "The character length of the merged string, longest first"
+        },
+        {
+          "id": "c",
+          "text": "The pair count divided by the product of the part counts"
+        },
+        {
+          "id": "d",
+          "text": "A random choice among the ten most frequent pairs"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Score = count(AB) / (count(A) x count(B)), which has the shape of pointwise mutual information. It prefers pairs that occur together more often than their parts' frequencies predict, instead of simply the most frequent pair."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Lab Step 1: BPE and WordPiece both ranked the same corpus. What did each choose first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both chose ##u + ##g"
+        },
+        {
+          "id": "b",
+          "text": "BPE chose ##g + ##s; WordPiece chose ##u + ##g"
+        },
+        {
+          "id": "c",
+          "text": "Both chose ##g + ##s"
+        },
+        {
+          "id": "d",
+          "text": "BPE chose ##u + ##g; WordPiece chose ##g + ##s"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "##u + ##g has the highest count (20) because ##u is very common. ##g + ##s occurs only 5 times, but ##s appears only after ##g, so 5 / (20 x 5) = 0.05, the highest score."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Lab Step 1 change: hugs goes from 5 to 20 occurrences. What happens to WordPiece's top score and its choice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The choice stays ##g + ##s but its score drops to 0.029"
+        },
+        {
+          "id": "b",
+          "text": "The choice changes to ##u + ##g because it is now the most frequent"
+        },
+        {
+          "id": "c",
+          "text": "The score rises above 0.05 because hugs is more common"
+        },
+        {
+          "id": "d",
+          "text": "WordPiece can no longer pick a pair because of a tie"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The score of ##g + ##s becomes 20 / (35 x 20) = 0.0286, since ##g is now more common, but every other pair scores 0.0196, so it still wins. BPE keeps ##u + ##g, now with count 35."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "WordPiece tokenizes a word by greedy longest match. If the tail of a word matches nothing in the vocabulary, what is the result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The whole word becomes [UNK]"
+        },
+        {
+          "id": "b",
+          "text": "The matched pieces are kept and the tail is dropped"
+        },
+        {
+          "id": "c",
+          "text": "The tail is spelled in bytes"
+        },
+        {
+          "id": "d",
+          "text": "The word is split into single characters"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In the lesson's matcher one unmatched piece returns ['[UNK]'] for the entire word. The lab shows tokenizationq losing token and ##ization. SentencePiece with byte fallback avoids this loss."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Lab Step 2 the word abcd is split by greedy longest match into 3 pieces. Why not 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No two-piece spelling exists, so three is the minimum"
+        },
+        {
+          "id": "b",
+          "text": "Longest-first takes ab, leaving ##c and ##d; a + ##bcd needs a shorter first step"
+        },
+        {
+          "id": "c",
+          "text": "WordPiece forbids pieces of length four or more in a word"
+        },
+        {
+          "id": "d",
+          "text": "The vocabulary is too small to contain a piece for the tail"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The vocabulary contains a and ##bcd, so two pieces are possible. Greedy longest match is not a search for the fewest pieces; it is a fast rule that must be repeated at inference exactly as at training."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What character does SentencePiece use for an escaped space?",
+      "options": [
+        {
+          "id": "a",
+          "text": "U+0020, a normal space"
+        },
+        {
+          "id": "b",
+          "text": "U+0023, the hash sign"
+        },
+        {
+          "id": "c",
+          "text": "U+00A0, a non-breaking space"
+        },
+        {
+          "id": "d",
+          "text": "U+2581, LOWER ONE EIGHTH BLOCK, drawn as ▁"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The visible symbol is ▁ (U+2581). Escaping makes the whitespace part of the text, so decoding is a join followed by turning ▁ back into a space."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The Llama-family model produced ['▁Hello', ',', '▁▁▁', '▁world', '!'] for 'Hello,    world!'. What do the three ▁ stand for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three letters that were removed from the original text by the model"
+        },
+        {
+          "id": "b",
+          "text": "A paragraph break that was normalised into three block characters"
+        },
+        {
+          "id": "c",
+          "text": "Three of the four spaces; the fourth belongs to the piece ▁world"
+        },
+        {
+          "id": "d",
+          "text": "Three padding tokens added so that the length is a multiple of four"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Four spaces separate the comma from world: three became the piece ▁▁▁ and the fourth is the ▁ at the start of ▁world. Decoding joins the pieces and gets the original back."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the 'dummy prefix' of SentencePiece do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A special token added before every sentence the user writes"
+        },
+        {
+          "id": "b",
+          "text": "A space added at the start, so the first word looks like the others"
+        },
+        {
+          "id": "c",
+          "text": "A deletion of the first character, to make room for the markers"
+        },
+        {
+          "id": "d",
+          "text": "A marker for the end of a word, in place of the end-of-word symbol"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without it the first word would be spelled differently from the same word later in the text. In the lesson's decoder the single leading space is dropped after turning ▁ into a space."
+    },
+    {
+      "id": "q10",
+      "type": "multiple",
+      "text": "Lab Step 3: which of these strings does T5's tokenizer NOT return unchanged after encode and decode? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two spaces in a row"
+        },
+        {
+          "id": "b",
+          "text": "A newline"
+        },
+        {
+          "id": "c",
+          "text": "A tab"
+        },
+        {
+          "id": "d",
+          "text": "The word hello with no special characters"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "T5's normalizer collapses whitespace: the double space, newline and tab all came back as a single space (the lab also lost the indentation of a code sample). Plain text with single spaces is fine."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Lab Step 3: why does the lab decode IDs rather than the string pieces?",
+      "options": [
+        {
+          "id": "a",
+          "text": "IDs are decoded faster than lists of strings are"
+        },
+        {
+          "id": "b",
+          "text": "String pieces cannot contain the symbol ▁ in their text"
+        },
+        {
+          "id": "c",
+          "text": "The model files only accept IDs and refuse strings"
+        },
+        {
+          "id": "d",
+          "text": "Encoding to strings returns the original text for unknown pieces"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With out_type=str T5 returns the surface text of an unknown emoji as its piece, so a decoded string looks identical. Decoding the IDs shows the model's real view, where the emoji and the Japanese sentence became the unknown token (printed as ⁇)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Both T5's and the Llama-family model turned a literal ▁ character in the input into a space. What does that tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The escape symbol looks like an escaped space, so a corner case remains"
+        },
+        {
+          "id": "b",
+          "text": "The two models are broken and need a newer release"
+        },
+        {
+          "id": "c",
+          "text": "Only T5 normalises text, so the Llama model is exempt from this"
+        },
+        {
+          "id": "d",
+          "text": "A literal ▁ is a special token and is mapped to a space on purpose"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Decoding maps every ▁ to a space, so a user's own U+2581 comes back as a space. It is a rare case, but it shows lossless is a property of a design and a configuration, with limits."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does newline survive the Llama-family model but not T5's?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Llama models do not support newlines in their vocabulary"
+        },
+        {
+          "id": "b",
+          "text": "T5 uses UTF-16 internally, which cannot hold a newline character"
+        },
+        {
+          "id": "c",
+          "text": "Llama keeps the text and has byte fallback; T5 normalises whitespace"
+        },
+        {
+          "id": "d",
+          "text": "Newlines are special tokens in T5 and are removed at decoding"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Llama-family model leaves the text alone and spells unknown characters as bytes (the newline is the piece for byte 0x0A). T5's nmt_nfkc normalizer with remove_extra_whitespaces turns it into a space."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The worked example's Japanese message costs 54 tokens in the 32,000-entry model and its English counterpart 19. What is the ratio, and why 15 byte pieces?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 5x; every character of the sentence was spelled in bytes"
+        },
+        {
+          "id": "b",
+          "text": "About 1.3x; the tokenizer is multilingual and treats languages alike"
+        },
+        {
+          "id": "c",
+          "text": "About 2.8x; five characters without an entry took 3 byte pieces each"
+        },
+        {
+          "id": "d",
+          "text": "About 2.8x; Japanese always costs three times as much as English"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "54 / 19 = 2.8. Five kanji had no entry and were spelled as three UTF-8 bytes each (5 x 3 = 15 tokens), while common characters had one piece each. The lesson stresses that one sentence is not a language-wide rate."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Lab Step 4: the Hindi sentence took 53 tokens with the Llama-family model, 54 with cl100k_base and 15 with o200k_base. What is the safest conclusion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Vocabulary design changes a language's cost a lot; measure your text"
+        },
+        {
+          "id": "b",
+          "text": "Hindi is cheap in every tokenizer, so no measurement is needed"
+        },
+        {
+          "id": "c",
+          "text": "o200k_base is always three times shorter than any other tokenizer"
+        },
+        {
+          "id": "d",
+          "text": "Byte pieces make text cheaper, so more of them is better"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One sentence per language is a sample, not a rate, but the 3.5x gap between older and newer vocabularies on this sentence is large enough to justify measuring before choosing a model."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why did SentencePiece matter for models that serve several languages?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It shrinks the vocabulary file by storing pieces as bytes"
+        },
+        {
+          "id": "b",
+          "text": "It needs no language-specific splitter such as MeCab or Jieba"
+        },
+        {
+          "id": "c",
+          "text": "It makes every language cost exactly the same number of tokens"
+        },
+        {
+          "id": "d",
+          "text": "It removes the need for a vocabulary by reading raw bytes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It works on the raw character stream with spaces escaped, so one training pipeline fits languages written without spaces. The vocabulary still reflects whatever text it was trained on, which is why cost can differ between languages."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "How do BPE and the Unigram language model differ in how a vocabulary is built?",
+      "options": [
+        {
+          "id": "a",
+          "text": "BPE starts large and prunes tokens; Unigram adds merges one by one"
+        },
+        {
+          "id": "b",
+          "text": "Both start from whole words and split them until the size is reached"
+        },
+        {
+          "id": "c",
+          "text": "Neither uses a corpus: both are built from a dictionary of words"
+        },
+        {
+          "id": "d",
+          "text": "BPE starts small and merges up; Unigram starts large and prunes down"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Bottom-up merging against top-down pruning by corpus likelihood. Unigram also scores several segmentations of the same word, which allows subword regularization (Lesson 06)."
+    }
+  ]
+}
