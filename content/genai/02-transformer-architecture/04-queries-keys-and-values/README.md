@@ -1,550 +1,261 @@
-# Module 04: Queries, Keys, and Values
+# Queries, Keys, and Values
 
-> **Prerequisites:** [Module 01: The Math You Actually Need](../01-the-math-you-actually-need-vectors-matrices-dot-products/README.md), [Module 03: What Attention Actually Computes](../03-what-attention-actually-computes/README.md)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, Core Model Developers, Deep Learning Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 35m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Queries, Keys, and Values**  
-> $Q, K,$ and $V$ are three learned projections of the same input, each with its own job: $Q$ is what a token is looking for, $K$ is what it offers to be found by, and $V$ is what it hands over once it is found. If you used $X$ itself as both $Q$ and $K$, the score matrix $XX^T$ would be **symmetric** (token $i$ would score token $j$ exactly as token $j$ scores token $i$), and each token's score against itself, $\|\mathbf{x}_i\|^2$, would tend to be the largest in its row. Separate $W_Q$ and $W_K$ remove both limits, and $W_V$ lets what is retrieved differ from what is matched.
+> **The Golden Rule of Queries, Keys, and Values:**
+> **$Q$ is what a position is looking for, $K$ is what it offers to be found by, and $V$ is what it hands over once found, and all three are separate learned projections of the same input.** If $X$ itself served as query and key, the score table $XX^T$ would be symmetric and each token's score against itself would be a squared length. Separate $W_Q$ and $W_K$ remove both limits, and $W_V$ lets what is retrieved differ from what is matched.
 
 ---
 
-## 1. Visual Mental Models: The QKV Triad & Fused Projection
+**The question this lesson answers.** Why does attention use three projections of the input instead of the input itself, and how big are they in real models? After it you can compute $Q$, $K$ and $V$ for a small input, show with numbers what goes wrong when queries and keys are the same, and read the shapes of the three matrices in a real model's files.
 
-In standard self-attention, input representations $X \in \mathbb{R}^{N \times d_{\text{model}}}$ are transformed into three distinct vector sets via learned linear weights:
+## 1. Visual Mental Models: Three Projections of One Input
 
-$$Q = X W_Q \in \mathbb{R}^{N \times d_k}, \quad K = X W_K \in \mathbb{R}^{N \times d_k}, \quad V = X W_V \in \mathbb{R}^{N \times d_v}$$
+Each position's vector $x_i$ (a row of $X$, with $d_{model}$ numbers) is multiplied by three learned matrices:
 
-In production GPU runtimes, executing three separate matrix multiplications ($X W_Q, X W_K, X W_V$) under-utilizes hardware. Instead, modern engines fuse the weights into a single combined projection matrix $W_{QKV} \in \mathbb{R}^{d_{\text{model}} \times (2d_k + d_v)}$ and slice the output:
+$$Q = X W_Q \in \mathbb{R}^{n \times d_k}, \qquad K = X W_K \in \mathbb{R}^{n \times d_k}, \qquad V = X W_V \in \mathbb{R}^{n \times d_v}$$
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant In as Input X [N x d]
-    participant Fused as Fused W_QKV
-    participant Attn as Attention (Q,K,V)
-
-    In->>Fused: Single Batched GEMM: X @ W_QKV
-    Note over Fused: 1 Tensor Core kernel (reads X once) -> [N x 3d]
-    Fused->>Attn: Slices Q, K, V -> P = Softmax(Q @ K^T / sqrt(d_k))
-    Attn-->>In: Emits Y = P @ V
-```
-
----
-
-## 2. Why Not Use $X$ Directly? The Math of $Q = K = X$
-
-Why can't a model simply use its input embeddings directly, $Q = K = X$? Look at the score matrix that would produce, $S = X X^T$:
-
-- It is **symmetric**: $S_{i, j} = \mathbf{x}_i \cdot \mathbf{x}_j = \mathbf{x}_j \cdot \mathbf{x}_i = S_{j, i}$. Token $i$ can never score token $j$ higher than token $j$ scores token $i$, so a relation like "a verb looks at its subject, but the subject does not look back at the verb" cannot be expressed.
-- Its diagonal is a squared length: $S_{i, i} = \mathbf{x}_i \cdot \mathbf{x}_i = \|\mathbf{x}_i\|^2$.
-
-The **Cauchy-Schwarz inequality** says that for any two real vectors $\mathbf{a}$ and $\mathbf{b}$:
-
-$$|\mathbf{a} \cdot \mathbf{b}| \le \|\mathbf{a}\| \|\mathbf{b}\|$$
-
-with equality exactly when $\mathbf{a}$ and $\mathbf{b}$ are linearly dependent (they lie on the same line). Apply it to one row of $S$: $S_{i, j} \le \|\mathbf{x}_i\| \|\mathbf{x}_j\|$. That is at most $S_{i, i} = \|\mathbf{x}_i\|^2$ **only when** $\|\mathbf{x}_j\| \le \|\mathbf{x}_i\|$. So:
-
-- If all the vectors have the same length (for example, after normalizing them to length 1), then $S_{i, i} \ge S_{i, j}$ for every $j$: each token scores highest against itself.
-- If they do not, there is **no such guarantee**. For $\mathbf{x}_i = (1, 0)$ and $\mathbf{x}_j = (5, 0)$, the self-score is $1$ and the score against the longer vector is $5$.
-
-In practice the vectors in a layer have similar lengths, so a token's score against itself **tends** to win its row. The Reformer paper, which ties queries and keys on purpose, makes the same observation: a vector's dot product with itself will almost always be larger than its dot product with a vector at another position, so it forbids a token from attending to itself unless the token has no other target (see Section 4 and Further reading). The effect is real and manageable. It is not an inevitable collapse.
-
-With separate projections the scores are $S = (X W_Q)(X W_K)^T = X \, (W_Q W_K^T) \, X^T$. The matrix $W_Q W_K^T$ is generally **not symmetric**, so $S$ is not symmetric either, and $S_{i, i} = \mathbf{x}_i (W_Q W_K^T) \mathbf{x}_i^T$ is no longer a squared length. A token can score another token higher than itself, and token $i$ can attend to token $j$ without token $j$ attending back. (Tying $W_Q = W_K = W$ gives $S = (XW)(XW)^T$: symmetric again, with the same diagonal story in the projected space.)
-
-**Step 1: Tied Projections (`Q = K = X` or `W_Q = W_K`)**
+The queries and keys must have the same width $d_k$ so that they can be dotted; the values may have a different width $d_v$. (In the Transformer paper, $d_k = d_v = 64$ for each of the 8 heads.) The scores are $Q K^T$, an $n \times n$ table, and the output is the softmax of the scores, times $V$.
 
 ```mermaid
 flowchart TD
-    D1["Scores symmetric: S[i][j] = S[j][i]<br/>Diagonal: x_i · x_i = ||x_i||^2"] --> D4["Token i cannot score j more than j scores i<br/>Self-score tends to win its row"]
+    X["X: one row per position"] --> Q["Q = X W_Q: what each position looks for"]
+    X --> K["K = X W_K: what each position offers"]
+    X --> V["V = X W_V: what each position hands over"]
+    Q --> S["Scores Q K^T, softmax, then weights times V"]
+    K --> S
+    V --> S
 ```
 
-**Step 2: Separate Projections (`Q = X W_Q, K = X W_K`)**
-
-```mermaid
-flowchart TD
-    P1["Q_i = x_i W_Q (what i seeks) & K_j = x_j W_K (what j offers)"] --> P3["Scores asymmetric — Q_i · K_j can exceed Q_i · K_i<br/>Verb can attend to subject without subject attending back"]
-```
+The matching (query against key) and the content that is passed on (the value) are separate questions, so they get separate matrices. A position can be easy to find for one reason and contribute something quite different once found.
 
 ---
 
-## 3. Systematic Q, K, V Functionality Matrix
+## 2. Why Not Use $X$ Directly? Queries and Keys That Are the Same
 
-| Vector Projection | Mathematical Definition | Analogy in Database / Search | Geometric Dimensionality | Decoupling Responsibility | Consequence if Tied to Another Matrix |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Query ($Q$)** | $X W_Q$ | SQL `WHERE` clause or Search Query | $\mathbb{R}^{N \times d_k}$ | Defines what features the current token is actively seeking | If $W_Q = W_K$, the scores become symmetric and a token's self-score is a squared length, which tends to win its row |
-| **Key ($K$)** | $X W_K$ | Indexed Table Column / Document Header | $\mathbb{R}^{N \times d_k}$ | Defines what features this token advertises to potential queries | If $W_K = W_V$, matching criteria and retrieved content are conflated |
-| **Value ($V$)** | $X W_V$ | Retrieved Row Content / Payload | $\mathbb{R}^{N \times d_v}$ | Encodes the actual semantic payload to pass to the next layer | If $W_V = I$, output is constrained to linear combinations of inputs |
+Suppose $Q = K = X$. The score table is $S = XX^T$, and two things follow:
 
----
+- **It is symmetric**: $S_{ij} = x_i \cdot x_j = x_j \cdot x_i = S_{ji}$. Position $i$ can never score position $j$ differently from how $j$ scores $i$, so a relation that runs one way (a verb looks for its subject, but the subject does not need to look for the verb) cannot be expressed.
+- **Its diagonal is a squared length**: $S_{ii} = x_i \cdot x_i = \|x_i\|^2$.
 
-## 4. In Practice: Tying Q and K on Purpose (the Reformer)
+The Cauchy-Schwarz inequality says $|a \cdot b| \le \|a\| \, \|b\|$. Applied to a row of $S$, $S_{ij} \le \|x_i\| \|x_j\|$, which is at most $S_{ii} = \|x_i\|^2$ **only when** $\|x_j\| \le \|x_i\|$. So if all vectors have the same length, each token scores highest against itself (ties are possible). If they do not, there is no such guarantee: for $x_i = (1, 0)$ and $x_j = (5, 0)$ the self-score is 1 and the score against the longer vector is 5.
 
-Sharing one projection for queries and keys does not break a model. At least one well-known architecture does it deliberately. The **Reformer** (Kitaev, Kaiser and Levskaya, 2020) uses *shared-QK* attention: queries and keys come from the same projection, with each key scaled to unit length. It needs the two to share a space so that one hash function can place each query and the keys it should attend to in the same bucket.
-
-Two findings from the paper are worth knowing:
-
-1. **The self-score problem is real, and it is handled with a mask.** Because a vector's dot product with itself will almost always be larger than its dot product with a vector at another position, the Reformer forbids a token from attending to itself, except when the token has no other valid target (the first token of a sequence, for example). This is in Section 2 of the paper.
-2. **Tying did not cost accuracy in its experiments.** On enwik8 and imagenet64, a shared query-key space did not perform worse than separate projections (Section 5, Figure 3).
-
-So the honest summary is narrower than "never share $W_Q$ and $W_K$". Tying removes the asymmetry and gives a token's self-score an advantage that has to be dealt with; in return it saves parameters and makes the hashing trick possible. Most widely used models, GPT-2 and Llama among them, keep separate query and key projections.
-
-### How to Check Your Own Model
-
-If you train or modify attention, measure it instead of assuming. For each layer, compute the average share of attention that each token puts on itself:
-
-$$\text{Diagonal Ratio} = \frac{1}{N} \sum_{i=1}^N \text{Attention}_{i, i}$$
-
-and compare it with a baseline model that uses separate projections, trained the same way. Look closely at layers where it is far higher. There is no universal threshold: a high ratio is not automatically a bug, because some heads of healthy models do put most of their attention on the current token.
+With separate projections, $S = (X W_Q)(X W_K)^T = X \,(W_Q W_K^T)\, X^T$. The matrix $W_Q W_K^T$ is in general not symmetric, so $S$ is not, and $S_{ii}$ is no longer a squared length. (If $W_Q = W_K = W$ then $S = (XW)(XW)^T$ is symmetric again, in the projected space.)
 
 ---
 
-## 5. Multi-Language Production Implementations
+## 3. Worked Example: Same Input, Tied and Separate
 
-### Go: Production Fused QKV Projection & Self-Score Audit
+> [!NOTE]
+> **A constructed example.** The three token vectors and the three matrices are made up so the arithmetic is easy to follow. No trained model produced them. Every number below is printed by the program in Section 4.
 
-```go
-// Package qkv implements fused QKV projection GEMM, tensor slicing,
-// and an audit of whether each token's score is highest against itself.
-package main
+Take three tokens with $d_{model} = 2$: $x_0 = [1, 0]$, $x_1 = [5, 0]$, $x_2 = [0, 2]$.
 
-import (
-	"fmt"
-	"math"
-	"math/rand"
-)
+**Tied ($Q = K = X$).** The score table is
 
-type Matrix [][]float64
+$$XX^T = \begin{bmatrix} 1 & 5 & 0 \\ 5 & 25 & 0 \\ 0 & 0 & 4 \end{bmatrix}$$
 
-// NewMatrix allocates a zeroed 2D matrix.
-func NewMatrix(rows, cols int) Matrix {
-	m := make(Matrix, rows)
-	for i := range m {
-		m[i] = make([]float64, cols)
-	}
-	return m
-}
+It is symmetric, and its diagonal $1, 25, 4$ is the squared lengths of the three vectors. Token 0 gives a score of 1 to itself and 5 to token 1, which has the same direction but is longer, so token 0's highest-scoring key is not itself. Scaled to length 1 (the same three directions), the self-score is the largest in each row (ties allowed, because tokens 0 and 1 point the same way).
 
-// FusedQKVProjector manages single-GEMM projections for transformer attention.
-type FusedQKVProjector struct {
-	DModel int
-	WQKV   Matrix // Shape: [DModel x 3*DModel]
-}
+**Separate.** Use $W_Q = \begin{bmatrix} 1 & 2 \\ 0 & 1 \end{bmatrix}$, $W_K = \begin{bmatrix} 1 & 0 \\ 1 & 1 \end{bmatrix}$ and $W_V = \begin{bmatrix} 2 & 0 \\ 0 & 1 \end{bmatrix}$:
 
-func NewFusedQKVProjector(dModel int) *FusedQKVProjector {
-	p := &FusedQKVProjector{
-		DModel: dModel,
-		WQKV:   NewMatrix(dModel, 3*dModel),
-	}
-	// Initialize weights
-	for i := 0; i < dModel; i++ {
-		for j := 0; j < 3*dModel; j++ {
-			p.WQKV[i][j] = (rand.Float64() - 0.5) / math.Sqrt(float64(dModel))
-		}
-	}
-	return p
-}
+$$Q = \begin{bmatrix} 1 & 2 \\ 5 & 10 \\ 0 & 2 \end{bmatrix}, \quad K = \begin{bmatrix} 1 & 0 \\ 5 & 0 \\ 2 & 2 \end{bmatrix}, \quad V = \begin{bmatrix} 2 & 0 \\ 10 & 0 \\ 0 & 2 \end{bmatrix}, \quad QK^T = \begin{bmatrix} 1 & 5 & 6 \\ 5 & 25 & 30 \\ 0 & 0 & 4 \end{bmatrix}$$
 
-// ProjectAndSlice executes single fused GEMM: X @ W_QKV, then slices Q, K, V.
-func (p *FusedQKVProjector) ProjectAndSlice(X Matrix) (Q, K, V Matrix) {
-	N := len(X)
-	d := p.DModel
-
-	// 1. Single Fused GEMM: Out = X @ WQKV (N x 3*d)
-	fusedOut := NewMatrix(N, 3*d)
-	for i := 0; i < N; i++ {
-		for j := 0; j < 3*d; j++ {
-			sum := 0.0
-			for k := 0; k < d; k++ {
-				sum += X[i][k] * p.WQKV[k][j]
-			}
-			fusedOut[i][j] = sum
-		}
-	}
-
-	// 2. Slice into Q, K, V
-	Q = NewMatrix(N, d)
-	K = NewMatrix(N, d)
-	V = NewMatrix(N, d)
-
-	for i := 0; i < N; i++ {
-		copy(Q[i], fusedOut[i][0:d])
-		copy(K[i], fusedOut[i][d:2*d])
-		copy(V[i], fusedOut[i][2*d:3*d])
-	}
-
-	return Q, K, V
-}
-
-// AuditDiagonalBias tests if the diagonal scores dominate every row.
-func AuditDiagonalBias(scores Matrix) (isDiagonalDominant bool, diagonalMaxCount int) {
-	N := len(scores)
-	maxOnDiagonal := 0
-
-	for i := 0; i < N; i++ {
-		maxVal := scores[i][0]
-		maxIdx := 0
-		for j := 1; j < N; j++ {
-			if scores[i][j] > maxVal {
-				maxVal = scores[i][j]
-				maxIdx = j
-			}
-		}
-		if maxIdx == i {
-			maxOnDiagonal++
-		}
-	}
-
-	return maxOnDiagonal == N, maxOnDiagonal
-}
-
-func main() {
-	rand.Seed(42)
-	N := 5
-	D := 8
-
-	X := NewMatrix(N, D)
-	for i := 0; i < N; i++ {
-		for j := 0; j < D; j++ {
-			X[i][j] = rand.Float64() - 0.5
-		}
-	}
-
-	// Case 1: Unprojected Attention (Q = K = X): the score matrix is symmetric
-	unprojectedScores := NewMatrix(N, N)
-	for i := 0; i < N; i++ {
-		for j := 0; j < N; j++ {
-			sum := 0.0
-			for k := 0; k < D; k++ {
-				sum += X[i][k] * X[j][k]
-			}
-			unprojectedScores[i][j] = sum
-		}
-	}
-
-	bias1, count1 := AuditDiagonalBias(unprojectedScores)
-	fmt.Println("=== SELF-SCORE AUDIT ===")
-	fmt.Printf("Case 1: No Projections (Q = K = X)\n")
-	fmt.Printf("  Rows whose maximum is on the diagonal: %d / %d\n", count1, N)
-	fmt.Printf("  Is the diagonal the maximum of every row? %v (the scores are symmetric, and the diagonal is a squared length)\n\n", bias1)
-
-	// Case 2: Separate Fused Projections
-	projector := NewFusedQKVProjector(D)
-	Q, K, _ := projector.ProjectAndSlice(X)
-
-	projectedScores := NewMatrix(N, N)
-	for i := 0; i < N; i++ {
-		for j := 0; j < N; j++ {
-			sum := 0.0
-			for k := 0; k < D; k++ {
-				sum += Q[i][k] * K[j][k]
-			}
-			projectedScores[i][j] = sum
-		}
-	}
-
-	bias2, count2 := AuditDiagonalBias(projectedScores)
-	fmt.Printf("Case 2: Separate Learned Projections (Q = X@Wq, K = X@Wk)\n")
-	fmt.Printf("  Rows whose maximum is on the diagonal: %d / %d\n", count2, N)
-	fmt.Printf("  Is the diagonal the maximum of every row? %v (not guaranteed either way: the scores are no longer symmetric)\n", bias2)
-}
-```
+The table is no longer symmetric: token 0 scores token 2 at 6, while token 2 scores token 0 at 0. And token 0's score for itself, 1, is below its score for token 2, 6; the diagonal is no longer a squared length. So token 0 can look to token 2 without token 2 looking back, which is what the paper's three roles make possible.
 
 ---
 
-### Node.js / TypeScript: Fused QKV Projection & Attention Head Engine
+## 4. Runnable Python Example: Tied and Separate Scores
 
-```typescript
-// qkvProjectionEngine.ts
-// Memory-efficient fused QKV projection engine with typed array slicing.
-
-export class QKVProjectionEngine {
-  private dModel: number;
-  private wQKV: Float32Array; // Flattened [dModel x 3*dModel]
-
-  constructor(dModel: number) {
-    this.dModel = dModel;
-    this.wQKV = new Float32Array(dModel * (3 * dModel));
-
-    // Xavier initialization
-    const scale = Math.sqrt(2.0 / (dModel + 3 * dModel));
-    for (let i = 0; i < this.wQKV.length; i++) {
-      this.wQKV[i] = (Math.random() - 0.5) * 2 * scale;
-    }
-  }
-
-  /**
-   * Performs fused matrix multiply and returns Q, K, and V typed views.
-   */
-  public project(X: Float32Array, seqLen: number): {
-    Q: Float32Array;
-    K: Float32Array;
-    V: Float32Array;
-  } {
-    const d = this.dModel;
-    const stride = 3 * d;
-    const fusedOut = new Float32Array(seqLen * stride);
-
-    // GEMM: fusedOut = X @ wQKV
-    for (let i = 0; i < seqLen; i++) {
-      const xOffset = i * d;
-      const outOffset = i * stride;
-      for (let j = 0; j < stride; j++) {
-        let sum = 0;
-        for (let k = 0; k < d; k++) {
-          sum += X[xOffset + k] * this.wQKV[k * stride + j];
-        }
-        fusedOut[outOffset + j] = sum;
-      }
-    }
-
-    // Allocate separate Q, K, V buffers
-    const Q = new Float32Array(seqLen * d);
-    const K = new Float32Array(seqLen * d);
-    const V = new Float32Array(seqLen * d);
-
-    for (let i = 0; i < seqLen; i++) {
-      const src = i * stride;
-      const dst = i * d;
-      Q.set(fusedOut.subarray(src, src + d), dst);
-      K.set(fusedOut.subarray(src + d, src + 2 * d), dst);
-      V.set(fusedOut.subarray(src + 2 * d, src + 3 * d), dst);
-    }
-
-    return { Q, K, V };
-  }
-}
-
-// Execution and Verification
-const engine = new QKVProjectionEngine(4);
-const mockX = new Float32Array([
-  0.5, 0.1, -0.2, 0.8,
-  -0.4, 0.9, 0.3, 0.1,
-  0.2, -0.5, 0.7, -0.3,
-]);
-
-const { Q, K, V } = engine.project(mockX, 3);
-console.log("=== TYPESCRIPT FUSED QKV VERIFICATION ===");
-console.log(`Q Tensor Elements: ${Q.length} (3 tokens x 4 dims)`);
-console.log(`K Tensor Elements: ${K.length}`);
-console.log(`V Tensor Elements: ${V.length}`);
-```
-
----
-
-### Python: PyTorch Tied vs. Separate Q/K Scores & Fused QKV Benchmark
+The program uses only the standard library, so the Run button runs it in your browser. The output shown was produced by running it; the last two lines are the sizes of real models, taken from their files (see Going deeper).
 
 ```python
-"""
-qkv_projections.py
-Shows what tying queries and keys does to the score matrix (it becomes symmetric, and its
-diagonal is a squared length), and benchmarks GPU latency between 3 separate Linear layers
-and 1 fused Linear layer.
-"""
+import math
 
-import time
-import torch
-import torch.nn as nn
 
-def verify_tied_qk_scores():
-    print("=== 1. What Q = K = X does to the score matrix ===")
-    torch.manual_seed(1)
-    seq_len = 5
-    d_model = 8
-    X = torch.randn(seq_len, d_model)
+def matmul(a, b):
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
 
-    # A. No projections: Q = K = X
-    scores_tied = X @ X.T
-    print(f"Scores (X @ X^T):\n{scores_tied.round(decimals=2)}")
-    # These two hold for any X, whatever the seed:
-    assert torch.allclose(scores_tied, scores_tied.T), "X @ X^T is symmetric"
-    assert torch.allclose(scores_tied.diagonal(), X.pow(2).sum(dim=1)), "the diagonal is the squared length"
-    print("Symmetric: True   Diagonal equals squared lengths: True")
 
-    # Cauchy-Schwarz bounds each score by a product of two lengths, so the self-score
-    # is only guaranteed to win when no other vector is longer. Scale every row to length 1:
-    unit = X / X.norm(dim=1, keepdim=True)
-    unit_scores = unit @ unit.T
-    assert bool((unit_scores.diagonal().unsqueeze(1) >= unit_scores - 1e-6).all()), "equal lengths: the diagonal wins every row"
-    print("All rows scaled to length 1: the diagonal is the maximum of every row: True")
+def transpose(a):
+    return [list(r) for r in zip(*a)]
 
-    # ...and when lengths differ, a longer vector beats the self-score:
-    longer = torch.tensor([[1.0, 0.0], [5.0, 0.0]])
-    s = longer @ longer.T
-    print(f"Vectors (1, 0) and (5, 0):\n{s}")
-    assert s[0, 1] > s[0, 0], "token 0 scores higher against the longer vector than against itself"
 
-    # B. Separate projections: Q = X @ W_q, K = X @ W_k
-    W_q = torch.randn(d_model, d_model)
-    W_k = torch.randn(d_model, d_model)
-    Q, K = X @ W_q, X @ W_k
-    scores_sep = Q @ K.T
-    print(f"\nSeparate projections (Q @ K^T):\n{scores_sep.round(decimals=2)}")
-    assert not torch.allclose(scores_sep, scores_sep.T), "separate projections give an asymmetric score matrix"
-    print("Symmetric: False (token i can score token j differently from how j scores i)\n")
+def show(name, m):
+    print(name)
+    for row in m:
+        print("  " + "  ".join(f"{v:7.2f}" for v in row))
 
-def benchmark_fused_vs_unfused():
-    print("=== 2. Hardware Benchmark: 3 Unfused Linears vs. 1 Fused Linear ===")
-    d_model = 4096
-    batch = 4
-    seq_len = 2048
-    device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    x = torch.randn(batch, seq_len, d_model, device=device)
+X = [[1.0, 0.0], [5.0, 0.0], [0.0, 2.0]]           # three made-up token vectors
 
-    # 3 Separate Layers
-    l_q = nn.Linear(d_model, d_model, bias=False).to(device)
-    l_k = nn.Linear(d_model, d_model, bias=False).to(device)
-    l_v = nn.Linear(d_model, d_model, bias=False).to(device)
+# 1. No projections: Q = K = X
+S = matmul(X, transpose(X))
+show("scores with Q = K = X:", S)
+print("symmetric:", all(S[i][j] == S[j][i] for i in range(3) for j in range(3)))
+print("diagonal:", [S[i][i] for i in range(3)], "= squared lengths", [sum(v * v for v in r) for r in X])
+print("best key for token 0:", max(range(3), key=lambda j: S[0][j]), "(token 0 itself is index 0)")
 
-    # 1 Fused Layer
-    l_fused = nn.Linear(d_model, 3 * d_model, bias=False).to(device)
+# 2. The same vectors scaled to length 1: now the diagonal wins every row
+U = [[v / math.sqrt(sum(w * w for w in r)) for v in r] for r in X]
+SU = matmul(U, transpose(U))
+print("\nunit-length rows, self-score is the largest in its row (ties allowed):",
+      all(SU[i][i] >= max(SU[i]) - 1e-12 for i in range(3)))
 
-    # Warmup
-    _ = l_q(x); _ = l_k(x); _ = l_v(x)
-    _ = l_fused(x)
-    if torch.cuda.is_available(): torch.cuda.synchronize()
+# 3. Separate projections
+W_Q = [[1.0, 2.0], [0.0, 1.0]]
+W_K = [[1.0, 0.0], [1.0, 1.0]]
+W_V = [[2.0, 0.0], [0.0, 1.0]]
+Q, K, V = matmul(X, W_Q), matmul(X, W_K), matmul(X, W_V)
+show("\nQ = X W_Q:", Q)
+show("K = X W_K:", K)
+show("V = X W_V:", V)
+S2 = matmul(Q, transpose(K))
+show("scores Q K^T:", S2)
+print("symmetric:", all(S2[i][j] == S2[j][i] for i in range(3) for j in range(3)))
+print("token 0 scores token 2:", S2[0][2], " token 2 scores token 0:", S2[2][0])
+print("token 0 scores itself:", S2[0][0], " and token 2:", S2[0][2])
 
-    # Benchmark Unfused
-    t0 = time.perf_counter()
-    for _ in range(50):
-        q, k, v = l_q(x), l_k(x), l_v(x)
-    if torch.cuda.is_available(): torch.cuda.synchronize()
-    t_unfused = (time.perf_counter() - t0) * 20
-
-    # Benchmark Fused
-    t0 = time.perf_counter()
-    for _ in range(50):
-        qkv = l_fused(x)
-        q, k, v = torch.chunk(qkv, 3, dim=-1)
-    if torch.cuda.is_available(): torch.cuda.synchronize()
-    t_fused = (time.perf_counter() - t0) * 20
-
-    print(f"Unfused (3x GEMMs) Latency: {t_unfused:.2f} ms")
-    print(f"Fused   (1x GEMM)  Latency: {t_fused:.2f} ms")
-    print(f"Ratio (unfused / fused):    {t_unfused / t_fused:.2f}x")
-
-if __name__ == "__main__":
-    verify_tied_qk_scores()
-    benchmark_fused_vs_unfused()
+# 4. Sizes of the three projections in two real models
+print("\nLlama 3 8B per layer: W_Q 4096 x", 32 * 128, " W_K 4096 x", 8 * 128, " W_V 4096 x", 8 * 128,
+      " -> fused output width", 32 * 128 + 8 * 128 + 8 * 128)
+print("GPT-2 small per layer: one fused matrix 768 x", 3 * 768)
 ```
 
----
+**Output:**
 
-## 6. Practical Hands-On Verification Workflows
-
-### Verification 1: Tied Queries and Keys Give a Symmetric Score Matrix
-
-```bash
-python -c "
-import numpy as np
-X = np.array([[1.0, 0.0], [5.0, 0.0], [0.0, 2.0]])
-S = X @ X.T
-print(S)
-print('Symmetric:', np.allclose(S, S.T))
-print('Diagonal equals squared lengths:', np.allclose(np.diag(S), (X ** 2).sum(axis=1)))
-print('Token 0 scores highest against itself:', np.argmax(S[0]) == 0)
-"
-```
-
-*Expected Terminal Output:*
 ```text
-[[ 1.  5.  0.]
- [ 5. 25.  0.]
- [ 0.  0.  4.]]
-Symmetric: True
-Diagonal equals squared lengths: True
-Token 0 scores highest against itself: False
+scores with Q = K = X:
+     1.00     5.00     0.00
+     5.00    25.00     0.00
+     0.00     0.00     4.00
+symmetric: True
+diagonal: [1.0, 25.0, 4.0] = squared lengths [1.0, 25.0, 4.0]
+best key for token 0: 1 (token 0 itself is index 0)
+
+unit-length rows, self-score is the largest in its row (ties allowed): True
+
+Q = X W_Q:
+     1.00     2.00
+     5.00    10.00
+     0.00     2.00
+K = X W_K:
+     1.00     0.00
+     5.00     0.00
+     2.00     2.00
+V = X W_V:
+     2.00     0.00
+    10.00     0.00
+     0.00     2.00
+scores Q K^T:
+     1.00     5.00     6.00
+     5.00    25.00    30.00
+     0.00     0.00     4.00
+symmetric: False
+token 0 scores token 2: 6.0  token 2 scores token 0: 0.0
+token 0 scores itself: 1.0  and token 2: 6.0
+
+Llama 3 8B per layer: W_Q 4096 x 4096  W_K 4096 x 1024  W_V 4096 x 1024  -> fused output width 6144
+GPT-2 small per layer: one fused matrix 768 x 2304
 ```
 
-Token 0 is the vector $(1, 0)$. Token 1, the longer vector $(5, 0)$ on the same line, beats its self-score. This is why Cauchy-Schwarz alone does not guarantee that the diagonal wins.
+---
 
-### Verification 2: Checking Fused Layer Parameter Shapes
+## 5. In Practice: Tying Q and K on Purpose (the Reformer)
 
-Inspect how modern models implement QKV in weights:
+Sharing one projection for queries and keys does not break a model, and at least one published architecture does it deliberately. The Reformer (Kitaev, Kaiser and Levskaya, 2020, [arXiv:2001.04451](https://arxiv.org/abs/2001.04451)) uses a "shared-QK Transformer" for its locality-sensitive-hashing attention: one linear layer produces both queries and keys, with a separate one for $V$. The paper reports two things that matter here:
 
-```bash
-python -c "
-from transformers import AutoConfig
-cfg = AutoConfig.from_pretrained('gpt2')
-print('Hidden Dim:', cfg.n_embd)
-print('Fused Attention Weight Dim: 3 * d_model =', 3 * cfg.n_embd)
-"
-```
+1. **The self-score problem is real, and it is handled with a mask.** The paper says that a query's dot product with itself "will almost always be greater than the dot product of a query vector with a vector at another position", so it forbids a token from attending to itself, "except in situations where a token has no other valid attention targets (e.g. the first token in a sequence)".
+2. **Sharing did not cost quality in its experiments.** On enwik8 and imagenet64 (Figure 3, left), "a shared query-key space does not perform worse than regular attention"; on enwik8 it appeared to train slightly faster.
 
-*Expected Output:*
+So the honest summary is narrower than "never share $W_Q$ and $W_K$": tying removes the asymmetry and gives the self-score an advantage that has to be dealt with, in exchange for fewer parameters and the possibility of hashing queries and keys together. In the two models whose files were opened for this lesson the query and key weights are not shared: Llama 3 stores `q_proj` and `k_proj` as separate tensors, and GPT-2's stored matrix has room for three different 768-wide projections.
+
+---
+
+## Going deeper: the three matrices in real models
+
+The shapes below are from the models' own files and configs.
+
+| Model | Query | Key | Value | Source |
+| :--- | :--- | :--- | :--- | :--- |
+| Llama 3 8B | $4096 \times 4096$ (32 heads of 128) | $4096 \times 1024$ (8 heads of 128) | $4096 \times 1024$ | `config.json` of `NousResearch/Meta-Llama-3-8B`; the weight index lists `q_proj`, `k_proj`, `v_proj` as separate tensors |
+| GPT-2 small | one stored matrix of $768 \times 2304$ for all three, which is $3 \times 768$ | | | the tensor `h.0.attn.c_attn.weight` in the file of `openai-community/gpt2` |
+
+- **Not every model keeps $K$ and $V$ as wide as $Q$.** Llama 3 8B has 32 query heads and 8 key/value heads, so $W_K$ and $W_V$ each hold a quarter as many numbers as $W_Q$: 4,194,304 against 16,777,216. Several query heads share one key/value head (grouped-query attention). Foundations lesson 06 prices the effect on the key-value cache.
+- **One matrix or three.** GPT-2 stores its three projections as one $768 \times 2304$ matrix and cuts the result into three; Llama 3 stores them separately. They compute the same thing: stacking the three matrices side by side and multiplying once gives the three products side by side. For Llama 3 8B the stacked width is $4096 + 1024 + 1024 = 6144$. This lesson does not claim a speed difference, because none was measured.
+- **Check your own model.** If you modify attention, measure rather than assume: for each layer, compute the average attention weight that each token puts on itself, $\frac{1}{n}\sum_i P_{ii}$, and compare it with a baseline trained the same way. There is no universal threshold, since some heads of healthy models do put most of their weight on the current token.
+
+---
+
+## Hands-on lab: tie, untie, and read the shapes
+
+**Goal.** By the end you will have reproduced the tied and separate score tables, tied the two projections again and seen the symmetry return, and checked the shapes of a real model's attention matrices.
+
+**Setup.** Python 3, standard library only (Run button) for steps 1 to 3. Step 4 needs a browser or `curl` and network access.
+
+1. **Run the program.** The output should match the one printed above exactly.
+2. **Break the symmetry yourself.** Change `W_K` to another $2 \times 2$ matrix and run it. Find one pair $(i, j)$ for which `S2[i][j]` and `S2[j][i]` differ.
+3. **Tie them.** Set `W_K = W_Q` and run it.
+4. **Read a real file.** Open `https://huggingface.co/NousResearch/Meta-Llama-3-8B/resolve/main/config.json` and find `num_attention_heads`, `num_key_value_heads` and `hidden_size`. The head width is `hidden_size / num_attention_heads`; the query width is `num_attention_heads` times that, and the key and value widths are `num_key_value_heads` times that. The answers should be 4096, 1024 and 1024.
+
+### Change one thing and predict
+
+In step 3, with $W_K = W_Q$, **before you run it**, predict the score table $S_2$ and whether it is symmetric.
+
+<details>
+<summary>Answer</summary>
+
+$Q = K = X W_Q$ = rows $[1, 2]$, $[5, 10]$, $[0, 2]$, and the table is
+
 ```text
-Hidden Dim: 768
-Fused Attention Weight Dim: 3 * d_model = 2304
+[[  5,  25,   4],
+ [ 25, 125,  20],
+ [  4,  20,   4]]
 ```
 
----
-
-## 7. Operational Validation Checkpoints
-
-### Scenario 1: Why Not Compute Attention as $Q V^T$?
-<details>
-<summary><strong>Question:</strong> An engineer proposes eliminating the Key projection ($K$) and computing attention scores directly as $S = Q V^T$. What is the fatal flaw in this design?</summary>
-
-**Answer:**
-This design conflates the **matching criterion** with the **retrieved content**:
-1. **Dimension Constraint:** The Key dimension $d_k$ must equal the Query dimension $d_k$ to compute the dot product. However, the Value dimension $d_v$ does not mathematically need to match $d_k$. Conflating them limits architectural flexibility.
-2. **Representational Interference:** A token may need to advertise a simple structural attribute (e.g., *"I am a plural subject noun"*) to attract verbs, while carrying rich, nuanced semantic payload in $V$ (e.g., *"detailed description of an autonomous submarine"*). 
-
-If $K$ and $V$ are tied, adjusting the weights to improve retrieval content directly corrupts the matching score, causing severe optimization interference during gradient descent.
+It is symmetric again (token 0 scores token 1 at 25 and token 1 scores token 0 at 25), and its diagonal $5, 125, 4$ is the squared lengths of the rows of $Q$. Tying the two projections gives back the symmetry, in the projected space.
 </details>
 
-### Scenario 2: GPU Memory Coalescing with Fused QKV
-<details>
-<summary><strong>Question:</strong> Why does executing one fused projection $W_{QKV} \in \mathbb{R}^{d \times 3d}$ achieve higher Tensor Core throughput than launching three separate kernels for $W_Q, W_K,$ and $W_V$?</summary>
+### Stretch
 
-**Answer:**
-1. **Kernel Launch Overhead:** Launching three distinct CUDA kernels incurs driver and GPU dispatch overhead three times instead of once.
-2. **Memory Bandwidth & SRAM Reuse:** In a fused GEMM, the input activation matrix $X$ is read from GPU High Bandwidth Memory (HBM) into fast on-chip SRAM registers **once**. In three unfused operations, $X$ is loaded from HBM three separate times, saturating the GPU memory bus.
-3. **GEMM Tiling Efficiency:** Larger matrix dimensions allow CUDA warp schedulers to partition work into larger $128 \times 128$ compute tiles, maximizing hardware Model FLOPs Utilization (MFU).
-</details>
+Find $W_Q$ and $W_K$ (both $2 \times 2$) such that, for the same $X$, token 0's highest-scoring key is itself and token 1's highest-scoring key is token 0. Is it possible when the matrices are tied? No solution is given.
 
-### Scenario 3: Decoupled Multi-Query and Grouped-Query Attention
-<details>
-<summary><strong>Question:</strong> In modern architectures (like Llama-3), there are 32 Query heads but only 8 Key and 8 Value heads (Grouped-Query Attention, GQA). How does this affect the dimensions of the fused $W_{QKV}$ projection matrix?</summary>
+### What you should have noticed
 
-**Answer:**
-In standard Multi-Head Attention (MHA), $Q, K,$ and $V$ all have identical dimensions ($d_{\text{model}}$). 
-
-In GQA with a 4:1 ratio:
-- $Q$ has dimension: $32 \times 128 = 4,096$.
-- $K$ has dimension: $8 \times 128 = 1,024$.
-- $V$ has dimension: $8 \times 128 = 1,024$.
-
-The total fused projection matrix $W_{QKV}$ has output dimension:
-$$d_Q + d_K + d_V = 4,096 + 1,024 + 1,024 = \mathbf{6,144}$$
-(instead of $3 \times 4096 = 12,288$ in MHA). 
-
-This reduces the parameter count of the attention projections and slashes KV-cache memory consumption by $4\times$.
-</details>
+The three roles are three different matrices applied to the same vectors. With one matrix for queries and keys the score table is forced to be symmetric, which separate matrices avoid. Real models differ in how many numbers they give each role, and the shapes in the files show it.
 
 ---
 
-## 8. Summary & Next Steps
+## Key takeaways
 
-Queries, Keys, and Values form the cornerstone of transformer attention mechanisms. Remember:
-- $Q$ defines the search intent; $K$ defines the matching signature; $V$ carries the payload.
-- Separate $W_Q$ and $W_K$ projections let attention scores be asymmetric and stop a token's self-score from being a squared length. Tying them is possible (the Reformer does it, and masks the diagonal), but then both effects have to be managed.
-- Fusing $W_Q, W_K, W_V$ into a single $W_{QKV}$ matrix maximizes GPU Tensor Core throughput.
-- Modern architectures (GQA) reduce $K$ and $V$ dimensions to compress memory while keeping full $Q$ expressivity.
+- **What are Q, K and V?** Three learned projections of the same input: $Q = XW_Q$ is what each position looks for, $K = XW_K$ what it offers to be found by, and $V = XW_V$ what it hands over.
+- **Which widths must match?** Queries and keys share $d_k$ so they can be dotted; the values may have a different $d_v$ (both are 64 per head in the original paper).
+- **What goes wrong if queries and keys are both X?** The score table $XX^T$ is symmetric and its diagonal is the squared lengths (1, 25, 4 in the lab), so token 0 scored itself 1 and a longer parallel token 5.
+- **What do separate matrices change?** The table is no longer symmetric: in the lab token 0 scored token 2 at 6 while token 2 scored token 0 at 0.
+- **Is sharing Q and K always wrong?** No: the Reformer shares them, masks a token's attention to itself, and reports no loss in quality on enwik8 and imagenet64.
+- **Are the three matrices the same size in real models?** Not always: Llama 3 8B has $W_Q$ of 4096 by 4096 and $W_K$, $W_V$ of 4096 by 1024 each.
+
+## Glossary: terms in one line
+
+- **query**: the vector a position uses to look for relevant positions.
+- **key**: the vector a position offers to be matched against queries.
+- **value**: the vector a position contributes to the output when attended to.
+- **head width**: $d_k$, the length of a query or key vector in one head.
+- **shared-QK attention**: using one projection for both queries and keys, as the Reformer does.
+- **grouped-query attention**: several query heads sharing one key/value head, so $W_K$ and $W_V$ are narrower than $W_Q$.
 
 ---
 
-## Further reading & sources
+## Further Reading & Sources
 
-- [Attention Is All You Need](https://arxiv.org/abs/1706.03762) - Vaswani et al., 2017: defines scaled dot-product attention with learned $W_Q$, $W_K$ and $W_V$.
-- [Reformer: The Efficient Transformer](https://arxiv.org/abs/2001.04451) - Kitaev, Kaiser and Levskaya, 2020: shared-QK attention, why it masks a token's attention to itself (Section 2), and the finding that sharing did not cost accuracy (Section 5, Figure 3).
-- [Fast Transformer Decoding: One Write-Head is All You Need](https://arxiv.org/abs/1911.02150) - Shazeer, 2019: multi-query attention, the first step toward the shared K and V heads in Scenario 3.
-- [GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints](https://arxiv.org/abs/2305.13245) - Ainslie et al., 2023: grouped-query attention, the design Scenario 3 describes.
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Section 3.2: queries, keys and values, the projections $W^Q$, $W^K$, $W^V$ and $d_k = d_v = 64$.
+- [Reformer: The Efficient Transformer (Kitaev, Kaiser and Levskaya, 2020)](https://arxiv.org/abs/2001.04451) - shared-QK attention, the masking of self-attention, and the experiment on its effect (Section 5, Figure 3).
+- [NousResearch/Meta-Llama-3-8B](https://huggingface.co/NousResearch/Meta-Llama-3-8B) - a public mirror of the Llama 3 8B config and weight index.
+- [openai-community/gpt2](https://huggingface.co/openai-community/gpt2) - the GPT-2 small weights file, with the shapes of its attention tensors.
 
 ---
 
 ## Next
 
-Continue to [Module 05: Self-Attention Step by Step, By Hand](../05-self-attention-step-by-step-by-hand/README.md) to calculate a complete numeric forward pass of self-attention using pencil-and-paper arithmetic.
+Continue to **[05-self-attention-step-by-step-by-hand](../05-self-attention-step-by-step-by-hand/README.md)** to compute a complete self-attention layer, from $X$ to the output, with every number written out.
