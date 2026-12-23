@@ -311,6 +311,275 @@ curl -s http://localhost:8000/metrics | grep -E "^vllm:.*(cache_usage|num_reques
 
 ---
 
+## Going deeper: where "quadratic" starts to hurt, and what a KV block is
+
+Two things in this lesson are stated and not worked: that attention costs the square of the length, and that the KV cache is allocated in blocks. Both have numbers you can compute.
+
+**Counting the quadratic.** Attention for one head and one layer, on a prompt of N tokens with head dimension d, does two things for every token: a dot product of length d with every token it may look at (the scores), then a weighted sum of d-long vectors over the same tokens. For N tokens that is N × N × d multiply-adds for each, so **2dN² multiply-adds**, which is 4dN² FLOPs: the formula of the Section 5 program, per head and layer. Lab Step 1 counts the multiply-adds in a plain-Python attention and finds exactly 2dN² (131,072 at N = 128, d = 4) and exactly 4 times more for every doubling. With a causal mask a token looks only backwards, so the count is 2d × N(N+1)/2: 0.504 of the full count at N = 128, which approaches one half.
+
+**But the whole prompt is not quadratic.** A transformer layer also multiplies every token by its weight matrices (the projections and the feed-forward network), at 2 FLOPs per weight per token, and that part grows only linearly with N. For Llama-3.1-70B the layers hold 855,638,016 weights each (attention 150,994,944, feed-forward 704,643,072; lab Step 2 rebuilds the model's 70,553,706,496 parameters from its config and finds 2 × that equal to the 141,107,412,992 bytes in the published safetensors index). So the layers' matrix work is 2 × 80 × 855,638,016, which is 136.9 GFLOPs per token, while attention is 4 × 80 × 64 × 128 = 2,621,440 × N² FLOPs. Setting them equal:
+
+$$4 L\, Q\, d\, N^2 = 2 L\, W\, N \quad\Longrightarrow\quad N^{*} = \frac{W}{2\, Q\, d} = \frac{855{,}638{,}016}{2 \times 64 \times 128} \approx 52{,}000 \text{ tokens}$$
+
+Below about 52,000 tokens the matrix products cost more than attention (about 104,000 with a causal mask, which halves attention); above it attention takes over. In the lab, attention is 1.9% of the work at 1,024 tokens, 7.3% at 4,096, 38.6% at 32,768 and 71.5% at 131,072, and doubling the prompt multiplies the total by 2.04 at the short end and 3.11 at the long end, never the 4 of the textbook rule. The square is real, and it dominates only on long prompts.
+
+**What this does not say.** These are operation counts, not seconds: nothing here measures latency, and generating tokens one at a time is limited by how fast the weights and the KV cache can be read, which counting FLOPs does not show. FlashAttention (the lesson's link) changes how attention reads memory, not these counts.
+
+**A KV block.** The cache holds 320 KiB per token for Llama-3.1-70B (2 × 80 layers × 8 KV heads × 128 × 2 bytes). A server that allocates it in **blocks** of 16 tokens (the idea of PagedAttention: [Kwon et al.](https://arxiv.org/abs/2309.06180), whose abstract says memory "can be significantly wasted by fragmentation and redundant duplication" when KV memory is managed inefficiently) hands a request a new block whenever its last one fills, so a request wastes at most 15 tokens. A request of 85,000 tokens takes 5,313 blocks, which is 85,008 token slots, 8 of them empty: 25.94 GiB. Compare a policy that reserves room for the longest allowed request (131,072 tokens, 40 GiB) up front for every request: lab Step 3 shows it fits 10 requests in the 400 GiB pool whatever their length, where blocks fit 15 requests of 85,000 tokens, 40 of 32,000 and 163 of 8,000. The reserve-the-maximum row is a hypothetical policy used for contrast, and the 400 GiB is the lesson's own assumption; the paper's measured gains (it reports 2 to 4 times the throughput of the systems it compared with) are theirs, not something this lab reproduced.
+
+---
+
+## Hands-on lab: count the square, find the crossover, size the pool, fit a prompt
+
+**Goal.** By the end you will have counted the multiply-adds in a real attention loop, found the length at which attention overtakes the rest of the layer's arithmetic for Llama-3.1-70B, sized a KV pool with and without blocks and without GQA, and fitted a conversation into a context window with real token counts.
+
+**Setup.** Steps 1 to 3 are standard-library Python (Run button). Step 4 needs `pip install transformers` (`transformers` 5.27.1 and `tokenizers` 0.23.3 produced the output) and downloads the Llama 3 tokenizer files, about 9 MB, no weights; a warning that PyTorch was not found is harmless.
+
+### Step 1: Count the multiply-adds in attention
+
+```python
+import math
+import random
+
+
+def attention(q, k, v, causal=False):
+    """Naive single-head attention. Returns the output rows and the number of multiply-adds it spent."""
+    n, d = len(q), len(q[0])
+    madds = 0
+    out = []
+    for i in range(n):
+        limit = i + 1 if causal else n              # a causal mask lets token i see tokens 0..i only
+        scores = []
+        for j in range(limit):
+            scores.append(sum(q[i][t] * k[j][t] for t in range(d)) / math.sqrt(d))
+            madds += d                              # one dot product of length d
+        top = max(scores)
+        weights = [math.exp(s - top) for s in scores]
+        total = sum(weights)
+        weights = [w / total for w in weights]
+        row = [0.0] * d
+        for j in range(limit):
+            for t in range(d):
+                row[t] += weights[j] * v[j][t]
+                madds += 1                          # one multiply-add of the weighted sum
+        out.append(row)
+    return out, madds
+
+
+rng = random.Random(0)
+D = 4
+print(f"head dimension d = {D}; multiply-adds for one head in one layer")
+print(f"{'N':>5} {'full':>9} {'x previous':>10} {'2*d*N^2':>9} {'causal':>9} {'causal / full':>13}")
+previous = None
+for n in (8, 16, 32, 64, 128):
+    q, k, v = ([[rng.random() for _ in range(D)] for _ in range(n)] for _ in range(3))
+    _, full = attention(q, k, v)
+    _, causal = attention(q, k, v, causal=True)
+    assert full == 2 * D * n * n and causal == 2 * D * n * (n + 1) // 2
+    print(f"{n:>5} {full:>9,} {(f'{full / previous:.2f}' if previous else '-'):>10} {2 * D * n * n:>9,} {causal:>9,} {causal / full:>13.3f}")
+    previous = full
+```
+
+**Output:**
+
+```text
+head dimension d = 4; multiply-adds for one head in one layer
+    N      full x previous   2*d*N^2    causal causal / full
+    8       512          -       512       288         0.562
+   16     2,048       4.00     2,048     1,088         0.531
+   32     8,192       4.00     8,192     4,224         0.516
+   64    32,768       4.00    32,768    16,640         0.508
+  128   131,072       4.00   131,072    66,048         0.504
+```
+
+The count is exactly 2dN² and every doubling of N multiplies it by exactly 4. The causal version (a token sees only itself and the tokens before it) does 2d × N(N+1)/2 and falls toward half of the full count (0.504 at N = 128).
+
+### Step 2: When does attention overtake the rest?
+
+```python
+# Llama-3.1-70B, from its config.json (the public copies on Hugging Face agree)
+LAYERS, HIDDEN, INTERMEDIATE, VOCAB = 80, 8192, 28672, 128256
+Q_HEADS, KV_HEADS, HEAD_DIM = 64, 8, 128
+
+attention_weights = 2 * HIDDEN * HIDDEN + 2 * HIDDEN * KV_HEADS * HEAD_DIM    # Q and O are HIDDEN x HIDDEN; K and V are HIDDEN x (KV heads x head dim)
+mlp_weights = 3 * HIDDEN * INTERMEDIATE                                       # gate, up and down projections
+layer_weights = attention_weights + mlp_weights
+parameters = LAYERS * (layer_weights + 2 * HIDDEN) + HIDDEN + 2 * VOCAB * HIDDEN   # + the norm weights and the input and output embeddings
+print(f"parameters from the config: {parameters:,}")
+assert parameters * 2 == 141_107_412_992      # 2 bytes each = the total_size in the model's model.safetensors.index.json
+print(f"x 2 bytes = {parameters * 2:,} bytes = the total_size in the published safetensors index")
+
+# One prompt of N tokens (prefill). A matrix product costs 2 FLOPs per weight per token.
+per_token_linear = 2 * LAYERS * layer_weights                    # the layers' matrix products, per token
+per_token_sq_attention = 4 * LAYERS * Q_HEADS * HEAD_DIM         # QK^T and attention x V, times N^2 (the lesson's formula)
+print(f"\nlinear work: {per_token_linear / 1e9:.1f} GFLOPs per token; attention work: {per_token_sq_attention:,} x N^2 FLOPs")
+print(f"{'N':>8} {'linear TFLOPs':>14} {'attention TFLOPs':>17} {'attention share':>16} {'total vs row above':>18}")
+previous_total = None
+for n in (1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072):
+    linear = per_token_linear * n / 1e12
+    attention = per_token_sq_attention * n * n / 1e12
+    total = linear + attention
+    growth = f"{total / previous_total:.2f}" if previous_total else "-"
+    print(f"{n:>8,} {linear:>14,.1f} {attention:>17,.1f} {attention / total:>15.1%} {growth:>18}")
+    previous_total = total
+
+crossover = layer_weights / (2 * Q_HEADS * HEAD_DIM)             # attention FLOPs = linear FLOPs when 4*Q*d*N^2 = 2*W*N
+print(f"\nattention work equals the layers' matrix work at N = {crossover:,.0f} tokens (about {2 * crossover:,.0f} with a causal mask)")
+```
+
+**Output:**
+
+```text
+parameters from the config: 70,553,706,496
+x 2 bytes = 141,107,412,992 bytes = the total_size in the published safetensors index
+
+linear work: 136.9 GFLOPs per token; attention work: 2,621,440 x N^2 FLOPs
+       N  linear TFLOPs  attention TFLOPs  attention share total vs row above
+   1,024          140.2               2.7            1.9%                  -
+   2,048          280.4              11.0            3.8%               2.04
+   4,096          560.8              44.0            7.3%               2.08
+   8,192        1,121.5             175.9           13.6%               2.15
+  16,384        2,243.0             703.7           23.9%               2.27
+  32,768        4,486.0           2,814.7           38.6%               2.48
+  65,536        8,972.0          11,259.0           55.7%               2.77
+ 131,072       17,944.0          45,036.0           71.5%               3.11
+
+attention work equals the layers' matrix work at N = 52,224 tokens (about 104,448 with a causal mask)
+```
+
+The assertion passes: the layer shapes of the config give 70,553,706,496 parameters, and at 2 bytes each that is the published size. The attention column matches the lesson's own table (2.7, 44.0, 2,814.7, 45,036.0 TFLOPs at 1,024, 4,096, 32,768 and 131,072 tokens), and next to the matrix-product column it is 1.9% of the work at 1,024 tokens and 71.5% at 131,072. The break-even is about 52,000 tokens (about 104,000 with a causal mask), matching the formula in the text.
+
+### Step 3: Size a KV pool
+
+```python
+import math
+
+GIB = 1024 ** 3
+LAYERS, KV_HEADS, HEAD_DIM, PRECISION = 80, 8, 128, 2        # Llama-3.1-70B, 16-bit cache
+BLOCK = 16                                                   # tokens per PagedAttention block
+POOL_GIB = 400                                               # the lesson's ASSUMED room for the cache
+MAX_MODEL_LEN = 131_072
+
+
+def bytes_per_token(kv_heads=KV_HEADS):
+    return 2 * LAYERS * kv_heads * HEAD_DIM * PRECISION
+
+
+def reserved_gib(tokens, kv_heads=KV_HEADS):
+    """Reserve room for the longest possible request, whatever this one needs."""
+    return MAX_MODEL_LEN * bytes_per_token(kv_heads) / GIB
+
+
+def paged_gib(tokens, kv_heads=KV_HEADS):
+    """Allocate whole blocks as the request grows."""
+    return math.ceil(tokens / BLOCK) * BLOCK * bytes_per_token(kv_heads) / GIB
+
+
+print(f"{bytes_per_token():,} bytes per token = {bytes_per_token() / 1024:.0f} KiB; pool = {POOL_GIB} GiB")
+print(f"{'tokens per request':>18} | {'reserve max length':>20} | {'paged blocks':>26} | {'paged waste':>12}")
+for tokens in (1_000, 8_000, 32_000, 85_000):
+    fit_reserved = int(POOL_GIB // reserved_gib(tokens))
+    fit_paged = int(POOL_GIB // paged_gib(tokens))
+    waste = math.ceil(tokens / BLOCK) * BLOCK - tokens
+    print(f"{tokens:>18,} | {fit_reserved:>5} requests fit | {fit_paged:>5} requests ({paged_gib(tokens):>6.2f} GiB each) | {waste:>3} tokens")
+
+print(f"\nthe same pool and requests of 85,000 tokens, if the model had no GQA (64 KV heads): {int(POOL_GIB // paged_gib(85_000, kv_heads=64))} fits")
+```
+
+**Output:**
+
+```text
+327,680 bytes per token = 320 KiB; pool = 400 GiB
+tokens per request |   reserve max length |               paged blocks |  paged waste
+             1,000 |    10 requests fit |  1300 requests (  0.31 GiB each) |   8 tokens
+             8,000 |    10 requests fit |   163 requests (  2.44 GiB each) |   0 tokens
+            32,000 |    10 requests fit |    40 requests (  9.77 GiB each) |   0 tokens
+            85,000 |    10 requests fit |    15 requests ( 25.94 GiB each) |   8 tokens
+
+the same pool and requests of 85,000 tokens, if the model had no GQA (64 KV heads): 1 fits
+```
+
+Blocks matter most when requests are short: the same 400 GiB holds 1,300 requests of 1,000 tokens, where a maximum-length reservation holds 10. At 85,000 tokens the waste is 8 token slots out of 85,008. The last line is the next exercise.
+
+### Change one thing and predict
+
+Set `kv_heads=64` for the 85,000-token request, as the output's last line does, and then change `PRECISION` to 1 (an 8-bit cache). Before you run it, predict how many 85,000-token requests the 400 GiB pool holds for a model with 64 KV heads, at 2 bytes and at 1 byte.
+
+<details>
+<summary>Answer</summary>
+
+One request at 2 bytes: with 64 KV heads each token costs 8 times as much (2,560 KiB), a request needs 207.5 GiB, and 400 / 207.5 rounds down to 1, against 15 with the 8 KV heads of the real model. At 1 byte a request needs about 103.8 GiB and 3 fit. Grouped-query attention (8 instead of 64) is the difference between 1 request and 15 on this pool, and halving the precision doubles what is left (1 to 3, because of rounding down).
+</details>
+
+### Step 4: Fit a conversation into a window
+
+A 12-exchange conversation about a lease, a new question, a pretend 1,024-token window and 300 tokens reserved for the answer. The counts include the chat framing, from the real Llama 3 template.
+
+```python
+from transformers import AutoTokenizer
+
+tok = AutoTokenizer.from_pretrained("NousResearch/Meta-Llama-3-8B-Instruct")
+WINDOW = 1024            # a pretend small window, so that the trimming shows up
+MAX_NEW = 300            # tokens reserved for the answer
+
+SYSTEM = {"role": "system", "content": "You answer questions about a lease."}
+history = []
+for k in range(1, 13):
+    history.append({"role": "user", "content": f"Question {k}: what does clause {k} of the lease say about notice periods, repairs and who pays when something breaks?"})
+    history.append({"role": "assistant", "content": f"Clause {k} says that notice must be written, that routine repairs are the tenant's job, and that damage to the structure is paid by the landlord."})
+new_question = {"role": "user", "content": "Question 13: and what about the deposit?"}
+
+
+def prompt_tokens(chat):
+    ids = tok.apply_chat_template(chat, tokenize=True, add_generation_prompt=True)
+    return len(ids["input_ids"] if hasattr(ids, "keys") else ids)
+
+
+def fit(history, new_question):
+    """Drop the oldest exchange (a user message and the assistant's answer) until prompt + MAX_NEW fits in the window."""
+    kept = list(history)
+    while prompt_tokens([SYSTEM] + kept + [new_question]) + MAX_NEW > WINDOW and kept:
+        kept = kept[2:]
+    return kept
+
+
+full = [SYSTEM] + history + [new_question]
+n_in = prompt_tokens(full)
+print(f"whole history: {n_in} prompt tokens + {MAX_NEW} reserved = {n_in + MAX_NEW}; the window is {WINDOW}")
+print(f"fits: {n_in + MAX_NEW <= WINDOW}; the largest max_tokens that would have been accepted: {WINDOW - n_in}")
+
+kept = fit(history, new_question)
+n_kept = prompt_tokens([SYSTEM] + kept + [new_question])
+print(f"\nafter dropping the oldest exchanges: kept {len(kept) // 2} of 12, {n_kept} prompt tokens + {MAX_NEW} = {n_kept + MAX_NEW}")
+print("oldest kept question:", kept[0]["content"][:12], "...")
+assert n_kept + MAX_NEW <= WINDOW
+per_exchange = (prompt_tokens([SYSTEM] + history[:2] + [new_question]) - prompt_tokens([SYSTEM, new_question]))
+print(f"one exchange costs {per_exchange} tokens, so the 12 would cost {12 * per_exchange} on their own")
+```
+
+**Output:**
+
+```text
+whole history: 824 prompt tokens + 300 reserved = 1124; the window is 1024
+fits: False; the largest max_tokens that would have been accepted: 200
+
+after dropping the oldest exchanges: kept 10 of 12, 692 prompt tokens + 300 = 992
+oldest kept question: Question 3:  ...
+one exchange costs 66 tokens, so the 12 would cost 792 on their own
+```
+
+The whole history needs 824 + 300 = 1,124 tokens, 100 more than the window, which is the arithmetic of the lesson's first scenario: a request whose input is "under the limit" still fails because the reservation counts. The largest `max_tokens` that would have been accepted is 1,024 - 824 = 200. Dropping the two oldest exchanges (66 tokens each) gives 692 + 300 = 992, which fits. Each exchange costs 66 tokens, framing included.
+
+### Stretch
+
+Change `fit()` so that it never drops the first exchange and removes exchanges from the middle instead, then decide with the "Lost in the Middle" section in front of you which policy is better for a question about the first exchange, and test your answer on a prompt where the answer sits in exchange 1. No solution is given.
+
+### What you should have noticed
+
+"Attention is quadratic" is exact for the attention operation (Step 1), but a whole prompt is a sum of a linear part and a quadratic one, and the quadratic one wins only past tens of thousands of tokens (Step 2). The memory that limits how many long requests run at once is the KV cache, and its size is set by the model's KV head count and by how it is allocated (Step 3). And a request fits only if the input **plus** the reserved output fits (Step 4).
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 ### Scenario 1: The Invisible Truncation Trap
@@ -353,6 +622,25 @@ To resolve this:
 2. **Inject structural indexing:** Add section headers and token bookmarks (e.g., `[Document 10: Section 4.2]`).
 3. **Repeat user instructions at the end:** Place the exact query and required output schema at the very end of the prompt so the final attention layers attend directly to the objective before generation starts.
 </details>
+
+---
+
+## Key takeaways
+
+- **How many operations does attention for one head and layer cost?** 2dN² multiply-adds, exactly: the plain-Python count was 131,072 at N = 128 and d = 4, 4 times more for every doubling, and about half of that with a causal mask (0.504).
+- **When does the quadratic part dominate a whole prompt?** Only past about 52,000 tokens for Llama-3.1-70B (W / (2Qd), with W = 855,638,016 weights per layer); attention was 1.9% of the work at 1,024 tokens, 38.6% at 32,768 and 71.5% at 131,072.
+- **Is doubling the prompt always 4 times the work?** No: the total grew 2.04 times from 1,024 to 2,048 tokens and 3.11 times from 65,536 to 131,072, because the matrix products grow only linearly.
+- **How big is the KV cache per token?** 320 KiB for Llama-3.1-70B (2 × 80 layers × 8 KV heads × 128 × 2 bytes); with 64 KV heads instead of 8 an 85,000-token request needs 207.5 GiB, and a 400 GiB pool holds 1 such request instead of 15.
+- **What does allocating KV memory in 16-token blocks buy?** A request wastes at most 15 token slots (8 of 85,008 at 85,000 tokens), while a reserve-the-maximum policy fitted 10 requests in the same pool whatever their length; the pool of 400 GiB is the lesson's assumption.
+- **When does a request fit the window?** When input plus the reserved output fits: 824 prompt tokens plus 300 reserved was 1,124 in a 1,024 window and failed, and the largest max_tokens accepted would have been 200.
+
+## Glossary: terms in one line
+
+- **context window**: the maximum number of tokens, input plus requested output together, that a model can process in one request.
+- **KV cache**: the keys and values computed for every earlier token and kept in GPU memory so each new token only attends to them instead of recomputing them.
+- **grouped-query attention (GQA)**: several query heads share one KV head, which shrinks the KV cache by the sharing ratio (8 KV heads for 64 query heads in Llama-3.1-70B).
+- **KV block (PagedAttention)**: a fixed-size chunk of KV memory, 16 tokens in the lesson, handed to a request as it grows so that waste stays under one block per request.
+- **crossover length**: the prompt length at which the quadratic attention work equals the linear matrix-product work of the layers, about 52,000 tokens for Llama-3.1-70B.
 
 ---
 

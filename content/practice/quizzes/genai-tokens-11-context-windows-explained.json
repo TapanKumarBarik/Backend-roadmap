@@ -1,0 +1,514 @@
+{
+  "title": "GenAI Tokens 11: Context windows explained",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/01-tokens-and-language-modeling/11-context-windows-explained/README.md",
+  "description": "Counting the quadratic cost of attention, where it overtakes the rest of the prompt, KV cache size with GQA and blocks, and fitting input plus reserved output into a window.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Lab Step 1: how many multiply-adds does the plain-Python attention spend for one head with d = 4 on N = 128 tokens, without a mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16,384, which is just 128 x 128 pairs"
+        },
+        {
+          "id": "b",
+          "text": "66,048, which is the count with a causal mask"
+        },
+        {
+          "id": "c",
+          "text": "131,072, which is 2 x 4 x 128 x 128"
+        },
+        {
+          "id": "d",
+          "text": "262,144, which is twice the formula's answer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The scores are N x N dot products of length d and the weighted sum is N x N more multiply-adds of length d, so 2dN^2 = 131,072. 66,048 is what the causal version spent."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Lab Step 1, what happened to the count of multiply-adds every time N doubled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It multiplied by exactly 2"
+        },
+        {
+          "id": "b",
+          "text": "It multiplied by exactly 4"
+        },
+        {
+          "id": "c",
+          "text": "It grew by a constant amount"
+        },
+        {
+          "id": "d",
+          "text": "It stayed the same"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every row of the table (8, 16, 32, 64, 128) was 4.00 times the row above: the work is proportional to N^2."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a causal mask do to the count in Lab Step 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It removes the quadratic growth, so that the work becomes linear"
+        },
+        {
+          "id": "b",
+          "text": "It doubles the count, since both directions are then computed"
+        },
+        {
+          "id": "c",
+          "text": "It changes nothing at all: the mask is applied after the work"
+        },
+        {
+          "id": "d",
+          "text": "It looks only backwards, so the count approaches half (0.504 at N = 128)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Token i looks at tokens 0 to i, so the pairs are N(N+1)/2 instead of N^2. The growth is still quadratic; only the constant halves."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the formula for attention have two terms (4dN^2 FLOPs is 2 x 2dN^2)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One N x N x d pass makes the scores and another applies them to the values"
+        },
+        {
+          "id": "b",
+          "text": "One term is for the keys and the other term is for the queries alone"
+        },
+        {
+          "id": "c",
+          "text": "One is for the forward pass and the other one is for the backward pass"
+        },
+        {
+          "id": "d",
+          "text": "One is for each layer and the other is for each head of the layer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each of the two matrix products costs N x N x d multiply-adds, and each multiply-add is 2 FLOPs, giving 4dN^2 per head and layer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Lab Step 2, what is the config-derived parameter count of Llama-3.1-70B checked against?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 141,107,412,992-byte total_size in the safetensors index, 2 bytes a parameter"
+        },
+        {
+          "id": "b",
+          "text": "The model's name, which says 70B, taken as exact down to the last digit"
+        },
+        {
+          "id": "c",
+          "text": "The number of GPUs that appear in the lesson's own worked example"
+        },
+        {
+          "id": "d",
+          "text": "The size of the KV cache that is needed for one token, in bytes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "70,553,706,496 parameters x 2 bytes = 141,107,412,992 bytes, which is the metadata total_size in model.safetensors.index.json. The name 70B is only an approximation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Lab Step 2: at about what prompt length does attention work equal the matrix-product work of the layers for Llama-3.1-70B (no causal discount)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 5,200 tokens"
+        },
+        {
+          "id": "b",
+          "text": "About 131,072 tokens, the model's maximum"
+        },
+        {
+          "id": "c",
+          "text": "About 52,000 tokens"
+        },
+        {
+          "id": "d",
+          "text": "About 520,000 tokens"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Setting 4 L Q d N^2 = 2 L W N gives N = W / (2 Q d) = 855,638,016 / 16,384, about 52,224. With a causal mask attention halves and the crossover doubles to about 104,000."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the Lab Step 2 table, attention's share of the prompt's FLOPs at 1,024 tokens and at 131,072 tokens was:",
+      "options": [
+        {
+          "id": "a",
+          "text": "50% at both lengths"
+        },
+        {
+          "id": "b",
+          "text": "1.9% and 71.5%"
+        },
+        {
+          "id": "c",
+          "text": "1.9% and 25%"
+        },
+        {
+          "id": "d",
+          "text": "71.5% and 1.9%"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Attention was 2.7 of 142.9 TFLOPs at 1,024 tokens and 45,036 of 62,980 at 131,072. It grows with N and dominates only on long prompts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why did the total work grow by only 3.11 times, not 4 times, from 65,536 to 131,072 tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FlashAttention removes a quarter of the work for long prompts"
+        },
+        {
+          "id": "b",
+          "text": "The causal mask halves the work whatever the prompt length"
+        },
+        {
+          "id": "c",
+          "text": "Longer prompts reuse the cache that shorter ones have left"
+        },
+        {
+          "id": "d",
+          "text": "The matrix products grow only linearly, and they are part of the total"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Attention quadruples, but the linear part only doubles; the mix at 65,536 tokens is 55.7% attention, so the total grows by a factor between 2 and 4."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A reader says: 'FlashAttention turns the quadratic cost of attention into a linear one.' According to the lesson, what is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is right: the number of operations then becomes linear in N, as claimed"
+        },
+        {
+          "id": "b",
+          "text": "It reduces the memory traffic of attention, not the growth in operations"
+        },
+        {
+          "id": "c",
+          "text": "It only works for prompts that are shorter than about 1,024 tokens in all"
+        },
+        {
+          "id": "d",
+          "text": "It replaces the softmax of attention by a lookup table of fixed size"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson says techniques such as FlashAttention reduce the memory traffic of attention but not the growth in operations (the lesson's reading list describes it as an exact, IO-aware algorithm). The counts in the lab do not change."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: the FLOP counts of Lab Step 2 tell you how many seconds a prompt takes.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "They count operations. Nothing in the lab measures time, and generating tokens one by one is limited by how fast weights and the KV cache can be read, which a FLOP count does not show."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Lab Step 3: how many bytes of KV cache does one token of Llama-3.1-70B need at 16 bits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32,768 bytes, which is 32 KiB"
+        },
+        {
+          "id": "b",
+          "text": "2,621,440 bytes, which is 2,560 KiB"
+        },
+        {
+          "id": "c",
+          "text": "320 bytes, as there is one byte per layer"
+        },
+        {
+          "id": "d",
+          "text": "327,680 bytes, which is 320 KiB"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "2 (keys and values) x 80 layers x 8 KV heads x 128 x 2 bytes = 327,680. With 64 KV heads it would be 8 times that, 2,560 KiB."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A request of 85,000 tokens is stored in 16-token blocks. How many token slots stay empty?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8: it takes 5,313 blocks, which is 85,008 slots"
+        },
+        {
+          "id": "b",
+          "text": "0: the last block is cut to the size that is needed"
+        },
+        {
+          "id": "c",
+          "text": "15: the maximum, every time a request is stored"
+        },
+        {
+          "id": "d",
+          "text": "1,000: the last block is padded to a round number"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "5,313 x 16 = 85,008, so 8 slots of the last block stay empty. The waste is at most 15 slots per request, whatever the length."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Lab Step 3: in the assumed 400 GiB pool, how many 85,000-token requests fit with 16-token blocks, and with a policy that reserves the maximum length (131,072) for every request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10 with blocks and 15 with the reservation"
+        },
+        {
+          "id": "b",
+          "text": "15 with both policies, since they use the same pool"
+        },
+        {
+          "id": "c",
+          "text": "15 with blocks and 10 with the reservation"
+        },
+        {
+          "id": "d",
+          "text": "1 with blocks and 15 with the reservation"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A request takes 25.94 GiB in blocks and a reservation takes 40 GiB whatever its length. The reservation row is a hypothetical policy used for contrast, and the 400 GiB is the lesson's assumption."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Lab Step 3: how many 1,000-token requests fit in the assumed pool with blocks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15"
+        },
+        {
+          "id": "b",
+          "text": "1,300: each takes 0.31 GiB"
+        },
+        {
+          "id": "c",
+          "text": "10"
+        },
+        {
+          "id": "d",
+          "text": "40"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Blocks pay only for what a request uses. The maximum-length reservation would still allow only 10, because it reserves 40 GiB for each."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Lab 'change one thing': the model had 64 KV heads (no grouped-query attention) and a 16-bit cache. How many 85,000-token requests does the 400 GiB pool hold, and how many with an 8-bit cache?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15 at 16 bits and 30 at 8 bits"
+        },
+        {
+          "id": "b",
+          "text": "0 at 16 bits and 1 at 8 bits"
+        },
+        {
+          "id": "c",
+          "text": "1 at 16 bits and 3 at 8 bits"
+        },
+        {
+          "id": "d",
+          "text": "8 at 16 bits and 16 at 8 bits"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each request needs 207.5 GiB with 64 KV heads (8 times 25.94) and 103.8 GiB at 8 bits, so 400 / 207.5 rounds down to 1 and 400 / 103.8 rounds down to 3."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What did the PagedAttention paper's abstract give as the reasons KV cache memory can be significantly wasted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fragmentation and redundant duplication"
+        },
+        {
+          "id": "b",
+          "text": "Rounding errors in the softmax of attention"
+        },
+        {
+          "id": "c",
+          "text": "Having too many query heads in the model"
+        },
+        {
+          "id": "d",
+          "text": "Tokens that the model never uses at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The abstract says that when the KV cache is managed inefficiently, memory can be significantly wasted by fragmentation and redundant duplication, limiting the batch size; it reports 2 to 4 times the throughput of the systems compared. Those gains were measured by the authors, not in this lab."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Lab Step 4: the conversation needs 824 prompt tokens, 300 are reserved for the answer and the window is 1,024. What happens, and what is the largest max_tokens that would have been accepted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It fits, since the input of 824 is under the 1,024 window"
+        },
+        {
+          "id": "b",
+          "text": "It does not fit, and the largest max_tokens is 300"
+        },
+        {
+          "id": "c",
+          "text": "It fits, as the model truncates the history on its own"
+        },
+        {
+          "id": "d",
+          "text": "It does not fit (1,124 > 1,024); the largest max_tokens is 200"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The reservation counts: 824 + 300 = 1,124. The room left for output is 1,024 - 824 = 200 tokens. The lesson's first scenario is the same arithmetic with 30,500 + 4,096 > 32,768."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In Lab Step 4, why do two oldest exchanges have to go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One exchange of 66 tokens is enough to make the whole prompt fit"
+        },
+        {
+          "id": "b",
+          "text": "Each exchange costs 66 tokens; dropping two leaves 692 + 300 = 992, which fits"
+        },
+        {
+          "id": "c",
+          "text": "Each exchange costs 300 tokens, which is the size of the reserve"
+        },
+        {
+          "id": "d",
+          "text": "The system message always has to be dropped before any single exchange"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Dropping one exchange gives 824 - 66 = 758 prompt tokens and 758 + 300 = 1,058, which is still over 1,024. Dropping a second gives 692 + 300 = 992."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the lesson's first scenario (30,000-token document, 500-token question, max_tokens 4,096, window 32,768), what is the largest max_tokens the request could use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,268"
+        },
+        {
+          "id": "b",
+          "text": "4,096"
+        },
+        {
+          "id": "c",
+          "text": "30,500"
+        },
+        {
+          "id": "d",
+          "text": "1,000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The input is 30,500 tokens, so 32,768 - 30,500 = 2,268. With 4,096 the reservation is 34,596, which is more than the window."
+    }
+  ]
+}
