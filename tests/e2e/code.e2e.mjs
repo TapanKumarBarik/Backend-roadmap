@@ -84,7 +84,7 @@ test('a coding problem runs the learner\'s Python in the page under the real Con
   await runButton(page).click();
   await page.locator('.cp-test.is-fail').first().waitFor();
   assert.match(await page.locator('.cp-summary').innerText(), /\d+ of \d+ tests pass/);
-  assert.match(await page.locator('.cp-test.is-fail .cp-test__msg').first().innerText(), /got None, expected \[0, 1\]/, 'a failure says what came back and what was expected');
+  assert.match(await page.locator('.cw-pin .cw-diff').innerText(), /expected\s*\[0, 1\]\s*got\s*None/i, 'a failure says what was expected and what came back');
   assert.equal(await page.locator('.cp-solved').count(), 0, 'not solved yet');
   await until(async () => (await savedMarks(page))[`practice/code/${SLUG}`] === 'wip', 'trying it is kept as "tried"');
 
@@ -98,6 +98,7 @@ test('a coding problem runs the learner\'s Python in the page under the real Con
   assert.ok(await page.getByRole('button', { name: /^Next problem/ }).count() > 0, 'it offers the next problem');
   assert.ok(await page.locator('.cp-state.is-done').count() > 0, 'the title says it is solved');
 
+  await page.getByRole('tab', { name: 'Solution' }).click();
   await page.getByRole('button', { name: 'Compare yours with the model solution' }).click();
   await page.locator('.cp-panel', { hasText: 'Model solution' }).locator('pre').waitFor();
   assert.match(await page.locator('.cp-panel', { hasText: 'Model solution' }).innerText(), /seen\[x\] = i/, 'after solving, the model solution can be read');
@@ -221,15 +222,17 @@ test('the solution stays hidden until the reader has tried, and then asks once m
   const { context, page, goto } = await open(`/practice/code/${SLUG}/`);
   await goto();
   await runButton(page).waitFor(READY);
-  assert.equal(await page.getByRole('button', { name: 'Show the solution' }).count(), 0, 'not offered before a try');
+  assert.equal(await page.getByRole('tab', { name: 'Solution' }).count(), 0, 'not offered before a try');
   await runButton(page).click();
   await page.locator('.cp-test.is-fail').first().waitFor();
+  await page.getByRole('tab', { name: 'Solution' }).click();
   await page.getByRole('button', { name: 'Show the solution' }).click();
   assert.ok(await page.getByText(/You can still solve it yourself/).count() > 0, 'it asks first');
   assert.equal(await page.locator('.cp-panel', { hasText: 'Model solution' }).locator('pre').count(), 0);
   await page.getByRole('button', { name: 'Show it anyway' }).click();
   await page.locator('.cp-panel', { hasText: 'Model solution' }).locator('pre').waitFor();
 
+  await page.getByRole('tab', { name: /^Hints/ }).click();
   await page.getByRole('button', { name: 'Show hint 1 of 3' }).click();
   assert.equal(await page.locator('.cp-hint').count(), 1);
   await page.getByRole('button', { name: 'Show hint 2 of 3' }).click();
@@ -510,7 +513,7 @@ test('a SQL problem shows its tables, runs the learner\'s query on them in the p
   const { context, page, problems, goto } = await open(`/practice/code/${SQL_SLUG}/`);
   await goto();
   await page.getByRole('heading', { level: 2, name: SQL_PROBLEM.title }).waitFor();
-  assert.match(await page.locator('.cp-header, .cp-head').first().innerText(), /\d+ checks/, 'a SQL problem has checks, not tests');
+  assert.match(await page.locator('.cw-strip').innerText(), /\d+ checks/, 'a SQL problem has checks, not tests');
   await page.locator('.sq-table-info', { hasText: 'products' }).waitFor(READY);
   assert.match(await page.locator('.sq-tables').innerText(), /12 rows/, 'the tables are read from the data itself, with their row counts');
   assert.equal(await page.locator('.ce-input').inputValue(), SQL_PROBLEM.starter, 'the editor starts with the starting query');
@@ -527,7 +530,7 @@ test('a SQL problem shows its tables, runs the learner\'s query on them in the p
   await queryButton(page).click();
   await page.locator('.cp-test.is-fail').first().waitFor();
   assert.equal(await page.locator('.cp-test.is-pass').count(), 1, 'it passes on the example data');
-  assert.match(await page.locator('.cp-test.is-fail').first().innerText(), /works on the example data but not on this other data/);
+  assert.match(await page.locator('.cw-pin').innerText(), /works on the example data but not on this other data/);
   assert.equal(await page.locator('.cp-solved').count(), 0, 'not solved yet');
 
   await page.locator('.ce-input').fill(SQL_PROBLEM.solution);
@@ -536,6 +539,7 @@ test('a SQL problem shows its tables, runs the learner\'s query on them in the p
   await page.locator('.cp-solved').waitFor();
   await until(async () => (await savedMarks(page))[`practice/code/${SQL_SLUG}`] === 'done', 'a solved SQL problem is saved as progress, like any other');
   await page.getByText(`+${game.xp.problem} XP`).first().waitFor();
+  await page.getByRole('tab', { name: 'Solution' }).click();
   await page.getByRole('button', { name: 'Compare yours with the model solution' }).click();
   await page.locator('.cp-panel', { hasText: 'Model solution' }).locator('pre').waitFor();
   assert.deepEqual(real(problems), [], 'nothing was blocked by the policy');
