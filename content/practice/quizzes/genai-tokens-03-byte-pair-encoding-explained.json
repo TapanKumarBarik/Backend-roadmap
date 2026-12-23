@@ -97,15 +97,15 @@
         },
         {
           "id": "b",
-          "text": "Three words share a prefix, so the tokenizer produced a shared token for them"
+          "text": "The corpus is too small to train, so the algorithm picked at random"
         },
         {
           "id": "c",
-          "text": "A tie-break rule had to choose, and a different rule gives a different list"
+          "text": "Three words share a prefix, so the tokenizer produced a shared token for them"
         },
         {
           "id": "d",
-          "text": "The corpus is too small to train, so the algorithm picked at random"
+          "text": "A tie-break rule had to choose, and a different rule gives a different list"
         }
       ],
       "answer": [
@@ -313,15 +313,15 @@
         },
         {
           "id": "b",
-          "text": "No, because greedy replay is always optimal"
+          "text": "Yes, because greedy replay is much slower than a search"
         },
         {
           "id": "c",
-          "text": "No: the model trained on exactly these splits, so replaying them is the contract"
+          "text": "No, because greedy replay is always optimal"
         },
         {
           "id": "d",
-          "text": "Yes, because greedy replay is much slower than a search"
+          "text": "No: the model trained on exactly these splits, so replaying them is the contract"
         }
       ],
       "answer": [
