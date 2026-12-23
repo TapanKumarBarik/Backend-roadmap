@@ -193,6 +193,216 @@ The read time grows linearly with the vocabulary. Batching many requests amortiz
 
 ---
 
+## Going deeper: turn the share into a limit, and see the diminishing return
+
+The lesson computes the vocabulary's share of the weights for a given vocabulary size. Reversing the formula gives the design rule directly. With body parameters $B$ (everything except the vocabulary), hidden size $d$, and $m$ vocabulary matrices ($m = 1$ tied, $m = 2$ untied), the share is $s = \dfrac{V m d}{B + V m d}$, so the largest vocabulary that keeps the share at or below $s$ is
+
+$$V_{\max} = \frac{s}{1 - s} \cdot \frac{B}{m\,d}.$$
+
+Tying doubles the vocabulary you can afford at the same share, because $m$ halves. The other half of the trade, what a bigger vocabulary buys, has diminishing returns: each extra entry is a merge that serves fewer and fewer places in the text, so the tokens saved per added entry fall as the vocabulary grows. The lab measures both on small, honest examples.
+
+---
+
+## Hands-on lab: invert the budget, watch the return diminish, count how much of a vocabulary gets used
+
+**Goal.** By the end you will have computed the largest vocabulary a 1B-parameter body can carry for several target shares, measured how many tokens each additional vocabulary entry saves on a toy corpus, and counted how much of the `cl100k_base` and `o200k_base` vocabularies a body of real text uses.
+
+**Setup.** Steps 1 and 2 are standard-library Python (Run button). Step 3 needs `pip install tiktoken` (0.14.0) and prints Python-version-dependent numbers because it reads your own standard library.
+
+### Step 1: The largest vocabulary for a target share
+
+The body is rebuilt from the Llama 3.2 1B config the lesson uses (hidden 2048, 16 layers), so the check line at the bottom must match the lesson's table.
+
+```python
+# The lesson's parameter count for Llama 3.2 1B, reduced to: body parameters + vocabulary parameters.
+HIDDEN, LAYERS, HEADS, KV_HEADS, FFN = 2048, 16, 32, 8, 8192
+head_dim = HIDDEN // HEADS
+attention = HIDDEN * HEADS * head_dim * 2 + HIDDEN * KV_HEADS * head_dim * 2     # q, o and k, v
+per_layer = attention + 3 * HIDDEN * FFN + 2 * HIDDEN                            # + gate/up/down + two norms
+LLAMA32_1B_BODY = LAYERS * per_layer + HIDDEN                                    # + the final norm
+
+
+def share(vocab, tied, body=LLAMA32_1B_BODY, d=HIDDEN):
+    v = vocab * d * (1 if tied else 2)
+    return v / (body + v)
+
+
+def largest_vocab(max_share, tied, body=LLAMA32_1B_BODY, d=HIDDEN):
+    """The biggest vocabulary whose matrices stay within max_share of all weights."""
+    per_entry = d * (1 if tied else 2)
+    # share = v*per / (body + v*per) <= s   ->   v <= s * body / ((1 - s) * per)
+    return int(max_share * body / ((1 - max_share) * per_entry))
+
+
+print(f"body (everything except the vocabulary): {LLAMA32_1B_BODY / 1e9:.3f}B parameters, hidden size {HIDDEN}")
+print(f"{'wanted max share':>16} {'tied: largest vocab':>20} {'untied: largest vocab':>22}")
+for s in (0.10, 0.15, 0.20, 0.25, 0.35):          # try adding 0.50
+    print(f"{s:>16.0%} {largest_vocab(s, True):>20,} {largest_vocab(s, False):>22,}")
+
+print()
+print("check against the lesson: 128,256 tied ->", f"{share(128_256, True):.1%}", "| 256,000 untied ->", f"{share(256_000, False):.1%}")
+```
+
+**Output:**
+
+```text
+body (everything except the vocabulary): 0.973B parameters, hidden size 2048
+wanted max share  tied: largest vocab  untied: largest vocab
+             10%               52,796                 26,398
+             15%               83,853                 41,926
+             20%              118,792                 59,396
+             25%              158,389                 79,194
+             35%              255,860                127,930
+
+check against the lesson: 128,256 tied -> 21.3% | 256,000 untied -> 51.9%
+```
+
+The check line reproduces the lesson's 21.3% and 51.9%, so the arithmetic is the same. Read the table by row: to keep the vocabulary at 20% of this model you can afford about 119,000 entries if the matrices are tied and about 59,000 if they are not. Llama 3.2 1B's 128,256 entries (21.3%) sit just above the 20% row. Doubling the share you accept does not double the vocabulary, because the formula is $s/(1-s)$: 10% allows 52,796, 20% allows 118,792.
+
+### Change one thing and predict
+
+Add `0.50` to the list of shares. **Before you run it**, predict the tied vocabulary at a 50% share. (Hint: at 50%, $s/(1-s) = 1$.)
+
+<details>
+<summary>Answer</summary>
+
+```text
+body (everything except the vocabulary): 0.973B parameters, hidden size 2048
+wanted max share  tied: largest vocab  untied: largest vocab
+             50%              475,169                237,584
+
+check against the lesson: 128,256 tied -> 21.3% | 256,000 untied -> 51.9%
+```
+
+At 50% the vocabulary matrices equal the body, so $V_{\max} = B/(m d)$: 973,146,112 / 2048 = 475,169 tied, half of that untied. A model that spends half its weights on the vocabulary is a table with a small network attached.
+</details>
+
+### Step 2: What does each extra entry buy?
+
+On a 102-word toy corpus, grow a BPE vocabulary merge by merge and report the corpus length in tokens, the size of an embedding table at $d = 4096$ in fp16, and the tokens saved per entry added since the previous row.
+
+```python
+from collections import Counter
+
+TEXT = """
+the tokenizer reads the text and cuts the text into pieces and the pieces are the tokens
+a token is a piece of a word or a whole word and the model reads the tokens as numbers
+the most common pairs of letters are joined first and the joined pieces are joined again
+so the common words become one token and the rare words stay in smaller pieces
+a tokenizer that has learned more merges makes shorter sequences but needs a larger table
+the training of the tokenizer counts the pairs in the text and the pairs that occur most are merged
+"""
+D_MODEL, BYTES = 4096, 2
+
+
+def pair_counts(corpus):
+    counts = Counter()
+    for symbols, freq in corpus:
+        for pair in zip(symbols, symbols[1:]):
+            counts[pair] += freq
+    return counts
+
+
+def merge(symbols, pair):
+    out, i = [], 0
+    while i < len(symbols):
+        if i < len(symbols) - 1 and (symbols[i], symbols[i + 1]) == pair:
+            out.append(symbols[i] + symbols[i + 1])
+            i += 2
+        else:
+            out.append(symbols[i])
+            i += 1
+    return out
+
+
+words = Counter(TEXT.split())
+corpus = [(list(w) + ["_"], f) for w, f in words.items()]
+base = len({c for s, _ in corpus for c in s})
+rows, k = [], 0
+while True:
+    n_tokens = sum(len(s) * f for s, f in corpus)
+    rows.append((base + k, n_tokens))
+    counts = pair_counts(corpus)
+    if not counts:
+        break
+    best = max(counts, key=lambda p: (counts[p], p))
+    corpus = [(merge(s, best), f) for s, f in corpus]
+    k += 1
+
+print(f"{'vocab V':>8} {'tokens N':>9} {'table (KiB)':>12} {'tokens saved per added entry (since last row)':>46}")
+prev = None
+for v, n in rows:
+    if v in (base, base + 5, base + 10, base + 20, base + 40, base + 80, base + 120, rows[-1][0]):
+        table = v * D_MODEL * BYTES / 1024
+        gain = "" if prev is None else f"{(prev[1] - n) / (v - prev[0]):.2f}"
+        print(f"{v:>8} {n:>9} {table:>12,.0f} {gain:>46}")
+        prev = (v, n)
+```
+
+**Output:**
+
+```text
+ vocab V  tokens N  table (KiB)  tokens saved per added entry (since last row)
+      26       534          208                                               
+      31       436          248                                          19.60
+      36       392          288                                           8.80
+      46       328          368                                           6.40
+      66       253          528                                           3.75
+     106       177          848                                           1.90
+     146       137        1,168                                           1.00
+     181       102        1,448                                           1.00
+```
+
+The first five entries saved 19.6 tokens each, the next 8.8 each, and by the last stretch each new entry saves 1.0 token, one less merge in one place. The table grows linearly the whole way (about 8 KiB per entry at $d = 4096$, fp16). That is the shape behind the lesson's "diminishing returns" at the top of the vocabulary range. It is a toy corpus, so the sizes mean nothing; the curve's shape is the point.
+
+### Step 3: How much of a vocabulary is used?
+
+On your machine: tokenize about 540,000 characters of Python standard-library source and count which token IDs appear.
+
+```python
+import inspect
+import sys
+from collections import Counter
+
+import argparse, collections, json, re, textwrap, unittest, logging, random, statistics, datetime, pathlib, shutil, subprocess
+import tiktoken
+
+corpus = "\n".join(inspect.getsource(m) for m in (argparse, collections, json, re, textwrap, logging, random,
+                                                  statistics, datetime, pathlib, shutil, subprocess))
+print(f"Python {sys.version.split()[0]}: {len(corpus):,} characters of standard-library source")
+
+for name in ("cl100k_base", "o200k_base"):
+    enc = tiktoken.get_encoding(name)
+    counts = Counter(enc.encode(corpus, disallowed_special=()))
+    ordinary = len(enc._mergeable_ranks)          # private attribute, as in Lesson 03
+    total = sum(counts.values())
+    seen = len(counts)
+    five = sum(1 for c in counts.values() if c >= 5)
+    top100 = sum(c for _, c in counts.most_common(100)) / total
+    print(f"{name}: {total:,} tokens; {seen:,} of about {ordinary:,} ordinary tokens appear at all ({seen / ordinary:.1%}), "
+          f"{five:,} appear 5+ times ({five / ordinary:.1%}); the 100 most common cover {top100:.0%} of the text")
+```
+
+**Output:**
+
+```text
+Python 3.13.14: 539,110 characters of standard-library source
+cl100k_base: 120,957 tokens; 8,195 of about 100,256 ordinary tokens appear at all (8.2%), 2,812 appear 5+ times (2.8%); the 100 most common cover 50% of the text
+o200k_base: 121,897 tokens; 8,160 of about 199,998 ordinary tokens appear at all (4.1%), 2,826 appear 5+ times (1.4%); the 100 most common cover 50% of the text
+```
+
+On this text only about 8% of `cl100k_base` and 4% of `o200k_base` ever appear, and the 100 most common tokens cover half of it. The text is all Python source, so most of the vocabulary (other languages, other topics) has no reason to appear; the point is the shape, not the 8%. A token that appears in no training text gets no useful training signal for its embedding row, which is the under-training problem of Checkpoint 2 (Lesson 13 shows what such tokens do). A bigger vocabulary has more rows that a given corpus visits rarely or never.
+
+### Stretch
+
+Change Step 3 so it reads a folder of your own documents (code, prose, or logs in your language) instead of the standard library, and compare the share of each vocabulary used. Which vocabulary uses a larger share of its entries on your text, and why might that be? No solution is given.
+
+### What you should have noticed
+
+The vocabulary decision is arithmetic you can run before training: its share of the weights falls out of the config, tying doubles the vocabulary you can afford, and the return from each added entry shrinks. The benefit side is the least certain: it depends on your text, so measure it on the data you will actually use.
+
+---
+
 ## 7. Operational Validation Checkpoints
 
 Confirm your vocabulary engineering judgment with these scenarios.
@@ -221,6 +431,25 @@ Word and subword frequencies are heavy-tailed (a few tokens are very common and 
 - **Advantage:** Saves 50% of the vocabulary parameter budget and VRAM, which is critical for edge and mobile deployments.
 - **Drawback:** Forces the **input space** (how a token is represented when read) and the **output space** (how a token is scored when predicted) to share one set of vectors. Keeping them separate gives the output projection freedom to specialize; whether that is worth the extra parameters depends on the model. Press and Wolf report that tying *lowered* perplexity on the language models they tested, so tying is not only a memory trade-off. Llama 3 8B does not tie; Llama 3.2 1B does.
 </details>
+
+---
+
+## Key takeaways
+
+- **How big a vocabulary can a 1B body afford?** For a 20% share of the weights, about 118,792 entries if tied and 59,396 if untied; the lesson's 128,256 tied entries are 21.3%.
+- **What does weight tying do to that limit?** It doubles the affordable vocabulary at the same share, because one matrix is stored instead of two.
+- **Does doubling the accepted share double the vocabulary?** No: the limit follows s/(1-s), so 10% allows 52,796 tied entries and 20% allows 118,792.
+- **Do added vocabulary entries pay off evenly?** No: on the toy corpus the first entries saved 19.6 tokens each and the last saved 1.0, while the table grew by the same 8 KiB per entry at d = 4096 in fp16.
+- **How much of a vocabulary does a body of text use?** On 540,000 characters of Python source only 8.2% of `cl100k_base` and 4.1% of `o200k_base` appeared, and the 100 most common tokens covered 50% of the text.
+- **Why does the vocabulary's share fall as models grow?** It scales with the hidden size d while the rest scales roughly with d squared times layers, so it is 13.1% of Llama 3 8B and 21.3% of Llama 3.2 1B even though the 1B is tied.
+
+## Glossary: terms in one line
+
+- **weight tying**: using one matrix for both the input embedding and the output projection, which halves the vocabulary parameters.
+- **parameter tax**: the vocabulary's share of the model's weights, which grows as the model shrinks.
+- **unembedding matrix**: the matrix that turns the final hidden vector into one score per vocabulary entry.
+- **under-trained token**: a vocabulary entry that appears so rarely in training text that its embedding is barely learned.
+- **diminishing returns**: each extra vocabulary entry saves fewer tokens than the one before it.
 
 ---
 

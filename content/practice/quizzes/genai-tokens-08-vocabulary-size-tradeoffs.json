@@ -1,0 +1,468 @@
+{
+  "title": "GenAI Tokens 08: Vocabulary size trade-offs",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/01-tokens-and-language-modeling/08-vocabulary-size-tradeoffs/README.md",
+  "description": "Embedding and output matrix sizes, weight tying, the vocabulary's share of the weights, diminishing returns, under-trained tokens, and what the lab computes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A vocabulary of 128,000 entries, d_model 4096, fp16. How big is one embedding matrix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 131 MB"
+        },
+        {
+          "id": "b",
+          "text": "About 4.1 GB"
+        },
+        {
+          "id": "c",
+          "text": "About 524 MB"
+        },
+        {
+          "id": "d",
+          "text": "About 1.05 GB"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "128,000 x 4096 x 2 bytes is about 1.05 GB. The 4.1 GB figure is the 500,000-entry table and 524 MB is the 64,000-entry one."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the vocabulary's share of the weights grow as a model gets smaller?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Small models are always trained with bigger vocabularies"
+        },
+        {
+          "id": "b",
+          "text": "Embeddings are stored in fp32 whenever a model is small"
+        },
+        {
+          "id": "c",
+          "text": "The vocabulary scales with d, while the rest shrinks faster"
+        },
+        {
+          "id": "d",
+          "text": "Small models have more layers than large models do"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The vocabulary scales with the hidden size d, the body roughly with d squared times layers. Same V, smaller d: the share rises. Llama 3 8B spends 13.1% untied, Llama 3.2 1B 21.3% even tied."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Llama 3.2 1B ties its input and output matrices. What does that save compared to untying?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All of the vocabulary parameters, so no table is stored"
+        },
+        {
+          "id": "b",
+          "text": "Half of the vocabulary parameters: one matrix, not two"
+        },
+        {
+          "id": "c",
+          "text": "The attention layers, which are merged with the output"
+        },
+        {
+          "id": "d",
+          "text": "Nothing: tying changes only the decoding speed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One matrix of 128,256 x 2048 is stored instead of two. Untied the 1B would spend 35.1% of its weights on the vocabulary instead of 21.3%."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Press and Wolf report that weight tying, besides saving memory, did what on the models they tested?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lowered perplexity"
+        },
+        {
+          "id": "b",
+          "text": "Raised perplexity"
+        },
+        {
+          "id": "c",
+          "text": "Had no effect on quality"
+        },
+        {
+          "id": "d",
+          "text": "Doubled the vocabulary"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Tying is not only a memory trade-off. Keeping the matrices separate gives the output projection freedom to specialise, but the paper found tied models did better on its language models."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Lab Step 1: the share check line printed 21.3% and 51.9%. Why does that matter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It shows the lab's arithmetic matches the lesson's table"
+        },
+        {
+          "id": "b",
+          "text": "It proves that the 1B model is more accurate when tied"
+        },
+        {
+          "id": "c",
+          "text": "It is the measured accuracy of the model on a benchmark"
+        },
+        {
+          "id": "d",
+          "text": "It is the training loss of the 1B model at the end"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A reduced calculation is trusted once it reproduces known figures: 128,256 tied is 21.3% and 256,000 untied is 51.9%."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Lab Step 1 what is the largest tied vocabulary that keeps the 1B body's vocabulary share at or below 20%?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 59,400 entries"
+        },
+        {
+          "id": "b",
+          "text": "About 118,800 entries"
+        },
+        {
+          "id": "c",
+          "text": "About 475,000 entries"
+        },
+        {
+          "id": "d",
+          "text": "About 256,000 entries"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "V_max = s/(1-s) x B/(m d) with s = 0.2, B = 0.973B, m = 1, d = 2048, which is 118,792. Untied (m = 2) halves it to 59,396."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Tying the matrices changes the largest affordable vocabulary at a fixed share by what factor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It halves it"
+        },
+        {
+          "id": "b",
+          "text": "It leaves it unchanged"
+        },
+        {
+          "id": "c",
+          "text": "It multiplies it by the share"
+        },
+        {
+          "id": "d",
+          "text": "It doubles it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "V_max is proportional to 1/m, where m is the number of vocabulary matrices. Tied m = 1, untied m = 2."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Doubling the accepted share from 10% to 20% raises the tied limit from 52,796 to 118,792. Why not to 105,592?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rounding errors in the integer division of the limit"
+        },
+        {
+          "id": "b",
+          "text": "The body grows with the share that you accept"
+        },
+        {
+          "id": "c",
+          "text": "The limit follows s/(1-s), which is not linear in s"
+        },
+        {
+          "id": "d",
+          "text": "The tokenizer changes when the share is doubled"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At 10%, s/(1-s) = 0.111; at 20% it is 0.25, a factor of 2.25, so 52,796 x 2.25 = 118,792."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Lab change: at a 50% share, what is the tied vocabulary limit and what does it mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "475,169: the vocabulary matrix equals the whole body"
+        },
+        {
+          "id": "b",
+          "text": "237,584: the vocabulary is half of the body only"
+        },
+        {
+          "id": "c",
+          "text": "128,256: the Llama 3 vocabulary size at any share"
+        },
+        {
+          "id": "d",
+          "text": "Unlimited: tying removes any bound on the table"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At s = 0.5, s/(1-s) = 1 and V_max = B / d = 973,146,112 / 2048 = 475,169. Untied it is 237,584."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Lab Step 2: on the toy corpus, tokens saved per added vocabulary entry fell from 19.6 to 1.0. What does it illustrate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Merges becoming more frequent as the corpus grows"
+        },
+        {
+          "id": "b",
+          "text": "Training instability when the vocabulary is large"
+        },
+        {
+          "id": "c",
+          "text": "Diminishing returns from a larger vocabulary"
+        },
+        {
+          "id": "d",
+          "text": "A tokenization bug that skips some pairs"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Early merges join pairs that occur everywhere; late ones serve a handful of places. The table cost per entry stays constant (8 KiB at d = 4096 in fp16), so the exchange rate worsens."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Step 2 table the embedding table grows from 208 KiB to 1,448 KiB. What drives that growth?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of tokens in the text being tokenized"
+        },
+        {
+          "id": "b",
+          "text": "Vocabulary size x d x 2 bytes: the same cost per entry"
+        },
+        {
+          "id": "c",
+          "text": "The length of the longest word in the corpus"
+        },
+        {
+          "id": "d",
+          "text": "The number of training steps that were run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "26 entries x 4096 x 2 bytes = 208 KiB and 181 entries = 1,448 KiB: strictly linear in the vocabulary size."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is an under-trained token (Land and Bartolo, 'Fishing for Magikarp')?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A token that the model refuses to generate as output"
+        },
+        {
+          "id": "b",
+          "text": "A token that is longer than sixteen characters"
+        },
+        {
+          "id": "c",
+          "text": "A special token such as the end of text marker"
+        },
+        {
+          "id": "d",
+          "text": "An entry nearly or entirely absent from the training text"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The embedding row of such a token barely receives updates, which is linked to odd behaviour. Larger vocabularies have more rarely seen rows; the paper finds such tokens across many models."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Lab Step 3 found about 8% of cl100k_base's entries and 4% of o200k_base's in 540,000 characters of Python source. What is the safe reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "o200k_base is broken, because most of it is unused"
+        },
+        {
+          "id": "b",
+          "text": "Any corpus visits a small part of a big vocabulary; this one is narrow"
+        },
+        {
+          "id": "c",
+          "text": "Python source uses exactly 8% of any vocabulary"
+        },
+        {
+          "id": "d",
+          "text": "Most tokens in any vocabulary are never trained at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The text covers one domain, so unseen entries are expected. The measurement shows the heavy-tailed shape without giving a training-set figure; the lesson gives no such figure either."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Step 3 the 100 most common tokens covered about half of the text. What does that tell you about token frequency?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All tokens are used about equally often in text"
+        },
+        {
+          "id": "b",
+          "text": "The vocabulary has only 100 tokens worth keeping"
+        },
+        {
+          "id": "c",
+          "text": "It is heavy-tailed: a few tokens are common, most are rare"
+        },
+        {
+          "id": "d",
+          "text": "Token frequency does not matter for vocabulary design"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A few hundred tokens carry most of the text, and the tail is long. That is the reason extra entries serve ever fewer positions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A 70B model with d = 8192 and the 128,256 vocabulary, untied, has what share of weights in the vocabulary (lesson's figure)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 13%"
+        },
+        {
+          "id": "b",
+          "text": "About 21%"
+        },
+        {
+          "id": "c",
+          "text": "About 30%"
+        },
+        {
+          "id": "d",
+          "text": "About 3.0%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "2 x 128,256 x 8192 is about 2.10B parameters, about 3.0% of 70B. The same vocabulary is a far smaller tax on a bigger model."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does decoding read the whole output matrix at every generated token (Section 6)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each step multiplies the hidden state by all V x d weights"
+        },
+        {
+          "id": "b",
+          "text": "The model re-reads the whole prompt at every step"
+        },
+        {
+          "id": "c",
+          "text": "The key-value cache is rebuilt at every generated token"
+        },
+        {
+          "id": "d",
+          "text": "The tokenizer is run again on all earlier output"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At about 1000 GB/s the 1.05 GB matrix of a 128,256 vocabulary takes about 1.05 ms per token to read at batch size one, growing linearly with V. Batching amortises the read across sequences."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which design choice does the worked example's 2 GB on-device model need to avoid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Storing the weights in fp16 on the device"
+        },
+        {
+          "id": "b",
+          "text": "Using 16 layers in the body of the model"
+        },
+        {
+          "id": "c",
+          "text": "Using 32 attention heads in each layer"
+        },
+        {
+          "id": "d",
+          "text": "A 256,000-entry untied vocabulary on a 2048 hidden size"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That choice makes the vocabulary 51.9% of 2.02B parameters, about 4.04 GB: twice the budget. Smaller vocabulary, tying, or both cut the share."
+    }
+  ]
+}
