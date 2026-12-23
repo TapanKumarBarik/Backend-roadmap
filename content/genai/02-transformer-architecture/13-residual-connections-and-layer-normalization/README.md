@@ -187,6 +187,8 @@ scale invariance, and where it ends (length of the normalized vector, ideal = 2.
 - **A constant input.** LayerNorm of $(5, 5, 5, 5)$ is exactly $(0, 0, 0, 0)$: after subtracting the mean there is nothing left. RMSNorm gives $(1, 1, 1, 1)$, because it never subtracts the mean. The two norms disagree completely on this input; it is the clearest demonstration of what "re-centring" means.
 - **Where scale invariance ends.** For inputs between 100 and 1 times the original, both norms output a vector of the same length, 2.0 (the square root of 4 numbers). Shrink the input and the length starts falling: 1.9769 at scale 0.01, 1.0922 at 0.001 and 0.1301 at 0.0001. The reason is $\epsilon = 10^{-5}$: when the variance of the input is no larger than $\epsilon$, the denominator stops following the input's size. "Normalization makes the scale irrelevant" is true only while the input is large against $\sqrt{\epsilon}$.
 
+<!-- play: genai-norm -->
+
 ## Practical CLI Workflows: four norm layouts in four weight files
 
 Which normalization a model uses, and whether it has a shift, is written in its files. The program below reads the header of four public weight files (BERT base, GPT-2 small, T5 base, the first shard of Llama 3 8B) and their `config.json`, selects the normalization tensors by name, and prints how many there are, how much of the model they are, whether a shift (`bias` or `beta`) exists and what $\epsilon$ the config sets. It needs network access.

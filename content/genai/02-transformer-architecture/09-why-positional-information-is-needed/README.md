@@ -169,6 +169,8 @@ Reading it:
 - **Part 3, a distance penalty $|i - j|$.** 3 distinct: it cannot tell a sentence from its reverse, because distances are symmetric. Lab step 3 shows the signed version.
 - **Part 3, added position vectors.** 6 distinct.
 
+<!-- play: genai-position-shuffle -->
+
 ## 5. Practical CLI Workflows: Where Position Lives in Real Models
 
 Every claim of this lesson can be checked on published models. The questions are where a model keeps its position information, how much it costs, what a learned table looks like once trained, and whether the equivariance of Section 2 shows up in a real layer. The programs use only the standard library and read single tensors by byte range (the helper `gpt2_layer0.py` of Lesson 06 is needed for the last two).

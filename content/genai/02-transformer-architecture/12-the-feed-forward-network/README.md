@@ -247,6 +247,8 @@ Llama 3 70B: one (16 x 4096 x 28672) tensor in 16-bit = 3,758,096,384 bytes = 3.
 
 Two things follow from this output. The hand arithmetic of Section 3 is confirmed to four decimals. And the last lines are arithmetic you can use: a 16 x 4,096 batch of 70B-sized hidden vectors in 16-bit numbers is 3.50 GiB for *one* tensor, and the gate and the up branch each make one, so 7.00 GiB for one layer's hidden state before they are multiplied (a framework may fuse some of these steps and hold less). Because the FFN is position-wise, the work can be split along the sequence: chunks of 512 positions bring that figure to 0.88 GiB, and the program verified that chunking changes no output value.
 
+<!-- play: genai-swiglu -->
+
 ---
 
 ## 5. Practical CLI Workflows: finding the FFN in real weight files
