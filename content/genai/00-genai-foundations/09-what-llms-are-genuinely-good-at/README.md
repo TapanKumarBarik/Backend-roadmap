@@ -101,7 +101,7 @@ print(f"floats, no rounding rule    : {as_float!r}  (rounded: {round(as_float, 2
 print("0.1 + 0.2 in floats         :", 0.1 + 0.2, "| in Decimal:", Decimal("0.1") + Decimal("0.2"))
 
 rng = random.Random(1)
-N = 100_000
+N = 20_000
 differ = 0
 for _ in range(N):
     lines = [(rng.randint(1, 9), Decimal(rng.randint(100, 2000)) / 100) for _ in range(rng.randint(2, 4))]
@@ -118,10 +118,10 @@ rule B, tax on each line    : 20.32  -> total 266.77
 floats, no rounding rule    : 266.782125  (rounded: 266.78)
 0.1 + 0.2 in floats         : 0.30000000000000004 | in Decimal: 0.3
 
-100,000 random invoices of 2 to 4 lines: the two rules disagree on 33,010 (33.0%)
+20,000 random invoices of 2 to 4 lines: the two rules disagree on 6,674 (33.4%)
 ```
 
-Rule A (tax once on the subtotal) and rule B (tax on each line, then add up) disagree by a cent on this invoice: 266.78 against 266.77, and on 33.0% of 100,000 random small invoices. Floats give 266.782125 and need a rounding rule too. Three consequences:
+Rule A (tax once on the subtotal) and rule B (tax on each line, then add up) disagree by a cent on this invoice: 266.78 against 266.77, and on 33.4% of 20,000 random small invoices. Floats give 266.782125 and need a rounding rule too. Three consequences:
 
 - **Someone has to choose the rule**, in code, once, and write it down. A model asked to "calculate the total" picks one without telling you, and may pick differently on the next call.
 - **Recompute, do not trust.** If the model's extraction includes the total printed on the invoice, code that recomputes the total from the lines and compares catches a changed digit, an invented line or a different rounding rule (Section 5, and the lab measures how often).
@@ -603,7 +603,7 @@ One reasonable design (not the only one): (1) give the model only the table defi
 
 - **Where is a model reliable?** Where its output can be checked by something that cannot be wrong in the same way: a schema, a recomputed total, a source text, a test; the lab's arithmetic layer caught all 1,901 digit swaps, all 2,000 invented lines and all 691 rounding differences.
 - **Why does a model not do money arithmetic?** It writes digits as predicted text: GPT-3 175B scored 100% on 2-digit addition, 80.2% on 3-digit, 25-26% on 4-digit and 9-10% on 5-digit (2020, few-shot, no tools), while code computes exactly.
-- **Does a rounding rule still need choosing in code?** Yes: tax once on the subtotal gave 266.78 and tax per line gave 266.77 on the same invoice, and the two rules disagreed on 33.0% of 100,000 random small invoices.
+- **Does a rounding rule still need choosing in code?** Yes: tax once on the subtotal gave 266.78 and tax per line gave 266.77 on the same invoice, and the two rules disagreed on 33.4% of 20,000 random small invoices.
 - **What does a structured-output guarantee cover?** Structure, not truth: OpenAI says Structured Outputs constrains output to your JSON Schema and that you must still validate business rules; a well-formed wrong value passes.
 - **Which errors slip through all three layers?** Ones that keep every invariant you check: swapped descriptions and a customer named as the vendor slipped through 100.0% of the time, and swapping quantities between two equal-price lines leaves the total at 96.34.
 - **What does zero errors in 100 test documents support?** Only that the true error rate is probably below about 3% (exact bound 2.95%); showing it is below 1% takes 299 clean documents.

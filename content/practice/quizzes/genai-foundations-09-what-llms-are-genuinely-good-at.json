@@ -165,7 +165,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "Rounding each line's tax to cents and adding gave 20.32 of tax against 20.33 when rounding once, so the totals differ by a cent. The two rules disagreed on 33.0% of 100,000 random small invoices."
+      "explanation": "Rounding each line's tax to cents and adding gave 20.32 of tax against 20.33 when rounding once, so the totals differ by a cent. The two rules disagreed on 33.4% of 20,000 random small invoices."
     },
     {
       "id": "q7",
