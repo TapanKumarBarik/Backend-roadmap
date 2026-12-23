@@ -1,649 +1,484 @@
-# Module 09: GPT-4 and Beyond
+# GPT-4 and Beyond
 
-> **Prerequisites:** Modules 06–08 (GPT-1 through GPT-3), [Track 01, Module 11: Context Windows Explained](../../01-tokens-and-language-modeling/11-context-windows-explained/README.md), and [Track 16: Speech & Multimodal Models](../../16-speech-and-multimodal-models/README.md)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, Systems Architects, ML Infrastructure Engineers
+> **Difficulty**: Intermediate | **Estimated Time**: 45m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Closed-Weight Frontier Models:** Never base VRAM sizing, latency SLAs, or architectural claims on leaked or rumored parameter counts; separate **verified disclosures** (multimodal token mixing, documented context limits, and quadratic $\mathcal{O}(N^2)$ attention compute scaling) from **undisclosed internals** (parameter count, layer depth, and dense vs. sparse topology).
+> **The Golden Rule of Closed Models:**
+> **Quote the document, not the rumour.** The GPT-4 technical report states that it "contains no further details about the architecture (including model size), hardware, training compute, dataset construction, training method, or similar". Everything an engineer needs to size, price or budget a model from its architecture is therefore missing, and no figure that circulates elsewhere is confirmed by that document. What the report does publish (a method for predicting a model's loss, a large set of benchmark and exam results, and its limitations) can be read, recomputed and challenged.
 
 ---
 
-## Why this matters
+After this lesson you can say precisely what the GPT-4 technical report discloses and withholds, compare it with two documents that publish everything (the GPT-3 paper and the Llama 3 paper), reproduce the idea behind its "predictable scaling" claim on a toy, read its exam and benchmark tables with their caveats, and decide what to do when a model's size is unknown. This lesson states no parameter count for GPT-4, and any you find elsewhere should be treated as unverified.
 
-Every previous model in this track can be inspected: BERT and GPT-2's weights are downloadable (modules 01, 06, 07), their layer counts and parameter counts are published, and this track has run real code against them. GPT-4 breaks that pattern. It is closed-weight — there is no checkpoint to download, no `from_pretrained("gpt-4")` call, and no API key configured in this environment to query it remotely (and this module makes no attempt to do so).
+## 1. Visual Mental Models: What a Report Gives and What It Withholds
 
-What's genuinely new here is not a downloadable model to probe, it's a **documented change in how much a frontier lab discloses about its own model** — and that change is itself a real, citable, verifiable fact, sitting in the [GPT-4 Technical Report (arXiv:2303.08774)](https://arxiv.org/abs/2303.08774)'s own text. This module treats that honestly: it verifies what *can* be verified locally (a toy but architecturally accurate multimodal input mechanism, and the compute-cost arithmetic of growing context windows, reusing [Module 11: Context Windows Explained](../../01-tokens-and-language-modeling/11-context-windows-explained/README.md)'s already-verified formula), and is explicit everywhere else about what is publicly confirmed versus merely rumored.
+The report ([OpenAI, 2023](https://arxiv.org/abs/2303.08774)) was first submitted to arXiv on 15 March 2023; the version read for this lesson is v6 of 4 March 2024. It is a 100-page document that includes appendices and, after them, a system card on risks. Its own scope statement is three sentences:
 
----
+> "GPT-4 is a Transformer-style model pre-trained to predict the next token in a document, using both publicly available data (such as internet data) and data licensed from third-party providers. The model was then fine-tuned using Reinforcement Learning from Human Feedback (RLHF)."
 
-## 1. Visual Mental Models & Architecture
-
-### Unified Multimodal Input Sequence (Patch Tokens + Text Tokens)
-
-A vision-language transformer does not run a separate "image-mode" neural network. Instead, it converts fixed-size spatial image patches into vectors residing in the **exact same embedding space ($d_{\text{model}}$)** as discrete text tokens, concatenating both into one mixed sequence processed by the same causal transformer stack:
-
-**Step 1: Text & Vision Input Streams**
+Followed by the sentence of the Golden Rule above. What is stated, and what is not:
 
 ```mermaid
 flowchart TD
-    T1["Text: the cat sat"] --> T2["Token IDs (10, 200, 5)"]
-    T2 --> T3["nn.Embedding Lookup"]
-    T3 --> T4["Text Vectors (1, 3, d_model)"]
-
-    I1["Image (1, 1, 8, 8)"] --> I2["4x4 Patches (4 x 16)"]
-    I2 --> I3["Linear Proj (16 -> d_model)"]
-    I3 --> I4["Patch Vectors (1, 4, d_model)"]
+    R["GPT-4 technical report"] --> S["Stated"]
+    R --> W["Withheld by the report's own words"]
+    S --> S1["Accepts image and text, outputs text"]
+    S --> S2["Transformer-style, next-token pretraining, then RLHF"]
+    W --> W1["Model size and architecture details"]
+    W --> W2["Hardware, training compute, dataset construction, training method"]
 ```
 
-**Step 2: Mixed Sequence & Single Causal Stack**
+What the report publishes is the *evidence of behaviour*: exam scores with percentiles, academic benchmark tables, a section on predicting loss before training, an analysis of calibration and factuality, and risk testing. The second half of the lesson is about reading that evidence. The first half is about the ledger of what is missing.
+
+The report's most reusable technical idea is **predictable scaling**: build training infrastructure that behaves the same way across sizes, train smaller models with the same recipe, fit a curve to their final losses, and predict the loss of the big run before it finishes:
 
 ```mermaid
 flowchart TD
-    T4["Text Vectors (1, 3, d_model)"] --> Cat["Concatenate (dim=1)"]
-    I4["Patch Vectors (1, 4, d_model)"] --> Cat
-    Cat --> Mixed["Mixed Sequence (1, 7, d_model)"]
-    Mixed --> Stack["Single Causal Transformer Stack<br/>(Self-Attention + FFN)"]
+    A["Train several small runs with the same recipe"] --> B["Record final loss against compute"]
+    B --> C["Fit L(C) = a C^(-b) + c"]
+    C --> D["Predict the loss of the big run"]
+    D --> E["Compare with the real result"]
 ```
 
-### Frontier Disclosure Shift & Post-GPT-4 Industry Trajectory
-
-As frontier models moved from research papers to commercial API endpoints, public architectural disclosure dropped sharply while three documented industry-wide trajectories emerged:
-
-```mermaid
-flowchart TD
-    G13["GPT-1/2/3 (2018-2020):<br/>Full Architecture Disclosed"] -->|"API Shift"| G4["GPT-4 Report (2023):<br/>Size & Arch Withheld"]
-    G4 --> Confirmed["Confirmed: Vision + Long Context"]
-    G4 --> Unconfirmed["Unconfirmed: Param/Layer Counts"]
-    Confirmed --> Trends["Trends: MoE (12-14) +<br/>Reasoning (04) + Multimodal (16)"]
-```
+The report says the loss prediction used "models trained using the same methodology but using at most 10,000x less compute than GPT-4", made "shortly after the run started, without use of any partial results", and "predicted GPT-4's final loss with high accuracy". Its abstract says some aspects of performance were predicted from models using no more than one thousandth of the compute. The loss was measured on an internal codebase that was not in the training set. The report gives the fitted form, $L(C) = aC^{b} + c$, with an irreducible term $c$, and shows the result as a figure. It does not publish the fitted constants or the compute values, so the idea can be reproduced but not the numbers.
 
 ---
 
-## 2. Core Mechanics, Verified Experiments & Systematic Comparison Matrix
+## 2. Worked Example: Predicting a Big Run From Small Ones
 
-### The disclosure gap: GPT-1/2/3 vs. GPT-4, a real documented shift
+> [!NOTE]
+> **A constructed laboratory, not GPT-4 data.** The "runs" below are generated by a known law plus noise, so that the truth is known and the prediction can be graded. The report's own curves are not available as numbers. The constants (a = 0.6, b = 0.05, irreducible loss 1.0) are made up.
 
-GPT-1's and GPT-2's original papers, and GPT-3's ([Language Models are Few-Shot Learners](https://arxiv.org/abs/2005.14165)), each published concrete architectural numbers — layer count, hidden dimension, attention-head count, and total parameter count. Modules 07 and 08 (this same track) go through those numbers in depth as each model is covered. GPT-4 is different, and OpenAI says so directly, in the [GPT-4 Technical Report (arXiv:2303.08774)](https://arxiv.org/abs/2303.08774):
+**Setup.** Five small runs use $10^{-8}$ to $10^{-4}$ of the big run's compute. Each has a measured loss with 0.2% noise. The program fits the law with an irreducible term by searching over that term and regressing $\ln(L - c)$ on $\ln C$, then predicts the loss at $C = 1$. It also tries two weaker setups: only the three smallest runs, and a pure power law with no irreducible term.
 
-> "Given both the competitive landscape and the safety implications of large-scale models like GPT-4, this report contains no further details about the architecture (including model size), hardware, training compute, dataset construction, training method, or similar."
-
-That sentence is the load-bearing fact of this module. It is not a rumor, not an inference, not a leak — it is OpenAI's own technical report explicitly stating that it withholds exactly the numbers GPT-1, GPT-2, and GPT-3's own papers disclosed.
-
-| Model Generation | Year | Architectural Metrics (Params, Layers, $d_{\text{model}}$, Heads) | Training Compute & Dataset Details | Primary Documentation |
-| :--- | :--- | :--- | :--- | :--- |
-| **GPT-1** | 2018 | Fully published in paper | Fully published in paper | Radford et al. (2018) |
-| **GPT-2** | 2019 | Fully published in paper (up to 1.5B params) | Fully published in paper | Radford et al. (2019) |
-| **GPT-3** | 2020 | Fully published in paper (175B params, 96 layers) | Fully published in paper | [Brown et al. (2020)](https://arxiv.org/abs/2005.14165) |
-| **GPT-4** | 2023 | **Explicitly withheld** by OpenAI's own text | **Explicitly withheld** by OpenAI's own text | [GPT-4 Technical Report](https://arxiv.org/abs/2303.08774) |
-
-### What is NOT publicly confirmed (and how to say so correctly)
-
-Because no official parameter count exists, unofficial estimates and leaks have circulated since GPT-4's release. **None of them are confirmed by OpenAI**, and this module does not repeat any specific figure as fact:
-
-| Claim Pattern | Verification Status | Engineering Interpretation |
-| :--- | :--- | :--- |
-| **"GPT-4 has some very large number of parameters, likely larger than GPT-3"** | **Confirmed** | Implied by capability and OpenAI's own framing of GPT-4 as a large-scale model. |
-| **"GPT-4 has exactly $N$ parameters"** (for any specific $N$ reported online) | **NOT confirmed by OpenAI** | Treat every specific figure as unverified speculation, regardless of how often it is repeated. |
-| **"GPT-4 uses architecture $X$"** (dense transformer, MoE, or specific structural claims) | **NOT confirmed by OpenAI** | The technical report explicitly withholds structural architecture details. |
-
-### What multimodality means, architecturally: patch tokens instead of text tokens
-
-One thing about GPT-4 *is* both public and architecturally well-understood: it accepts image input (the "GPT-4V" / "GPT-4 with vision" capability). OpenAI hasn't disclosed GPT-4's own vision encoder internals, but the *general pattern* used across real, open vision-language models ([LLaVA, Liu et al., 2023](https://arxiv.org/abs/2304.08485), and others covered in [Track 16: Speech & Multimodal Models](../../16-speech-and-multimodal-models/README.md)) is well-documented and can be demonstrated honestly without needing GPT-4's specifics.
-
-Module 02 of Track 02 established that a text embedding is "look up row $N$ of a table, indexed by token ID" — a discrete vocabulary mapped to vectors. A vision-language model's key architectural move is doing the analogous thing for an image, without a discrete vocabulary at all: cut the image into fixed-size patches, and **project each patch into the same vector space text tokens live in**, producing a token-like sequence the same causal transformer stack can process, mixed in with real text tokens.
-
-#### Verified: a toy patch-embedding pipeline, run locally
+### Python (`predictable_scaling_toy.py`)
 
 ```python
-import torch
-import torch.nn as nn
-
-torch.manual_seed(0)
-
-# toy image: 1 channel, 8x8 pixels
-image = torch.randn(1, 1, 8, 8)
-
-# split into 4x4 patches -> 4 patches, each flattened to 16 values
-patch_size = 4
-patches = image.unfold(2, patch_size, patch_size).unfold(3, patch_size, patch_size)
-patches = patches.contiguous().view(1, -1, patch_size * patch_size)
-print("patches shape:", patches.shape)
-
-d_model = 6  # same embedding dim a text token embedding would use
-patch_proj = nn.Linear(patch_size * patch_size, d_model)
-patch_tokens = patch_proj(patches)
-print("patch_tokens shape:", patch_tokens.shape)
-
-# a real text token embedding, same d_model
-text_emb = nn.Embedding(num_embeddings=50257, embedding_dim=d_model)
-text_ids = torch.tensor([[10, 200, 5]])
-text_tokens = text_emb(text_ids)
-print("text_tokens shape:", text_tokens.shape)
-
-mixed_seq = torch.cat([patch_tokens, text_tokens], dim=1)
-print("mixed_seq shape:", mixed_seq.shape)
-```
-
-**Verified output:**
-
-```text
-patches shape: torch.Size([1, 4, 16])
-patch_tokens shape: torch.Size([1, 4, 6])
-text_tokens shape: torch.Size([1, 3, 6])
-mixed_seq shape: torch.Size([1, 7, 6])
-```
-
-An `8x8` image split into four `4x4` patches becomes 4 vectors of the same dimension (`6`) as 3 real text-token embeddings, and the two concatenate into one 7-token sequence a causal transformer stack processes identically regardless of which tokens started as pixels and which started as words. Real vision-language models use a learned (often convolutional or ViT-style) patch encoder rather than this toy linear layer, and GPT-4's own encoder is undisclosed, but the input-stage principle — patches projected into the token embedding space, then handed to the same transformer — is real and this is how it works structurally.
-
-### Context windows: a real, checkable growth trend
-
-Unlike parameter counts, context-window sizes for OpenAI's models are publicly documented in [OpenAI API documentation: Models](https://platform.openai.com/docs/models), and the growth trajectory is a genuinely checkable trend (though, per [Module 11: Context Windows Explained](../../01-tokens-and-language-modeling/11-context-windows-explained/README.md)'s own caution, these figures change and should be checked against current docs rather than memorized from this table):
-
-| Model / Era | Documented Context Window (Approx., Check Current Docs) | Sequence Ratio vs. GPT-3 | Raw Attention Compute ($N^2 \cdot d_{\text{model}}$) |
-| :--- | :--- | :--- | :--- |
-| **GPT-3 (2020)** | 2,048 tokens | $1.0\times$ | $1.00\times$ baseline |
-| **GPT-3.5 / early GPT-4** | 8,192 tokens (with a 32K variant also offered) | $4.0\times$ ($15.6\times$ at 32K) | $16.00\times$ ($244.14\times$ at 32,000) |
-| **GPT-4 Turbo** | 128,000 tokens | $62.5\times$ | **$3,906.25\times$** |
-| **Later-generation models** | 200,000+ tokens | $> 97.6\times$ | $> 9,536\times$ |
-
-Module 11 already verified, with real numbers, that self-attention's compute cost scales **quadratically** with sequence length — doubling sequence length roughly quadruples attention compute. Reusing that exact verified relationship against this table's real, documented figures:
-
-```python
-def attn_ops(seq_len, d_model=4096):
-    return seq_len**2 * d_model  # same formula verified in Module 11
-
-base = attn_ops(2048)  # GPT-3-era context window
-for n in [2048, 8000, 32000, 128000]:
-    print(n, attn_ops(n) / base, "x baseline (2048-token GPT-3 era)")
-```
-
-**Verified output:**
-
-```text
-2048        1.0x baseline (2048-token GPT-3 era)
-8000       15.26x baseline
-32000     244.14x baseline
-128000   3906.25x baseline
-```
-
-Growing the context window from GPT-3's `2,048` tokens to GPT-4 Turbo's `128,000` tokens — a real, documented `62.5x` increase in *length* — corresponds to a **~3,906x** increase in raw attention compute under Module 11's verified quadratic-cost formula. This is exactly why "just raise the context limit" is not a configuration change: long-context serving depends on efficient attention variants and KV-cache management, not a bigger number in a config file.
-
-### Beyond GPT-4: Three Documented Industry Trends & Reference Matrix
-
-None of what follows is a specific claim about GPT-4's own internals (undisclosed, as established above). These are broader, citable industry trends visible across public model cards and technical reports from multiple labs:
-
-| Industry Trend | Architectural & Training Mechanism | Where This Curriculum Covers It |
-| :--- | :--- | :--- |
-| **Mixture-of-Experts (MoE) architectures** | Scale total parameter count without a proportional increase in per-token compute — only a subset of "experts" activate per token. | Modules 12–14 (this track; verified with open weights such as Mixtral in Module 14) |
-| **Reasoning-focused post-training** | Models trained/prompted to produce extended chain-of-thought at inference time, trading more inference compute for better answers on hard problems. | Track 04 (training, fine-tuning, alignment) |
-| **Multimodal-native training** | Training on text, image, and other modalities together from the start, rather than bolting a vision encoder onto a text-only model after the fact. | [Track 16: Speech & Multimodal Models](../../16-speech-and-multimodal-models/README.md) |
-
-#### Complete Verification & Disclosure Reference Matrix
-
-| Fact / Claim | Status | Primary Source |
-| :--- | :--- | :--- |
-| **GPT-4 parameter count** | **NOT disclosed by OpenAI** | [GPT-4 Technical Report (arXiv:2303.08774)](https://arxiv.org/abs/2303.08774) |
-| **GPT-4 layer count, $d_{\text{model}}$, attention-head count** | **NOT disclosed by OpenAI** | Same report |
-| **GPT-4 accepts image input (GPT-4V)** | **Confirmed, public** | [GPT-4 Technical Report](https://arxiv.org/abs/2303.08774); [OpenAI docs](https://platform.openai.com/docs/models) |
-| **GPT-1/2/3 architecture details** | **Fully disclosed in their own papers** | Original papers (Modules 06–08) |
-| **Vision-language patch-token mechanism (general pattern)** | **Real, well-documented pattern** (not GPT-4's own undisclosed encoder specifics) | [LLaVA paper (arXiv:2304.08485)](https://arxiv.org/abs/2304.08485); [Track 16](../../16-speech-and-multimodal-models/README.md) |
-| **Context window growth (2,048 to 128,000+ tokens)** | **Publicly documented, changes over time** — verify current docs | [OpenAI API docs](https://platform.openai.com/docs/models) |
-| **Any specific leaked/rumored GPT-4 parameter count** | **NOT confirmed by OpenAI**, regardless of how often repeated | None cited as fact in this module |
-
----
-
-## 3. Production War Story Post-Mortem
-
-### The "1.8T Speculation Sizing" & 128K Context Quadratic Prefill Saturation Outage
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Customer-Facing Multimodal API Gateway Outage) |
-| **Detection / Resolution Time** | Detected in 11 minutes via TTFT SLO alert / Resolved in 42 minutes |
-| **Impact** | 38-second Time-To-First-Token (TTFT) timeouts, 64% `HTTP 504` gateway failures, and \$18,400 in wasted reserved GPU capacity |
-
-#### What Happened
-
-An enterprise AI platform team authored a migration plan assuming unconfirmed online rumors ("GPT-4 is 1.8T parameters") to size an internal open-weight replacement cluster, while simultaneously raising their API gateway's `max_context_tokens` from `4,096` to `128,000` so users could attach full PDFs and raw 4K screenshots. Believing context scaling was linear, they kept identical GPU replica counts and latency timeouts.
-
-Once enabled, high-resolution document screenshots generated thousands of image patch tokens per request, pushing average prompt lengths past `96,000` tokens. Raw attention prefill operations jumped over `2,000x` compared to `2,048`-token baselines, saturating Tensor Core prefill queues and blocking short `512`-token text requests behind massive prefill jobs.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Client
-    participant GW as Gateway + Patcher
-    participant Worker as GPU Prefill Cluster
-
-    User->>GW: 4K screenshots + 60-page report
-    GW->>GW: Unfold 14x14 -> 18.4K img + 82K text tok
-    GW->>Worker: Enqueue 100.4K-token mixed prefill
-    Note over Worker: Prefill compute scales quadratically (N^2)
-    User->>GW: Concurrent 300-token chat requests
-    GW-->>User: HTTP 504 Timeout after 38s behind prefill
-```
-
-#### Root Cause Analysis
-
-1. **Capacity sizing built on unconfirmed speculation:** Engineering treated unverified parameter-count rumors as ground truth for GPU memory planning instead of measuring actual open-weight candidate checkpoints (`model_params * bytes_per_param`).
-2. **Blind linear scaling assumption on context windows:** Raising `max_context_tokens` to `128,000` ignored the quadratic $\mathcal{O}(N^2 \cdot d)$ prefill compute cliff (`~3,906x` at 128K vs. 2K).
-3. **Unbounded image patch-token expansion:** Sending unresized high-resolution images allowed visual patches alone to consume tens of thousands of sequence positions before text tokens were even appended.
-
-#### The Fix & Architectural Hardening
-
-1. **Enforce confirmed-only hardware sizing:** Replaced speculative sizing formulas with explicit per-checkpoint parameter, precision, and KV-cache telemetry derived strictly from disclosed model configs.
-2. **Image downscaling & multimodal token admission guardrails:** Downsampled images to fixed resolution tiers capped at `<= 1,024` patch tokens per image and enforced hard sequence-length cost budgets prior to queue admission.
-3. **Chunked prefill & dedicated long-context worker pools:** Isolated `> 16K`-token prefill requests onto separate chunked-prefill GPU pools so short-context chat traffic never stalls behind long multimodal prompts.
-
----
-
-## 4. Multi-Language Production Implementation
-
-These four production implementations enforce multimodal patch-token budgeting, verify quadratic attention compute multipliers relative to the `2,048`-token GPT-3 baseline, and reject capacity plans built on unconfirmed architectural claims.
-
-````carousel
-```go
-// Package contextguard enforces multimodal token budgets and quadratic prefill ceilings.
-package contextguard
-
-import (
-	"errors"
-	"fmt"
-	"math"
-)
-
-const BaselineContextTokens = 2048
-
-// ModelDisclosure tracks whether architectural capacity metrics are officially disclosed.
-type ModelDisclosure struct {
-	ModelID             string
-	ArchitecturePublic  bool
-	DocumentedMaxWindow int
-}
-
-// PrefillCostEstimate captures multimodal token counts and quadratic compute scaling.
-type PrefillCostEstimate struct {
-	PatchTokens        int
-	TextTokens         int
-	TotalTokens        int
-	QuadraticFactor    float64
-	ExceedsContextCap  bool
-	ExceedsComputeCap  bool
-}
-
-// EstimateMultimodalPrefill computes patch tokens + text tokens and quadratic N^2 scaling vs 2,048.
-func EstimateMultimodalPrefill(
-	disclosure ModelDisclosure,
-	imageWidthPx, imageHeightPx, patchSizePx, textTokens int,
-	maxQuadraticMultiplier float64,
-) (PrefillCostEstimate, error) {
-	if patchSizePx <= 0 || imageWidthPx < 0 || imageHeightPx < 0 || textTokens < 0 {
-		return PrefillCostEstimate{}, errors.New("invalid negative dimension or non-positive patch size")
-	}
-
-	patchTokens := 0
-	if imageWidthPx > 0 && imageHeightPx > 0 {
-		patchesW := int(math.Ceil(float64(imageWidthPx) / float64(patchSizePx)))
-		patchesH := int(math.Ceil(float64(imageHeightPx) / float64(patchSizePx)))
-		patchTokens = patchesW * patchesH
-	}
-
-	totalTokens := patchTokens + textTokens
-	ratio := float64(totalTokens) / float64(BaselineContextTokens)
-	quadFactor := ratio * ratio
-
-	est := PrefillCostEstimate{
-		PatchTokens:       patchTokens,
-		TextTokens:        textTokens,
-		TotalTokens:       totalTokens,
-		QuadraticFactor:   quadFactor,
-		ExceedsContextCap: totalTokens > disclosure.DocumentedMaxWindow,
-		ExceedsComputeCap: quadFactor > maxQuadraticMultiplier,
-	}
-
-	if est.ExceedsContextCap {
-		return est, fmt.Errorf("sequence length %d exceeds documented limit %d for %s",
-			totalTokens, disclosure.DocumentedMaxWindow, disclosure.ModelID)
-	}
-	if est.ExceedsComputeCap {
-		return est, fmt.Errorf("quadratic prefill multiplier %.2fx exceeds gateway cap %.2fx",
-			quadFactor, maxQuadraticMultiplier)
-	}
-	return est, nil
-}
-```
-<!-- slide -->
-```typescript
-// multimodalAdmissionGuard.ts
-// Prevents speculative sizing and bounds quadratic multimodal prefill compute.
-
-export interface ModelSpec {
-  modelId: string;
-  weightsDisclosed: boolean;
-  confirmedParamCount: number | null; // Must remain null for closed-weight models
-  documentedContextWindow: number;
-}
-
-export interface AdmissionResult {
-  allowed: boolean;
-  patchTokens: number;
-  textTokens: number;
-  totalTokens: number;
-  computeMultiplierVs2048: number;
-  reason?: string;
-}
-
-export class MultimodalAdmissionGuard {
-  private static readonly BASELINE_SEQ_LEN = 2048;
-
-  public static assertVerifiedSizingPolicy(spec: ModelSpec, claimedParams?: number): void {
-    if (!spec.weightsDisclosed && claimedParams !== undefined) {
-      throw new Error(
-        `Policy violation for ${spec.modelId}: parameter count is undisclosed; refusing capacity sizing based on unconfirmed figure (${claimedParams}).`
-      );
-    }
-  }
-
-  public static evaluateRequest(
-    spec: ModelSpec,
-    imageWidthPx: number,
-    imageHeightPx: number,
-    patchSizePx: number,
-    textTokens: number,
-    maxAllowedMultiplier: number = 4000
-  ): AdmissionResult {
-    if (patchSizePx <= 0) {
-      throw new RangeError("patchSizePx must be > 0");
-    }
-
-    const patchTokens =
-      imageWidthPx > 0 && imageHeightPx > 0
-        ? Math.ceil(imageWidthPx / patchSizePx) * Math.ceil(imageHeightPx / patchSizePx)
-        : 0;
-
-    const totalTokens = patchTokens + textTokens;
-    const lengthRatio = totalTokens / MultimodalAdmissionGuard.BASELINE_SEQ_LEN;
-    const computeMultiplierVs2048 = Number((lengthRatio * lengthRatio).toFixed(2));
-
-    if (totalTokens > spec.documentedContextWindow) {
-      return {
-        allowed: false,
-        patchTokens,
-        textTokens,
-        totalTokens,
-        computeMultiplierVs2048,
-        reason: `Total tokens (${totalTokens}) exceed documented window (${spec.documentedContextWindow}).`,
-      };
-    }
-
-    if (computeMultiplierVs2048 > maxAllowedMultiplier) {
-      return {
-        allowed: false,
-        patchTokens,
-        textTokens,
-        totalTokens,
-        computeMultiplierVs2048,
-        reason: `Quadratic attention cost (${computeMultiplierVs2048}x) exceeds threshold (${maxAllowedMultiplier}x).`,
-      };
-    }
-
-    return {
-      allowed: true,
-      patchTokens,
-      textTokens,
-      totalTokens,
-      computeMultiplierVs2048,
-    };
-  }
-}
-```
-<!-- slide -->
-```python
-"""
-multimodal_patch_projector.py
-Models the general vision-language pattern: projecting spatial image patches into
-the identical d_model space used by discrete text embeddings before concatenating.
-"""
-
-from dataclasses import dataclass
-import torch
-import torch.nn as nn
-
-
-@dataclass(frozen=True)
-class PrefillAudit:
-    patch_token_count: int
-    text_token_count: int
-    total_sequence_length: int
-    quadratic_cost_vs_2048: float
-
-
-class MultimodalPatchProjector(nn.Module):
-    def __init__(self, in_channels: int, patch_size: int, vocab_size: int, d_model: int):
-        super().__init__()
-        self.patch_size = patch_size
-        self.d_model = d_model
-        patch_dim = in_channels * patch_size * patch_size
-        self.patch_proj = nn.Linear(patch_dim, d_model)
-        self.text_emb = nn.Embedding(num_embeddings=vocab_size, embedding_dim=d_model)
-
-    def forward(self, image: torch.Tensor, text_ids: torch.Tensor) -> tuple[torch.Tensor, PrefillAudit]:
-        _, channels, height, width = image.shape
-        if height % self.patch_size != 0 or width % self.patch_size != 0:
-            raise ValueError(f"Image ({height}x{width}) must be divisible by patch_size={self.patch_size}")
-
-        # Unfold spatial grid into flattened patch vectors, then project into d_model
-        patches = image.unfold(2, self.patch_size, self.patch_size).unfold(3, self.patch_size, self.patch_size)
-        patches = patches.permute(0, 2, 3, 1, 4, 5).contiguous()
-        patches = patches.view(image.shape[0], -1, channels * self.patch_size * self.patch_size)
-
-        patch_tokens = self.patch_proj(patches)
-        text_tokens = self.text_emb(text_ids)
-        mixed_seq = torch.cat([patch_tokens, text_tokens], dim=1)
-
-        total_len = mixed_seq.shape[1]
-        audit = PrefillAudit(
-            patch_token_count=patch_tokens.shape[1],
-            text_token_count=text_tokens.shape[1],
-            total_sequence_length=total_len,
-            quadratic_cost_vs_2048=(total_len / 2048.0) ** 2,
-        )
-        return mixed_seq, audit
-```
-<!-- slide -->
-```csharp
-using System;
-
-namespace BackendRoadmap.GenAI.FrontierModels;
-
-public sealed record ModelDisclosureMetadata(
-    string ModelId,
-    bool IsArchitectureDisclosed,
-    int DocumentedContextWindow);
-
-public sealed record PrefillBudgetResult(
-    int PatchTokens,
-    int TextTokens,
-    int TotalTokens,
-    double QuadraticMultiplierVs2048,
-    bool IsWithinBudget);
-
-public static class MultimodalContextEstimator
-{
-    private const int BaselineTokens = 2048;
-
-    public static PrefillBudgetResult EvaluateBudget(
-        ModelDisclosureMetadata model,
-        int imageWidthPx,
-        int imageHeightPx,
-        int patchSizePx,
-        int textTokens,
-        double maxQuadraticMultiplier = 4000.0)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(patchSizePx);
-        ArgumentOutOfRangeException.ThrowIfNegative(textTokens);
-
-        int patchTokens = 0;
-        if (imageWidthPx > 0 && imageHeightPx > 0)
-        {
-            int cols = (int)Math.Ceiling(imageWidthPx / (double)patchSizePx);
-            int rows = (int)Math.Ceiling(imageHeightPx / (double)patchSizePx);
-            patchTokens = cols * rows;
-        }
-
-        int totalTokens = patchTokens + textTokens;
-        double ratio = totalTokens / (double)BaselineTokens;
-        double quadraticMultiplier = Math.Round(ratio * ratio, 2);
-
-        bool withinBudget =
-            totalTokens <= model.DocumentedContextWindow &&
-            quadraticMultiplier <= maxQuadraticMultiplier;
-
-        return new PrefillBudgetResult(
-            PatchTokens: patchTokens,
-            TextTokens: textTokens,
-            TotalTokens: totalTokens,
-            QuadraticMultiplierVs2048: quadraticMultiplier,
-            IsWithinBudget: withinBudget);
-    }
-}
-```
-````
-
----
-
-## 5. Practical Hands-On Verification CLI Workflows
-
-### CLI Verification 1: Quadratic Attention Compute Growth Across Documented Context Windows
-
-Run this standalone Python CLI command to verify how raw attention compute scales quadratically rather than linearly against the `2,048`-token GPT-3 baseline:
-
-```bash
-python -c "
-def attn_ops(n, d=4096): return n**2 * d
-base = attn_ops(2048)
-for n in (2048, 8192, 32768, 128000):
-    print(f'seq={n:<6} ratio={n/2048:5.1f}x  attn_compute={attn_ops(n)/base:8.2f}x')
-"
-```
-
-**Expected Output:**
-```text
-seq=2048   ratio=  1.0x  attn_compute=    1.00x
-seq=8192   ratio=  4.0x  attn_compute=   16.00x
-seq=32768  ratio= 16.0x  attn_compute=  256.00x
-seq=128000 ratio= 62.5x  attn_compute= 3906.25x
-```
-
-### CLI Verification 2: Image Patch-Size vs. Sequence-Length Trade-off
-
-Verify how cutting `patch_size` in half quadruples the number of visual patch tokens injected into the causal transformer sequence:
-
-```bash
-python -c "
 import math
-for res, p in [(8, 4), (8, 2), (1024, 16), (1024, 14)]:
-    patches = math.ceil(res / p) ** 2
-    print(f'image={res}x{res} patch={p}x{p} -> {patches} patch_tokens (patch_dim={p*p*3})')
-"
+import random
+
+# A CONSTRUCTED "training lab": the true loss law is L(C) = c + a * C^(-b), C = compute relative to the big run (C = 1).
+TRUE_A, TRUE_B, TRUE_C = 0.6, 0.05, 1.0
+rng = random.Random(7)
+runs = []
+for exponent in range(-8, -3):                                     # small runs: 1e-8, 1e-7, ..., 1e-4 of the big run's compute
+    compute = 10.0 ** exponent
+    loss = (TRUE_C + TRUE_A * compute ** -TRUE_B) * (1 + rng.gauss(0, 0.002))   # 0.2% measurement noise
+    runs.append((compute, loss))
+
+print("small runs (compute relative to the big run, measured loss):")
+for compute, loss in runs:
+    print(f"  C = {compute:8.0e}   L = {loss:.4f}")
+
+
+def fit(points, floor):
+    """Fit L = floor + a * C^(-b) by least squares on ln(L - floor) against ln C. Returns a, b."""
+    xs = [math.log(c) for c, _ in points]
+    ys = [math.log(l - floor) for _, l in points]
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+    return math.exp(my - slope * mx), -slope
+
+
+def sse(points, floor):
+    a, b = fit(points, floor)
+    return sum((floor + a * c ** -b - l) ** 2 for c, l in points)
+
+
+def best_floor(points):
+    """Grid-search the irreducible loss that makes the straight line in log space fit best."""
+    lowest = min(l for _, l in points)
+    grid = [lowest * i / 1000 for i in range(0, 1000)]
+    return min(grid, key=lambda f: sse(points, f))
+
+
+truth = TRUE_C + TRUE_A * 1.0 ** -TRUE_B
+print(f"\ntrue loss of the big run (C = 1): {truth:.4f}\n")
+print(f"{'fit':<44}{'floor':>7}{'a':>7}{'b':>7}{'prediction':>12}{'error':>9}")
+for label, points, floor in [
+    ("with an irreducible term, all 5 small runs", runs, None),
+    ("with an irreducible term, the 3 smallest runs", runs[:3], None),
+    ("pure power law (floor fixed at 0), all 5 runs", runs, 0.0),
+]:
+    f = best_floor(points) if floor is None else floor
+    a, b = fit(points, f)
+    pred = f + a * 1.0 ** -b
+    print(f"{label:<44}{f:>7.3f}{a:>7.3f}{b:>7.3f}{pred:>12.4f}{100 * (pred - truth) / truth:>8.2f}%")
 ```
 
-**Expected Output:**
+**Output:**
+
 ```text
-image=8x8 patch=4x4 -> 4 patch_tokens (patch_dim=48)
-image=8x8 patch=2x2 -> 16 patch_tokens (patch_dim=12)
-image=1024x1024 patch=16x16 -> 4096 patch_tokens (patch_dim=768)
-image=1024x1024 patch=14x14 -> 5476 patch_tokens (patch_dim=588)
+small runs (compute relative to the big run, measured loss):
+  C =    1e-08   L = 2.5058
+  C =    1e-07   L = 2.3456
+  C =    1e-06   L = 2.1962
+  C =    1e-05   L = 2.0657
+  C =    1e-04   L = 1.9473
+
+true loss of the big run (C = 1): 1.6000
+
+fit                                           floor      a      b  prediction    error
+with an irreducible term, all 5 small runs    0.874  0.705  0.046      1.5794   -1.29%
+with an irreducible term, the 3 smallest runs  0.119  1.369  0.030      1.4880   -7.00%
+pure power law (floor fixed at 0), all 5 runs  0.000  1.508  0.027      1.5084   -5.72%
 ```
 
-### Hands-on exercises
+What the table shows:
 
-#### 1. Reproduce the patch-embedding toy pipeline
+- **With enough runs and low noise the prediction is close.** Predicting four orders of magnitude beyond the largest run, with the right functional form, was 1.29% low.
+- **The fitted constants are not the true ones.** The fit chose an irreducible loss of 0.874 against the true 1.0, and still predicted well. Different $(a, b, c)$ triples can describe the same five points; what the extrapolation needs is the *curve*, not each constant.
+- **Fewer runs and the wrong form are worse.** Using only the three smallest runs gave a 7.00% error, and dropping the irreducible term gave 5.72%. A report that says its prediction was "accurate" is making a claim about all of these choices at once, which is why its figure matters and the bare word does not.
 
-Run the verified `patch_proj` / `text_emb` code above yourself. Then change `patch_size` (e.g., to `2` instead of `4`, on the same `8x8` image) and confirm the number of patches changes accordingly (a smaller patch size produces *more* patch tokens per image — connect this to why real vision-language models must choose a patch size as a real trade-off between sequence length and how much visual detail each patch token can encode).
+---
 
-#### 2. Verify the quadratic-cost multiplier for real documented context windows
+## 3. Runnable Python Example: A Disclosure Ledger
 
-Look up OpenAI's *current* documented context-window sizes (via `platform.openai.com/docs/models` — do not rely on this module's table, which will go stale) for two models released in different eras. Using Module 11's `attn_ops` formula reused above, compute the exact relative attention-compute multiplier between them, the way this module did for `2,048 -> 128,000`. Confirm your multiplier is the *square* of the raw length ratio, not equal to it.
+A habit worth building: before using a model's documentation, write down which facts it gives. The program below fills the ledger for three documents, using only what each one states in its own text (the first two after reading their tables in the previous lessons and the Llama 3 paper's Section 3).
 
-#### 3. Read the GPT-4 Technical Report's disclosure statement yourself
+### Python (`disclosure_ledger.py`)
 
-Open the [GPT-4 Technical Report (arXiv:2303.08774)](https://arxiv.org/abs/2303.08774) and locate the exact sentence, in the report's own introduction, stating that it withholds architecture, model size, hardware, and training-compute details. Then find the equivalent section of the [GPT-3 paper ("Language Models are Few-Shot Learners")](https://arxiv.org/abs/2005.14165) where architecture and parameter-count details *are* disclosed. Write, in your own words, one or two sentences describing the shift in disclosure practice between the two, citing the specific language each paper uses.
+```python
+# What each document says about its own model. "value" = a number or fact stated in the document itself;
+# "coarse" = a statement without the number; "-" = not given (for GPT-4: the report says it withholds it).
+FACTS = ["parameter count", "layers", "model width", "attention heads", "training tokens", "training compute",
+         "data sources and mix", "context window", "hardware", "architecture family"]
+LEDGER = {
+    "GPT-3 paper (2020)": ["175B", "96", "12,288", "96", "300B", "3.14e23 flops", "Table 2.2, with weights", "2,048", "V100s, Microsoft cluster", "decoder, sparse attention"],
+    "Llama 3 paper (2024)": ["405B", "126", "16,384", "128", "15.6T", "3.8e25 flops", "50/25/17/8 % by kind", "128K", "up to 16K H100", "dense Transformer, GQA"],
+    "GPT-4 report (2023)": ["-", "-", "-", "-", "-", "coarse", "coarse", "-", "-", "coarse"],
+}
+NOTES = {"GPT-4 report (2023)": {
+    "training compute": "only as ratios: smaller runs used 1,000x to 10,000x less",
+    "data sources and mix": "'publicly available data ... and data licensed from third-party providers'",
+    "architecture family": "'Transformer-style', next-token pretraining, then RLHF; accepts images",
+}}
+print(f"{'fact':<22}" + "".join(f"{doc:<28}" for doc in LEDGER))
+for i, fact in enumerate(FACTS):
+    print(f"{fact:<22}" + "".join(f"{LEDGER[doc][i][:26]:<28}" for doc in LEDGER))
+print()
+for doc, row in LEDGER.items():
+    stated = sum(v not in ("-", "coarse") for v in row)
+    coarse = sum(v == "coarse" for v in row)
+    print(f"{doc:<22}states {stated} of {len(FACTS)} facts as values, {coarse} coarsely, {len(FACTS) - stated - coarse} not at all")
+print()
+for fact, note in NOTES["GPT-4 report (2023)"].items():
+    print(f"GPT-4 report, {fact}: {note}")
+```
 
-### Independent challenge
+**Output:**
 
-A colleague states, in a design document: "GPT-4 has 1.8 trillion parameters, so we should assume it needs roughly 10x the GPU memory of a documented 175-billion-parameter open model to self-host an equivalent." Using this module's distinction between confirmed and unconfirmed claims about GPT-4, explain what's wrong with this statement, and what a more defensible statement would look like.
+```text
+fact                  GPT-3 paper (2020)          Llama 3 paper (2024)        GPT-4 report (2023)         
+parameter count       175B                        405B                        -                           
+layers                96                          126                         -                           
+model width           12,288                      16,384                      -                           
+attention heads       96                          128                         -                           
+training tokens       300B                        15.6T                       -                           
+training compute      3.14e23 flops               3.8e25 flops                coarse                      
+data sources and mix  Table 2.2, with weights     50/25/17/8 % by kind        coarse                      
+context window        2,048                       128K                        -                           
+hardware              V100s, Microsoft cluster    up to 16K H100              -                           
+architecture family   decoder, sparse attention   dense Transformer, GQA      coarse                      
 
-<details><summary>Discussion</summary>
+GPT-3 paper (2020)    states 10 of 10 facts as values, 0 coarsely, 0 not at all
+Llama 3 paper (2024)  states 10 of 10 facts as values, 0 coarsely, 0 not at all
+GPT-4 report (2023)   states 0 of 10 facts as values, 3 coarsely, 7 not at all
 
-The 1.8-trillion figure is a widely repeated but **unconfirmed** number — it does not appear in OpenAI's GPT-4 Technical Report, which explicitly states it withholds model size (quoted in this module's Concepts section). Treating it as a basis for a GPU-memory or hosting estimate builds a real infrastructure decision on top of an unverified number, which is a bad foundation regardless of how often the figure circulates. A more defensible statement separates what's confirmed from what isn't: "GPT-4 is a closed-weight model with no officially disclosed parameter count, so it cannot be self-hosted at all — any open-weight alternative's memory requirements should be estimated from that alternative's own disclosed parameter count and precision, not from rumors about GPT-4's size." If a size comparison is genuinely needed for planning purposes, it should be labeled explicitly as speculative and sourced to whatever unofficial estimate is being used, never presented as if OpenAI confirmed it.
+GPT-4 report, training compute: only as ratios: smaller runs used 1,000x to 10,000x less
+GPT-4 report, data sources and mix: 'publicly available data ... and data licensed from third-party providers'
+GPT-4 report, architecture family: 'Transformer-style', next-token pretraining, then RLHF; accepts images
+```
 
+The first two documents state all ten facts as values. The GPT-4 report states none of them as a value and three coarsely: the architecture family, the data in general terms, and the compute only as a ratio to smaller runs. For the context window the report says that GPT-4 "has a limited context window" but gives no number in the text read for this lesson. The practical consequences are concrete:
+
+- **You cannot compute its memory or its cost per token.** Lesson 06 counted GPT-2's parameters from five config numbers, and Lesson 08 priced GPT-3's cache from its layers and width. With no layers, width or head count, none of that arithmetic can be done for GPT-4, and the lesson will not substitute a rumoured number for the missing ones.
+- **Capacity planning must use what you can measure.** For a hosted model that is tokens in and out, latency and the provider's documented limits, which change over time and must be read from the provider's current documentation, not from a lesson.
+- **Comparisons with open models are comparisons of behaviour.** A claim of the form "model X matches GPT-4 on benchmark Y" is checkable only on Y.
+
+---
+
+## 4. Reading the Evidence the Report Does Publish
+
+The report evaluates GPT-4 on exams designed for people and on standard academic benchmarks. The program computes two things from its tables: how the 15 AP exams compare for GPT-4 and GPT-3.5, and how the benchmark table of the report (its Table 2) compares GPT-4 with GPT-3.5 and with the best external language model the report lists.
+
+### Python (`gpt4_exam_and_benchmark_tables.py`)
+
+```python
+# GPT-4 Technical Report, the exam table: AP scores (1 to 5) for GPT-4, GPT-4 without vision, and GPT-3.5
+AP = {
+    "Art History": (5, 5, 5), "Biology": (5, 5, 4), "Calculus BC": (4, 4, 1), "Chemistry": (4, 4, 2),
+    "English Language": (2, 2, 2), "English Literature": (2, 2, 2), "Environmental Science": (5, 5, 5),
+    "Macroeconomics": (5, 5, 2), "Microeconomics": (5, 4, 4), "Physics 2": (4, 4, 3), "Psychology": (5, 5, 5),
+    "Statistics": (5, 5, 3), "US Government": (5, 5, 4), "US History": (5, 4, 4), "World History": (4, 4, 4),
+}
+n = len(AP)
+gpt4 = [v[0] for v in AP.values()]
+gpt35 = [v[2] for v in AP.values()]
+print(f"{n} AP exams: mean score GPT-4 {sum(gpt4) / n:.2f}, GPT-3.5 {sum(gpt35) / n:.2f}")
+print(f"  GPT-4 higher on {sum(a > b for a, b in zip(gpt4, gpt35))}, equal on {sum(a == b for a, b in zip(gpt4, gpt35))}, lower on {sum(a < b for a, b in zip(gpt4, gpt35))}")
+biggest = sorted(AP.items(), key=lambda kv: kv[1][0] - kv[1][2], reverse=True)[:3]
+print("  biggest gains:", ", ".join(f"{k} ({v[2]} to {v[0]})" for k, v in biggest))
+print("  where the score is 2 for both:", [k for k, v in AP.items() if v[0] == v[2] == 2])
+print("  vision changed the score on:", [k for k, v in AP.items() if v[0] != v[1]])
+
+# Table 2 of the report: GPT-4, GPT-3.5, best external language model evaluated few-shot (in each case the report's own numbers)
+BENCH = [
+    ("MMLU, 5-shot (%)", 86.4, 70.0, 70.7),
+    ("HellaSwag, 10-shot (%)", 95.3, 85.5, 84.2),
+    ("ARC challenge, 25-shot (%)", 96.3, 85.2, 85.2),
+    ("WinoGrande, 5-shot (%)", 87.5, 81.6, 85.1),
+    ("HumanEval, 0-shot (%)", 67.0, 48.1, 26.2),
+    ("DROP, 3-shot (F1)", 80.9, 64.1, 70.8),
+    ("GSM-8K, 5-shot chain of thought (%)", 92.0, 57.1, 58.8),
+]
+print(f"\n{'benchmark':<38}{'GPT-4':>7}{'GPT-3.5':>9}{'best other LM':>15}{'vs GPT-3.5':>12}{'vs other LM':>13}")
+for name, g4, g35, other in BENCH:
+    print(f"{name:<38}{g4:>7.1f}{g35:>9.1f}{other:>15.1f}{g4 - g35:>+12.1f}{g4 - other:>+13.1f}")
+print("\nthe report marks GSM-8K with an asterisk: part of its training set was in GPT-4's pre-training mix")
+```
+
+**Output:**
+
+```text
+15 AP exams: mean score GPT-4 4.33, GPT-3.5 3.33
+  GPT-4 higher on 9, equal on 6, lower on 0
+  biggest gains: Calculus BC (1 to 4), Macroeconomics (2 to 5), Chemistry (2 to 4)
+  where the score is 2 for both: ['English Language', 'English Literature']
+  vision changed the score on: ['Microeconomics', 'US History']
+
+benchmark                               GPT-4  GPT-3.5  best other LM  vs GPT-3.5  vs other LM
+MMLU, 5-shot (%)                         86.4     70.0           70.7       +16.4        +15.7
+HellaSwag, 10-shot (%)                   95.3     85.5           84.2        +9.8        +11.1
+ARC challenge, 25-shot (%)               96.3     85.2           85.2       +11.1        +11.1
+WinoGrande, 5-shot (%)                   87.5     81.6           85.1        +5.9         +2.4
+HumanEval, 0-shot (%)                    67.0     48.1           26.2       +18.9        +40.8
+DROP, 3-shot (F1)                        80.9     64.1           70.8       +16.8        +10.1
+GSM-8K, 5-shot chain of thought (%)      92.0     57.1           58.8       +34.9        +33.2
+
+the report marks GSM-8K with an asterisk: part of its training set was in GPT-4's pre-training mix
+```
+
+Reading it with the caveats the report itself attaches:
+
+- **A large, uneven gain.** GPT-4's mean AP score is 4.33 against 3.33, higher on 9 exams and equal on 6, never lower. The two English exams stay at 2 for both. The report's headline, a simulated Uniform Bar Exam of 298 out of 400 (about the 90th percentile) against about the 10th for GPT-3.5, comes from the same table.
+- **The exams were not trained for, but some questions were seen.** The report says it did no specific training for the exams, that "a minority of the problems in the exams were seen by the model during training", and that for each exam it ran a variant with those questions removed and reported the lower of the two scores.
+- **Which model was tested.** The exams used the post-trained (RLHF) model. On multiple-choice questions, the report says, the base model and the RLHF model "perform equally well on average" across the exams it tested.
+- **The benchmark table is for the base model.** The report says it evaluated the pre-trained base GPT-4 model on the traditional benchmarks, after contamination checks. The rows use different shot counts (5, 10, 25, 3, 0), so the columns are comparable down a row, not across rows. GSM-8K has an asterisk because part of its training set was in GPT-4's pre-training mix. On HumanEval the margin over the best external language model is 40.8 points, on WinoGrande 2.4.
+- **Multilingual.** On translated MMLU the report says GPT-4 surpasses the English-language state of the art in 24 of 26 languages.
+- **Vision.** The report says GPT-4 accepts prompts of interlaced images and text and that its capabilities on such inputs are similar to text-only ones, and that it plans to "release more information about GPT-4's visual capabilities in follow-up work". How images are encoded is not described.
+
+Three more statements from the report matter for anyone deploying a model of this kind: GPT-4 "has similar limitations to earlier GPT models", including hallucinations and a limited context window, and "does not learn from experience"; it scores 19 percentage points higher than the latest GPT-3.5 on the report's internal adversarial factuality evaluations; and the pre-trained model is highly calibrated (its stated confidence tracks its chance of being right) while post-training reduces the calibration.
+
+---
+
+## 5. Practical CLI Workflows
+
+Both workflows read the report itself. The second checks something worth checking about any document that is revised after publication.
+
+### Workflow 1: quote the disclosure sentence from the PDF
+
+```bash
+set -e
+# read the report's own statement of what it does not say (latest arXiv version)
+curl -sL -o gpt4.pdf https://arxiv.org/pdf/2303.08774
+python - <<'PY'
+import pypdf
+r = pypdf.PdfReader("gpt4.pdf")
+print("pages:", len(r.pages))
+text = " ".join(r.pages[1].extract_text().split())            # page 2
+start = text.index("GPT-4 is a Transformer-style")
+end = text.index("or similar.") + len("or similar.")
+print(text[start:end])
+PY
+rm gpt4.pdf
+```
+
+**Output:**
+
+```text
+pages: 100
+GPT-4 is a Transformer-style model [39] pre-trained to predict the next token in a document, using both publicly available data (such as internet data) and data licensed from third-party providers. The model was then fine-tuned using Reinforcement Learning from Human Feedback (RLHF) [40]. Given both the competitive landscape and the safety implications of large-scale models like GPT-4, this report contains no further details about the architecture (including model size), hardware, training compute, dataset construction, training method, or similar.
+```
+
+The extraction (`pip install pypdf`) returns the report's own words, from which the quotations in this lesson are taken. When a claim about a closed model is made, find the sentence in the primary document and quote it, or mark the claim unverified.
+
+### Workflow 2: did the numbers change between versions?
+
+```bash
+set -e
+# did the headline numbers change between the first version (15 March 2023) and the latest one?
+curl -sL -o v1.pdf https://arxiv.org/pdf/2303.08774v1
+curl -sL -o v6.pdf https://arxiv.org/pdf/2303.08774v6
+python - <<'PY'
+import pypdf
+
+KEYS = ("MMLU [", "HellaSwag [", "WinoGrande [", "HumanEval [", "DROP [", "GSM-8K [")
+
+
+def rows(path):
+    found = {}
+    for page in pypdf.PdfReader(path).pages[:12]:
+        for line in page.extract_text().splitlines():
+            for key in KEYS:
+                if line.startswith(key) and key not in found:
+                    found[key] = line.split("]", 1)[1].strip()        # the numbers after the citation marker
+    return found
+
+
+a, b = rows("v1.pdf"), rows("v6.pdf")
+for key in KEYS:
+    print(f"{key[:-2]:<11} v1: {a.get(key, '?'):<26} v6: {b.get(key, '?'):<26} same: {a.get(key) == b.get(key)}")
+PY
+rm v1.pdf v6.pdf
+```
+
+**Output:**
+
+```text
+MMLU        v1: 86.4% 70.0% 70.7% 75.2%    v6: 86.4% 70.0% 70.7% 75.2%    same: True
+HellaSwag   v1: 95.3% 85.5% 84.2% 85.6     v6: 95.3% 85.5% 84.2% 85.6     same: True
+WinoGrande  v1: 87.5% 81.6% 85.1% 85.1%    v6: 87.5% 81.6% 85.1% 85.1%    same: True
+HumanEval   v1: 67.0% 48.1% 26.2% 65.8%    v6: 67.0% 48.1% 26.2% 65.8%    same: True
+DROP        v1: (F1 score) 80.9 64.1 70.8 88.4 v6: (F1 score) 80.9 64.1 70.8 88.4 same: True
+GSM-8K      v1: 92.0%∗ 57.1% 58.8% 87.3%   v6: 92.0%∗ 57.1% 58.8% 87.3%   same: True
+```
+
+The first version (15 March 2023) and the sixth (4 March 2024) give the same numbers for every benchmark row, so a citation to either version of Table 2 is consistent. (The check covers those six rows, not the whole 100 pages.) Documents on arXiv are revised, and a number cited without a version can drift.
+
+---
+
+## Going deeper: why "just raise the context limit" is not a setting
+
+The report does not give GPT-4's context window or its attention layout, so no cost is claimed for it here. What can be computed is how the cost components of a decoder grow with the number of tokens $N$, using GPT-3's published shape (96 layers, 96 heads, width 12,288) as a stand-in and the assumptions of Lesson 08 (16-bit values, no sharing of key and value heads, dense attention):
+
+- the **score matrix** of one head has about $N^2/2$ entries in the causal case, so doubling $N$ quadruples it;
+- the **key-value cache** has a fixed number of bytes per token, so doubling $N$ doubles it.
+
+### Python (`context_growth.py`)
+
+```python
+# What a longer context costs, using GPT-3's SHAPE as a stand-in (the GPT-4 report does not give GPT-4's):
+# 96 layers, 96 heads, d_model 12,288. The point is how each cost grows with the number of tokens N.
+LAYERS, HEADS, D_MODEL, BYTES = 96, 96, 12288, 2          # ASSUMPTION: 16-bit values, no sharing of key/value heads
+kv_per_token = 2 * LAYERS * D_MODEL * BYTES
+base = 2048
+print(f"{'tokens N':>9}{'x base':>8}{'score entries / layer':>24}{'x base':>9}{'cache (GiB)':>13}{'x base':>8}")
+for n in (2048, 8192, 32768, 131072):
+    scores = HEADS * n * (n + 1) // 2                     # causal: each of N rows scores at most its own position and earlier ones
+    base_scores = HEADS * base * (base + 1) // 2
+    cache = n * kv_per_token / 2**30
+    print(f"{n:>9,}{n / base:>8.0f}{scores:>24,}{scores / base_scores:>9.0f}{cache:>13.1f}{n / base:>8.0f}")
+```
+
+**Output:**
+
+```text
+ tokens N  x base   score entries / layer   x base  cache (GiB)  x base
+    2,048       1             201,424,896        1          9.0       1
+    8,192       4           3,221,618,688       16         36.0       4
+   32,768      16          51,541,180,416      256        144.0      16
+  131,072      64         824,640,012,288     4094        576.0      64
+```
+
+A 64-fold longer window means a 64-fold larger cache (9 GiB per sequence becomes 576 GiB) and a 4,094-fold larger score matrix. Implementations avoid materialising the score matrix (the technique is outside this lesson), but the arithmetic explains why long contexts are priced and limited, and why a rumoured window length without the model's attention design says little about its cost. Grouped-query attention, used by Llama 3 (Lesson 11), divides the cache by the ratio of query heads to key-value heads.
+
+The report also says where prediction stopped working. "Certain capabilities remain hard to predict": on the Inverse Scaling Prize's Hindsight Neglect task, performance had been reported to fall as models grew, and GPT-4 reversed the trend. Its HumanEval prediction was registered before training finished and was accurate for most difficulty buckets, with the main exception that GPT-4 underperformed the prediction on the easiest bucket. And the report puts one more thing on the record: "going forward we plan to refine these methods and register performance predictions across various capabilities before large model training begins".
+
+What this lesson does not cover: models released after this report. The same protocol applies to each: open its own report or system card, fill the ledger, quote what it says, and mark the rest unverified.
+
+---
+
+## Hands-on lab: ledgers, predictions and primary sources
+
+**Goal.** By the end you will have filled the disclosure ledger for three documents, run and broken a toy of predictable scaling, read the exam table with its caveats, and checked a primary document yourself.
+
+**Setup.** Steps 1 to 3 are standard-library Python (Run button). Step 4 needs `curl` and `pypdf` and network access.
+
+### Step 1: The ledger
+
+Run the program of Section 3. Add a fourth column for a model you use (open its model card or paper) and mark each of the ten facts as a value, coarse or absent.
+
+### Step 2: Predicting the big run
+
+Run the program of Section 2. Which of the three fits is closest to the truth, and does the fitted irreducible loss equal the true 1.0?
+
+### Change one thing and predict
+
+Raise the noise in the generator from 0.2% to 2% (`rng.gauss(0, 0.02)`). **Before you run it**, predict whether the prediction error will get smaller, stay about the same or grow, and what happens to the fitted irreducible loss.
+
+<details>
+<summary>Answer</summary>
+
+The error grows, and the fit collapses to a pure power law:
+
+```text
+small runs (compute relative to the big run, measured loss):
+  C =    1e-08   L = 2.4943
+  C =    1e-07   L = 2.3672
+  C =    1e-06   L = 2.1872
+  C =    1e-05   L = 2.0539
+  C =    1e-04   L = 1.9146
+
+true loss of the big run (C = 1): 1.6000
+
+fit                                           floor      a      b  prediction    error
+with an irreducible term, all 5 small runs    0.000  1.467  0.029      1.4667   -8.33%
+with an irreducible term, the 3 smallest runs  0.000  1.481  0.029      1.4814   -7.41%
+pure power law (floor fixed at 0), all 5 runs  0.000  1.467  0.029      1.4667   -8.33%
+```
+
+With 2% noise the search puts the irreducible loss at 0, because a noisy curve over four decades of compute cannot distinguish a floor of 1.0 from none, and the prediction at $C = 1$ is 8% low. The method needs low-noise measurements across a wide range of compute, which is a statement about the infrastructure and not only about the algorithm.
+</details>
+
+### Step 3: The exam and benchmark tables
+
+Run the program of Section 4. Which two AP exams show no change at all between GPT-3.5 and GPT-4, and what is the only difference between the "GPT-4" and "GPT-4 (no vision)" columns the program found?
+
+### Step 4: Primary sources
+
+Run the two CLI workflows of Section 5. Find the page and the sentence in the PDF that states the model's training method, and copy the exact words.
+
+### Stretch
+
+The report's loss prediction was made with runs at most 10,000x smaller. Using the toy program, find the smallest range of compute (the number of decades between the smallest and the largest small run) that still predicts the big run within 3% at 0.2% noise. No solution is given.
+
+### What you should have noticed
+
+The report gives a lot of evidence about behaviour and none of the facts that size a deployment. Reading it well means quoting its sentences, recomputing its tables, and keeping a ledger of what is missing. The predictable-scaling idea is simple to reproduce on a toy and is sensitive to noise, range and the functional form, which is why the report's claim of accuracy depends on its figure and on infrastructure the report does not describe.
+
+---
+
+## Operational Validation Checkpoints
+
+<details>
+<summary><b>Checkpoint 1: A colleague quotes a parameter count for GPT-4 from an article. How do you respond?</b></summary>
+
+**Ask for the primary source and apply the ledger.** The technical report says it gives no details about the architecture, "including model size". An article, a leak or an interview is not that document. Say that the figure is unverified, do not use it in a capacity or cost plan, and offer what can be checked instead: the report's benchmark tables, or a measurement of the hosted model's latency and token usage on your own workload.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: A slide says "GPT-4 passes the bar exam at the 90th percentile". Is that safe to repeat?</b></summary>
+
+**Only with its qualifiers.** The report's table gives 298 out of 400 (about the 90th percentile) on a simulated Uniform Bar Exam, for the RLHF model, with the lower of two scores reported where the exam's questions had overlapped with training data, and it states that no specific training for the exams was done. Say "simulated", cite the report and its version, and do not extend it to a statement about legal work in general.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: You are asked to size GPUs for a self-hosted replacement and the plan starts with "GPT-4 is X billion parameters". What do you change?</b></summary>
+
+**Size from the candidates, not from the target.** Replace the unknown with measurable inputs: pick candidate open models, read each one's `config.json` and weight-file header (as in Lessons 06 and 07), compute weights and cache per token for the contexts you need, and measure latency and quality on your own tasks. The size of the hosted model you want to match is not needed for that, and the plan should not depend on it.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Further Reading & Sources
 
-- **Assuming a specific leaked/rumored parameter count for GPT-4 is confirmed fact.** It is not — the GPT-4 Technical Report explicitly states it withholds this information. Any specific number circulating publicly is speculation, however often it's repeated.
-- **Trying to call the real GPT-4 API to "verify" anything in this module.** There is no API key configured in this environment, and even with one, an API response cannot reveal undisclosed architecture details — the model's outputs don't expose its parameter count or layer structure.
-- **Assuming GPT-4's vision capability works via some entirely novel, unprecedented mechanism.** The general architectural pattern (patch encoding, projection into the token embedding space) is well-documented across real published vision-language models (e.g. LLaVA) even though GPT-4's own encoder specifics are undisclosed — don't treat "undisclosed" as "unknowable in general."
-- **Assuming a bigger stated context window is "free."** Module 11's quadratic-attention finding, reused here, means a `62.5x` increase in documented context length (`2,048 -> 128,000`) corresponds to a `~3,906x` increase in raw attention compute — the number in the docs is not a linear cost signal.
-- **Treating this module's context-window table as current.** These figures are publicly documented but change across model releases — always check OpenAI's live API documentation rather than citing a fixed table from memory or from this module.
-- **Conflating a documented industry trend (MoE, reasoning post-training, multimodal-native training) with a specific confirmed claim about GPT-4's own architecture.** This module discusses all three as trends visible across the field, explicitly not as claims about what GPT-4 itself does internally.
+- [GPT-4 Technical Report (OpenAI, 2023)](https://arxiv.org/abs/2303.08774) - Section 2 (scope and limitations), Section 3 (predictable scaling), Section 4 (exam and benchmark tables), Sections 5 and 6, Appendices A to C.
+- [Language Models are Few-Shot Learners (Brown et al., 2020)](https://arxiv.org/abs/2005.14165) - the GPT-3 paper, which publishes the architecture, tokens and compute used in the ledger.
+- [The Llama 3 Herd of Models (Meta, 2024)](https://arxiv.org/abs/2407.21783) - Sections 1 and 3 (data mix, architecture, compute, hardware) used in the ledger.
 
 ---
-
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Auditing a hardware procurement RFC citing unconfirmed parameter counts</strong></summary>
-
-If an RFC estimates self-hosted GPU cluster costs using a rumored GPT-4 parameter figure (e.g., "1.8T parameters"), reject the sizing assumption immediately as unverified speculation per arXiv:2303.08774. Re-anchor the hardware budget exclusively on the **disclosed** parameter count, precision (`FP16`/`FP8`/`INT4`), and KV-cache footprint of the actual target open-weight model you intend to deploy.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Explaining a nonlinear prefill latency cliff after expanding context limits</strong></summary>
-
-When raising `max_context_tokens` from `8,000` to `128,000` (a `16x` length increase), raw attention prefill operations scale quadratically by $16^2 = 256\times$ (or `3,906.25x` compared to a `2,048`-token baseline). Mitigate this via chunked prefill, sliding/efficient attention variants, KV-cache quantization, and isolating long-context jobs from interactive chat latency pools.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Controlling sequence bloat in a vision-language ingestion gateway</strong></summary>
-
-Because vision-language models project spatial patches into the same sequence as text tokens, halving `patch_size` increases patch token count by $4\times$ per image (and raw attention cost over those tokens by $16\times$). Enforce deterministic image resolution caps and downsampling before tokenization so large user screenshots do not silently exhaust context budgets or stall GPU queues.
-
-</details>
-
-### Checkpoint quiz
-
-1. What does the GPT-4 Technical Report itself say about disclosing GPT-4's architecture and model size, and how does this differ from what GPT-1, GPT-2, and GPT-3's own papers disclosed?
-2. Is any specific parameter count for GPT-4 that you might encounter online confirmed by OpenAI? What is the correct way to describe such a number in this module's terms?
-3. What did the verified toy patch-embedding code demonstrate, and what is the key architectural similarity it draws to Track 02 Module 02's text-embedding lookup table?
-4. Using Module 11's quadratic-attention formula, what is the approximate relative compute-cost multiplier of a 128,000-token context versus a 2,048-token context?
-5. Name the three "beyond GPT-4" trends this module previews, and which later tracks/modules cover each in depth.
-
-<details><summary>Answers</summary>
-
-1. The report explicitly states it "contains no further details about the architecture (including model size), hardware, training compute, dataset construction, training method, or similar." This is a direct departure from GPT-1, GPT-2, and GPT-3's own papers, each of which published concrete numbers (layer count, hidden dimension, attention-head count, total parameters).
-2. No — no specific parameter count for GPT-4 is confirmed by OpenAI. Any such number should be described explicitly as unconfirmed speculation, separate from OpenAI's own actual disclosures, no matter how widely it's repeated.
-3. It showed that an image split into patches and linearly projected produces vectors of the same dimension as real text-token embeddings, which can then be concatenated into one mixed sequence a causal transformer processes identically. This mirrors Track 02 Module 02's finding that a text token ID maps to a vector via a lookup table — here, an image patch maps to a vector via a learned projection, into the exact same embedding space.
-4. Approximately `3,906x` (verified: `128000**2 / 2048**2 ≈ 3906.25`), even though the raw token-count increase is only about `62.5x` — attention compute scales quadratically, not linearly, with sequence length.
-5. Mixture-of-experts architectures for scaling without proportional compute growth (covered in this track's modules 12–14), reasoning-focused post-training / extended chain-of-thought at inference time (covered in Track 04, training/fine-tuning/alignment), and multimodal-native training from the start rather than bolted-on vision (covered in Track 16, speech & multimodal models).
-
-</details>
-
----
-
-## Further reading & sources
-
-- [GPT-4 Technical Report (OpenAI, 2023)](https://arxiv.org/abs/2303.08774) - the primary source for this module's central fact: OpenAI's own explicit statement that it withholds architecture and model-size details, unlike GPT-1/2/3's papers.
-- [OpenAI API documentation: Models](https://platform.openai.com/docs/models) - the authoritative, current source for context-window sizes per model; check here rather than relying on this module's illustrative table, which will go stale.
-- [Visual Instruction Tuning (LLaVA) (Liu et al., 2023)](https://arxiv.org/abs/2304.08485) - a real, published vision-language model whose patch-encoding-and-projection architecture is the general pattern this module's toy code illustrates.
-- [Language Models are Few-Shot Learners (GPT-3 paper, Brown et al., 2020)](https://arxiv.org/abs/2005.14165) - the disclosure baseline this module contrasts GPT-4's report against; publishes GPT-3's architecture and parameter count directly.
-- [Track 01, Module 11: Context Windows Explained](../../01-tokens-and-language-modeling/11-context-windows-explained/README.md) - the source of the quadratic-attention-cost formula and KV-cache findings this module reuses directly against GPT-4-era context-window figures.
 
 ## Next
 
-[Module 10: Why Decoder-Only Won](../10-why-decoder-only-won/README.md)
+Continue to **[10-why-decoder-only-won](../10-why-decoder-only-won/README.md)** to look at the evidence for and against the idea that decoder-only models became the default architecture, and what each piece of it actually shows.
