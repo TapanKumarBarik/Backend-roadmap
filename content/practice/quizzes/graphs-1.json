@@ -1,0 +1,377 @@
+{
+  "title": "Graphs 1",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/07-graphs-1/README.md",
+  "description": "Trace breadth-first and depth-first search, reconstruct a shortest route and count connected components.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does an arrow from 2 to 4 guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Travel from 4 to 2"
+        },
+        {
+          "id": "b",
+          "text": "Travel in both directions"
+        },
+        {
+          "id": "c",
+          "text": "Travel from 2 to 4"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A reverse journey requires its own route."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many adjacency rows does a seven-stop map need if one stop is isolated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Six logical rows"
+        },
+        {
+          "id": "b",
+          "text": "Seven logical rows"
+        },
+        {
+          "id": "c",
+          "text": "One row per route"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each stop needs a row, even if empty. A one-based array may also have a spare slot."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which representation answers a direct edge query by reading one cell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Queue"
+        },
+        {
+          "id": "b",
+          "text": "Unsorted edge list"
+        },
+        {
+          "id": "c",
+          "text": "Adjacency matrix"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The row and column select that pair directly."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many neighbor entries represent nine undirected edges between distinct vertices?",
+      "options": [
+        {
+          "id": "a",
+          "text": "81"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "18"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each edge contributes once at each endpoint."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does ordinary BFS minimize when all moves cost one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Number of available choices"
+        },
+        {
+          "id": "b",
+          "text": "Number of edges"
+        },
+        {
+          "id": "c",
+          "text": "Largest station label"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "FIFO processing visits complete distance layers in order."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "BFS serves 1 and appends 2 then 3. Serving 2 adds 4. Which stop comes next?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Stop 3 arrived before stop 4."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When should BFS mark a new vertex to prevent duplicate queue entries?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When enqueuing it"
+        },
+        {
+          "id": "b",
+          "text": "When the queue empties"
+        },
+        {
+          "id": "c",
+          "text": "When removing its last neighbor"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Another predecessor may find it before its turn."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which value should represent an unreachable distance if distances begin at zero?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Minus one"
+        },
+        {
+          "id": "b",
+          "text": "One"
+        },
+        {
+          "id": "c",
+          "text": "Zero"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A negative sentinel cannot equal any legal hop count."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "DFS reaches stop 6 via 1, 2, 4, 5, 6. What has it established?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Four is the minimum cost"
+        },
+        {
+          "id": "b",
+          "text": "Every stop was reached"
+        },
+        {
+          "id": "c",
+          "text": "A route exists"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The first branch can take a detour."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What must an iterative DFS frame remember to resume exactly like recursion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the source label"
+        },
+        {
+          "id": "b",
+          "text": "Vertex and next neighbor position"
+        },
+        {
+          "id": "c",
+          "text": "Shortest distance to every vertex"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The saved cursor tells the suspended call where to continue."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a parent-to-child tree, can 2 reach 6 if the upward chain from 6 is 6, 4, 2, 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "Only if 2 is the root"
+        },
+        {
+          "id": "c",
+          "text": "No"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Reversing the chain segment gives 2 to 4 to 6."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "An undirected graph has edges 1–2 and 2–3 plus isolated vertices 4 and 5. How many components?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The connected triple and two singletons form three groups."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why keep the same visited set across component searches?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To count each group once"
+        },
+        {
+          "id": "b",
+          "text": "To preserve shortest paths between groups"
+        },
+        {
+          "id": "c",
+          "text": "To sort the vertices"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A completed search marks the entire component."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Two land cells share only a corner. How many islands with side-only movement?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No allowed step connects them."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How long does a complete four-neighbor island scan take on R rows and C columns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(log(R × C))"
+        },
+        {
+          "id": "b",
+          "text": "O(R × C)"
+        },
+        {
+          "id": "c",
+          "text": "O(R + C)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each cell is scanned and each land cell generates at most four probes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A direct road costs ten minutes. Two connecting roads cost one minute each. Which route does ordinary BFS prefer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The two-road route"
+        },
+        {
+          "id": "b",
+          "text": "The direct road"
+        },
+        {
+          "id": "c",
+          "text": "Whichever costs fewer minutes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "BFS compares hops, so a one-hop route wins even when it is slower."
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "title": "First Depth First Search",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/07-graphs-1/README.md",
+  "description": "Given parent links of a tree, check whether node B is reachable from node C (DFS).",
+  "statement": "Write `reachable(parent, b, c)`. A rooted tree has nodes 1 through n. The list parent has length n. Its first entry is 1 for the root. For each node i from 2 through n there is one arrow from parent[i-1] to i. Every parent has a smaller label than its child. Return True if you can go from c to b following arrows, including zero moves. Otherwise return False. Both labels are valid and 1 ≤ n ≤ 100000.\n\n**Examples**\n\n```python\nreachable([1,1,1,2],4,2)  # True\nreachable([1,1,1,2],2,4)  # False\n```",
+  "starter": "def reachable(parent, b, c):\n    ...\n",
+  "tests": [
+    "assert reachable([1,1,1,2],4,2) == True",
+    "assert reachable([1,1,1,2],2,4) == False",
+    "assert reachable([1],1,1) == True",
+    "assert reachable([1,1,2],3,3) == True",
+    "assert reachable([1,1,1,2,3,4],6,2) == True",
+    "assert reachable([1,1,1,2,3,4],6,3) == False",
+    "assert reachable([1,1,1,2,3,4],6,1) == True",
+    "assert reachable([1,1,2,3],1,4) == False",
+    "assert reachable([1,1,1],3,2) == False",
+    "assert reachable([1,1,1,3,3],5,3) == True",
+    "assert reachable([1]+list(range(1,5000)),5000,2500) == True"
+  ],
+  "hints": [
+    "Which label is the destination?",
+    "A forward search can start at c using lists of children.",
+    "Start at b instead and follow its unique chain of parents until you meet c or reach the root."
+  ],
+  "solution": "def reachable(parent, b, c):\n    while b != c and b != 1:\n        b = parent[b-1]\n    return b == c\n",
+  "explanation": "Every node has a unique path from the root. A downward route from c to b exists exactly when that path passes through c. Walking up from b tests this directly. Stop at the root before reading its self reference. The walk takes O(h + 1) time for a tree of height h and O(1) extra space. Building child lists and doing DFS from c also works in O(n) time and space."
+}

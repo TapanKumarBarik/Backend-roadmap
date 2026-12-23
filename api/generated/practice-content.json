@@ -194885,6 +194885,383 @@
     }
    ]
   },
+  "graphs-1": {
+   "title": "Graphs 1",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/07-graphs-1/README.md",
+   "description": "Trace breadth-first and depth-first search, reconstruct a shortest route and count connected components.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does an arrow from 2 to 4 guarantee?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Travel from 4 to 2"
+      },
+      {
+       "id": "b",
+       "text": "Travel in both directions"
+      },
+      {
+       "id": "c",
+       "text": "Travel from 2 to 4"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A reverse journey requires its own route."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How many adjacency rows does a seven-stop map need if one stop is isolated?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Six logical rows"
+      },
+      {
+       "id": "b",
+       "text": "Seven logical rows"
+      },
+      {
+       "id": "c",
+       "text": "One row per route"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each stop needs a row, even if empty. A one-based array may also have a spare slot."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which representation answers a direct edge query by reading one cell?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Queue"
+      },
+      {
+       "id": "b",
+       "text": "Unsorted edge list"
+      },
+      {
+       "id": "c",
+       "text": "Adjacency matrix"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The row and column select that pair directly."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How many neighbor entries represent nine undirected edges between distinct vertices?",
+     "options": [
+      {
+       "id": "a",
+       "text": "81"
+      },
+      {
+       "id": "b",
+       "text": "9"
+      },
+      {
+       "id": "c",
+       "text": "18"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each edge contributes once at each endpoint."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does ordinary BFS minimize when all moves cost one?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Number of available choices"
+      },
+      {
+       "id": "b",
+       "text": "Number of edges"
+      },
+      {
+       "id": "c",
+       "text": "Largest station label"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "FIFO processing visits complete distance layers in order."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "BFS serves 1 and appends 2 then 3. Serving 2 adds 4. Which stop comes next?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Stop 3 arrived before stop 4."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "When should BFS mark a new vertex to prevent duplicate queue entries?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When enqueuing it"
+      },
+      {
+       "id": "b",
+       "text": "When the queue empties"
+      },
+      {
+       "id": "c",
+       "text": "When removing its last neighbor"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Another predecessor may find it before its turn."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which value should represent an unreachable distance if distances begin at zero?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Minus one"
+      },
+      {
+       "id": "b",
+       "text": "One"
+      },
+      {
+       "id": "c",
+       "text": "Zero"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A negative sentinel cannot equal any legal hop count."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "DFS reaches stop 6 via 1, 2, 4, 5, 6. What has it established?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Four is the minimum cost"
+      },
+      {
+       "id": "b",
+       "text": "Every stop was reached"
+      },
+      {
+       "id": "c",
+       "text": "A route exists"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The first branch can take a detour."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What must an iterative DFS frame remember to resume exactly like recursion?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only the source label"
+      },
+      {
+       "id": "b",
+       "text": "Vertex and next neighbor position"
+      },
+      {
+       "id": "c",
+       "text": "Shortest distance to every vertex"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The saved cursor tells the suspended call where to continue."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In a parent-to-child tree, can 2 reach 6 if the upward chain from 6 is 6, 4, 2, 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes"
+      },
+      {
+       "id": "b",
+       "text": "Only if 2 is the root"
+      },
+      {
+       "id": "c",
+       "text": "No"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Reversing the chain segment gives 2 to 4 to 6."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "An undirected graph has edges 1–2 and 2–3 plus isolated vertices 4 and 5. How many components?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The connected triple and two singletons form three groups."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why keep the same visited set across component searches?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To count each group once"
+      },
+      {
+       "id": "b",
+       "text": "To preserve shortest paths between groups"
+      },
+      {
+       "id": "c",
+       "text": "To sort the vertices"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A completed search marks the entire component."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Two land cells share only a corner. How many islands with side-only movement?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "No allowed step connects them."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How long does a complete four-neighbor island scan take on R rows and C columns?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(log(R × C))"
+      },
+      {
+       "id": "b",
+       "text": "O(R × C)"
+      },
+      {
+       "id": "c",
+       "text": "O(R + C)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each cell is scanned and each land cell generates at most four probes."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "A direct road costs ten minutes. Two connecting roads cost one minute each. Which route does ordinary BFS prefer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The two-road route"
+      },
+      {
+       "id": "b",
+       "text": "The direct road"
+      },
+      {
+       "id": "c",
+       "text": "Whichever costs fewer minutes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "BFS compares hops, so a one-hop route wins even when it is slower."
+    }
+   ]
+  },
   "greedy-algorithms": {
    "title": "Greedy Algorithms",
    "topic": "algorithms",
@@ -441679,6 +442056,35 @@
    "solution": "def first_bad_build(n, is_bad):\n    lo, hi = 1, n                   # the answer is always in lo..hi\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if is_bad(mid):\n            hi = mid                # mid may be the first bad build\n        else:\n            lo = mid + 1            # the first bad build is after mid\n    return lo\n",
    "explanation": "**The idea.** The builds look like good, good, ..., good, bad, bad, ..., bad: once a build is bad, every later one is. So one check in the middle rules out half of them: if build `mid` is bad, the first bad build is at `mid` or before it; if it is good, the first bad build is after it. Keep a range `lo..hi` that always contains the answer and halve it until one build is left. This is **binary search**, on the answers instead of on a list.\n\n**Why 64 is enough.** Each call halves the range. Starting from 10¹⁸ builds, the range is down to one after ⌈log₂ 10¹⁸⌉ = 60 calls. Checking build by build would need up to 10¹⁸ calls: this is the difference between O(log n) and O(n) that the lecture is about.\n\n**Complexity.** O(log n) calls to `is_bad` and O(1) extra space.\n\n**Mistakes to avoid.** `hi = mid - 1` when `mid` is bad: that can skip the answer, because `mid` itself may be the first bad build. `lo = mid` when `mid` is good: when `lo` and `hi` are next to each other, `mid` is `lo` again and the loop never ends. `while lo <= hi` with `hi = mid`: the same endless loop once `lo == hi`. Starting at `lo = 0`, which calls `is_bad(0)`, a build that does not exist. (`git bisect` does this same search over commits, which is why it finds a bad commit among 1,000 in about 10 tests.)"
   },
+  "first-depth-first-search": {
+   "title": "First Depth First Search",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/07-advanced-dsa-4/07-graphs-1/README.md",
+   "description": "Given parent links of a tree, check whether node B is reachable from node C (DFS).",
+   "statement": "Write `reachable(parent, b, c)`. A rooted tree has nodes 1 through n. The list parent has length n. Its first entry is 1 for the root. For each node i from 2 through n there is one arrow from parent[i-1] to i. Every parent has a smaller label than its child. Return True if you can go from c to b following arrows, including zero moves. Otherwise return False. Both labels are valid and 1 ≤ n ≤ 100000.\n\n**Examples**\n\n```python\nreachable([1,1,1,2],4,2)  # True\nreachable([1,1,1,2],2,4)  # False\n```",
+   "starter": "def reachable(parent, b, c):\n    ...\n",
+   "tests": [
+    "assert reachable([1,1,1,2],4,2) == True",
+    "assert reachable([1,1,1,2],2,4) == False",
+    "assert reachable([1],1,1) == True",
+    "assert reachable([1,1,2],3,3) == True",
+    "assert reachable([1,1,1,2,3,4],6,2) == True",
+    "assert reachable([1,1,1,2,3,4],6,3) == False",
+    "assert reachable([1,1,1,2,3,4],6,1) == True",
+    "assert reachable([1,1,2,3],1,4) == False",
+    "assert reachable([1,1,1],3,2) == False",
+    "assert reachable([1,1,1,3,3],5,3) == True",
+    "assert reachable([1]+list(range(1,5000)),5000,2500) == True"
+   ],
+   "hints": [
+    "Which label is the destination?",
+    "A forward search can start at c using lists of children.",
+    "Start at b instead and follow its unique chain of parents until you meet c or reach the root."
+   ],
+   "solution": "def reachable(parent, b, c):\n    while b != c and b != 1:\n        b = parent[b-1]\n    return b == c\n",
+   "explanation": "Every node has a unique path from the root. A downward route from c to b exists exactly when that path passes through c. Walking up from b tests this directly. Stop at the root before reading its self reference. The walk takes O(h + 1) time for a tree of height h and O(1) extra space. Building child lists and doing DFS from c also works in O(n) time and space."
+  },
   "first-missing-positive": {
    "title": "First Missing Positive",
    "topic": "arrays-and-hashing",
@@ -465632,6 +466038,36 @@
    ],
    "solution": "def holder(start, passes):\n    history = [start]\n    for p in passes:\n        if p == 0:\n            history.pop()\n        else:\n            history.append(p)\n    return history[-1]\n",
    "explanation": "**The picture.** Each forward pass **adds** a player to the people who have held the ball, and a back pass **undoes the most recent one**. That is a stack: the top is the current holder, a forward pass pushes, a back pass pops, and the answer is the top at the end.\n\n**Why a stack and not a \"previous\" variable.** One variable remembers only the last holder, but two back passes in a row need the holder before that, and three need one more. The stack keeps all of them in order, and the most recent is the first to go.\n\n**Checking it.** The tests include no passes, a back pass right after a forward one, several in a row, passing to the same player twice (so the stack holds the same id more than once), and 200,000 random passes compared with a second list that follows the same history.\n\n**Complexity.** O(n) time and O(n) memory, one push or pop per pass. Mistakes to avoid: keeping only the last holder, and popping on a forward pass."
+  },
+  "path-in-directed-graph": {
+   "title": "Path in Directed Graph",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "beginner",
+   "module": "sde-program/07-advanced-dsa-4/07-graphs-1/README.md",
+   "description": "Check whether there is a path from node 1 to node A in a directed graph.",
+   "statement": "Write `has_path(n, edges)`. There are n stations labelled 1 through n. Each pair [u, v] permits travel from u to v. Return True if station n can be reached from 1, otherwise False. Zero moves are allowed. Routes may include repeated edges, self-loops and cycles. The edge list can be in any order. Both n and the number of routes are at most 100000, with n at least one.\n\n**Examples**\n\n```python\nhas_path(4, [[1,2],[2,4]])  # True\nhas_path(3, [[1,2],[3,2]])  # False\n```",
+   "starter": "def has_path(n, edges):\n    ...\n",
+   "tests": [
+    "assert has_path(4, [[1,2],[2,4]]) == True",
+    "assert has_path(3, [[1,2],[3,2]]) == False",
+    "assert has_path(1, []) == True",
+    "assert has_path(2, []) == False",
+    "assert has_path(4, [[3,4],[2,3],[1,2]]) == True",
+    "assert has_path(5, [[1,1],[1,2],[2,1],[1,3],[3,5]]) == True",
+    "assert has_path(4, [[1,2],[1,2],[2,1],[3,4]]) == False",
+    "assert has_path(3, [[1,3]]) == True",
+    "assert has_path(4, [[4,1],[2,1],[2,4]]) == False",
+    "assert has_path(5, [[1,4],[1,2],[2,3],[3,5]]) == True",
+    "assert has_path(5, [[1,2],[2,5],[1,3]]) == True",
+    "assert has_path(5000, [[i,i+1] for i in range(1,5000)]) == True"
+   ],
+   "hints": [
+    "Which stations can you leave from 1?",
+    "Store each destination only under its source.",
+    "Mark a station as soon as you schedule it. This prevents repeated work on cycles."
+   ],
+   "solution": "def has_path(n, edges):\n    out = [[] for _ in range(n+1)]\n    for u, v in edges:\n        out[u].append(v)\n    seen = {1}\n    stack = [1]\n    while stack:\n        u = stack.pop()\n        if u == n:\n            return True\n        for v in out[u]:\n            if v not in seen:\n                seen.add(v)\n                stack.append(v)\n    return False\n",
+   "explanation": "Group edges by departure station. Start from 1 and mark each new destination when it enters the stack. Every marked station has a route from 1. If a reachable station were missing at the end, the first missing station on its route would have a marked predecessor that should have added it. Each station enters at most once. O(n + m) time and space for m edges, including the lists."
   },
   "path-sum": {
    "title": "Path Sum",

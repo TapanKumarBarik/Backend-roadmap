@@ -244,6 +244,8 @@ export const PLAYS = {
     title: 'The next greater value with a stack'
   },
   'trie-words': { kind: 'Step through', title: 'Is this prefix a complete word?' },
+  'graph-walk': { kind: 'Step through', title: 'One map, two search orders' },
+  'island-scan': { kind: 'Step through', title: 'Does a corner connect two islands?' },
   'dp-stairs': { kind: 'Step through', title: 'Count paths up five steps' },
   'dp-grid': { kind: 'Step through', title: 'Route around a wall' },
   'dp-pack': { kind: 'Step through', title: 'Change the knapsack supply' },

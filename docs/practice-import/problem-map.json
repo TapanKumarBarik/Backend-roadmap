@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 373,
-    "todo": 387
+    "exists": 375,
+    "todo": 385
   },
   "problems": [
     {
@@ -5301,8 +5301,8 @@
       "companies": [],
       "description": "Given parent links of a tree, check whether node B is reachable from node C (DFS).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "first-depth-first-search",
+      "status": "exists"
     },
     {
       "slug": "gray-code",
@@ -5444,8 +5444,8 @@
       "companies": [],
       "description": "Check whether there is a path from node 1 to node A in a directed graph.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "path-in-directed-graph",
+      "status": "exists"
     },
     {
       "slug": "permutations",

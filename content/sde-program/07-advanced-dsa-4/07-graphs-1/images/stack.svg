@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="162" viewBox="0 0 428 162" role="img">
+<title>Active DFS calls from stop 1 through 6 and back to 1.</title>
+<rect x=".5" y=".5" width="427" height="161" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle">
+<text x="60" y="32" fill="#253656">Enter 5</text>
+<rect x="121" y="13" width="50" height="28" rx="5" fill="#e2ebfa"/><text x="146" y="32" fill="#253656">1</text>
+<rect x="177" y="13" width="50" height="28" rx="5" fill="#e2ebfa"/><text x="202" y="32" fill="#253656">2</text>
+<rect x="233" y="13" width="50" height="28" rx="5" fill="#e2ebfa"/><text x="258" y="32" fill="#253656">4</text>
+<rect x="289" y="13" width="50" height="28" rx="5" fill="#087766"/><text x="314" y="32" fill="white">5</text>
+<text x="60" y="68" fill="#253656">Enter 6</text>
+<rect x="121" y="49" width="50" height="28" rx="5" fill="#e2ebfa"/><text x="146" y="68" fill="#253656">1</text>
+<rect x="177" y="49" width="50" height="28" rx="5" fill="#e2ebfa"/><text x="202" y="68" fill="#253656">2</text>
+<rect x="233" y="49" width="50" height="28" rx="5" fill="#e2ebfa"/><text x="258" y="68" fill="#253656">4</text>
+<rect x="289" y="49" width="50" height="28" rx="5" fill="#e2ebfa"/><text x="314" y="68" fill="#253656">5</text>
+<rect x="345" y="49" width="50" height="28" rx="5" fill="#087766"/><text x="370" y="68" fill="white">6</text>
+<text x="60" y="104" fill="#253656">Resume 1</text>
+<rect x="121" y="85" width="50" height="28" rx="5" fill="#087766"/><text x="146" y="104" fill="white">1</text>
+<text x="60" y="140" fill="#253656">Enter 3</text>
+<rect x="121" y="121" width="50" height="28" rx="5" fill="#e2ebfa"/><text x="146" y="140" fill="#253656">1</text>
+<rect x="177" y="121" width="50" height="28" rx="5" fill="#087766"/><text x="202" y="140" fill="white">3</text></g>
+</svg>

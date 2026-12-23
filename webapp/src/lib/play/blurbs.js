@@ -65,6 +65,8 @@ export const BLURBS = {
   'bracket-stack': "Check a string of brackets with a stack: push each opening bracket, make each closing bracket close the one on top, and see the three ways a string can fail.",
   'monotone-stack': "Find the next greater value to the right of every value with one pass and a stack: a value greater than the top answers the top, and then waits itself, so every value is pushed once and popped at most once.",
   'trie-words': 'Walk the dictionary for car, cart and cat. Compare a prefix, a stored word and a missing path.',
+  'graph-walk': 'Compare the queue and the call stack as they explore the same one-way roads from stop 1.',
+  'island-scan': 'Flood one island at a time and change whether diagonal neighbors count.',
   'dp-stairs': 'Compare the original staircase with a blocked landing and trace every arrival.',
   'dp-grid': 'Fill a route table and see how opening one tile changes later counts.',
   'dp-pack': 'Compare a single copy and unlimited copies of the same two kits.',

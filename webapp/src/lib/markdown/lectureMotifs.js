@@ -23,6 +23,7 @@ export const HERO_TOPICS = {
   linkedlist: { label: 'Linked lists', hue: 'hld' },
   search: { label: 'Binary search', hue: 'arrays' },
   stack: { label: 'Stacks', hue: 'complexity' },
+  graphs: { label: 'Graphs', hue: 'prefix' },
   tree: { label: 'Trees', hue: 'matrices' },
   queue: { label: 'Queues', hue: 'prefix' },
   heap: { label: 'Heaps', hue: 'arrays' },
@@ -409,7 +410,16 @@ function search() {
   'Ten sorted numbers, the middle one marked as the place to look and the five before it faded, because a look at the middle throws half of the list away');
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search, stack, tree, queue, heap, python };
+function graphs() {
+  const at = [[22,60],[76,23],[78,94],[142,25],[150,91],[211,57]];
+  const links = [[0,1],[0,2],[1,3],[2,4],[3,4],[3,5],[4,5]];
+  const lines = links.map(([a,b]) => `<path d="M${at[a]} L${at[b]}" class="m-line" fill="none"/>`).join('');
+  const circles = at.map(([x,y],i) => `<circle cx="${x}" cy="${y}" r="12" class="${i ? 'm-box' : 'm-fill'}"/><text x="${x}" y="${y+5}" text-anchor="middle" class="${i ? 'm-text' : 'm-ink'} m-mono">${i+1}</text>`).join('');
+  return svg(lines + circles + '<text x="120" y="126" text-anchor="middle" class="m-soft m-mono">6 vertices, 7 edges</text>',
+    'Six vertices with seven undirected edges. The search starts at vertex 1.');
+}
+
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search, stack, graphs, tree, queue, heap, python };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {

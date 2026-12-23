@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="177" viewBox="0 0 428 177" role="img">
+<title>The shortest route from stop 1 to 6 goes through 3.</title>
+<rect x=".5" y=".5" width="427" height="176" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle">
+<g transform="translate(34 89) rotate(-9.260)"><path d="M16 0 H75.21" stroke="#61718b" stroke-width="2.4"/>
+<path d="M75.21 0 l-9 -5 v10 Z" fill="#61718b"/>
+</g>
+<g transform="translate(34 89) rotate(30.184)"><path d="M16 0 H95.37" stroke="#087766" stroke-width="2.4"/>
+<path d="M95.37 0 l-9 -5 v10 Z" fill="#087766"/>
+</g>
+<g transform="translate(126 74) rotate(-28.610)"><path d="M16 0 H82.24" stroke="#61718b" stroke-width="2.4"/>
+<path d="M82.24 0 l-9 -5 v10 Z" fill="#61718b"/>
+</g>
+<g transform="translate(132 146) rotate(0.000)"><path d="M16 0 H198.00" stroke="#087766" stroke-width="2.4"/>
+<path d="M198.00 0 l-9 -5 v10 Z" fill="#087766"/>
+</g>
+<g transform="translate(214 26) rotate(28.072)"><path d="M16 0 H84.00" stroke="#61718b" stroke-width="2.4"/>
+<path d="M84.00 0 l-9 -5 v10 Z" fill="#61718b"/>
+</g>
+<g transform="translate(304 74) rotate(180.000)"><path d="M16 0 H160.00" stroke="#61718b" stroke-width="2.4"/>
+<path d="M160.00 0 l-9 -5 v10 Z" fill="#61718b"/>
+</g>
+<g transform="translate(304 74) rotate(58.570)"><path d="M16 0 H66.38" stroke="#61718b" stroke-width="2.4"/>
+<path d="M66.38 0 l-9 -5 v10 Z" fill="#61718b"/>
+</g>
+<circle cx="34" cy="89" r="16" fill="#087766" stroke="#64718b"/><text x="34" y="94" fill="white">1</text>
+<circle cx="126" cy="74" r="16" fill="#e2ebfa" stroke="#64718b"/><text x="126" y="79" fill="#253656">2</text>
+<circle cx="132" cy="146" r="16" fill="#087766" stroke="#64718b"/><text x="132" y="151" fill="white">3</text>
+<circle cx="214" cy="26" r="16" fill="#e2ebfa" stroke="#64718b"/><text x="214" y="31" fill="#253656">4</text>
+<circle cx="304" cy="74" r="16" fill="#e2ebfa" stroke="#64718b"/><text x="304" y="79" fill="#253656">5</text>
+<circle cx="348" cy="146" r="16" fill="#087766" stroke="#64718b"/><text x="348" y="151" fill="white">6</text>
+<circle cx="396" cy="33" r="16" fill="#fff0dd" stroke="#64718b"/><text x="396" y="38" fill="#253656">7</text></g>
+</svg>
