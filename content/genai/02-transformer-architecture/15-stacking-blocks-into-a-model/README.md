@@ -1,396 +1,343 @@
-# Module 15: Stacking Blocks Into a Model
+# Stacking Blocks Into a Model
 
-> **Prerequisites:** [Module 02: Embeddings as Lookup Tables](../02-embeddings-as-lookup-tables/README.md), [Module 13: Residual Connections and Layer Normalization](../13-residual-connections-and-layer-normalization/README.md), [Module 14: The Complete Transformer Block](../14-the-complete-transformer-block/README.md).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Deep Learning Model Engineers, Pretraining Infrastructure Engineers, LLM Systems Architects.
-
----
+> **Difficulty**: Intermediate | **Estimated Time**: 40m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Stacking Transformers:**  
-> Stacking $L$ independent transformer blocks scales computational depth linearly while preserving tensor dimensions; at step 0 of pretraining, the cross-entropy loss must strictly equal the negative log-likelihood of a uniform vocabulary distribution: $\mathcal{L}_{\text{init}} \approx \ln(V)$. Any significant divergence signals catastrophic weight initialization failure.
+> **The question this lesson answers:** how do identical blocks become a language model, what sits before the first block and after the last, how do you count the parameters of the whole thing, and what number should the loss show before any training?
+> **Answer in one line:** token ids are looked up in an embedding table, passed through $L$ blocks (each with its own weights), normalized once more, and multiplied by an output matrix to give one score per vocabulary entry. Before training, with sensible initialization, the loss should be close to $\ln(V)$, the loss of guessing uniformly.
+
+After this lesson you can write the whole model as a function, count its parameters from six numbers, and run the step-zero loss check that catches a broken initialization.
 
 ---
 
-## Visual Mental Models: The Deep Autoregressive Pipeline
-
-Stacking transforms atomic blocks into an end-to-end foundation model: discrete input IDs are mapped to dense vector space, passed through $L$ identical but independently-weighted blocks, normalized, and projected to next-token probability distributions:
-
-**Step 1: Input Embedding & Stacked Backbone**
+## 1. From token ids to next-token scores
 
 ```mermaid
 flowchart TD
-    tokens["Input Token IDs: [B, S]"] --> addIn["X_0 = Embed(Tokens) + Pos / RoPE"]
-    addIn --> b0["Block 0 -> Block 1 -> ... -> Block L-1"]
+    I["token ids: seq numbers"] --> E["embedding lookup: seq by d_model"]
+    E --> B["block 0, block 1, ... block L-1"]
+    B --> N["final norm"]
+    N --> H["output matrix: d_model to vocabulary"]
+    H --> S["logits: seq by V, then softmax"]
 ```
 
-**Step 2: Final Norm & Language Model Head**
+Three parts sit outside the repeated blocks:
 
-```mermaid
-flowchart TD
-    bLast["Backbone Output [B, S, d_model]"] --> finalNorm["Final RMSNorm / LayerNorm"]
-    finalNorm --> lmHead["LM Head W_head: [d_model, Vocab] (Weight Tied)"]
-    lmHead --> softmax["Logits [B, S, V] -> Softmax P(w_t+1 | w_1..t)"]
-```
+- **The embedding table** (lesson 02): $V \times d_{model}$ numbers, one row per vocabulary entry. GPT-2 also has a learned position table of 1,024 rows; Llama-style models apply RoPE inside attention instead.
+- **A final norm**, because in a Pre-LN stack the residual stream has never been normalized in place (lesson 13).
+- **The output matrix**, $d_{model} \times V$, which turns the last vector of each position into one score (logit) per vocabulary entry. It is either a separate matrix (Llama 3) or the transpose of the embedding table (GPT-2), which is called weight tying.
 
-### The $\ln(V)$ Initialization Sanity Law
-
-For vocabulary size $V$, an untrained model with properly balanced weights should assign approximately equal probability $p_i \approx \frac{1}{V}$ to every token:
-
-$$\mathcal{L}_{\text{init}} = -\sum_{i=1}^V y_i \ln(p_i) = -\ln\left(\frac{1}{V}\right) = \ln(V)$$
-
-If $V = 32,000$, $\ln(32000) \approx 10.37$. If initial loss measures $25.4$, output logits are severely saturated. If initial loss measures $2.1$, the model has collapsed into pathological zero-entropy output mode.
+Every position produces its own row of $V$ scores; training compares row $i$ with token $i+1$.
 
 ---
 
-## Architectural Comparison: Depth vs. Width Scaling Across Generations
+## 2. Worked Example: the loss before any training
 
-| Model Spec | Layers ($L$) | Hidden Dimension ($d_{model}$) | Attention Heads ($H$) | Parameters | $\ln(V)$ Baseline Loss ($V=32\text{k}$) |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Small Baseline** | 4 | 256 | 4 | ~3.8M | 10.37 |
-| **GPT-2 Small** | 12 | 768 | 12 | 124M | 10.82 ($V=50257$) |
-| **LLaMA-1 7B** | 32 | 4096 | 32 | 6.7B | 10.37 ($V=32000$) |
-| **LLaMA-3 8B** | 32 | 4096 | 32 (8 KV) | 8.0B | 11.76 ($V=128256$) |
-| **LLaMA-2 70B** | 80 | 8192 | 64 (8 KV) | 68.9B | 10.37 ($V=32000$) |
+If a model knows nothing, its best honest answer is "all $V$ tokens equally likely", and the cross-entropy of that answer is
 
----
+$$-\ln\frac{1}{V} = \ln V$$
 
-## Production War Story: Pretraining Crash from Default PyTorch Embedding Variance
+For a vocabulary of 32 that is $\ln 32 = 3.4657$; for GPT-2's 50,257 entries it is 10.8250; for Llama 3's 128,256 it is 11.7618. A freshly initialized model with small weights produces logits close to zero, so its softmax is close to uniform and its first loss is close to $\ln V$. If the first loss is far above that, the logits are large and wrong; if it is far below, something is leaking the answer (for example the causal mask of lesson 07 is missing, or the targets are misaligned).
 
-### Incident Post-Mortem
+> [!NOTE]
+> **A constructed experiment, not a real training run.** The toy model below has 32 tokens, `d_model` 16, 2 heads, `d_ff` 32 and random weights. The targets are random token ids, so no model could do better than $\ln V$. The numbers are printed by the program in Section 3.
 
-- **System:** Multi-node cluster pretraining an 8B parameter model from scratch.
-- **Incident Severity:** SEV-1 (First training run exploded with `loss = NaN` at step 42; second attempt plateaued at loss 18.2).
-- **Detection Time:** 15 minutes into pretraining launch.
-- **Root Cause:** The modeling code initialized `nn.Embedding(vocab_size, d_model)` using PyTorch defaults ($\mathcal{N}(0, 1)$). In contrast to linear projection layers initialized with $\mathcal{N}(0, \sigma^2 = \frac{1}{d_{model}} \approx 0.015$), the input embedding activations had a variance of $1.0$. Summing across 4096 dimensions produced embedding vectors with norms $> 60.0$, saturating attention soft additions and driving early gradient norms past $10^5$.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Tr as Pretraining Runner
-    participant Mod as StackedTransformerLM
-    participant Loss as CrossEntropyLoss
-
-    Note over Mod: nn.Embedding defaults to N(0, 1) -> norm ||x|| ≈ 64.0
-    Tr->>Mod: Forward(Batch [32, 2048])
-    Mod->>Loss: Logits [32, 2048, 32000]
-    Loss-->>Tr: Initial Loss = 18.42 (Expected ln(32000) = 10.37)
-    Note over Mod: Backward grad norm explodes to 14,200 -> Step 42: NaN!
-```
-
-### The Architectural Hardening & Fix
-
-1. **Proper Variance Rescaling:** Explicitly initialize embedding weights with standard deviation $\sigma = \sqrt{\frac{1}{d_{model}}}$ or standard $\mathcal{N}(0, 0.02)$:
-   ```python
-   nn.init.normal_(self.tok_emb.weight, mean=0.0, std=0.02)
-   ```
-2. **Step-0 Initialization Unit Test:** Block cluster launches unless an automated pre-flight test verifies:
-   $$\vert \mathcal{L}_{\text{init}} - \ln(V) \vert < 0.15$$
+Why small weights give logits near zero: the final norm makes each vector have length $\sqrt{d_{model}}$ = 4. With a tied output matrix whose entries have standard deviation $s$, each logit is a sum of 16 products and has standard deviation about $4s$. For $s = 0.02$ that is 0.08, and the expected loss exceeds $\ln V$ by about half the logit variance, $0.08^2/2 = 0.003$. For $s = 1$ the logits have standard deviation about 4 and the loss is far above $\ln V$.
 
 ---
 
-## Multi-Language Production Implementations
+## 3. Runnable Python Example: a whole model, with the step-zero check
 
-````carousel
-### Python: Complete Stacked Transformer Language Model (PyTorch)
+Standard library only (Run button, under a second). It builds the stack of lesson 14 with $L$ layers, a position table, a final RMSNorm and a tied output head, and computes the cross-entropy of random targets for several initializations. It also checks the parameter formula against the weights it created. The output was pasted from a run.
+
 ```python
-"""
-Complete Stacked Transformer Language Model (MiniTransformerLM).
-Implements L stacked blocks, weight tying, and verification of ln(V) initial loss.
-"""
-import torch
-import torch.nn as nn
 import math
+import random
 
-class TransformerBlock(nn.Module):
-    def __init__(self, d_model: int, num_heads: int, d_ff: int):
-        super().__init__()
-        self.ln1 = nn.LayerNorm(d_model)
-        self.attn = nn.MultiheadAttention(d_model, num_heads, batch_first=True)
-        self.ln2 = nn.LayerNorm(d_model)
-        self.ffn = nn.Sequential(
-            nn.Linear(d_model, d_ff),
-            nn.GELU(),
-            nn.Linear(d_ff, d_model)
-        )
+V, D, HEADS, D_FF, SEQ = 32, 16, 2, 32, 8
+D_HEAD = D // HEADS
 
-    def forward(self, x: torch.Tensor, attn_mask: torch.Tensor = None) -> torch.Tensor:
-        norm1 = self.ln1(x)
-        attn_out, _ = self.attn(norm1, norm1, norm1, attn_mask=attn_mask, is_causal=(attn_mask is not None))
-        x = x + attn_out
-        x = x + self.ffn(self.ln2(x))
-        return x
 
-class StackedTransformerLM(nn.Module):
-    def __init__(
-        self,
-        vocab_size: int,
-        d_model: int,
-        num_heads: int,
-        d_ff: int,
-        num_layers: int,
-        max_len: int = 512
-    ):
-        super().__init__()
-        self.vocab_size = vocab_size
-        self.d_model = d_model
-        
-        # 1. Embeddings
-        self.tok_emb = nn.Embedding(vocab_size, d_model)
-        self.pos_emb = nn.Embedding(max_len, d_model)
-        
-        # 2. Stack of N independent blocks
-        self.blocks = nn.ModuleList([
-            TransformerBlock(d_model, num_heads, d_ff) for _ in range(num_layers)
-        ])
-        
-        # 3. Output normalization and head
-        self.ln_f = nn.LayerNorm(d_model)
-        self.head = nn.Linear(d_model, vocab_size, bias=False)
-        
-        # Weight tying: share parameters between token embedding and output head
-        self.head.weight = self.tok_emb.weight
-        
-        # Apply disciplined weight initialization
-        self.apply(self._init_weights)
+def matmul(A, B):
+    return [[sum(a * b for a, b in zip(row, col)) for col in zip(*B)] for row in A]
 
-    def _init_weights(self, module):
-        if isinstance(module, (nn.Linear, nn.Embedding)):
-            nn.init.normal_(module.weight, mean=0.0, std=0.02)
-            if isinstance(module, nn.Linear) and module.bias is not None:
-                nn.init.zeros_(module.bias)
-        elif isinstance(module, nn.LayerNorm):
-            nn.init.zeros_(module.bias)
-            nn.init.ones_(module.weight)
 
-    def forward(self, idx: torch.Tensor) -> torch.Tensor:
-        b, seq_len = idx.size()
-        pos = torch.arange(0, seq_len, dtype=torch.long, device=idx.device).unsqueeze(0)
-        
-        x = self.tok_emb(idx) + self.pos_emb(pos)
-        
-        # Causal mask for autoregressive generation
-        mask = nn.Transformer.generate_square_subsequent_mask(seq_len).to(idx.device)
-        
-        for block in self.blocks:
-            x = block(x, attn_mask=mask)
-            
-        x = self.ln_f(x)
-        logits = self.head(x) # [batch, seq_len, vocab_size]
-        return logits
+def add(A, B):
+    return [[a + b for a, b in zip(ra, rb)] for ra, rb in zip(A, B)]
 
-if __name__ == "__main__":
-    vocab_size = 1000
-    d_model, heads, d_ff, layers = 64, 4, 256, 4
-    
-    model = StackedTransformerLM(vocab_size, d_model, heads, d_ff, layers)
-    x = torch.randint(0, vocab_size, (2, 16))
-    logits = model(x)
-    
-    # Verify Step 0 Sanity Check: loss should be close to ln(vocab_size)
-    targets = torch.randint(0, vocab_size, (2, 16))
-    loss_fn = nn.CrossEntropyLoss()
-    initial_loss = loss_fn(logits.view(-1, vocab_size), targets.view(-1)).item()
-    expected_loss = math.log(vocab_size)
-    
-    print(f"Vocab Size:    {vocab_size}")
-    print(f"Initial Loss:  {initial_loss:.4f}")
-    print(f"Expected ln(V):{expected_loss:.4f}")
-    print(f"Divergence:    {abs(initial_loss - expected_loss):.4f}")
-    assert abs(initial_loss - expected_loss) < 0.25, "Initialization sanity check failed!"
+
+def rms_norm(X, eps=1e-5):
+    return [[v / math.sqrt(sum(t * t for t in row) / len(row) + eps) for v in row] for row in X]
+
+
+def silu(z):
+    return z / (1 + math.exp(-z))
+
+
+def init_model(layers, std_emb, std_lin, seed):
+    rng = random.Random(seed)
+    mat = lambda r, c, s: [[rng.gauss(0, s) for _ in range(c)] for _ in range(r)]
+    blocks = [dict(q=mat(D, D, std_lin), k=mat(D, D, std_lin), v=mat(D, D, std_lin), o=mat(D, D, std_lin),
+                   gate=mat(D, D_FF, std_lin), up=mat(D, D_FF, std_lin), down=mat(D_FF, D, std_lin))
+              for _ in range(layers)]
+    return dict(emb=mat(V, D, std_emb), pos=mat(SEQ, D, std_emb), blocks=blocks)
+
+
+def attention(X, b):
+    Q, K, Vv = matmul(X, b["q"]), matmul(X, b["k"]), matmul(X, b["v"])
+    rows = []
+    for i in range(len(X)):
+        row = []
+        for h in range(HEADS):
+            c = slice(h * D_HEAD, (h + 1) * D_HEAD)
+            s = [sum(x * y for x, y in zip(Q[i][c], K[j][c])) / math.sqrt(D_HEAD) for j in range(i + 1)]
+            m = max(s)
+            e = [math.exp(t - m) for t in s]
+            w = [t / sum(e) for t in e]
+            row += [sum(w[j] * Vv[j][c][k] for j in range(i + 1)) for k in range(D_HEAD)]
+        rows.append(row)
+    return matmul(rows, b["o"])
+
+
+def block(X, b):
+    X = add(X, attention(rms_norm(X), b))
+    n = rms_norm(X)
+    hidden = [[silu(g) * u for g, u in zip(rg, ru)] for rg, ru in zip(matmul(n, b["gate"]), matmul(n, b["up"]))]
+    return add(X, matmul(hidden, b["down"]))
+
+
+def loss_and_norms(model, ids, targets):
+    X = [[e + p for e, p in zip(model["emb"][t], model["pos"][i])] for i, t in enumerate(ids)]
+    norms = [sum(sum(v * v for v in r) ** 0.5 for r in X) / len(X)]
+    for b in model["blocks"]:
+        X = block(X, b)
+        norms.append(sum(sum(v * v for v in r) ** 0.5 for r in X) / len(X))
+    H = rms_norm(X)                                        # final norm
+    logits = matmul(H, [list(c) for c in zip(*model["emb"])])      # tied output head: H times E transposed
+    total = 0.0
+    for row, t in zip(logits, targets):
+        m = max(row)
+        total += math.log(sum(math.exp(v - m) for v in row)) + m - row[t]
+    return total / len(ids), norms
+
+
+rng = random.Random(5)
+ids = [rng.randrange(V) for _ in range(SEQ)]
+targets = [rng.randrange(V) for _ in range(SEQ)]
+print(f"vocabulary {V}: ln(V) = {math.log(V):.4f}   (tied embedding and output head, {SEQ} tokens, random targets)")
+print("layers  embedding std  other std   initial loss   mean vector length after embed ... last block")
+for layers, se, sl in ((1, 0.02, 0.02), (4, 0.02, 0.02), (8, 0.02, 0.02), (4, 1.0, 0.02), (4, 1.0, 1.0)):
+    model = init_model(layers, se, sl, seed=1)
+    loss, norms = loss_and_norms(model, ids, targets)
+    print(f"{layers:6}  {se:13}  {sl:9}   {loss:11.4f}   {norms[0]:6.2f} ... {norms[-1]:6.2f}")
+
+# Parameter count: formula against the weights actually created.
+model = init_model(4, 0.02, 0.02, seed=1)
+matrices = [model["emb"], model["pos"]] + [m for b in model["blocks"] for m in b.values()]
+counted = sum(len(m) * len(m[0]) for m in matrices)
+formula = V * D + SEQ * D + 4 * (4 * D * D + 3 * D * D_FF)
+print(f"\nweights in the 4-layer toy: counted {counted}, formula V*d + positions*d + L*(4d^2 + 3*d*d_ff) = {formula}")
 ```
 
-<!-- slide -->
+**Output:**
 
-### TypeScript: Stacked Model Inference Coordinator
-```typescript
-/**
- * Production Stacked Transformer Model Coordinator in TypeScript / Node.js.
- * Manages layer-by-layer sequential execution and weight-tied projection.
- */
-export class StackedTransformerLM {
-  private readonly vocabSize: number;
-  private readonly dModel: number;
-  private readonly numLayers: number;
+```text
+vocabulary 32: ln(V) = 3.4657   (tied embedding and output head, 8 tokens, random targets)
+layers  embedding std  other std   initial loss   mean vector length after embed ... last block
+     1           0.02       0.02        3.4881     0.11 ...   0.11
+     4           0.02       0.02        3.4813     0.10 ...   0.10
+     8           0.02       0.02        3.4587     0.11 ...   0.12
+     4            1.0       0.02       10.6210     4.92 ...   4.92
+     4            1.0        1.0        9.4161     4.92 ... 430.67
 
-  constructor(vocabSize: number, dModel: number, numLayers: number) {
-    this.vocabSize = vocabSize;
-    this.dModel = dModel;
-    this.numLayers = numLayers;
-  }
-
-  /**
-   * Evaluates the theoretical initial loss sanity check.
-   */
-  public getTheoreticalInitialLoss(): number {
-    return Math.log(this.vocabSize);
-  }
-
-  /**
-   * Computes the total active parameters across stacked layers.
-   */
-  public computeParameterCount(dFf: number): number {
-    // 1. Embeddings: vocabSize * dModel (posEmb negligible)
-    const embParams = this.vocabSize * this.dModel;
-    
-    // 2. Block: MHA (4 * d^2) + FFN (2 * d * d_ff) + 2 Norms
-    const mhaParams = 4 * this.dModel * this.dModel;
-    const ffnParams = 2 * this.dModel * dFf;
-    const blockParams = mhaParams + ffnParams + 4 * this.dModel;
-    
-    // 3. Head is weight-tied (0 extra parameter allocation!)
-    const total = embParams + (this.numLayers * blockParams);
-    return total;
-  }
-}
-
-// Verification benchmark
-const model = new StackedTransformerLM(32000, 4096, 32);
-console.log("Theoretical Initial Loss ln(32000):", model.getTheoreticalInitialLoss().toFixed(4));
-console.log("Total Model Parameters (32 Layers):", (model.computeParameterCount(11008) / 1e9).toFixed(2) + " Billion");
+weights in the 4-layer toy: counted 10880, formula V*d + positions*d + L*(4d^2 + 3*d*d_ff) = 10880
 ```
 
-<!-- slide -->
-
-### Go: High-Throughput Stacked Pipeline Dispatcher
-```go
-package main
-
-import (
-	"fmt"
-	"math"
-)
-
-// ModelArchitecture defines hyper-parameters for stacked transformer models.
-type ModelArchitecture struct {
-	VocabSize int
-	DModel    int
-	NumHeads  int
-	DFf       int
-	NumLayers int
-}
-
-func (m *ModelArchitecture) TotalParameters() int {
-	embParams := m.VocabSize * m.DModel
-	mhaParams := 4 * m.DModel * m.DModel
-	ffnParams := 2 * m.DModel * m.DFf
-	blockParams := mhaParams + ffnParams
-
-	// Output head is weight tied with input embedding
-	return embParams + (m.NumLayers * blockParams)
-}
-
-func (m *ModelArchitecture) InitialExpectedLoss() float64 {
-	return math.Log(float64(m.VocabSize))
-}
-
-func main() {
-	configs := []ModelArchitecture{
-		{VocabSize: 100, DModel: 32, NumHeads: 4, DFf: 128, NumLayers: 1},
-		{VocabSize: 100, DModel: 32, NumHeads: 4, DFf: 128, NumLayers: 2},
-		{VocabSize: 100, DModel: 32, NumHeads: 4, DFf: 128, NumLayers: 4},
-		{VocabSize: 100, DModel: 32, NumHeads: 4, DFf: 128, NumLayers: 8},
-	}
-
-	fmt.Println("--- Parameter Scaling Across Model Depth ---")
-	for _, cfg := range configs {
-		fmt.Printf("Layers: %2d -> Total Params: %6d (ln(V) Sanity: %.3f)\n",
-			cfg.NumLayers, cfg.TotalParameters(), cfg.InitialExpectedLoss())
-	}
-}
-```
-````
+Read the loss column. With every standard deviation at 0.02, the loss is within 0.03 of $\ln 32 = 3.4657$, for 1, 4 and 8 layers: depth alone did not move it. With the embedding at standard deviation 1 (the PyTorch default for `nn.Embedding`) the loss is 10.6210, three times too high, even though the other weights are small. In that row, the stream's length stays at 4.92 from the embedding to the last block, because the blocks add little; the damage comes through the tied output head, whose logits now have standard deviation near 4. With every weight at standard deviation 1, the stream's length grows to 430.67 across four blocks: the residual stream is a running sum, so large sub-layer outputs pile up.
 
 ---
 
-## Practical Verification Workflows: CLI & Mathematical Invariance
+## Going deeper: counting a full model
 
-Verify parameter scaling and initial cross-entropy convergence using terminal execution:
+**The formula.** For a decoder-only model without biases and with a gated FFN:
 
-```bash
-python -c '
-import torch
-import torch.nn as nn
-import math
+$$\text{parameters} = L\,(2d^2 + 2\,d\,d_{kv} + 3\,d\,d_{ff} + 2d) + V d\,(1 \text{ if tied, else } 2) + d$$
 
-vocab_size, d_model, num_heads, d_ff = 100, 32, 4, 128
+where $d_{kv}$ is the width of the key and value projections (number of key/value heads times head width) and the last $d$ is the final norm. Lab step 2 evaluates it for three real configurations.
 
-for num_layers in [1, 2, 4, 8]:
-    tok_emb = nn.Embedding(vocab_size, d_model)
-    pos_emb = nn.Embedding(64, d_model)
-    blocks = nn.ModuleList([
-        nn.TransformerEncoderLayer(d_model, num_heads, d_ff, batch_first=True)
-        for _ in range(num_layers)
-    ])
-    head = nn.Linear(d_model, vocab_size, bias=False)
-    head.weight = tok_emb.weight # weight tying
-    
-    total = sum(p.numel() for p in set(tok_emb.parameters()).union(pos_emb.parameters()).union(blocks.parameters()).union(head.parameters()))
-    print(f"Layers: {num_layers} -> Distinct Parameters: {total:,}")
+**What it says about depth and width.** The per-layer cost grows with the square of the width, and the models of one family do not simply scale both together. From Table 3 of the Llama 3 paper: 8B has 32 layers of width 4,096, 70B has 80 layers of width 8,192, 405B has 126 layers of width 16,384. Doubling the width (4 times the weights per layer) is accompanied by a smaller growth in layers (2.5x, then 1.6x). The per-layer weights divided by $d^2$ drop from 13.0 to 12.75 to 11.875 because the FFN is $3.5\,d$ wide in the 8B model, $3.5\,d$ in 70B and $3.25\,d$ in 405B (53,248 / 16,384) while the shared key/value heads cost relatively less at larger $d$. This lesson does not explain why the designers chose those depths; it only shows the numbers.
 
-print(f"Theoretical ln({vocab_size}): {math.log(vocab_size):.4f}")
-'
-```
+**Tied versus separate.** GPT-2's file has no `lm_head` tensor: the output matrix is the embedding table `wte` (50,257 x 768) read the other way. Llama 3 8B's file lists `model.embed_tokens.weight` and `lm_head.weight` separately and its config says `tie_word_embeddings` is false, so its 128,256 x 4,096 table (525,336,576 numbers) is stored twice. In the 8B model that is 1,050,673,152 of 8,030,261,248 parameters, 13.1%.
 
-### Expected Wire Output
+**Where the parameters are.** In Llama 3 8B, 32 layers hold 6,979,584,000 parameters (86.9%) and the two vocabulary matrices 1,050,673,152 (13.1%). In GPT-2 small, the 12 blocks hold 85,054,464 (68.3%) and the embeddings and position table 39,383,808 (31.6%): a small model with a large vocabulary spends a third of its weights on lookup.
 
-```
-Layers: 1 -> Distinct Parameters: 15,072
-Layers: 2 -> Distinct Parameters: 25,696
-Layers: 4 -> Distinct Parameters: 46,944
-Layers: 8 -> Distinct Parameters: 89,440
-Theoretical ln(100): 4.6052
-```
+**Initialization in the real models.** The configs of both GPT-2 and Llama 3 list `initializer_range` 0.02, the standard deviation used in the toy's good rows. The GPT-2 paper adds that it scales the weights of residual layers at initialization by $1/\sqrt{N}$, $N$ being the number of residual layers, so that the running sum does not grow with depth.
+
+**What the check does not prove.** A loss near $\ln V$ at step 0 says the logits are small. It does not say the data is right or the model will train. A loss far below $\ln V$ at step 0 is a different alarm: the model is seeing the answer or the targets are degenerate. Both directions need an explanation before training starts.
 
 ---
 
-## Operational Validation Checkpoints
+## Hands-on lab: step-zero loss and a parameter count
 
-### Scenario 1: Initial Cross-Entropy Loss Divergence
-A pretraining engineer launches a 7B model training job ($V = 32,000$). At Step 1, the monitoring dashboard logs an initial loss of $\mathcal{L} = 2.45$. The team celebrates that the model is "learning rapidly from the first step." Should the pretraining continue?
+**Goal.** By the end you will have run the step-zero loss check on a stack, broken it on purpose with a bad initialization and seen the size of the damage, and counted the parameters of three real configurations to the last digit where a file allows it.
+
+**Setup.** Step 1 and 2 are standard-library Python (Run button). Step 3 needs network access (it reads two small JSON headers).
+
+### Step 1: Run Section 3
+
+Check that the 1, 4 and 8 layer rows are within 0.03 of 3.4657 and that the formula equals the counted weights (10,880).
+
+### Change one thing and predict
+
+Replace the list of settings in the `for layers, se, sl in (...)` line by `((4, 0.2, 0.02), (4, 0.1, 0.02), (4, 0.05, 0.02))`. A common rule is to refuse to start training if $|\text{loss} - \ln V| > 0.15$. **Before you run it**, predict which of the three embedding scales pass that rule.
 
 <details>
-<summary>View Diagnostic Solution</summary>
+<summary>Answer</summary>
 
-**Answer:**  
-No! Pretraining must be halted immediately. For vocabulary size 32,000, initial random loss must equal $\ln(32000) \approx 10.37$. An initial loss of $2.45$ indicates a catastrophic data bug: either the target tokens are heavily biased (e.g., 90% padding tokens where the model simply predicts pad tokens) or label targets are improperly aligned (e.g., targets are identical to inputs with zero shift), leading to immediate gradient saturation on trivial predictions.
+The output is:
+
+```text
+layers  embedding std  other std   initial loss   mean vector length after embed ... last block
+     4            0.2       0.02        3.8908     0.98 ...   0.99
+     4            0.1       0.02        3.5908     0.49 ...   0.50
+     4           0.05       0.02        3.5100     0.25 ...   0.25
+```
+
+The losses are 0.425, 0.125 and 0.044 above 3.4657, so 0.1 and 0.05 pass and 0.2 fails. The estimate in Section 2 (logit standard deviation $4s$, excess $\approx (4s)^2/2$) gives 0.32, 0.08 and 0.02: the right order of magnitude for a sample of only 8 positions. The threshold 0.15 is a convention, not a law; the point is that the check catches an embedding that is far too large.
 
 </details>
 
-### Scenario 2: Deep vs Wide Architectural Trade-offs
-Given a fixed parameter budget of 7 Billion parameters, why do modern LLM architectures favor deeper models (e.g., 32 layers of width 4096) over very shallow, wide models (e.g., 4 layers of width 11585)?
+### Step 2: Count real models from their configuration
 
-<details>
-<summary>View Diagnostic Solution</summary>
+```python
+# Parameter count of a decoder-only model from its configuration (no biases, gated FFN, untied head)
+def llama_params(layers, d, d_ff, kv_heads, vocab, head_dim=128, tied=False):
+    attention = 2 * d * d + 2 * d * kv_heads * head_dim        # q and o are d x d; k and v are d x (kv_heads * head_dim)
+    ffn = 3 * d * d_ff                                          # gate, up, down
+    per_layer = attention + ffn + 2 * d                         # plus two RMSNorm weights
+    embeddings = vocab * d * (1 if tied else 2)
+    return layers * per_layer + embeddings + d, per_layer      # plus the final norm
 
-**Answer:**  
-Circuit complexity theory and empirical scaling laws demonstrate that depth increases the compositional reasoning capability of neural networks exponentially. Each stacked transformer block executes one sequential step of relational reasoning or information propagation. A 4-layer model can perform at most 4 serial steps of reasoning regardless of hidden width, whereas a 32-layer model constructs hierarchical semantic abstractions across 32 sequential computational steps.
 
-</details>
+# Hyperparameters from Table 3 of the Llama 3 paper; vocabulary 128,256 from the model's config.json
+CONFIGS = {"8B": (32, 4096, 14336, 8), "70B": (80, 8192, 28672, 8), "405B": (126, 16384, 53248, 8)}
+print("model   layers  d_model   d_ff    per layer        total parameters   per layer / d_model^2")
+for name, (layers, d, d_ff, kv) in CONFIGS.items():
+    total, per_layer = llama_params(layers, d, d_ff, kv, 128256)
+    print(f"{name:5}  {layers:6}  {d:7}  {d_ff:6}  {per_layer:13,}  {total:17,}   {per_layer / d ** 2:8.3f}")
 
-### Scenario 3: Weight Tying in Ultra-Large Vocabularies
-Why do modern LLMs with vocabularies $\ge 128,000$ (like LLaMA-3 and Gemma) occasionally untie the input embedding matrix and output LM head?
+# GPT-2 small: biases, two-matrix FFN, tied head, learned positions
+d, layers, d_ff = 768, 12, 3072
+per_layer = (d * 3 * d + 3 * d) + (d * d + d) + (d * d_ff + d_ff) + (d_ff * d + d) + 4 * d
+total = layers * per_layer + 50257 * d + 1024 * d + 2 * d
+print(f"\nGPT-2 small: per layer {per_layer:,}, total {total:,}   (12 d^2 per layer would be {12 * d * d:,})")
+```
 
-<details>
-<summary>View Diagnostic Solution</summary>
+**Output:**
 
-**Answer:**  
-When vocabulary size reaches $128,000$, the embedding matrix consumes $128000 \times 4096 \approx 524\text{M parameters}$ ($\approx 1\text{ GB}$ in FP16). While tying saves 524M parameters, it forces the input representation space and output logit projection space to share an identical geometric manifold. At massive vocabularies with subtle multilingual nuances, decoupling the input and output matrices allows the model to optimize input lexical semantic clustering independently of output next-token competition.
+```text
+model   layers  d_model   d_ff    per layer        total parameters   per layer / d_model^2
+8B         32     4096   14336    218,112,000      8,030,261,248     13.000
+70B        80     8192   28672    855,654,400     70,553,706,496     12.750
+405B      126    16384   53248  3,187,703,808    405,853,388,800     11.875
 
-</details>
+GPT-2 small: per layer 7,087,872, total 124,439,808   (12 d^2 per layer would be 7,077,888)
+```
+
+The 8B total, 8,030,261,248, matches the weight files: the `model.safetensors.index.json` of the 8B mirror reports `total_size` 16,060,522,496 bytes, which is 2 bytes (bfloat16) per parameter. The same index for the 70B mirror reports 141,107,412,992 bytes, exactly twice 70,553,706,496. For 405B the count comes from the hyperparameters of Table 3 of the paper; this lesson did not find a public weight file to check it against.
+
+### Step 3: Read the outside-the-blocks tensors from the files
+
+```python
+import json
+import math
+import struct
+import urllib.request
+
+
+def get(url, start, end):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={start}-{end}"})).read()
+
+
+def header(url):
+    n = struct.unpack("<Q", get(url, 0, 7))[0]
+    return json.loads(get(url, 8, 7 + n))
+
+
+gpt2 = header("https://huggingface.co/openai-community/gpt2/resolve/main/model.safetensors")
+blocks = {k.split(".")[1] for k in gpt2 if k.startswith("h.")}
+print(f"GPT-2 small: {len(blocks)} blocks (h.0 to h.{max(map(int, blocks))})")
+for name in sorted(k for k in gpt2 if not k.startswith("h.") and k != "__metadata__"):
+    print(f"  outside the blocks: {name:12} {gpt2[name]['shape']}")
+print(f"  has an lm_head tensor: {'lm_head.weight' in gpt2}")
+
+index = json.loads(get("https://huggingface.co/NousResearch/Meta-Llama-3-8B/resolve/main/model.safetensors.index.json", 0, 10 ** 7))
+names = index["weight_map"]
+layer_ids = {int(k.split(".")[2]) for k in names if k.startswith("model.layers.")}
+print(f"\nLlama 3 8B: {len(layer_ids)} layers (0 to {max(layer_ids)}), total_size {index['metadata']['total_size']:,} bytes")
+for name in sorted(k for k in names if not k.startswith("model.layers.")):
+    print(f"  outside the layers: {name}")
+```
+
+**Output:**
+
+```text
+GPT-2 small: 12 blocks (h.0 to h.11)
+  outside the blocks: ln_f.bias    [768]
+  outside the blocks: ln_f.weight  [768]
+  outside the blocks: wpe.weight   [1024, 768]
+  outside the blocks: wte.weight   [50257, 768]
+  has an lm_head tensor: False
+
+Llama 3 8B: 32 layers (0 to 31), total_size 16,060,522,496 bytes
+  outside the layers: lm_head.weight
+  outside the layers: model.embed_tokens.weight
+  outside the layers: model.norm.weight
+```
+
+GPT-2 has no `lm_head`: tied. Llama 3 8B has `lm_head.weight` next to `model.embed_tokens.weight`: untied. Both have a final norm (`ln_f`, `model.norm`), and only GPT-2 has a position table (`wpe`).
+
+### Stretch
+
+Make the toy's output head separate from the embedding (a second random matrix of 16 by 32 with standard deviation 0.02) and rerun the row with embedding standard deviation 1.0. Predict whether the step-zero loss returns to $\ln V$, and why. No solution is given.
+
+### What you should have noticed
+
+The step-zero loss is a cheap test that needs no data: it depends on the initialization, and it moved when the embedding scale did, not when depth did. The parameter count is arithmetic on a handful of numbers, and it matched real files exactly. And almost every parameter of a big model is in two places, the repeated layers and the vocabulary matrices.
+
+---
+
+## Key takeaways
+
+- **What sits around the stack of blocks?** An embedding table in front (plus a position table in GPT-2), a final norm after the last block, and an output matrix of shape `d_model` by $V$ producing one logit per vocabulary entry.
+- **What loss should a fresh model show?** About $\ln V$: 3.4657 for the toy's 32 tokens, 10.8250 for GPT-2's vocabulary and 11.7618 for Llama 3's.
+- **What broke the step-zero loss in the lab?** An embedding with standard deviation 1 and a tied head raised it to 10.6210; with 0.02 it stayed within 0.03 of $\ln 32$ at 1, 4 and 8 layers.
+- **How do you count the parameters of a decoder-only model?** $L$ times (attention + FFN + norms) plus the embedding (once if tied, twice if not) plus the final norm; the formula gave 8,030,261,248 for Llama 3 8B and 70,553,706,496 for 70B, matching the file sizes.
+- **Is the output matrix always separate from the embedding?** No: GPT-2 ties them (its file has no `lm_head`), Llama 3 8B keeps two 128,256 x 4,096 tables, 13.1% of its parameters.
+- **Does depth grow as fast as width across Llama 3 sizes?** No: width doubles from 4,096 to 8,192 to 16,384 while layers go 32, 80, 126.
+
+## Glossary: terms in one line
+
+- **logits**: the raw scores, one per vocabulary entry, before the softmax.
+- **cross-entropy loss**: the negative log of the probability the model gave to the correct next token, averaged over positions.
+- **$\ln V$**: the cross-entropy of guessing uniformly over $V$ tokens, the expected loss of an untrained model.
+- **weight tying**: using the embedding table, transposed, as the output matrix.
+- **final norm**: the last normalization before the output matrix.
+- **`initializer_range`**: the standard deviation (0.02 for GPT-2 and Llama 3) of the normal distribution used to initialize weights.
+- **layer count $L$**: the number of repeated blocks: 12 for GPT-2 small, 32, 80 and 126 for Llama 3 8B, 70B and 405B.
 
 ---
 
 ## Further Reading & Sources
 
-- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Foundational paper outlining the full multi-layer transformer architecture.
-- [Language Models are Few-Shot Learners (Brown et al., 2020)](https://arxiv.org/abs/2005.14165) - Deep scaling analysis across 125M to 175B parameter transformer stacks.
-- [Training Compute-Optimal Large Language Models (Hoffmann et al., 2022 - Chinchilla)](https://arxiv.org/abs/2203.15556) - Optimal depth vs width vs token budget scaling frontiers.
-- [Track 02, Module 14: The Complete Transformer Block](../14-the-complete-transformer-block/README.md) - The atomic block repeated in the stack.
-- [Track 02, Module 16: Encoder-Only vs. Decoder-Only vs. Encoder-Decoder](../16-encoder-only-vs-decoder-only-vs-encoder-decoder/README.md) - The three primary structural topologies for stacking blocks.
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - the stacked encoder and decoder, and shared embedding and output weights (Section 3.4).
+- [The Llama 3 Herd of Models (Meta, 2024)](https://arxiv.org/abs/2407.21783) - Table 3: layers, widths, heads for 8B, 70B and 405B.
+- [Language Models are Unsupervised Multitask Learners (GPT-2)](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf) - initialization scaled by $1/\sqrt{N}$ and the final normalization.
+- [Meta-Llama-3-8B mirror](https://huggingface.co/NousResearch/Meta-Llama-3-8B) and [Meta-Llama-3-70B mirror](https://huggingface.co/NousResearch/Meta-Llama-3-70B) - config files and weight index used for the totals.
+- [GPT-2 on the Hugging Face Hub](https://huggingface.co/openai-community/gpt2) - the safetensors header read in step 3.
 
 ---
 
 ## Next
 
-[Module 16: Encoder-Only vs. Decoder-Only vs. Encoder-Decoder](../16-encoder-only-vs-decoder-only-vs-encoder-decoder/README.md)
+Continue to **[16-encoder-only-vs-decoder-only-vs-encoder-decoder](../16-encoder-only-vs-decoder-only-vs-encoder-decoder/README.md)**.
