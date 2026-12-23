@@ -1,0 +1,468 @@
+{
+  "title": "GenAI Transformers 07: Attention masks and causal masking",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/02-transformer-architecture/07-attention-masks-and-causal-masking/README.md",
+  "description": "Additive masks with minus infinity versus zero, the leak test, padding masks and the all-masked row, sliding-window and prefix masks, and why causal masking allows a key-value cache.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does the Transformer paper say the decoder prevents positions from attending to later positions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By multiplying the finished attention weights by a lower-triangular matrix of ones"
+        },
+        {
+          "id": "b",
+          "text": "By zeroing the key vectors of every later position before the dot product"
+        },
+        {
+          "id": "c",
+          "text": "By setting to minus infinity the softmax inputs that correspond to illegal connections"
+        },
+        {
+          "id": "d",
+          "text": "By running the decoder on one token at a time during training"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Section 3.2.3 says the masking is implemented inside scaled dot-product attention by setting the illegal softmax inputs to minus infinity. Training does process whole sequences at once, so the mask is what enforces the order."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is exp(0), and why does it matter for masking with zeros?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0, so a forbidden key with score 0 gets no weight and is ignored"
+        },
+        {
+          "id": "b",
+          "text": "1, so a forbidden key with score 0 competes with the real keys and gets weight"
+        },
+        {
+          "id": "c",
+          "text": "Undefined, so the softmax returns NaN for every forbidden key in the row"
+        },
+        {
+          "id": "d",
+          "text": "Negative, so the forbidden key lowers the weights of all the other keys"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "exp(0) = 1. In row 0 of the example, one real key scored 2.4 (exp = 11.02) and three forbidden keys each counted as 1, so 21.4% of the weight went to the future."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Section 2, row 0 has scores [2.4, -1.8, 0.5, -3.1] and may read only column 0. What are its weights when the forbidden scores are written as 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[0.786, 0.071, 0.071, 0.071]"
+        },
+        {
+          "id": "b",
+          "text": "[1, 0, 0, 0]"
+        },
+        {
+          "id": "c",
+          "text": "[0.25, 0.25, 0.25, 0.25]"
+        },
+        {
+          "id": "d",
+          "text": "[0.786, 0.0, 0.5, 0.0]"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Scores [2.4, 0, 0, 0] give exponentials 11.02, 1, 1, 1 with total 14.02, so the weights are 0.786 and three times 0.071. [1, 0, 0, 0] is the minus-infinity result."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The program's part 1 printed the weight on the future for the zero mask. Which line is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every row: 21.4%, since the mask is the same size for every row"
+        },
+        {
+          "id": "b",
+          "text": "Row 0: 0%, row 3: 21.4%, as the last row has most to hide"
+        },
+        {
+          "id": "c",
+          "text": "Every row: 0%, since the weights still sum to 1"
+        },
+        {
+          "id": "d",
+          "text": "Row 0: 21.4%, row 1: 6.8%, row 2: 10.5%, row 3: 0%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The leak depends on each row's own scores and on how many forbidden columns it has. Row 3 has no forbidden column, so it is 0% either way. Rows still sum to 1 with the bug, so the sum is no test."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the leak test (part 2), the last token is edited. How much did row 0 move under each mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No mask: 0.0, zero mask: 0.2008, minus-infinity mask: 3.3718"
+        },
+        {
+          "id": "b",
+          "text": "No mask: 3.3718, zero mask: 0.2008, minus-infinity mask: 0.0"
+        },
+        {
+          "id": "c",
+          "text": "No mask: 3.3718, zero mask: 0.0, minus-infinity mask: 0.0"
+        },
+        {
+          "id": "d",
+          "text": "All three: 0.0, since row 0 only reads itself"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only the minus-infinity mask gives exactly 0.0. The zero mask leaks a small amount, which is why it can go unnoticed, and the no-mask layer moves by more than 3."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is a falling training loss a poor test for a leaky mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loss is only computed after the softmax, so it cannot see masks"
+        },
+        {
+          "id": "b",
+          "text": "A leaky mask always raises the loss, so it would be caught"
+        },
+        {
+          "id": "c",
+          "text": "A leak makes the task easier, so the loss can fall for the wrong reason"
+        },
+        {
+          "id": "d",
+          "text": "Loss values cannot be compared between runs"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "If a position can read the answer, loss goes down without learning to predict. The lesson's constructed scenario claims no real run; the reasoning is that the leak test is a direct measurement while the loss is not."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a correct leak test for a causal attention layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edit a later token and require that every earlier output is unchanged"
+        },
+        {
+          "id": "b",
+          "text": "Check that each row of the attention weights sums to 1 after the softmax"
+        },
+        {
+          "id": "c",
+          "text": "Check that the output has the same shape as the input after the layer"
+        },
+        {
+          "id": "d",
+          "text": "Check that the training loss decreases steadily over the first 100 steps"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Weights summing to 1 and a correct shape both hold for the zero-mask bug. Only a change in the input that should be invisible and an output that stays identical tests visibility directly."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Part 3 of the program: the pad slot is slot 0 and its contents are changed. With only a causal mask, how much do real rows 1 to 3 move?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By 0.0, because a causal mask already hides every pad slot from the real tokens"
+        },
+        {
+          "id": "b",
+          "text": "By about 0.2, as for the leaky zero mask in part 2 of the program"
+        },
+        {
+          "id": "c",
+          "text": "By about 3.4, as for the layer with no mask at all in part 2"
+        },
+        {
+          "id": "d",
+          "text": "By about 16, because a causal mask does not hide a slot that comes before the token"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Slot 0 is earlier than every real token, so the causal mask allows reading it. Changing it moved rows 1 to 3 by 16.11, 16.09 and 16.13. With the padding mask added, the change was 0.0."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How are a causal mask and a padding mask combined?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A cell is allowed if either mask allows it, so the allowed sets are joined"
+        },
+        {
+          "id": "b",
+          "text": "The two masks are multiplied together after the softmax has been applied"
+        },
+        {
+          "id": "c",
+          "text": "A cell is allowed only if both masks allow it"
+        },
+        {
+          "id": "d",
+          "text": "Only the padding mask is used, since it already implies the causal one"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Masks are tables of allowed cells and combine by 'and'. In the program, causal_and_pad was built as causal[i][j] and not pad[j]."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Lab step 1: a row in which every key is forbidden goes through a softmax that subtracts the row maximum. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every weight is 0.25, the uniform distribution over the four forbidden keys"
+        },
+        {
+          "id": "b",
+          "text": "Every weight is NaN, because minus infinity minus minus infinity is NaN"
+        },
+        {
+          "id": "c",
+          "text": "Every weight is 0, so the row is simply ignored by the later layers"
+        },
+        {
+          "id": "d",
+          "text": "Python raises ZeroDivisionError at once, since the row sums to zero"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The program printed [nan, nan, nan, nan]. The ZeroDivisionError appears only when the maximum is not subtracted. A finite fill of -1e9 gave 0.25 each, which avoids NaN but reads the forbidden keys."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the lesson say a very negative finite fill value such as -1e9 is not a complete answer for a fully masked row?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It avoids NaN but makes the row read every forbidden key equally"
+        },
+        {
+          "id": "b",
+          "text": "It always overflows to infinity in Python and brings back the NaN"
+        },
+        {
+          "id": "c",
+          "text": "It makes the row read only the first of the forbidden keys"
+        },
+        {
+          "id": "d",
+          "text": "It makes the later rows NaN as well through the residual stream"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Step 1 printed 0.25 for each of four keys with -1e9. The row is no longer NaN, but its output is an average of keys that should have been forbidden, so such a row should still be ignored in the loss."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many cells does the 8-token causal mask allow, and how many does the 3-token sliding window allow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "64 of 64 and 36 of 64"
+        },
+        {
+          "id": "b",
+          "text": "28 of 64 and 24 of 64"
+        },
+        {
+          "id": "c",
+          "text": "36 of 64 and 36 of 64"
+        },
+        {
+          "id": "d",
+          "text": "36 of 64 and 21 of 64"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The causal mask has 1 + 2 + ... + 8 = 36 allowed cells. The window of 3 allows 1 + 2 + 3 * 6 = 21. The prefix mask with 3 prefix tokens allowed 39."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Change one thing: the prefix length in the prefix mask is set to 8, the whole sequence. What does the mask become?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The plain causal mask, because a prefix mask only adds cells below the diagonal"
+        },
+        {
+          "id": "b",
+          "text": "A fully visible mask: all 64 cells allowed, like an encoder"
+        },
+        {
+          "id": "c",
+          "text": "A mask that forbids every cell, so every row has nothing to read"
+        },
+        {
+          "id": "d",
+          "text": "A sliding window of 8, since the prefix and the window are the same length"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With the prefix covering the sequence, every token may read every other. A prefix of length 0 is the plain causal mask, and the T5 paper shows both and the mixture."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did lab step 3 show about the first three output rows computed from 3 tokens and from 4 tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They differed by about 0.2, as in the leak of the zero mask"
+        },
+        {
+          "id": "b",
+          "text": "They differed because the fourth token changes the softmax of every earlier row"
+        },
+        {
+          "id": "c",
+          "text": "They were identical, with a largest difference of 0.0, so earlier rows never need recomputing"
+        },
+        {
+          "id": "d",
+          "text": "They could not be compared, because the shapes of the two results differ"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A causal row i reads only tokens up to i, so adding a later token cannot change it. A cache of earlier keys and values relies on exactly this."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the 16-token toy stack with a window of 3 (the token and the 2 before), how far back was the last token influenced after 4 layers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 positions"
+        },
+        {
+          "id": "b",
+          "text": "12 positions, since 4 layers times a window of 3 is 12"
+        },
+        {
+          "id": "c",
+          "text": "4 positions, one for each layer"
+        },
+        {
+          "id": "d",
+          "text": "3 positions, the window size, since the window does not accumulate"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each layer added W - 1 = 2 positions: 2, 4, 6, 8, 10 for 1 to 5 layers. The Mistral paper states a theoretical growth of about W per layer; the constant depends on whether the window counts the token itself."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the Mistral 7B paper report for sliding window attention with W = 4096?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That tokens outside the window cannot influence the next-word prediction at all"
+        },
+        {
+          "id": "b",
+          "text": "That the window makes attention cost the same as full attention"
+        },
+        {
+          "id": "c",
+          "text": "A span of exactly 4,096 tokens whatever the number of layers"
+        },
+        {
+          "id": "d",
+          "text": "A theoretical attention span of approximately 131K tokens at the last layer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper says tokens outside the window still influence the prediction through stacked layers, and gives a theoretical span of about 131K at the last layer with W = 4096. It is a theoretical span, not a measure of how well distant tokens are used."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "An explicit 128,000 x 128,000 mask would need how much memory at 2 bytes per cell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 16.38 MB, from one byte per 1,000 cells"
+        },
+        {
+          "id": "b",
+          "text": "About 1.64 GB, from one bit per cell"
+        },
+        {
+          "id": "c",
+          "text": "About 32.77 GB, from 16,384,000,000 cells"
+        },
+        {
+          "id": "d",
+          "text": "About 3.28 GB, from two bytes per 10 cells"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "128,000 squared is 16,384,000,000 cells; at 2 bytes that is 32.77 GB (30.52 GiB), and 16.38 GB at one byte."
+    }
+  ]
+}
