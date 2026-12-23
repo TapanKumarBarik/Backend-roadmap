@@ -196689,6 +196689,528 @@
     }
    ]
   },
+  "genai-tokens-04-building-a-bpe-tokenizer-from-scratch": {
+   "title": "GenAI Tokens 04: Building a BPE tokenizer",
+   "topic": "genai",
+   "difficulty": "advanced",
+   "module": "genai/01-tokens-and-language-modeling/04-building-a-bpe-tokenizer-from-scratch/README.md",
+   "description": "The merge loop and its bug, left-to-right overlap, decoding bytes not characters, complexity and the heap encoder, and what the lab measures.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the golden rule of byte-level tokenizer engineering in this lesson?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Join all token byte slices first, then decode the buffer as UTF-8 in one step"
+      },
+      {
+       "id": "b",
+       "text": "Decode each token ID to a string as soon as it is produced, to save memory"
+      },
+      {
+       "id": "c",
+       "text": "Never use regex pre-tokenization, because it breaks the byte alphabet"
+      },
+      {
+       "id": "d",
+       "text": "Always merge the most frequent pair found in the user's own prompt"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A single character can be split across several tokens, so a token's bytes may not be valid UTF-8 alone. Joining the bytes first and decoding once gives the right text; decoding token by token gives replacement characters."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In the toy tokenizer of the lesson (256 byte tokens, then merges), what ID does the first learned merge get?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "255"
+      },
+      {
+       "id": "c",
+       "text": "256"
+      },
+      {
+       "id": "d",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "IDs 0 to 255 are the raw byte values, so the first merge is 256. Production tokenizers number differently: in cl100k_base the token Token is 3404 and the byte 0xA4 is 97."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the bug in merge_buggy([5, 6, 7], (6, 7), 256)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It merges the pair twice, so the new ID appears twice in the output"
+      },
+      {
+       "id": "b",
+       "text": "The index i moves only when the pair matches, so a non-matching start loops forever"
+      },
+      {
+       "id": "c",
+       "text": "It returns the wrong new ID because the counter starts at 255"
+      },
+      {
+       "id": "d",
+       "text": "It crashes on a list of length 3 because of an off-by-one in the slice"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "At position 0 the pair (5, 6) does not match, nothing moves i, and the loop repeats the same test. The lesson's version hits its 50-step guard and returns None. Input whose first pair happens to match avoids the bug, which is why it survives ordinary tests."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "After a match the fixed merge function advances by how many positions, and why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1, so that every position is examined again"
+      },
+      {
+       "id": "b",
+       "text": "0, so the new symbol can be retried against the same rule"
+      },
+      {
+       "id": "c",
+       "text": "A number that depends on the value of the new ID"
+      },
+      {
+       "id": "d",
+       "text": "2, because both halves of the pair are now consumed"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Skipping both halves is what keeps the scan moving and what stops a freshly merged symbol from being merged again with the same rule in the same pass. After a non-match the loop advances by 1."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "The fixed merge applied to five zero bytes with the pair (48, 48) and new ID 256 gives which list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[48, 256, 256]"
+      },
+      {
+       "id": "b",
+       "text": "[256, 48, 256]"
+      },
+      {
+       "id": "c",
+       "text": "[256, 256, 48]"
+      },
+      {
+       "id": "d",
+       "text": "[256, 256, 256]"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Scanning left to right: positions 0-1 merge, 2-3 merge, and the last 48 is left over. A right-to-left scan would give [48, 256, 256]. Training and encoding must use the same scan order or the IDs differ between them."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why must training and encoding use the same scan direction for overlapping pairs such as 48, 48, 48?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because the results are otherwise identical, only slower to compute"
+      },
+      {
+       "id": "b",
+       "text": "Because the leftover byte lands in a different place, so the IDs differ"
+      },
+      {
+       "id": "c",
+       "text": "Because right-to-left scans are not allowed by the Python language rules"
+      },
+      {
+       "id": "d",
+       "text": "Because overlapping pairs can only be merged by one of the two directions"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Left to right gives [256, 256, 48] and right to left gives [48, 256, 256]. They decode to the same text but have different IDs, which the model never saw during training."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "The program encodes 'Distributed database consistency' plus a rocket. The rocket ends as four tokens (240, 159, 154, 128). What explains it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The training text had no rocket, so no learned merge covers its bytes"
+      },
+      {
+       "id": "b",
+       "text": "Emoji are always exactly four tokens in every tokenizer ever built"
+      },
+      {
+       "id": "c",
+       "text": "The tokenizer failed on the emoji and fell back to a safe mode"
+      },
+      {
+       "id": "d",
+       "text": "Four tokens is the minimum any single character can take"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Training on one tiny paragraph produced a few merges, none touching those bytes, so the emoji stays at its four UTF-8 bytes. In cl100k_base, trained on far more text, the same rocket is three tokens."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why does the encoder pick the pair with the lowest merge rank, not the most frequent pair in the user's text?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lower ranks are shorter strings, so they are cheaper to apply"
+      },
+      {
+       "id": "b",
+       "text": "Frequencies cannot be computed at all when a request arrives"
+      },
+      {
+       "id": "c",
+       "text": "It is faster to compute than counting the frequencies of the prompt"
+      },
+      {
+       "id": "d",
+       "text": "Rank records the order of learning; replaying it reproduces training-time splits"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Using this prompt's own frequencies would produce boundaries the model never saw. The rank order is the tokenizer. Frequency was used only while training."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does the lesson's regex pre-tokenization do for the 'apple' family of strings?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Stops merges between a word and the punctuation next to it"
+      },
+      {
+       "id": "b",
+       "text": "Turns every word of the text into a single token for speed"
+      },
+      {
+       "id": "c",
+       "text": "Strips the punctuation out of the text before encoding it"
+      },
+      {
+       "id": "d",
+       "text": "Lowercases the whole text so that capital letters merge"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Without it, pairs that straddle a word and its punctuation could merge and fill the vocabulary with near-duplicates of each word. The regex makes words, digit groups and punctuation separate chunks."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Lab Step 1: trained without a split, 10 of 40 learned pieces crossed a word boundary; with the split, 0. Why 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The split text was shorter, so fewer merges had material to work on"
+      },
+      {
+       "id": "b",
+       "text": "The split removed the spaces, so no piece could contain one"
+      },
+      {
+       "id": "c",
+       "text": "Merges only join symbols inside one chunk, and chunks end at word boundaries"
+      },
+      {
+       "id": "d",
+       "text": "The 40 merges were all single letters, which cannot cross anything"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "BPE counts and merges pairs within each chunk, never across chunks. The pieces that crossed boundaries in the unsplit run (', and', '. The', ' is a ') come from phrases repeated in the paragraph."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Lab Step 2: encoding each regex chunk separately gave the same IDs as encoding the whole text. What does it confirm?",
+     "options": [
+      {
+       "id": "a",
+       "text": "That tiktoken is slow because it processes the text in many small pieces"
+      },
+      {
+       "id": "b",
+       "text": "That merges in cl100k_base never cross the chunk boundaries the pattern draws"
+      },
+      {
+       "id": "c",
+       "text": "That the regex library is the same module as the built-in re"
+      },
+      {
+       "id": "d",
+       "text": "That every text is a single chunk for the pattern, whatever its content"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "If any merge crossed a chunk boundary, encoding the chunks one by one would give different IDs. The check held on four samples, including a combining accent, an emoji and Chinese text; it is a test of this property, not a proof."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Using the cl100k_base pattern, how does the text 12345 get chunked, and what follows from it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One chunk, 12345, so long numbers can become single tokens"
+      },
+      {
+       "id": "b",
+       "text": "Five chunks, 1, 2, 3, 4 and 5, each encoded separately"
+      },
+      {
+       "id": "c",
+       "text": "45 and 123: groups of up to three digits counted from the right"
+      },
+      {
+       "id": "d",
+       "text": "123 and 45: digits come in groups of up to three from the left"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The pattern uses digit groups of 1 to 3 starting at the left. The Step 2 list shows 2025 as '202' and '5' and 12345 as '123' and '45'."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "The lesson's encode loop scans all pairs, merges one rule everywhere, and repeats. Roughly how does its work grow with chunk length N in the worst case?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Like N squared"
+      },
+      {
+       "id": "b",
+       "text": "Linearly"
+      },
+      {
+       "id": "c",
+       "text": "Like N log N"
+      },
+      {
+       "id": "d",
+       "text": "Not at all"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Up to N-1 passes, each scanning O(N) pairs. A priority queue over a linked list of pieces reduces it to O(N log N). The regex keeps N small for ordinary text."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Lab Step 3: the naive look count was 9,900 at N = 100 and 39,800 at N = 200. What count do you expect at N = 400?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 79,600"
+      },
+      {
+       "id": "b",
+       "text": "About 19,900"
+      },
+      {
+       "id": "c",
+       "text": "About 398,000"
+      },
+      {
+       "id": "d",
+       "text": "About 159,600"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Doubling N multiplies a quadratic cost by 4: 39,800 x 4 is about 159,200 and the run printed 159,600. A linear cost would have given about 79,600, which is what the heap version's operation counts do (198, 398, 798)."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does a 'stale entry' mean in the heap-based encoder?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A pair that currently has the highest rank in the merge table"
+      },
+      {
+       "id": "b",
+       "text": "A heap entry whose pieces have since changed, so it is skipped when popped"
+      },
+      {
+       "id": "c",
+       "text": "A token that is missing from the vocabulary and cannot be decoded"
+      },
+      {
+       "id": "d",
+       "text": "A pair that occurs only once in the text and is therefore ignored"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Entries are pushed when two pieces become neighbours; later merges can change either piece. Popping an entry for pieces that no longer exist would apply a rule in the wrong place, so the encoder validates each pop."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Lab Step 3 compared the two encoders on 1,500 random strings. Why is that comparison important?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It measures how much faster the heap version runs on a laptop"
+      },
+      {
+       "id": "b",
+       "text": "It trains the tokenizer on the random strings it generates"
+      },
+      {
+       "id": "c",
+       "text": "It checks that the fast encoder gives exactly the same IDs as the reference"
+      },
+      {
+       "id": "d",
+       "text": "It proves that both encoders always give the shortest split"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "An optimisation that changes the output would silently change token IDs. Fuzzing against the simple reference before trusting the fast version is the same habit as the lesson's stress strings. Agreement on random tests is evidence, not a proof."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "Lab Step 4: the rocket is tokens [9468, 248, 222] in cl100k_base. What does a client see if it decodes after the second token?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The full rocket emoji, because the decoder waits for the rest"
+      },
+      {
+       "id": "b",
+       "text": "Nothing at all, because partial tokens are never printed"
+      },
+      {
+       "id": "c",
+       "text": "An error that stops the stream and closes the connection"
+      },
+      {
+       "id": "d",
+       "text": "A replacement character, because two of three bytes are not a whole character"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The bytes F0 9F plus 9A are an incomplete UTF-8 sequence, so a tolerant decoder prints U+FFFD. Only after the third token (80) does the character complete. A streaming client should buffer bytes and release only complete characters."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "What is the correct way to stream tokens to a user when characters may be split across tokens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Decode each token immediately and print it as it arrives"
+      },
+      {
+       "id": "b",
+       "text": "Keep a byte buffer and print only the characters that are complete"
+      },
+      {
+       "id": "c",
+       "text": "Wait for the whole response before printing anything at all"
+      },
+      {
+       "id": "d",
+       "text": "Replace every non-ASCII token by a question mark before printing"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An incremental decoder (such as codecs.getincrementaldecoder('utf-8')) holds incomplete bytes back. Waiting for the whole response would work but removes the benefit of streaming, and replacing characters corrupts text."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "Checkpoint 2 asks why the lowest rank, not the highest frequency in the input, decides the merge. What would break if a service used the input's frequencies?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing would break; the IDs would be equivalent to the trained ones"
+      },
+      {
+       "id": "b",
+       "text": "The vocabulary would shrink, because rare pairs would be dropped"
+      },
+      {
+       "id": "c",
+       "text": "Boundaries could deviate from training, so the model sees IDs it never trained on"
+      },
+      {
+       "id": "d",
+       "text": "Decoding would fail, because the merge order is needed to decode"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Decoding would still work, which is the danger: the text round-trips, but the IDs differ from training. The merge rank order is the part of the tokenizer that must be replayed exactly."
+    }
+   ]
+  },
   "git-branching-merging-and-rebasing": {
    "title": "Git branching, merging and rebasing",
    "topic": "git",

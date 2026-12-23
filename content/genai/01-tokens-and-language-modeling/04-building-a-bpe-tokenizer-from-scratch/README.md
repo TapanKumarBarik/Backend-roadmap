@@ -279,6 +279,334 @@ Reconstructed: 🚀
 
 ---
 
+## Going deeper: why encoding looks quadratic, why it usually is not, and how a heap fixes the worst case
+
+Checkpoint 3 says the lesson's `encode` is $O(N^2)$ for a chunk of $N$ bytes and that a priority queue gives $O(N \log N)$. Here is the mechanism step by step, so you can check it rather than take it on trust.
+
+The lesson's loop does two things per pass: it scans all adjacent pairs to find the one with the lowest rank (about $N$ looks), then scans again to merge that pair everywhere (another $N$). It repeats until no pair is in the merge table. If every pass can merge only one place, there are about $N$ passes, and the total is about $N$ times $2N$.
+
+The faster version keeps the pieces in a linked list and the candidate pairs in a heap ordered by rank. It pops the lowest-rank pair, checks that it is still valid (an entry is stale if one of its two pieces has changed since it was pushed), merges, and pushes the two new neighbouring pairs. Each merge touches a constant number of entries, so the work is about one heap operation per merge, and each heap operation costs $O(\log N)$.
+
+Two things keep the slow version from mattering in practice. A real word is short (the regex cuts text into words, digit groups and punctuation runs), so $N$ is a few bytes. And real merges are applied in rounds that touch many places at once. The worst case needs one long chunk with a chain of rules in which each pass can merge only once; the lab builds exactly that. The regex therefore does a second job besides keeping merges inside words: by cutting text into short chunks it keeps $N$ small (that is reasoning, not something the lab measures).
+
+---
+
+## Hands-on lab: split, check, count the work, and stream half a character
+
+**Goal.** By the end you will have shown that pre-tokenization keeps merges inside words, checked tiktoken's real split pattern against its encoder, counted the work of the lesson's encoder against a heap-based one on a worst-case input (and shown they give identical answers), and watched a streamed response print a replacement character until the last byte of an emoji arrives.
+
+**Setup.** Steps 1 and 3 are standard-library Python (Run button). Steps 2 and 4 need `tiktoken` and `regex` (`pip install tiktoken regex`; tiktoken 0.14.0 produced the output).
+
+### Step 1: What the split pattern prevents
+
+Train 40 merges twice on the same text: once on the whole text as one chunk, once after splitting it with a small stand-in for the GPT pattern (a word with its leading space, a punctuation run, or other whitespace). Then count the learned pieces that cross a word boundary.
+
+```python
+import re
+from collections import Counter
+
+TEXT = ("The model reads tokens, and the tokens are numbers. The tokenizer cuts the text, "
+        "and the model reads the pieces. A token is a piece, and a piece is a number. "
+        "The text is cut, the pieces are counted, and the numbers go to the model. ") * 3
+
+# A small, ASCII-only stand-in for the GPT split pattern: words (with the space before them), punctuation runs, other spaces.
+SPLIT = re.compile(r" ?[A-Za-z0-9]+| ?[^\sA-Za-z0-9]+|\s+")
+
+
+def train(chunks, n_merges):
+    chunks = [list(c.encode("utf-8")) for c in chunks]
+    tokens = {i: bytes([i]) for i in range(256)}
+    merges = []
+    for k in range(n_merges):
+        counts = Counter()
+        for c in chunks:
+            counts.update(zip(c, c[1:]))
+        if not counts:
+            break
+        pair, _ = max(counts.items(), key=lambda kv: (kv[1], kv[0]))
+        new_id = 256 + k
+        tokens[new_id] = tokens[pair[0]] + tokens[pair[1]]
+        merges.append(new_id)
+        new_chunks = []
+        for c in chunks:
+            out, i = [], 0
+            while i < len(c):
+                if i < len(c) - 1 and (c[i], c[i + 1]) == pair:
+                    out.append(new_id)
+                    i += 2
+                else:
+                    out.append(c[i])
+                    i += 1
+            new_chunks.append(out)
+        chunks = new_chunks
+    return [tokens[i] for i in merges]
+
+
+def crosses(piece):
+    """True when a merged piece joins a word with punctuation or spans two words (one leading space is allowed)."""
+    text = piece.decode("utf-8").lstrip(" ")
+    return any(ch.isalnum() for ch in text) and any(not ch.isalnum() for ch in text)
+
+
+for label, chunks in [("whole text as one chunk", [TEXT]), ("split first, then BPE", SPLIT.findall(TEXT))]:
+    learned = train(chunks, 40)
+    bad = [p.decode() for p in learned if crosses(p)]
+    print(f"{label}: {len(learned)} merges, {len(bad)} cross a word boundary")
+    print("   examples:", bad[:6])
+```
+
+**Output:**
+
+```text
+whole text as one chunk: 40 merges, 10 cross a word boundary
+   examples: [' the ', 's a', ', and', '. The', ' is a', ' is a ']
+split first, then BPE: 40 merges, 0 cross a word boundary
+   examples: []
+```
+
+Without the split, 10 of the 40 learned pieces join a word with punctuation or span two words (`', and'`, `'. The'`, `' is a '`). Those are shortcuts for this paragraph's repeated phrases, which would waste vocabulary on a different text and make `and` after a comma a different token from `and` elsewhere. With the split, none can form, because a merge can only join symbols inside one chunk. (The stand-in pattern is ASCII-only and much simpler than the real one in Section 3.)
+
+### Step 2: Check the real pattern against the real encoder
+
+The claim "no merges across category boundaries" is testable: split with the pattern that `tiktoken` stores for `cl100k_base`, encode each chunk on its own, concatenate, and compare with encoding the whole text.
+
+```python
+import regex
+import tiktoken
+
+enc = tiktoken.get_encoding("cl100k_base")
+pattern = regex.compile(enc._pat_str)                  # the split pattern tiktoken itself uses
+
+samples = [
+    "Hello, world! It's 2025 and they'll ship 12345 units.",
+    "def total(prices):\n    return sum(prices)  # sum\n",
+    "naive cafe" + chr(0x301) + " " + chr(0x1F680) + " and " + chr(0x4E2D) + chr(0x6587),
+    "   leading spaces and trailing   ",
+]
+for s in samples:
+    chunks = pattern.findall(s)
+    per_chunk = [t for c in chunks for t in enc.encode(c)]
+    whole = enc.encode(s)
+    print(f"{len(chunks):>2} chunks, {len(whole):>2} tokens, encoding chunk by chunk gives the same IDs: {per_chunk == whole}")
+
+print()
+print([c for c in pattern.findall(samples[0])])
+```
+
+**Output:**
+
+```text
+18 chunks, 18 tokens, encoding chunk by chunk gives the same IDs: True
+13 chunks, 15 tokens, encoding chunk by chunk gives the same IDs: True
+ 6 chunks, 10 tokens, encoding chunk by chunk gives the same IDs: True
+ 6 chunks,  6 tokens, encoding chunk by chunk gives the same IDs: True
+
+['Hello', ',', ' world', '!', ' It', "'s", ' ', '202', '5', ' and', ' they', "'ll", ' ship', ' ', '123', '45', ' units', '.']
+```
+
+All four samples agree, including text with a combining accent, an emoji and Chinese characters. The list at the bottom shows the pattern at work: `' world'` keeps its space, `"'s"` and `"'ll"` are split off, `'12345'` becomes `'123'` and `'45'`, and the space before `2025` is a chunk of its own (`' '`).
+
+### Step 3: Count the work
+
+Two encoders: the lesson's loop (counting every pair examined and every position visited) and the linked-list-plus-heap version. First they are compared for equal output on 1,500 random strings; then both encode a chain of rules built so that every pass can merge only once.
+
+```python
+import heapq
+import random
+from collections import Counter
+
+
+def train(text_bytes, n_merges):
+    """Byte-level BPE training on one list of byte values; returns {(a, b): (rank, new_id)}."""
+    ids = list(text_bytes)
+    merges = {}
+    for k in range(n_merges):
+        counts = Counter(zip(ids, ids[1:]))
+        if not counts:
+            break
+        pair, c = max(counts.items(), key=lambda kv: (kv[1], kv[0]))
+        if c < 2:
+            break
+        new_id = 256 + k
+        merges[pair] = (k, new_id)
+        out, i = [], 0
+        while i < len(ids):
+            if i < len(ids) - 1 and (ids[i], ids[i + 1]) == pair:
+                out.append(new_id)
+                i += 2
+            else:
+                out.append(ids[i])
+                i += 1
+        ids = out
+    return merges
+
+
+def encode_naive(ids, merges, counter):
+    """The lesson's loop: find the lowest-rank pair, merge it everywhere, repeat."""
+    ids = list(ids)
+    while len(ids) >= 2:
+        pairs = list(zip(ids, ids[1:]))
+        counter[0] += len(pairs)                                   # one look per adjacent pair
+        best = min(pairs, key=lambda p: merges.get(p, (10**9,))[0])
+        if best not in merges:
+            break
+        new_id = merges[best][1]
+        out, i = [], 0
+        while i < len(ids):
+            counter[0] += 1                                        # one look per position in the merge pass
+            if i < len(ids) - 1 and (ids[i], ids[i + 1]) == best:
+                out.append(new_id)
+                i += 2
+            else:
+                out.append(ids[i])
+                i += 1
+        ids = out
+    return ids
+
+
+def encode_heap(ids, merges, counter):
+    """Linked list of pieces plus a heap of candidate pairs ordered by rank."""
+    n = len(ids)
+    if n < 2:
+        return list(ids)
+    val, nxt, prv, alive = list(ids), list(range(1, n + 1)), list(range(-1, n - 1)), [True] * n
+    nxt[-1] = -1
+    heap = []
+
+    def push(i):
+        j = nxt[i]
+        if j != -1 and (val[i], val[j]) in merges:
+            heapq.heappush(heap, (merges[(val[i], val[j])][0], i, j))
+            counter[0] += 1
+
+    for i in range(n - 1):
+        push(i)
+    while heap:
+        rank, i, j = heapq.heappop(heap)
+        counter[0] += 1
+        if not (alive[i] and alive[j] and nxt[i] == j and merges.get((val[i], val[j]), (None,))[0] == rank):
+            continue                                               # a stale entry: one of the pieces changed
+        val[i] = merges[(val[i], val[j])][1]
+        alive[j] = False
+        nxt[i] = nxt[j]
+        if nxt[j] != -1:
+            prv[nxt[j]] = i
+        if prv[i] != -1:
+            push(prv[i])
+        push(i)
+    out, i = [], 0
+    while i != -1:
+        out.append(val[i])
+        i = nxt[i]
+    return out
+
+
+# 1. Do the two encoders agree? Train on random text, then compare on random strings.
+random.seed(5)
+alphabet = b"abcde fg"
+merges = train(bytes(random.choice(alphabet) for _ in range(3000)), 60)
+checked = 0
+for _ in range(1500):
+    s = [random.choice(alphabet) for _ in range(random.randint(0, 40))]
+    assert encode_naive(s, merges, [0]) == encode_heap(s, merges, [0]), s
+    checked += 1
+print(f"naive and heap encoders agree on {checked} random strings ({len(merges)} merges)")
+
+# 2. The worst case for the naive loop: a chain of rules in which every pass can merge only once.
+print()
+print(f"{'N':>6} {'naive looks':>12} {'heap operations':>16} {'ratio':>7}")
+SIZES = (100, 200, 400, 800)      # try (1600,)
+for n in SIZES:
+    chain = {(0, 1): (0, 256)}
+    for k in range(2, n):
+        chain[(255 + k - 1, k)] = (k - 1, 255 + k)                 # (previous merged piece, next symbol)
+    word = list(range(n))
+    a, b = [0], [0]
+    out1, out2 = encode_naive(word, chain, a), encode_heap(word, chain, b)
+    assert out1 == out2 and len(out1) == 1
+    print(f"{n:>6} {a[0]:>12,} {b[0]:>16,} {a[0] / b[0]:>6.1f}x")
+```
+
+**Output:**
+
+```text
+naive and heap encoders agree on 1500 random strings (60 merges)
+
+     N  naive looks  heap operations   ratio
+   100        9,900              198   50.0x
+   200       39,800              398  100.0x
+   400      159,600              798  200.0x
+   800      639,200            1,598  400.0x
+```
+
+Doubling $N$ multiplies the naive count by 4 (9,900, 39,800, 159,600, 639,200) while the heap count only doubles. The heap count is a count of operations, each costing $O(\log N)$ comparisons, so the honest statement is "linear times a logarithm against quadratic", not "400 times faster". The two encoders agree everywhere they were tested.
+
+### Change one thing and predict
+
+Change the `SIZES` line to `(1600,)`. **Before you run it**, predict the naive count and the heap count for $N = 1600$.
+
+<details>
+<summary>Answer</summary>
+
+
+     N  naive looks  heap operations   ratio
+  1600    2,558,400            3,198  800.0x
+
+The naive count is 4 times the $N = 800$ figure (639,200 x 4 = 2,556,800, plus a small rounding term: 2,558,400), and the heap count is about double the $N = 800$ figure of 1,598 (3,198). The ratio doubles each time N doubles, which is the signature of quadratic against linear.
+</details>
+
+### Step 4: Stream half a character
+
+A model emits one token at a time. If a character is split across tokens, a client that decodes after every token shows garbage until the character is complete. On your machine:
+
+```python
+import tiktoken
+
+enc = tiktoken.get_encoding("cl100k_base")
+rocket = chr(0x1F680)
+ids = enc.encode(rocket)
+pieces = [enc.decode_single_token_bytes(i) for i in ids]
+print("rocket ->", ids, pieces)
+print("each token decoded alone :", [p.decode("utf-8", errors="replace") for p in pieces])
+print("all bytes joined, decoded:", b"".join(pieces).decode("utf-8"))
+
+# A stream cut between two tokens that split a character
+text = "ok " + rocket
+ids = enc.encode(text)
+print()
+print("text", repr(text), "->", ids)
+for cut in range(len(ids) + 1):
+    part = enc.decode(ids[:cut])
+    print(f"  first {cut} token(s) decode to {part!r}")
+```
+
+**Output:**
+
+```text
+rocket -> [9468, 248, 222] [b'\xf0\x9f', b'\x9a', b'\x80']
+each token decoded alone : ['�', '�', '�']
+all bytes joined, decoded: 🚀
+
+text 'ok 🚀' -> [564, 11410, 248, 222]
+  first 0 token(s) decode to ''
+  first 1 token(s) decode to 'ok'
+  first 2 token(s) decode to 'ok �'
+  first 3 token(s) decode to 'ok �'
+  first 4 token(s) decode to 'ok 🚀'
+```
+
+In `cl100k_base` the rocket is three tokens: `b'\xf0\x9f'`, `b'\x9a'` and `b'\x80'`, none of which is valid UTF-8 alone. Decoding after the second token gives `ok �` and the emoji appears only with the fourth. This is the Golden Rule at the top of the lesson in a place you can see: a streaming client must buffer the bytes and decode only complete characters, not decode each token on its own.
+
+### Stretch
+
+Write the "decode bytes, not characters" fix for a streaming client: a function that takes the next token's bytes, keeps an internal buffer, and returns only the text that is complete so far (Python's `codecs.getincrementaldecoder("utf-8")` is one way; a hand-written version that checks continuation bytes is another). Test it against the token list of Step 4. No solution is given.
+
+### What you should have noticed
+
+Pre-tokenization is a correctness device (merges stay inside words) and a performance device (chunks are short). The encoder in the lesson is simple on purpose: its worst case is quadratic, a heap makes it nearly linear, and the two agree. And the byte-level design has a visible consequence at the edge of the system: a token is not always a character, so anything that prints tokens as they arrive has to think in bytes.
+
+---
+
 ## 6. Operational Validation Checkpoints
 
 Confirm your tokenizer engineering mastery with these scenarios.
@@ -309,6 +637,25 @@ A pair with rank 5 was learned before a pair with rank 80,000. If an encoder mer
 - **A priority queue over the adjacent pairs** (with a linked list of the pieces) gives $O(N \log N)$.
 - **The regex helps too:** it keeps each chunk short, so the quadratic term applies to words, not to whole documents. (This is reasoning, not a benchmark: measure your tokenizer on your text. The `tiktoken` repository publishes its own throughput chart.)
 </details>
+
+---
+
+## Key takeaways
+
+- **What does the pre-tokenization split prevent?** Merges that cross a word boundary: on the lab paragraph 10 of 40 learned pieces crossed one without the split (`, and`, `. The`) and 0 did with it.
+- **Does splitting first change the token IDs?** No: with tiktoken's own `cl100k_base` pattern, encoding each chunk alone and joining gave the same IDs as encoding the whole text on all four samples.
+- **How does the `cl100k_base` pattern cut `12345`?** Into `123` and `45`, because digits are taken in groups of one to three from the left; a leading space before a number becomes its own chunk.
+- **What is the worst case of the lesson's encode loop?** Quadratic: on a chain of rules each pass merges once, and doubling N from 100 to 800 multiplied the count of looks by 4 each time (9,900 to 639,200).
+- **What does the heap version change?** It keeps pieces in a linked list and pairs in a heap, so the operation count only doubled (198 to 1,598) and the output matched the naive encoder on 1,500 random strings.
+- **Why can a stream print a replacement character?** In `cl100k_base` the rocket is three tokens (`F0 9F`, `9A`, `80`), so decoding after two tokens gives a broken character and only the full set gives the emoji.
+
+## Glossary: terms in one line
+
+- **pre-tokenization**: splitting text into words, digit groups and punctuation runs before BPE, so merges stay inside one chunk.
+- **merge table**: the map from a pair of tokens to the rank and ID of the token they merge into.
+- **stale entry**: a heap candidate whose pieces have since changed, which the encoder must skip when it pops it.
+- **byte buffer**: the bytes a client keeps until they form a whole UTF-8 character, so tokens are never decoded one by one.
+- **priority queue**: a structure that always gives back the smallest item next, here the lowest-rank pair.
 
 ---
 
