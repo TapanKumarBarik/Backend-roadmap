@@ -252,7 +252,7 @@
         },
         {
           "id": "b",
-          "text": "Fewer merges exist for scripts that were rare in the training text, so words fall back to small pieces"
+          "text": "Scripts rare in the training text got fewer merges, so words fall back to small pieces"
         },
         {
           "id": "c",
@@ -260,7 +260,7 @@
         },
         {
           "id": "d",
-          "text": "Every language costs exactly 6.5 times as much as English"
+          "text": "Every language costs exactly 6.5 times as much as English text does"
         }
       ],
       "answer": [
@@ -331,7 +331,7 @@
       "options": [
         {
           "id": "a",
-          "text": "This sentence sits a little above the rule of thumb; one sample says little about other text"
+          "text": "A little above the rule of thumb; one sentence says little about other text"
         },
         {
           "id": "b",
@@ -366,7 +366,7 @@
         },
         {
           "id": "c",
-          "text": "A full stop plus newline was one token (627); now '.' (13) and ' \\n' (720) are separate, so later IDs shift"
+          "text": "A full stop plus newline was token 627; now '.' (13) and ' \\n' (720) are separate"
         },
         {
           "id": "d",

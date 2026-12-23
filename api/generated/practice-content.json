@@ -194864,7 +194864,7 @@
       },
       {
        "id": "b",
-       "text": "Fewer merges exist for scripts that were rare in the training text, so words fall back to small pieces"
+       "text": "Scripts rare in the training text got fewer merges, so words fall back to small pieces"
       },
       {
        "id": "c",
@@ -194872,7 +194872,7 @@
       },
       {
        "id": "d",
-       "text": "Every language costs exactly 6.5 times as much as English"
+       "text": "Every language costs exactly 6.5 times as much as English text does"
       }
      ],
      "answer": [
@@ -194943,7 +194943,7 @@
      "options": [
       {
        "id": "a",
-       "text": "This sentence sits a little above the rule of thumb; one sample says little about other text"
+       "text": "A little above the rule of thumb; one sentence says little about other text"
       },
       {
        "id": "b",
@@ -194978,7 +194978,7 @@
       },
       {
        "id": "c",
-       "text": "A full stop plus newline was one token (627); now '.' (13) and ' \\n' (720) are separate, so later IDs shift"
+       "text": "A full stop plus newline was token 627; now '.' (13) and ' \\n' (720) are separate"
       },
       {
        "id": "d",
@@ -195097,6 +195097,1073 @@
       "a"
      ],
      "explanation": "The lesson's point is that spelling is not an input; it has to be inferred from patterns in training text. That makes letter-level questions unreliable rather than impossible."
+    }
+   ]
+  },
+  "genai-tokens-01-text-encoding-bytes-unicode-and-utf-8": {
+   "title": "GenAI Tokens 01: Bytes, Unicode and UTF-8",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/01-tokens-and-language-modeling/01-text-encoding-bytes-unicode-and-utf-8/README.md",
+   "description": "UTF-8 byte patterns, three kinds of string length, safe truncation at a byte limit, resynchronising mid-stream, and what the lab's encoder and truncator show.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How is the rocket emoji (code point U+1F680) written in UTF-8?",
+     "options": [
+      {
+       "id": "a",
+       "text": "As 2 bytes, because it is a single character"
+      },
+      {
+       "id": "b",
+       "text": "As 3 bytes, like most CJK characters"
+      },
+      {
+       "id": "c",
+       "text": "As 4 bytes: F0 9F 9A 80"
+      },
+      {
+       "id": "d",
+       "text": "As 1 byte plus a length prefix"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Code points above U+FFFF use the 4-byte pattern 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx. U+1F680 fills it as 11110000 10011111 10011010 10000000, which is F0 9F 9A 80. The 3-byte pattern covers only U+0800 to U+FFFF."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How many UTF-8 bytes does the CJK character U+5B57 take?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "U+5B57 is in the range U+0800 to U+FFFF, so it uses the 3-byte pattern 1110xxxx 10xxxxxx 10xxxxxx: E5 AD 97. Two bytes cover only up to U+07FF (accented Latin, Greek, Cyrillic, Hebrew, Arabic)."
+    },
+    {
+     "id": "q3",
+     "type": "truefalse",
+     "text": "True or false: for pure ASCII text, the UTF-8 bytes are identical to the ASCII bytes.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Code points U+0000 to U+007F are written as one byte 0xxxxxxx, which is exactly their ASCII value. That backward compatibility is a main reason UTF-8 won."
+    },
+    {
+     "id": "q4",
+     "type": "multiple",
+     "text": "Which of these bytes can be the FIRST byte of a UTF-8 character? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "0x41 (01000001)"
+      },
+      {
+       "id": "b",
+       "text": "0xC3 (11000011)"
+      },
+      {
+       "id": "c",
+       "text": "0xA9 (10101001)"
+      },
+      {
+       "id": "d",
+       "text": "0xF0 (11110000)"
+      }
+     ],
+     "answer": [
+      "a",
+      "b",
+      "d"
+     ],
+     "explanation": "A first byte is either 0xxxxxxx (ASCII) or a lead byte 110xxxxx, 1110xxxx or 11110xxx. 0xA9 is 10101001, a continuation byte, which can only appear inside a character; that rule is what lets a decoder find boundaries."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "A message is 253 ASCII letters plus one rocket emoji (257 bytes). The backend keeps the first 255 bytes. What survives of the emoji?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Its first 2 bytes, which form an incomplete character"
+      },
+      {
+       "id": "b",
+       "text": "All 4 bytes, because 255 is larger than the 253 letters"
+      },
+      {
+       "id": "c",
+       "text": "Nothing, because the cut falls on a character boundary"
+      },
+      {
+       "id": "d",
+       "text": "Its last 2 bytes, since the cut counts from the end"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "253 letters use bytes 0 to 252, so the emoji occupies bytes 253 to 256. A 255-byte cut keeps bytes 253 and 254, the first two (F0 9F): the start of a character that never finishes, which is invalid UTF-8."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "After the cut above, a strict decoder is given the 255 bytes. What happens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It returns the 253 letters and quietly ignores the rest"
+      },
+      {
+       "id": "b",
+       "text": "It raises an error such as 'unexpected end of data'"
+      },
+      {
+       "id": "c",
+       "text": "It repairs the fragment and returns the whole rocket emoji"
+      },
+      {
+       "id": "d",
+       "text": "It silently returns an empty string for the whole message"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A strict UTF-8 decoder refuses an incomplete sequence. Only a tolerant decoder (errors=replace) would continue, writing U+FFFD, which hides the corruption instead of reporting it."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In JavaScript the string with one rocket emoji has .length 2, in Python len() is 1, and in Go len() is 4. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The three languages disagree about what an emoji is"
+      },
+      {
+       "id": "b",
+       "text": "Each counts a different unit: UTF-16 units, code points, UTF-8 bytes"
+      },
+      {
+       "id": "c",
+       "text": "JavaScript and Go have long-standing bugs with emoji"
+      },
+      {
+       "id": "d",
+       "text": "Python removes two of the four bytes automatically"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The rocket is 1 code point, 2 UTF-16 code units (a surrogate pair) and 4 UTF-8 bytes. Know which unit your limit counts before enforcing an API payload limit or a token budget."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "A database column is declared to hold at most 255 BYTES. Which check is correct before inserting text?",
+     "options": [
+      {
+       "id": "a",
+       "text": "len(text.encode('utf-8')) <= 255"
+      },
+      {
+       "id": "b",
+       "text": "len(text) <= 255, which counts characters in Python"
+      },
+      {
+       "id": "c",
+       "text": "len(text.split()) <= 255, which counts the words"
+      },
+      {
+       "id": "d",
+       "text": "text.count(' ') <= 255, which counts the spaces"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The column limit counts bytes, and one character can be up to 4 of them. len(text) counts code points, so 255 emoji pass that check while needing 1,020 bytes."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why can a decoder that starts reading in the middle of a UTF-8 stream recover quickly?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every character is exactly 4 bytes long, so boundaries repeat"
+      },
+      {
+       "id": "b",
+       "text": "The stream carries a length header every 16 bytes it can find"
+      },
+      {
+       "id": "c",
+       "text": "It guesses the encoding from the file name and restarts"
+      },
+      {
+       "id": "d",
+       "text": "Continuation bytes always begin with 10, so it skips them to the next boundary"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "UTF-8 is self-synchronizing: continuation bytes are 10xxxxxx and can never start a character. In the lab, a reader dropped into byte 2 of A, rocket, e-acute resyncs at byte 5, at most 3 bytes later."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "The text 'Hello World ' + rocket + flame is 20 bytes. What does the safe truncator return for a limit of 15 bytes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "'Hello World ' plus the first 3 bytes of the rocket"
+      },
+      {
+       "id": "b",
+       "text": "'Hello World 🚀' (16 bytes)"
+      },
+      {
+       "id": "c",
+       "text": "'Hello World ' (12 bytes)"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The rocket occupies bytes 12 to 15 and needs all four, so any limit from 12 to 15 falls back to the byte before it. The program output for limits 13, 14 and 15 is the same 12-byte string; only 16 bytes keeps the rocket."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "With the same text, what does the safe truncator return for a limit of 19 bytes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "'Hello World 🚀🔥' (20 bytes)"
+      },
+      {
+       "id": "b",
+       "text": "'Hello World 🚀' (16 bytes)"
+      },
+      {
+       "id": "c",
+       "text": "'Hello World ' (12 bytes)"
+      },
+      {
+       "id": "d",
+       "text": "'Hello World 🚀' plus part of the flame"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The flame is bytes 16 to 19, so 19 bytes would keep only 3 of its 4. The truncator moves the cut back to byte 16, keeping the rocket and no part of the flame; the whole 20 bytes would be needed to keep both."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why does a byte-level BPE tokenizer never need an unknown token?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Its base alphabet is the 256 byte values, which can spell any string"
+      },
+      {
+       "id": "b",
+       "text": "Its vocabulary lists every one of the Unicode characters"
+      },
+      {
+       "id": "c",
+       "text": "It silently deletes any characters that it does not know"
+      },
+      {
+       "id": "d",
+       "text": "It converts everything to ASCII first and drops the accents"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Any text, binary file or newly released emoji is a sequence of bytes, and all 256 byte values are tokens. A character-based tokenizer would emit an unknown token for a character missing from its list."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why is UTF-16 not ASCII compatible?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It cannot represent the letter A at all"
+      },
+      {
+       "id": "b",
+       "text": "It only supports 128 characters in total, like ASCII itself"
+      },
+      {
+       "id": "c",
+       "text": "Each ASCII character becomes two bytes, one of them zero"
+      },
+      {
+       "id": "d",
+       "text": "It always uses 3 bytes per character, which breaks parsers"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "In UTF-16 the letter A is 0x0041, so a byte-oriented ASCII program sees an embedded zero byte. UTF-8 keeps ASCII as one unchanged byte. (UTF-16 also needs a byte-order choice, little or big endian.)"
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "The family emoji (man, joiner, woman, joiner, girl) is 18 UTF-8 bytes and one glyph. How many code points is it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "18"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Three people code points plus two zero-width joiners make 5. 4+3+4+3+4 = 18 bytes. A code-point-safe cut can still split the sequence, so people-facing text needs grapheme-aware cutting."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "The two spellings of é (one code point, or e plus a combining acute) print identically. What does a == b give, and what fixes it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "False; normalise both sides to NFC first"
+      },
+      {
+       "id": "b",
+       "text": "True, because they look the same on screen"
+      },
+      {
+       "id": "c",
+       "text": "False; compare their lengths instead of the text"
+      },
+      {
+       "id": "d",
+       "text": "An error, because the two strings differ in length"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "They are different code point sequences (1 code point and 2, 2 bytes and 3), so == is False. Unicode normalisation (NFC) makes equivalent spellings identical. A tokenizer works on bytes and treats the two as different inputs unless the text is normalised first."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Lab Step 1 asserts the hand-written encoder against Python for 1,112,064 code points. Where does that number come from?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The number of characters Unicode has assigned so far"
+      },
+      {
+       "id": "b",
+       "text": "1,114,112 code points minus the 2,048 surrogates"
+      },
+      {
+       "id": "c",
+       "text": "256 to the power of 3, the three-byte capacity"
+      },
+      {
+       "id": "d",
+       "text": "The number of emoji plus the number of letters"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Unicode has 1,114,112 code points (U+0000 to U+10FFFF). The range U+D800 to U+DFFF (2,048 values) are surrogates, not characters, and UTF-8 has no encoding for them, so the loop skips them."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "Lab Step 2 decoded the bytes of A, rocket, e-acute from byte 3 and printed two replacement characters before the e-acute. Why two?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The decoder always reads two bytes per character"
+      },
+      {
+       "id": "b",
+       "text": "Two whole characters were deleted from the text"
+      },
+      {
+       "id": "c",
+       "text": "The rocket was split into two smaller emoji"
+      },
+      {
+       "id": "d",
+       "text": "Two continuation bytes of the rocket were left, each replaced on its own"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Bytes 1 to 4 are the rocket (lead F0, then three continuation bytes). Starting at byte 3 leaves two continuation bytes, 9A and 80, each an invalid start byte, so each becomes one U+FFFD. Then the clean character begins."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "Lab Step 4: the buggy truncator tests encoded[cut - 1] instead of encoded[cut]. What does it do at a limit of 13 on 'Hello World 🚀🔥'?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Returns 'Hello World ' correctly, like the safe version"
+      },
+      {
+       "id": "b",
+       "text": "Returns the whole string because the limit is generous"
+      },
+      {
+       "id": "c",
+       "text": "Keeps the rocket's lead byte alone and raises an error"
+      },
+      {
+       "id": "d",
+       "text": "Returns the rocket without the flame, as intended"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The kept byte at index 12 is the rocket's lead byte 0xF0, which is not a continuation byte, so the loop never moves the cut back and the decode of the incomplete character fails. The fix is to test the first byte you DROP."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "Lab Step 3 showed 'flag of India' as 2 code points and 8 UTF-8 bytes. What does that tell you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A flag is always a single code point in UTF-16"
+      },
+      {
+       "id": "b",
+       "text": "UTF-8 compresses flags into fewer bytes than other symbols"
+      },
+      {
+       "id": "c",
+       "text": "A flag is a picture file, not text, so it has no encoding"
+      },
+      {
+       "id": "d",
+       "text": "One visible symbol can be several code points, so cut on grapheme clusters"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Two regional-indicator letters (4 bytes each) combine into one flag glyph. A cut between them is valid UTF-8 but leaves a stray letter symbol. The same applies to the family emoji at 5 code points."
+    },
+    {
+     "id": "q20",
+     "type": "multiple",
+     "text": "Which of these must a strict UTF-8 decoder reject? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "The overlong form C0 80 for U+0000"
+      },
+      {
+       "id": "b",
+       "text": "A lone continuation byte 80"
+      },
+      {
+       "id": "c",
+       "text": "The bytes C3 A9, which are the letter e with an acute"
+      },
+      {
+       "id": "d",
+       "text": "An encoded surrogate ED A0 80"
+      }
+     ],
+     "answer": [
+      "a",
+      "b",
+      "d"
+     ],
+     "explanation": "RFC 3629 requires decoders to refuse overlong forms and to treat U+D800 to U+DFFF as invalid; a lone continuation byte is not a valid start. In the depth program Python rejected C0 80, 80 and ED A0 80, but accepts C3 A9."
+    }
+   ]
+  },
+  "genai-tokens-02-why-not-characters-why-not-words": {
+   "title": "GenAI Tokens 02: Characters, words and the subword compromise",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/01-tokens-and-language-modeling/02-why-not-characters-why-not-words/README.md",
+   "description": "Vocabulary size against sequence length, the quadratic attention cost, byte-level models, and what the lab measures about unknown words and bytes per token.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the main flaw of a whole-word tokenizer with a closed vocabulary?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Its sequences are far longer than character sequences"
+      },
+      {
+       "id": "b",
+       "text": "It cannot represent spaces or punctuation at all"
+      },
+      {
+       "id": "c",
+       "text": "Any typo, new term or unseen word form becomes unknown"
+      },
+      {
+       "id": "d",
+       "text": "It forces the model to count letters one by one"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Word-level vocabularies have the shortest sequences but a huge table (500,000 or more rows) and no way to spell an unseen word, so it becomes the unknown token. Long sequences are the flaw of character-level tokenizers instead."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Characters give about 5x as many positions as words. By roughly what factor does naive self-attention work grow?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 25x"
+      },
+      {
+       "id": "b",
+       "text": "About 5x"
+      },
+      {
+       "id": "c",
+       "text": "About 10x"
+      },
+      {
+       "id": "d",
+       "text": "About 125x"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Self-attention compares every pair of positions, so cost scales with N squared: 5 squared is 25. The lesson's golden rule states the same for score-matrix memory in a naive implementation."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "An embedding table has 500,000 rows of d_model = 4096 in fp16 (2 bytes per number). How large is it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 781 MiB"
+      },
+      {
+       "id": "b",
+       "text": "About 3,906 MiB"
+      },
+      {
+       "id": "c",
+       "text": "About 2 MiB"
+      },
+      {
+       "id": "d",
+       "text": "About 39 MiB"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "500,000 x 4096 x 2 bytes = 4,096,000,000 bytes, which is 3,906.25 MiB. The 781 MiB figure is the 100,000-row subword table and 2 MiB is the 256-row byte table."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Same d_model and fp16. How large is the embedding table of a 256-entry byte vocabulary?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 20 MiB"
+      },
+      {
+       "id": "b",
+       "text": "About 200 MiB"
+      },
+      {
+       "id": "c",
+       "text": "About 2 GiB"
+      },
+      {
+       "id": "d",
+       "text": "About 2 MiB"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "256 x 4096 x 2 bytes = 2,097,152 bytes = 2.00 MiB. That small table is the attraction of byte-level models; the cost shows up in sequence length instead."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Naive attention, batch 4, 32 heads, fp16, one layer, a 2,600-token sequence. What is the score matrix size (B x H x N^2 x 2 bytes)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 0.43 GB"
+      },
+      {
+       "id": "b",
+       "text": "About 1.73 GB"
+      },
+      {
+       "id": "c",
+       "text": "About 6.9 GB"
+      },
+      {
+       "id": "d",
+       "text": "About 27.7 GB"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "4 x 32 x 2,600^2 x 2 = 1,730,560,000 bytes, about 1.73 GB. The 27.7 GB figure belongs to the 10,400-byte sequence of the same document, which is 4 times longer and therefore 16 times larger."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "The same document is now 4,000 positions instead of 2,000. What happens to the naive attention matrix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It doubles"
+      },
+      {
+       "id": "b",
+       "text": "It grows 8 times"
+      },
+      {
+       "id": "c",
+       "text": "It stays the same"
+      },
+      {
+       "id": "d",
+       "text": "It grows 4 times"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Memory is proportional to N squared, so doubling N multiplies it by 4. This is the quadratic law; the lab shows the same effect when DOC_WORDS goes from 2,000 to 4,000."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In the worked example an 8,000-word document is 48,000 bytes. What is the naive score matrix per layer for 32 heads in fp16?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 147.5 GB"
+      },
+      {
+       "id": "b",
+       "text": "About 6.9 GB"
+      },
+      {
+       "id": "c",
+       "text": "About 21 GB"
+      },
+      {
+       "id": "d",
+       "text": "About 1.5 TB"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "32 x 48,000^2 x 2 bytes = 147,456,000,000 bytes, about 147.5 GB, more than an 80 GB accelerator holds. The subword version of the same document (10,400 tokens) needs 6.9 GB for the same matrix."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does FlashAttention change about the byte-level cost estimate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It makes attention cost linear in the sequence length"
+      },
+      {
+       "id": "b",
+       "text": "It removes the need for a tokenizer in the model"
+      },
+      {
+       "id": "c",
+       "text": "It skips storing the full N x N matrix; compute stays quadratic"
+      },
+      {
+       "id": "d",
+       "text": "It makes the byte sequences several times shorter"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It computes attention in blocks, so the memory problem shrinks a lot. The compute is still quadratic, and the byte sequence is still several times longer to process and to generate, so the example shows the naive cost, not an impossibility."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Generating a 500-word answer one item at a time: how many forward passes at 1.3 tokens per word versus 5.2 bytes per word?",
+     "options": [
+      {
+       "id": "a",
+       "text": "650 versus 650"
+      },
+      {
+       "id": "b",
+       "text": "2,600 versus 650"
+      },
+      {
+       "id": "c",
+       "text": "500 versus 500"
+      },
+      {
+       "id": "d",
+       "text": "650 versus 2,600"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "500 x 1.3 = 650 passes for subwords and 500 x 5.2 = 2,600 for bytes: autoregressive generation costs one pass per item. These are the assumed ratios; the lab shows the real ratio depends on the text."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does MambaByte do differently from a standard byte-level Transformer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It switches to a subword vocabulary for long inputs"
+      },
+      {
+       "id": "b",
+       "text": "It runs a state space model on raw bytes, with linear cost"
+      },
+      {
+       "id": "c",
+       "text": "It drops the embedding layer and reads bits directly"
+      },
+      {
+       "id": "d",
+       "text": "It compresses the bytes with BPE before the model"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Architectures with cost linear in sequence length make bytes more affordable; MambaByte is one, and its authors report matching subword Transformers on language modelling. A standard Transformer on bytes (ByT5) pays the longer-sequence cost."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "A 1,000,000-word vocabulary with d_model 4096 in fp16 has separate input and output matrices. About how much memory do the two take?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 1.6 GB"
+      },
+      {
+       "id": "b",
+       "text": "About 8.2 GB"
+      },
+      {
+       "id": "c",
+       "text": "About 16.4 GB"
+      },
+      {
+       "id": "d",
+       "text": "About 164 GB"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "2 x (1,000,000 x 4096 x 2 bytes) = 16,384,000,000 bytes, about 16.4 GB. Tying the input and output matrices halves it; the softmax over a million classes also slows generation."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why does cl100k_base split the German compound Donaudampfschifffahrtsgesellschaftskapitän into many pieces that are not its roots?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Pieces are chosen by frequency, not meaning; coverage is guaranteed"
+      },
+      {
+       "id": "b",
+       "text": "The tokenizer was trained on German text only, so it cuts it up"
+      },
+      {
+       "id": "c",
+       "text": "Compound words are not allowed in the Unicode standard"
+      },
+      {
+       "id": "d",
+       "text": "Subword tokenizers always split a word at every vowel"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "BPE keeps merges that were frequent in the training text. The lesson's checkpoint shows 17 pieces for the German word, most of which are not Donau, dampf or schiff. Nothing becomes unknown, which is the property that matters."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Lab Step 1: a 27-word vocabulary meets a test text of 31 words and 11 are unknown. Which statement is right?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only the two typos are unknown to the word list"
+      },
+      {
+       "id": "b",
+       "text": "A byte-level tokenizer would show the same unknown rate"
+      },
+      {
+       "id": "c",
+       "text": "Ordinary unseen words and plurals are unknown too, like results"
+      },
+      {
+       "id": "d",
+       "text": "Unknown words only ever come from typing mistakes"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The unknown list includes orders, new, results, for, minute, unless and is next to the typos cachee and databse. A closed word list has no form for anything it has not listed. The byte view of the same text had 0 unknown values."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Lab Step 1 reported '163 bytes, 23 distinct values, 0 unknown'. What does that show?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No input byte can be unknown, because the table covers all 256 values"
+      },
+      {
+       "id": "b",
+       "text": "The text is only 23 characters long, which is very short"
+      },
+      {
+       "id": "c",
+       "text": "A byte vocabulary has only 23 entries in total"
+      },
+      {
+       "id": "d",
+       "text": "Bytes cannot represent typos, so typos are dropped"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The distinct values used by this text happen to be 23, but the table covers all 256, so no input byte can be unknown. The price is the sequence: 163 positions for 31 words, about 5.3 bytes per word."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Lab Step 2: the English sample measured 1.00 tokens per word, the code 1.59 and the German 4.71. What does that say about the lesson's 1.3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is exactly right for every kind of text"
+      },
+      {
+       "id": "b",
+       "text": "It is an assumption; the real ratio depends on text and tokenizer"
+      },
+      {
+       "id": "c",
+       "text": "It is wrong for English text but right for all others"
+      },
+      {
+       "id": "d",
+       "text": "It is the ratio of characters to bytes in UTF-8"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The sample sentence used only common words, so each was one token. Code and long compounds fragment more. Treat 1.3 as an illustration and measure your own text."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Lab Step 3 shows byte-to-subword attention memory ratios of 25.9x (English), 8.6x (code) and 9.9x (German). What formula explains them?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Tokens per word, squared"
+      },
+      {
+       "id": "b",
+       "text": "Words per byte, cubed"
+      },
+      {
+       "id": "c",
+       "text": "The vocabulary size divided by 256"
+      },
+      {
+       "id": "d",
+       "text": "Bytes per token, squared"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The ratio is (N_bytes / N_tokens) squared, and N_bytes / N_tokens is bytes per token: 5.09 squared = 25.9, 2.93 squared = 8.6, 3.15 squared = 9.9. The more a tokenizer fragments a text, the closer subwords are to bytes."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "In Step 3 the German document needs 9,429 subword tokens against 2,000 for the English one. How much bigger is its subword score matrix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 22 times"
+      },
+      {
+       "id": "b",
+       "text": "About 4.7 times"
+      },
+      {
+       "id": "c",
+       "text": "About 10 times"
+      },
+      {
+       "id": "d",
+       "text": "About the same"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The matrix grows with N squared: (9,429 / 2,000) squared is about 22, matching 5,426 MiB against 244 MiB. A tokenizer that fits a language poorly makes that language expensive even before bytes are considered."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "You change DOC_WORDS from 2,000 to 4,000 in Step 3. What happens to the byte/subword column?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It quadruples"
+      },
+      {
+       "id": "b",
+       "text": "It does not change"
+      },
+      {
+       "id": "c",
+       "text": "It doubles"
+      },
+      {
+       "id": "d",
+       "text": "It halves"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Both sequence lengths double, so each memory figure grows 4 times and the ratio stays put: it depends on the text's bytes per token, not on how long the document is."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "A tokenizer averages 4 bytes per token on your logs. Roughly how many times larger is a byte model's naive score matrix than the subword one on the same text?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4 times"
+      },
+      {
+       "id": "b",
+       "text": "8 times"
+      },
+      {
+       "id": "c",
+       "text": "16 times"
+      },
+      {
+       "id": "d",
+       "text": "64 times"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The ratio is (bytes per token) squared: 4 squared is 16. Measure your own bytes per token with the real tokenizer, then square it."
     }
    ]
   },
