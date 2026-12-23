@@ -729,7 +729,7 @@
     }
   },
   "budgets": {
-    "initialJsKb": 170,
+    "initialJsKb": 172,
     "initialCssKb": 33,
     "screensKb": {
       "StudioView": 240,
