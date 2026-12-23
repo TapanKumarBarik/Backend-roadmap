@@ -1,0 +1,427 @@
+{
+  "title": "Choosing and computing a loss",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy/README.md",
+  "description": "Slopes of MSE and cross-entropy at the logit, which loss goes with which output layer, log-sum-exp, float32 limits and label smoothing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A neuron with a sigmoid output p = sigmoid(z) is trained with binary cross-entropy. What is the slope of the loss with respect to the logit z, for the target y?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(p - y) * p * (1 - p)"
+        },
+        {
+          "id": "b",
+          "text": "-y / p"
+        },
+        {
+          "id": "c",
+          "text": "y - p"
+        },
+        {
+          "id": "d",
+          "text": "p - y"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The chain rule gives (-y/p + (1-y)/(1-p)) * p(1-p) = p - y: the 1/p and 1/(1-p) from the logarithm cancel the p(1-p) of the sigmoid. (p - y) * p(1-p) is the slope for the squared error, not the cross-entropy. -y/p is only the slope with respect to p, before the sigmoid's own slope is applied. y - p has the wrong sign: with y = 1 and a small p the loss must fall when z rises, so its slope is negative, as p - y is."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The target is 1 and the logit is z = -6, so the sigmoid output is 0.0025. Why does sigmoid with squared error barely move, while sigmoid with cross-entropy moves a lot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cross-entropy loss is bounded by 0.5 and the squared error is not"
+        },
+        {
+          "id": "b",
+          "text": "The sigmoid outputs a negative slope for negative logits"
+        },
+        {
+          "id": "c",
+          "text": "The squared-error slope is (p - y) times p(1 - p), and p(1 - p) is about 0.0025 here, so the large error is multiplied by a tiny factor; for cross-entropy the factor cancels"
+        },
+        {
+          "id": "d",
+          "text": "The squared error is not defined for outputs close to 0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At z = -6 the squared-error slope is -0.99753 * 0.002473 * 0.997527 = about -0.00246, while the cross-entropy slope is p - 1 = -0.99753. The squared error is defined everywhere (and it is the squared error that is bounded by 0.5, not the cross-entropy, which grows like -ln p). The sign of the slope is negative for both; what differs is the size."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Target y = 1 and logit z = -2, so p = 0.1192. What is the slope of the squared-error loss 0.5 (p - y)^2 with respect to z?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About -0.3879"
+        },
+        {
+          "id": "b",
+          "text": "About -0.0925"
+        },
+        {
+          "id": "c",
+          "text": "About -0.8808"
+        },
+        {
+          "id": "d",
+          "text": "About -0.1050"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The slope is (p - y) * p(1 - p) = (-0.8808) * (0.1192 * 0.8808) = -0.8808 * 0.1050 = -0.0925. -0.8808 is the cross-entropy slope p - y (and the slope of the squared error with respect to p only). 0.1050 is just the sigmoid's slope, with the error left out. 0.3879 is the value of the loss, not its slope."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "For the target 1, at which logit is the size of the squared-error slope (sigmoid output) largest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "z = -ln 2, about -0.69, where p = 1/3"
+        },
+        {
+          "id": "b",
+          "text": "z = -6, where the neuron is confidently wrong"
+        },
+        {
+          "id": "c",
+          "text": "z = +6, where the neuron is confidently right"
+        },
+        {
+          "id": "d",
+          "text": "Everywhere equal: the squared error has a constant slope"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The size of (1 - p) p (1 - p) is largest at p = 1/3, which is z = -ln 2, and equals 4/27 = 0.148. At z = -6 it is about 0.0025 and at z = +6 about 0.000006. A constant slope would belong to a loss linear in z; this one is bounded by 0.5 and flattens at both ends."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Logits [2.0, 1.0, 0.1], true class 0, softmax with cross-entropy. What is the gradient entry for class 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-0.2424"
+        },
+        {
+          "id": "b",
+          "text": "-0.3410"
+        },
+        {
+          "id": "c",
+          "text": "+0.6590"
+        },
+        {
+          "id": "d",
+          "text": "+0.2424 (the probability of class 1, since its target is 0)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The slope is p - y. For class 1 the target is 0, so the entry is p_1 = e^(1 - 2) / (1 + e^-1 + e^-1.9) = 0.2424. -0.3410 is the entry for class 0 (0.6590 - 1). 0.6590 is the probability of class 0, not a gradient entry. The sign is positive because raising logit 1 would raise the loss."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "For one example, the entries of the gradient of a softmax cross-entropy with respect to the logits always add up to zero.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The entries are p_k - y_k, and both the probabilities and the target (one-hot or smoothed) add up to 1, so the entries add up to 0. This also means a gradient step never changes the sum of the logits, and it matches the fact that adding the same constant to every logit does not change the softmax."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does a stable cross-entropy subtract the largest logit before exponentiating?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make the largest probability exactly 1"
+        },
+        {
+          "id": "b",
+          "text": "So that every exponent is at most 0 and nothing overflows, without changing the result"
+        },
+        {
+          "id": "c",
+          "text": "To make the probabilities add up to 1"
+        },
+        {
+          "id": "d",
+          "text": "To change the loss to the one that is easier to optimise"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The softmax and the log-sum-exp are unchanged by subtracting the same constant c from every logit, because e^(z - c) / sum e^(z_j - c) = e^z / sum e^(z_j). Choosing c = max(z) makes every exponent at most 0. The probabilities already add up to 1, the loss is not changed (so it is not easier or harder to optimise), and the largest probability is not made 1: only the largest exponent becomes e^0 = 1."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In float32, what does exp(-90) return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tiny non-zero number, about 8.2e-40 (a subnormal)"
+        },
+        {
+          "id": "b",
+          "text": "Exactly 0.0"
+        },
+        {
+          "id": "c",
+          "text": "inf"
+        },
+        {
+          "id": "d",
+          "text": "nan"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "float32 numbers below 1.18e-38 are still representable as subnormals down to 1.4e-45, so exp(z) only becomes exactly 0 below about z = -104. exp(z) becomes inf for large positive z (above 88.7), not for negative z, and nan does not arise from exp of a finite number. Believing that underflow to 0 starts near -87 leads to wrong estimates of when a loss breaks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In float32, a three-class sample has logits [-115, 42, 0] and the true class is 0. The loss is computed as -log(softmax(z)[0]) and then differentiated. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The loss is 157.0, the gap, because that is what the formula says"
+        },
+        {
+          "id": "b",
+          "text": "The loss is 0.0 because softmax is bounded below by 0"
+        },
+        {
+          "id": "c",
+          "text": "The loss is nan and the gradient is finite"
+        },
+        {
+          "id": "d",
+          "text": "The loss is inf and the gradient is nan, because softmax returns exactly 0 and log(0) is -inf"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "softmax returns exactly 0.0 for the true class, log(0) is -inf, and backward divides by that 0, giving nan in the gradient. The fused F.cross_entropy returns the finite 157.0 for the same logits; the formula is right but the two-step computation never gets there. The loss is inf, not nan, because -(-inf) is inf; the nan appears in the gradient."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "F.binary_cross_entropy (not the version with logits) is given the sigmoid of a logit of -200 and the target 1. The true loss is 200. What does it report, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "inf"
+        },
+        {
+          "id": "b",
+          "text": "nan"
+        },
+        {
+          "id": "c",
+          "text": "100.0: it clamps ln p at -100 so the loss stays finite"
+        },
+        {
+          "id": "d",
+          "text": "200.0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The sigmoid of -200 is exactly 0 in float32, so ln p would be -inf; BCELoss documents that it clamps the log at -100, so the reported loss is 100.0, half the true value, and the slope behind the clamp is zero. binary_cross_entropy_with_logits works from the logit and returns 200.0. inf and nan are what an unclamped, unfused version would give."
+    },
+    {
+      "id": "q11",
+      "type": "multiple",
+      "text": "Which of these output-layer and loss pairings are right for the task? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A softmax with cross-entropy, to attach any of 20 tags that can co-occur"
+        },
+        {
+          "id": "b",
+          "text": "A linear output with squared error, to predict a house price"
+        },
+        {
+          "id": "c",
+          "text": "A softmax with cross-entropy, to choose one of 50 exclusive product categories"
+        },
+        {
+          "id": "d",
+          "text": "One sigmoid per tag with binary cross-entropy, to attach any of 20 tags that can co-occur"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "d"
+      ],
+      "explanation": "A real-valued target goes with a linear output and squared error (Gaussian noise assumption); exclusive classes go with a softmax; independent tags each need their own yes-or-no probability, so one sigmoid per tag. A softmax over co-occurring tags forces the probabilities to compete and to add up to 1, so two tags that are both present cannot both get a high probability."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A model ends with a softmax layer and is then trained with PyTorch's CrossEntropyLoss, which applies its own log-softmax. What is the effect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The softmax is applied twice: the model can still learn, but the loss cannot go below a positive floor (0.5514 for three classes)"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: the second softmax does not change probabilities that already add up to 1"
+        },
+        {
+          "id": "c",
+          "text": "The loss becomes nan immediately"
+        },
+        {
+          "id": "d",
+          "text": "The gradient is exactly zero for every example"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A softmax of values that are already in [0, 1] squeezes them close together, so even a perfect, certain model gets a loss of ln(1 + 2/e) = 0.5514 with three classes (the program of Workflow 2 prints it). It is not a no-op, it does not produce nan, and the gradient is not zero: the model trains, only worse. The fix is to return logits and apply softmax at inference."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Label smoothing with alpha = 0.2 on K = 10 classes. What is the target probability of the true class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.80"
+        },
+        {
+          "id": "b",
+          "text": "0.90"
+        },
+        {
+          "id": "c",
+          "text": "0.98"
+        },
+        {
+          "id": "d",
+          "text": "0.82"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The smoothed target is (1 - alpha) * y + alpha / K, so the true class gets 0.8 + 0.02 = 0.82 and each of the other nine gets 0.02; the nine plus 0.82 add up to 1. 0.80 forgets the alpha/K share that every class receives. 0.90 and 0.98 correspond to other values of alpha."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "With the same smoothing (alpha = 0.2, K = 10), at what logit gap between the true class and each other class is the cross-entropy gradient zero?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ln 4, about 1.39"
+        },
+        {
+          "id": "b",
+          "text": "41"
+        },
+        {
+          "id": "c",
+          "text": "ln 41, about 3.71"
+        },
+        {
+          "id": "d",
+          "text": "Infinity, as for one-hot targets"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The gradient is p - target, zero when p equals the smoothed target, so p_true / p_other = 0.82 / 0.02 = 41 and the logit gap is ln 41 = 3.7136. 41 is the ratio of probabilities, not the gap of logits. Infinity is the answer for a one-hot target, which is the thing smoothing removes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A loss is summed over a batch of 64 examples instead of averaged. What changes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The gradient is 64 times smaller"
+        },
+        {
+          "id": "b",
+          "text": "The gradient is 64 times larger, so the learning rate that works now depends on the batch size"
+        },
+        {
+          "id": "c",
+          "text": "Nothing: the direction of the gradient is the only thing that matters"
+        },
+        {
+          "id": "d",
+          "text": "The loss can no longer be differentiated"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A sum has 64 times the value and 64 times the gradient of the mean, so a step of fixed learning rate is 64 times larger and the right learning rate changes when the batch size changes. The direction is the same, but the step size is not irrelevant in gradient descent. Summing is perfectly differentiable, and it makes the gradient larger, not smaller."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "From a start that is wrong on most examples, a sigmoid neuron trained with squared error reaches 95% accuracy about as fast as one trained with cross-entropy, as long as the learning rate is raised.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The measured counts on the 569 breast cancer tumours from a wrong start were 439 updates with squared error and 31 with cross-entropy at learning rate 0.5, and the ratio stayed between 12 and 15 at learning rates 0.05, 0.5 and 5: a larger step shortens both counts without closing the gap, because it multiplies a slope that is small for the squared error and large for the cross-entropy."
+    }
+  ]
+}

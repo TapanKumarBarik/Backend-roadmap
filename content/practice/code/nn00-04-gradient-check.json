@@ -1,0 +1,55 @@
+{
+  "title": "Gradient Check for a Loss",
+  "topic": "ml-from-scratch",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy/README.md",
+  "description": "Compare an analytic gradient with central differences and report the largest relative error and the entries that disagree.",
+  "related": [
+    {
+      "slug": "scalar-reverse-autograd",
+      "why": "The engine whose gradients this kind of check is used on."
+    },
+    {
+      "slug": "linear-regression-gradient-descent",
+      "why": "A hand-written gradient that deserves a check."
+    }
+  ],
+  "statement": "Write `check_gradient(f, grad, x, eps=1e-6, tol=1e-6)`, the test you run on a loss you have just differentiated by hand.\n\n- `f(point)` returns the loss at a list of numbers; `grad(point)` returns the list of partial derivatives claimed for that point.\n- `x` is a non-empty list or tuple of finite numbers (not `bool`). `eps` and `tol` are finite numbers greater than 0 (not `bool`). Raise `ValueError` otherwise.\n- Call `grad` once with a **copy** of `x`. It must return a list or tuple of finite numbers, one per entry of `x`; otherwise raise `ValueError`.\n- For each index `i`, in order, build two **new** lists of floats, `x` with `eps` added to entry `i` and `x` with `eps` subtracted, call `f` on each, and take the **central difference** `numeric = (f_up - f_down) / (2 * eps)`. If `f` returns anything that is not a finite number, raise `ValueError`. Never change `x`, and never let a change `f` makes to its argument leak into the next call.\n- The **relative error** of entry `i` is `abs(analytic - numeric) / max(abs(analytic), abs(numeric))`, or `0.0` when that maximum is `0`.\n\nReturn `(worst, bad)`: the largest relative error over all entries (a `float`), and the list of indices, in increasing order, whose relative error is **greater than** `tol`.\n\n**Example**\n\n```python\nf = lambda v: sum(t * t for t in v)\ncheck_gradient(f, lambda v: [2 * t for t in v], [1.0, -2.0, 0.5])    # (a tiny number, [])\ncheck_gradient(f, lambda v: [2 * v[0], 3 * v[1], 2 * v[2]], [1.0, -2.0, 0.5])   # (0.3333..., [1])\n```",
+  "starter": "import math\n\n\ndef check_gradient(f, grad, x, eps=1e-6, tol=1e-6):\n    \"\"\"Return (largest relative error, indices whose relative error is above tol).\"\"\"\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef sig(z):\n    return 1.0 / (1.0 + math.exp(-z))\nsquare = lambda v: sum(t * t for t in v)\nright = lambda v: [2 * t for t in v]\nx = [1.0, -2.0, 0.5]\nworst, bad = check_gradient(square, right, x)",
+    "assert type(worst) is float and worst < 1e-8 and bad == []",
+    "worst, bad = check_gradient(square, lambda v: [2 * v[0], 3 * v[1], 2 * v[2]], x)",
+    "assert abs(worst - 1 / 3) < 1e-6 and bad == [1]",
+    "worst, bad = check_gradient(square, lambda v: [-2 * t for t in v], [1.0, 0.0, 2.0])",
+    "assert bad == [0, 2] and abs(worst - 2.0) < 1e-6",
+    "assert check_gradient(square, lambda v: [2 * v[0], 0.0, 2 * v[2]], [1.0, 3.0, 2.0])[1] == [1]",
+    "assert check_gradient(square, right, [1, 2, 3])[1] == [] and check_gradient(square, right, (1.0, 2.0))[1] == []",
+    "mse_loss = lambda v: 0.5 * (sig(v[0]) - 1) ** 2\nmse_ok = lambda v: [(sig(v[0]) - 1) * sig(v[0]) * (1 - sig(v[0]))]\nmse_bug = lambda v: [sig(v[0]) - 1]",
+    "assert check_gradient(mse_loss, mse_ok, [-2.0])[1] == [] and check_gradient(mse_loss, mse_bug, [-2.0])[1] == [0]",
+    "bce_loss = lambda v: -math.log(sig(v[0]))",
+    "assert check_gradient(bce_loss, lambda v: [sig(v[0]) - 1], [-2.0])[1] == [] and check_gradient(bce_loss, mse_ok, [-2.0])[1] == [0]",
+    "cube = lambda v: v[0] ** 3\nworst, bad = check_gradient(cube, lambda v: [3 * v[0] ** 2], [1.0], eps=0.1)",
+    "assert bad == [0] and abs(worst - 0.01 / 3.01) < 1e-9",
+    "assert check_gradient(cube, lambda v: [3 * v[0] ** 2], [1.0], eps=0.1, tol=0.01)[1] == []",
+    "assert check_gradient(square, lambda v: [2 * v[0]], [1.0], eps=0.1)[1] == [] and check_gradient(square, lambda v: [2 * v[0]], [1.0], eps=0.1)[0] < 1e-12",
+    "assert check_gradient(lambda v: v[0], lambda v: [2.0], [0.0], tol=0.5)[1] == [] and check_gradient(lambda v: v[0], lambda v: [2.0], [0.0], tol=0.4999)[1] == [0]",
+    "assert check_gradient(lambda v: 1e-8 * v[0], lambda v: [2e-8], [0.0])[1] == [0]",
+    "assert check_gradient(lambda v: 3.0, lambda v: [1.0], [1.0])[1] == [0] and check_gradient(lambda v: v[0] ** 2, lambda v: [0.0], [1.0])[1] == [0]",
+    "assert check_gradient(lambda v: 3.0, lambda v: [0.0, 0.0], [1.0, 2.0]) == (0.0, [])",
+    "mine = [1.0, 2.0]\ndef f_mutating(v):\n    total = v[0] ** 2 + v[1] ** 2\n    v[0] = 99.0\n    v[1] = -99.0\n    return total\ndef g_mutating(v):\n    out = [2 * v[0], 2 * v[1]]\n    v[0] = 7.0\n    return out",
+    "assert check_gradient(f_mutating, g_mutating, mine)[1] == [] and mine == [1.0, 2.0]",
+    "tup = (1.0, 2.0)",
+    "assert check_gradient(square, right, tup)[1] == [] and tup == (1.0, 2.0)",
+    "calls = []\ndef f_record(v):\n    calls.append(list(v))\n    return sum(v)\ncheck_gradient(f_record, lambda v: [1.0, 1.0], [1.0, 5.0], eps=0.5)",
+    "assert calls == [[1.5, 5.0], [0.5, 5.0], [1.0, 5.5], [1.0, 4.5]]",
+    "for bad_x in ([], (), None, \"ab\", 3, [1.0, \"a\"], [float(\"nan\")], [float(\"inf\")], [True], [None]):\n    assert raises(ValueError, check_gradient, square, right, bad_x), bad_x\nfor eps in (0, -1e-6, float(\"nan\"), float(\"inf\"), True, \"1e-6\", None):\n    assert raises(ValueError, check_gradient, square, right, [1.0], eps), eps\nfor tol in (0, -1.0, float(\"nan\"), True, None):\n    assert raises(ValueError, check_gradient, square, right, [1.0], 1e-6, tol), tol\nfor wrong in ([1.0], [1.0, 2.0, 3.0], None, 5, \"ab\", [float(\"nan\"), 1.0], [float(\"inf\"), 1.0], [True, 1.0]):\n    assert raises(ValueError, check_gradient, square, lambda v, w=wrong: w, [1.0, 2.0]), wrong\nfor value in (float(\"nan\"), float(\"inf\"), None, \"1\", True):\n    assert raises(ValueError, check_gradient, lambda v, r=value: r, lambda v: [1.0], [1.0]), value"
+  ],
+  "hints": [
+    "Build `up` and `down` as new lists of floats for every index, so one call's changes cannot reach another.",
+    "The error of an entry is `0.0` when `max(abs(a), abs(n))` is `0`; otherwise `abs(a - n)` divided by that maximum. Flag it only when it is **greater** than `tol`.",
+    "`worst` is the maximum over all entries, not the last entry's error, and `bad` lists indices in increasing order."
+  ],
+  "solution": "import math\n\n\ndef _finite(v):\n    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)\n\n\ndef check_gradient(f, grad, x, eps=1e-6, tol=1e-6):\n    if not isinstance(x, (list, tuple)) or not x or not all(_finite(v) for v in x):\n        raise ValueError(\"x must be a non-empty list of finite numbers\")\n    if not _finite(eps) or eps <= 0 or not _finite(tol) or tol <= 0:\n        raise ValueError(\"eps and tol must be positive numbers\")\n    analytic = grad(list(x))\n    if not isinstance(analytic, (list, tuple)) or len(analytic) != len(x) or not all(_finite(g) for g in analytic):\n        raise ValueError(\"grad must return one finite number per entry of x\")\n    worst = 0.0\n    bad = []\n    for i in range(len(x)):\n        up = [float(v) for v in x]\n        down = list(up)\n        up[i] += eps\n        down[i] -= eps\n        f_up, f_down = f(up), f(down)\n        if not _finite(f_up) or not _finite(f_down):\n            raise ValueError(\"f must return finite numbers\")\n        numeric = (f_up - f_down) / (2.0 * eps)\n        scale = max(abs(analytic[i]), abs(numeric))\n        error = 0.0 if scale == 0.0 else abs(analytic[i] - numeric) / scale\n        worst = max(worst, error)\n        if error > tol:\n            bad.append(i)\n    return worst, bad\n",
+  "explanation": "The central difference `(f(x + eps) - f(x - eps)) / (2 eps)` has an error of order `eps**2` and a rounding error of order `1e-16 / eps`, which is why the default `eps` is near `1e-6` and not smaller. The forward difference is only accurate to order `eps`, and the tests include a case (`x**2` with `eps = 0.1`) where the two methods disagree.\n\nThe relative error `|a - n| / max(|a|, |n|)` is the one used in the CS231n notes: an absolute error of `1e-8` is huge for a gradient of size `2e-8` and nothing for a gradient of size `1`. The two edge cases are a gradient that is exactly 0 on both sides (error 0, nothing to flag) and one that is 0 on only one side (error 1, flagged), which is what a gradient that returns zeros by mistake looks like. Passing fresh lists to `f` and a copy to `grad` keeps a function that edits its argument from corrupting the check."
+}

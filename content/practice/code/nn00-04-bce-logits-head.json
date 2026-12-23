@@ -1,0 +1,56 @@
+{
+  "title": "A Binary Loss Head That Remembers Its Batch",
+  "topic": "ml-from-scratch",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy/README.md",
+  "description": "A class with forward and backward: the stable binary cross-entropy from logits with an optional positive weight, and its gradient for the last batch.",
+  "related": [
+    {
+      "slug": "logistic-regression-step",
+      "why": "The same slope, sigmoid(z) - y, inside a training step."
+    },
+    {
+      "slug": "nn00-04-softmax-cross-entropy",
+      "why": "The many-class sibling of this loss."
+    }
+  ],
+  "statement": "Write the class `BinaryHead(pos_weight=1.0)`, a binary cross-entropy that takes **logits** and remembers the last batch so that `backward` can return its gradient, the way a layer of a network does.\n\n- `pos_weight` is a positive number (not `bool`, finite). Raise `ValueError` otherwise.\n- `forward(logits, targets)` takes two lists (or tuples) of the same non-zero length. Every logit is a finite number (not `bool`); every target is a number from `0` to `1` (soft targets are allowed). Raise `ValueError` for anything else. It stores a **copy** of both, and returns the **mean** over the batch of\n\n  `loss = -( pos_weight * y * ln(sigmoid(z)) + (1 - y) * ln(1 - sigmoid(z)) )`\n\n  as a `float`. It must be exact for any logit, so `forward([-1000.0], [1.0])` is `1000.0` and no call may overflow.\n- `backward()` returns a new list with the gradient of that mean loss with respect to each logit of the last `forward`: `(c * sigmoid(z) - pos_weight * y) / n`, where `c = 1 + (pos_weight - 1) * y` and `n` is the batch size. (With `pos_weight = 1` this is `(sigmoid(z) - y) / n`.) Calling it before any `forward` raises `RuntimeError`. It can be called again with the same result.\n\n**Example**\n\n```python\nhead = BinaryHead()\nhead.forward([0.0, 2.0], [1.0, 0.0])   # 1.4100... (the mean of ln 2 and 2.1269)\nhead.backward()                         # [-0.25, 0.4403...]\n```",
+  "starter": "import math\n\n\nclass BinaryHead:\n    \"\"\"Binary cross-entropy from logits, with a cache of the last batch.\"\"\"\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef sig(z):\n    return 1.0 / (1.0 + math.exp(-z))\ndef reference(zs, ys, pw=1.0):\n    return sum(-(pw * y * math.log(sig(z)) + (1 - y) * math.log(1 - sig(z))) for z, y in zip(zs, ys)) / len(zs)\nhead = BinaryHead()\nvalue = head.forward([0.0, 2.0], [1.0, 0.0])",
+    "assert type(value) is float and abs(value - (math.log(2) + math.log(1 + math.exp(2))) / 2) < 1e-12",
+    "assert all(abs(g - w) < 1e-12 for g, w in zip(head.backward(), [-0.25, sig(2.0) / 2]))",
+    "for zs, ys, pw in (([0.3, -1.2, 2.5, 0.0], [1, 0, 1, 0], 1.0), ([0.3, -1.2, 2.5, 0.0], [0.2, 1, 0.5, 0], 1.0), ([-3.0, 4.0, 0.5], [1, 1, 0], 3.0), ([2.0], [0.7], 0.5)):\n    h = BinaryHead(pos_weight=pw)\n    assert abs(h.forward(zs, ys) - reference(zs, ys, pw)) < 1e-12, (zs, ys, pw)\n    eps = 1e-6\n    for i in range(len(zs)):\n        up, down = list(zs), list(zs)\n        up[i] += eps\n        down[i] -= eps\n        numeric = (BinaryHead(pw).forward(up, ys) - BinaryHead(pw).forward(down, ys)) / (2 * eps)\n        h.forward(zs, ys)\n        assert abs(h.backward()[i] - numeric) < 1e-7, (zs, ys, pw, i)",
+    "assert BinaryHead().forward([-1000.0], [1.0]) == 1000.0 and BinaryHead().forward([1000.0], [0.0]) == 1000.0",
+    "assert BinaryHead().forward([1000.0], [1.0]) == 0.0 and BinaryHead().forward([-1000.0], [0.0]) == 0.0",
+    "big = BinaryHead()\nbig.forward([-1000.0, 1000.0, 0.0], [1.0, 0.0, 1.0])",
+    "assert big.backward() == [-1 / 3, 1 / 3, -1 / 6]",
+    "assert abs(BinaryHead(pos_weight=4).forward([0.0], [1.0]) - 4 * math.log(2)) < 1e-12 and abs(BinaryHead(pos_weight=4).forward([0.0], [0.0]) - math.log(2)) < 1e-12",
+    "weighted = BinaryHead(pos_weight=4)\nweighted.forward([-2.0], [1.0])",
+    "assert abs(weighted.backward()[0] - 4 * (sig(-2.0) - 1)) < 1e-12",
+    "weighted.forward([-2.0], [0.0])",
+    "assert abs(weighted.backward()[0] - sig(-2.0)) < 1e-12",
+    "mean = BinaryHead()\none = BinaryHead().forward([1.0], [1])",
+    "assert abs(mean.forward([1.0, 1.0, 1.0, 1.0], [1, 1, 1, 1]) - one) < 1e-12",
+    "assert len(mean.backward()) == 4 and abs(mean.backward()[0] - (sig(1.0) - 1) / 4) < 1e-12",
+    "assert BinaryHead().forward((0.0, 1.0), (1, 0)) == BinaryHead().forward([0.0, 1.0], [1, 0])",
+    "cache = BinaryHead()\nzs = [0.5, -0.5]\ncache.forward(zs, [1.0, 0.0])\nzs[0] = 50.0\nwant = [(sig(0.5) - 1) / 2, sig(-0.5) / 2]",
+    "assert all(abs(g - w) < 1e-12 for g, w in zip(cache.backward(), want))",
+    "out = cache.backward()\nout[0] = 123.0",
+    "assert cache.backward()[0] != 123.0 and cache.backward() == cache.backward()",
+    "cache.forward([1.0], [1.0])",
+    "assert len(cache.backward()) == 1",
+    "assert raises(RuntimeError, BinaryHead().backward)",
+    "failed = BinaryHead()\nfailed.forward([1.0], [1.0])",
+    "assert raises(ValueError, failed.forward, [1.0, 2.0], [1.0]) and len(failed.backward()) == 1",
+    "for bad in (0, -1.0, float(\"nan\"), float(\"inf\"), True, \"1\", None):\n    assert raises(ValueError, BinaryHead, bad), bad\nfor zs, ys in (([], []), ([1.0], [1.0, 0.0]), ([1.0, 2.0], [1.0]), ([1.0], [1.5]), ([1.0], [-0.1]), ([1.0], [float(\"nan\")]), ([float(\"nan\")], [1.0]), ([float(\"inf\")], [1.0]), ([True], [1.0]), ([1.0], [True]), (\"ab\", [1, 0]), ([1.0, 2.0], {0: 1, 1: 0}), (None, [1.0]), ([1.0], None), ([1.0], [\"1\"])):\n    assert raises(ValueError, BinaryHead().forward, zs, ys), (zs, ys)",
+    "assert BinaryHead().forward([0.0], [0]) > 0 and BinaryHead().forward([0.0], [1]) > 0 and BinaryHead().forward([0.0], [0.5]) > 0"
+  ],
+  "hints": [
+    "Write the loss as `(1 - y) * z + c * (max(-z, 0) + log1p(exp(-abs(z))))`. Check it by hand for `z = 0`, where both labels give `ln 2` when `pos_weight = 1`.",
+    "The sigmoid itself overflows for very negative `z` if you write `1 / (1 + exp(-z))`; use `exp(z) / (1 + exp(z))` when `z < 0`.",
+    "Validate everything first and assign `self._z` and `self._y` last, as copies, so a rejected call does not damage the stored batch."
+  ],
+  "solution": "import math\n\n\ndef _is_number(v):\n    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)\n\n\ndef _sigmoid(z):\n    if z >= 0:\n        return 1.0 / (1.0 + math.exp(-z))\n    e = math.exp(z)\n    return e / (1.0 + e)\n\n\nclass BinaryHead:\n    def __init__(self, pos_weight=1.0):\n        if not _is_number(pos_weight) or pos_weight <= 0:\n            raise ValueError(\"pos_weight must be a positive number\")\n        self.pos_weight = float(pos_weight)\n        self._z = None\n        self._y = None\n\n    def forward(self, logits, targets):\n        if not isinstance(logits, (list, tuple)) or not isinstance(targets, (list, tuple)):\n            raise ValueError(\"logits and targets must be lists\")\n        if not logits or len(logits) != len(targets):\n            raise ValueError(\"need the same, non-zero, number of logits and targets\")\n        if not all(_is_number(z) for z in logits):\n            raise ValueError(\"logits must be finite numbers\")\n        if not all(_is_number(y) and 0 <= y <= 1 for y in targets):\n            raise ValueError(\"targets must be numbers between 0 and 1\")\n        z_copy = [float(z) for z in logits]\n        y_copy = [float(y) for y in targets]\n        total = 0.0\n        for z, y in zip(z_copy, y_copy):\n            c = 1.0 + (self.pos_weight - 1.0) * y\n            total += (1.0 - y) * z + c * (max(-z, 0.0) + math.log1p(math.exp(-abs(z))))\n        self._z = z_copy\n        self._y = y_copy\n        return total / len(z_copy)\n\n    def backward(self):\n        if self._z is None:\n            raise RuntimeError(\"call forward first\")\n        n = len(self._z)\n        return [((1.0 + (self.pos_weight - 1.0) * y) * _sigmoid(z) - self.pos_weight * y) / n for z, y in zip(self._z, self._y)]\n",
+  "explanation": "The loss of one example is `(1 - y) * z + c * softplus(-z)` with `c = 1 + (pos_weight - 1) * y`, and `softplus(-z) = max(-z, 0) + ln(1 + exp(-|z|))`: the exponent is never positive, so a logit of -1000 gives 1000.0 instead of an overflow. Differentiating gives `c * sigmoid(z) - pos_weight * y`, which is `sigmoid(z) - y` when `pos_weight` is 1: probability minus target, divided by the batch size because the loss is a mean.\n\nTwo details are about being a layer and not a function: `forward` stores copies (the caller may change its lists afterwards), and a failed `forward` must leave the previous batch in place, which is why the new state is assigned only after every check has passed. `backward` builds a new list each time, so changing the answer does not change the next one."
+}
