@@ -186,6 +186,214 @@ Reading the tables:
 - **Table 3.** The row of Section 3.
 - **Table 4.** Dividing by $d_k$ squeezes the scores to a spread of 0.088, which makes the softmax nearly uniform. Dividing by $\sqrt{d_{model}}$ (the wrong width) gives 0.177, also too small.
 
+## 5. Practical CLI Workflows: Read the Scale off Real Configs and Measure a Real Head
+
+Everything so far used random vectors. A practitioner usually meets a model somebody else trained, and the questions are concrete: which divisor does it use, and do its real scores look like the textbook picture? Both can be answered from public files without downloading a whole model.
+
+**Step A: the divisor from `config.json`.** The divisor is $\sqrt{d_k}$ with $d_k$ the head width, which is the hidden size divided by the number of heads. The program below reads the configuration file of four public models from the Hugging Face Hub (the Llama 3 file is read from a public mirror, because the original repository is gated) and prints the width, the head count, the head width and the factor:
+
+```python
+import json
+import urllib.request
+
+REPOS = ["NousResearch/Meta-Llama-3-8B", "mistralai/Mistral-7B-v0.1", "openai-community/gpt2", "google-bert/bert-base-uncased"]
+print(f"{'model':<30} {'width':>6} {'heads':>6} {'head width':>11} {'1/sqrt(head width)':>19}")
+for repo in REPOS:
+    url = f"https://huggingface.co/{repo}/resolve/main/config.json"
+    cfg = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "lesson-check"}), timeout=60))
+    width = cfg.get("hidden_size") or cfg["n_embd"]                    # GPT-2 names its fields differently
+    heads = cfg.get("num_attention_heads") or cfg["n_head"]
+    head = width // heads
+    print(f"{repo:<30} {width:>6} {heads:>6} {head:>11} {1 / head ** 0.5:>19.4f}")
+```
+
+**Output:**
+
+```text
+model                           width  heads  head width  1/sqrt(head width)
+NousResearch/Meta-Llama-3-8B     4096     32         128              0.0884
+mistralai/Mistral-7B-v0.1        4096     32         128              0.0884
+openai-community/gpt2             768     12          64              0.1250
+google-bert/bert-base-uncased     768     12          64              0.1250
+```
+
+Llama 3 8B and Mistral 7B share the head width 128, so both multiply the scores by 0.0884; GPT-2 and BERT base have 12 heads of width 64 and multiply by 0.125, which is $1/8$. The factor is a property of the head width, not of the model size: a model with twice the hidden size and twice the heads would use the same number. GPT-2's file names its fields `n_embd` and `n_head` while the others use `hidden_size` and `num_attention_heads`, which is why the program has two spellings.
+
+**Step B: real queries and keys.** The next program computes layer 0 of GPT-2 small from its published weights, using only the standard library. A safetensors file starts with an 8-byte length, then a JSON header that lists every tensor with its dtype, shape and byte range, then the raw numbers. A request with a `Range` header can therefore fetch one tensor, or one row of the 50,257-row embedding table, without the 548 MB file. Save this helper as `gpt2_layer0.py`; the later lessons of this track import it:
+
+```python
+"""gpt2_layer0.py: layer 0 of GPT-2 (small) computed with the standard library, from weights read by HTTP range request.
+
+A safetensors file is an 8-byte length, a JSON header (every tensor: dtype, shape, byte offsets), then the raw numbers,
+so one tensor, or one row of one, can be fetched alone instead of the whole 548 MB file.
+"""
+import array, json, math, struct, urllib.request
+
+URL = "https://huggingface.co/openai-community/gpt2/resolve/main/model.safetensors"
+IDS = [464, 3797, 3332, 319, 262, 2603, 780, 340, 373, 10032]        # The cat sat on the mat because it was tired
+WORDS = ["The", "cat", "sat", "on", "the", "mat", "because", "it", "was", "tired"]
+D, H, DH = 768, 12, 64
+
+
+def fetch(start, end):
+    req = urllib.request.Request(URL, headers={"Range": f"bytes={start}-{end}", "User-Agent": "lesson-check"})
+    return urllib.request.urlopen(req, timeout=120).read()
+
+
+(n,) = struct.unpack("<Q", fetch(0, 7))
+base, header = 8 + n, json.loads(fetch(8, 8 + n - 1))
+
+
+def floats(name, first=0, count=None):
+    lo, hi = header[name]["data_offsets"]
+    count = count or (hi - lo) // 4 - first
+    a = array.array("f")
+    a.frombytes(fetch(base + lo + 4 * first, base + lo + 4 * (first + count) - 1))
+    return a
+
+
+_wte = {}
+
+
+def wte(token_id):
+    if token_id not in _wte:
+        _wte[token_id] = floats("wte.weight", token_id * D, D)
+    return _wte[token_id]
+
+
+WPE = floats("wpe.weight")                                               # 1024 x 768, row-major
+ln_w, ln_b = floats("h.0.ln_1.weight"), floats("h.0.ln_1.bias")
+c_w, c_b = floats("h.0.attn.c_attn.weight"), floats("h.0.attn.c_attn.bias")   # 768 x 2304, input x output
+
+
+def layer_norm(x):
+    mean = sum(x) / len(x)
+    var = sum((v - mean) ** 2 for v in x) / len(x)
+    return [(v - mean) / math.sqrt(var + 1e-5) * w + b for v, w, b in zip(x, ln_w, ln_b)]
+
+
+def project(h, col0, width):
+    out = [c_b[col0 + j] for j in range(width)]
+    for i, hi in enumerate(h):
+        row = i * 2304 + col0
+        for j in range(width):
+            out[j] += hi * c_w[row + j]
+    return out
+
+
+def qkv(ids, positions=True, order=None):
+    """Layer-0 queries, keys, values (each: tokens x 768) for the token ids; positions=False leaves wpe out."""
+    q, k, v = [], [], []
+    for p, t in enumerate(ids):
+        x = list(wte(t))
+        if positions:
+            x = [a + b for a, b in zip(x, WPE[p * D:(p + 1) * D])]
+        h = layer_norm(x)
+        q.append(project(h, 0, D)); k.append(project(h, D, D)); v.append(project(h, 2 * D, D))
+    return q, k, v
+
+
+def softmax(row):
+    top = max(row)
+    e = [math.exp(s - top) for s in row]
+    return [t / sum(e) for t in e]
+
+
+def attend(q, k, v, mask="causal", divisor=8.0):
+    """mask: 'causal' (-inf), 'zero' (the bug: forbidden score written as 0) or 'none'. Returns weights[h][i][j] and out[i] (768)."""
+    T = len(q)
+    weights = [[None] * T for _ in range(H)]
+    out = [[0.0] * D for _ in range(T)]
+    for h in range(H):
+        lo = h * DH
+        for i in range(T):
+            row = []
+            for j in range(T):
+                s = sum(q[i][lo + c] * k[j][lo + c] for c in range(DH)) / divisor
+                if j > i and mask == "causal":
+                    s = -math.inf
+                elif j > i and mask == "zero":
+                    s = 0.0
+                row.append(s)
+            w = softmax(row)
+            weights[h][i] = w
+            for c in range(DH):
+                out[i][lo + c] = sum(w[j] * v[j][lo + c] for j in range(T))
+    return weights, out
+```
+
+The input is ten tokens, "The cat sat on the mat because it was tired", whose GPT-2 ids (464, 3797, 3332, 319, 262, 2603, 780, 340, 373 and 10032) were looked up in the model's `vocab.json`. The helper adds the token embedding and the position embedding, applies the first LayerNorm, projects with the fused `c_attn` matrix (shape 768 by 2304, which holds the query, key and value projections side by side), and exposes the 12 heads of width 64. The next program measures the raw scores $q \cdot k$ of each head over all allowed pairs and the mean top weight of the softmax with and without the division by 8:
+
+```python
+import math
+from gpt2_layer0 import IDS, WORDS, H, DH, qkv, softmax
+
+q, k, v = qkv(IDS)                      # layer 0 of GPT-2: queries, keys, values for "The cat sat on the mat because it was tired"
+T = len(IDS)
+print(f"{'head':>4} {'std of q.k':>11} {'largest |q.k|':>14} | {'mean top weight, divided by 8':>30} {'not divided':>12}")
+for h in range(H):
+    lo = h * DH
+    raw_all, top_scaled, top_raw = [], [], []
+    for i in range(T):
+        raw = [sum(q[i][lo + c] * k[j][lo + c] for c in range(DH)) for j in range(i + 1)]    # causal: keys j <= i
+        raw_all += raw
+        if i >= 1:
+            top_scaled.append(max(softmax([r / 8 for r in raw])))
+            top_raw.append(max(softmax(raw)))
+    mean = sum(raw_all) / len(raw_all)
+    std = math.sqrt(sum((r - mean) ** 2 for r in raw_all) / len(raw_all))
+    print(f"{h:>4} {std:>11.2f} {max(abs(r) for r in raw_all):>14.2f} | {sum(top_scaled) / len(top_scaled):>30.3f} {sum(top_raw) / len(top_raw):>12.3f}")
+```
+
+**Output:**
+
+```text
+head  std of q.k  largest |q.k| |  mean top weight, divided by 8  not divided
+   0        9.04          27.09 |                          0.400        0.841
+   1       27.81         120.87 |                          0.976        1.000
+   2        7.32          29.40 |                          0.503        0.978
+   3       20.50          60.32 |                          0.866        1.000
+   4       12.24          35.87 |                          0.547        0.911
+   5       30.76         122.34 |                          0.878        0.950
+   6       10.72          37.86 |                          0.367        0.754
+   7       11.47          63.63 |                          0.418        0.836
+   8        7.93          31.36 |                          0.450        0.882
+   9        6.32          29.08 |                          0.451        0.991
+  10        8.13          32.64 |                          0.425        0.844
+  11        5.07          26.00 |                          0.428        0.952
+```
+
+Three things are visible. First, the textbook value of the standard deviation at $d_k = 64$ is 8 for unit-variance entries, and the trained heads do not sit there: head 11 has 5.07 and head 5 has 30.76, so the unit-variance picture belongs to initialisation and training moves each head away from it, some heads to larger scores than others. Second, the largest score is 122.34 in head 5, which shows that large raw scores do occur in a real model, here before any division. Third, without the division the mean top weight is at least 0.754 in every head and 0.95 or more in six of them, against 0.367 to 0.976 with it. Dividing by 8 is part of the function the weights were trained with, so removing it at inference changes the model; the measurement says how much the softmax would sharpen, not what quality would result.
+
+These are ten tokens in one sentence and one layer, so treat the figures as an illustration of the method, not as a property of GPT-2. To check the helper itself, the attention weights it computes for layer 0 can be compared with the reference implementation in the `transformers` library (see the verification block at the end of this section).
+
+**Verification against a reference.** The check below needs `torch` and `transformers` (it downloads GPT-2 small, 548 MB, once). It runs the same ten tokens through the library and compares the layer 0 attention weights, all 12 heads and all 100 query-key pairs, with the ones the standard-library helper computed:
+
+```python
+# Needs torch and transformers (pip install torch transformers). Compares the stdlib layer 0 with the reference implementation.
+import torch
+from transformers import GPT2LMHeadModel
+from gpt2_layer0 import IDS, H, qkv, attend
+
+q, k, v = qkv(IDS)
+mine, _ = attend(q, k, v)                                        # mine[head][i][j]
+
+model = GPT2LMHeadModel.from_pretrained("gpt2", attn_implementation="eager")
+with torch.no_grad():
+    out = model(torch.tensor([IDS]), output_attentions=True)
+ref = out.attentions[0][0]                                       # layer 0: (heads, tokens, tokens)
+gap = max(abs(mine[h][i][j] - ref[h, i, j].item()) for h in range(H) for i in range(len(IDS)) for j in range(len(IDS)))
+print("largest difference between the stdlib attention weights and transformers' layer 0:", f"{gap:.1e}")
+```
+
+**Output:**
+
+```text
+largest difference between the stdlib attention weights and transformers' layer 0: 4.0e-07
+```
+
+The largest difference is 4.0e-07, which is the gap between the library's 32-bit arithmetic and the helper's 64-bit arithmetic, so the helper implements GPT-2's layer 0 attention as the library does, including the fused projection, the division by 8 and the causal mask. The same check is why the later lessons can use the helper's numbers.
+
 ---
 
 ## Going deeper: the cost of the score matrix, and the other trick in the softmax
@@ -213,6 +421,10 @@ n =  32768:  1,073,741,824 scores per head =    2048.0 MiB; 32 heads =  64.00 Gi
 At 8,192 tokens a full score matrix is 128 MiB per head, 4 GiB for the 32 heads of one layer and one sequence, and at 32,768 tokens it is 64 GiB. That quadratic growth is why long-context kernels such as [FlashAttention](https://arxiv.org/abs/2205.14135) compute attention in tiles and avoid writing the whole matrix to GPU memory (the paper calls it an exact, "IO-aware" algorithm; the numbers here only show why the full matrix is a problem).
 
 **Scaling is not the same thing as numerical safety.** Even with the divisor, the softmax is computed as $\exp(s_i - \max_j s_j) / \sum_j \exp(s_j - \max_j s_j)$. Subtracting the maximum changes nothing mathematically, since the common factor cancels, but it keeps every exponent at 0 or below. Lab step 3 shows why: a 16-bit float cannot hold $\exp(s)$ for a score above about 11.09.
+
+**The same division, seen as a temperature.** Dividing the scores by a constant $\tau$ before the softmax is what sampling code calls a temperature: a large $\tau$ flattens the distribution and a small one sharpens it. The $\sqrt{d_k}$ in attention is a fixed temperature chosen so that the spread of the scores is 1 at initialisation. Lab step 4 prints how the top weight and the entropy of one row move as the divisor changes, so you can see that 8 (the value for $d_k = 64$) sits in the range where the row still chooses but does not collapse. Some architectures make this temperature learnable or normalise the queries and keys instead of dividing; this lesson did not read those papers, so it names none of them and says only that the fixed $\sqrt{d_k}$ is the original choice.
+
+**Why the head width and not the sequence length.** The number of keys in the softmax is $n$, which changes from one prompt to the next, while the number of terms in each dot product is $d_k$, which is fixed by the architecture. The variance argument counts the terms of the dot product, so it involves $d_k$ only. A longer prompt does change the softmax, because more keys compete for the weight, but that effect is real attention behaviour and is not what the divisor corrects.
 
 **One honest limit.** The $\sqrt{d_k}$ argument is about the start of training, with independent entries. Once the model has trained, queries and keys are correlated, and large scores do appear on purpose, when a head must pick out one token. The scale gives learning a healthy starting point; it does not forbid sharp attention later.
 
@@ -353,6 +565,45 @@ exp(12.0) =   162754.8   overflows float16 (inf)
 
 A float16 number tops out at 65,504, and $\ln 65504 = 11.0899$. An unscaled score of 12 would already overflow if the exponent were taken without subtracting the maximum. Subtracting the maximum, as the program in Section 4 does, avoids it.
 
+### Step 4: The divisor as a temperature
+
+One query against 8 random keys at head width 64. The program prints the top weight and the entropy of the softmax row for divisors from 1 to 1000. The entropy of a uniform row over 8 keys is $\ln 8 = 2.079$.
+
+```python
+import math
+import random
+
+random.seed(7)
+D_K, KEYS = 64, 8
+q = [random.gauss(0, 1) for _ in range(D_K)]
+raw = [sum(a * random.gauss(0, 1) for a in q) for _ in range(KEYS)]      # 8 scores q . k at head width 64
+print("raw scores:", [round(s, 1) for s in raw])
+print(f"{'divisor':>8} {'top weight':>11} {'entropy (nats)':>15}   (a uniform row over 8 keys has entropy {math.log(KEYS):.3f})")
+for divisor in (1, 2, 4, 8, 16, 64, 1000):
+    top = max(raw)
+    e = [math.exp((s - top) / divisor) for s in raw]
+    w = [t / sum(e) for t in e]
+    entropy = -sum(p * math.log(p) for p in w if p > 0)
+    tag = "  <- sqrt(d_k)" if divisor == 8 else ""
+    print(f"{divisor:>8} {max(w):>11.3f} {entropy:>15.3f}{tag}")
+```
+
+**Output:**
+
+```text
+raw scores: [-7.0, 9.1, -1.7, 9.8, 8.9, -5.0, -1.0, -3.2]
+ divisor  top weight  entropy (nats)   (a uniform row over 8 keys has entropy 2.079)
+       1       0.525           1.019
+       2       0.425           1.108
+       4       0.352           1.380
+       8       0.264           1.791  <- sqrt(d_k)
+      16       0.196           1.998
+      64       0.142           2.074
+    1000       0.126           2.079
+```
+
+With no division (divisor 1) the row puts 0.525 on one key and the entropy is 1.019. At the divisor 8 the top weight is 0.264 and the entropy 1.791, still below the uniform 2.079, so the row still prefers some keys. Divided by 64 (the $d_k$ of the wrong-divisor tables) the entropy is 2.074, within 0.005 of uniform. This is one row from one seed, so the exact figures belong to it, but the direction repeats: the larger the divisor, the flatter the row.
+
 ### Stretch
 
 Take the program of Section 4 and measure table 2 at $d_k = 64$ for 2, 8, 32 and 128 keys. Does the share of queries with a top weight above 0.99 grow or shrink with the number of keys, with and without the scale? Predict first and then run it. No solution is given.
@@ -369,18 +620,24 @@ The factor $\sqrt{d_k}$ comes straight from the sum of $d_k$ independent terms, 
 <summary><b>Checkpoint 1: Why not divide by $d_k$, to be safer?</b></summary>
 
 **Analysis:** Dividing by $d_k$ gives variance $1/d_k$. At $d_k = 128$ the standard deviation of the scores is 0.088 (table 4), so every score is near 0 and the softmax is almost uniform: attention becomes a plain average. Safer against saturation, useless for choosing. The divisor $\sqrt{d_k}$ is the one that gives variance 1.
+
+**Check to run:** print the standard deviation of `scores / divisor` for your head width over a few thousand random pairs (table 4 of the program); anything far from 1 means the divisor does not match the width.
 </details>
 
 <details>
 <summary><b>Checkpoint 2: Should the divisor use the head width or the model width?</b></summary>
 
 **Analysis:** With $d_{model} = 4096$ and 32 heads the head width is $d_k = 128$. A dot product is taken inside one head, between vectors of length 128, so its variance is 128 and the divisor is $\sqrt{128} \approx 11.31$. Dividing by $\sqrt{4096} = 64$ leaves a spread of 0.177 (table 4), about 5.7 times too small.
+
+**Check to run:** read `hidden_size` and `num_attention_heads` from the model's `config.json` (Step A of the CLI section), divide, and compare with the divisor in the attention code.
 </details>
 
 <details>
 <summary><b>Checkpoint 3: If the scale fixes the spread, why does the softmax still subtract the maximum?</b></summary>
 
 **Analysis:** The two solve different problems. The scale keeps the typical spread at 1 at initialisation. Subtracting the maximum is exact arithmetic that keeps the exponent at or below 0 for every score, whatever size the scores reach later in training; without it, a float16 exponent overflows above a score of about 11.09 (lab step 3).
+
+**Check to run:** feed a score of 12 and then 30 through your softmax in float16 and confirm that no `inf` or NaN appears in the weights; if one does, the maximum is not being subtracted.
 </details>
 
 ---
@@ -390,8 +647,8 @@ The factor $\sqrt{d_k}$ comes straight from the sum of $d_k$ independent terms, 
 - **Why does the dot product need a scale?** For independent entries with mean 0 and variance 1, $q \cdot k$ has variance $d_k$, so its spread grows like $\sqrt{d_k}$; the exact count for $d = 1, 2, 3, 4$ was 1, 2, 3, 4.
 - **What does the missing scale do to the softmax?** At $d_k = 1024$ with 8 keys, 81% of the random queries put more than 0.99 of their weight on one key, against 0% with the scale.
 - **How big is the damage to the gradient?** In the single row of Section 3 the runner-up's slope was $5.9 \times 10^{-10}$ unscaled and 0.18 scaled. Averages are milder, so the harm is concentrated in the rows that saturate.
-- **Why $\sqrt{d_k}$ and not $d_k$?** Dividing by $d_k$ leaves a spread of 0.088 at $d_k = 128$ and makes the weights nearly uniform; only $\sqrt{d_k}$ gives variance 1.
-- **Head width or model width?** The head width: the dot product runs over $d_k$ entries, and $\sqrt{d_{model}}$ would leave a spread of 0.177 at $d_k = 128$.
+- **Why $\sqrt{d_k}$ and not $d_k$ or $\sqrt{d_{model}}$?** Dividing by $d_k$ leaves a spread of 0.088 at $d_k = 128$ and makes the weights nearly uniform, and $\sqrt{d_{model}}$ leaves 0.177; only the square root of the head width gives variance 1, and the Llama 3 and Mistral configs give 0.0884 while GPT-2 and BERT give 0.125.
+- **Do trained heads keep unit variance?** No: in layer 0 of GPT-2 small the spread of $q \cdot k$ ranged from 5.07 to 30.76 across the 12 heads, and without the division the mean top weight was 0.754 or more in every head.
 - **What does the full score matrix cost?** $n^2$ numbers per head: 128 MiB per head at 8,192 tokens in float16, 4 GiB for 32 heads.
 - **Is the max-subtraction in the softmax redundant?** No: it prevents overflow (float16 overflows above about 11.09 in the exponent) and is separate from the scale.
 
