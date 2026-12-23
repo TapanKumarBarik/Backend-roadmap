@@ -1,525 +1,258 @@
-# Module 05: Self-Attention Step by Step, By Hand
+# Self-Attention Step by Step, By Hand
 
-> **Prerequisites:** [Module 01: The Math You Actually Need](../01-the-math-you-actually-need-vectors-matrices-dot-products/README.md), [Module 04: Queries, Keys, and Values](../04-queries-keys-and-values/README.md)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, Core Model Developers, Deep Learning Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 40m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Self-Attention Execution**  
-> Scaled Dot-Product Attention is a strict four-step deterministic transformation: **Score** ($Q K^T$), **Scale** ($/ \sqrt{d_k}$), **Normalize** ($\text{Softmax}$ along the key axis), and **Blend** ($P V$). The output tensor preserves the exact sequence length and hidden dimension of the input ($N \times d_{\text{model}}$), enabling arbitrary stacking of transformer layers. Every row of the attention matrix must strictly sum to $1.0$.
+> **The Golden Rule of Self-Attention Execution:**
+> **One attention head is four steps on three small matrices: score, scale, normalise, blend.** Compute the table of scores $Q K^T$, divide it by $\sqrt{d_k}$, apply the softmax along each row so that every row sums to 1, and multiply by $V$. Each row of the result is a weighted average of the value vectors, and there is one row per input position.
 
 ---
 
-## 1. Visual Mental Models: The 4-Step Attention Pipeline
+**The question this lesson answers.** Can you compute one self-attention head from $X$ to the output with a pencil, and what does each step guarantee? After it you can fill in the five tables of a small example, check them against the program, and say what happens when a step is done wrongly.
 
-Self-attention transforms an input sequence $X \in \mathbb{R}^{N \times d_{\text{model}}}$ into contextualized representations $Y \in \mathbb{R}^{N \times d_{\text{model}}}$ where each token vector absorbs relevant semantic signals from across the sequence:
+## 1. Visual Mental Models: The Four Steps
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant Proj as Input & Q,K,V [3x4]
-    participant Score as Scores & Scale [3x3]
-    participant Out as Softmax & P@V [3x4]
-
-    Proj->>Score: S = Q @ K^T -> Scale S' = S / sqrt(4)
-    Score->>Out: P = Softmax(S', dim=-1) (rows sum to 1.0)
-    Out-->>Proj: Contextual output Y = P @ V [3 x 4]
+flowchart TD
+    X["X: 3 tokens x 3 numbers"] --> P0["Step 0: Q, K, V by three matrix products"]
+    P0 --> P1["Step 1: scores S = Q K^T, a 3 x 3 table"]
+    P1 --> P2["Step 2: scale, S / sqrt(d_k)"]
+    P2 --> P3["Step 3: softmax on each row, P"]
+    P3 --> P4["Step 4: blend, Y = P V"]
 ```
 
----
-
-## 2. Worked Numeric Walkthrough: 3 Tokens, $d_k = 4$
-
-To demystify the linear algebra, we trace concrete numerical values for a sequence of 3 tokens with embedding dimension $d_{\text{model}} = 4$:
-
-### Step 0: Input Representations & Projected Matrices
-
-$$X = \begin{bmatrix} 0.40 & -0.98 & -2.44 & -0.43 \\ 2.08 & 0.09 & -0.17 & -1.50 \\ -1.08 & 1.12 & 0.83 & -0.02 \end{bmatrix}, \quad d_k = 4, \quad \sqrt{d_k} = 2.0$$
-
-Following linear projection with learned weights ($W_Q, W_K, W_V$):
-
-$$Q = \begin{bmatrix} 0.40 & -0.98 & -2.44 & -0.43 \\ 2.08 & 0.09 & -0.17 & -1.50 \\ -1.08 & 1.12 & 0.83 & -0.02 \end{bmatrix}, \quad K = \begin{bmatrix} 0.96 & -1.01 & -1.46 & 0.77 \\ 1.04 & -2.66 & -2.24 & -0.06 \\ -0.17 & 0.39 & 1.39 & -1.48 \end{bmatrix}, \quad V = \begin{bmatrix} -2.51 & -0.19 & 0.90 & 2.68 \\ -1.46 & 1.30 & 1.91 & 2.07 \\ 1.59 & -0.75 & -0.24 & -1.60 \end{bmatrix}$$
+The shapes: $X$ is $n \times d_{model}$; $Q$ and $K$ are $n \times d_k$ and $V$ is $n \times d_v$; $S$ and $P$ are $n \times n$; $Y$ is $n \times d_v$. The paper's formula, in one line, is $\operatorname{softmax}(QK^T / \sqrt{d_k})\,V$.
 
 ---
 
-### Step 1: Pairwise Affinity Scoring ($S = Q K^T$)
+## 2. Worked Example: Three Tokens, $d_k = 2$
 
-Every row $i$ of $Q$ computes a dot product with every row $j$ of $K$:
+> [!NOTE]
+> **A constructed example.** The input and the three matrices are small whole numbers chosen so that the arithmetic can be followed by hand. They are not weights of a trained model and the "tokens" carry no meaning. Every number below is printed by the program in Section 3.
 
-$$S_{0, 0} = (0.40)(0.96) + (-0.98)(-1.01) + (-2.44)(-1.46) + (-0.43)(0.77) = 4.604$$
-$$S_{0, 1} = (0.40)(1.04) + (-0.98)(-2.66) + (-2.44)(-2.24) + (-0.43)(-0.06) = 8.508$$
-$$S_{0, 2} = (0.40)(-0.17) + (-0.98)(0.39) + (-2.44)(1.39) + (-0.43)(-1.48) = -3.204$$
+$$X = \begin{bmatrix} 1 & 0 & 1 \\ 0 & 2 & 0 \\ 1 & 1 & 1 \end{bmatrix}, \quad W_Q = \begin{bmatrix} 1 & 0 \\ 0 & 1 \\ 1 & 1 \end{bmatrix}, \quad W_K = \begin{bmatrix} 0 & 1 \\ 1 & 0 \\ 1 & 1 \end{bmatrix}, \quad W_V = \begin{bmatrix} 1 & 1 \\ 0 & 2 \\ 1 & 0 \end{bmatrix}$$
 
-$$S = \begin{bmatrix} 4.604 & 8.508 & -3.204 \\ 1.011 & 2.405 & 1.664 \\ -3.398 & -5.949 & 1.797 \end{bmatrix}$$
+**Step 0: project.** Row 0 of $X$ times $W_Q$ is $[1, 0, 1] \cdot$ columns of $W_Q$: $1 \cdot 1 + 0 \cdot 0 + 1 \cdot 1 = 2$ and $1 \cdot 0 + 0 \cdot 1 + 1 \cdot 1 = 1$, so $q_0 = [2, 1]$. The three products:
 
----
+$$Q = \begin{bmatrix} 2 & 1 \\ 0 & 2 \\ 2 & 2 \end{bmatrix}, \quad K = \begin{bmatrix} 1 & 2 \\ 2 & 0 \\ 2 & 2 \end{bmatrix}, \quad V = \begin{bmatrix} 2 & 1 \\ 0 & 4 \\ 2 & 3 \end{bmatrix}$$
 
-### Step 2: Variance Scaling ($S' = S / \sqrt{d_k}$)
+**Step 1: score.** $S_{ij} = q_i \cdot k_j$. For example $S_{0,2} = [2, 1] \cdot [2, 2] = 6$.
 
-Divide all raw scores by $\sqrt{4} = 2.0$:
+$$S = Q K^T = \begin{bmatrix} 4 & 4 & 6 \\ 4 & 0 & 4 \\ 6 & 4 & 8 \end{bmatrix}$$
 
-$$S' = \frac{S}{2.0} = \begin{bmatrix} 2.302 & 4.254 & -1.602 \\ 0.506 & 1.203 & 0.832 \\ -1.699 & -2.975 & 0.899 \end{bmatrix}$$
+This table happens to be symmetric: $W_K$ was chosen so that $K$ is $Q$ with its two columns swapped. With generic matrices it would not be, as Lesson 04 showed.
 
----
+**Step 2: scale.** $d_k = 2$, so divide every entry by $\sqrt{2} = 1.4142$:
 
-### Step 3: Row-Wise Softmax Normalization ($P = \text{Softmax}(S')$)
+$$S' = \begin{bmatrix} 2.8284 & 2.8284 & 4.2426 \\ 2.8284 & 0 & 2.8284 \\ 4.2426 & 2.8284 & 5.6569 \end{bmatrix}$$
 
-Apply stable softmax across each row ($j \in \{0, 1, 2\}$):
+**Step 3: softmax each row.** Row 0 is $[2.8284, 2.8284, 4.2426]$. Subtract the row maximum (4.2426) before exponentiating, which does not change the result and avoids huge numbers: the exponents are $e^{-1.4142} = 0.2431$, $0.2431$ and $e^{0} = 1$. They sum to $1.4862$, so the weights are $0.2431 / 1.4862 = 0.1636$, $0.1636$ and $1 / 1.4862 = 0.6728$.
 
-$$\text{Row 0 Exponents}: \quad e^{2.302 - 4.254} = 0.142, \quad e^{4.254 - 4.254} = 1.000, \quad e^{-1.602 - 4.254} = 0.003$$
-$$\text{Row 0 Sum} = 0.142 + 1.000 + 0.003 = 1.145$$
-$$P_{0, 0} = \frac{0.142}{1.145} = 0.124, \quad P_{0, 1} = \frac{1.000}{1.145} = 0.873, \quad P_{0, 2} = \frac{0.003}{1.145} = 0.003$$
+$$P = \begin{bmatrix} 0.1636 & 0.1636 & 0.6728 \\ 0.4856 & 0.0287 & 0.4856 \\ 0.1867 & 0.0454 & 0.7679 \end{bmatrix}$$
 
-$$P = \begin{bmatrix} 0.124 & 0.873 & 0.003 \\ 0.228 & 0.457 & 0.315 \\ 0.068 & 0.019 & 0.913 \end{bmatrix}, \quad \text{Row Sums} = \begin{bmatrix} 1.000 \\ 1.000 \\ 1.000 \end{bmatrix}$$
+Every row sums to 1. Token 0 puts 67.3% of its weight on token 2, whose key it matches best (score 6), and 16.4% on each of the others.
 
-*Interpretation:* Token 0 routes **87.3%** of its attention to Token 1, **12.4%** to itself, and only **0.3%** to Token 2.
+**Step 4: blend.** The output of token 0 is the weighted sum of the three value rows:
 
----
+$$y_0 = 0.1636 \cdot [2, 1] + 0.1636 \cdot [0, 4] + 0.6728 \cdot [2, 3] = [1.6728, \; 2.8364]$$
 
-### Step 4: Value Blending ($Y = P V$)
+$$Y = P V = \begin{bmatrix} 1.6728 & 2.8364 \\ 1.9426 & 2.0574 \\ 1.9092 & 2.6720 \end{bmatrix}$$
 
-Compute the final output matrix as a linear combination of value vectors:
-
-$$Y_0 = 0.124 \cdot V_0 + 0.873 \cdot V_1 + 0.003 \cdot V_2 = \begin{bmatrix} -1.581 & 1.106 & 1.782 & 2.136 \end{bmatrix}$$
-
-$$Y = \begin{bmatrix} -1.581 & 1.106 & 1.782 & 2.136 \\ -0.737 & 0.314 & 1.003 & 1.052 \\ 1.251 & -0.670 & -0.122 & -1.237 \end{bmatrix} \in \mathbb{R}^{3 \times 4}$$
-
-The output matrix $Y$ has dimension $3 \times 4$—strictly matching the input dimension of $X$.
+Each output row lies between the value rows it blends: the first slot of $y_0$ is between 0 and 2, the second between 1 and 4.
 
 ---
 
-## 3. Systematic Numeric Step Trace Matrix
+## 3. Runnable Python Example: The Whole Head, and Two Checks
 
-| Pipeline Step | Matrix Name | Mathematical Formulation | Output Tensor Dimensions | Exact Invariant Constraint |
-| :--- | :--- | :--- | :--- | :--- |
-| **Step 0** | Query, Key, Value | $Q = X W_Q, K = X W_K, V = X W_V$ | $Q, K, V \in \mathbb{R}^{N \times d_k}$ | Independent vector subspaces |
-| **Step 1** | Raw Scores | $S = Q K^T$ | $S \in \mathbb{R}^{N \times N}$ | Pairwise directional affinity |
-| **Step 2** | Scaled Scores | $S' = S / \sqrt{d_k}$ | $S' \in \mathbb{R}^{N \times N}$ | Unit variance scaling ($\text{Var} \approx 1$) |
-| **Step 3** | Attention Weights | $P = \text{Softmax}(S', \text{dim}=-1)$ | $P \in \mathbb{R}^{N \times N}$ | **Every row must sum strictly to $1.0$** |
-| **Step 4** | Contextual Output | $Y = P V$ | $Y \in \mathbb{R}^{N \times d_{\text{model}}}$ | Dimension matches input $X$ exactly |
-
----
-
-## 4. Production War Stories: Incident Post-Mortem
-
-### The Softmax Axis Transposition Incident in Custom TensorRT Plugin
-
-- **Severity:** P0 (Total Model Inference Degradation)
-- **Time to Detect:** 18 hours
-- **Impact:** 100% of LLM completion outputs emitted repetitive single-character loops; customer-facing search queries failed validation.
-
-#### What Happened
-An AI infrastructure platform engineered a custom TensorRT C++ plugin to accelerate attention computation on NVIDIA L40S GPUs. During CUDA kernel implementation, a developer wrote the Softmax reduction step:
-
-```cpp
-// FATAL KERNEL BUG:
-// Intended: Softmax along dim=-1 (across Key columns j)
-// Implemented: Softmax along dim=-2 (across Query rows i)
-__global__ void softmax_kernel(float* scores, int N) {
-    int col = blockIdx.x * blockDim.x + threadIdx.x;
-    float sum = 0.0f;
-    for (int row = 0; row < N; row++) {
-        sum += expf(scores[row * N + col]); // REDUCING ALONG COLUMNS INSTEAD OF ROWS!
-    }
-}
-```
-
-By transposing the reduction axis, the attention matrix $P$ was normalized such that **columns summed to 1.0**, while **rows did not**:
+The program uses only the standard library, so the Run button runs it in your browser. It prints every matrix above, then runs two checks. The output was produced by running it.
 
 ```python
-# INTENDED ROW NORMALIZATION (Valid Probability Distribution):
-P = [[0.2, 0.7, 0.1],   # Sum = 1.0
-     [0.4, 0.4, 0.2]]   # Sum = 1.0
+import math
 
-# CORRUPTED COLUMN NORMALIZATION (Fatal Axis Bug):
-P = [[0.33, 0.63],      # Row sum = 0.96 (NOT a probability simplex!)
-     [0.67, 0.37]]      # Row sum = 1.04
+X = [[1.0, 0.0, 1.0],      # token 0
+     [0.0, 2.0, 0.0],      # token 1
+     [1.0, 1.0, 1.0]]      # token 2
+W_Q = [[1, 0], [0, 1], [1, 1]]
+W_K = [[0, 1], [1, 0], [1, 1]]
+W_V = [[1, 1], [0, 2], [1, 0]]
+
+
+def matmul(a, b):
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
+
+
+def transpose(a):
+    return [list(r) for r in zip(*a)]
+
+
+def softmax_rows(m):
+    out = []
+    for row in m:
+        top = max(row)
+        e = [math.exp(v - top) for v in row]
+        s = sum(e)
+        out.append([v / s for v in e])
+    return out
+
+
+def show(name, m, digits=4):
+    print(name)
+    for row in m:
+        print("  " + "  ".join(f"{v:{digits + 4}.{digits}f}" for v in row))
+
+
+d_k = len(W_Q[0])
+Q, K, V = matmul(X, W_Q), matmul(X, W_K), matmul(X, W_V)
+show("Q = X W_Q", Q, 0)
+show("K = X W_K", K, 0)
+show("V = X W_V", V, 0)
+
+S = matmul(Q, transpose(K))
+show("\nStep 1  S = Q K^T", S, 0)
+Ss = [[v / math.sqrt(d_k) for v in row] for row in S]
+show(f"Step 2  S / sqrt({d_k}) (sqrt = {math.sqrt(d_k):.4f})", Ss)
+P = softmax_rows(Ss)
+show("Step 3  P = softmax of each row", P)
+print("  row sums:", [round(sum(r), 6) for r in P])
+Y = matmul(P, V)
+show("Step 4  Y = P V", Y)
+
+# Reorder the tokens: the outputs reorder the same way (nothing here knows the order)
+order = [2, 0, 1]
+Xr = [X[i] for i in order]
+Qr, Kr, Vr = matmul(Xr, W_Q), matmul(Xr, W_K), matmul(Xr, W_V)
+Yr = matmul(softmax_rows([[v / math.sqrt(d_k) for v in row] for row in matmul(Qr, transpose(Kr))]), Vr)
+print("\nreordered tokens 2,0,1 -> outputs are the old rows 2,0,1:",
+      all(abs(Yr[r][c] - Y[order[r]][c]) < 1e-12 for r in range(3) for c in range(2)))
+
+# The classic bug: softmax down the columns instead of along the rows
+Pc = transpose(softmax_rows(transpose(Ss)))
+show("\nsoftmax over the wrong axis (columns sum to 1):", Pc)
+print("  row sums:", [round(sum(r), 4) for r in Pc])
+print("  output row 0 with the right axis:", [round(v, 4) for v in Y[0]],
+      " with the wrong axis:", [round(v, 4) for v in matmul(Pc, V)[0]])
 ```
 
-Because rows no longer represented valid probability distributions, the value aggregation step ($P V$) scaled output vector magnitudes unpredictably. Downstream layer norms exploded, pushing activation values into saturation regions and generating cyclic repetitive text (`"the the the the"`).
+**Output:**
 
-#### The Failure Sequence Diagram
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant TRT as TensorRT Engine
-    participant CUDA as Softmax Kernel
-    participant GW as Inference Gateway
-
-    TRT->>CUDA: Launch Softmax reduction kernel
-    Note over CUDA: Axis swap: reduces dim=-2 (columns)<br/>Rows sum to [0.002 .. 18.4] instead of 1.0
-    CUDA-->>TRT: Erratic norms -> LayerNorm saturates
-    TRT-->>GW: Emits "the the the the..." (200 OK)
-```
-
-#### The Fix & Architectural Hardening
-1. **Enforce Canonical PyTorch Parity Tests:** Configured CI regression suites that assert exact numerical parity between the custom CUDA plugin and `torch.nn.functional.scaled_dot_product_attention` with a tolerance of `atol=1e-5`.
-2. **Automated Row-Sum Assertions:** Added a GPU debug hook in development builds:
-   ```python
-   assert torch.allclose(P.sum(dim=-1), torch.ones(batch, seq_len))
-   ```
-
----
-
-## 5. Multi-Language Production Implementations
-
-### Go: Production Step-by-Step Self-Attention Engine
-
-```go
-// Package attention implements the complete 4-step Scaled Dot-Product Attention pipeline
-// from scratch in pure Go, with strict row-sum assertions.
-package main
-
-import (
-	"fmt"
-	"math"
-)
-
-type Tensor2D [][]float64
-
-// ScaledDotProductAttention executes Steps 1 through 4 of self-attention.
-func ScaledDotProductAttention(Q, K, V Tensor2D) (Y Tensor2D, P Tensor2D, err error) {
-	N := len(Q)
-	dK := len(Q[0])
-
-	// Step 1: Raw Scores S = Q @ K^T (N x N)
-	S := make(Tensor2D, N)
-	for i := 0; i < N; i++ {
-		S[i] = make([]float64, N)
-		for j := 0; j < N; j++ {
-			sum := 0.0
-			for k := 0; k < dK; k++ {
-				sum += Q[i][k] * K[j][k]
-			}
-			S[i][j] = sum
-		}
-	}
-
-	// Step 2: Scale by sqrt(d_k)
-	scale := math.Sqrt(float64(dK))
-	for i := 0; i < N; i++ {
-		for j := 0; j < N; j++ {
-			S[i][j] /= scale
-		}
-	}
-
-	// Step 3: Row-Wise Softmax -> P (N x N)
-	P = make(Tensor2D, N)
-	for i := 0; i < N; i++ {
-		P[i] = make([]float64, N)
-		// Max subtraction for numerical stability
-		maxVal := S[i][0]
-		for j := 1; j < N; j++ {
-			if S[i][j] > maxVal {
-				maxVal = S[i][j]
-			}
-		}
-
-		sumExp := 0.0
-		for j := 0; j < N; j++ {
-			e := math.Exp(S[i][j] - maxVal)
-			P[i][j] = e
-			sumExp += e
-		}
-
-		// Normalize row
-		for j := 0; j < N; j++ {
-			P[i][j] /= sumExp
-		}
-	}
-
-	// Step 4: Value Blending Y = P @ V (N x dV)
-	dV := len(V[0])
-	Y = make(Tensor2D, N)
-	for i := 0; i < N; i++ {
-		Y[i] = make([]float64, dV)
-		for j := 0; j < dV; j++ {
-			sum := 0.0
-			for k := 0; k < N; k++ {
-				sum += P[i][k] * V[k][j]
-			}
-			Y[i][j] = sum
-		}
-	}
-
-	return Y, P, nil
-}
-
-func main() {
-	// Concrete 3-token example from Section 2
-	Q := Tensor2D{
-		{0.396, -0.981, -2.435, -0.428},
-		{2.084, 0.089, -0.170, -1.498},
-		{-1.081, 1.119, 0.825, -0.024},
-	}
-	K := Tensor2D{
-		{0.963, -1.012, -1.462, 0.770},
-		{1.042, -2.655, -2.244, -0.060},
-		{-0.168, 0.386, 1.393, -1.479},
-	}
-	V := Tensor2D{
-		{-2.506, -0.188, 0.896, 2.679},
-		{-1.459, 1.296, 1.914, 2.070},
-		{1.587, -0.747, -0.240, -1.597},
-	}
-
-	Y, P, _ := ScaledDotProductAttention(Q, K, V)
-
-	fmt.Println("=== GO SELF-ATTENTION STEP-BY-STEP RESULTS ===")
-	fmt.Printf("Attention Weights Matrix P (Row 0): [%.3f, %.3f, %.3f] (Sum = %.1f)\n", 
-		P[0][0], P[0][1], P[0][2], P[0][0]+P[0][1]+P[0][2])
-	fmt.Printf("Output Vector Y (Token 0):          [%.4f, %.4f, %.4f, %.4f]\n", 
-		Y[0][0], Y[0][1], Y[0][2], Y[0][3])
-}
-```
-
----
-
-### Node.js / TypeScript: Step-by-Step Attention Inspector
-
-```typescript
-// stepByStepAttention.ts
-// Fully typed TypeScript step-by-step attention execution with intermediate state validation.
-
-export interface AttentionTrace {
-  rawScores: number[][];
-  scaledScores: number[][];
-  attentionWeights: number[][];
-  output: number[][];
-}
-
-export class StepByStepAttention {
-  public static execute(Q: number[][], K: number[][], V: number[][]): AttentionTrace {
-    const N = Q.length;
-    const dK = Q[0].length;
-    const dV = V[0].length;
-
-    // Step 1: Raw Scores S = Q @ K^T
-    const rawScores = Array.from({ length: N }, () => Array(N).fill(0));
-    for (let i = 0; i < N; i++) {
-      for (let j = 0; j < N; j++) {
-        let dot = 0;
-        for (let k = 0; k < dK; k++) dot += Q[i][k] * K[j][k];
-        rawScores[i][j] = dot;
-      }
-    }
-
-    // Step 2: Scale by sqrt(dK)
-    const scale = Math.sqrt(dK);
-    const scaledScores = rawScores.map((row) => row.map((val) => val / scale));
-
-    // Step 3: Row-Wise Softmax
-    const attentionWeights = scaledScores.map((row) => {
-      const maxVal = Math.max(...row);
-      const exps = row.map((v) => Math.exp(v - maxVal));
-      const sum = exps.reduce((a, b) => a + b, 0);
-      return exps.map((v) => v / sum);
-    });
-
-    // Step 4: Value Blending Y = P @ V
-    const output = Array.from({ length: N }, () => Array(dV).fill(0));
-    for (let i = 0; i < N; i++) {
-      for (let j = 0; j < dV; j++) {
-        let sum = 0;
-        for (let k = 0; k < N; k++) sum += attentionWeights[i][k] * V[k][j];
-        output[i][j] = sum;
-      }
-    }
-
-    return { rawScores, scaledScores, attentionWeights, output };
-  }
-}
-
-// Execution and Verification
-const Q = [
-  [0.396, -0.981, -2.435, -0.428],
-  [2.084, 0.089, -0.170, -1.498],
-  [-1.081, 1.119, 0.825, -0.024],
-];
-const K = [
-  [0.963, -1.012, -1.462, 0.770],
-  [1.042, -2.655, -2.244, -0.060],
-  [-0.168, 0.386, 1.393, -1.479],
-];
-const V = [
-  [-2.506, -0.188, 0.896, 2.679],
-  [-1.459, 1.296, 1.914, 2.070],
-  [1.587, -0.747, -0.240, -1.597],
-];
-
-const trace = StepByStepAttention.execute(Q, K, V);
-console.log("=== TYPESCRIPT ATTENTION TRACE ===");
-console.log("Attention Weights Matrix P:\n", trace.attentionWeights);
-console.log("Output Matrix Y:\n", trace.output);
-```
-
----
-
-### Python: PyTorch Production Parity & Numerical Equivalence Test
-
-```python
-"""
-attention_by_hand_verification.py
-Executes the 4-step self-attention pipeline using explicit NumPy operations
-and verifies numerical parity against torch.nn.functional.scaled_dot_product_attention.
-"""
-
-import numpy as np
-import torch
-import torch.nn.functional as F
-
-def verify_self_attention_parity():
-    print("=== 1. Executing 4-Step Self-Attention by Hand ===")
-    
-    Q = np.array([
-        [ 0.396, -0.981, -2.435, -0.428],
-        [ 2.084,  0.089, -0.170, -1.498],
-        [-1.081,  1.119,  0.825, -0.024]
-    ], dtype=np.float64)
-
-    K = np.array([
-        [ 0.963, -1.012, -1.462,  0.770],
-        [ 1.042, -2.655, -2.244, -0.060],
-        [-0.168,  0.386,  1.393, -1.479]
-    ], dtype=np.float64)
-
-    V = np.array([
-        [-2.506, -0.188,  0.896,  2.679],
-        [-1.459,  1.296,  1.914,  2.070],
-        [ 1.587, -0.747, -0.240, -1.597]
-    ], dtype=np.float64)
-
-    d_k = Q.shape[-1]
-
-    # Step 1: Raw Scores S = Q @ K.T
-    scores = Q @ K.T
-
-    # Step 2: Variance Scale S' = S / sqrt(d_k)
-    scaled_scores = scores / np.sqrt(d_k)
-
-    # Step 3: Row-Wise Softmax
-    shifted = scaled_scores - np.max(scaled_scores, axis=-1, keepdims=True)
-    weights = np.exp(shifted) / np.sum(np.exp(shifted), axis=-1, keepdims=True)
-
-    # Step 4: Value Blending Y = P @ V
-    output_hand = weights @ V
-
-    print(f"Hand-Computed Output Matrix Y:\n{output_hand.round(4)}\n")
-    print(f"Row Sums of Attention Weights P: {np.sum(weights, axis=-1)}")
-    assert np.allclose(np.sum(weights, axis=-1), 1.0), "Row sums must equal 1.0!"
-
-    print("=== 2. Cross-Verification with PyTorch Production API ===")
-    Qt = torch.tensor(Q).unsqueeze(0)
-    Kt = torch.tensor(K).unsqueeze(0)
-    Vt = torch.tensor(V).unsqueeze(0)
-
-    # PyTorch Native C++/CUDA Attention
-    output_torch = F.scaled_dot_product_attention(Qt, Kt, Vt).squeeze(0).numpy()
-
-    is_identical = np.allclose(output_hand, output_torch, atol=1e-6)
-    print(f"PyTorch Matches Hand Computation? {is_identical}")
-    assert is_identical, "Hand calculation diverges from PyTorch implementation!"
-    print("Exact mathematical parity confirmed to 6 decimal places.")
-
-if __name__ == "__main__":
-    verify_self_attention_parity()
-```
-
----
-
-## 6. Practical Hands-On Verification Workflows
-
-### Verification 1: Inspecting Matrix Shapes and Row Sums in CLI
-
-Run this verification to inspect intermediate attention matrices and assert the row-sum invariant:
-
-```bash
-python -c "
-import numpy as np
-Q = np.random.randn(3, 4)
-K = np.random.randn(3, 4)
-scores = Q @ K.T / np.sqrt(4)
-weights = np.exp(scores) / np.sum(np.exp(scores), axis=-1, keepdims=True)
-print('Attention Matrix Shape:', weights.shape)
-print('Row Sums (Must be 1.0):', np.sum(weights, axis=-1))
-"
-```
-
-*Expected Terminal Output:*
 ```text
-Attention Matrix Shape: (3, 3)
-Row Sums (Must be 1.0): [1. 1. 1.]
+Q = X W_Q
+     2     1
+     0     2
+     2     2
+K = X W_K
+     1     2
+     2     0
+     2     2
+V = X W_V
+     2     1
+     0     4
+     2     3
+
+Step 1  S = Q K^T
+     4     4     6
+     4     0     4
+     6     4     8
+Step 2  S / sqrt(2) (sqrt = 1.4142)
+    2.8284    2.8284    4.2426
+    2.8284    0.0000    2.8284
+    4.2426    2.8284    5.6569
+Step 3  P = softmax of each row
+    0.1636    0.1636    0.6728
+    0.4856    0.0287    0.4856
+    0.1867    0.0454    0.7679
+  row sums: [1.0, 1.0, 1.0]
+Step 4  Y = P V
+    1.6728    2.8364
+    1.9426    2.0574
+    1.9092    2.6720
+
+reordered tokens 2,0,1 -> outputs are the old rows 2,0,1: True
+
+softmax over the wrong axis (columns sum to 1):
+    0.1636    0.4856    0.1867
+    0.1636    0.0287    0.0454
+    0.6728    0.4856    0.7679
+  row sums: [0.8359, 0.2377, 1.9264]
+  output row 0 with the right axis: [1.6728, 2.8364]  with the wrong axis: [0.7005, 2.6663]
 ```
 
-### Verification 2: Verifying Parity with PyTorch F.scaled_dot_product_attention
+**Check 1: reordering the tokens.** Feeding the rows in the order 2, 0, 1 gives the output rows 2, 0, 1 of $Y$, nothing more (the program prints `True`). This is the equivariance of Lesson 03: the layer has no idea which token came first, and that is why positional information is added elsewhere.
 
-```bash
-python -c "
-import torch, torch.nn.functional as F
-q, k, v = torch.randn(1, 3, 4), torch.randn(1, 3, 4), torch.randn(1, 3, 4)
-out_manual = (F.softmax(q @ k.transpose(-2, -1) / 2.0, dim=-1)) @ v
-out_native = F.scaled_dot_product_attention(q, k, v)
-print('Parity Confirmed:', torch.allclose(out_manual, out_native, atol=1e-6))
-"
-```
-
-*Expected Output:*
-```text
-Parity Confirmed: True
-```
+**Check 2: the wrong axis.** If the softmax is taken down the columns of $S'$ instead of along the rows, the columns sum to 1 but the rows no longer do: the row sums become 0.8359, 0.2377 and 1.9264. The weights for token 0 are then $[0.1636, 0.4856, 0.1867]$ instead of $[0.1636, 0.1636, 0.6728]$, and its output becomes $[0.7005, 2.6663]$ instead of $[1.6728, 2.8364]$. Nothing crashes: the shapes are the same and the numbers are finite, which is what makes this a bug that has to be caught by checking that rows sum to 1.
 
 ---
 
-## 7. Operational Validation Checkpoints
+## Going deeper: shapes, heads and what is not in this lesson
 
-### Scenario 1: The Softmax Axis Bug in Attention Kernels
-<details>
-<summary><strong>Question:</strong> During custom CUDA kernel implementation, a developer writes the Softmax reduction along <code>dim=-2</code> (across Query rows) instead of <code>dim=-1</code> (across Key columns). What is the theoretical and operational consequence of this transposition?</summary>
+**Output width.** Here $Y$ is $n \times d_v$, with $d_v = 2$ and $d_{model} = 3$. A full layer has several heads; each produces its own $n \times d_v$ table, the tables are joined side by side, and one more matrix $W^O$ ($h d_v \times d_{model}$ in the paper's notation) brings the width back to $d_{model}$ so that the output can be added to the input (Lesson 08 and Lesson 13).
 
-**Answer:**
-In self-attention, each **row $i$** of the attention matrix represents the probability distribution of **Query token $i$ across all Key tokens $j$**. 
+**In a real model.** For Llama 3 8B (configuration of the public mirror `NousResearch/Meta-Llama-3-8B`) the head width is $4096 / 32 = 128$, so for $n$ tokens each head does a $n \times 128$ times $128 \times n$ product for the scores and an $n \times n$ times $n \times 128$ product for the blend, and there are 32 query heads per layer. For $n = 3$ the score table of one head holds 9 numbers; at $n = 4{,}096$ it holds 16,777,216, which is the $n^2$ of Lesson 00.
 
-Normalizing along `dim=-1` ensures:
-$$\sum_{j=1}^N P_{i, j} = 1.0$$
-This guarantees that the output vector $Y_i = \sum_j P_{i, j} V_j$ is a valid convex combination of value vectors, keeping the output vector magnitude within the normal range of $V$.
+**What the softmax does when scores are all equal.** If every score in a row is the same, every weight is $1/n$ and the output is the plain average of the value rows. For this example's $V$ that average is $[1.3333, 2.6667]$. A row of weights close to $1/n$ is a token that has not found anything to attend to; the output then carries little about that token's context.
 
-If normalized along `dim=-2` (columns):
-- Columns sum to 1.0, but **rows sum to arbitrary positive numbers** (e.g., $0.05$ or $14.2$).
-- The output vector $Y_i$ is multiplied by an unconstrained scalar sum. 
-- Downstream residual additions and LayerNorms become destabilized, causing activation saturation and total model collapse.
-</details>
-
-### Scenario 2: Sequence Length Invariance in Output Dimensions
-<details>
-<summary><strong>Question:</strong> Given input $X \in \mathbb{R}^{B \times N \times d_{\text{model}}}$, why is it mathematically required that the final attention output $Y$ has the exact same dimensions $B \times N \times d_{\text{model}}$?</summary>
-
-**Answer:**
-1. **Residual Connections:** Transformers add residual skip connections: $X_{\text{out}} = X + \text{Attention}(X)$. Element-wise tensor addition strictly requires identical shapes.
-2. **Layer Composability:** Deep transformer architectures stack 32 to 128 identical blocks sequentially. Having identical input and output tensor shapes allows blocks to be chained indefinitely without intermediate projection layers.
-</details>
-
-### Scenario 3: Attention Weight Sparsity on Extremely Long Sequences
-<details>
-<summary><strong>Question:</strong> In a 32,000 token sequence, a query token attends to 32,000 keys. If the model is uncertain, the average attention weight per key is $\frac{1}{32,000} \approx 0.000031$. What is the consequence for the blended value vector $Y_i$?</summary>
-
-**Answer:**
-When attention weights are diffuse across thousands of tokens:
-- $Y_i$ becomes an average blend of 32,000 value vectors.
-- By the Law of Large Numbers, averaging thousands of diverse random vectors causes individual semantic signals to cancel out, collapsing $Y_i$ toward the global mean vector (semantic wash).
-- The token loses distinct contextual identity. 
-
-This is why modern long-context models use **temperature scaling, Top-p pruning, or sliding-window attention** to force the attention distribution to remain sharp and focused on relevant keys.
-</details>
+**What is not here.** No causal mask (Lesson 07), no multiple heads (Lesson 08), no position information (Lessons 09 to 11), and the weights are made up. Those are the next layers of the same computation.
 
 ---
 
-## 8. Summary & Next Steps
+## Hands-on lab: do it with a pencil, then check
 
-Executing self-attention step-by-step demystifies the fundamental engine of the transformer. Remember:
-- Self-attention operates in 4 steps: Score ($Q K^T$), Scale ($/ \sqrt{d_k}$), Softmax ($\text{dim}=-1$), and Blend ($P V$).
-- Softmax must strictly be applied along the key dimension (rows sum to $1.0$).
-- Output tensor dimensions strictly match input dimensions ($N \times d_{\text{model}}$).
-- The by-hand mathematical formulation matches production PyTorch `scaled_dot_product_attention` to machine precision.
+**Goal.** By the end you will have computed one row of every table by hand and matched it to the program, reordered the tokens, and seen which matrices decide the attention weights.
 
-Continue to [Module 06: Scaled Dot-Product Attention](../06-scaled-dot-product-attention/README.md) to explore the mathematical necessity of the $\sqrt{d_k}$ scaling factor in preventing gradient vanishing.
+**Setup.** Python 3, standard library only (Run button). The program of Section 3 is the starting point.
+
+1. **By hand, token 1.** Compute $q_1$, then $S_{1,0}$, $S_{1,1}$, $S_{1,2}$ (answer: 4, 0, 4), then the scaled scores, the softmax weights and $y_1$. Compare with row 1 of the printed tables (weights 0.4856, 0.0287, 0.4856; output $[1.9426, 2.0574]$).
+2. **Reorder.** Change `order = [2, 0, 1]` to `[1, 2, 0]` and run it. The check should still print `True`.
+3. **Change one token.** Replace the second row of `X` with `[0.0, 0.0, 0.0]` and run it. Look at the second row of $S$ and of $P$: what do they become?
+4. **Break it on purpose.** Remove the `/ math.sqrt(d_k)` and look at how $P$ changes. Which rows move most?
+
+### Change one thing and predict
+
+Change `W_V` to `[[1, 0], [0, 1], [0, 0]]`, leaving $W_Q$ and $W_K$ alone. **Before you run it**, predict which of $S$, $P$ and $Y$ change.
+
+<details>
+<summary>Answer</summary>
+
+Only $V$ and $Y$ change. The scores and the weights $P$ depend on $Q$ and $K$ alone, so $S$ and $P$ are exactly as printed above. With the new $W_V$, $V = [[1, 0], [0, 2], [1, 1]]$ and $Y = [[0.8364, 1.0000], [0.9713, 0.5431], [0.9546, 0.8587]]$. The matching (which tokens attend to which) and the content that is passed on are decided by different matrices, which is the point of Lesson 04.
+</details>
+
+### Stretch
+
+Make tokens 0 and 2 identical (set row 2 of `X` to `[1.0, 0.0, 1.0]`). What do rows 0 and 2 of $P$ and $Y$ look like, and why? Then check that rows still sum to 1. No solution is given.
+
+### What you should have noticed
+
+Every number in an attention head is a dot product, an exponential, or a weighted sum, and the result for each token is a blend whose weights add up to 1. The weights are decided by queries and keys alone, the content that gets blended by the values. A wrong axis in the softmax produces plausible-looking numbers, so the row sums are worth checking.
+
+---
+
+## Key takeaways
+
+- **What are the four steps of one attention head?** Score $S = QK^T$, scale by $1/\sqrt{d_k}$, softmax along each row to get $P$, and blend $Y = PV$.
+- **What do the weights depend on?** Only on $Q$ and $K$: changing $W_V$ changed $Y$ in the lab and left $S$ and $P$ untouched.
+- **What must be true of every row of $P$?** It sums to 1, so each output row is a weighted average of the value rows (the first row of the example sums to 1.0 and puts 0.6728 on token 2).
+- **What happens if the softmax runs down the columns?** The rows stop summing to 1 (0.8359, 0.2377, 1.9264 in the example) and token 0's output changes from $[1.6728, 2.8364]$ to $[0.7005, 2.6663]$, with no error raised.
+- **Does a head's output have the model width?** Not by itself: it is $n \times d_v$; the heads are joined and projected by $W^O$ to get back to $d_{model}$.
+- **Does attention know the token order?** No: reordering the input rows 2, 0, 1 just reordered the output rows 2, 0, 1.
+
+## Glossary: terms in one line
+
+- **score table**: the $n \times n$ matrix $QK^T$ of query-key dot products.
+- **scaling**: dividing the scores by $\sqrt{d_k}$ before the softmax.
+- **attention weights**: the softmax of the scaled scores, with one row per query position and each row summing to 1.
+- **blend**: the weighted sum of the value rows that gives each position's output.
+- **head**: one run of the four steps with its own $W_Q$, $W_K$ and $W_V$.
+- **output projection**: the matrix $W^O$ that maps the joined heads back to $d_{model}$.
+
+---
+
+## Further Reading & Sources
+
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Section 3.2: scaled dot-product attention, the formula $\operatorname{softmax}(QK^T/\sqrt{d_k})V$, and multi-head attention with the output projection $W^O$.
+- [NousResearch/Meta-Llama-3-8B](https://huggingface.co/NousResearch/Meta-Llama-3-8B) - the public mirror whose `config.json` gives the head counts and widths used in Going deeper.
+
+---
+
+## Next
+
+Continue to **[06-scaled-dot-product-attention](../06-scaled-dot-product-attention/README.md)** to see why the scores are divided by $\sqrt{d_k}$ and what happens to the softmax if they are not.
