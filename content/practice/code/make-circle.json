@@ -1,0 +1,35 @@
+{
+  "title": "Make Circle",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+  "description": "Check whether all words can be chained into a circle where each word ends with the letter the next one starts with.",
+  "statement": "Write `can_circle(words)`. words is a list of non-empty lowercase words. Return True if all of them can be placed in one circle, each used exactly once, so that the last letter of every word equals the first letter of the next word, and the last letter of the final word equals the first letter of the first word. Otherwise return False. Only the first and last letter of each word matter. A single word forms a circle with itself when it ends with the letter it starts with. There are at most 100000 words.\n\n**Examples**\n\n```python\ncan_circle([\"ab\", \"bc\", \"ca\"])  # True\ncan_circle([\"ab\", \"ba\", \"cd\", \"dc\"])  # False\n```",
+  "starter": "def can_circle(words):\n    ...\n",
+  "tests": [
+    "assert can_circle([\"ab\", \"bc\", \"ca\"]) == True",
+    "assert can_circle([\"ab\", \"ba\", \"cd\", \"dc\"]) == False",
+    "assert can_circle([\"aba\"]) == True",
+    "assert can_circle([\"ab\"]) == False",
+    "assert can_circle([\"ae\", \"bc\", \"da\", \"ab\", \"ea\", \"cd\"]) == True",
+    "assert can_circle([\"ae\", \"bc\", \"da\", \"ab\", \"eb\", \"cd\"]) == False",
+    "assert can_circle([\"tab\", \"bat\"]) == True",
+    "assert can_circle([\"ab\", \"bc\", \"ca\", \"ab\", \"bc\", \"ca\"]) == True",
+    "assert can_circle([\"ab\", \"bc\"]) == False",
+    "assert can_circle([\"aa\", \"aa\", \"aa\"]) == True",
+    "assert can_circle([\"ab\", \"bc\", \"cd\"]) == False",
+    "assert can_circle([\"zebra\", \"apple\", \"aza\"]) == False",
+    "assert can_circle([\"ab\", \"bb\", \"bb\", \"ba\"]) == True",
+    "assert can_circle([\"ab\", \"bc\", \"ca\", \"dd\"]) == False",
+    "around = [chr(97 + i % 26) + chr(97 + (i + 1) % 26) for i in range(99996)]",
+    "assert can_circle(around) == True",
+    "assert can_circle([\"ab\", \"ba\"] * 25000 + [\"cd\", \"dc\"] * 25000) == False"
+  ],
+  "hints": [
+    "Draw each word as an arrow from its first letter to its last letter. A circle through all words uses every arrow once.",
+    "Every time the circle arrives at a letter it must leave it again: for each letter, the words that start with it must be as many as the words that end with it.",
+    "Equal counts are not enough: two separate loops are balanced but cannot be one circle. All letters that appear must be in one connected group."
+  ],
+  "solution": "def can_circle(words):\n    parent = list(range(26))\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    balance = [0] * 26\n    used = set()\n    for w in words:\n        a, b = ord(w[0]) - 97, ord(w[-1]) - 97\n        balance[a] += 1\n        balance[b] -= 1\n        used.add(a)\n        used.add(b)\n        parent[find(a)] = find(b)\n    if any(balance):\n        return False\n    return len({find(c) for c in used}) == 1\n",
+  "explanation": "Treat letters as nodes and each word as a directed edge from its first letter to its last. A circle that uses every word once is a closed walk over every edge, an Eulerian circuit. It exists exactly when two things hold. First, every letter has as many outgoing edges as incoming ones, since each visit to a letter uses one of each. Second, every letter that appears belongs to one connected group, ignoring directions, which stops two separate loops from passing as one. Count the balance per letter and union the two letters of each word with a small union-find over 26 letters. Time O(n), space O(1). Testing every order of the words would be n factorial."
+}

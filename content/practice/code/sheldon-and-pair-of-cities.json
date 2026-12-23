@@ -1,0 +1,30 @@
+{
+  "title": "Sheldon and Pair of Cities",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+  "description": "Answer many shortest-distance questions between pairs of cities on an undirected weighted map.",
+  "statement": "Write `city_distances(n, roads, queries)`. There are n cities labelled 1 through n. Each road [u, v, w] joins u and v in both directions at cost w, with 1 ≤ w ≤ 10000. Each query [a, b] asks for the cost of the cheapest route between cities a and b. Return the answers in the order of the queries; the answer is 0 when a equals b and -1 when no route exists. Several roads may join the same pair. n is at most 100 and there are at most 100000 queries.\n\n**Examples**\n\n```python\ncity_distances(4, [[1,2,4],[2,3,3],[3,4,2]],\n               [[1,4],[2,2]])   # [9, 0]\ncity_distances(3, [[1,2,5]], [[1,3],[2,1]])\n# [-1, 5]\n```",
+  "starter": "def city_distances(n, roads, queries):\n    ...\n",
+  "tests": [
+    "assert city_distances(4, [[1,2,4],[2,3,3],[3,4,2]], [[1,4],[2,2]]) == [9, 0]",
+    "assert city_distances(3, [[1,2,5]], [[1,3],[2,1]]) == [-1, 5]",
+    "assert city_distances(4, [[1,2,4],[2,3,3],[3,4,2]], [[1,4],[4,1],[2,2],[1,3]]) == [9,9,0,7]",
+    "assert city_distances(1, [], [[1,1]]) == [0]",
+    "assert city_distances(3, [[1,2,5]], []) == []",
+    "assert city_distances(4, [[1,2,10],[1,2,3],[2,3,1],[1,3,9],[3,4,2]], [[1,4],[3,1],[4,2]]) == [6,4,3]",
+    "assert city_distances(3, [[2,2,4]], [[2,2],[1,2]]) == [0,-1]",
+    "assert city_distances(5, [[5,1,5],[3,5,5],[4,3,5],[3,2,1],[4,5,5],[3,3,8]], [[1,2],[2,1],[4,1],[1,1]]) == [11,11,10,0]",
+    "assert city_distances(4, [[1,3,1],[3,2,1],[2,4,1]], [[1,4],[4,1],[1,2]]) == [3,3,2]",
+    "assert city_distances(5, [[1,2,2],[3,4,2]], [[1,2],[1,3],[3,4],[5,5],[5,1]]) == [2,-1,2,0,-1]",
+    "n = 100\nring = [[i, i % n + 1, 1] for i in range(1, n + 1)]\nasks = [[1 + (i * 7) % n, 1 + (i * 13) % n] for i in range(50000)]\nwant = [min(abs(a - b), n - abs(a - b)) for a, b in asks]",
+    "assert city_distances(n, ring, asks) == want"
+  ],
+  "hints": [
+    "Many questions on one map: build one table of all distances first, then answer each question by reading it.",
+    "Roads work in both directions, so write each road into two cells, and keep the cheaper one when two roads join the same pair.",
+    "Let one city at a time act as a stopover (outermost loop) and improve every pair through it."
+  ],
+  "solution": "def city_distances(n, roads, queries):\n    INF = float('inf')\n    d = [[INF] * n for _ in range(n)]\n    for i in range(n):\n        d[i][i] = 0\n    for u, v, w in roads:\n        if w < d[u-1][v-1]:\n            d[u-1][v-1] = d[v-1][u-1] = w\n    for k in range(n):\n        dk = d[k]\n        for i in range(n):\n            dik = d[i][k]\n            if dik == INF:\n                continue\n            di = d[i]\n            for j in range(n):\n                if dik + dk[j] < di[j]:\n                    di[j] = dik + dk[j]\n    return [-1 if d[a-1][b-1] == INF else d[a-1][b-1] for a, b in queries]\n",
+  "explanation": "Running a search for each query costs a search per question and 100,000 questions are too many. All pairs fit in one n by n table built by Floyd-Warshall: for each stopover k, for every pair (i, j), keep the smaller of d[i][j] and d[i][k] + d[k][j]. That is O(n^3) once, 1,000,000 steps for n = 100, and then every query is a table lookup in O(1). Write each undirected road into both cells, keep the cheapest of parallel roads, leave the diagonal at 0, and print -1 where the table still holds infinity. The stopover loop must be the outermost one."
+}

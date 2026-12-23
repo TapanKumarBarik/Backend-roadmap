@@ -1,0 +1,33 @@
+{
+  "title": "Wire the Campus",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+  "description": "Find the cheapest set of cables that connects every building, given a table of cable prices.",
+  "statement": "Write `cheapest_network(cost)`. cost is an n by n list of lists describing n buildings. For i different from j, cost[i][j] is the price of a cable between buildings i and j, or 0 if no cable can be laid there. The table is symmetric and the diagonal is 0. Prices are positive integers. Return the smallest total price of a set of cables that lets every building reach every other one (directly or through other buildings), or -1 if that is impossible. One building needs no cable, so the answer is 0. n is at most 500.\n\n**Examples**\n\n```python\ncheapest_network([[0,2,9],[2,0,3],[9,3,0]])  # 5\ncheapest_network([[0,4,0],[4,0,0],[0,0,0]])  # -1\n```",
+  "starter": "def cheapest_network(cost):\n    ...\n",
+  "tests": [
+    "assert cheapest_network([[0,2,9],[2,0,3],[9,3,0]]) == 5",
+    "assert cheapest_network([[0,4,0],[4,0,0],[0,0,0]]) == -1",
+    "assert cheapest_network([[0]]) == 0",
+    "assert cheapest_network([[0,0],[0,0]]) == -1",
+    "assert cheapest_network([[0,7],[7,0]]) == 7",
+    "assert cheapest_network([[0,4,0,0],[4,0,0,0],[0,0,0,2],[0,0,2,0]]) == -1",
+    "assert cheapest_network([[0,2,9,0],[2,0,3,8],[9,3,0,1],[0,8,1,0]]) == 6",
+    "assert cheapest_network([[0,5,1],[5,0,1],[1,1,0]]) == 2",
+    "assert cheapest_network([[0,1,5,2],[1,0,1,0],[5,1,0,1],[2,0,1,0]]) == 3",
+    "six = [[0,6,1,5,0,0],[6,0,5,0,3,0],[1,5,0,5,6,4],[5,0,5,0,0,2],[0,3,6,0,0,6],[0,0,4,2,6,0]]",
+    "assert cheapest_network(six) == 15",
+    "n = 300\nline = [[abs(i - j) for j in range(n)] for i in range(n)]",
+    "assert cheapest_network(line) == n - 1",
+    "n = 400\nbig = [[0 if i == j or (i + j) % 7 == 0 else 1 + (i*i + j*j + 3*i*j) % 17 for j in range(n)] for i in range(n)]",
+    "assert cheapest_network(big) == 1057"
+  ],
+  "hints": [
+    "Grow one connected group from building 0, always adding one more building.",
+    "For each building outside the group, remember the cheapest cable that joins it to the group. Add the outside building whose remembered price is smallest.",
+    "A price of 0 means no cable, not a free cable. If the cheapest remaining building has no cable to the group, the buildings cannot all be connected."
+  ],
+  "solution": "def cheapest_network(cost):\n    n = len(cost)\n    INF = float('inf')\n    best = [INF] * n\n    inside = [False] * n\n    best[0] = 0\n    total = 0\n    for _ in range(n):\n        v = -1\n        for t in range(n):\n            if not inside[t] and (v == -1 or best[t] < best[v]):\n                v = t\n        if best[v] == INF:\n            return -1\n        inside[v] = True\n        total += best[v]\n        for t in range(n):\n            c = cost[v][t]\n            if c and not inside[t] and c < best[t]:\n                best[t] = c\n    return total\n",
+  "explanation": "This is a minimum spanning tree, and with a full table of prices Prim's method is the simplest. Keep best[t], the cheapest cable from building t to the group built so far. Each round pick the outside building with the smallest best[t], add its price to the total, then offer its cables to the others: if cost[v][t] beats best[t], update it. The cheapest cable leaving a group is always part of some cheapest network, which is why this greedy choice is safe. If the smallest remaining best[t] is still infinity, some buildings cannot be reached and the answer is -1. Time O(n^2) and space O(n), with no heap. Treating 0 as a free cable, or adding the whole path cost as Dijkstra does, gives wrong totals."
+}

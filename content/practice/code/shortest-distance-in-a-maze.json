@@ -1,0 +1,34 @@
+{
+  "title": "Shortest Distance in a Maze",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+  "description": "A ball rolls until it hits a wall; find the shortest distance for it to stop at the destination.",
+  "statement": "Write `shortest_roll(maze, start, destination)`. The maze is a list of equal-length strings; \"0\" is an open cell and \"1\" is a wall. A ball at rest can be rolled up, down, left or right. It keeps rolling until the next cell is a wall or the edge of the maze, and only then stops (it may not stop earlier, and it may roll through the destination without stopping). start and destination are [row, column] with 0-based indices, and both are open cells. The distance of a route is the number of cells the ball enters, not counting the start cell. Return the smallest distance for the ball to come to rest on the destination, or -1 if it cannot. If start equals destination the answer is 0. The maze has at most 100 rows and 100 columns.\n\n**Examples**\n\n```python\nshortest_roll([\"00000\"], [0,0], [0,4])  # 4\nshortest_roll([\"00000\"], [0,0], [0,2])  # -1\n```",
+  "starter": "def shortest_roll(maze, start, destination):\n    ...\n",
+  "tests": [
+    "assert shortest_roll([\"00000\"], [0,0], [0,4]) == 4",
+    "assert shortest_roll([\"00000\"], [0,0], [0,2]) == -1",
+    "assert shortest_roll([\"001100\",\"000000\",\"000001\",\"001000\",\"000010\"], [0,5], [4,3]) == 6",
+    "assert shortest_roll([\"001100\",\"000000\",\"000001\",\"001000\",\"000010\"], [2,2], [2,2]) == 0",
+    "assert shortest_roll([\"00100\"], [0,0], [0,1]) == 1",
+    "assert shortest_roll([\"00100\"], [0,4], [0,3]) == 1",
+    "assert shortest_roll([\"000000\",\"000100\",\"000010\",\"100000\",\"000000\"], [0,0], [4,0]) == 10",
+    "assert shortest_roll([\"010\",\"101\",\"010\"], [1,1], [0,1]) == -1",
+    "assert shortest_roll([\"0\"], [0,0], [0,0]) == 0",
+    "assert shortest_roll([\"000000\",\"010000\",\"000101\",\"001000\",\"000011\"], [1,2], [3,3]) == 9",
+    "assert shortest_roll([\"001000\",\"000001\",\"010000\",\"000000\",\"000001\"], [2,4], [0,1]) == 7",
+    "assert shortest_roll([\"0000\",\"0000\"], [0,0], [1,3]) == 4",
+    "assert shortest_roll([\"0000\",\"0000\"], [0,0], [1,1]) == -1",
+    "assert shortest_roll([\"0\"*100]*100, [0,0], [99,99]) == 198",
+    "walls = [\"\".join(\"1\" if (7*r + 13*c) % 11 == 0 else \"0\" for c in range(60)) for r in range(60)]",
+    "assert shortest_roll(walls, [0,1], [59,59]) == 123"
+  ],
+  "hints": [
+    "The nodes are the cells where the ball can come to rest, and one edge is a whole roll in one direction.",
+    "An edge costs the number of cells it covers, not 1, so a plain queue finds the fewest rolls and not the shortest distance.",
+    "Use a heap ordered by distance (Dijkstra) and accept the destination only when the ball stops on it, never while it rolls through."
+  ],
+  "solution": "import heapq\n\ndef shortest_roll(maze, start, destination):\n    rows, cols = len(maze), len(maze[0])\n    goal = tuple(destination)\n    best = {tuple(start): 0}\n    heap = [(0, start[0], start[1])]\n    while heap:\n        d, r, c = heapq.heappop(heap)\n        if d > best[(r, c)]:\n            continue\n        if (r, c) == goal:\n            return d\n        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):\n            nr, nc, n = r, c, 0\n            while (0 <= nr + dr < rows and 0 <= nc + dc < cols\n                   and maze[nr + dr][nc + dc] == \"0\"):\n                nr += dr\n                nc += dc\n                n += 1\n            if n and d + n < best.get((nr, nc), float('inf')):\n                best[(nr, nc)] = d + n\n                heapq.heappush(heap, (d + n, nr, nc))\n    return -1\n",
+  "explanation": "Treat every cell where the ball can stop as a node and every roll as an edge whose cost is the number of cells it crosses. These costs differ, so a breadth-first search that counts rolls answers a different question: fewest rolls, not shortest distance. Dijkstra with a heap settles the closest stop first. From a settled stop, roll in each of the four directions until the next cell is a wall or the edge; if the ball moved at all, relax the stop it ended on. The destination counts only when it is popped as a stop, so a ball that rolls past it does not count. Each stop is settled once and rolls at most 4 times, and a roll is at most 100 cells long, so the work is about 4 stops times 100 cells times a heap step."
+}

@@ -1,0 +1,31 @@
+{
+  "title": "Floyd Warshall Algorithm",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/07-advanced-dsa-4/11-graphs-5/README.md",
+  "description": "Build the table of shortest distances between every pair of cities in a weighted directed graph.",
+  "statement": "Write `all_pairs(n, roads)`. There are n cities labelled 1 through n. Each road [u, v, w] is a one-way road from u to v that costs w, and 1 ≤ w ≤ 10000. Return an n by n list of lists: row i - 1 and column j - 1 hold the cost of the cheapest route from city i to city j. The entry is 0 on the diagonal and -1 when there is no route. Several roads may join the same pair (use the cheapest), and a road may start and end in the same city (it never helps). n is at most 100.\n\n**Examples**\n\n```python\nall_pairs(3, [[1,2,4],[2,3,1]])\n# [[0,4,5],[-1,0,1],[-1,-1,0]]\nall_pairs(2, [[1,2,5],[1,2,3]])\n# [[0,3],[-1,0]]\n```",
+  "starter": "def all_pairs(n, roads):\n    ...\n",
+  "tests": [
+    "assert all_pairs(3, [[1,2,4],[2,3,1]]) == [[0,4,5],[-1,0,1],[-1,-1,0]]",
+    "assert all_pairs(2, [[1,2,5],[1,2,3]]) == [[0,3],[-1,0]]",
+    "assert all_pairs(1, []) == [[0]]",
+    "assert all_pairs(3, []) == [[0,-1,-1],[-1,0,-1],[-1,-1,0]]",
+    "assert all_pairs(2, [[1,1,2],[2,2,1]]) == [[0,-1],[-1,0]]",
+    "assert all_pairs(3, [[1,2,1],[2,3,1],[3,1,1]]) == [[0,1,2],[2,0,1],[1,2,0]]",
+    "assert all_pairs(4, [[1,2,10],[1,3,3],[3,2,3],[2,4,1],[3,4,8]]) == [[0,6,3,7],[-1,0,-1,1],[-1,3,0,4],[-1,-1,-1,0]]",
+    "assert all_pairs(4, [[4,3,1],[3,2,1],[2,1,1]]) == [[0,-1,-1,-1],[1,0,-1,-1],[2,1,0,-1],[3,2,1,0]]",
+    "assert all_pairs(3, [[1,3,1],[3,2,1]]) == [[0,2,1],[-1,0,-1],[-1,1,0]]",
+    "assert all_pairs(3, [[2,1,1],[1,3,1]]) == [[0,-1,1],[1,0,2],[-1,-1,0]]",
+    "assert all_pairs(4, [[4,2,3],[3,1,6],[3,1,6],[1,3,6],[3,4,6]]) == [[0,15,6,12],[-1,0,-1,-1],[6,9,0,6],[-1,3,-1,0]]",
+    "n = 100\nchain = [[i, i + 1, 1] for i in range(1, n)]",
+    "assert all_pairs(n, chain) == [[j - i if j >= i else -1 for j in range(n)] for i in range(n)]"
+  ],
+  "hints": [
+    "Start from a table: 0 on the diagonal, the cheapest road for each joined pair, and \"infinity\" everywhere else.",
+    "Allow one more city as a stopover each round: the best route from i to j either avoids city k or goes i to k and then k to j.",
+    "The stopover city k is the outermost loop. Put it innermost and some routes are never found."
+  ],
+  "solution": "def all_pairs(n, roads):\n    INF = float('inf')\n    d = [[INF] * n for _ in range(n)]\n    for i in range(n):\n        d[i][i] = 0\n    for u, v, w in roads:\n        if w < d[u-1][v-1]:\n            d[u-1][v-1] = w\n    for k in range(n):\n        for i in range(n):\n            for j in range(n):\n                if d[i][k] + d[k][j] < d[i][j]:\n                    d[i][j] = d[i][k] + d[k][j]\n    return [[-1 if x == INF else x for x in row] for row in d]\n",
+  "explanation": "Let d[i][j] be the cheapest route that uses only the first k cities as stopovers. Adding city k+1 as a stopover can only help in one way: go to it, then leave it, so the new value is the smaller of the old d[i][j] and d[i][k+1] + d[k+1][j]. Repeat for k = 1 to n, with k as the outermost loop: all i and j for one k before the next k. After the last round every stopover is allowed, so the table holds the true distances. Time O(n^3), space O(n^2). Unreachable pairs keep infinity and are printed as -1. Keeping the cheapest of several roads between a pair, and ignoring self-loops (the diagonal stays 0), are the two details that decide the small tests."
+}
