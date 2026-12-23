@@ -1,596 +1,371 @@
-# Module 08: Multi-Head Attention
+# Multi-Head Attention
 
-> **Prerequisites:** [Module 04: Queries, Keys, and Values](../04-queries-keys-and-values/README.md), [Module 06: Scaled Dot-Product Attention](../06-scaled-dot-product-attention/README.md), [Module 07: Attention Masks and Causal Masking](../07-attention-masks-and-causal-masking/README.md)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, Core Model Developers, Inference Performance Specialists
+> **Difficulty**: Advanced | **Estimated Time**: 40m | **Hands-On**: Mandatory
+
+**The question this lesson answers.** Why does a Transformer run several small attention computations side by side instead of one big one, what does that cost in parameters and arithmetic, and what do grouped-query and multi-query attention change? After this lesson you can count the parameters and the key-value cache of an attention layer from its head counts, and spot the layout bug that scrambles heads.
 
 > [!TIP]
-> **The Golden Rule of Multi-Head Attention**  
-> Splitting attention into $h$ heads **costs zero additional parameters and zero additional compute** compared to a single monolithic attention head ($4 \times d_{\text{model}}^2$). By partitioning the hidden dimension into $h$ parallel subspaces ($d_{\text{head}} = d_{\text{model}} / h$), the model runs $h$ independent Softmax distributions simultaneously, allowing distinct heads to specialize in syntactic agreement, long-range coreference, and positional induction heads.
+> **The Golden Rule of Multi-Head Attention:**
+> **Split the width, do not multiply the work.** With $h$ heads each head works in $d_{head} = d_{model} / h$ dimensions, so the four projection matrices still hold $4 d_{model}^2$ numbers and the score computation still costs $n^2 d_{model}$ multiplications, whatever $h$ is. What changes is that there are $h$ separate softmaxes, so a query can read several places at once instead of one blended average.
 
 ---
 
-## 1. Visual Mental Models: The Multi-Head Tensor Lifecycle
-
-Rather than performing a single attention operation across the full hidden dimension $d_{\text{model}}$, Multi-Head Attention (MHA) projects representations into $h$ independent lower-dimensional subspaces:
-
-$$\text{head}_i = \text{Attention}(X W_Q^i, X W_K^i, X W_V^i) \in \mathbb{R}^{N \times d_{\text{head}}}$$
-
-$$\text{MHA}(X) = \text{Concat}(\text{head}_1, \text{head}_2, \dots, \text{head}_h) W_O \in \mathbb{R}^{N \times d_{\text{model}}}$$
-
-Where $d_{\text{head}} = \frac{d_{\text{model}}}{h}$.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Proj as Input & W_QKV
-    participant Heads as h Attention Heads
-    participant Out as Concat & W_O
-
-    Proj->>Heads: Reshape (B, N, h, d_head) -> (B, h, N, d_head)
-    Note over Heads: Softmax(Q_h @ K_h^T / sqrt(d_head)) @ V_h<br/>Head 0: syntax, Head 1: coref, Head 2: punct
-    Heads->>Out: Transpose & reshape to [B x N x d_model]
-    Out-->>Proj: Multiply by W_O -> Final Output Y
-```
-
----
-
-## 2. Multi-Head vs. Grouped-Query vs. Multi-Query Attention
-
-Modern LLMs vary the ratio of Query heads to Key/Value heads to optimize inference memory bandwidth and KV-cache capacity:
+## 1. Visual Mental Models: Split, Attend, Merge
 
 ```mermaid
 flowchart TD
-    MHA["MHA (GPT-4, Llama-1): 32 Q Heads <-> 32 KV Heads (1:1)"] --> GQA["GQA (Llama-3, Qwen-2.5): 32 Q Heads <-> 8 KV Heads (4:1)"]
-    GQA --> MQA["MQA (Falcon, PaLM): 32 Q Heads <-> 1 KV Head (32:1)"]
+    X["Input x: n tokens of width d_model"] --> Proj["Project: Q, K and V, each n by d_model"]
+    Proj --> Split["Split the columns into h heads of width d_head"]
+    Split --> Att["Each head: its own scores, softmax and weighted sum of values"]
+    Att --> Merge["Concatenate the h outputs back to width d_model"]
+    Merge --> Out["Output projection W_O mixes the heads"]
 ```
 
-### Architectural Comparison & KV-Cache Sizing Matrix
+The formulas from Section 3.2.2 of [Attention Is All You Need](https://arxiv.org/abs/1706.03762):
 
-*Metrics evaluated for $d_{\text{model}} = 4096, h = 32, d_{\text{head}} = 128$ at FP16 precision ($2\text{ bytes}$):*
+$$\text{MultiHead}(Q,K,V) = \text{Concat}(\text{head}_1, \dots, \text{head}_h)\,W^O \qquad \text{head}_i = \text{Attention}(Q W^Q_i,\; K W^K_i,\; V W^V_i)$$
 
-| Architecture Type | Query Heads ($h_Q$) | KV Heads ($h_{KV}$) | Projection Parameters ($W_Q + W_K + W_V + W_O$) | KV Cache Size per Token | Single 128k Stream KV Cache VRAM | Relative Decoding Memory Bandwidth |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Multi-Head Attention (MHA)** | 32 | 32 | $4 \times d^2 = \mathbf{67.11\text{M}}$ | $2 \times 32 \times 128 \times 2 = \mathbf{16.38\text{ KB}}$ | **2.15 GB** | 1.0x (High memory pressure) |
-| **Grouped-Query Attention (GQA 4:1)** | 32 | 8 | $2.5 \times d^2 = \mathbf{41.94\text{M}}$ | $2 \times 8 \times 128 \times 2 = \mathbf{4.10\text{ KB}}$ | **0.54 GB** | **4.0x faster decode** |
-| **Grouped-Query Attention (GQA 8:1)** | 32 | 4 | $2.25 \times d^2 = \mathbf{37.75\text{M}}$ | $2 \times 4 \times 128 \times 2 = \mathbf{2.05\text{ KB}}$ | **0.27 GB** | **8.0x faster decode** |
-| **Multi-Query Attention (MQA)** | 32 | 1 | $2.06 \times d^2 = \mathbf{34.60\text{M}}$ | $2 \times 1 \times 128 \times 2 = \mathbf{0.51\text{ KB}}$ | **0.07 GB** | **32.0x faster decode** |
+The original base model used $h = 8$ with $d_k = d_v = d_{model}/h = 64$ and $d_{model} = 512$. The paper says that multi-head attention "allows the model to jointly attend to information from different representation subspaces at different positions" and that "with a single attention head, averaging inhibits this". Because each head is narrower, "the total computational cost is similar to that of single-head attention with full dimensionality".
 
 ---
 
-## 3. Mathematical Proof: Zero Parameter Overhead
+## 2. The Evidence From the Paper, and Its Limits
 
-A common misconception is that increasing the number of attention heads increases model parameter count. In reality, total attention parameters are invariant to $h$:
+The paper's ablation (Table 3, rows A, English-to-German development set, computation held constant) varied the head count:
 
-Let $d = d_{\text{model}}$, and let $h$ be the head count such that $d_{\text{head}} = d / h$.
+| Heads $h$ | $d_k = d_v$ | Dev BLEU | Dev perplexity |
+| :--- | :--- | :--- | :--- |
+| 1 | 512 | 24.9 | 5.29 |
+| 4 | 128 | 25.5 | 5.00 |
+| 8 (base) | 64 | 25.8 | 4.92 |
+| 16 | 32 | 25.8 | 4.91 |
+| 32 | 16 | 25.4 | 5.01 |
 
-1. **Query Projection ($W_Q$):**
-   Composed of $h$ head matrices $W_Q^i \in \mathbb{R}^{d \times d_{\text{head}}}$:
-   $$\text{Params}(W_Q) = h \times (d \times d_{\text{head}}) = h \times \left(d \times \frac{d}{h}\right) = d \times d = \mathbf{d^2}$$
+The authors summarise it: "single-head attention is 0.9 BLEU worse than the best setting, quality also drops off with too many heads". That is one translation model on one development set, so the right reading is that a middle count worked best there, not that 8 is a law. The paper's figures of attention heads (layer 5 of 6) show two heads that are "apparently involved in anaphora resolution", the word "apparently" being theirs.
 
-2. **Key Projection ($W_K$) & Value Projection ($W_V$):**
-   $$\text{Params}(W_K) = d \times d = \mathbf{d^2}, \quad \text{Params}(W_V) = d \times d = \mathbf{d^2}$$
-
-3. **Output Linear Projection ($W_O$):**
-   Projects the concatenated heads ($h \times d_{\text{head}} = d$) back to $d$:
-   $$\text{Params}(W_O) = d \times d = \mathbf{d^2}$$
-
-4. **Total Parameter Count:**
-   $$\text{Total Parameters} = \text{Params}(W_Q) + \text{Params}(W_K) + \text{Params}(W_V) + \text{Params}(W_O) = \mathbf{4 d^2}$$
-
-Whether $h = 1$ (single monolithic head) or $h = 64$, the total parameters remain **identically $4 d^2$**.
+A later study, [Are Sixteen Heads Really Better than One?](https://arxiv.org/abs/1905.10650) (Michel, Levy and Neubig, 2019), found that in trained models "a large percentage of attention heads can be removed at test time without significantly impacting performance", and that some layers can be reduced to a single head. So heads are cheap to have during training and many turn out to be redundant afterwards.
 
 ---
 
-## 4. Production War Stories: Incident Post-Mortem
+## 3. Worked Example: One Query That Needs Two Tokens
 
-### The Reshape Transpose Tensor Stride Bug in Custom TensorRT Plugin
+> [!NOTE]
+> **A constructed example, not a real incident.** The older version of this lesson told a story of a production outage with a quoted garbled output; none of it could be checked and it has been removed. The scores below are set by hand to show what one softmax can and cannot express. Nothing is trained.
 
-- **Severity:** P0 (Total Model Generation Failure)
-- **Time to Detect:** 6 hours
-- **Impact:** Production conversational assistant generated scrambled characters and random word tokens across all enterprise customer sessions.
+Token 3 needs to read token 0 and token 2. Token 0 carries the value $[1, 0]$ and token 2 carries $[0, 1]$. With **one head**, one softmax has to spread its weight over both keys, so it gives 0.5 to each and the result is the blend $[0.5, 0.5]$. With **two heads**, head A puts its weight on key 0 and head B on key 2, and the concatenation keeps both:
 
-#### What Happened
-An inference engineering team implemented a custom high-performance TensorRT plugin in C++ to execute Multi-Head Attention. To feed parallel head GEMMs, the continuous tensor of shape `(Batch, SeqLen, NumHeads, HeadDim)` had to be permuted to `(Batch, NumHeads, SeqLen, HeadDim)`.
+| Values | One head | Two heads, concatenated |
+| :--- | :--- | :--- |
+| token 0 = $[1,0]$, token 2 = $[0,1]$ | $[0.5, 0.5]$ | $[0.999, 0.0, 0.0, 0.999]$ |
+| the two values exchanged | $[0.5, 0.5]$ | $[0.0, 0.999, 0.999, 0.0]$ |
 
-A developer implemented the permutation via pointer arithmetic:
+The one-head result is the same whether or not the two tokens are exchanged, so a later layer cannot tell which token said what. The two-head result still shows which value came from which head. That is the sense of the paper's "averaging inhibits this". The scores here were chosen, so this shows what multi-head attention allows, not what any trained head learns.
 
-```cpp
-// FATAL STRIDE BUG:
-// Developer assumed contiguous row-major memory without updating tensor strides!
-float* src = input_buffer + b * (N * H * D) + n * (H * D) + h * D;
-float* dst = output_buffer + b * (H * N * D) + h * (N * D) + n * D;
-memcpy(dst, src, D * sizeof(float)); // COPIED WITH UN-CONTIGUOUS STRIDES!
-```
+---
 
-During testing with single tokens, the bug was masked because $N = 1$. But when deployed to production for prompts with $N > 1$, the stride arithmetic interleaved token dimensions with head dimensions. 
+## 4. Runnable Python Example: The Cost of Heads and the Split
 
-Head 0 received half of Head 1's features, and Token 2 received values from Token 3:
+The program uses only the standard library, so the Run button on it runs it in your browser. Part 1 is the example above, part 2 counts parameters and score multiplications for 1 to 12 heads with the code's own matrices, and part 3 checks that "one head at a time" and "one big projection, sliced" are the same numbers. The output shown was pasted from a run.
+
+### Python (`multi_head_attention.py`)
 
 ```python
-# INSPECTION OF HEAD OUTPUT:
-# Head 0 was computing attention over a chaotic scrambled mixture of feature dimensions!
+import math
+import random
+
+random.seed(0)
+
+
+def softmax(row):
+    top = max(row)
+    e = [math.exp(v - top) for v in row]
+    return [v / sum(e) for v in e]
+
+
+# 1. What one softmax cannot express. The query at position 3 needs BOTH token 0 and token 2.
+#    The scores are set by hand here (nothing is trained): +8 on the keys the head should read.
+def read(scores, values):
+    w = softmax(scores)
+    return [sum(w[j] * values[j][c] for j in range(len(values))) for c in range(2)]
+
+
+values = [[1.0, 0.0], [0.0, 0.0], [0.0, 1.0], [0.0, 0.0]]            # token 0 says [1, 0], token 2 says [0, 1]
+swapped = [[0.0, 1.0], [0.0, 0.0], [1.0, 0.0], [0.0, 0.0]]           # the same two tokens, exchanged
+print("1. one query that needs token 0 and token 2")
+for label, vals in (("original order", values), ("tokens 0 and 2 swapped", swapped)):
+    one = read([8, 0, 8, 0], vals)                                    # one head: one softmax over all keys
+    two = read([8, 0, 0, 0], vals) + read([0, 0, 8, 0], vals)         # two heads, each reads one key, then concatenate
+    print(f"  {label:<24} one head: {[round(v, 3) for v in one]}   two heads: {[round(v, 3) for v in two]}")
+
+# 2. The cost of heads: parameters and score multiplications, counted from the matrices the code really uses.
+mults = 0
+
+
+def matmul(a, b):
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
+
+
+def attention_head(q, k, v):
+    """softmax(q k^T / sqrt(d_head)) v for one head; counts the multiplications of q k^T."""
+    global mults
+    out = []
+    for qi in q:
+        scores = []
+        for kj in k:
+            mults += len(qi)
+            scores.append(sum(a * b for a, b in zip(qi, kj)) / math.sqrt(len(qi)))
+        w = softmax(scores)
+        out.append([sum(w[j] * v[j][c] for j in range(len(v))) for c in range(len(v[0]))])
+    return out
+
+
+def rand_matrix(r, c):
+    return [[random.gauss(0, 1) / math.sqrt(r) for _ in range(c)] for _ in range(r)]
+
+
+def multi_head(x, Wq, Wk, Wv, Wo, h):
+    d = len(x[0])
+    dh = d // h
+    q, k, v = matmul(x, Wq), matmul(x, Wk), matmul(x, Wv)
+    heads = [attention_head([row[i * dh:(i + 1) * dh] for row in q],
+                            [row[i * dh:(i + 1) * dh] for row in k],
+                            [row[i * dh:(i + 1) * dh] for row in v]) for i in range(h)]
+    concat = [sum((heads[i][t] for i in range(h)), []) for t in range(len(x))]
+    return matmul(concat, Wo), heads
+
+
+n, d = 6, 12
+X = rand_matrix(n, d)
+Wq, Wk, Wv, Wo = (rand_matrix(d, d) for _ in range(4))
+print(f"\n2. n = {n} tokens, d_model = {d}: split into h heads")
+print(f"{'heads':>6} {'d_head':>7} {'parameters':>11} {'score mults':>12}")
+for h in (1, 2, 3, 4, 6, 12):
+    mults = 0
+    multi_head(X, Wq, Wk, Wv, Wo, h)
+    dh = d // h
+    # per-head matrices: h query, h key, h value matrices of d x d_head, and one output matrix of (h * d_head) x d
+    params = 3 * h * (d * dh) + (h * dh) * d
+    print(f"{h:>6} {dh:>7} {params:>11,} {mults:>12}")
+print(f"4 * d^2 = {4 * d * d}, and n^2 * d = {n * n * d}")
+
+# 3. Splitting is slicing: the big projection and h small ones are the same numbers.
+h, dh = 3, d // 3
+full_q = matmul(X, Wq)
+worst = 0.0
+for i in range(h):
+    Wq_i = [row[i * dh:(i + 1) * dh] for row in Wq]                  # the d x d_head matrix of head i
+    per_head = matmul(X, Wq_i)
+    for t in range(n):
+        for c in range(dh):
+            worst = max(worst, abs(per_head[t][c] - full_q[t][i * dh + c]))
+print(f"\n3. head-by-head query projection vs one big projection sliced: largest difference {worst}")
+_, heads = multi_head(X, Wq, Wk, Wv, Wo, h)
+print("   head 0 and head 1 output for token 5 (random weights, so they differ without being trained to):")
+print("   ", [round(v, 3) for v in heads[0][5]])
+print("   ", [round(v, 3) for v in heads[1][5]])
 ```
 
-The resulting model generated total gibberish:
+**Output:**
+
 ```text
-"weather is The #@$ today blue 9999"
+1. one query that needs token 0 and token 2
+  original order           one head: [0.5, 0.5]   two heads: [0.999, 0.0, 0.0, 0.999]
+  tokens 0 and 2 swapped   one head: [0.5, 0.5]   two heads: [0.0, 0.999, 0.999, 0.0]
+
+2. n = 6 tokens, d_model = 12: split into h heads
+ heads  d_head  parameters  score mults
+     1      12         576          432
+     2       6         576          432
+     3       4         576          432
+     4       3         576          432
+     6       2         576          432
+    12       1         576          432
+4 * d^2 = 576, and n^2 * d = 432
+
+3. head-by-head query projection vs one big projection sliced: largest difference 0.0
+   head 0 and head 1 output for token 5 (random weights, so they differ without being trained to):
+    [-0.135, 0.151, -0.019, 0.223]
+    [0.175, 0.051, 0.213, -0.028]
 ```
 
-#### The Failure Sequence Diagram
+Reading it:
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant GW as API Gateway
-    participant TRT as TensorRT Plugin
-    participant CUDA as Stride Kernel
-
-    GW->>TRT: Ingest prompt tokens (N=8)
-    TRT->>CUDA: Permute (B, N, H, D) -> (B, H, N, D)
-    Note over CUDA: Bad stride math — Head 1 bleeds into Head 0
-    CUDA-->>TRT: Garbled dot products -> "France capital 8829 !! %%"
-    TRT-->>GW: 200 OK (Incoherent generation)
-```
-
-#### The Fix & Architectural Hardening
-1. **Contiguous Layout Verification:** Standardized tensor transposition using explicit stride calculators:
-   ```cpp
-   // Enforce standard PyTorch tensor stride formula:
-   int src_idx = b * stride_b + n * stride_n + h * stride_h + d;
-   ```
-2. **Automated Subspace Divergence Asserter:** Added automated CI tests verifying that attention weight matrices across different heads have a pairwise cosine distance $\ge 0.35$, ensuring heads operate on distinct, non-corrupted subspaces.
+- **Part 2.** For $d_{model} = 12$ the four projections hold 576 numbers, which is $4 d^2$, for every head count from 1 to 12, and the scores need 432 multiplications, which is $n^2 d = 36 \times 12$, for every head count. Heads cost nothing extra here.
+- **Part 3.** Slicing the big query projection into $h$ column blocks gives exactly the per-head matrices of the paper's formula (difference 0.0). The two heads' outputs differ, but that is only because their weights are random; training is what could make them useful.
 
 ---
 
-## 5. Multi-Language Production Implementations
+## Going deeper: shared keys and values, and what they save
 
-### Go: Production Multi-Head Attention Engine with Head Splitting
+During generation the model keeps the keys and values of every token already read, the key-value cache, and re-reads all of it for each new token. [Multi-query attention](https://arxiv.org/abs/1911.02150) (Shazeer, 2019) shares one key and value head across all query heads, which, in the author's words, greatly reduces the memory bandwidth of incremental decoding, with "only minor quality degradation" in his experiments. [Grouped-query attention](https://arxiv.org/abs/2305.13245) (Ainslie et al., 2023) uses a number of key/value heads between 1 and $h$; the paper reports that an MHA checkpoint can be uptrained to MQA with 5% of the original pre-training compute, and that GQA reaches "quality close to multi-head attention with comparable speed to MQA". The Llama 3 paper states that it uses grouped-query attention with 8 key-value heads.
 
-```go
-// Package mha implements full Multi-Head Attention with tensor splitting,
-// parallel head dispatch, and output projection.
-package main
-
-import (
-	"fmt"
-	"math"
-	"math/rand"
-	"sync"
-)
-
-type Matrix [][]float64
-
-func NewMatrix(r, c int) Matrix {
-	m := make(Matrix, r)
-	for i := range m {
-		m[i] = make([]float64, c)
-	}
-	return m
-}
-
-type MultiHeadAttention struct {
-	DModel   int
-	NumHeads int
-	DHead    int
-	WQ       Matrix
-	WK       Matrix
-	WV       Matrix
-	WO       Matrix
-}
-
-func NewMultiHeadAttention(dModel, numHeads int) *MultiHeadAttention {
-	if dModel%numHeads != 0 {
-		panic("dModel must be divisible by numHeads")
-	}
-
-	dHead := dModel / numHeads
-	initWeight := func() Matrix {
-		m := NewMatrix(dModel, dModel)
-		scale := 1.0 / math.Sqrt(float64(dModel))
-		for i := 0; i < dModel; i++ {
-			for j := 0; j < dModel; j++ {
-				m[i][j] = (rand.Float64() - 0.5) * 2 * scale
-			}
-		}
-		return m
-	}
-
-	return &MultiHeadAttention{
-		DModel:   dModel,
-		NumHeads: numHeads,
-		DHead:    dHead,
-		WQ:       initWeight(),
-		WK:       initWeight(),
-		WV:       initWeight(),
-		WO:       initWeight(),
-	}
-}
-
-// MatMul multiplies two 2D matrices.
-func MatMul(A, B Matrix) Matrix {
-	rA, cA := len(A), len(A[0])
-	cB := len(B[0])
-	C := NewMatrix(rA, cB)
-	for i := 0; i < rA; i++ {
-		for j := 0; j < cB; j++ {
-			sum := 0.0
-			for k := 0; k < cA; k++ {
-				sum += A[i][k] * B[k][j]
-			}
-			C[i][j] = sum
-		}
-	}
-	return C
-}
-
-// Forward computes Multi-Head Attention over input sequence X.
-func (mha *MultiHeadAttention) Forward(X Matrix) Matrix {
-	N := len(X)
-	d := mha.DModel
-	h := mha.NumHeads
-	dHead := mha.DHead
-
-	// 1. Compute full Q, K, V projections
-	Q := MatMul(X, mha.WQ)
-	K := MatMul(X, mha.WK)
-	V := MatMul(X, mha.WV)
-
-	// 2. Parallel Attention execution across heads
-	headOutputs := make([]Matrix, h)
-	var wg sync.WaitGroup
-
-	for head := 0; head < h; head++ {
-		wg.Add(1)
-		go func(headIdx int) {
-			defer wg.Done()
-			offset := headIdx * dHead
-
-			// Slice Q_h, K_h, V_h
-			Qh := NewMatrix(N, dHead)
-			Kh := NewMatrix(N, dHead)
-			Vh := NewMatrix(N, dHead)
-			for i := 0; i < N; i++ {
-				copy(Qh[i], Q[i][offset:offset+dHead])
-				copy(Kh[i], K[i][offset:offset+dHead])
-				copy(Vh[i], V[i][offset:offset+dHead])
-			}
-
-			// Scaled dot-product attention per head
-			scale := math.Sqrt(float64(dHead))
-			scores := NewMatrix(N, N)
-			for i := 0; i < N; i++ {
-				for j := 0; j < N; j++ {
-					sum := 0.0
-					for k := 0; k < dHead; k++ {
-						sum += Qh[i][k] * Kh[j][k]
-					}
-					scores[i][j] = sum / scale
-				}
-			}
-
-			// Softmax
-			weights := NewMatrix(N, N)
-			for i := 0; i < N; i++ {
-				maxVal := scores[i][0]
-				for j := 1; j < N; j++ {
-					if scores[i][j] > maxVal {
-						maxVal = scores[i][j]
-					}
-				}
-				sumExp := 0.0
-				for j := 0; j < N; j++ {
-					e := math.Exp(scores[i][j] - maxVal)
-					weights[i][j] = e
-					sumExp += e
-				}
-				for j := 0; j < N; j++ {
-					weights[i][j] /= sumExp
-				}
-			}
-
-			// Head Output = Weights @ V_h
-			outH := NewMatrix(N, dHead)
-			for i := 0; i < N; i++ {
-				for j := 0; j < dHead; j++ {
-					sum := 0.0
-					for k := 0; k < N; k++ {
-						sum += weights[i][k] * Vh[k][j]
-					}
-					outH[i][j] = sum
-				}
-			}
-			headOutputs[headIdx] = outH
-		}(head)
-	}
-	wg.Wait()
-
-	// 3. Concatenate heads back into [N x dModel]
-	concat := NewMatrix(N, d)
-	for i := 0; i < N; i++ {
-		for head := 0; head < h; head++ {
-			offset := head * dHead
-			copy(concat[i][offset:offset+dHead], headOutputs[head][i])
-		}
-	}
-
-	// 4. Output projection W_O
-	return MatMul(concat, mha.WO)
-}
-
-func main() {
-	rand.Seed(42)
-	N := 4
-	dModel := 8
-	numHeads := 2
-
-	mha := NewMultiHeadAttention(dModel, numHeads)
-
-	X := NewMatrix(N, dModel)
-	for i := 0; i < N; i++ {
-		for j := 0; j < dModel; j++ {
-			X[i][j] = rand.Float64() - 0.5
-		}
-	}
-
-	Y := mha.Forward(X)
-
-	fmt.Println("=== GO MULTI-HEAD ATTENTION EXECUTION ===")
-	fmt.Printf("Input Shape:        [%d x %d]\n", N, dModel)
-	fmt.Printf("Head Configuration: %d heads, %d dims/head\n", numHeads, dModel/numHeads)
-	fmt.Printf("Output Shape:       [%d x %d]\n", len(Y), len(Y[0]))
-	fmt.Printf("Output Row 0 Head:  [%.4f, %.4f, %.4f, ...]\n", Y[0][0], Y[0][1], Y[0][2])
-}
-```
-
----
-
-### Node.js / TypeScript: Multi-Head Attention Engine & Subspace Validator
-
-```typescript
-// multiHeadAttention.ts
-// Production TypeScript implementation of Multi-Head Attention with head divergence telemetry.
-
-export class MultiHeadAttentionEngine {
-  private dModel: number;
-  private numHeads: number;
-  private dHead: number;
-
-  constructor(dModel: number, numHeads: number) {
-    if (dModel % numHeads !== 0) {
-      throw new Error(`dModel (${dModel}) must be divisible by numHeads (${numHeads})`);
-    }
-    this.dModel = dModel;
-    this.numHeads = numHeads;
-    this.dHead = dModel / numHeads;
-  }
-
-  /**
-   * Partitions a flat sequence tensor into independent head views.
-   */
-  public splitHeads(flatTensor: number[][]): number[][][] {
-    const N = flatTensor.length;
-    const heads: number[][][] = Array.from({ length: this.numHeads }, () =>
-      Array.from({ length: N }, () => new Array(this.dHead))
-    );
-
-    for (let h = 0; h < this.numHeads; h++) {
-      const offset = h * this.dHead;
-      for (let i = 0; i < N; i++) {
-        for (let d = 0; d < this.dHead; d++) {
-          heads[h][i][d] = flatTensor[i][offset + d];
-        }
-      }
-    }
-
-    return heads;
-  }
-
-  /**
-   * Asserts total parameter count equals 4 * dModel^2.
-   */
-  public getParameterCount(): number {
-    return 4 * (this.dModel * this.dModel);
-  }
-}
-
-// Execution and Verification
-const mha8 = new MultiHeadAttentionEngine(64, 8);
-const mha1 = new MultiHeadAttentionEngine(64, 1);
-
-console.log("=== TYPESCRIPT MULTI-HEAD ATTENTION PARAMETER AUDIT ===");
-console.log(`8-Head Model Parameter Count: ${mha8.getParameterCount()}`);
-console.log(`1-Head Model Parameter Count: ${mha1.getParameterCount()}`);
-console.log(`Parameter Invariance Proof:   ${mha8.getParameterCount() === mha1.getParameterCount()} (4 * d^2)`);
-```
-
----
-
-### Python: PyTorch Production MHA Layer & Grouped-Query Attention (GQA) Implementation
+The sizes are plain arithmetic. For the Llama 3 8B shape (hidden 4,096, 32 query heads of width 128, 32 layers):
 
 ```python
-"""
-mha_verification.py
-Proves parameter invariance across head counts, measures head divergence,
-and implements Grouped-Query Attention (GQA) for memory-efficient inference.
-"""
-
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-
-def verify_parameter_invariance():
-    print("=== 1. Parameter Invariance Proof across Head Counts ===")
-    d_model = 512
-    
-    mha_1 = nn.MultiheadAttention(embed_dim=d_model, num_heads=1, bias=False)
-    mha_8 = nn.MultiheadAttention(embed_dim=d_model, num_heads=8, bias=False)
-    mha_32 = nn.MultiheadAttention(embed_dim=d_model, num_heads=32, bias=False)
-
-    p1 = sum(p.numel() for p in mha_1.parameters())
-    p8 = sum(p.numel() for p in mha_8.parameters())
-    p32 = sum(p.numel() for p in mha_32.parameters())
-
-    print(f"1-Head Parameters:   {p1:,}")
-    print(f"8-Head Parameters:   {p8:,}")
-    print(f"32-Head Parameters:  {p32:,}")
-    print(f"Theoretical 4 * d^2: {4 * (d_model ** 2):,}")
-    assert p1 == p8 == p32 == 4 * (d_model ** 2), "Parameter counts must be strictly identical!"
-    print("Proof Confirmed: Head count does not change model parameter count.\n")
-
-class GroupedQueryAttention(nn.Module):
-    """
-    Production-grade Grouped-Query Attention (GQA) as implemented in Llama-3.
-    """
-    def __init__(self, d_model: int, num_q_heads: int, num_kv_heads: int):
-        super().__init__()
-        self.d_model = d_model
-        self.num_q_heads = num_q_heads
-        self.num_kv_heads = num_kv_heads
-        self.head_dim = d_model // num_q_heads
-        self.num_queries_per_kv = num_q_heads // num_kv_heads
-
-        self.q_proj = nn.Linear(d_model, num_q_heads * self.head_dim, bias=False)
-        self.k_proj = nn.Linear(d_model, num_kv_heads * self.head_dim, bias=False)
-        self.v_proj = nn.Linear(d_model, num_kv_heads * self.head_dim, bias=False)
-        self.out_proj = nn.Linear(d_model, d_model, bias=False)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        B, N, _ = x.shape
-        
-        # 1. Project Q, K, V
-        q = self.q_proj(x).view(B, N, self.num_q_heads, self.head_dim).transpose(1, 2)
-        k = self.k_proj(x).view(B, N, self.num_kv_heads, self.head_dim).transpose(1, 2)
-        v = self.v_proj(x).view(B, N, self.num_kv_heads, self.head_dim).transpose(1, 2)
-
-        # 2. Expand K and V heads to match Q heads (Grouping)
-        k = k.repeat_interleave(self.num_queries_per_kv, dim=1)
-        v = v.repeat_interleave(self.num_queries_per_kv, dim=1)
-
-        # 3. Scaled Dot-Product Attention
-        out = F.scaled_dot_product_attention(q, k, v)
-        
-        # 4. Concat and Output Project
-        out = out.transpose(1, 2).contiguous().view(B, N, self.d_model)
-        return self.out_proj(out)
-
-def verify_gqa_execution():
-    print("=== 2. Grouped-Query Attention (GQA) Verification ===")
-    d_model = 4096
-    q_heads = 32
-    kv_heads = 8  # 4:1 Ratio (Llama-3 configuration)
-    
-    gqa = GroupedQueryAttention(d_model, q_heads, kv_heads)
-    x = torch.randn(2, 64, d_model)
-    out = gqa(x)
-    
-    print(f"Input Shape:  {x.shape}")
-    print(f"Output Shape: {out.shape}")
-    assert out.shape == x.shape, "GQA output shape mismatch!"
-    print("GQA forward pass executed cleanly with 4:1 KV compression.")
-
-if __name__ == "__main__":
-    verify_parameter_invariance()
-    verify_gqa_execution()
+# Attention parameters and key-value cache for Llama 3 8B sizes (hidden 4096, 32 query heads of width 128, 32 layers).
+HIDDEN, HEADS, HEAD_DIM, LAYERS = 4096, 32, 128, 32
+print(f"{'key/value heads':>16} {'attention params / block':>26} {'cache bytes / token':>20} {'cache at 8,192 tokens':>22} {'share of MHA':>13}")
+for kv in (32, 8, 4, 1):
+    params = HIDDEN * HIDDEN + 2 * HIDDEN * (kv * HEAD_DIM) + HIDDEN * HIDDEN       # W_Q, W_K, W_V, W_O (no biases)
+    per_token = 2 * LAYERS * kv * HEAD_DIM * 2                                       # keys and values, 2 bytes each, every layer
+    name = {32: " (multi-head)", 8: " (Llama 3 8B)", 1: " (multi-query)"}.get(kv, "")
+    print(f"{str(kv) + name:>16} {params:>26,} {per_token:>20,} {per_token * 8192 / 2**30:>18.3f} GiB {per_token / (2 * LAYERS * 32 * HEAD_DIM * 2):>12.1%}")
 ```
 
----
+**Output:**
 
-## 6. Practical Hands-On Verification Workflows
-
-### Verification 1: Inspecting Parameter Invariance in CLI
-
-```bash
-python -c "
-import torch.nn as nn
-for h in [1, 2, 4, 8, 16]:
-    mha = nn.MultiheadAttention(embed_dim=256, num_heads=h, bias=False)
-    print(f'Heads: {h:<2} | Parameters: {sum(p.numel() for p in mha.parameters()):,}')
-"
-```
-
-*Expected Terminal Output:*
 ```text
-Heads: 1  | Parameters: 262,144
-Heads: 2  | Parameters: 262,144
-Heads: 4  | Parameters: 262,144
-Heads: 8  | Parameters: 262,144
-Heads: 16 | Parameters: 262,144
+ key/value heads   attention params / block  cache bytes / token  cache at 8,192 tokens  share of MHA
+ 32 (multi-head)                 67,108,864              524,288              4.000 GiB       100.0%
+  8 (Llama 3 8B)                 41,943,040              131,072              1.000 GiB        25.0%
+               4                 37,748,736               65,536              0.500 GiB        12.5%
+ 1 (multi-query)                 34,603,008               16,384              0.125 GiB         3.1%
 ```
 
-### Verification 2: Verifying Cross-Head Attention Pattern Divergence
+Going from 32 key/value heads to 8 removes 25,165,824 of the 67,108,864 attention parameters in a block (37.5%) and cuts the cache from 524,288 to 131,072 bytes per token, so an 8,192-token sequence needs 1.0 GiB instead of 4.0 GiB. Multi-query attention would be 0.125 GiB.
 
-```bash
-python -c "
-import torch, torch.nn.functional as F
-q = torch.randn(1, 2, 3, 4) # B=1, Heads=2, N=3, d=4
-k = torch.randn(1, 2, 3, 4)
-weights = F.softmax(q @ k.transpose(-2, -1) / 2.0, dim=-1)
-print('Head 0 Attention:\n', weights[0, 0].numpy().round(3))
-print('Head 1 Attention:\n', weights[0, 1].numpy().round(3))
-print('Are Heads Identical? ', torch.allclose(weights[0, 0], weights[0, 1]))
-"
+**What these numbers do not say.** They give the size of the cache. How much faster decoding gets also depends on the weights that must be read at every step, on batch size and on the hardware, so a "4x smaller cache" is not "4x faster decoding"; the papers measure the speed on their own setups.
+
+**One honest limit.** The head count is a design choice with a trade-off between expressiveness and cost, and the paper's own table shows that more is not better after a point. Whether the heads of a given trained model each do something distinct is an empirical question; the pruning study suggests that many do not.
+
+---
+
+## Hands-on lab: Count, Split and Break the Merge
+
+**Goal.** By the end you will have counted the parameters and the cache of four head layouts, seen what the merge step does when it forgets to permute, and shown that two heads reading the same keys add nothing over one.
+
+**Setup.** All programs are standard-library Python (Run button). Outputs were pasted from runs.
+
+### Step 1: Parameters and cache for MHA, GQA and MQA
+
+Run the program of the previous section and read the table. Check one row by hand: with 8 key/value heads, $W_K$ is $4096 \times (8 \times 128) = 4096 \times 1024 = 4{,}194{,}304$ numbers, and $W_V$ is the same, so the block holds $2 \times 16{,}777{,}216 + 2 \times 4{,}194{,}304 = 41{,}943{,}040$.
+
+### Step 2: The merge that forgets to permute
+
+The heads are computed as a block of shape (heads, tokens, channels) and must be put back as (tokens, heads $\times$ channels). A merge that just re-cuts the buffer is a classic layout bug. Tokens $t0$ to $t2$ with four channels each, split into 2 heads:
+
+```python
+N, H, DH = 3, 2, 2                                    # 3 tokens, 2 heads of width 2, so d_model = 4
+x = [[f"t{t}c{c}" for c in range(H * DH)] for t in range(N)]          # token t, channel c
+heads = [[row[i * DH:(i + 1) * DH] for row in x] for i in range(H)]   # split: heads[i][t] = the slice of token t for head i
+
+right = [sum((heads[i][t] for i in range(H)), []) for t in range(N)]  # merge: for every token, join its slice from every head
+flat = [cell for head in heads for token in head for cell in token]   # the buffer in (head, token, channel) order
+wrong = [flat[t * H * DH:(t + 1) * H * DH] for t in range(N)]         # cut it into rows as if it were (token, channel) order
+
+for label, rows in (("input rows", x), ("right merge", right), ("merge, no permute", wrong)):
+    print(f"{label:<18} {rows}")
+print("right merge restores the input:", right == x)
 ```
 
-*Expected Output:*
+**Output:**
+
 ```text
-Are Heads Identical? False
+input rows         [['t0c0', 't0c1', 't0c2', 't0c3'], ['t1c0', 't1c1', 't1c2', 't1c3'], ['t2c0', 't2c1', 't2c2', 't2c3']]
+right merge        [['t0c0', 't0c1', 't0c2', 't0c3'], ['t1c0', 't1c1', 't1c2', 't1c3'], ['t2c0', 't2c1', 't2c2', 't2c3']]
+merge, no permute  [['t0c0', 't0c1', 't1c0', 't1c1'], ['t2c0', 't2c1', 't0c2', 't0c3'], ['t1c2', 't1c3', 't2c2', 't2c3']]
+right merge restores the input: True
 ```
 
+The correct merge restores the input. The wrong one still produces rows of the right shape, so nothing crashes, but row 0 now holds channels of tokens 0 and 1, and row 1 holds channels of tokens 2 and 0: heads and tokens are mixed. A shape check cannot catch this; a test that merges the split of a labelled input and compares with the input can.
+
+### Change one thing and predict
+
+In part 1 of the program in Section 4, point both heads at the same keys: use `[8, 0, 8, 0]` for both. **Before you run it**, predict the two-head output.
+
+<details>
+<summary>Answer</summary>
+
+```python
+import math
+
+
+def softmax(row):
+    top = max(row)
+    e = [math.exp(v - top) for v in row]
+    return [v / sum(e) for v in e]
+
+
+def read(scores, values):
+    w = softmax(scores)
+    return [sum(w[j] * values[j][c] for j in range(len(values))) for c in range(2)]
+
+
+values = [[1.0, 0.0], [0.0, 0.0], [0.0, 1.0], [0.0, 0.0]]
+two = read([8, 0, 8, 0], values) + read([8, 0, 8, 0], values)     # both heads look at tokens 0 and 2
+print([round(v, 3) for v in two])
+```
+
+```text
+[0.5, 0.5, 0.5, 0.5]
+```
+
+Both heads give the blend $[0.5, 0.5]$, so the concatenation is just the one-head answer written twice. A second head helps only if its softmax looks somewhere different.
+</details>
+
+### Stretch
+
+A model has $d_{model} = 768$. List every head count $h \le 16$ for which $d_{head}$ is a whole number, and give the head width for each. Then compute the key-value cache per token, over 12 layers, of a 12-head model and of the same model with 4 key/value heads, in 16-bit numbers. No solution is given.
+
+### What you should have noticed
+
+The heads are slices of one matrix, so the cost does not grow with $h$; what grows is the number of independent softmaxes. The point of having several is that each can read somewhere different, and two heads reading the same keys are worth no more than one. The sharing of keys and values saves cache, at the price of some quality that the papers measured for their own models. And the whole scheme depends on a split and a merge that must agree: a shape-correct merge can still be wrong.
+
 ---
 
-## 7. Operational Validation Checkpoints
+## 5. Operational Validation Checkpoints
 
-### Scenario 1: Why Grouped-Query Attention (GQA) Over Multi-Head Attention (MHA)?
 <details>
-<summary><strong>Question:</strong> During LLM decoding, why does Grouped-Query Attention (GQA with 8 KV heads and 32 Q heads) increase generation throughput by $3\times$ to $4\times$ compared to MHA, even though both models execute roughly the same FLOPs during prefill?</summary>
+<summary><b>Checkpoint 1: Do more heads mean more parameters?</b></summary>
 
-**Answer:**
-During autoregressive token generation (the decode phase), the model generates **one token at a time**. 
-
-At this stage, the bottleneck is **GPU High Bandwidth Memory (HBM) bandwidth**, NOT raw compute (Tensor Core FLOPs). To generate a single token, the GPU must stream the entire past KV-cache from HBM into on-chip SRAM registers.
-
-Under **MHA**, a 128k context stream requires loading **2.15 GB** of KV cache per token. Memory bus bandwidth limits decoding speed.
-
-Under **GQA (4:1)**, the Key and Value heads are compressed by $4\times$, reducing the KV-cache to **0.54 GB**. Streaming 4x fewer bytes across the PCIe/NVLink bus reduces memory bandwidth pressure by 75%, directly increasing generation throughput by $3\times$ to $4\times$.
+**Analysis:** Not in the standard layout. $W_Q$ holds $h$ matrices of $d_{model} \times d_{head}$, which is $h \cdot d_{model} \cdot d_{model}/h = d_{model}^2$ numbers, and the same holds for $W_K$, $W_V$ and $W_O$, so the total is $4 d_{model}^2$ for every $h$ (576 for $d_{model} = 12$ in part 2). Biases and any change to the model width are separate matters.
 </details>
 
-### Scenario 2: Head Pruning and Redundancy in Pre-Trained Transformers
 <details>
-<summary><strong>Question:</strong> Academic research (Michel et al., "Are Sixteen Heads Really Better than One?") demonstrated that up to 40% of attention heads in pre-trained models can be pruned at test time without measurable accuracy loss. Why does pre-training require 32 heads if many are redundant at inference?</summary>
+<summary><b>Checkpoint 2: A model has $d_{model} = 768$ and a configuration of 10 heads. What is wrong?</b></summary>
 
-**Answer:**
-1. **Optimization Ensemble during Pre-Training:** During gradient descent, having 32 independent heads acts as an ensemble of search paths in latent space. Different heads randomly explore distinct feature combinations, reducing optimization friction.
-2. **Specialization Convergence:** After convergence, certain heads specialize into critical structural roles (e.g., induction heads that track repetition, syntactic dependency heads). Other heads end up learning similar or degenerate subspaces.
-3. **Structured Pruning Potential:** Because heads are independent slices, unneeded heads can be pruned post-training or converted into GQA via distillation without retraining the entire backbone.
+**Analysis:** $768 / 10 = 76.8$, which is not a whole number, so the columns cannot be divided into equal head blocks. A head count must divide the model width: 12 heads give $d_{head} = 64$ and 8 heads give 96. (Libraries commonly reject a width that is not divisible by the number of heads; the arithmetic is the reason.)
 </details>
 
-### Scenario 3: The Uneven Head Dimension Split Constraint
 <details>
-<summary><strong>Question:</strong> A developer designs a model with hidden dimension $d_{\text{model}} = 768$ and selects 10 attention heads. Why does PyTorch reject this configuration, and what is the architectural fix?</summary>
+<summary><b>Checkpoint 3: What does grouped-query attention save, and what does it leave alone?</b></summary>
 
-**Answer:**
-Multi-Head Attention partitions the hidden dimension $d_{\text{model}}$ into $h$ equal integer subspaces:
-$$d_{\text{head}} = \frac{d_{\text{model}}}{h}$$
-
-Here:
-$$d_{\text{head}} = \frac{768}{10} = 76.8$$
-
-Tensor dimensions on digital hardware must be integers; you cannot have a tensor with $76.8$ columns. 
-
-Furthermore, GPU Tensor Cores require dimensions to be multiples of 8 or 16 (preferably 64 or 128) to enable coalesced memory reads and warp-level matrix multiply primitives. 
-
-The fix is selecting a head count that divides 768 evenly: **12 heads** ($d_{\text{head}} = 64$) or **8 heads** ($d_{\text{head}} = 96$).
+**Analysis:** It shrinks $W_K$, $W_V$ and the key-value cache, since fewer key/value heads are stored: 8 instead of 32 gave 131,072 bytes per token instead of 524,288 for the Llama 3 8B shape. It leaves the number of query heads and the arithmetic of the scores unchanged: every query head still computes its own softmax. It does not by itself make decoding a given factor faster.
 </details>
 
 ---
 
-## 8. Summary & Next Steps
+## Key takeaways
 
-Multi-Head Attention enables transformers to attend to multiple semantic and syntactic perspectives concurrently. Remember:
-- Multi-Head Attention splits the feature space; it costs zero extra parameters ($4 d^2$).
-- Each head computes an independent Softmax over its own $d_{\text{model}} / h$ subspace.
-- Modern foundation models adopt Grouped-Query Attention (GQA) to slash KV-cache memory bandwidth by $4\times$ to $8\times$.
-- Tensor permutation strides must be rigorously validated to avoid feature channel scramble.
+- **What does a head count cost in parameters?** Nothing extra: the four projections hold $4 d_{model}^2$ numbers for any $h$ (576 at $d_{model} = 12$ for every $h$ from 1 to 12).
+- **And in arithmetic?** The scores took 432 multiplications, which is $n^2 d_{model}$, for every head count.
+- **What does one head fail to do?** One softmax blends: a query needing tokens 0 and 2 got $[0.5, 0.5]$ from one head, the same as with the tokens exchanged, while two heads kept both values apart.
+- **How many heads were best in the paper?** In Table 3 rows A, 1 head scored 24.9 BLEU, 8 and 16 heads 25.8 and 32 heads 25.4: a middle count worked best on that development set.
+- **Are all the heads of a trained model needed?** Often not: Michel et al. found that a large percentage can be removed at test time without significantly impacting performance.
+- **What does sharing key/value heads save?** Going from 32 to 8 key/value heads cut the Llama 3 8B cache from 524,288 to 131,072 bytes per token (1.0 GiB instead of 4.0 GiB at 8,192 tokens), without changing the number of query heads.
+- **What is the classic merge bug?** Re-cutting the (head, token, channel) buffer without permuting gives rows of the right shape that mix heads and tokens, so a shape check passes and only a round-trip test fails.
 
-Continue to [Module 09: Why Positional Information Is Needed](../09-why-positional-information-is-needed/README.md) to explore the absolute necessity of breaking permutation symmetry in transformer architectures.
+## Glossary: terms in one line
+
+- **head**: one attention computation in a $d_{head}$-wide slice, with its own softmax.
+- **head width ($d_{head}$)**: $d_{model} / h$, the length of a query or key vector inside one head.
+- **output projection ($W_O$)**: the matrix that mixes the concatenated head outputs back into $d_{model}$ columns.
+- **multi-query attention (MQA)**: all query heads share one key head and one value head.
+- **grouped-query attention (GQA)**: query heads are divided into groups, and each group shares one key head and one value head.
+- **key-value cache**: the stored keys and values of tokens already read, kept so that generation does not recompute them.
+
+---
+
+## Further Reading & Sources
+
+- [Attention Is All You Need (Vaswani et al., 2017)](https://arxiv.org/abs/1706.03762) - Section 3.2.2 (multi-head attention), Table 3 rows A (head ablation) and the attention-head figures.
+- [Are Sixteen Heads Really Better than One? (Michel, Levy and Neubig, 2019)](https://arxiv.org/abs/1905.10650) - removing heads from trained models.
+- [Fast Transformer Decoding: One Write-Head is All You Need (Shazeer, 2019)](https://arxiv.org/abs/1911.02150) - multi-query attention.
+- [GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints (Ainslie et al., 2023)](https://arxiv.org/abs/2305.13245) - grouped-query attention and uptraining.
+- [The Llama 3 Herd of Models (Meta, 2024)](https://arxiv.org/abs/2407.21783) - grouped-query attention with 8 key-value heads.
+
+---
+
+## Next
+
+Continue to **[09-why-positional-information-is-needed](../09-why-positional-information-is-needed/README.md)** to see why attention, with all its heads, cannot tell the order of the tokens by itself.
