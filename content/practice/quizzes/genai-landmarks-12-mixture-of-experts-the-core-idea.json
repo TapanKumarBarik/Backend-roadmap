@@ -12,7 +12,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Total parameters, because every expert must be loaded"
+          "text": "Total parameters, since every expert must be loaded to serve any token"
         },
         {
           "id": "b",
@@ -43,7 +43,7 @@
         },
         {
           "id": "b",
-          "text": "1,156: four experts of 280 plus a 36-parameter router"
+          "text": "1,156: four experts of 280 each plus a 36-parameter router"
         },
         {
           "id": "c",
@@ -313,7 +313,7 @@
         },
         {
           "id": "d",
-          "text": "Greater than 1000x more model capacity, with an MoE of up to 137 billion parameters"
+          "text": "Over 1000x more capacity, with an MoE of up to 137 billion parameters"
         }
       ],
       "answer": [
@@ -340,7 +340,7 @@
         },
         {
           "id": "d",
-          "text": "A random router is only moderately uneven: shares range from 87 to 186 against an even 150"
+          "text": "Only moderately uneven: shares of 87 to 186 against an even 150"
         }
       ],
       "answer": [
@@ -414,7 +414,7 @@
         },
         {
           "id": "b",
-          "text": "Memory grows by nearly the size of 8 more experts per layer, per-token arithmetic hardly changes"
+          "text": "Memory grows by 8 more experts per layer, per-token arithmetic hardly changes"
         },
         {
           "id": "c",
@@ -437,7 +437,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Exactly 0, because its logit is set to minus infinity before the softmax"
+          "text": "Exactly 0, as its logit is set to minus infinity first"
         },
         {
           "id": "b",
@@ -460,32 +460,59 @@
     {
       "id": "q18",
       "type": "single",
-      "text": "Mixtral's router for one layer is a 4096 x 8 matrix with no bias. How many parameters is that, and how does it compare with one expert's 176,160,768?",
+      "text": "Mixtral 8x7B's safetensors index has 995 tensors across 32 layers. How many tensors named like experts.N.w1.weight does the census count?",
       "options": [
         {
           "id": "a",
-          "text": "32,768, about 0.02% of one expert"
+          "text": "256, which is 32 layers x 8 experts"
         },
         {
           "id": "b",
-          "text": "262,144, about 0.15% of one expert"
+          "text": "8, one per expert, because layers reuse the same expert weights"
         },
         {
           "id": "c",
-          "text": "32,768, about 2% of one expert"
+          "text": "32, one per layer, because the experts share their w1 matrix"
         },
         {
           "id": "d",
-          "text": "4,096, about 0.002% of one expert"
+          "text": "995, since every tensor in the index belongs to an expert"
         }
       ],
       "answer": [
         "a"
       ],
-      "explanation": "4096 x 8 = 32,768, and 32,768 / 176,160,768 = 0.0186%, about 0.02% of one expert. The router is almost free in parameter terms."
+      "explanation": "Each of the 32 layers has 8 experts with three matrices each (w1, w2, w3), so 32 x 8 = 256 of each name. The layer also has 4 attention matrices, 2 norms and a router, for 31 tensors, and 32 x 31 + 3 = 995."
     },
     {
       "id": "q19",
+      "type": "single",
+      "text": "Counting Mixtral 8x22B from its config (hidden 6144, expert width 16384, 56 layers, 8 experts, top-2) gives 140,620,634,112 total and 39,152,031,744 active parameters. What share of the weights is active?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 12.5%, one expert in eight"
+        },
+        {
+          "id": "b",
+          "text": "About 50%, since two of the four experts are active"
+        },
+        {
+          "id": "c",
+          "text": "About 18.5%, the share for the 64-expert OLMoE model"
+        },
+        {
+          "id": "d",
+          "text": "About 27.8%, almost the same as for Mixtral 8x7B"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "39,152,031,744 / 140,620,634,112 = 27.8%. The same k and E and a similar expert share give nearly the same fraction as 8x7B (27.6%). 18.5% is OLMoE-1B-7B, which uses 8 of 64 experts."
+    },
+    {
+      "id": "q20",
       "type": "truefalse",
       "text": "'If a model has 27.6% as many active parameters as total parameters, it will serve 3.6 times faster than a dense model of the same total size in every setting.' Is this true?",
       "options": [

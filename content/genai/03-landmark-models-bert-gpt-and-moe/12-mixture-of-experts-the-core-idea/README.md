@@ -189,6 +189,117 @@ Four experts give 4.13 times the parameters of one FFN (4 times from the experts
 
 ---
 
+## 5. Practical CLI Workflows: Reading an MoE Model Without Downloading It
+
+A practitioner rarely loads a 90 GB checkpoint to find out what is in it. Three small files answer most questions: `config.json`, the safetensors **index** (`model.safetensors.index.json`, a list of tensor names and the model's total size in bytes), and the first few kilobytes of a weight shard, which hold a header with every tensor's shape. All three can be read with `curl` and a few lines of Python. Everything below was run on 2026-12-23 against the public `mistralai/Mixtral-8x7B-v0.1` and `mistralai/Mistral-7B-v0.1` repositories (no weights were downloaded).
+
+**Read the size-relevant fields of the config.**
+
+```bash
+curl -sL https://huggingface.co/mistralai/Mixtral-8x7B-v0.1/raw/main/config.json | python -c "import json,sys; c=json.load(sys.stdin); [print(f'{k:<26}{c[k]}') for k in ('hidden_size','intermediate_size','num_hidden_layers','num_attention_heads','num_key_value_heads','num_local_experts','num_experts_per_tok','vocab_size','tie_word_embeddings')]"
+```
+
+```text
+hidden_size               4096
+intermediate_size         14336
+num_hidden_layers         32
+num_attention_heads       32
+num_key_value_heads       8
+num_local_experts         8
+num_experts_per_tok       2
+vocab_size                32000
+tie_word_embeddings       False
+```
+
+These nine fields are the whole input of the count in the previous section. Note `num_local_experts` and `num_experts_per_tok`, the two names that mark a model as MoE in the Transformers library: a dense model's config has neither.
+
+**Count the tensors in the index.** The census script strips layer and expert numbers from every tensor name and counts what is left.
+
+```python
+import json
+import re
+import sys
+from collections import Counter
+
+# usage: python index_census.py model.safetensors.index.json
+index = json.load(open(sys.argv[1]))
+names = index["weight_map"]
+kinds = Counter(re.sub(r"\.\d+\.", ".N.", n) for n in names)        # model.layers.7.x -> model.layers.N.x
+layers = {int(m.group(1)) for n in names if (m := re.match(r"model\.layers\.(\d+)\.", n))}
+print(f"{sys.argv[1]}: {len(names)} tensors, {len(layers)} layers, total_size {index['metadata']['total_size']:,} bytes")
+for kind, count in sorted(kinds.items()):
+    print(f"  {count:>5}  {kind}")
+```
+
+```bash
+curl -sL https://huggingface.co/mistralai/Mixtral-8x7B-v0.1/raw/main/model.safetensors.index.json -o mixtral-index.json
+python index_census.py mixtral-index.json
+curl -sL https://huggingface.co/mistralai/Mistral-7B-v0.1/raw/main/model.safetensors.index.json -o mistral7b-index.json
+python index_census.py mistral7b-index.json | head -1
+```
+
+```text
+mixtral-index.json: 995 tensors, 32 layers, total_size 93,405,585,408 bytes
+      1  lm_head.weight
+      1  model.embed_tokens.weight
+    256  model.layers.N.block_sparse_moe.experts.N.w1.weight
+    256  model.layers.N.block_sparse_moe.experts.N.w2.weight
+    256  model.layers.N.block_sparse_moe.experts.N.w3.weight
+     32  model.layers.N.block_sparse_moe.gate.weight
+     32  model.layers.N.input_layernorm.weight
+     32  model.layers.N.post_attention_layernorm.weight
+     32  model.layers.N.self_attn.k_proj.weight
+     32  model.layers.N.self_attn.o_proj.weight
+     32  model.layers.N.self_attn.q_proj.weight
+     32  model.layers.N.self_attn.v_proj.weight
+      1  model.norm.weight
+mistral7b-index.json: 291 tensors, 32 layers, total_size 14,483,464,192 bytes
+```
+
+Read it like a bill of materials. Each of the 32 layers has 4 attention matrices, 2 norm vectors, one router (`gate.weight`) and 8 experts x 3 matrices: 31 tensors, and 32 x 31 + 3 (embedding, final norm, output head) = 995. The dense Mistral 7B has 9 tensors per layer (4 attention, 3 in its single feed-forward block, 2 norms) and 291 in total. Two more things the census shows: there is no `.bias` tensor anywhere (a `grep -c bias` on the index returns 0), so the router and the experts have no biases, which is why the Section 4 toy count of 36 router parameters becomes $4096 \times 8 = 32{,}768$ here; and the 8-expert structure is visible as 256 = 32 layers x 8 experts per matrix name.
+
+**Read a tensor's shape from the shard header.** A `.safetensors` file begins with 8 bytes giving the length of a JSON header, then the header itself (dtype, shape and byte offsets of every tensor in the shard). Two HTTP range requests read it.
+
+```python
+import json
+import struct
+import sys
+import urllib.request
+
+# usage: python st_header.py URL PREFIX [PREFIX ...]
+# A .safetensors file starts with 8 bytes (little-endian header length) and then a JSON header with every
+# tensor's dtype and shape, so two small range requests are enough to read shapes without downloading weights.
+url, prefixes = sys.argv[1], tuple(sys.argv[2:])
+def get(a, b):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={a}-{b}"})).read()
+n = struct.unpack("<Q", get(0, 7))[0]
+header = json.loads(get(8, 8 + n - 1))
+for name, t in header.items():
+    if name.startswith(prefixes):
+        print(f"  {name:<58} {t['dtype']:<5} {t['shape']}")
+print(f"header is {n:,} bytes long, lists {len(header) - 1} tensors")
+```
+
+```bash
+python st_header.py https://huggingface.co/mistralai/Mixtral-8x7B-v0.1/resolve/main/model-00001-of-00019.safetensors model.layers.0.block_sparse_moe.experts.0. model.layers.0.block_sparse_moe.gate model.layers.0.self_attn.
+```
+
+```text
+  model.layers.0.block_sparse_moe.experts.0.w1.weight        BF16  [14336, 4096]
+  model.layers.0.block_sparse_moe.experts.0.w2.weight        BF16  [4096, 14336]
+  model.layers.0.block_sparse_moe.experts.0.w3.weight        BF16  [14336, 4096]
+  model.layers.0.block_sparse_moe.gate.weight                BF16  [8, 4096]
+  model.layers.0.self_attn.k_proj.weight                     BF16  [1024, 4096]
+  model.layers.0.self_attn.o_proj.weight                     BF16  [4096, 4096]
+  model.layers.0.self_attn.q_proj.weight                     BF16  [4096, 4096]
+  model.layers.0.self_attn.v_proj.weight                     BF16  [1024, 4096]
+header is 6,504 bytes long, lists 51 tensors
+```
+
+The shapes confirm the arithmetic by eye. `w1` and `w3` are 14,336 x 4,096 and `w2` is 4,096 x 14,336: three matrices of 58,720,256 numbers, 176,160,768 per expert. The router `gate.weight` is 8 x 4,096. `k_proj` and `v_proj` are 1,024 x 4,096 because there are 8 key/value heads of width 128, while `q_proj` and `o_proj` are 4,096 x 4,096. The dtype is BF16, two bytes per number. A model card tells you none of this; the index and the header do, and they cannot disagree with the files.
+
+---
+
 ## Going deeper: the same count on a real model
 
 The toy has four experts and biases. A real MoE model has more, larger experts, no biases, and many other parts that are *not* duplicated. Mixtral 8x7B's Table 1 gives: `dim` 4096, 32 layers, 32 heads of width 128, 8 key/value heads, `hidden_dim` 14,336, 32,000 vocabulary entries, 8 experts, top 2. Its config on the Hugging Face Hub adds that the input embedding and output head are not tied, and the weight listing shows per layer one `gate.weight` (the router), eight experts each with three matrices (`w1`, `w2`, `w3`, the SwiGLU of Lesson 11) and two norm weights.
@@ -236,6 +347,10 @@ The `93,405,585,408` is `metadata.total_size` from the `model.safetensors.index.
 - **The router is almost free.** One router is $4096 \times 8 = 32{,}768$ numbers, about 0.002% of one layer's expert weights.
 - **Active means 2 experts in every layer, not 2 experts in total.** It is the shared parts plus 2 of the 8 experts in each of the 32 layers, and each layer picks its own two, so a token can use a different pair in each of 32 layers. That is why the paper says each token "has access to 47B parameters" yet uses only 13B.
 - **GShard did it differently.** It replaced *every other* feed-forward layer by an MoE layer (Section 2.1 of its paper); Mixtral replaces all of them.
+
+**What changes in a different MoE design.** Mixtral is one point in a design space. Reading the public config of `allenai/OLMoE-1B-7B-0924` shows another: 16 layers, `hidden_size` 2,048, but 64 experts per layer of width `intermediate_size` 1,024 and 8 of them used per token (`num_experts` 64, `num_experts_per_tok` 8). Its experts are much smaller and more numerous, and its attention has 16 key/value heads (no grouping). Its index also lists `q_norm` and `k_norm` tensors in every attention block, a detail the Mixtral count does not have. With those included, the same counting recipe lands on the byte for this model too (lab Step 4), and it shows that a "top-8 of 64" model uses a smaller fraction of its weights per token (18.5%) than a "top-2 of 8" one (27.6%). The fraction depends on the experts' share of the weights and on $k/E$, not on $k$ alone.
+
+**Why "active" is an approximation even on paper.** The active count above adds the shared parts and $k$ experts, but a token also touches the whole embedding row only for itself (one row of the embedding table, not the whole table) and the output head in full to produce logits. Counting the full embedding matrix as active, as the lesson does, overstates the weights *read* by a token and is exact for the weights that *exist*. The standard sizing practice is to use the same convention as the paper you compare with; the Mixtral paper's 13B is consistent with counting everything but the unused experts.
 
 **One honest limit.** Active parameters predict *arithmetic*, not wall-clock time. Routing adds work, experts spread over several GPUs must exchange tokens, and at a batch of one token the weights of two experts per layer still have to be read from memory. The Mixtral authors say sparse layers "are more suitable for batched workloads". Treat active-parameter ratios as a first estimate, never as a speed promise.
 
@@ -358,6 +473,52 @@ an 80 GiB GPU = 85.9 GB; Mixtral's files = 87.0 GiB
 
 "GFLOPs per token" uses the usual rule of thumb of 2 operations (one multiply, one add) per weight used, and ignores the attention scores, so it is an estimate of the matrix-multiply work only. The weights alone, 87.0 GiB, are larger than an 80 GiB GPU, before any key-value cache, while the active weights alone would be 24.0 GiB.
 
+### Step 4: Three real MoE models, one counting function
+
+The same function, applied to the size fields of three models whose configs and index files were read from the Hub (Mixtral 8x7B, Mixtral 8x22B, and OLMoE-1B-7B, which has query and key norms, so the function adds them when asked).
+
+```python
+# The size-relevant fields of three real MoE configs (read from each model's config.json on the Hub, 2026-12-23),
+# and the total_size of each model's model.safetensors.index.json (bytes of bfloat16 weights).
+MODELS = {
+    "Mixtral-8x7B-v0.1": dict(hidden=4096, ffn=14336, layers=32, heads=32, kv_heads=8, experts=8, top_k=2,
+                              vocab=32000, qk_norm=False, files=93_405_585_408),
+    "Mixtral-8x22B-v0.1": dict(hidden=6144, ffn=16384, layers=56, heads=48, kv_heads=8, experts=8, top_k=2,
+                               vocab=32000, qk_norm=False, files=281_241_268_224),
+    "OLMoE-1B-7B-0924": dict(hidden=2048, ffn=1024, layers=16, heads=16, kv_heads=16, experts=64, top_k=8,
+                             vocab=50304, qk_norm=True, files=13_838_323_712),
+}
+
+
+def count(m):
+    d, head = m["hidden"], m["hidden"] // m["heads"]
+    kv = m["kv_heads"] * head
+    attention = 2 * d * d + 2 * d * kv + (2 * d if m["qk_norm"] else 0)   # q, o, k, v (+ query and key norms)
+    expert = 3 * d * m["ffn"]
+    shared = attention + d * m["experts"] + 2 * d                          # + router + two norms
+    embed = 2 * m["vocab"] * d + d                                         # untied embeddings and head, final norm
+    total = m["layers"] * (shared + m["experts"] * expert) + embed
+    active = m["layers"] * (shared + m["top_k"] * expert) + embed
+    return total, active, expert
+
+
+print(f"{'model':<20} {'total':>16} {'active':>16} {'bf16 bytes - files':>19} {'active/total':>13} {'experts used':>13}")
+for name, m in MODELS.items():
+    total, active, expert = count(m)
+    print(f"{name:<20} {total:>16,} {active:>16,} {total * 2 - m['files']:>19,} {active / total:>12.1%} {m['top_k']:>6} of {m['experts']:<3}")
+```
+
+**Output:**
+
+```text
+model                           total           active  bf16 bytes - files  active/total  experts used
+Mixtral-8x7B-v0.1      46,702,792,704   12,879,925,248                   0        27.6%      2 of 8  
+Mixtral-8x22B-v0.1    140,620,634,112   39,152,031,744                   0        27.8%      2 of 8  
+OLMoE-1B-7B-0924        6,919,161,856    1,282,017,280                   0        18.5%      8 of 64
+```
+
+All three counts equal the bytes listed in the index files to the byte (the "bf16 bytes - files" column is 0). The ratios differ: 27.6% and 27.8% of the weights are active for the two Mixtral models, 18.5% for OLMoE. Mixtral 8x22B, with 140.6 billion parameters and 39.2 billion active, has about the same *fraction* active as the 8x7B because it has the same $k$ and $E$ and a similar expert share. OLMoE uses 8 of 64 experts, so a smaller fraction of its feed-forward weights is active; the shared parts (attention and embeddings, 2 x 50,304 x 2,048 = 206 million for the vocabulary alone) are a larger share of its active count. If the "files" difference had not been 0, the first suspects would be a tensor your function does not know about (as with OLMoE's norms before they were added) or tied embeddings.
+
 ### Stretch
 
 A layer has $d_{model} = 1024$, a SwiGLU expert of width 4096 with no biases (three matrices), 64 experts, top-2, and a bias-free router. Compute the total and the active parameter count of this one layer and the ratio between them. No solution is given.
@@ -368,24 +529,24 @@ Parameters and per-token work come apart in an MoE layer, and they come apart al
 
 ---
 
-## Operational Validation Checkpoints
+## 6. Operational Validation Checkpoints
 
 <details>
-<summary><b>Checkpoint 1: A spec sheet says "8x more parameters than our dense model". What do you conclude about memory and latency?</b></summary>
+<summary><b>Scenario 1: A spec sheet says "MoE, 8 experts, 47B parameters". You must decide how many 80 GiB GPUs to ask for. What do you check, and what do you not trust?</b></summary>
 
-**Analysis:** Memory: roughly 8 times more weights must be stored (if the extra is all expert weights, a little less because shared parts do not grow). Compute per token: it depends on $k$, not on the 8. If the model routes each token to 1 or 2 experts, per-token arithmetic is a small multiple of one dense FFN's. Latency in practice also depends on batching and on how experts are placed across devices, so ask for measurements before promising a number.
+**Analysis:** Memory follows the total, so start from 47B x 2 bytes in bfloat16, about 87 GiB, which already needs two GPUs before any cache. Do not size from "active" and do not trust the rounded headline: read the config, count with the function from this lesson, and compare with `total_size` in the safetensors index of the checkpoint you will actually load. **Check to run:** `curl` the index and compare `total_size` with `2 x` your count. A difference of exactly 0, as for Mixtral, means you understand every tensor; a small non-zero difference (OLMoE's 131,072 bytes before its norms were added) points at one tensor type you left out.
 </details>
 
 <details>
-<summary><b>Checkpoint 2: Why does an MoE layer replace the FFN and not the attention block?</b></summary>
+<summary><b>Scenario 2: You are handed an index file with 1,739 tensors and 56 layers and told it is a Mixtral. How many experts does it have, and how do you verify it?</b></summary>
 
-**Analysis:** The FFN works on each token separately, so different tokens can go to different experts without affecting each other. Attention combines information across positions, so there is no per-token unit of work to hand to an expert. The Mixtral paper states that the MoE layer "is applied independently per token and replaces the feed-forward (FFN) sub-block".
+**Analysis:** Run the census. The `experts.N.w1.weight` kind appears 448 times, and $448 / 56 = 8$ experts per layer; `w2` and `w3` give the same count, and `gate.weight` appears once per layer (56). The file you were given has the layout of Mixtral 8x22B (56 layers, 8 experts, no biases). **Check to run:** read the header of the first shard with the range-request script and confirm the router shape is `[8, 6144]` and the expert matrices are `[16384, 6144]`; shapes are the one thing a tensor-name census cannot show.
 </details>
 
 <details>
-<summary><b>Checkpoint 3: Is an MoE model with 8 experts the same as an ensemble of 8 models?</b></summary>
+<summary><b>Scenario 3: A teammate says "the router has a bias term, so your 32,768 router parameters per layer is wrong". Who is right?</b></summary>
 
-**Analysis:** No. An ensemble runs all 8 models on every input and averages them. An MoE layer runs only the chosen $k$ experts per token, and in Mixtral the choice is made again at every layer for every token. Attention, embeddings and norms are shared by all experts, which is why Mixtral's total is 46.7B and not 8 times 7B.
+**Analysis:** Look at the files, not at memory of other models. The index of Mixtral 8x7B contains no tensor with `bias` in its name (`grep -c bias` gives 0), and the shard header lists `gate.weight` with shape `[8, 4096]` and nothing else for the router. So the router is 4,096 x 8 = 32,768 numbers per layer, and the lesson's total, which matches the file size to the byte, would not match if 8 more numbers per layer were stored. (The toy layer in Section 4 does have biases; that is a property of that toy, not of Mixtral.) **Check to run:** `grep -c bias model.safetensors.index.json`, then recompute the total with a bias and see that it no longer equals the file size.
 </details>
 
 ---
@@ -397,6 +558,7 @@ Parameters and per-token work come apart in an MoE layer, and they come apart al
 - **How can the toy layer have 4.13 times the parameters at 1.13 times the cost?** Four experts of 280 parameters plus a 36-parameter router give 1,156 stored, but with top-1 a token runs one expert and the router, 316.
 - **Why does MoE replace the feed-forward block and not attention?** The FFN treats each token separately, so tokens can be routed independently, while attention mixes positions.
 - **Is "8x7B" eight times a 7B model?** No: only the feed-forward blocks are multiplied by 8 while attention, embeddings and norms are shared, so the experts hold 96.6% of the weights and the total is 46.7B, not 56B.
+- **How do you inspect an MoE checkpoint without loading it?** Read `config.json` for the sizes, count the index's tensor names for the layout (Mixtral 8x7B: 995 tensors, 256 of each of `w1`, `w2`, `w3`), and read the header of one shard with two range requests for shapes (router `[8, 4096]`, expert `[14336, 4096]`).
 - **Is a random router badly unbalanced?** Only a little: with 600 tokens the shares ranged from 87 to 186 against an even 150; the dangerous imbalance is the self-reinforcing one that Shazeer et al. saw during training.
 
 ## Glossary: terms in one line
@@ -407,6 +569,8 @@ Parameters and per-token work come apart in an MoE layer, and they come apart al
 - **total (sparse) parameters**: every weight in the model, all experts included; this sets memory.
 - **active parameters**: the weights a single token actually passes through; this sets arithmetic per token.
 - **conditional computation**: using only part of a network for each input.
+- **safetensors index**: the `model.safetensors.index.json` file that maps every tensor name to its shard and lists the total size in bytes.
+- **fine-grained experts**: many small experts with a larger top-k, as in a 64-expert, top-8 model with 1,024-wide experts.
 - **dense ensemble**: running every model on every input and combining them, which MoE avoids.
 
 ---
@@ -417,7 +581,9 @@ Parameters and per-token work come apart in an MoE layer, and they come apart al
 - [GShard: Scaling Giant Models with Conditional Computation and Automatic Sharding (Lepikhin et al., 2020)](https://arxiv.org/abs/2006.16668) - MoE in a Transformer: every other FFN layer, top-2 gating, expert capacity.
 - [Switch Transformers (Fedus, Zoph, Shazeer, 2021)](https://arxiv.org/abs/2101.03961) - top-1 routing and the expert capacity formula.
 - [Mixtral of Experts (Jiang et al., 2024)](https://arxiv.org/abs/2401.04088) - Table 1 (the configuration), Section 2.1 (the gate and active versus total parameters).
-- [Mixtral-8x7B-v0.1 on the Hugging Face Hub](https://huggingface.co/mistralai/Mixtral-8x7B-v0.1) - `config.json` and `model.safetensors.index.json` used for the count.
+- [Mixtral-8x7B-v0.1 on the Hugging Face Hub](https://huggingface.co/mistralai/Mixtral-8x7B-v0.1) - `config.json`, `model.safetensors.index.json` and the first shard's header used for the count.
+- [Mixtral-8x22B-v0.1](https://huggingface.co/mistralai/Mixtral-8x22B-v0.1) and [OLMoE-1B-7B-0924](https://huggingface.co/allenai/OLMoE-1B-7B-0924) on the Hub - `config.json` and index files used in Step 4.
+- [Mistral-7B-v0.1 on the Hugging Face Hub](https://huggingface.co/mistralai/Mistral-7B-v0.1) - the dense index used for comparison.
 
 ---
 
