@@ -177,6 +177,113 @@ Reading it:
 - **Part 2.** The three masks move earlier rows by about 3.4 to 3.9 (no mask), 0.2 (zero mask) and 0.0 ($-\infty$).
 - **Part 3.** The pad slot is slot 0, at the left. A causal mask does not hide it from later tokens, because it comes before them, so changing its contents moves the real rows by about 16. Adding the padding mask makes the change 0.0. Row 0, the query in the pad slot itself, ends up with nothing to read, and the program outputs zeros for it. That edge case is lab step 1.
 
+## 5. Practical CLI Workflows: Find the Mask in Real Files, Then Test Real Weights
+
+A mask is not only a diagram. In a real model it is a stored tensor, a configuration value, or a flag, and each can be read from the published files. This section uses the `gpt2_layer0.py` helper saved in Lesson 06, which reads single tensors out of GPT-2's safetensors file by byte range.
+
+**Step A: the mask GPT-2 stores.** The tensor listing of the GPT-2 small file contains, for every layer, a buffer called `attn.bias` of shape `[1, 1, 1024, 1024]`. Its name is misleading, since it is not a bias that is added to anything: it is the causal mask, one 1,024 by 1,024 table per layer, stored as 32-bit floats. The program reads the one of layer 0 (4 MiB) and checks it against the definition of Section 1:
+
+```python
+import json
+from gpt2_layer0 import header, floats
+
+for name in ("h.0.attn.bias", "h.0.attn.c_attn.weight", "wpe.weight"):
+    info = header[name]
+    print(f"{name:<24} {info['dtype']} {info['shape']}")
+
+mask = floats("h.0.attn.bias")                                   # the 1 x 1 x 1024 x 1024 buffer of layer 0, 4 MiB
+n = 1024
+print("distinct values in the stored mask:", sorted(set(mask)))
+lower = all((mask[i * n + j] == 1.0) == (j <= i) for i in range(n) for j in range(n))
+print("1.0 exactly where j <= i, 0.0 elsewhere:", lower, "| ones:", int(sum(mask)), "| n(n+1)/2 =", n * (n + 1) // 2)
+```
+
+**Output:**
+
+```text
+h.0.attn.bias            F32 [1, 1, 1024, 1024]
+h.0.attn.c_attn.weight   F32 [768, 2304]
+wpe.weight               F32 [1024, 768]
+distinct values in the stored mask: [0.0, 1.0]
+1.0 exactly where j <= i, 0.0 elsewhere: True | ones: 524800 | n(n+1)/2 = 524800
+```
+
+The table holds only 0.0 and 1.0, with 1.0 exactly where $j \le i$, and its 524,800 ones are $1024 \cdot 1025 / 2$, the triangle plus its diagonal. Two things follow. The mask is the same lower triangle as the one built in Section 4, so nothing about causal masking is specific to a toy. And the tensor is $1024^2$ numbers per layer, which is the size problem of the Going deeper section: this file stores 12 of them, and the table's side, 1,024, equals the model's `n_positions`, so a longer context would not fit it. This describes this file; I did not check how other versions of the library handle the mask.
+
+**Step B: what the configs say about masks and context.** Four configuration files give the context limit and, for one of them, the window:
+
+```python
+import json
+import urllib.request
+
+REPOS = ["NousResearch/Meta-Llama-3-8B", "mistralai/Mistral-7B-v0.1", "openai-community/gpt2", "google-bert/bert-base-uncased"]
+KEYS = ["sliding_window", "max_position_embeddings", "n_positions", "n_ctx", "rope_theta", "position_embedding_type"]
+for repo in REPOS:
+    url = f"https://huggingface.co/{repo}/resolve/main/config.json"
+    cfg = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "lesson-check"}), timeout=60))
+    found = {k: cfg[k] for k in KEYS if k in cfg}
+    print(f"{repo:<30} {found}")
+```
+
+**Output:**
+
+```text
+NousResearch/Meta-Llama-3-8B   {'max_position_embeddings': 8192, 'rope_theta': 500000.0}
+mistralai/Mistral-7B-v0.1      {'sliding_window': 4096, 'max_position_embeddings': 32768, 'rope_theta': 10000.0}
+openai-community/gpt2          {'n_positions': 1024, 'n_ctx': 1024}
+google-bert/bert-base-uncased  {'max_position_embeddings': 512, 'position_embedding_type': 'absolute'}
+```
+
+Mistral 7B's file has `sliding_window: 4096` next to `max_position_embeddings: 32768`, so a layer there reads at most the nearest 4,096 positions while the position limit is eight times larger. The Llama 3 8B file has no `sliding_window` key, so its attention is the plain causal mask over its 8,192 positions; GPT-2 states 1,024 twice (`n_positions` and `n_ctx`); BERT base has 512 positions and declares its position scheme `absolute`. A missing key is information: a library that finds no `sliding_window` builds the full causal mask.
+
+**Step C: the leak test on real weights.** The table of Section 3 came from a four-token toy. This program runs the same test on layer 0 of the real GPT-2, all 12 heads, with the sentence "The cat sat on the mat because it was tired" and a copy in which only the last word is changed to "happy". It first prints the attention matrix of head 0 under the causal mask, then the leak test under the three masks:
+
+```python
+from gpt2_layer0 import IDS, WORDS, H, qkv, attend
+
+HAPPY = 3772                                             # the id of " happy" in GPT-2's vocab.json
+edited = IDS[:-1] + [HAPPY]                              # "... because it was happy": only the last token differs
+q1, k1, v1 = qkv(IDS)
+q2, k2, v2 = qkv(edited)
+
+weights, _ = attend(q1, k1, v1, mask="causal")
+print("layer 0, head 0, causal mask: weight each token (row) gives to the tokens before it (columns)")
+print(" " * 9 + "".join(f"{w[:5]:>6}" for w in WORDS))
+for i, row in enumerate(weights[0]):
+    print(f"{WORDS[i]:<9}" + "".join(f"{x:6.2f}" for x in row))
+
+print("\nedit the LAST token (tired -> happy): largest change in each earlier output row, over all 12 heads")
+for mask in ("none", "zero", "causal"):
+    _, o1 = attend(q1, k1, v1, mask=mask)
+    _, o2 = attend(q2, k2, v2, mask=mask)
+    moved = [max(abs(a - b) for a, b in zip(o1[i], o2[i])) for i in range(len(IDS) - 1)]
+    print(f"{mask:<7} rows 0-8 moved by {[round(m, 3) for m in moved]}")
+```
+
+**Output:**
+
+```text
+layer 0, head 0, causal mask: weight each token (row) gives to the tokens before it (columns)
+            The   cat   sat    on   the   mat becau    it   was tired
+The        1.00  0.00  0.00  0.00  0.00  0.00  0.00  0.00  0.00  0.00
+cat        0.70  0.30  0.00  0.00  0.00  0.00  0.00  0.00  0.00  0.00
+sat        0.60  0.11  0.29  0.00  0.00  0.00  0.00  0.00  0.00  0.00
+on         0.45  0.18  0.33  0.04  0.00  0.00  0.00  0.00  0.00  0.00
+the        0.46  0.18  0.28  0.03  0.04  0.00  0.00  0.00  0.00  0.00
+mat        0.32  0.10  0.04  0.10  0.13  0.30  0.00  0.00  0.00  0.00
+because    0.27  0.10  0.15  0.04  0.09  0.15  0.20  0.00  0.00  0.00
+it         0.25  0.15  0.15  0.03  0.03  0.28  0.07  0.04  0.00  0.00
+was        0.20  0.04  0.27  0.02  0.02  0.06  0.07  0.05  0.28  0.00
+tired      0.22  0.08  0.17  0.06  0.07  0.05  0.07  0.06  0.06  0.16
+
+edit the LAST token (tired -> happy): largest change in each earlier output row, over all 12 heads
+none    rows 0-8 moved by [0.049, 0.097, 0.284, 0.346, 0.167, 0.125, 0.248, 0.156, 0.211]
+zero    rows 0-8 moved by [0.059, 0.066, 0.076, 0.088, 0.106, 0.116, 0.176, 0.26, 0.502]
+causal  rows 0-8 moved by [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+```
+
+The matrix is lower-triangular, every row sums to 1, and the first row is $[1, 0, \dots]$ because "The" can read only itself. With the mask written as $-\infty$, none of the nine earlier output rows changed, to the last digit shown. With the mask written as 0, which is the bug of Section 2, all nine moved, by 0.059 for the first row up to 0.502 for the row of "was", the word just before the edit. With no mask at all the rows moved by 0.049 to 0.346. A zero mask on real weights is therefore not a rounding error: its leak is of the same size as having no mask for the rows nearest to the edit.
+
 ---
 
 ## Going deeper: window and prefix masks, and what a mask costs
@@ -411,24 +518,30 @@ Forbidden has to mean "weight exactly 0", and only $-\infty$ gives that. A zero 
 
 ---
 
-## 5. Operational Validation Checkpoints
+## 6. Operational Validation Checkpoints
 
 <details>
 <summary><b>Checkpoint 1: Why can a decoder not simply use unmasked attention?</b></summary>
 
 **Analysis:** Training feeds the whole sequence at once and asks every position to predict the next token. If position $i$ can read position $i + 1$, the answer is in the input; the no-mask row of the leak test moved by 3.4 to 3.9 when only the last token was edited. At generation time later tokens do not exist, so whatever was learned from them is unavailable.
+
+**Check to run:** Step C on your own layer, with the mask built exactly as the training code builds it: edit the last token and require rows 0 to $n - 2$ to be identical.
 </details>
 
 <details>
 <summary><b>Checkpoint 2: A padded batch gives NaN loss. What do you check first?</b></summary>
 
 **Analysis:** Look for a row in which every key is masked. Softmax over a row of $-\infty$ produces NaN (lab step 1), and one NaN spreads through the value mix and every layer after it. Left padding makes the pad queries' rows fully masked when both a causal and a padding mask apply. The usual repairs are to give such rows a defined output (zeros, as in Section 4) and to leave padded positions out of the loss.
+
+**Check to run:** feed a batch whose first sequence is all padding, apply the real mask and padding code, and assert that no weight or loss value is NaN before training starts.
 </details>
 
 <details>
 <summary><b>Checkpoint 3: What does a sliding window give up, and what does it keep?</b></summary>
 
 **Analysis:** In one layer a token reads only the nearest $W$ positions (21 of 64 cells in the toy grid against 36 for the causal mask), so cost grows with $n \cdot W$ rather than $n^2$. It keeps long-range flow through depth: the toy stack reached 2 positions further per extra layer, and the Mistral paper reports a theoretical span of about 131K tokens at $W = 4096$. Theoretical span is not the same as how well the model uses distant tokens, which this lesson did not measure.
+
+**Check to run:** read `sliding_window` and `max_position_embeddings` from the model's `config.json` (Step B) and confirm that your serving code builds the mask with the same window; a missing key means the full causal mask.
 </details>
 
 ---
@@ -441,7 +554,8 @@ Forbidden has to mean "weight exactly 0", and only $-\infty$ gives that. A zero 
 - **How are masks combined?** By "and" on the allowed cells: a causal mask and a padding mask together forbid a cell if either does, and changing a pad slot moved real rows by about 16 until the padding mask was added.
 - **What goes wrong with a fully masked row?** Softmax over only $-\infty$ gives NaN (and without the max subtraction, a division by zero); give such rows a defined output and ignore them in the loss.
 - **Why does causality make caching possible?** The first three output rows were identical (difference 0.0) with or without the fourth token, so earlier rows never need recomputing.
-- **What does a sliding window change?** Each token reads only the nearest $W$ tokens (21 of 64 cells at $W = 3$), and reach through depth still grows layer by layer.
+- **What does a sliding window change?** Each token reads only the nearest $W$ tokens (21 of 64 cells at $W = 3$, and `sliding_window: 4096` in Mistral 7B's config), and reach through depth still grows layer by layer.
+- **What does a real model's mask look like?** GPT-2 small stores it: a `[1, 1, 1024, 1024]` buffer per layer with exactly 524,800 ones in the lower triangle, and on its real layer 0 a zero-written mask moved earlier rows by 0.059 to 0.502 while the minus-infinity mask moved them by 0.0.
 
 ## Glossary: terms in one line
 

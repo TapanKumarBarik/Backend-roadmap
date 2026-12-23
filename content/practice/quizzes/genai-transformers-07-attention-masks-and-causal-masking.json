@@ -463,6 +463,87 @@
         "c"
       ],
       "explanation": "128,000 squared is 16,384,000,000 cells; at 2 bytes that is 32.77 GB (30.52 GiB), and 16.38 GB at one byte."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What did the CLI step find stored in the GPT-2 small file under the name attn.bias?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A learned bias vector of 768 numbers that is added to the attention scores of each head"
+        },
+        {
+          "id": "b",
+          "text": "A [1, 1, 1024, 1024] table of 0.0 and 1.0 with 524,800 ones, exactly the lower triangle with its diagonal"
+        },
+        {
+          "id": "c",
+          "text": "A [1, 1, 1024, 1024] table of random numbers that is updated during training"
+        },
+        {
+          "id": "d",
+          "text": "A sinusoidal table of 1024 rows holding the positions of the tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Despite its name it is the causal mask: 1.0 exactly where j <= i. 1024 x 1025 / 2 = 524,800. Whether other library versions store the mask was not checked."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "What do the configs of Mistral 7B and Llama 3 8B say about windows and context, as read in Step B?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mistral has sliding_window 4096 with max_position_embeddings 32768; the Llama 3 file has no sliding_window key and 8192 positions"
+        },
+        {
+          "id": "b",
+          "text": "Both files have sliding_window 4096, since both are decoder-only models of the same size"
+        },
+        {
+          "id": "c",
+          "text": "Llama 3 has sliding_window 8192 and Mistral has no sliding_window key at all"
+        },
+        {
+          "id": "d",
+          "text": "Neither file says anything about context length, which lives only in the tokenizer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Step B printed those values. A missing sliding_window key means the layer reads the full causal range, so Llama 3 8B uses the plain causal mask over its positions."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "On real GPT-2 layer 0 (10 tokens, last word edited), how far did the earlier output rows move under each mask?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No mask: 0.0; zero-written mask: 0.0; minus-infinity mask: 0.5"
+        },
+        {
+          "id": "b",
+          "text": "All three masks: exactly 0.0, since the weights are trained"
+        },
+        {
+          "id": "c",
+          "text": "Zero-written mask: exactly 0.0, no mask: 0.5, minus-infinity mask: 0.059"
+        },
+        {
+          "id": "d",
+          "text": "No mask: 0.049 to 0.346; zero-written mask: 0.059 to 0.502; minus-infinity mask: exactly 0.0"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Step C printed these. On real weights the zero-written mask is not a rounding error: for the rows near the edit it leaks about as much as no mask at all."
     }
   ]
 }
