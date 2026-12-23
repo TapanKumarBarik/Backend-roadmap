@@ -1,0 +1,213 @@
+{
+  "title": "gRPC Performance and Benchmarking",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/16-grpc-deep-dive/05-performance-and-benchmarking/README.md",
+  "description": "Fair three-way REST vs gRPC benchmarking, closed-loop coordinated omission vs open-loop ghz --rps tests, Little's Law, tail latency, and server tuning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do benchmarks claiming \"gRPC is 10x faster than REST\" often mislead teams?",
+      "options": [
+        { "id": "a", "text": "Because JSON cannot be compressed" },
+        { "id": "b", "text": "They often compare a persistent gRPC channel against unpooled HTTP/1.1 REST calls that pay TCP/TLS handshakes on every request" },
+        { "id": "c", "text": "Because gRPC skips TCP completely" },
+        { "id": "d", "text": "Because REST does not support Keep-Alive" }
+      ],
+      "answer": ["b"],
+      "explanation": "Comparing persistent HTTP/2 gRPC against unpooled `requests.get()` measures connection handshake overhead (~20 ms) rather than protocol efficiency."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a microservice where each handler executes a 25 ms PostgreSQL query, roughly how much end-to-end latency difference does Protobuf vs. JSON serialization make?",
+      "options": [
+        { "id": "a", "text": "Around 20 ms (80% faster)" },
+        { "id": "b", "text": "Around 0.2–0.3 ms (statistical noise compared to the 25 ms DB query)" },
+        { "id": "c", "text": "It eliminates the database query time" },
+        { "id": "d", "text": "It doubles total latency" }
+      ],
+      "answer": ["b"],
+      "explanation": "When 95–98% of wall-clock latency is database or downstream I/O, saving ~0.3 ms on serialization barely moves p99."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the four real architectural drivers of gRPC performance?",
+      "options": [
+        { "id": "a", "text": "UDP transport, XML framing, no TLS, and single-threaded execution" },
+        { "id": "b", "text": "Binary wire framing, HTTP/2 stream multiplexing, persistent connections, and HPACK header compression" },
+        { "id": "c", "text": "Client-side SQL caching, DNS pinning, and Gzip on every 10-byte packet" },
+        { "id": "d", "text": "Disabling flow control and omitting status codes" }
+      ],
+      "answer": ["b"],
+      "explanation": "gRPC gains efficiency from compact binary Protobuf framing, HTTP/2 multiplexing over one TCP connection, persistent channels, and HPACK."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the Three-Way Benchmark Taxonomy, what is the \"Honest Baseline\" to compare against a gRPC channel?",
+      "options": [
+        { "id": "a", "text": "Naive REST opening a new TCP/TLS socket per request" },
+        { "id": "b", "text": "Pooled REST reusing persistent HTTP/1.1 Keep-Alive connections (e.g., `httpx.Client()` or Go `http.Client`)" },
+        { "id": "c", "text": "A mocked gRPC handler with no DB call vs. an unindexed REST query" },
+        { "id": "d", "text": "Sequential `curl` in a shell loop" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pooled REST with persistent Keep-Alive sockets isolates the real protocol difference (HTTP/2 + Protobuf vs. HTTP/1.1 + JSON)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is \"coordinated omission\" in closed-loop load testing (`-c 50`)?",
+      "options": [
+        { "id": "a", "text": "The server drops 50% of incoming connections" },
+        { "id": "b", "text": "Because each worker waits for a response before sending the next request, the client self-throttles when the server slows down, hiding queue buildup" },
+        { "id": "c", "text": "The load generator omits p50 latency from its report" },
+        { "id": "d", "text": "gRPC omits HTTP/2 headers under load" }
+      ],
+      "answer": ["b"],
+      "explanation": "Closed-loop concurrency caps in-flight requests, so slower server responses automatically reduce offered RPS and mask tail-latency collapse."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does open-loop load testing (`ghz --rps 2500 -z 30s`) avoid coordinated omission?",
+      "options": [
+        { "id": "a", "text": "It runs with `concurrency = 1`" },
+        { "id": "b", "text": "It injects requests at a constant arrival rate regardless of whether previous requests have completed, exposing true queueing and p99 spikes" },
+        { "id": "c", "text": "It disables TLS and Protobuf serialization" },
+        { "id": "d", "text": "It only records mean latency" }
+      ],
+      "answer": ["b"],
+      "explanation": "Open-loop generators maintain a fixed arrival rate (`--rps`), so slowdowns immediately queue requests and surface in p95/p99."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Using Little's Law ($L = \\lambda \\times W$), what is the maximum throughput of a server with `max_workers = 16` if each request takes `20 ms` (`0.02 s`)?",
+      "options": [
+        { "id": "a", "text": "320 RPS" },
+        { "id": "b", "text": "800 RPS" },
+        { "id": "c", "text": "1,600 RPS" },
+        { "id": "d", "text": "3,200 RPS" }
+      ],
+      "answer": ["b"],
+      "explanation": "$\\lambda = L / W = 16 / 0.02 = 800$ requests/sec. Offered load above 800 RPS queues and spikes p99."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does benchmarking gRPC at `concurrency = 1` fail to show its main transport advantage?",
+      "options": [
+        { "id": "a", "text": "gRPC disables HTTP/2 at concurrency 1" },
+        { "id": "b", "text": "Only one RPC is in-flight at a time, so HTTP/2 stream multiplexing is completely idle" },
+        { "id": "c", "text": "Protobuf falls back to JSON at concurrency 1" },
+        { "id": "d", "text": "The server refuses connections below concurrency 10" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sequential calls (`concurrency = 1`) never interleave concurrent streams on the HTTP/2 connection."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Enabling Gzip compression on small (< 1 KB) gRPC payloads over a 10 Gbps datacenter LAN usually degrades p99 latency and throughput.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "For payloads under ~1 KB on fast LANs, CPU compression/decompression overhead far exceeds the tiny wire savings."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the 14× Migration Fiasco war story, why did migrating 24 services to gRPC only reduce production p99 from 184 ms to 182 ms?",
+      "options": [
+        { "id": "a", "text": "Go gRPC was slower than Python" },
+        { "id": "b", "text": "The original benchmark compared unpooled `requests.get()` and mocked handlers against real SQL queries in production" },
+        { "id": "c", "text": "HTTP/2 was disabled in Kubernetes" },
+        { "id": "d", "text": "HPACK compression corrupted headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "In production, 95%+ of latency came from SQL queries and downstream I/O, not serialization."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Python gRPC servers, how does setting `(\"grpc.so_reuseport\", 1)` with `multiprocessing` improve throughput?",
+      "options": [
+        { "id": "a", "text": "It disables the Python interpreter" },
+        { "id": "b", "text": "It lets multiple worker processes bind the same port so the OS kernel distributes connections across CPU cores" },
+        { "id": "c", "text": "It converts gRPC calls to UDP" },
+        { "id": "d", "text": "It increases the default TLS key size" }
+      ],
+      "answer": ["b"],
+      "explanation": "`SO_REUSEPORT` allows one process per CPU core to listen on `:50051`, scaling beyond single-process GIL and thread-pool limits."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Go's `grpc.NewServer(...)`, which options tune HTTP/2 flow-control buffers and stream concurrency?",
+      "options": [
+        { "id": "a", "text": "`grpc.InitialWindowSize`, `grpc.InitialConnWindowSize`, and `grpc.MaxConcurrentStreams`" },
+        { "id": "b", "text": "`grpc.EnableJSON` and `grpc.DisableHTTP2`" },
+        { "id": "c", "text": "`grpc.ForceSingleStream`" },
+        { "id": "d", "text": "`grpc.MaxIdleThreads`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enlarging `InitialWindowSize` / `InitialConnWindowSize` and `MaxConcurrentStreams` prevents HTTP/2 flow-control stalls under high concurrency."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Before trusting a `ghz` benchmark's reported RPS and latency histogram, what must you check in the status code distribution?",
+      "options": [
+        { "id": "a", "text": "That at least 10% of requests returned `UNAVAILABLE`" },
+        { "id": "b", "text": "That `[OK]` accounts for 100% of responses (zero error rate), because fast failures artificially lower average latency" },
+        { "id": "c", "text": "That `Fastest` is 0 ms" },
+        { "id": "d", "text": "That `Average` equals `Slowest`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fast-failing errors (e.g., immediate `UNAVAILABLE` or `RESOURCE_EXHAUSTED`) skew latency downward and invalidate throughput claims."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which metric percentiles should you report when comparing gRPC vs. REST load tests?",
+      "options": [
+        { "id": "a", "text": "Only the arithmetic mean (`Average`)" },
+        { "id": "b", "text": "Tail percentiles such as `p95` and `p99` alongside `p50` and error rates" },
+        { "id": "c", "text": "Only `Fastest`" },
+        { "id": "d", "text": "Only total byte count" }
+      ],
+      "answer": ["b"],
+      "explanation": "Averages hide tail latency spikes caused by queueing, GC pauses, or thread-pool saturation; `p95` and `p99` expose them."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Node.js `tunedServer.ts` example, why is `'grpc.default_compression_algorithm': 0` configured?",
+      "options": [
+        { "id": "a", "text": "To disable compression for small payloads so CPU cycles aren't wasted" },
+        { "id": "b", "text": "To enable maximum Brotli compression" },
+        { "id": "c", "text": "To disable HTTP/2" },
+        { "id": "d", "text": "To force Gzip on all responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting compression algorithm to `0` disables compression overhead for small microservice messages."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: The primary production reasons to adopt gRPC are strong `.proto` contracts, code generation, and native streaming—not a guaranteed 10× end-to-end speedup over pooled REST.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "In I/O-bound microservices, contracts, type safety, and streaming are gRPC's biggest wins."
+    }
+  ]
+}

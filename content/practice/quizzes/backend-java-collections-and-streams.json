@@ -1,0 +1,213 @@
+{
+  "title": "Collections and Streams",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/20-java-for-backend-engineers/02-collections-and-streams/README.md",
+  "description": "Java Collections time complexities, HashMap internals, equals/hashCode contract, ConcurrentHashMap, Stream pipelines, and parallelStream pitfalls.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which collection gives `O(1)` average-time membership checks (`contains`) while preserving insertion order?",
+      "options": [
+        { "id": "a", "text": "ArrayList" },
+        { "id": "b", "text": "TreeSet" },
+        { "id": "c", "text": "LinkedHashSet" },
+        { "id": "d", "text": "PriorityQueue" }
+      ],
+      "answer": ["c"],
+      "explanation": "`LinkedHashSet` combines a hash table (`O(1)` average lookup) with a doubly-linked list to preserve insertion order."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which class is recommended over `LinkedList` and legacy `Stack` for implementing a FIFO queue or LIFO stack in modern Java?",
+      "options": [
+        { "id": "a", "text": "Vector" },
+        { "id": "b", "text": "ArrayDeque" },
+        { "id": "c", "text": "HashSet" },
+        { "id": "d", "text": "TreeMap" }
+      ],
+      "answer": ["b"],
+      "explanation": "`ArrayDeque` uses a contiguous resizable array with `O(1)` amortized head/tail operations and far better cache locality than `LinkedList`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You override `equals()` on a `CustomerKey` class but forget to override `hashCode()`. What happens when you use `CustomerKey` in a `HashMap`?",
+      "options": [
+        { "id": "a", "text": "`javac` refuses to compile the `HashMap`" },
+        { "id": "b", "text": "Two equal keys may return different `hashCode()` values, causing `map.get()` to miss existing entries" },
+        { "id": "c", "text": "`HashMap` automatically falls back to `TreeMap` comparison" },
+        { "id": "d", "text": "The JVM throws `OutOfMemoryError` immediately" }
+      ],
+      "answer": ["b"],
+      "explanation": "If `a.equals(b)` is true, `a.hashCode() == b.hashCode()` MUST hold; otherwise `HashMap` searches the wrong bucket and fails to find `b`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Java 8+, what does `HashMap` do when a single bucket accumulates more than 8 colliding entries (and capacity is at least 64)?",
+      "options": [
+        { "id": "a", "text": "Drops new entries silently" },
+        { "id": "b", "text": "Converts the bucket from a linked list to a balanced red-black tree (`O(log n)` worst case)" },
+        { "id": "c", "text": "Throws `HashCollisionException`" },
+        { "id": "d", "text": "Switches to `ConcurrentHashMap`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Treeifying heavily collided buckets bounds worst-case lookup to `O(log n)` instead of degrading to `O(n)`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is `ConcurrentHashMap` preferred over a plain `HashMap` for an in-memory cache shared across HTTP request threads?",
+      "options": [
+        { "id": "a", "text": "`ConcurrentHashMap` persists entries to disk" },
+        { "id": "b", "text": "Plain `HashMap` is not thread-safe and can lose updates or corrupt structure under concurrent writes, whereas `ConcurrentHashMap` provides thread-safe lock-free reads and fine-grained locking" },
+        { "id": "c", "text": "`ConcurrentHashMap` allows `null` keys and values" },
+        { "id": "d", "text": "`ConcurrentHashMap` sorts keys alphabetically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Plain `HashMap` is unsafe for concurrent writes. `ConcurrentHashMap` uses CAS and per-bin synchronization for high-concurrency thread safety (note: it disallows `null` keys/values)."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "`ConcurrentHashMap` allows `null` keys and `null` values just like `HashMap`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`ConcurrentHashMap` throws `NullPointerException` on `null` keys or values because `get(key) == null` must unambiguously mean 'key absent' in concurrent code."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which `Map` implementation keeps keys in sorted order and supports range queries like `subMap(from, to)` in `O(log n)` time?",
+      "options": [
+        { "id": "a", "text": "HashMap" },
+        { "id": "b", "text": "LinkedHashMap" },
+        { "id": "c", "text": "TreeMap" },
+        { "id": "d", "text": "IdentityHashMap" }
+      ],
+      "answer": ["c"],
+      "explanation": "`TreeMap` is a Red-Black tree implementing `NavigableMap`, keeping keys sorted in `O(log n)` time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the time complexity of checking `blockedIds.contains(id)` inside a loop over `N` orders if `blockedIds` is an `ArrayList` of size `M`?",
+      "options": [
+        { "id": "a", "text": "O(N + M)" },
+        { "id": "b", "text": "O(N * M)" },
+        { "id": "c", "text": "O(1)" },
+        { "id": "d", "text": "O(log N)" }
+      ],
+      "answer": ["b"],
+      "explanation": "`ArrayList.contains()` scans linearly (`O(M)`), turning an `N`-iteration loop into `O(N * M)`. Converting `blockedIds` to a `HashSet` reduces this to `O(N + M)`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When does a Java `Stream` pipeline execute its `filter()` and `map()` lambdas?",
+      "options": [
+        { "id": "a", "text": "Immediately when `.filter()` is called" },
+        { "id": "b", "text": "Lazily, only when a terminal operation like `.toList()` or `.collect()` is invoked" },
+        { "id": "c", "text": "During `javac` compilation" },
+        { "id": "d", "text": "On a background GC thread" }
+      ],
+      "answer": ["b"],
+      "explanation": "Intermediate Stream operations are lazy; they only build the pipeline and execute when a terminal operation triggers evaluation."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if you call `Collectors.toMap(Order::customerId, Function.identity())` on a stream where two orders share the same `customerId`?",
+      "options": [
+        { "id": "a", "text": "The second order silently overwrites the first" },
+        { "id": "b", "text": "It throws `IllegalStateException: Duplicate key`" },
+        { "id": "c", "text": "It returns a `Map<String, List<Order>>`" },
+        { "id": "d", "text": "It skips the second order" }
+      ],
+      "answer": ["b"],
+      "explanation": "The 2-argument `Collectors.toMap` throws `IllegalStateException` on duplicate keys; pass a merge function `(a, b) -> b` or use `Collectors.groupingBy`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `Stream` operation flattens a `List<Order>` where each `Order` contains a `List<LineItem>` into a single `Stream<LineItem>`?",
+      "options": [
+        { "id": "a", "text": "map(Order::items)" },
+        { "id": "b", "text": "flatMap(o -> o.items().stream())" },
+        { "id": "c", "text": "peek(Order::items)" },
+        { "id": "d", "text": "distinct()" }
+      ],
+      "answer": ["b"],
+      "explanation": "`flatMap` maps each element to a stream and concatenates all resulting streams into one flat stream."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is calling `parallelStream()` to make blocking HTTP or database calls inside a web service dangerous?",
+      "options": [
+        { "id": "a", "text": "`parallelStream()` only works on `Set`s" },
+        { "id": "b", "text": "It blocks threads in the shared global `ForkJoinPool.commonPool()`, starving unrelated async tasks across the JVM" },
+        { "id": "c", "text": "`parallelStream()` disables TLS encryption" },
+        { "id": "d", "text": "`parallelStream()` always runs sequentially on Java 21" }
+      ],
+      "answer": ["b"],
+      "explanation": "`parallelStream()` shares `ForkJoinPool.commonPool()` (sized to CPU cores - 1). Blocking those threads on I/O stalls other `parallelStream` and `CompletableFuture` tasks."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A Java `Stream` can be stored in a field and iterated multiple times with different terminal operations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Streams are single-use. Reusing a consumed stream throws `IllegalStateException: stream has already been operated upon or closed`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What kind of list does Java 16+'s `stream.toList()` return?",
+      "options": [
+        { "id": "a", "text": "A mutable `ArrayList`" },
+        { "id": "b", "text": "An unmodifiable `List` (attempts to `.add()` throw `UnsupportedOperationException`)" },
+        { "id": "c", "text": "A thread-safe `CopyOnWriteArrayList`" },
+        { "id": "d", "text": "A `LinkedList`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`stream.toList()` returns an unmodifiable list (unlike `Collectors.toList()`, which makes no mutability guarantee but typically returns an `ArrayList`)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if you insert a mutable object into a `HashSet` and then mutate a field used in its `hashCode()`?",
+      "options": [
+        { "id": "a", "text": "`HashSet` automatically re-hashes the object" },
+        { "id": "b", "text": "`set.contains(obj)` may return `false` because the object is stranded in the old hash bucket" },
+        { "id": "c", "text": "The object is garbage-collected immediately" },
+        { "id": "d", "text": "The JVM throws `ConcurrentModificationException`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`HashSet` does not re-index mutated elements; changing `hashCode()` after insertion breaks future lookups and removals."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which collector groups `Order` objects by `status` and counts how many orders exist per status?",
+      "options": [
+        { "id": "a", "text": "Collectors.groupingBy(Order::status, Collectors.counting())" },
+        { "id": "b", "text": "Collectors.toList()" },
+        { "id": "c", "text": "Collectors.joining()" },
+        { "id": "d", "text": "Collectors.averagingLong(Order::totalCents)" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Collectors.groupingBy(Order::status, Collectors.counting())` produces a `Map<String, Long>` mapping each status to its count."
+    }
+  ]
+}

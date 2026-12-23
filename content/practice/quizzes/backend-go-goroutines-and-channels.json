@@ -1,0 +1,211 @@
+{
+  "title": "Goroutines and Channels",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/18-go-for-backend-engineers/03-goroutines-and-channels/README.md",
+  "description": "Go's M:N scheduler, unbuffered vs. buffered channels, closing semantics, select multiplexing, timeouts, worker pools, and avoiding goroutine leaks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Go's M:N scheduler do?",
+      "options": [
+        { "id": "a", "text": "Creates one dedicated OS thread for every goroutine" },
+        { "id": "b", "text": "Multiplexes many lightweight goroutines (`G`) onto a smaller pool of OS threads (`M`) via logical processors (`P`)" },
+        { "id": "c", "text": "Runs all goroutines sequentially on a single core like Node.js" },
+        { "id": "d", "text": "Spawns a new Linux process for every channel" }
+      ],
+      "answer": ["b"],
+      "explanation": "Go's M:N scheduler maps `G` goroutines onto `M` OS threads using `P` (`GOMAXPROCS`) logical processors."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When does a send `ch <- val` on an unbuffered channel (`make(chan int)`) unblock?",
+      "options": [
+        { "id": "a", "text": "Immediately, without waiting" },
+        { "id": "b", "text": "Only when another goroutine is ready to receive from `ch`" },
+        { "id": "c", "text": "After 1 millisecond" },
+        { "id": "d", "text": "Only when `ch` is closed" }
+      ],
+      "answer": ["b"],
+      "explanation": "An unbuffered channel is a synchronous rendezvous: both sender and receiver must be ready for the transfer to complete."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when a goroutine executes `ch <- 42` on a closed channel?",
+      "options": [
+        { "id": "a", "text": "The value is silently dropped" },
+        { "id": "b", "text": "It blocks forever" },
+        { "id": "c", "text": "It causes a runtime panic: `send on closed channel`" },
+        { "id": "d", "text": "It reopens the channel automatically" }
+      ],
+      "answer": ["c"],
+      "explanation": "Sending to a closed channel (or closing an already closed channel) always panics in Go."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `v, ok := <-ch` return once `ch` has been closed and all buffered values have been read?",
+      "options": [
+        { "id": "a", "text": "It blocks forever" },
+        { "id": "b", "text": "It panics" },
+        { "id": "c", "text": "It returns immediately with `v` as the zero value and `ok == false`" },
+        { "id": "d", "text": "It returns the last sent value with `ok == true`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Receiving from a closed, empty channel never blocks; it yields the element type's zero value and `ok = false`."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "In Go, it is a best practice for the *receiver* goroutine to call `close(ch)` when it wants to stop reading.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Only the sender should close a channel. If a receiver closes a channel while a sender is still writing, the sender will panic."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If multiple `case` branches in a `select` statement are ready simultaneously, how does Go choose which one to execute?",
+      "options": [
+        { "id": "a", "text": "Always the first case in source order" },
+        { "id": "b", "text": "Always the last case" },
+        { "id": "c", "text": "Uniformly at random among the ready cases" },
+        { "id": "d", "text": "It executes all ready cases in parallel" }
+      ],
+      "answer": ["c"],
+      "explanation": "`select` chooses one ready case pseudo-randomly so no channel starves another."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does a `default:` branch inside a `select` statement do?",
+      "options": [
+        { "id": "a", "text": "Makes the `select` non-blocking—it runs `default` immediately if no other case is ready" },
+        { "id": "b", "text": "Runs after a 5-second timeout" },
+        { "id": "c", "text": "Catches panics from any channel" },
+        { "id": "d", "text": "Closes all channels in the `select`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `default` case makes `select` non-blocking; without `default`, `select` blocks until at least one case can proceed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can `ch := make(chan Result)` (unbuffered) inside a timeout-protected function cause a goroutine leak?",
+      "options": [
+        { "id": "a", "text": "Unbuffered channels are never garbage collected" },
+        { "id": "b", "text": "If the caller exits via `<-ctx.Done()`, the child goroutine blocks forever on `ch <- res` with no receiver" },
+        { "id": "c", "text": "Unbuffered channels crash when `ctx` is canceled" },
+        { "id": "d", "text": "Go limits unbuffered channels to 10 per process" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without a buffer (e.g. `make(chan Result, 1)`) or a `select` on `<-ctx.Done()`, the child goroutine remains parked forever on the unbuffered send."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `for v := range ch` do?",
+      "options": [
+        { "id": "a", "text": "Reads one value from `ch` and stops" },
+        { "id": "b", "text": "Continuously receives values from `ch` until `ch` is closed and drained" },
+        { "id": "c", "text": "Closes `ch` automatically after 10 items" },
+        { "id": "d", "text": "Iterates over the channel's buffer capacity without blocking" }
+      ],
+      "answer": ["b"],
+      "explanation": "`for v := range ch` blocks waiting for values and exits cleanly once the sender closes `ch` and all buffered items are consumed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens when you try to receive from a `nil` channel (`var ch chan int; <-ch`)?",
+      "options": [
+        { "id": "a", "text": "It returns `0` immediately" },
+        { "id": "b", "text": "It panics with `nil channel`" },
+        { "id": "c", "text": "It blocks forever" },
+        { "id": "d", "text": "It allocates a new channel" }
+      ],
+      "answer": ["c"],
+      "explanation": "Sending to or receiving from a `nil` channel blocks forever, which is used to disable a `select` case by setting its channel to `nil`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of directional channel types like `jobs <-chan Job` and `results chan<- Result` in function parameters?",
+      "options": [
+        { "id": "a", "text": "They double channel throughput" },
+        { "id": "b", "text": "They enforce at compile time that the function can only receive from `jobs` and only send to `results`" },
+        { "id": "c", "text": "They automatically close the channel when the function returns" },
+        { "id": "d", "text": "They make channels thread-safe (normal channels are not)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Directional channel types document intent and prevent accidental sends, receives, or closes on the wrong side of a pipeline at compile time."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is calling `time.After(5 * time.Second)` inside a tight `for { select { ... } }` loop an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "`time.After` blocks the entire OS thread" },
+        { "id": "b", "text": "Every loop iteration allocates a new `time.Timer` that cannot be freed until it expires, causing memory/GC spikes" },
+        { "id": "c", "text": "`time.After` is not accurate to milliseconds" },
+        { "id": "d", "text": "`time.After` panics after 1,000 calls" }
+      ],
+      "answer": ["b"],
+      "explanation": "Under high message rates, `time.After` creates thousands of live timers per second; reuse a single `time.NewTimer` with `Reset` and `defer timer.Stop()`."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A buffered channel `make(chan int, 10)` blocks the sender only when all 10 buffer slots are full.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Buffered sends proceed immediately while `len(ch) < cap(ch)` and block only when the buffer is full."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is a bounded worker pool preferred over `for _, job := range jobs { go process(job) }` for 100,000 database tasks?",
+      "options": [
+        { "id": "a", "text": "Go crashes if more than 1,000 goroutines exist" },
+        { "id": "b", "text": "Unbounded goroutines can overwhelm downstream DB connection pools, memory, and file descriptors" },
+        { "id": "c", "text": "Worker pools bypass the Go scheduler" },
+        { "id": "d", "text": "Goroutines in a `for` loop run sequentially" }
+      ],
+      "answer": ["b"],
+      "explanation": "While goroutines themselves are cheap, unbounded concurrency pushes backpressure onto finite resources like DB connections and upstream APIs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does Go's `netpoller` keep a single OS thread busy when 5,000 goroutines are waiting on HTTP responses?",
+      "options": [
+        { "id": "a", "text": "It uses busy-waiting spin loops" },
+        { "id": "b", "text": "It parks waiting goroutines using OS I/O multiplexing (`epoll`/`kqueue`/IOCP) and runs ready goroutines on the thread" },
+        { "id": "c", "text": "It spawns 5,000 OS threads" },
+        { "id": "d", "text": "It drops idle connections after 10 ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "The runtime netpoller integrates with OS async I/O (`epoll`/`kqueue`/IOCP) so waiting goroutines consume zero OS threads until their socket is ready."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Closing a channel is safe to do multiple times (`close(ch); close(ch)`) as a defensive cleanup.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Closing an already-closed channel panics (`close of closed channel`). Use `sync.Once` or a single owner goroutine to ensure a channel is closed at most once."
+    }
+  ]
+}

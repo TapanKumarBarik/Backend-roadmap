@@ -1,0 +1,211 @@
+{
+  "title": "Ownership and Borrowing",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/21-rust-for-backend-engineers/01-ownership-and-borrowing/README.md",
+  "description": "Ownership transfers (moves), stack copies, immutable and mutable borrowing (&T / &mut T), aliasing XOR mutability, and lifetimes in Rust.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when you execute `let s2 = s1;` where `s1` is a `String`?",
+      "options": [
+        { "id": "a", "text": "Both `s1` and `s2` point to the same heap buffer and both remain usable" },
+        { "id": "b", "text": "Ownership moves from `s1` to `s2`, and `s1` can no longer be used" },
+        { "id": "c", "text": "Rust automatically deep-copies the heap buffer into `s2`" },
+        { "id": "d", "text": "`s1` is garbage collected on the next tick" }
+      ],
+      "answer": ["b"],
+      "explanation": "`String` is not `Copy`, so assignment performs a move: `s2` becomes the sole owner and `s1` is invalidated at compile time."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which rule governs immutable (`&T`) and mutable (`&mut T`) borrows in Rust?",
+      "options": [
+        { "id": "a", "text": "You can have multiple `&mut T` references as long as they are on the same thread" },
+        { "id": "b", "text": "You can have any number of `&T` OR exactly one `&mut T`, never both at the same time" },
+        { "id": "c", "text": "You can have one `&T` and one `&mut T` simultaneously" },
+        { "id": "d", "text": "References are always mutable unless marked `const`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The aliasing XOR mutability rule guarantees either multiple readers or a single exclusive writer, preventing data races and dangling pointers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When does Rust free the heap memory owned by a `Vec<u8>`?",
+      "options": [
+        { "id": "a", "text": "When a background garbage collector runs" },
+        { "id": "b", "text": "Deterministically when its owning variable goes out of scope (`drop`)" },
+        { "id": "c", "text": "Only when the process exits" },
+        { "id": "d", "text": "When you manually call `free()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rust inserts `drop()` automatically at the scope exit of the owning variable."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Primitive stack types like `i32`, `u16`, and `bool` implement `Copy`, so assigning them duplicates the value without invalidating the original variable.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Types implementing `Copy` are duplicated bitwise on assignment, leaving the original binding valid."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should a Rust function parameter accept `&str` instead of `&String`?",
+      "options": [
+        { "id": "a", "text": "`&String` is deprecated in Rust 2021" },
+        { "id": "b", "text": "`&str` accepts string literals, `&String` (via deref coercion), and string slices without forcing allocation" },
+        { "id": "c", "text": "`&str` is mutable by default" },
+        { "id": "d", "text": "`&String` cannot be passed across function boundaries" }
+      ],
+      "answer": ["b"],
+      "explanation": "`&str` is more general: both `&String` and `&'static str` literals coerce to `&str` seamlessly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does compiler error `E0382` ('borrow of moved value') mean?",
+      "options": [
+        { "id": "a", "text": "You tried to use a variable after its ownership was moved elsewhere" },
+        { "id": "b", "text": "You forgot a semicolon at the end of a statement" },
+        { "id": "c", "text": "Your `Cargo.toml` is missing a dependency" },
+        { "id": "d", "text": "You divided by zero at compile time" }
+      ],
+      "answer": ["a"],
+      "explanation": "`E0382` indicates a use-after-move: pass a reference (`&val`) instead of moving `val`, or `.clone()` if independent ownership is needed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does `fn bad() -> &str { let s = String::from(\"hi\"); &s }` fail to compile?",
+      "options": [
+        { "id": "a", "text": "`String::from` cannot be called inside a function" },
+        { "id": "b", "text": "`s` is dropped when `bad()` returns, so `&s` would be a dangling reference" },
+        { "id": "c", "text": "Functions cannot return `&str` in Rust" },
+        { "id": "d", "text": "`&s` must be marked `mut`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning a reference to a local variable creates a dangling pointer; the function should return an owned `String`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the performance risk of calling `.clone()` everywhere to satisfy the borrow checker?",
+      "options": [
+        { "id": "a", "text": "It disables multi-threading" },
+        { "id": "b", "text": "It allocates and copies heap data repeatedly, increasing latency and memory churn" },
+        { "id": "c", "text": "It turns release builds into debug builds" },
+        { "id": "d", "text": "It causes memory leaks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Excessive `.clone()` calls allocate new heap buffers on every request. Prefer borrowing (`&T`, `&str`) when read-only access suffices."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In Rust, you must explicitly annotate lifetime parameters (`'a`) on every function that takes a reference.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Lifetime elision rules allow `rustc` to infer lifetimes automatically in most single-reference and `&self` method signatures."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does holding `let first = &vec[0];` and then calling `vec.push(x);` before using `first` again fail with `E0502`?",
+      "options": [
+        { "id": "a", "text": "`Vec::push` can reallocate the underlying buffer, which would invalidate `first`" },
+        { "id": "b", "text": "`Vec` elements cannot be indexed with `[0]`" },
+        { "id": "c", "text": "`first` must be declared `static`" },
+        { "id": "d", "text": "`push` only works on arrays, not `Vec`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`vec.push` requires `&mut vec`, which conflicts with the active immutable borrow `first`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Clippy lint helps identify unnecessary `.clone()` calls in your codebase?",
+      "options": [
+        { "id": "a", "text": "clippy::redundant_clone" },
+        { "id": "b", "text": "clippy::no_heap" },
+        { "id": "c", "text": "clippy::borrow_only" },
+        { "id": "d", "text": "clippy::zero_copy" }
+      ],
+      "answer": ["a"],
+      "explanation": "`clippy::redundant_clone` flags `.clone()` calls where the original value is not used again or can be moved/borrowed."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a lifetime annotation like `'a` in `fn longest<'a>(x: &'a str, y: &'a str) -> &'a str` tell the compiler?",
+      "options": [
+        { "id": "a", "text": "It forces `x` and `y` to live for the entire program duration" },
+        { "id": "b", "text": "The returned reference will not outlive the shorter of the two input references `x` and `y`" },
+        { "id": "c", "text": "It allocates `x` and `y` on the heap" },
+        { "id": "d", "text": "It makes the function asynchronous" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lifetime annotations do not change how long values live; they describe the relationship between input and output reference scopes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is `&mut T` in Rust?",
+      "options": [
+        { "id": "a", "text": "A shared read-only reference" },
+        { "id": "b", "text": "An exclusive mutable reference" },
+        { "id": "c", "text": "A raw nullable C pointer" },
+        { "id": "d", "text": "A heap-allocated smart pointer" }
+      ],
+      "answer": ["b"],
+      "explanation": "`&mut T` grants exclusive read-write access to `T` without taking ownership."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A struct that holds a `&str` field instead of `String` requires an explicit lifetime parameter on the struct definition.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Structs storing references must declare a lifetime parameter (e.g., `struct View<'a> { name: &'a str }`) so the compiler can verify the struct doesn't outlive the referenced data."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which slice type should a function accept when it only needs to read a contiguous list of bytes without taking ownership?",
+      "options": [
+        { "id": "a", "text": "Vec<u8>" },
+        { "id": "b", "text": "&[u8]" },
+        { "id": "c", "text": "&mut Vec<u8>" },
+        { "id": "d", "text": "Box<[u8]>" }
+      ],
+      "answer": ["b"],
+      "explanation": "`&[u8]` is a borrowed byte slice that works with `Vec<u8>`, arrays `[u8; N]`, and sub-slices without allocation."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens if you try to create two `&mut` references to the same `Config` struct at the same time?",
+      "options": [
+        { "id": "a", "text": "It compiles and uses a runtime mutex automatically" },
+        { "id": "b", "text": "The compiler rejects it with `E0499` (cannot borrow as mutable more than once at a time)" },
+        { "id": "c", "text": "It compiles in debug mode only" },
+        { "id": "d", "text": "The second reference silently becomes immutable" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rust enforces at most one active `&mut` reference to a value in a given scope."
+    }
+  ]
+}

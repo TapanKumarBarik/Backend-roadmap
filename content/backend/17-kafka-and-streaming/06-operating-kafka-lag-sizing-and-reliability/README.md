@@ -1,8 +1,33 @@
 # Module 06: Operating Kafka — Lag, Sizing and Reliability
 
+<!-- hero: hld -->
+**Track 17: Kafka & Streaming · Lesson 7 of 8** · Prerequisites: [00-producer-internals-acks-idempotence-and-partitioning](../00-producer-internals-acks-idempotence-and-partitioning/README.md), [01-consumer-groups-and-rebalancing-in-depth](../01-consumer-groups-and-rebalancing-in-depth/README.md)
+
+> [!sixty]
+> 1. **Never alert on aggregate `sum(kafka_consumergroup_lag)` across a group.** One frozen poison-pill partition gets masked by 47 healthy partitions; always alert on **`max by (partition)`** converted to time ($\text{lag\_seconds} = \text{lag\_records} / \text{rate}$) and its derivative ($\text{deriv}(\text{lag}) > 0$).
+> 2. **Size partition counts up front using $\max(T/P, T/C, K) \times 1.3$.** Adding partitions later changes `hash(key) % N` and breaks per-key ordering; over-partitioning inflates open file handles and broker failover recovery time.
+> 3. **Separate transient errors from permanent poison pills.** Retry transient DB/network blips with exponential backoff, then route permanent decode/schema failures to a **Dead-Letter Queue (DLQ)** with diagnostic headers (`original_topic`, `original_partition`, `original_offset`, `error_reason`) and commit the offset.
+> 4. **Never enable `unclean.leader.election.enable=true` on durable topics.** Electing an out-of-sync replica when all ISR members fail silently truncates committed messages.
+> 5. **Know the DLQ ordering trade-off.** Advancing past a poison pill unblocks the partition, but skips that key's failed event—so systems with strict per-key state machines must pause and page instead of auto-skipping.
+
 > [!TIP]
 > **The Golden Rule of Kafka Production Operations:**
 > Never monitor consumer lag as an aggregate group record count—a single poisoned partition will freeze while 49 healthy partitions mask the failure. Always evaluate lag **per-partition converted to time** ($\text{lag\_seconds} = \text{lag\_records} / \text{processing\_rate}$) and alert on its derivative ($\text{deriv}(\text{lag}) > 0$). To prevent infinite partition blockades, classify transient vs. permanent errors and route unparseable poison pills to a Dead-Letter Queue (DLQ) with rich diagnostic headers.
+
+## Roadmap
+
+In production, Kafka outages rarely announce themselves with a broker crash—they happen when one poison-pill message freezes Partition 7 for six hours while aggregate group dashboards stay green, or when a rushed `unclean.leader.election` silently drops committed orders.
+
+After this lecture you will be able to:
+- Replace misleading raw group lag sums with per-partition time lag (`lag_seconds`) and rate-of-change alerts (`deriv(kafka_consumergroup_lag[10m]) > 0`).
+- Size topic partition counts up front (`max(T/P, T/C, K) * 1.3`) while avoiding over-partitioning failover penalties.
+- Implement resilient consumers that retry transient errors and route permanent poison pills to a header-annotated DLQ.
+- Monitor critical broker health signals (`UnderReplicatedPartitions`, `OfflinePartitionsCount`, `ActiveControllerCount`).
+
+> [!key]
+> Alert on per-partition lag in seconds and `deriv(lag) > 0` (never aggregate group sums), size partitions up front, and route permanent poison pills to a header-annotated DLQ.
+
+<!-- play: kafka-partition-lag -->
 
 ```mermaid
 sequenceDiagram
@@ -24,6 +49,12 @@ sequenceDiagram
 ## 1. Lag Measurement: Records vs. Time Derivative
 
 Monitoring consumer lag purely by raw message count is one of the most widespread operational anti-patterns:
+
+> [!model]
+> Think of **aggregate group lag vs. per-partition lag** like **average checkout wait time across 48 supermarket lanes**: if Lane 7's register jams completely while Lanes 1–6 and 8–48 move at 0 seconds, the store-wide average looks fine—even while customers in Lane 7 stand frozen for six hours. Per-partition `max by (partition)` monitoring catches the jammed lane within minutes.
+
+> [!pitfall]
+> **Catching `except Exception:` in an infinite retry loop without a DLQ, or enabling `unclean.leader.election.enable=true`.** Infinite retries on a malformed record freeze that partition forever; `unclean.leader.election.enable=true` lets an out-of-sync follower become leader and silently truncate committed records.
 - A lag of **10,000 records** on a high-throughput stream processing 20,000 req/sec represents **0.5 seconds** of lag (Healthy).
 - A lag of **500 records** on a downstream payment batch consumer processing 2 req/sec represents **4.1 minutes** of lag (Severe Degradation).
 
@@ -393,4 +424,77 @@ If all brokers currently in the In-Sync Replica (ISR) set fail or become unreach
 
 **Out-of-Order Message Processing:**
 When a poisoned record for `account_id = "A-1"` is routed to a DLQ and the consumer advances its offset, the consumer proceeds to process subsequent messages for `account_id = "A-1"`. If message 1 was `DebitAccount` and message 2 was `CloseAccount`, skipping message 1 and processing message 2 violates per-key business sequentiality. Systems requiring strict per-key invariants must pause partition consumption and page an operator rather than automatically routing to a DLQ.
+</details>
+
+---
+
+> [!cheatsheet] Operating Kafka: Lag, Sizing & Reliability — Master Cheat Sheet
+> ### 1. Telemetry, Sizing & DLQ Rules
+> - **Lag Alerting:** Monitor `max by (partition) (lag_seconds)` and `deriv(kafka_consumergroup_lag[10m]) > 0`—never group sums.
+> - **Broker P0/P1 Signals:** `OfflinePartitionsCount > 0` (P0), `ActiveControllerCount != 1` (P0), `UnderReplicatedPartitions > 0` for 5m (P1).
+> - **Partition Sizing:** $\text{Partitions} = \max(T/P, T/C, K) \times 1.3$.
+>
+> ### 2. Production Operations Checklist
+> - [ ] Alert on per-partition lag time (`> 300s`) and positive lag derivative (`deriv > 0`)
+> - [ ] Classify transient vs. permanent errors; route permanent poison pills to `<topic>.DLQ`
+> - [ ] Attach `original_topic`, `original_partition`, `original_offset`, `error_reason`, and `failed_at` headers to DLQ records
+> - [ ] Keep `unclean.leader.election.enable=false` to prevent silent data truncation
+> - [ ] Size partition counts once up front without extreme over-partitioning
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is alerting on `sum(kafka_consumergroup_lag)` dangerous in production?**  
+> On a 48-partition topic, 47 healthy partitions with fluctuating near-zero lag mask a single poisoned partition whose lag climbs steadily—hiding a complete partition stall for hours. Always alert on `max by (partition)` converted to time (`lag_records / processing_rate`) and its derivative (`deriv(lag) > 0`).
+
+> [!interview]
+> **What happens if you over-partition a Kafka cluster (e.g., 8,000 partitions per broker instead of 400)?**  
+> Every partition requires open `.log` and `.index` file handles, per-partition producer accumulator memory, and leader election work on broker restarts. Recovering 8,000 partitions takes ~20× longer than 400, inflating failover unavailability and tail latency.
+
+> [!interview]
+> **What is the consistency trade-off when routing a poison pill to a Dead-Letter Queue (DLQ) and committing the offset?**  
+> Routing to a DLQ unblocks the partition for other keys, but breaks strict per-key ordering for the failed key because subsequent events (e.g., `CloseAccount` after a failed `DebitAccount`) are still processed. Financial state machines with strict per-key invariants must pause and page rather than auto-skip.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Operating Kafka: Lag, Sizing and Reliability Quiz](/practice/quiz/backend-kafka-operating-lag-sizing/).
+
+<details>
+<summary><strong>1. Why is raw message count lag misleading across different topics?</strong></summary>
+
+10,000 messages at 20,000 msg/s is 0.5 seconds of lag, whereas 500 messages at 2 msg/s is 4.1 minutes of severe degradation; converting to `lag_seconds` normalizes for throughput.
+</details>
+
+<details>
+<summary><strong>2. Which PromQL aggregation catches a single frozen poison-pill partition?</strong></summary>
+
+`max by (consumergroup, topic, partition) (kafka_consumergroup_lag)` (and `deriv(...[10m]) > 0`).
+</details>
+
+<details>
+<summary><strong>3. Which broker metrics indicate P0 critical cluster outages?</strong></summary>
+
+`OfflinePartitionsCount > 0` (partition has no leader) and `ActiveControllerCount != 1` (dead controller or split-brain).
+</details>
+
+<details>
+<summary><strong>4. What does `T`, `P`, `C`, and `K` stand for in the partition sizing formula `max(T/P, T/C, K) * 1.3`?</strong></summary>
+
+`T` = target throughput, `P` = throughput per partition (~20 MB/s), `C` = single consumer thread rate, and `K` = peak consumer replicas.
+</details>
+
+<details>
+<summary><strong>5. What diagnostic headers should a consumer attach when routing a poison pill to a DLQ?</strong></summary>
+
+`original_topic`, `original_partition`, `original_offset`, `error_reason`/`error`, and `failed_at`.
+</details>
+
+<details>
+<summary><strong>6. What happens if `unclean.leader.election.enable=true` and all ISR brokers go down?</strong></summary>
+
+Kafka elects an out-of-sync lagging replica as leader, permanently truncating any committed records that had not yet replicated to it.
 </details>

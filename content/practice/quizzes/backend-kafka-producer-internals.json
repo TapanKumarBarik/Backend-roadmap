@@ -1,0 +1,213 @@
+{
+  "title": "Kafka Producer Internals: Acks, Idempotence and Partitioning",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/17-kafka-and-streaming/00-producer-internals-acks-idempotence-and-partitioning/README.md",
+  "description": "Kafka producer RecordAccumulator write path, Durability Triad (acks=all, min.insync.replicas=2, replication.factor=3), idempotent PID/Seq deduplication, delivery.timeout.ms, and keyed partitioning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does calling `producer.produce()` actually do in a Kafka client?",
+      "options": [
+        { "id": "a", "text": "Synchronously fsyncs the message to all broker replicas" },
+        { "id": "b", "text": "Enqueues the record asynchronously into the in-memory `RecordAccumulator` buffer" },
+        { "id": "c", "text": "Commits the consumer offset" },
+        { "id": "d", "text": "Triggers a consumer group rebalance" }
+      ],
+      "answer": ["b"],
+      "explanation": "`produce()` buffers records in memory for batching; you must call `flush()` on shutdown so buffered records are not lost."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which three settings form the Kafka Durability Triad?",
+      "options": [
+        { "id": "a", "text": "`acks=1`, `min.insync.replicas=1`, `replication.factor=1`" },
+        { "id": "b", "text": "Producer `acks=all`, topic `min.insync.replicas=2`, and topic `replication.factor=3`" },
+        { "id": "c", "text": "`acks=0`, `linger.ms=0`, `compression.type=none`" },
+        { "id": "d", "text": "`enable.auto.commit=true`, `retries=0`, `batch.size=1`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`acks=all` + `min.insync.replicas=2` + `replication.factor=3` ensures at least 2 replicas persist every acknowledged record while tolerating 1 broker outage."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `acks=all` alone insufficient if `min.insync.replicas=1`?",
+      "options": [
+        { "id": "a", "text": "`acks=all` disables batching" },
+        { "id": "b", "text": "If followers fall out of sync and the ISR shrinks to just the leader, `acks=all` silently degrades to `acks=1`" },
+        { "id": "c", "text": "The broker ignores `acks=all` on keyed topics" },
+        { "id": "d", "text": "It causes `NOT_ENOUGH_REPLICAS` on every write" }
+      ],
+      "answer": ["b"],
+      "explanation": "`acks=all` waits only for the current ISR; `min.insync.replicas=2` forces `NOT_ENOUGH_REPLICAS` instead of acknowledging unreplicated writes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the Black Friday Rolling Upgrade Disaster war story, why did zero producer alerts fire while 41,200 orders were lost?",
+      "options": [
+        { "id": "a", "text": "The producer used `acks=1`, so the leader acknowledged writes from page cache before replicating and before rebooting" },
+        { "id": "b", "text": "The consumer deleted the topic" },
+        { "id": "c", "text": "Compression corrupted the keys" },
+        { "id": "d", "text": "`delivery.timeout.ms` was too high" }
+      ],
+      "answer": ["a"],
+      "explanation": "With `acks=1`, delivery callbacks received `err=None` as soon as the leader accepted the batch, even though followers hadn't replicated it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does `enable.idempotence=true` prevent duplicate messages and out-of-order retries?",
+      "options": [
+        { "id": "a", "text": "It sets `max.in.flight.requests.per.connection=0`" },
+        { "id": "b", "text": "It assigns a 64-bit Producer ID (`PID`) and monotonic sequence numbers (`Seq`) per partition so brokers deduplicate retries" },
+        { "id": "c", "text": "It disables all producer retries" },
+        { "id": "d", "text": "It stores every message in PostgreSQL first" }
+      ],
+      "answer": ["b"],
+      "explanation": "The broker tracks `(PID, Seq)` per partition, discarding duplicate retries and returning the cached acknowledgement."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When `enable.idempotence=true` is enabled, what is the maximum allowed `max.in.flight.requests.per.connection` that still preserves strict per-partition ordering?",
+      "options": [
+        { "id": "a", "text": "1" },
+        { "id": "b", "text": "5" },
+        { "id": "c", "text": "50" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["b"],
+      "explanation": "Idempotent producers maintain strict FIFO per-partition order with up to 5 in-flight requests per connection."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or False: Enabling `enable.idempotence=true` implicitly enforces `acks=all` and `retries=INT_MAX`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Idempotence requires `acks=all` and infinite/high retries (`2147483647`) so sequence tracking remains consistent."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Without idempotence, what happens if Batch B1 times out, Batch B2 succeeds, and the producer retries Batch B1?",
+      "options": [
+        { "id": "a", "text": "The broker automatically drops B2" },
+        { "id": "b", "text": "B2 is committed before B1 (reordering), and if B1 had actually been written before the timeout, B1 is duplicated" },
+        { "id": "c", "text": "The topic is compacted immediately" },
+        { "id": "d", "text": "B1 is sent to partition 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Retrying B1 after B2 succeeds violates FIFO order and can duplicate B1 if the original ack was lost in transit."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the operational difference between `retries` and `delivery.timeout.ms`?",
+      "options": [
+        { "id": "a", "text": "`retries` counts retry attempts, whereas `delivery.timeout.ms` sets a hard wall-clock ceiling spanning local queuing, network send, and all retries" },
+        { "id": "b", "text": "`delivery.timeout.ms` only applies to `acks=0`" },
+        { "id": "c", "text": "`retries` is measured in milliseconds" },
+        { "id": "d", "text": "They are aliases for the exact same setting" }
+      ],
+      "answer": ["a"],
+      "explanation": "`delivery.timeout.ms` bounds the total lifespan of a record from `produce()` to final ack or failure."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does increasing the partition count of an existing keyed topic (e.g., from 3 to 6) break per-key ordering?",
+      "options": [
+        { "id": "a", "text": "Kafka stops hashing keys above 3 partitions" },
+        { "id": "b", "text": "Because `partition = hash(key) % N`, changing `N` routes new events for a key to a different partition while old events remain in the previous partition" },
+        { "id": "c", "text": "Producers switch to round-robin" },
+        { "id": "d", "text": "Brokers delete old partitions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Changing the modulus `N` changes where keys hash, splitting historical and new events for the same key across partitions."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do `linger.ms=15`, `batch.size=65536`, and `compression.type=lz4` improve producer efficiency?",
+      "options": [
+        { "id": "a", "text": "They disable `acks=all`" },
+        { "id": "b", "text": "The producer waits up to 15 ms to fill 64 KB batches and compresses them with fast LZ4, reducing network round-trips" },
+        { "id": "c", "text": "They force one TCP packet per record" },
+        { "id": "d", "text": "They bypass the partition leader" }
+      ],
+      "answer": ["b"],
+      "explanation": "Batching + LZ4 compression amortize framing, network, and disk overhead across many records."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `confluent-kafka` Python, why does `ProductionKafkaProducer.produce()` call `self.producer.poll(0)` after `produce()`?",
+      "options": [
+        { "id": "a", "text": "To consume messages from the topic" },
+        { "id": "b", "text": "To serve `on_delivery` callbacks from previously completed batches without blocking" },
+        { "id": "c", "text": "To flush all buffers synchronously" },
+        { "id": "d", "text": "To reset the Producer ID" }
+      ],
+      "answer": ["b"],
+      "explanation": "`poll(0)` triggers queued delivery report callbacks non-blockingly so the internal callback queue doesn't grow unbounded."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the KafkaJS (`producer.ts`) example, why is `Partitioners.DefaultPartitioner` configured?",
+      "options": [
+        { "id": "a", "text": "To enforce Java-compatible murmur2 key hashing across polyglot services" },
+        { "id": "b", "text": "To send every message to partition 0" },
+        { "id": "c", "text": "To disable keyed partitioning" },
+        { "id": "d", "text": "To enable consumer auto-commit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using the murmur2-compatible default partitioner keeps key-to-partition routing consistent with Java/librdkafka clients."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What error does a producer receive when `acks=all` + `min.insync.replicas=2` is set and 2 out of 3 brokers are down?",
+      "options": [
+        { "id": "a", "text": "`OFFSET_OUT_OF_RANGE`" },
+        { "id": "b", "text": "`NOT_ENOUGH_REPLICAS`" },
+        { "id": "c", "text": "`UNKNOWN_MEMBER_ID`" },
+        { "id": "d", "text": "`INVALID_CONFIG`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The leader rejects writes with `NOT_ENOUGH_REPLICAS` when the active ISR count falls below `min.insync.replicas`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the CLI verification step, when four events are produced with keys `order-101`, `order-102`, `order-103`, `order-101`, what guarantees both `order-101` events land in the same partition in order?",
+      "options": [
+        { "id": "a", "text": "Round-robin assignment" },
+        { "id": "b", "text": "Deterministic key hashing (`hash(key) % N`) combined with idempotent per-partition sequencing" },
+        { "id": "c", "text": "`kafka-console-consumer.sh --from-beginning`" },
+        { "id": "d", "text": "Setting `partitions=1`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Identical keys hash to the same partition (`Partition:1`), and idempotent production preserves their exact offset order (`Offset:0`, `Offset:1`)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Calling `producer.Flush(15000)` / `flush(timeout=15.0)` during graceful shutdown blocks until buffered records are acknowledged or fail.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`flush()` drains the `RecordAccumulator` and waits for pending broker acknowledgements before process exit."
+    }
+  ]
+}

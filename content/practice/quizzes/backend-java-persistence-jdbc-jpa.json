@@ -1,0 +1,215 @@
+{
+  "title": "Persistence: JDBC, JPA and Connection Pools",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/20-java-for-backend-engineers/05-persistence-jdbc-jpa-and-connection-pools/README.md",
+  "description": "Parameterized JDBC, Spring JdbcClient, HikariCP pool sizing, JPA N+1 queries, @Transactional boundaries, open-in-view, and Flyway migrations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must you use `PreparedStatement` `?` placeholders (or `JdbcClient` `:param` bindings) instead of concatenating user input into SQL strings?",
+      "options": [
+        { "id": "a", "text": "String concatenation is deprecated in Java 21" },
+        { "id": "b", "text": "Parameterized queries prevent SQL injection and allow the database to reuse compiled query plans" },
+        { "id": "c", "text": "`PreparedStatement` automatically creates database indexes" },
+        { "id": "d", "text": "Concatenation only works with MySQL" }
+      ],
+      "answer": ["b"],
+      "explanation": "Parameterized queries separate SQL structure from data values, eliminating SQL injection and enabling DB plan caching."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What problem does a connection pool like HikariCP solve?",
+      "options": [
+        { "id": "a", "text": "It eliminates the need for database indexes" },
+        { "id": "b", "text": "It reuses warm persistent DB connections instead of paying TCP + TLS + auth handshake latency on every HTTP request" },
+        { "id": "c", "text": "It converts SQL queries into NoSQL documents" },
+        { "id": "d", "text": "It automatically shards PostgreSQL tables" }
+      ],
+      "answer": ["b"],
+      "explanation": "Creating a new database connection per request costs tens of milliseconds and overwhelms the DB; HikariCP keeps a bounded pool of warm connections."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is a HikariCP `maximum-pool-size` of 10–20 per pod usually better than 200 for a PostgreSQL-backed microservice?",
+      "options": [
+        { "id": "a", "text": "HikariCP crashes if pool size exceeds 25" },
+        { "id": "b", "text": "Hundreds of concurrent active DB queries cause severe CPU/lock/disk thrashing on PostgreSQL; a small pool maximizes throughput" },
+        { "id": "c", "text": "PostgreSQL only supports 20 rows per table" },
+        { "id": "d", "text": "Virtual threads cannot use pools larger than 10" }
+      ],
+      "answer": ["b"],
+      "explanation": "Databases perform best with a small number of active concurrent queries proportional to CPU cores and IOPS; excess connections only increase lock and context-switch overhead."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What causes `HikariPool-1 - Connection is not available, request timed out after 30000ms` when your service calls an external payment API inside a `@Transactional` method?",
+      "options": [
+        { "id": "a", "text": "The payment API deleted your PostgreSQL tables" },
+        { "id": "b", "text": "The `@Transactional` method holds a borrowed HikariCP connection idle while waiting on the slow HTTP call, starving the pool" },
+        { "id": "c", "text": "Jackson failed to serialize the response" },
+        { "id": "d", "text": "Flyway locked the database" }
+      ],
+      "answer": ["b"],
+      "explanation": "A `@Transactional` boundary holds a DB connection until the method returns. Wrapping slow external HTTP calls inside it pins scarce pool connections."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the JPA N+1 query problem?",
+      "options": [
+        { "id": "a", "text": "Running 1 query to fetch `N` parent entities, followed by `N` separate queries when accessing a lazy child collection on each parent" },
+        { "id": "b", "text": "Having `N+1` columns in a PostgreSQL table" },
+        { "id": "c", "text": "Creating `N+1` HikariCP pools" },
+        { "id": "d", "text": "Returning HTTP 501 instead of 500" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fetching `N` orders (1 query) and looping over `order.getItems()` triggers `N` extra `SELECT`s unless fetched together via `JOIN FETCH` or `@EntityGraph`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which JPQL technique resolves the N+1 query problem when loading `OrderEntity` along with its `items`?",
+      "options": [
+        { "id": "a", "text": "SELECT DISTINCT o FROM OrderEntity o JOIN FETCH o.items" },
+        { "id": "b", "text": "Setting `spring.jpa.hibernate.ddl-auto=create-drop`" },
+        { "id": "c", "text": "Adding `@Transient` to `items`" },
+        { "id": "d", "text": "Switching `ArrayList` to `LinkedList`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`JOIN FETCH` instructs Hibernate to load the parent and child association in a single SQL `JOIN` query."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When does Hibernate throw `LazyInitializationException: could not initialize proxy - no Session`?",
+      "options": [
+        { "id": "a", "text": "When `open-in-view` is `false` and code outside the `@Transactional` service tries to access an unfetched `LAZY` association" },
+        { "id": "b", "text": "When a SQL syntax error occurs" },
+        { "id": "c", "text": "When HikariCP `maximum-pool-size` is 10" },
+        { "id": "d", "text": "When using `JdbcClient` instead of JPA" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once the `@Transactional` boundary closes, the Hibernate `Session` detaches. Accessing an uninitialized lazy proxy later fails unless fetched eagerly in the query (`JOIN FETCH` / DTO projection)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do production Spring Boot teams set `spring.jpa.open-in-view=false`?",
+      "options": [
+        { "id": "a", "text": "To disable SQL logging" },
+        { "id": "b", "text": "To prevent Hibernate from holding a Session/DB connection open during controller JSON serialization and to catch accidental lazy fetches early" },
+        { "id": "c", "text": "To enable Flyway migrations" },
+        { "id": "d", "text": "To allow SQL injection in tests" }
+      ],
+      "answer": ["b"],
+      "explanation": "With `open-in-view=false`, all required data must be fetched explicitly in the service layer before returning to the web layer."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the default JPA fetch strategy for `@ManyToOne` associations?",
+      "options": [
+        { "id": "a", "text": "FetchType.LAZY" },
+        { "id": "b", "text": "FetchType.EAGER" },
+        { "id": "c", "text": "FetchType.NONE" },
+        { "id": "d", "text": "FetchType.ASYNC" }
+      ],
+      "answer": ["b"],
+      "explanation": "`@ManyToOne` and `@OneToOne` default to `EAGER` in JPA, which often causes unexpected extra joins or queries unless explicitly overridden to `FetchType.LAZY`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should `spring.jpa.hibernate.ddl-auto=update` NEVER be used for production database schema changes?",
+      "options": [
+        { "id": "a", "text": "Hibernate `ddl-auto` cannot safely handle column renames, data backfills, or lock-safe index creation, and risks destructive drift" },
+        { "id": "b", "text": "Hibernate `ddl-auto` only supports SQLite" },
+        { "id": "c", "text": "It disables HikariCP" },
+        { "id": "d", "text": "It requires Java 8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Production schemas should be evolved with versioned migration tools like **Flyway** or **Liquibase** (with `ddl-auto: validate` or `none`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `@Transactional(readOnly = true)` optimize in Spring Data JPA?",
+      "options": [
+        { "id": "a", "text": "It skips Hibernate dirty-checking snapshots and allows read-only connection hints" },
+        { "id": "b", "text": "It caches every query in Redis automatically" },
+        { "id": "c", "text": "It bypasses HikariCP" },
+        { "id": "d", "text": "It converts `SELECT` into `TRUNCATE`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`readOnly = true` disables Hibernate's dirty-checking flush overhead and signals the JDBC driver/connection router that no writes will occur."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "By default in Spring `@Transactional`, throwing a checked exception (like `IOException`) rolls back the database transaction automatically.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Spring's `@Transactional` rolls back by default only on unchecked `RuntimeException` and `Error`—not checked exceptions unless `rollbackFor = Exception.class` is specified."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should HikariCP's `max-lifetime` be set slightly shorter than the database or proxy idle connection timeout?",
+      "options": [
+        { "id": "a", "text": "So HikariCP retires aging connections cleanly before the DB/firewall silently drops them, avoiding broken-pipe errors" },
+        { "id": "b", "text": "So PostgreSQL restarts every 30 minutes" },
+        { "id": "c", "text": "To double the JVM heap size" },
+        { "id": "d", "text": "To disable TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retiring pooled connections before the DB or NAT/firewall kills them prevents requests from grabbing dead sockets."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is Spring's `JdbcClient` (or `JdbcTemplate`) a better choice than JPA `@Entity` mapping?",
+      "options": [
+        { "id": "a", "text": "Complex reporting queries, bulk updates, or read-heavy endpoints where explicit SQL and direct `record` mapping avoid ORM overhead" },
+        { "id": "b", "text": "Only when you have no database" },
+        { "id": "c", "text": "When you want Hibernate to generate SQL automatically" },
+        { "id": "d", "text": "Only in Python services" }
+      ],
+      "answer": ["a"],
+      "explanation": "`JdbcClient` shines for explicit SQL, complex joins, aggregations, and mapping straight into immutable Java `record`s."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does JPA optimistic locking (`@Version`) prevent two concurrent requests from silently overwriting each other's updates?",
+      "options": [
+        { "id": "a", "text": "It locks the entire PostgreSQL table for 60 seconds" },
+        { "id": "b", "text": "It includes `WHERE version = ?` in the `UPDATE` and throws `OptimisticLockingFailureException` if 0 rows were updated" },
+        { "id": "c", "text": "It disables HikariCP" },
+        { "id": "d", "text": "It runs queries sequentially on one virtual thread" }
+      ],
+      "answer": ["b"],
+      "explanation": "Optimistic locking checks the `@Version` column during `UPDATE` and fails fast if another transaction modified the row in between."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens if a plain JDBC `Connection`, `PreparedStatement`, or `ResultSet` is not closed in a `try-with-resources` block?",
+      "options": [
+        { "id": "a", "text": "The JVM closes it before the next line runs" },
+        { "id": "b", "text": "Database connections/cursors leak until the pool is exhausted and the service hangs" },
+        { "id": "c", "text": "PostgreSQL automatically doubles `max_connections`" },
+        { "id": "d", "text": "Flyway deletes the table" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unclosed JDBC connections are never returned to HikariCP, rapidly leaking the pool dry."
+    }
+  ]
+}

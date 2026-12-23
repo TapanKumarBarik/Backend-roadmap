@@ -1,0 +1,213 @@
+{
+  "title": "Project: Build a Production gRPC Microservice System",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/16-grpc-deep-dive/06-project-build-a-grpc-microservice-system/README.md",
+  "description": "End-to-end three-tier gRPC microservice architecture: versioned .proto contracts, cascading deadlines, mTLS with SANs, JWT propagation, streaming cancellation, and health probe isolation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the three-tier project architecture (Gateway -> Orders -> Inventory), why does the API Gateway expose HTTP/1.1 REST while internal hops use gRPC?",
+      "options": [
+        { "id": "a", "text": "gRPC cannot run over TCP" },
+        { "id": "b", "text": "External browsers/clients speak REST/JSON easily, while internal services benefit from strict `.proto` contracts, mTLS, and streaming" },
+        { "id": "c", "text": "HTTP/1.1 is faster than HTTP/2 for internal traffic" },
+        { "id": "d", "text": "REST supports bidirectional streaming natively" }
+      ],
+      "answer": ["b"],
+      "explanation": "Separating public REST ingress from internal gRPC hops gives external clients standard HTTP/JSON and internal services strong contracts, mTLS, and streaming."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If the Gateway sets a 2.0-second deadline when calling `Orders.CreateOrder`, what deadline should `Orders` set when calling `Inventory.CheckStock`?",
+      "options": [
+        { "id": "a", "text": "No deadline (`timeout=None`)" },
+        { "id": "b", "text": "Strictly shorter than 2.0s (e.g., 1.5s)" },
+        { "id": "c", "text": "Equal to 2.0s or 5.0s" },
+        { "id": "d", "text": "10.0s so Inventory never times out" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cascading deadlines must shrink at each downstream hop so `Orders` can catch `DEADLINE_EXCEEDED` and return cleanly before the Gateway aborts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Cascading Timeout Blackout war story, what caused Kubernetes to reboot Gateway pods in a death spiral?",
+      "options": [
+        { "id": "a", "text": "Expired TLS certificates" },
+        { "id": "b", "text": "Unbounded downstream gRPC calls blocked all 64 Gateway threads, starving `/healthz` probes until K8s restarted the pods" },
+        { "id": "c", "text": "Protobuf field number reuse" },
+        { "id": "d", "text": "Gzip compression on small payloads" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without deadlines, a 12s DB lock in Inventory exhausted all Gateway threads, starving liveness probes and triggering K8s crash loops."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In `OrdersServer.CreateOrder`, when downstream `InventoryService/CheckStock` fails with `DEADLINE_EXCEEDED`, what status code does `Orders` return to the Gateway?",
+      "options": [
+        { "id": "a", "text": "`OK`" },
+        { "id": "b", "text": "`INVALID_ARGUMENT`" },
+        { "id": "c", "text": "`UNAVAILABLE`" },
+        { "id": "d", "text": "`ALREADY_EXISTS`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`Orders` maps a downstream timeout/failure to `UNAVAILABLE`, indicating the dependency is temporarily degraded."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which gRPC streaming modality is used by `InventoryService/BulkRestock`?",
+      "options": [
+        { "id": "a", "text": "Unary" },
+        { "id": "b", "text": "Server streaming" },
+        { "id": "c", "text": "Client streaming (`rpc BulkRestock(stream RestockItem) returns (BulkRestockSummary)`)" },
+        { "id": "d", "text": "Bidirectional streaming" }
+      ],
+      "answer": ["c"],
+      "explanation": "The warehouse CLI streams multiple `RestockItem` messages, half-closes the stream, and receives one `BulkRestockSummary`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must `WatchOrders` (server streaming) check `context.is_active()` / `call.cancelled` / `CancellationToken` on every iteration?",
+      "options": [
+        { "id": "a", "text": "To refresh the JWT token" },
+        { "id": "b", "text": "To stop fetching and writing when a client disconnects mid-stream, preventing zombie threads and memory leaks" },
+        { "id": "c", "text": "To compress the stream with Gzip" },
+        { "id": "d", "text": "To reset the HTTP/2 connection" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without checking cancellation, the server keeps querying and writing to a dead socket until resources are exhausted."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `proto/shop/v1/shop.proto`, why does `Order` declare `reserved 4; reserved \"total_cents\";`?",
+      "options": [
+        { "id": "a", "text": "To mark field 4 as required" },
+        { "id": "b", "text": "To prevent future edits from reusing retired field number 4 or field name `total_cents`" },
+        { "id": "c", "text": "To encrypt field 4 on the wire" },
+        { "id": "d", "text": "To expose field 4 only to REST clients" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reserving both the number and name prevents binary wire collisions and JSON/reflection bugs after a field is retired."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does `Order` in `shop.proto` use `optional string rejection_reason = 8;`?",
+      "options": [
+        { "id": "a", "text": "To make `rejection_reason` a repeated list" },
+        { "id": "b", "text": "To give the field explicit presence so callers can tell an unset reason apart from an empty string" },
+        { "id": "c", "text": "To serialize it as an integer" },
+        { "id": "d", "text": "To bypass `buf breaking`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`optional` in proto3 restores explicit presence tracking (`has_rejection_reason()`)."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: In `shop.proto`, `ORDER_STATUS_UNSPECIFIED = 0` is placed at enum value `0` so an uninitialized `OrderStatus` is never mistaken for `PENDING` or `CONFIRMED`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Proto3 enums default to `0` when unset, so reserving `0` for `*_UNSPECIFIED` prevents silent default-state bugs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the PKI verification step, why are internal mTLS certificates generated with `subjectAltName=DNS:localhost,DNS:orders,IP:127.0.0.1`?",
+      "options": [
+        { "id": "a", "text": "Because `CN` is encrypted" },
+        { "id": "b", "text": "Modern TLS clients validate hostnames against SANs rather than `CN`, and SANs cryptographically bind service identity" },
+        { "id": "c", "text": "OpenSSL refuses to create keys without `IP:127.0.0.1`" },
+        { "id": "d", "text": "SANs disable certificate expiration" }
+      ],
+      "answer": ["b"],
+      "explanation": "X.509 SAN validation binds service identity (`DNS:orders`, `DNS:inventory`) so pods cannot impersonate another service even if IPs change."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do `Orders` and `Inventory` use BOTH mTLS and forwarded `authorization` JWT metadata?",
+      "options": [
+        { "id": "a", "text": "mTLS authenticates service-to-service pod identity, while the forwarded JWT carries end-user identity and claims" },
+        { "id": "b", "text": "JWTs cannot be validated at the Gateway" },
+        { "id": "c", "text": "mTLS does not encrypt traffic" },
+        { "id": "d", "text": "gRPC requires two JWTs per call" }
+      ],
+      "answer": ["a"],
+      "explanation": "mTLS establishes trusted workload identity between services; forwarded JWT metadata preserves the caller's user context across hops."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why must `grpc.health.v1.Health/Check` bypass the JWT authentication interceptor?",
+      "options": [
+        { "id": "a", "text": "Health checks are sent over UDP" },
+        { "id": "b", "text": "Kubernetes kubelets and load balancers probe health endpoints without user JWT credentials" },
+        { "id": "c", "text": "JWTs expire every 1 millisecond" },
+        { "id": "d", "text": "Health checks return Protobuf `Order` messages" }
+      ],
+      "answer": ["b"],
+      "explanation": "Requiring user JWTs on `grpc.health.v1.Health/Check` causes kubelet liveness/readiness probes to fail with `UNAUTHENTICATED`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should health check servers be isolated from the main business worker thread pool?",
+      "options": [
+        { "id": "a", "text": "So health probes still respond `SERVING` even when business worker threads are temporarily saturated" },
+        { "id": "b", "text": "Because `grpc.health.v1` cannot share port 50051" },
+        { "id": "c", "text": "To reduce Prometheus metric cardinality" },
+        { "id": "d", "text": "To disable HTTP/2 keepalives" }
+      ],
+      "answer": ["a"],
+      "explanation": "If health probes queue behind saturated business threads, Kubernetes marks live pods unhealthy and triggers unnecessary restarts."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In `OrdersServer.CreateOrder`, what validation happens before calling downstream `InventoryService/CheckStock`?",
+      "options": [
+        { "id": "a", "text": "It checks if `req.Items` is empty and immediately returns `INVALID_ARGUMENT`" },
+        { "id": "b", "text": "It calls `WatchOrders` first" },
+        { "id": "c", "text": "It restarts the Inventory channel" },
+        { "id": "d", "text": "It mints a new CA certificate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing fast with `INVALID_ARGUMENT` on empty `items` avoids wasted downstream RPCs and database lookups."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the CLI verification step, what does `grpcurl -plaintext -H \"authorization: Bearer $TOKEN\" -d '{\"sku\":\"SKU-3\",\"quantity\":100} {\"sku\":\"SKU-3\",\"quantity\":50}' localhost:50052 shop.v1.InventoryService/BulkRestock` demonstrate?",
+      "options": [
+        { "id": "a", "text": "Sending multiple concatenated JSON objects in a client-streaming RPC with JWT metadata" },
+        { "id": "b", "text": "A unary health check without authentication" },
+        { "id": "c", "text": "Server-streaming `WatchOrders`" },
+        { "id": "d", "text": "REST JSON transcoding via Envoy" }
+      ],
+      "answer": ["a"],
+      "explanation": "`grpcurl` streams each JSON object as a `RestockItem` frame on the client stream and receives `{ itemsProcessed: 2, skusUpdated: 1 }`."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: In `OrdersServer.CreateOrder`, incoming `authorization` metadata must be explicitly copied into outgoing client metadata for the downstream `CheckStock` RPC.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "gRPC does not automatically forward incoming server metadata to new outgoing client calls unless your handler or interceptor copies it."
+    }
+  ]
+}

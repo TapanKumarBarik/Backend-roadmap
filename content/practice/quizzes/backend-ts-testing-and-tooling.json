@@ -1,0 +1,211 @@
+{
+  "title": "Testing and Tooling",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/19-typescript-and-node-for-backend-engineers/06-testing-and-tooling/README.md",
+  "description": "Unit vs integration tests with node:test and Vitest, type-aware ESLint (no-floating-promises), Prettier, and multi-stage non-root Dockerfiles.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which `typescript-eslint` rule catches unawaited async calls that would otherwise cause silent `UnhandledPromiseRejection` crashes?",
+      "options": [
+        { "id": "a", "text": "`@typescript-eslint/no-floating-promises`" },
+        { "id": "b", "text": "`no-console`" },
+        { "id": "c", "text": "`prefer-const`" },
+        { "id": "d", "text": "`eqeqeq`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`no-floating-promises` requires every Promise to be awaited, returned, or explicitly handled with `.catch()`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should database repository tests run against a real PostgreSQL instance (e.g., Docker/Testcontainers) rather than mocking `pool.query()`?",
+      "options": [
+        { "id": "a", "text": "Mocked queries cannot catch SQL syntax errors, wrong column names, constraint violations, or transaction bugs" },
+        { "id": "b", "text": "JavaScript cannot mock functions" },
+        { "id": "c", "text": "PostgreSQL is faster than in-memory mocks" },
+        { "id": "d", "text": "ESLint forbids mocking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Real database integration tests verify actual SQL queries, schema constraints, and driver serialization."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a multi-stage `Dockerfile`, what does `npm ci --omit=dev` accomplish in the final production stage?",
+      "options": [
+        { "id": "a", "text": "Installs exact locked production dependencies while excluding `typescript`, `eslint`, and test runners" },
+        { "id": "b", "text": "Compiles `.ts` files to `.js`" },
+        { "id": "c", "text": "Deletes `package-lock.json`" },
+        { "id": "d", "text": "Runs unit tests inside the container" }
+      ],
+      "answer": ["a"],
+      "explanation": "`npm ci --omit=dev` keeps the final runtime image lean by omitting build and test `devDependencies`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `CMD [\"node\", \"dist/server.js\"]` preferred over `CMD [\"npm\", \"start\"]` in a production `Dockerfile`?",
+      "options": [
+        { "id": "a", "text": "`node` runs as PID 1 directly and receives `SIGTERM` cleanly for graceful shutdown, whereas `npm` can swallow signals" },
+        { "id": "b", "text": "`npm start` disables `NODE_ENV`" },
+        { "id": "c", "text": "`node` automatically compiles TypeScript in production" },
+        { "id": "d", "text": "`npm start` uses port 80 instead of 3000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using exec-form `[\"node\", \"dist/server.js\"]` ensures OS signals like `SIGTERM` reach your Node.js process directly."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Node.js 22 includes a built-in test runner (`node:test`) and strict assertion module (`node:assert/strict`) requiring zero external packages.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`node --test` and `node:test` are built directly into Node.js 20+ / 22 LTS."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should a production Node.js container include `USER node` before `CMD`?",
+      "options": [
+        { "id": "a", "text": "To follow least-privilege security so the app does not run as `root` inside the container" },
+        { "id": "b", "text": "To double V8 heap memory" },
+        { "id": "c", "text": "To enable TypeScript strict mode" },
+        { "id": "d", "text": "To bypass port 3000 firewall rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running as non-root `USER node` reduces blast radius if an application vulnerability is exploited."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `eslint . --max-warnings 0` enforce in a CI pipeline?",
+      "options": [
+        { "id": "a", "text": "Even lint warnings cause the CI check to fail, preventing gradual warning rot" },
+        { "id": "b", "text": "ESLint ignores all errors" },
+        { "id": "c", "text": "Prettier formats `node_modules`" },
+        { "id": "d", "text": "ESLint skips `.ts` files" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--max-warnings 0` treats every warning as a build failure so teams keep the codebase completely clean."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the role separation between ESLint and Prettier?",
+      "options": [
+        { "id": "a", "text": "ESLint catches code-quality and semantic bugs (e.g., floating promises); Prettier enforces consistent code formatting" },
+        { "id": "b", "text": "Prettier checks TypeScript types; ESLint runs SQL" },
+        { "id": "c", "text": "They are identical tools" },
+        { "id": "d", "text": "ESLint only formats JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prettier handles whitespace/formatting deterministically, while ESLint handles semantic and static-analysis rules."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you set `ENV NODE_ENV=production` in the final stage of your `Dockerfile`?",
+      "options": [
+        { "id": "a", "text": "Frameworks and libraries disable expensive dev debugging/stack-trace formatting and enable production optimizations" },
+        { "id": "b", "text": "It enables `tsx watch` hot reloading" },
+        { "id": "c", "text": "It deletes `dist/`" },
+        { "id": "d", "text": "It installs `devDependencies`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`NODE_ENV=production` signals Node frameworks and libraries to use optimized caching and omit dev-only diagnostics."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Running `tsx` in production containers is preferred over compiling to `dist/` with `tsc`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Compiling to `dist/` in a builder stage avoids shipping `devDependencies` and speeds up container cold starts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a `Dockerfile`, why should `COPY package.json package-lock.json ./` and `RUN npm ci` come BEFORE `COPY src ./src`?",
+      "options": [
+        { "id": "a", "text": "Docker layer caching reuses the `npm ci` layer whenever only application source code changes" },
+        { "id": "b", "text": "`npm ci` deletes `src/` if copied first" },
+        { "id": "c", "text": "Docker requires `package.json` first by syntax" },
+        { "id": "d", "text": "It makes TypeScript skip type checking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ordering infrequently changed dependency manifests before `src/` maximizes Docker build cache hits."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `node:test` hook ensures a database connection pool or test server is closed even if a test fails?",
+      "options": [
+        { "id": "a", "text": "`after()`" },
+        { "id": "b", "text": "`before()`" },
+        { "id": "c", "text": "`describe.skip()`" },
+        { "id": "d", "text": "`console.trace()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`after()` runs teardown logic after a test suite completes, preventing dangling DB sockets from hanging the test process."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `@typescript-eslint/no-misused-promises` catch?",
+      "options": [
+        { "id": "a", "text": "Passing an `async` function where a synchronous `void` or boolean return is expected (such as `if (asyncCheck())`)" },
+        { "id": "b", "text": "Using `Promise.all` with 2 items" },
+        { "id": "c", "text": "Missing semicolons" },
+        { "id": "d", "text": "Using `const` instead of `let`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forgetting `await` in `if (asyncCheck())` always evaluates truthy because a `Promise` object is truthy; `no-misused-promises` catches this bug."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In CI, what is the ideal order of checks to give developers the fastest failure feedback?",
+      "options": [
+        { "id": "a", "text": "Docker build → E2E tests → Lint → Typecheck" },
+        { "id": "b", "text": "Lint & Format → Typecheck (`tsc --noEmit`) → Unit Tests → Integration Tests → Docker Build" },
+        { "id": "c", "text": "Deploy to production → Run tests" },
+        { "id": "d", "text": "Integration Tests only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Running fast static checks (lint, `tsc`) before slower integration tests and Docker builds fails fast in seconds."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A `.dockerignore` file excluding `node_modules`, `.git`, and `.env*` speeds up Docker builds and prevents leaking local secrets into build contexts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`.dockerignore` prevents sending huge `node_modules` directories or sensitive `.env` files to the Docker daemon."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is Testcontainers (or an ephemeral Docker Postgres) valuable in backend CI pipelines?",
+      "options": [
+        { "id": "a", "text": "It spins up a clean, disposable PostgreSQL database matching production version for every test run" },
+        { "id": "b", "text": "It replaces TypeScript with Java" },
+        { "id": "c", "text": "It eliminates the need for SQL migrations" },
+        { "id": "d", "text": "It mocks `fetch()` calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ephemeral real databases give deterministic, isolated integration tests without shared staging state."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Kafka Consumer Groups and Rebalancing in Depth",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/17-kafka-and-streaming/01-consumer-groups-and-rebalancing-in-depth/README.md",
+  "description": "Kafka consumer heartbeats vs max.poll.interval.ms, Eager vs Cooperative-Sticky rebalancing, Static Membership (group.instance.id), on_revoke synchronous commits, and lag inspection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can a Kafka consumer be evicted from its consumer group even while its background heartbeat thread is sending healthy heartbeats?",
+      "options": [
+        { "id": "a", "text": "Heartbeats only prove process liveness (`session.timeout.ms`); if the main loop exceeds `max.poll.interval.ms` without calling `poll()`, the coordinator evicts it" },
+        { "id": "b", "text": "Kafka ignores heartbeats on keyed topics" },
+        { "id": "c", "text": "Heartbeats are only sent once per hour" },
+        { "id": "d", "text": "The heartbeat thread runs on the broker" }
+      ],
+      "answer": ["a"],
+      "explanation": "Background heartbeats satisfy `session.timeout.ms`, while `max.poll.interval.ms` guards against a stuck main processing thread."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which inequality must hold to prevent `max.poll.interval.ms` rebalance storms?",
+      "options": [
+        { "id": "a", "text": "`session.timeout.ms > max.poll.interval.ms`" },
+        { "id": "b", "text": "`max.poll.records * per_record_processing_time < max.poll.interval.ms`" },
+        { "id": "c", "text": "`heartbeat.interval.ms > session.timeout.ms`" },
+        { "id": "d", "text": "`max.poll.records > 10000`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The worst-case time to process one polled batch must stay strictly below `max.poll.interval.ms` (default 300,000 ms)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does the `cooperative-sticky` (`KIP-429`) rebalance protocol differ from legacy Eager assignors (`RangeAssignor`)?",
+      "options": [
+        { "id": "a", "text": "It revokes all partitions across all consumers on every join" },
+        { "id": "b", "text": "Consumers keep non-migrating partitions running and only revoke the specific partitions that must move" },
+        { "id": "c", "text": "It allows two consumers in the same group to read the same partition simultaneously" },
+        { "id": "d", "text": "It disables consumer offsets" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cooperative-sticky eliminates stop-the-world group pauses by incrementally revoking only migrating partitions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the recommended relationship between `heartbeat.interval.ms` and `session.timeout.ms`?",
+      "options": [
+        { "id": "a", "text": "`heartbeat.interval.ms` equal to `session.timeout.ms`" },
+        { "id": "b", "text": "`heartbeat.interval.ms <= (1/3) * session.timeout.ms` (e.g., 3s and 45s)" },
+        { "id": "c", "text": "`heartbeat.interval.ms` greater than `max.poll.interval.ms`" },
+        { "id": "d", "text": "`heartbeat.interval.ms = 0`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keeping `heartbeat.interval.ms <= 1/3 * session.timeout.ms` ensures multiple heartbeat attempts can succeed before session timeout."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Payment Gateway Rebalance Storm war story, what caused duplicate credit card charges?",
+      "options": [
+        { "id": "a", "text": "Consumer 1 exceeded `max.poll.interval.ms` before committing offsets, so Consumer 2 was assigned the partition and reprocessed the same 500 records" },
+        { "id": "b", "text": "The producer used `acks=all`" },
+        { "id": "c", "text": "Static membership was enabled" },
+        { "id": "d", "text": "The topic had too many partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Consumer 1 was evicted before committing offsets, Consumer 2 started from the previous committed offset and re-ran the batch."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For I/O-heavy consumers (e.g., calling an external payment API), how should `max.poll.records` be tuned?",
+      "options": [
+        { "id": "a", "text": "Increase from 500 to 5000" },
+        { "id": "b", "text": "Tune down from 500 to ~20–50 so even degraded downstream latency finishes well under `max.poll.interval.ms`" },
+        { "id": "c", "text": "Set to 0" },
+        { "id": "d", "text": "Leave at 500 and set `session.timeout.ms=1000`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Smaller batches bound worst-case processing time per `poll()` cycle."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Static Membership (`group.instance.id`, `KIP-345`) prevent rebalances during Kubernetes rolling deployments?",
+      "options": [
+        { "id": "a", "text": "It disables `session.timeout.ms` permanently" },
+        { "id": "b", "text": "The coordinator holds the static member's partition assignment up to `session.timeout.ms`, returning the same partitions if it rejoins in time" },
+        { "id": "c", "text": "It runs all consumers in one pod" },
+        { "id": "d", "text": "It converts the topic to 1 partition" }
+      ],
+      "answer": ["b"],
+      "explanation": "Binding `group.instance.id` to a stable ordinal (like a StatefulSet pod name) lets a restarting pod reclaim its partitions with zero rebalance."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the operational trade-off of enabling Static Membership (`group.instance.id`)?",
+      "options": [
+        { "id": "a", "text": "Consumers cannot use `cooperative-sticky`" },
+        { "id": "b", "text": "If a static member suffers a hard unrecoverable crash, its partitions stay frozen for the full `session.timeout.ms` before reassignment" },
+        { "id": "c", "text": "It doubles message duplication" },
+        { "id": "d", "text": "It prevents manual offset commits" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the coordinator waits `session.timeout.ms` for the static member to return, dead-node failover waits that full window."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Scaling a consumer group from 6 instances to 12 instances on a 6-partition topic doubles consumption throughput.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "At most one consumer in a group can own a given partition at a time; 6 consumers will read 1 partition each and 6 will sit idle."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why must offset commits be executed synchronously (`asynchronous=False` / `Commit()`) inside the `on_revoke` rebalance callback?",
+      "options": [
+        { "id": "a", "text": "To trigger a second rebalance" },
+        { "id": "b", "text": "Because `on_revoke` is the final window where the consumer still owns the partition before another member takes over" },
+        { "id": "c", "text": "Because async commits delete the topic" },
+        { "id": "d", "text": "To reset `auto.offset.reset` to `latest`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Committing synchronously before `IncrementalUnassign` ensures the next owner starts after all already-processed records."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the KafkaJS (`consumer.ts`) `eachBatch` loop, why is `await heartbeat()` called inside the message loop?",
+      "options": [
+        { "id": "a", "text": "To send a message to a dead-letter topic" },
+        { "id": "b", "text": "To keep the consumer's session alive during long batch processing loops" },
+        { "id": "c", "text": "To increase `maxBytesPerPartition`" },
+        { "id": "d", "text": "To force an eager rebalance" }
+      ],
+      "answer": ["b"],
+      "explanation": "Calling `heartbeat()` between records in `eachBatch` prevents session timeout while processing large batches."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `kafka-consumer-groups.sh --describe --group orders-fulfillment-group`, if `CURRENT-OFFSET` is `2890` and `LOG-END-OFFSET` is `2894`, what is `LAG`?",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "4" },
+        { "id": "c", "text": "2890" },
+        { "id": "d", "text": "2894" }
+      ],
+      "answer": ["b"],
+      "explanation": "`LAG = LOG-END-OFFSET - CURRENT-OFFSET = 2894 - 2890 = 4` unconsumed messages."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `kafka-consumer-groups.sh` flags show `GROUP-INSTANCE-ID` alongside `MEMBER-ID` and `ASSIGNMENT`?",
+      "options": [
+        { "id": "a", "text": "`--list`" },
+        { "id": "b", "text": "`--describe --group <id> --members --verbose`" },
+        { "id": "c", "text": "`--delete`" },
+        { "id": "d", "text": "`--reset-offsets`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`--describe --group <id> --members --verbose` prints each member's `MEMBER-ID`, `GROUP-INSTANCE-ID`, `CLIENT-ID`, and assigned partitions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Go and Python consumer examples, why is `enable.auto.commit` set to `false` (`False`)?",
+      "options": [
+        { "id": "a", "text": "To disable offset storage completely" },
+        { "id": "b", "text": "So offsets are only committed manually after business processing succeeds (and on revoke), preventing silent data loss on crashes" },
+        { "id": "c", "text": "To bypass `GroupCoordinator`" },
+        { "id": "d", "text": "To enable eager rebalancing" }
+      ],
+      "answer": ["b"],
+      "explanation": "Timer-based auto-commit can commit offsets for records that haven't finished processing yet; manual commits ensure at-least-once safety."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When a consumer using `cooperative-sticky` receives `RevokedPartitions` in Go, what two actions does the callback perform?",
+      "options": [
+        { "id": "a", "text": "Closes the producer and exits" },
+        { "id": "b", "text": "Commits offsets synchronously (`c.Commit()`), then calls `c.IncrementalUnassign(e.Partitions)`" },
+        { "id": "c", "text": "Calls `c.Assign()` on all partitions" },
+        { "id": "d", "text": "Sleeps for `session.timeout.ms`" }
+      ],
+      "answer": ["b"],
+      "explanation": "With cooperative rebalancing, `RevokedPartitions` commits processed offsets and releases only the revoked partitions via `IncrementalUnassign`."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: In `cooperative-sticky` rebalancing, partitions that do not need to change owners continue processing without interruption.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cooperative-sticky only revokes and reassigns partitions that actually migrate, keeping all other partitions active."
+    }
+  ]
+}

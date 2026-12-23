@@ -1,8 +1,31 @@
 # Module 04: Retention, Compaction and Topics as State
 
+<!-- hero: hld -->
+**Track 17: Kafka & Streaming · Lesson 5 of 8** · Prerequisites: [00-producer-internals-acks-idempotence-and-partitioning](../00-producer-internals-acks-idempotence-and-partitioning/README.md), [01-consumer-groups-and-rebalancing-in-depth](../01-consumer-groups-and-rebalancing-in-depth/README.md)
+
+> [!sixty]
+> 1. **Kafka never deletes or compacts the active log segment.** Retention (`retention.ms`, `retention.bytes`) and compaction only apply to *closed* segments—on low-throughput partitions, always set `segment.ms` so segments actually roll.
+> 2. **`retention.bytes` is enforced *per partition*, not per topic.** Total topic disk budget is $N_{\text{partitions}} \times \text{retention.bytes}$.
+> 3. **Compacted topics (`cleanup.policy=compact`) act as durable, replayable KV stores.** Services bootstrap state from offset `0` and tail live updates, with offset gaps (`0, 1, 5, 12`) being completely normal.
+> 4. **A tombstone is `value = null`, never `value = ""`.** Empty strings are retained as valid values; only a `null` payload triggers key deletion, which survives for `delete.retention.ms` (default 24h) before scrubbing.
+> 5. **Never use `cleanup.policy=compact` for business event logs (`OrderPlaced`, `OrderRefunded`).** Compaction deletes superseded events for the same `order_id`, destroying your audit trail; business events must use `cleanup.policy=delete`.
+
 > [!TIP]
 > **The Golden Rule of Kafka Retention & Compaction:**
 > Kafka retention and compaction policies are enforced exclusively on *closed* segments—the active segment currently being written to is never deleted or compacted regardless of `retention.ms`. To avoid runaway disk bloat on low-throughput partitions, always configure `segment.ms` alongside `retention.ms`. When using compacted topics as state, producing a record with a `null` value is a tombstone that permanently deletes the key after `delete.retention.ms`.
+
+## Roadmap
+
+Setting `retention.ms = 86400000` (1 day) looks like a safe disk bound—until low-traffic partitions keep their active segment open for weeks and fill your brokers to 100%. And when teams use compacted topics as state stores, mistaking `""` for `null` or using compaction on event logs causes silent data loss.
+
+After this lecture you will be able to:
+- Explain Kafka segment anatomy (`.log` / `.index` files) and why `segment.ms` + `retention.bytes` are mandatory alongside `retention.ms`.
+- Build an in-memory materialized view from a `cleanup.policy=compact` topic, handling bootstrap from offset `0` and `null` tombstones.
+- Distinguish tombstones (`value = null`) from empty payloads (`value = ""`) and size `delete.retention.ms` to prevent phantom key resurrection.
+- Inspect raw segment records and compaction behavior using `kafka-dump-log.sh`.
+
+> [!key]
+> Pair `retention.ms` with `segment.ms` and per-partition `retention.bytes` to bound disk usage, reserve `cleanup.policy=compact` for latest-value state (with `null` tombstones and long-enough `delete.retention.ms`), and keep `cleanup.policy=delete` for event logs.
 
 ```mermaid
 sequenceDiagram
@@ -24,6 +47,12 @@ sequenceDiagram
 ## 1. Segment Anatomy & Retention Mechanics
 
 In Apache Kafka, a partition is not a single giant file; it is an ordered collection of discrete **Segment** files (`.log` and `.index` pairs).
+
+> [!model]
+> Think of **Kafka log segments** like **sealed shipping containers vs. the open truck at the loading dock**: retention and compaction crews only inspect and clean *sealed* containers (`closed segments`). As long as the truck at the dock (`active segment`) hasn't reached `segment.bytes` (1 GB) or `segment.ms` (7 days), nothing inside it can ever be deleted—even if the oldest box in that truck is three weeks old.
+
+> [!pitfall]
+> **Setting `retention.ms` without `segment.ms`, or storing business events on a compacted topic.** Leaving `segment.ms` at 7 days on low-throughput partitions lets disks fill to 100% because active segments never close; meanwhile, enabling `cleanup.policy=compact` on an `orders` event log erases `OrderPlaced` as soon as `OrderRefunded` arrives for the same key.
 
 ```mermaid
 flowchart TD
@@ -367,4 +396,77 @@ When a key is deleted via a tombstone, the tombstone record remains in the log f
 
 **Destruction of Historical Auditability:**
 Compaction retains only the latest record for a given key, discarding superseded records. If business events like `OrderPlaced`, `PaymentAuthorized`, and `OrderRefunded` share the partition key `order_id` on a compacted topic, the log cleaner will delete the `OrderPlaced` and `PaymentAuthorized` events as soon as `OrderRefunded` is written. Downstream audit pipelines, tax accounting, and event-sourced state machines lose their entire historical event trail. Business events must always use `cleanup.policy = delete`.
+</details>
+
+---
+
+> [!cheatsheet] Retention, Compaction & Topics as State — Master Cheat Sheet
+> ### 1. Segment & Retention Mechanics
+> - **Active Segment Immunity:** Never deleted or compacted until rolled via `segment.bytes` (1 GB) or `segment.ms`.
+> - **Per-Partition Budget:** Total topic disk = $N_{\text{partitions}} \times \text{retention.bytes}$.
+> - **Tombstone:** Non-null key + `value = null` (never `""`); retained for `delete.retention.ms` before scrubbing.
+>
+> ### 2. Retention & Compaction Checklist
+> - [ ] Set `segment.ms` (e.g., `3600000` for 1h) alongside `retention.ms` on low-throughput topics
+> - [ ] Set `retention.bytes` as a hard per-partition disk cap
+> - [ ] Use `cleanup.policy=delete` for immutable event histories; use `cleanup.policy=compact` only for KV state
+> - [ ] Set `delete.retention.ms` larger than maximum expected consumer downtime to avoid phantom key resurrection
+> - [ ] Bootstrap materialized views with an ephemeral `group.id` and `auto.offset.reset=earliest`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can a Kafka topic with `retention.ms = 1 day` still retain data for weeks and exhaust broker disks?**  
+> Kafka only deletes *closed* segments. On low-throughput partitions that take weeks to fill the default 1 GB `segment.bytes`, the active segment stays open until `segment.ms` (default 7 days) expires—or longer if misconfigured—preventing deletion. Setting `segment.ms` (e.g., 1 hour) and `retention.bytes` bounds disk growth.
+
+> [!interview]
+> **What is a tombstone in a compacted Kafka topic, and why does `delete.retention.ms` matter?**  
+> A tombstone is a record with a key and `value = null` (not `""`), instructing the log cleaner to delete that key. It remains in the compacted log for `delete.retention.ms` (default 24h) so offline consumers can still observe the deletion on restart; if a consumer is down longer than `delete.retention.ms`, it can miss the tombstone and resurrect the deleted key.
+
+> [!interview]
+> **Why should domain events like `OrderPlaced` and `OrderRefunded` never be published to a compacted topic?**  
+> Compaction only keeps the latest value per key. If both events share `order_id`, compaction deletes `OrderPlaced` once `OrderRefunded` is written, destroying the audit trail and breaking event-sourced replays.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Retention, Compaction and Topics as State Quiz](/practice/quiz/backend-kafka-retention-compaction/).
+
+<details>
+<summary><strong>1. Which log segments are eligible for `retention.ms` deletion or log compaction?</strong></summary>
+
+Only *closed* segments; the currently active segment being written to is immune.
+</details>
+
+<details>
+<summary><strong>2. If a topic has 10 partitions and `retention.bytes=1GB`, what is the topic's maximum retained size?</strong></summary>
+
+`10 GB` (plus active segments), because `retention.bytes` is enforced *per partition*.
+</details>
+
+<details>
+<summary><strong>3. How does Kafka treat a record with `value=""` vs. `value=None` on a compacted topic?</strong></summary>
+
+`value=""` is retained as a valid empty-string value, whereas `value=None` (`null`) is a tombstone that deletes the key.
+</details>
+
+<details>
+<summary><strong>4. What happens if a state consumer is offline longer than `delete.retention.ms`?</strong></summary>
+
+The tombstone may be scrubbed before the consumer reads it, causing phantom resurrection if the consumer had cached an older value (or missed the delete).
+</details>
+
+<details>
+<summary><strong>5. Why do materialized-view consumers use a unique/ephemeral `group.id` with `auto.offset.reset=earliest`?</strong></summary>
+
+So each service instance replays the entire compacted topic from offset `0` on startup to rebuild its full in-memory key-value map.
+</details>
+
+<details>
+<summary><strong>6. Which CLI tool inspects raw `.log` segment records, offsets, and `payload: null` tombstones?</strong></summary>
+
+`kafka-dump-log.sh --files <path-to-segment>.log --print-data-log`.
 </details>

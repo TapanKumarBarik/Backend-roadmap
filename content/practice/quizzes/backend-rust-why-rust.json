@@ -1,0 +1,211 @@
+{
+  "title": "Why Rust for Backends",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/21-rust-for-backend-engineers/00-why-rust-for-backends/README.md",
+  "description": "Why teams choose Rust for backend services, zero-GC latency, Cargo toolchain workflows, and trade-offs against Go, Python, and Java.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do Rust backend services exhibit flat p99 tail latency compared to garbage-collected languages?",
+      "options": [
+        { "id": "a", "text": "Rust runs an incremental garbage collector on a separate CPU core" },
+        { "id": "b", "text": "Rust frees memory deterministically at compile-time-determined scope exits with no GC pauses" },
+        { "id": "c", "text": "Rust disables heap allocation for all HTTP handlers" },
+        { "id": "d", "text": "Rust uses a global interpreter lock to serialize requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rust enforces ownership at compile time and inserts deterministic deallocation (`drop`) calls when values go out of scope, eliminating GC stop-the-world pauses."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Cargo command validates syntax, types, and borrow-checker rules without generating an executable binary?",
+      "options": [
+        { "id": "a", "text": "cargo check" },
+        { "id": "b", "text": "cargo run --release" },
+        { "id": "c", "text": "cargo fmt" },
+        { "id": "d", "text": "cargo publish" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cargo check` skips LLVM code generation, making it the fastest command for verifying compilation while editing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You benchmark a Rust service compiled with `cargo build` and observe unexpectedly slow throughput. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "Cargo defaulted to single-threaded execution" },
+        { "id": "b", "text": "Plain `cargo build` produces an unoptimized debug binary instead of a `--release` build" },
+        { "id": "c", "text": "Rust requires `rustfmt` to enable compiler optimizations" },
+        { "id": "d", "text": "Debug symbols automatically disable TCP Keep-Alive" }
+      ],
+      "answer": ["b"],
+      "explanation": "`cargo build` compiles with `opt-level = 0` and extra runtime checks. Benchmarks and production deployments must use `--release`."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "For a backend binary application, `Cargo.lock` should be committed to version control to ensure reproducible builds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Committing `Cargo.lock` for binary crates guarantees that local development, CI, and production resolve the exact same dependency versions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does 'zero-cost abstractions' mean in Rust?",
+      "options": [
+        { "id": "a", "text": "All crates on crates.io are free of charge" },
+        { "id": "b", "text": "High-level abstractions like iterators and generics compile down to machine code with no extra runtime overhead" },
+        { "id": "c", "text": "Rust binaries require zero megabytes of RAM at runtime" },
+        { "id": "d", "text": "The compiler skips type checking for generic functions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Zero-cost abstractions mean you do not pay a runtime dispatch or allocation penalty for using idiomatic high-level constructs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which tool manages installed Rust compiler versions and components like `clippy` and `rustfmt`?",
+      "options": [
+        { "id": "a", "text": "npm" },
+        { "id": "b", "text": "rustup" },
+        { "id": "c", "text": "pip" },
+        { "id": "d", "text": "make" }
+      ],
+      "answer": ["b"],
+      "explanation": "`rustup` is the official Rust toolchain manager used to install and switch toolchains (`stable`, `nightly`) and components."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which command runs Rust's official linter to catch common anti-patterns and potential bugs?",
+      "options": [
+        { "id": "a", "text": "cargo clippy" },
+        { "id": "b", "text": "cargo test" },
+        { "id": "c", "text": "cargo doc" },
+        { "id": "d", "text": "cargo clean" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cargo clippy` provides hundreds of idiomatic lints beyond standard compiler warnings."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where does `cargo build --release` place the compiled executable by default?",
+      "options": [
+        { "id": "a", "text": "dist/bin/" },
+        { "id": "b", "text": "target/debug/" },
+        { "id": "c", "text": "target/release/" },
+        { "id": "d", "text": "src/out/" }
+      ],
+      "answer": ["c"],
+      "explanation": "Optimized release artifacts are written to `target/release/`, whereas debug artifacts go to `target/debug/`."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Rust's type system prevents data races at compile time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Through ownership rules and the `Send`/`Sync` marker traits, `rustc` rejects unsafe shared mutable state across threads at compile time."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which scenario is typically a POOR fit for Rust compared to Python or Go?",
+      "options": [
+        { "id": "a", "text": "A high-throughput API gateway handling 50,000 RPS with strict p99 SLOs" },
+        { "id": "b", "text": "An early-stage internal CRUD prototype whose schema changes daily and needs maximum iteration speed" },
+        { "id": "c", "text": "A memory-constrained sidecar proxy running on every Kubernetes node" },
+        { "id": "d", "text": "A CPU-intensive log compression worker" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rust's upfront compile-time rigor and slower build times trade away rapid early prototyping speed."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a Rust crate, what file declares the package name, edition, and external dependencies?",
+      "options": [
+        { "id": "a", "text": "package.json" },
+        { "id": "b", "text": "Cargo.toml" },
+        { "id": "c", "text": "rustfmt.toml" },
+        { "id": "d", "text": "src/lib.rs" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Cargo.toml` is the manifest file for every Cargo package."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a typical idle memory footprint (RSS) for a compiled Rust HTTP microservice?",
+      "options": [
+        { "id": "a", "text": "10–30 MB" },
+        { "id": "b", "text": "300–500 MB" },
+        { "id": "c", "text": "1–2 GB" },
+        { "id": "d", "text": "4 GB minimum" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Rust has no VM or garbage-collected heap runtime, small services routinely idle at 10–30 MB RSS."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which attribute marks a module so it is only compiled when running `cargo test`?",
+      "options": [
+        { "id": "a", "text": "#[test_only]" },
+        { "id": "b", "text": "#[cfg(test)]" },
+        { "id": "c", "text": "#[derive(Test)]" },
+        { "id": "d", "text": "#[allow(test)]" }
+      ],
+      "answer": ["b"],
+      "explanation": "`#[cfg(test)]` conditionally compiles test modules only during `cargo test`, keeping production binaries free of test code."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "You must manually call `free()` on heap-allocated `String` values in Rust to avoid memory leaks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Rust automatically inserts `drop()` calls when the owning variable leaves scope; manual `free()` is not used in safe Rust."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which macro writes formatted output to standard error (`stderr`) for diagnostic/error messages?",
+      "options": [
+        { "id": "a", "text": "println!" },
+        { "id": "b", "text": "eprintln!" },
+        { "id": "c", "text": "format!" },
+        { "id": "d", "text": "dbg_out!" }
+      ],
+      "answer": ["b"],
+      "explanation": "`eprintln!` writes to `stderr`, separating operational errors from `stdout` data output."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens when you run `cargo new my-api`?",
+      "options": [
+        { "id": "a", "text": "It downloads Tokio and Axum automatically" },
+        { "id": "b", "text": "It scaffolds a new binary project with `Cargo.toml` and `src/main.rs`" },
+        { "id": "c", "text": "It compiles a release Docker container" },
+        { "id": "d", "text": "It creates a library crate without a `main` function" }
+      ],
+      "answer": ["b"],
+      "explanation": "`cargo new <name>` creates a binary crate by default with `Cargo.toml` and `src/main.rs`."
+    }
+  ]
+}

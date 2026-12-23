@@ -1,0 +1,211 @@
+{
+  "title": "Capstone: A Small API in TypeScript",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/19-typescript-and-node-for-backend-engineers/07-capstone-a-small-api-in-typescript/README.md",
+  "description": "Layered TypeScript API architecture (routes, Zod validation, service, repository), /healthz vs /readyz probes, dependency injection, and Node/TS vs Python/FastAPI tradeoffs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should a Kubernetes `livenessProbe` (`/healthz`) NOT run `SELECT 1` against PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "A brief DB failover would fail liveness checks on every pod, causing Kubernetes to kill and restart all pods simultaneously" },
+        { "id": "b", "text": "PostgreSQL does not support `SELECT 1`" },
+        { "id": "c", "text": "Kubernetes only accepts XML from `/healthz`" },
+        { "id": "d", "text": "`SELECT 1` takes 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Liveness probes should only verify the process/event loop is alive; put DB checks in `/readyz` (readiness) so traffic pauses without killing healthy pods."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a layered TypeScript API (`routes -> validation -> service -> repository`), where should parameterized SQL queries live?",
+      "options": [
+        { "id": "a", "text": "Inside the repository layer" },
+        { "id": "b", "text": "Inline inside HTTP middleware" },
+        { "id": "c", "text": "Inside `tsconfig.json`" },
+        { "id": "d", "text": "Inside the frontend React component" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping SQL isolated in the repository layer separates persistence details from HTTP parsing and business rules."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the main testing benefit of passing a `LinkRepository` interface into `createApp(repo)` via dependency injection?",
+      "options": [
+        { "id": "a", "text": "Tests can inject an in-memory repository or a real PostgreSQL repository without monkey-patching global imports" },
+        { "id": "b", "text": "It removes the need for TypeScript" },
+        { "id": "c", "text": "It disables Zod validation during tests" },
+        { "id": "d", "text": "It makes PostgreSQL run in the browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dependency injection decouples the HTTP/validation/error layers from a global DB singleton, making tests fast and deterministic."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When `SIGTERM` is received during a deployment, what is the correct shutdown order for a database-backed HTTP API?",
+      "options": [
+        { "id": "a", "text": "Close DB pool first -> close HTTP server" },
+        { "id": "b", "text": "Stop accepting new HTTP requests & drain in-flight requests (`server.close()`) -> close DB pool (`pool.end()`) -> exit" },
+        { "id": "c", "text": "Call `process.exit(1)` immediately" },
+        { "id": "d", "text": "Drop all tables -> restart" }
+      ],
+      "answer": ["b"],
+      "explanation": "Draining in-flight HTTP requests before calling `pool.end()` ensures active handlers can finish their database queries cleanly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If a client sends syntactically invalid JSON (`{bad}`) to `POST /links`, what HTTP status code and Content-Type should the API return?",
+      "options": [
+        { "id": "a", "text": "`200 OK` with `text/plain`" },
+        { "id": "b", "text": "`400 Bad Request` with `application/problem+json`" },
+        { "id": "c", "text": "`500 Internal Server Error` with raw V8 stack trace" },
+        { "id": "d", "text": "`302 Found`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Malformed JSON is a client syntax error (`400 Bad Request`) formatted consistently using RFC 9457 `application/problem+json`."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Using `app.request()` in Hono lets you test routing, Zod validation, status codes, and error formatting end-to-end without binding a TCP port.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Hono's `app.request()` executes the full Web Standard `Request`/`Response` pipeline in-process."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Compared to Python + FastAPI, what is a primary advantage of TypeScript + Node.js for full-stack product teams?",
+      "options": [
+        { "id": "a", "text": "Sharing exact Zod schemas and TypeScript types across backend and React/Next.js frontend" },
+        { "id": "b", "text": "Native PyTorch GPU training in V8" },
+        { "id": "c", "text": "Zero need for runtime validation" },
+        { "id": "d", "text": "Built-in SQL database inside V8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharing schemas and types across a TypeScript monorepo catches contract drift between frontend and backend at compile time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is Python + FastAPI generally a BETTER choice than Node.js + TypeScript?",
+      "options": [
+        { "id": "a", "text": "When the API directly wraps heavy ML/data-science libraries like `PyTorch`, `numpy`, or `pandas`" },
+        { "id": "b", "text": "When building a WebSocket fan-out server for 50,000 connections" },
+        { "id": "c", "text": "When sharing Zod types with Next.js" },
+        { "id": "d", "text": "When running on Cloudflare Workers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Python's native data-science and ML ecosystem makes FastAPI ideal for serving ML models and data pipelines."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should `/readyz` return `503 Service Unavailable` when `repo.ping()` fails?",
+      "options": [
+        { "id": "a", "text": "So Kubernetes / the load balancer removes the pod from service endpoints until PostgreSQL is reachable again" },
+        { "id": "b", "text": "So the browser caches the error for 1 year" },
+        { "id": "c", "text": "So Kubernetes deletes the database" },
+        { "id": "d", "text": "So `tsc` recompiles the app" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning `503` on `/readyz` signals readiness failure, pausing incoming traffic cleanly without restarting the container."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In `POST /links`, why is `const raw: unknown = await c.req.json()` typed as `unknown` before passing it to `CreateLinkSchema.safeParse(raw)`?",
+      "options": [
+        { "id": "a", "text": "Because incoming JSON is untrusted until Zod validates its shape and types at runtime" },
+        { "id": "b", "text": "Because Hono cannot parse JSON" },
+        { "id": "c", "text": "Because `unknown` is faster than `const`" },
+        { "id": "d", "text": "To bypass `strict: true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Treating raw parsed JSON as `unknown` forces the compiler to require runtime validation before accessing any fields."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In the capstone `onError` handler, unexpected `500` errors should log the full error + `requestId` server-side while returning only a generic message + `requestId` to the client.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Logging internally with `requestId` enables debugging without exposing stack traces or SQL internals to external callers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which combination of Node.js HTTP server settings protects the capstone API behind a 60-second AWS ALB?",
+      "options": [
+        { "id": "a", "text": "`keepAliveTimeout = 65_000` and `headersTimeout = 66_000`" },
+        { "id": "b", "text": "`keepAliveTimeout = 5_000` and `headersTimeout = 5_000`" },
+        { "id": "c", "text": "`keepAliveTimeout = 0`" },
+        { "id": "d", "text": "`requestTimeout = 100`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backend `keepAliveTimeout` must exceed the ALB's 60s idle timeout, and `headersTimeout` must exceed `keepAliveTimeout`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If `CreateLinkSchema` defines `code: z.string().regex(/^[a-zA-Z0-9_-]{4,32}$/).optional()`, what does that prevent?",
+      "options": [
+        { "id": "a", "text": "Path traversal characters (`/`, `..`), overly long codes, and empty strings" },
+        { "id": "b", "text": "TCP Keep-Alive timeouts" },
+        { "id": "c", "text": "Docker layer caching" },
+        { "id": "d", "text": "DNS TTL expiration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Constraining slug/code characters and length at the schema boundary prevents path-injection and oversized-key abuse."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should a production capstone service avoid `SELECT *` in repository queries and instead list explicit columns (`SELECT code, url FROM links`)?",
+      "options": [
+        { "id": "a", "text": "Explicit columns prevent accidentally leaking newly added sensitive columns and keep row types aligned with TypeScript interfaces" },
+        { "id": "b", "text": "`SELECT *` is invalid SQL in PostgreSQL" },
+        { "id": "c", "text": "`SELECT *` disables connection pooling" },
+        { "id": "d", "text": "`SELECT *` converts strings to numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit column lists avoid transferring unused data and prevent internal columns (like `password_hash`) from leaking into API responses."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In a capstone `Dockerfile`, running `tsc --noEmit` and `eslint . --max-warnings 0` in CI before building the image catches type errors and floating promises early.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Fast static checks in CI catch type and async bugs before spending time on container builds."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When two concurrent `POST /links` requests try to claim the same custom `code` (`'roadmap1'`), what is the cleanest way to handle the race condition?",
+      "options": [
+        { "id": "a", "text": "Enforce a `UNIQUE` constraint on `links(code)` in PostgreSQL and map Postgres error code `23505` to `409 Conflict`" },
+        { "id": "b", "text": "Run `SELECT` first and assume no other request arrived between `SELECT` and `INSERT`" },
+        { "id": "c", "text": "Disable `async/await`" },
+        { "id": "d", "text": "Return `200 OK` with an empty object" }
+      ],
+      "answer": ["a"],
+      "explanation": "A database `UNIQUE` constraint is atomic under concurrency; catching unique-violation `23505` and returning `409 Conflict` eliminates check-then-act races."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Concurrency: Threads, Executors and Virtual Threads",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/20-java-for-backend-engineers/03-concurrency-threads-executors-and-virtual-threads/README.md",
+  "description": "Platform threads vs. Java 21 virtual threads, carrier pinning, ExecutorService, volatile vs. AtomicLong, ReentrantLock, Semaphore, and CompletableFuture.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when a Java 21 virtual thread performs a blocking socket read or `Thread.sleep()`?",
+      "options": [
+        { "id": "a", "text": "It blocks the underlying OS kernel thread until the I/O finishes" },
+        { "id": "b", "text": "The JVM unmounts the virtual thread's stack to the heap, freeing the carrier OS thread to run other virtual threads" },
+        { "id": "c", "text": "It throws `UnsupportedOperationException`" },
+        { "id": "d", "text": "It spawns a new 1 MB OS thread" }
+      ],
+      "answer": ["b"],
+      "explanation": "Virtual threads are M:N scheduled by the JVM: blocking I/O parks the virtual thread on the heap and frees the carrier OS thread."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Switching a CPU-bound image-compression loop from platform threads to Java 21 virtual threads makes the CPU computation run faster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Virtual threads eliminate blocking-I/O thread-wait overhead, not CPU compute time. CPU-bound throughput is still limited by physical CPU cores."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which `ExecutorService` factory creates a new Java 21 virtual thread for each submitted task without pooling?",
+      "options": [
+        { "id": "a", "text": "Executors.newFixedThreadPool(100)" },
+        { "id": "b", "text": "Executors.newVirtualThreadPerTaskExecutor()" },
+        { "id": "c", "text": "Executors.newCachedThreadPool()" },
+        { "id": "d", "text": "ForkJoinPool.commonPool()" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Executors.newVirtualThreadPerTaskExecutor()` spawns an unpooled virtual thread per submitted task and closes cleanly with `try-with-resources`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you NOT pool virtual threads in a fixed-size thread pool?",
+      "options": [
+        { "id": "a", "text": "Virtual threads are cheap to create (~KB on heap), and pooling them artificially limits I/O concurrency" },
+        { "id": "b", "text": "Virtual threads cannot run `Runnable` tasks" },
+        { "id": "c", "text": "Thread pools automatically disable garbage collection" },
+        { "id": "d", "text": "Virtual threads can only run once per JVM process" }
+      ],
+      "answer": ["a"],
+      "explanation": "Thread pools exist to reuse expensive OS threads. Virtual threads are cheap and disposable—use a `Semaphore` to bound downstream resource concurrency instead."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the recommended way to limit concurrent calls to a downstream API or database when using virtual threads?",
+      "options": [
+        { "id": "a", "text": "Use `Thread.setPriority(Thread.MIN_PRIORITY)`" },
+        { "id": "b", "text": "Use a `Semaphore` (acquiring before the call and releasing in `finally`)" },
+        { "id": "c", "text": "Use `System.gc()`" },
+        { "id": "d", "text": "Use `volatile`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A `Semaphore` bounds the number of concurrent in-flight operations without pooling virtual threads."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Java 21, what causes a virtual thread to 'pin' to its carrier OS thread?",
+      "options": [
+        { "id": "a", "text": "Using `ArrayList` inside a virtual thread" },
+        { "id": "b", "text": "Performing blocking I/O while holding a `synchronized` monitor lock (or inside a native JNI frame)" },
+        { "id": "c", "text": "Using `ReentrantLock`" },
+        { "id": "d", "text": "Calling `Executors.newVirtualThreadPerTaskExecutor()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "On Java 21, `synchronized` blocks pin the virtual thread to its carrier OS thread during blocking operations, preventing unmounting."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you fix virtual thread pinning caused by a `synchronized` block wrapping a blocking HTTP or JDBC call in Java 21?",
+      "options": [
+        { "id": "a", "text": "Replace `synchronized` with `ReentrantLock` (unlocking in `finally`)" },
+        { "id": "b", "text": "Mark the method `volatile`" },
+        { "id": "c", "text": "Switch to `Vector`" },
+        { "id": "d", "text": "Increase `-Xmx` to 32 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "`java.util.concurrent.locks.ReentrantLock` is virtual-thread-friendly and allows the JVM to unmount parked virtual threads cleanly."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which JVM system property prints a stack trace whenever a virtual thread blocks while pinned to a carrier thread?",
+      "options": [
+        { "id": "a", "text": "-Djdk.tracePinnedThreads=full" },
+        { "id": "b", "text": "-XX:+UseZGC" },
+        { "id": "c", "text": "-Xlint:unchecked" },
+        { "id": "d", "text": "-Djava.net.preferIPv4Stack=true" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-Djdk.tracePinnedThreads=full` logs full stack traces whenever a pinned virtual thread parks on a carrier OS thread."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does `private volatile long count = 0; count++;` still lose updates when called by multiple threads?",
+      "options": [
+        { "id": "a", "text": "`volatile` only works for `boolean` variables" },
+        { "id": "b", "text": "`volatile` guarantees visibility, not atomicity—`count++` is a non-atomic read-modify-write sequence" },
+        { "id": "c", "text": "`long` cannot be incremented in Java" },
+        { "id": "d", "text": "`volatile` disables JIT compilation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Two threads can both read `count = 5`, compute `6`, and write `6`. Use `AtomicLong` or `LongAdder` for atomic increments."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which class is best for a high-contention metrics counter incremented by hundreds of threads concurrently?",
+      "options": [
+        { "id": "a", "text": "volatile int" },
+        { "id": "b", "text": "LongAdder" },
+        { "id": "c", "text": "LinkedList<Long>" },
+        { "id": "d", "text": "ThreadLocal<Long>" }
+      ],
+      "answer": ["b"],
+      "explanation": "`LongAdder` stripes updates across multiple cells to reduce CAS contention under heavy concurrent writes, outperforming `AtomicLong` for write-heavy counters."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which thread pool size is generally optimal for a pure CPU-bound task pool (e.g., matrix math or video encoding) on an 8-core machine?",
+      "options": [
+        { "id": "a", "text": "1,000 threads" },
+        { "id": "b", "text": "Roughly equal to the number of CPU cores (8)" },
+        { "id": "c", "text": "1 thread" },
+        { "id": "d", "text": "100,000 threads" }
+      ],
+      "answer": ["b"],
+      "explanation": "For pure CPU-bound work, having far more runnable threads than CPU cores only adds context-switching overhead without adding compute capacity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if a thread acquires a `ReentrantLock` and throws an exception before `lock.unlock()` without a `finally` block?",
+      "options": [
+        { "id": "a", "text": "The JVM automatically unlocks `ReentrantLock` on exception" },
+        { "id": "b", "text": "The lock remains permanently held, deadlocking every other thread waiting for it" },
+        { "id": "c", "text": "The lock converts into a `Semaphore`" },
+        { "id": "d", "text": "Garbage collection frees the lock" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unlike `synchronized`, `ReentrantLock` is not automatically released when a block exits via exception; `lock.unlock()` must always live in a `finally` block."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Spring Boot 3.2+ on Java 21, setting `spring.threads.virtual.enabled=true` switches Tomcat's request-handling executor to virtual threads.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Spring Boot 3.2+ natively supports virtual threads for embedded Tomcat/Jetty and `@Async` tasks via `spring.threads.virtual.enabled=true`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `completableFuture.orTimeout(2, TimeUnit.SECONDS)` do?",
+      "options": [
+        { "id": "a", "text": "Retries the future every 2 seconds forever" },
+        { "id": "b", "text": "Completes the future exceptionally with `TimeoutException` if it does not finish within 2 seconds" },
+        { "id": "c", "text": "Sleeps 2 seconds before starting the task" },
+        { "id": "d", "text": "Kills the JVM after 2 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "`orTimeout` ensures an async computation fails fast with `TimeoutException` instead of hanging indefinitely."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does `try (var executor = Executors.newVirtualThreadPerTaskExecutor())` work in Java 21?",
+      "options": [
+        { "id": "a", "text": "`ExecutorService` now extends `AutoCloseable`, so exiting the `try` block waits for submitted tasks to finish and shuts down the executor" },
+        { "id": "b", "text": "It cancels all tasks immediately upon entering the `try` block" },
+        { "id": "c", "text": "It only works with `FileInputStream`" },
+        { "id": "d", "text": "It turns virtual threads into daemon platform threads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since Java 19/21, `ExecutorService` implements `AutoCloseable`; its `close()` method initiates shutdown and awaits termination of all tasks."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which mistake commonly causes thread-pool starvation in a platform-thread web server?",
+      "options": [
+        { "id": "a", "text": "Using `record`s for DTOs" },
+        { "id": "b", "text": "Calling a slow downstream HTTP/DB endpoint with no timeout while holding a bounded Tomcat worker thread" },
+        { "id": "c", "text": "Using `HashMap` inside a single method" },
+        { "id": "d", "text": "Enabling G1GC" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without timeouts, a slow downstream dependency holds all 200 Tomcat platform threads hostage, causing even `/health` checks to queue and time out."
+    }
+  ]
+}

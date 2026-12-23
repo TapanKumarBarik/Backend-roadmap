@@ -1,0 +1,213 @@
+{
+  "title": "Kafka Stream Processing: Windows, Joins and State",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/17-kafka-and-streaming/05-stream-processing-windows-joins-and-state/README.md",
+  "description": "Stream-Table duality, Tumbling/Hopping/Session/Sliding windows, Event Time vs Processing Time, Watermarks and grace periods, and Co-Partitioning for stream joins.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must stream aggregations and windowed joins use **Event Time** rather than Processing Time?",
+      "options": [
+        { "id": "a", "text": "Processing time is not supported in Go" },
+        { "id": "b", "text": "Processing time breaks replayability: re-running yesterday's stream against today's wall clock produces conflicting results" },
+        { "id": "c", "text": "Event time eliminates the need for partitions" },
+        { "id": "d", "text": "Processing time disables watermarks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Event Time anchors calculations to the business timestamp inside the payload so historical replays produce deterministic results."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 15% Revenue Undercount Outage war story, what caused real-time dashboards to underreport sales by 15%?",
+      "options": [
+        { "id": "a", "text": "Kafka dropped 15% of partitions" },
+        { "id": "b", "text": "`grace_period_ms = 0` caused delayed mobile events to be silently dropped as soon as a $T+1$ event arrived, with no `late_dropped` metric" },
+        { "id": "c", "text": "The topic used `cleanup.policy=compact`" },
+        { "id": "d", "text": "Schema Registry returned 404" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without a grace period, normal cellular network delays caused events to arrive past `window_end` and get discarded."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which windowing strategy has fixed duration, fixed advance interval, and overlapping boundaries (e.g., 5-minute window advancing every 1 minute)?",
+      "options": [
+        { "id": "a", "text": "Tumbling Window" },
+        { "id": "b", "text": "Hopping Window" },
+        { "id": "c", "text": "Session Window" },
+        { "id": "d", "text": "Unbounded Window" }
+      ],
+      "answer": ["b"],
+      "explanation": "Hopping windows have fixed size and overlapping advance intervals, ideal for rolling moving averages."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which windowing strategy dynamically expands as long as events arrive within an `inactivity_gap`?",
+      "options": [
+        { "id": "a", "text": "Tumbling Window" },
+        { "id": "b", "text": "Hopping Window" },
+        { "id": "c", "text": "Session Window" },
+        { "id": "d", "text": "Fixed-Stride Window" }
+      ],
+      "answer": ["c"],
+      "explanation": "Session windows group bursts of activity separated by an inactivity gap (such as user web sessions)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Event-Time windowing, when is a window permanently sealed and finalized for emission?",
+      "options": [
+        { "id": "a", "text": "Immediately on the first event" },
+        { "id": "b", "text": "When `watermark > window_end + grace_period`" },
+        { "id": "c", "text": "Only when the consumer restarts" },
+        { "id": "d", "text": "Every 5 seconds regardless of event timestamps" }
+      ],
+      "answer": ["b"],
+      "explanation": "Holding the window open until `watermark > window_end + grace_period` lets late arrivals within the grace window still be counted."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must a consumer processing multiple partitions ($P_0, P_1, P_2$) track the *minimum* event time across partitions as its watermark?",
+      "options": [
+        { "id": "a", "text": "So a burst of newer timestamps on $P_0$ doesn't drag the watermark forward and prematurely close windows for normal traffic on $P_1$ and $P_2$" },
+        { "id": "b", "text": "Because Kafka only stores timestamps on Partition 0" },
+        { "id": "c", "text": "To disable the grace period" },
+        { "id": "d", "text": "To sort messages across topics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tracking the minimum across active partitions prevents partition skew from falsely marking on-time records as late."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens when you join `orders.stream` (6 partitions) with `customer.tier` (3 partitions) by `customer_id`?",
+      "options": [
+        { "id": "a", "text": "Kafka automatically repartitions `customer.tier` to 6" },
+        { "id": "b", "text": "Keys hash to different partition numbers (`hash(key) % 6` vs `% 3`), so matching records land on different workers and the join silently drops matches" },
+        { "id": "c", "text": "The join runs twice as fast" },
+        { "id": "d", "text": "Consumers merge all partitions into one" }
+      ],
+      "answer": ["b"],
+      "explanation": "Co-partitioning requires identical partition counts and key partitioning so matching keys meet in the same stream task."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which stream join type *mandates* a time window?",
+      "options": [
+        { "id": "a", "text": "Stream-Table join" },
+        { "id": "b", "text": "Table-Table join" },
+        { "id": "c", "text": "Stream-Stream join (because two unbounded streams cannot buffer infinitely in memory)" },
+        { "id": "d", "text": "None of them" }
+      ],
+      "answer": ["c"],
+      "explanation": "Stream-Stream joins require a bounded window (e.g., Sliding window $\\pm 30$ s) so state can be expired."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: In Stream-Table duality, folding a changelog stream (`cleanup.policy=delete`) by key produces a Table (`cleanup.policy=compact`), and emitting CDC updates from a Table produces a Stream.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Streams and tables are dual views of the same data: a stream is a changelog of facts, and a table is the current state folded by key."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is a standard Stream-Table join non-deterministic when replaying historical streams months later?",
+      "options": [
+        { "id": "a", "text": "Because `orders.stream` loses its keys" },
+        { "id": "b", "text": "Because it enriches historical events against the table's *current* state (e.g., `GOLD` in August) rather than its state at the historical event time (`BRONZE` in January)" },
+        { "id": "c", "text": "Because Tumbling windows overlap" },
+        { "id": "d", "text": "Because `grace_period` is ignored" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reproducible historical Stream-Table joins require versioned temporal tables or snapshot joins."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the CLI simulation (`window_size_ms=60000`, `grace_ms=10000`), Event 3 arrives with `timestamp_ms=600055` while `watermark=600065` (for window `[600000, 600060)`? Wait: `600000..660000`). What happens?",
+      "options": [
+        { "id": "a", "text": "It is accepted because `watermark <= window_end + grace_ms`" },
+        { "id": "b", "text": "It is dropped immediately" },
+        { "id": "c", "text": "It resets the watermark to 0" },
+        { "id": "d", "text": "It creates a negative window" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the watermark has not exceeded `window_end + grace_ms`, the late-arriving record is accepted into its window."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which metric should every windowed stream processor expose and alert on?",
+      "options": [
+        { "id": "a", "text": "`late_dropped_records_total`" },
+        { "id": "b", "text": "`tcp_syn_retries`" },
+        { "id": "c", "text": "`schema_id_max`" },
+        { "id": "d", "text": "`linger_ms_avg`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring `late_dropped_records_total` ensures late-data drops are immediately visible rather than silently undercounting metrics."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How is `windowStart` computed for an Event-Time tumbling window of size `windowSizeMs`?",
+      "options": [
+        { "id": "a", "text": "`Math.floor(eventTimeMs / windowSizeMs) * windowSizeMs`" },
+        { "id": "b", "text": "`Date.now()`" },
+        { "id": "c", "text": "`eventTimeMs % windowSizeMs`" },
+        { "id": "d", "text": "`watermarkMs + graceMs`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Integer division (flooring) by `windowSizeMs` aligns every event timestamp to its fixed tumbling bucket boundary."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which CLI command verifies that `orders.stream` and `customer.tier` share identical partition counts?",
+      "options": [
+        { "id": "a", "text": "`kafka-topics.sh --describe --topic \"orders.stream|customer.tier\" --bootstrap-server localhost:9092`" },
+        { "id": "b", "text": "`kafka-consumer-groups.sh --list`" },
+        { "id": "c", "text": "`kafka-dump-log.sh --verify`" },
+        { "id": "d", "text": "`kafka-console-producer.sh --check`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`kafka-topics.sh --describe` reports `PartitionCount` for both topics so you can confirm co-partitioning."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the remediation of the 15% Revenue Undercount Outage, how did the team choose `grace_period = 60s`?",
+      "options": [
+        { "id": "a", "text": "They guessed 60s randomly" },
+        { "id": "b", "text": "They measured the empirical lateness distribution (`processing_time - event_time`) and found 99.8% of late records arrived within 45s" },
+        { "id": "c", "text": "Kafka enforces 60s as a hard maximum" },
+        { "id": "d", "text": "60s equals `heartbeat.interval.ms`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Grace periods should be sized from empirical `processing_time - event_time` latency distributions."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Tumbling windows have fixed durations and non-overlapping boundaries, whereas Sliding windows are continuous relative to event timestamps ($\\pm \\Delta t$) for join correlations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Tumbling windows partition time into disjoint fixed intervals, while Sliding windows correlate events within $\\pm \\Delta t$ of each event's timestamp."
+    }
+  ]
+}

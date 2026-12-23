@@ -1,0 +1,211 @@
+{
+  "title": "Types, Structs and Interfaces",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/18-go-for-backend-engineers/01-types-structs-and-interfaces/README.md",
+  "description": "Value vs. pointer semantics, slice headers and backing arrays, map initialization, JSON struct tags, composition via embedding, and implicit interfaces.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When you pass a Go struct `Order` (not `*Order`) to a function, what happens if that function modifies a field on the parameter?",
+      "options": [
+        { "id": "a", "text": "The caller's `Order` struct is mutated in place" },
+        { "id": "b", "text": "Only the function's local copy is modified; the caller's `Order` is unchanged" },
+        { "id": "c", "text": "The Go compiler automatically converts it to a pointer" },
+        { "id": "d", "text": "A runtime panic occurs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Go passes everything by value. Passing `Order` copies the struct; to mutate the caller's struct, pass `*Order`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What three fields make up a Go slice header in memory?",
+      "options": [
+        { "id": "a", "text": "head, tail, lock" },
+        { "id": "b", "text": "pointer to backing array, length (`len`), capacity (`cap`)" },
+        { "id": "c", "text": "type tag, reference count, size" },
+        { "id": "d", "text": "min index, max index, stride" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Go slice header stores a pointer to the underlying array, the current length (`len`), and the capacity (`cap`)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when you execute `var counts map[string]int; counts[\"hits\"] = 1`?",
+      "options": [
+        { "id": "a", "text": "Go automatically allocates the map on first write" },
+        { "id": "b", "text": "A runtime panic: `assignment to entry in nil map`" },
+        { "id": "c", "text": "A compile-time error" },
+        { "id": "d", "text": "The write is silently ignored" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reading from a `nil` map returns the zero value safely, but writing to a `nil` map panics. Always initialize with `make(map[string]int)` or `map[string]int{}`."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Appending to a `nil` slice (`var s []string; s = append(s, \"ok\")`) is valid in Go and does not panic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The zero value of a slice (`nil`) is ready to use with `append`, which allocates a backing array automatically."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent `encoding/json` from serializing a sensitive struct field like `PasswordHash`?",
+      "options": [
+        { "id": "a", "text": "Add the struct tag `` `json:\"-\"` ``" },
+        { "id": "b", "text": "Add the struct tag `` `json:\"hidden\"` ``" },
+        { "id": "c", "text": "Mark the field with `private`" },
+        { "id": "d", "text": "Use a pointer `*string` instead of `string`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `` `json:\"-\"` `` tag tells `encoding/json` to always omit that field during marshaling and unmarshaling."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which statement describes how a Go struct satisfies an interface?",
+      "options": [
+        { "id": "a", "text": "It must explicitly list `implements InterfaceName` in its declaration" },
+        { "id": "b", "text": "It must embed the interface type as its first field" },
+        { "id": "c", "text": "It satisfies the interface implicitly as soon as it implements all of the interface's methods" },
+        { "id": "d", "text": "It must register itself with `reflect.Register()` at startup" }
+      ],
+      "answer": ["c"],
+      "explanation": "Go interfaces are satisfied implicitly (structural typing), decoupling interface definitions from concrete implementations."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does `err != nil` evaluate to `true` when a function returns `var p *MyErr = nil` as type `error`?",
+      "options": [
+        { "id": "a", "text": "Go's `!=` operator is inverted for pointers" },
+        { "id": "b", "text": "The interface holds both a non-nil concrete type (`*MyErr`) and a `nil` value, so the interface itself is not `nil`" },
+        { "id": "c", "text": "`MyErr` implements `String()` instead of `Error()`" },
+        { "id": "d", "text": "Interfaces are always non-nil in Go 1.22+" }
+      ],
+      "answer": ["b"],
+      "explanation": "An interface is `nil` only when both its type and value components are unset. A typed `nil` pointer sets the type component, making `err != nil` true."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent `append(sub, x)` from overwriting elements in the parent slice `src` when `sub := src[:2]` has spare capacity?",
+      "options": [
+        { "id": "a", "text": "Use a full slice expression `src[:2:2]` (capping capacity) or `slices.Clone(src[:2])`" },
+        { "id": "b", "text": "Pass `sub` as `*[]int`" },
+        { "id": "c", "text": "Use `len(sub) = 0`" },
+        { "id": "d", "text": "Declare `sub` with `const`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping capacity with `src[:2:2]` forces `append` to allocate a new backing array instead of mutating `src`'s remaining elements."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does struct embedding in Go provide?",
+      "options": [
+        { "id": "a", "text": "True subtype polymorphism so an outer struct can be passed where the embedded struct type is expected" },
+        { "id": "b", "text": "Composition that promotes the embedded struct's exported fields and methods to the outer struct" },
+        { "id": "c", "text": "Multiple inheritance with `super()` method dispatch" },
+        { "id": "d", "text": "Automatic deep copying of pointer fields" }
+      ],
+      "answer": ["b"],
+      "explanation": "Embedding promotes fields and methods for composition, but the outer struct is not a subtype of the embedded struct."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "If a struct contains a `sync.Mutex` field, its methods should use pointer receivers (`*T`) rather than value receivers (`T`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A value receiver copies the struct—including the `sync.Mutex`—which breaks mutual exclusion and triggers a `go vet` warning."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens when `encoding/json.Marshal` serializes a struct that has an unexported field `secret string`?",
+      "options": [
+        { "id": "a", "text": "It serializes it as `\"secret\": \"\"`" },
+        { "id": "b", "text": "It returns an error" },
+        { "id": "c", "text": "It skips the unexported field completely" },
+        { "id": "d", "text": "It panics at runtime" }
+      ],
+      "answer": ["c"],
+      "explanation": "`encoding/json` uses reflection and can only access exported (capitalized) struct fields; unexported fields are ignored."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Go design guideline encourages small, decoupled packages and easy unit testing?",
+      "options": [
+        { "id": "a", "text": "Accept concrete structs, return interfaces" },
+        { "id": "b", "text": "Accept interfaces, return concrete structs" },
+        { "id": "c", "text": "Use `any` (`interface{}`) for all function parameters" },
+        { "id": "d", "text": "Define all interfaces in a single `interfaces.go` package" }
+      ],
+      "answer": ["b"],
+      "explanation": "Accepting small consumer-defined interfaces decouples callers and enables test fakes, while returning concrete structs exposes full functionality without premature abstraction."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does the struct tag `` `json:\"email,omitempty\"` `` do during `json.Marshal`?",
+      "options": [
+        { "id": "a", "text": "Fails marshaling if `email` is empty" },
+        { "id": "b", "text": "Omits the `email` key from the JSON output when the field holds its zero value (`\"\"`)" },
+        { "id": "c", "text": "Encrypts the email field before encoding" },
+        { "id": "d", "text": "Validates that the string contains an `@` symbol" }
+      ],
+      "answer": ["b"],
+      "explanation": "`omitempty` omits the field from marshaled JSON whenever it equals its zero value (`\"\"`, `0`, `false`, `nil`, or empty slice/map)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Can a value of type `User` (not `*User`) satisfy an interface whose method has a pointer receiver `func (u *User) Save() error`?",
+      "options": [
+        { "id": "a", "text": "Yes, always, even for non-addressable values" },
+        { "id": "b", "text": "No—only `*User` has `*User` pointer-receiver methods in its method set" },
+        { "id": "c", "text": "Only if `User` embeds `interface{}`" },
+        { "id": "d", "text": "Only inside `package main`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The method set of `T` contains only value-receiver methods, whereas the method set of `*T` contains both value- and pointer-receiver methods."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Go, `interface{}` and `any` are identical types (since Go 1.18).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Go 1.18 introduced `type any = interface{}` as a built-in type alias."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where should a small interface like `OrderSaver` ideally be defined in an idiomatic Go codebase?",
+      "options": [
+        { "id": "a", "text": "In the database implementation package (`internal/postgres`)" },
+        { "id": "b", "text": "In the consumer package that uses it (e.g. `internal/handler` or `internal/service`)" },
+        { "id": "c", "text": "In `go.mod`" },
+        { "id": "d", "text": "In the Go standard library" }
+      ],
+      "answer": ["b"],
+      "explanation": "Defining interfaces on the consumer side keeps dependencies pointing inward and lets each caller declare only the methods it actually uses."
+    }
+  ]
+}

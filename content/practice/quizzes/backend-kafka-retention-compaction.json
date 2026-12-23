@@ -1,0 +1,213 @@
+{
+  "title": "Kafka Retention, Compaction and Topics as State",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/17-kafka-and-streaming/04-retention-compaction-and-topics-as-state/README.md",
+  "description": "Kafka log segment anatomy, active segment immunity, segment.ms and retention.bytes sizing, cleanup.policy=compact materialized views, null tombstones, and delete.retention.ms.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Kafka log segments are eligible for `retention.ms` deletion or background log compaction?",
+      "options": [
+        { "id": "a", "text": "Only the active segment currently receiving writes" },
+        { "id": "b", "text": "Only *closed* segments; the active segment is immune to deletion and compaction" },
+        { "id": "c", "text": "Every segment regardless of open/closed state" },
+        { "id": "d", "text": "Only `.index` files" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kafka never deletes or compacts the active segment until it is rolled into a closed segment."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 18-Terabyte Silent Disk Exhaustion war story, why did topics with `retention.ms = 1 day` fill 18 TB of disk?",
+      "options": [
+        { "id": "a", "text": "Low-throughput partitions took 18 days to fill 1 GB `segment.bytes` and `segment.ms` was left at 7 days, so active segments stayed open" },
+        { "id": "b", "text": "Kafka ignored `retention.ms` on `delete` topics" },
+        { "id": "c", "text": "Compaction doubled the file size" },
+        { "id": "d", "text": "Consumers didn't commit offsets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because low-traffic partitions didn't roll segments promptly, active segments remained immune to retention."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which configuration forces an active segment to roll into a closed segment on low-throughput topics?",
+      "options": [
+        { "id": "a", "text": "`linger.ms`" },
+        { "id": "b", "text": "`segment.ms` (e.g., `3600000` for 1 hour)" },
+        { "id": "c", "text": "`session.timeout.ms`" },
+        { "id": "d", "text": "`heartbeat.interval.ms`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`segment.ms` caps how long an active segment stays open before Kafka rolls a new segment."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If a topic has 12 partitions and `retention.bytes = 2 GB`, what is the approximate total retained disk budget (excluding active segments)?",
+      "options": [
+        { "id": "a", "text": "2 GB" },
+        { "id": "b", "text": "12 GB" },
+        { "id": "c", "text": "24 GB ($12 \\times 2\\text{ GB}$)" },
+        { "id": "d", "text": "6 GB" }
+      ],
+      "answer": ["c"],
+      "explanation": "`retention.bytes` is enforced *per partition*, so total topic disk budget is `num_partitions * retention.bytes`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a \"tombstone\" in a compacted Kafka topic?",
+      "options": [
+        { "id": "a", "text": "A record with `value = \"\"` (empty string)" },
+        { "id": "b", "text": "A record with a non-null key and `value = null` (`None`), instructing the log cleaner to delete the key" },
+        { "id": "c", "text": "An expired consumer group" },
+        { "id": "d", "text": "A corrupt `.index` file" }
+      ],
+      "answer": ["b"],
+      "explanation": "Only a `null` payload (`size = -1`) is a tombstone; `value = \"\"` is stored as a valid empty string."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must `delete.retention.ms` (default 24h) exceed the maximum expected downtime of any state consumer?",
+      "options": [
+        { "id": "a", "text": "Otherwise the consumer loses its `group.id`" },
+        { "id": "b", "text": "If a consumer is down longer than `delete.retention.ms`, the tombstone may be scrubbed before the consumer reads it, risking phantom key resurrection" },
+        { "id": "c", "text": "Otherwise `segment.bytes` resets to 0" },
+        { "id": "d", "text": "Otherwise producers get `NOT_ENOUGH_REPLICAS`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tombstones are kept for `delete.retention.ms` so offline consumers can observe deletions upon catching up."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should business domain events (`OrderPlaced`, `PaymentAuthorized`, `OrderRefunded`) NEVER be stored on a `cleanup.policy=compact` topic?",
+      "options": [
+        { "id": "a", "text": "Compaction rejects JSON payloads" },
+        { "id": "b", "text": "Compaction deletes superseded records with the same `order_id`, erasing `OrderPlaced` and `PaymentAuthorized` from audit history" },
+        { "id": "c", "text": "Compacted topics only allow 1 partition" },
+        { "id": "d", "text": "Compacted topics cannot use Schema Registry" }
+      ],
+      "answer": ["b"],
+      "explanation": "Compaction retains only the latest record per key, destroying historical event trails; business events require `cleanup.policy=delete`."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or False: Seeing non-contiguous offset gaps like `[0, 1, 5, 12]` in a compacted topic is normal and expected.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Log compaction purges superseded records without renumbering later offsets, so offset gaps are normal."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When bootstrapping an in-memory materialized view from a compacted topic, why do the Go, TypeScript, and Python examples generate an ephemeral `group.id` with `auto.offset.reset=earliest`?",
+      "options": [
+        { "id": "a", "text": "So each service instance replays the compacted topic from offset 0 to rebuild its full local state" },
+        { "id": "b", "text": "To disable `cleanup.policy=compact`" },
+        { "id": "c", "text": "To delete tombstones immediately" },
+        { "id": "d", "text": "To share one in-memory map across pods over TCP" }
+      ],
+      "answer": ["a"],
+      "explanation": "A unique `group.id` with `earliest` ensures every instance starts at offset 0 rather than resuming from another pod's committed offset."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `min.cleanable.dirty.ratio = 0.5` control on a compacted topic?",
+      "options": [
+        { "id": "a", "text": "The minimum consumer lag before rebalancing" },
+        { "id": "b", "text": "The ratio of uncompacted (dirty) log bytes required before the background log cleaner compacts a partition" },
+        { "id": "c", "text": "The percentage of disk reserved for `.index` files" },
+        { "id": "d", "text": "The compression ratio of LZ4" }
+      ],
+      "answer": ["b"],
+      "explanation": "The log cleaner triggers compaction once the dirty ratio reaches `min.cleanable.dirty.ratio`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the `kafka-dump-log.sh` output for `user-profiles`, what happens to Offset 0 (`user-1: silver`) and Offset 1 (`user-2: bronze`) after compaction runs?",
+      "options": [
+        { "id": "a", "text": "Both are purged, leaving Offset 2 (`user-1: gold`) and Offset 3 (`user-2: null` tombstone)" },
+        { "id": "b", "text": "Offset 0 is kept and Offset 2 is deleted" },
+        { "id": "c", "text": "All 4 offsets are deleted immediately" },
+        { "id": "d", "text": "Offset 3 is rewritten to Offset 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compaction keeps the latest value per key (`Offset 2` for `user-1`, and the `Offset 3` tombstone for `user-2` until `delete.retention.ms`)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What query limitation do compacted Kafka topics have compared to relational databases?",
+      "options": [
+        { "id": "a", "text": "They cannot store strings" },
+        { "id": "b", "text": "They only index by the record's primary partition key—no secondary indexes without custom in-memory indexing" },
+        { "id": "c", "text": "They cannot survive broker restarts" },
+        { "id": "d", "text": "They only support `acks=0`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Compaction deduplicates by message key; multi-attribute lookups require building secondary indexes in your consumer's local store."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Go `MaterializedView` example, what happens when `m.Value == nil`?",
+      "options": [
+        { "id": "a", "text": "It stores `\"\"` in `mv.state[key]`" },
+        { "id": "b", "text": "It calls `delete(mv.state, key)` to evict the key from the in-memory map" },
+        { "id": "c", "text": "It crashes with a nil pointer dereference" },
+        { "id": "d", "text": "It seeks back to offset 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "A `nil` value is a tombstone, so the consumer removes that key from its local state store."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `kafka-configs.sh` command alters `segment.ms` on an existing topic to 1 hour?",
+      "options": [
+        { "id": "a", "text": "`kafka-configs.sh --alter --entity-type topics --entity-name <topic> --add-config segment.ms=3600000`" },
+        { "id": "b", "text": "`kafka-topics.sh --delete --topic <topic>`" },
+        { "id": "c", "text": "`kafka-console-consumer.sh --segment-ms 3600000`" },
+        { "id": "d", "text": "`kafka-dump-log.sh --segment-ms 3600000`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`kafka-configs.sh --alter --entity-type topics` dynamically updates topic-level configs like `segment.ms`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `kafka-dump-log.sh` output, how is a tombstone record represented?",
+      "options": [
+        { "id": "a", "text": "`payloadSize: 0  key: user-2 payload: null`" },
+        { "id": "b", "text": "`payloadSize: 2  key: user-2 payload: \"\"`" },
+        { "id": "c", "text": "`key: null payload: deleted`" },
+        { "id": "d", "text": "`offset: -1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A tombstone has a non-null key and `payload: null`."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: A compacted topic allows a newly launched service instance to rebuild its entire key-value state from offset 0 without querying PostgreSQL.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Compacted topics provide deterministic rebuildability by retaining the latest value for every active key."
+    }
+  ]
+}

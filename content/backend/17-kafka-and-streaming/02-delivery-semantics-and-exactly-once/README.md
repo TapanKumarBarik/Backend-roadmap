@@ -1,8 +1,31 @@
 # Module 02: Delivery Semantics and Exactly-Once
 
+<!-- hero: hld -->
+**Track 17: Kafka & Streaming · Lesson 3 of 8** · Prerequisites: [00-producer-internals-acks-idempotence-and-partitioning](../00-producer-internals-acks-idempotence-and-partitioning/README.md), [01-consumer-groups-and-rebalancing-in-depth](../01-consumer-groups-and-rebalancing-in-depth/README.md)
+
+> [!sixty]
+> 1. **Kafka EOS is strictly Kafka-to-Kafka.** Kafka transactions atomically commit output topic records and `__consumer_offsets` together, but they cannot roll back external DB writes, HTTP calls, or Stripe charges.
+> 2. **For external side effects, use At-Least-Once + an idempotent consumer.** Commit Kafka offsets *after* a relational DB transaction that inserts into `processed_events(event_id)` with `ON CONFLICT DO NOTHING`.
+> 3. **Transactional pipelines require `transactional.id` + `send_offsets_to_transaction()`.** Without `send_offsets_to_transaction`, output messages commit atomically while offsets commit separately—degrading back to at-least-once.
+> 4. **Downstream consumers MUST set `isolation.level=read_committed`.** Otherwise (`read_uncommitted` default), consumers still read messages from open or aborted transactions.
+> 5. **Always commit `offset + 1`, never `msg.offset()`.** A committed offset tells Kafka the *next* offset to fetch on restart; committing `offset` reprocesses the last message.
+
 > [!TIP]
 > **The Golden Rule of Kafka Delivery Semantics:**
 > Kafka transactions guarantee Exactly-Once Semantics (EOS) strictly within the Kafka-to-Kafka boundary (consume $\to$ transform $\to$ produce $\to$ commit offset). They do NOT roll back external database writes, credit card charges, or third-party webhooks. For external side effects, the correct production architecture is at-least-once delivery paired with an idempotent consumer backed by a unique database constraint (`ON CONFLICT DO NOTHING`). Always set `isolation.level = read_committed` on downstream consumers to prevent reading uncommitted or aborted batches.
+
+## Roadmap
+
+"Exactly-once" is the most misunderstood phrase in distributed systems. Teams that treat Kafka transactions as a distributed 2PC across PostgreSQL or Stripe end up with double charges and silent corruption when transactions abort.
+
+After this lecture you will be able to:
+- Compare At-Most-Once, At-Least-Once, Auto-Commit, and Kafka Transactional EOS by offset-commit timing and failure modes.
+- Implement a Kafka-to-Kafka transactional loop (`InitTransactions`, `BeginTransaction`, `SendOffsetsToTransaction`, `CommitTransaction`) with zombie fencing.
+- Build an idempotent consumer for external side effects using `ON CONFLICT (event_id) DO NOTHING` and `offset + 1` manual commits.
+- Verify `read_committed` vs. `read_uncommitted` behavior against aborted transactions using the Kafka CLI.
+
+> [!key]
+> Use Kafka transactions (`transactional.id` + `send_offsets_to_transaction` + `read_committed`) for stream-to-stream EOS, and use At-Least-Once + `ON CONFLICT DO NOTHING` deduplication for any external DB or API side effect.
 
 ```mermaid
 sequenceDiagram
@@ -24,6 +47,12 @@ sequenceDiagram
 ## 1. The Three Delivery Semantics
 
 In distributed stream processing, the delivery semantic is determined entirely by the sequence in which processing and offset commits occur:
+
+> [!model]
+> Think of **Kafka EOS vs. External Side Effects** like **a bank vault vs. mailing a physical check**: Kafka transactions can move balances atomically between accounts *inside* the bank (`Topic A -> Topic B + __consumer_offsets`). Once you mail a physical check to an external vendor (`POST /v1/charges` to Stripe), aborting the internal ledger cannot un-mail the check—the vendor needs an idempotency key (`ON CONFLICT DO NOTHING`) to ignore retries.
+
+> [!pitfall]
+> **Calling external APIs inside a Kafka transaction, or forgetting `isolation.level=read_committed`.** If `charge_card()` succeeds and the Kafka transaction aborts, the consumer offset rolls back and the next worker double-charges the customer. Meanwhile, downstream consumers left on the default `read_uncommitted` will still ingest aborted records.
 
 #### At-Most-Once (Commit Before Process)
 
@@ -444,4 +473,77 @@ Kafka transactions use a two-phase commit protocol managed by the Kafka Transact
 
 **Epoch Increment & Monotonic Fencing:**
 When a worker process experiences a long GC pause or network partition, the cluster may assume it is dead and launch a replacement instance with the same `transactional.id`. When the replacement calls `init_transactions()`, the Transaction Coordinator increments the transactional epoch for that ID. When the paused zombie instance wakes up and attempts to call `commit_transaction()`, the coordinator rejects the request with a fatal `ProducerFencedException`, preventing the zombie from corrupting partition logs.
+</details>
+
+---
+
+> [!cheatsheet] Delivery Semantics & Exactly-Once — Master Cheat Sheet
+> ### 1. Semantics & Isolation Rules
+> - **At-Most-Once:** Commit *before* processing (crash = message loss).
+> - **At-Least-Once:** Commit `offset + 1` *after* processing (crash = duplicate; pair with idempotent DB/API).
+> - **Kafka EOS:** `consume -> transform -> produce -> send_offsets_to_transaction -> commit_transaction` (Kafka-only boundary).
+>
+> ### 2. Production EOS & Idempotency Checklist
+> - [ ] Assign a stable `transactional.id` per worker instance so `init_transactions()` fences zombies
+> - [ ] Always call `send_offsets_to_transaction(..., offset + 1)` inside the Kafka transaction
+> - [ ] Set `isolation.level=read_committed` on all downstream consumers reading transactional topics
+> - [ ] For external DB/API calls, use At-Least-Once + `INSERT ... ON CONFLICT (event_id) DO NOTHING` + `Idempotency-Key`
+> - [ ] Never rely on `enable.auto.commit=true` for financial or state-mutating pipelines
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why doesn't Kafka's Exactly-Once Semantics (EOS) prevent double-charging a customer via Stripe?**  
+> Kafka's 2PC Transaction Coordinator only spans Kafka topic partitions and `__consumer_offsets`. If a worker calls Stripe (`200 OK`) and then crashes before committing the Kafka transaction, Kafka aborts the transaction and rolls back the offset—causing the replacement worker to replay the event and charge Stripe twice. External side effects require At-Least-Once + an idempotency table (`ON CONFLICT DO NOTHING`) and an `Idempotency-Key`.
+
+> [!interview]
+> **What is zombie fencing in Kafka transactions, and how does `transactional.id` enable it?**  
+> When a replacement worker starts with the same stable `transactional.id` and calls `init_transactions()`, the Transaction Coordinator bumps the producer's epoch. Any stale, GC-paused "zombie" holding the old epoch is rejected with `ProducerFencedException` when it tries to commit.
+
+> [!interview]
+> **Why do transactional pipelines require `isolation.level=read_committed` on downstream consumers?**  
+> Even when a producer aborts a transaction, its uncommitted records are already written to the partition log followed by an `ABORT` marker. Default `read_uncommitted` consumers read past open/aborted transactions; `read_committed` blocks at the Last Stable Offset (LSO) and filters out aborted batches.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Delivery Semantics and Exactly-Once Quiz](/practice/quiz/backend-kafka-delivery-semantics-eos/).
+
+<details>
+<summary><strong>1. Which offset must a consumer commit after successfully processing record at offset 42?</strong></summary>
+
+`43` (`offset + 1`), because Kafka stores the *next* offset the consumer should read on restart.
+</details>
+
+<details>
+<summary><strong>2. What happens if a transactional pipeline omits `send_offsets_to_transaction()`?</strong></summary>
+
+Output messages commit in a Kafka transaction, but consumer offsets commit separately—degrading the pipeline back to at-least-once.
+</details>
+
+<details>
+<summary><strong>3. What is the default `isolation.level` on Kafka consumers, and what risk does it carry?</strong></summary>
+
+`read_uncommitted`, which reads records from in-flight and aborted transactions unless explicitly overridden to `read_committed`.
+</details>
+
+<details>
+<summary><strong>4. How does `init_transactions()` fence a zombie producer?</strong></summary>
+
+It increments the epoch for that `transactional.id` on the Transaction Coordinator, causing any old instance's commits to fail with `ProducerFencedException`.
+</details>
+
+<details>
+<summary><strong>5. What is the safest pattern when a Kafka consumer must update PostgreSQL and call an external HTTP API?</strong></summary>
+
+At-least-once delivery with `enable.auto.commit=false`, a PostgreSQL deduplication gate (`ON CONFLICT (event_id) DO NOTHING`), and an `Idempotency-Key` on the HTTP call.
+</details>
+
+<details>
+<summary><strong>6. Which delivery semantic results from committing offsets *before* processing a message?</strong></summary>
+
+At-Most-Once: if the worker crashes mid-processing, the offset is already advanced and the message is lost forever.
 </details>

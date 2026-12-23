@@ -1,0 +1,211 @@
+{
+  "title": "Traits and Generics",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/21-rust-for-backend-engineers/04-traits-and-generics/README.md",
+  "description": "Defining traits, static dispatch (monomorphization), dynamic dispatch (dyn Trait), object safety, orphan rule, and Send + Sync bounds.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Rust compile a generic function `fn process<T: Serialize>(item: &T)`?",
+      "options": [
+        { "id": "a", "text": "It boxes `item` onto the heap and uses reflection at runtime" },
+        { "id": "b", "text": "Via monomorphization: generating specialized machine code for each concrete type `T` at compile time" },
+        { "id": "c", "text": "It interprets the function in a bytecode VM" },
+        { "id": "d", "text": "It requires `T` to inherit from `Object`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Monomorphization duplicates and specializes generic code per concrete type at compile time, enabling full inlining with zero runtime dispatch cost."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a trait object such as `&dyn Storage` or `Box<dyn Storage>` at runtime?",
+      "options": [
+        { "id": "a", "text": "A single raw pointer to a garbage-collected heap block" },
+        { "id": "b", "text": "A fat pointer consisting of a data pointer and a vtable pointer" },
+        { "id": "c", "text": "A compile-time macro expansion" },
+        { "id": "d", "text": "A JSON schema string" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dynamic dispatch in Rust uses a two-word fat pointer: one pointer to the instance data and one pointer to the trait's vtable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When is dynamic dispatch (`Arc<dyn Repo>`) generally preferred over generics (`<R: Repo>`) in a web service?",
+      "options": [
+        { "id": "a", "text": "When you need to swap implementations at runtime or avoid combinatorial compile-time bloat across dozens of handlers" },
+        { "id": "b", "text": "When writing tight inner loops over millions of integers" },
+        { "id": "c", "text": "When `Repo` has no methods" },
+        { "id": "d", "text": "When you want to disable `Send + Sync`" }
+      ],
+      "answer": ["a"],
+      "explanation": "For I/O-bound dependencies like database repositories, a vtable lookup is negligible, and `Arc<dyn Repo>` keeps handler signatures and compile times clean."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Rust supports multiple class inheritance using the `extends` keyword.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Rust has no class inheritance; shared behavior is modeled with traits and composition."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which trait definition is NOT object-safe (cannot be used as `dyn MyTrait`)?",
+      "options": [
+        { "id": "a", "text": "`trait MyTrait { fn run(&self); }`" },
+        { "id": "b", "text": "`trait MyTrait { fn decode<T>(&self, bytes: &[u8]) -> T; }`" },
+        { "id": "c", "text": "`trait MyTrait { fn name(&self) -> &str; }`" },
+        { "id": "d", "text": "`trait MyTrait: Send + Sync { fn ping(&self) -> bool; }`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Methods with generic type parameters (`fn decode<T>`) cannot be placed in a fixed vtable, making the trait non-object-safe (`E0038`)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the Rust orphan rule state?",
+      "options": [
+        { "id": "a", "text": "Structs without fields cannot be compiled" },
+        { "id": "b", "text": "You can only implement a trait for a type if either the trait or the type is local to your crate" },
+        { "id": "c", "text": "Unused traits are deleted by `cargo fmt`" },
+        { "id": "d", "text": "Every trait must have at least two implementations" }
+      ],
+      "answer": ["b"],
+      "explanation": "The orphan rule prevents two third-party crates from writing conflicting implementations of the same external trait for the same external type."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If you implement `From<CreateUserDto> for User`, what other trait do you get automatically?",
+      "options": [
+        { "id": "a", "text": "Clone" },
+        { "id": "b", "text": "Into<User> for CreateUserDto" },
+        { "id": "c", "text": "Display for User" },
+        { "id": "d", "text": "Default for CreateUserDto" }
+      ],
+      "answer": ["b"],
+      "explanation": "The standard library has a blanket implementation of `Into<U> for T` whenever `From<T> for U` is implemented."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do repository traits shared across Tokio worker threads require `Send + Sync`?",
+      "options": [
+        { "id": "a", "text": "To enable JSON serialization" },
+        { "id": "b", "text": "To prove to the compiler that the implementation can safely be transferred and accessed across OS threads" },
+        { "id": "c", "text": "To allow `println!` to print the trait" },
+        { "id": "d", "text": "To bypass the borrow checker" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Send` allows transferring ownership across threads and `Sync` allows sharing `&T` across threads—both are required for `Arc<dyn Repo>` in multi-threaded Tokio."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A `Vec<Box<dyn Notifier>>` can store different concrete struct types that all implement `Notifier`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Boxing trait objects gives every element the same fixed pointer size, allowing heterogeneous collections."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the purpose of a `where` clause in a generic function signature?",
+      "options": [
+        { "id": "a", "text": "To filter SQL rows at runtime" },
+        { "id": "b", "text": "To express complex trait bounds cleanly without cluttering the angle brackets" },
+        { "id": "c", "text": "To conditionally compile code on Windows" },
+        { "id": "d", "text": "To define a default trait method" }
+      ],
+      "answer": ["b"],
+      "explanation": "`where T: Clone + Send, U: Display` keeps generic function signatures readable."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do `Debug` and `Display` differ?",
+      "options": [
+        { "id": "a", "text": "`Debug` (`{:?}`) is for developer diagnostics/logs and can be derived; `Display` (`{}`) is for user-facing formatting and must be implemented manually" },
+        { "id": "b", "text": "`Display` is only for numbers; `Debug` is only for strings" },
+        { "id": "c", "text": "`Debug` is stripped in `--release` builds" },
+        { "id": "d", "text": "They are identical aliases" }
+      ],
+      "answer": ["a"],
+      "explanation": "`#[derive(Debug)]` auto-generates developer output, while `Display` defines canonical human-readable output."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the downside of heavy monomorphization across many generic parameters?",
+      "options": [
+        { "id": "a", "text": "Slower runtime execution due to vtable lookups" },
+        { "id": "b", "text": "Longer compile times and larger compiled binary size" },
+        { "id": "c", "text": "Automatic heap leaks" },
+        { "id": "d", "text": "Loss of type safety" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each unique combination of generic type arguments generates a separate copy of the function for LLVM to compile."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can you work around the orphan rule if you want to implement an external trait for an external type?",
+      "options": [
+        { "id": "a", "text": "Use `unsafe impl`" },
+        { "id": "b", "text": "Wrap the external type in a local newtype struct" },
+        { "id": "c", "text": "Edit the external crate in `~/.cargo`" },
+        { "id": "d", "text": "Disable the orphan rule in `Cargo.toml`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A local newtype (`struct Wrapper(ExternalType);`) is a local type, so implementing external traits for it is allowed."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "`fn print_it(x: &impl Display)` is syntactic sugar for `fn print_it<T: Display>(x: &T)` (static dispatch).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`impl Trait` in argument position is shorthand for a generic type parameter using static dispatch."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which trait lets you construct a struct with sensible baseline values using `Config::default()`?",
+      "options": [
+        { "id": "a", "text": "Default" },
+        { "id": "b", "text": "Clone" },
+        { "id": "c", "text": "PartialEq" },
+        { "id": "d", "text": "FromStr" }
+      ],
+      "answer": ["a"],
+      "explanation": "`#[derive(Default)]` or manual `impl Default` provides `T::default()`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does `impl Repository for PostgresRepo` require?",
+      "options": [
+        { "id": "a", "text": "`PostgresRepo` must inherit from `Repository`" },
+        { "id": "b", "text": "`PostgresRepo` must implement all required methods of `Repository` with matching signatures" },
+        { "id": "c", "text": "`PostgresRepo` must be marked `abstract`" },
+        { "id": "d", "text": "`Repository` must be in a separate crate" }
+      ],
+      "answer": ["b"],
+      "explanation": "Implementing a trait requires providing every method without a default body, matching the trait's exact signatures."
+    }
+  ]
+}

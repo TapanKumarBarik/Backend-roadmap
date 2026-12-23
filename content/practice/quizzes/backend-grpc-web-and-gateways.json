@@ -1,0 +1,213 @@
+{
+  "title": "gRPC-Web, Gateways and Interop",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/16-grpc-deep-dive/04-grpc-web-and-gateways/README.md",
+  "description": "Browser HTTP/2 trailer limitations, gRPC-Web vs Envoy JSON transcoding vs dual serving, canonical Protobuf-to-JSON mapping, CORS headers, and zero-value omissions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can't a web browser call a native gRPC backend directly using `fetch()` or `XMLHttpRequest`?",
+      "options": [
+        { "id": "a", "text": "Browsers do not support TLS 1.3" },
+        { "id": "b", "text": "Browser APIs cannot read HTTP/2 trailer frames (`grpc-status`) or stream incremental request bodies" },
+        { "id": "c", "text": "HTTP POST requests are blocked in browsers" },
+        { "id": "d", "text": "Protobuf binaries cannot be sent over TCP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Native gRPC relies on HTTP/2 TRAILERS for `grpc-status`/`grpc-message` and full-duplex streaming, neither of which `fetch()` or `XHR` exposes to JavaScript."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Envoy's `envoy.filters.http.grpc_web` filter make gRPC responses readable by browser JavaScript?",
+      "options": [
+        { "id": "a", "text": "It converts all Protobuf bytes to XML" },
+        { "id": "b", "text": "It encodes HTTP/2 trailers into a length-prefixed framed chunk inside the HTTP response body" },
+        { "id": "c", "text": "It upgrades the connection to raw UDP" },
+        { "id": "d", "text": "It strips `grpc-status` and always returns HTTP 200" }
+      ],
+      "answer": ["b"],
+      "explanation": "The gRPC-Web proxy packs the `grpc-status` and `grpc-message` trailers into a framed body chunk so the gRPC-Web client SDK can parse them."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which gRPC streaming modalities are supported over gRPC-Web in a browser?",
+      "options": [
+        { "id": "a", "text": "Unary only" },
+        { "id": "b", "text": "Unary and server streaming only" },
+        { "id": "c", "text": "Unary, client streaming, and server streaming" },
+        { "id": "d", "text": "All four modalities including bidirectional streaming" }
+      ],
+      "answer": ["b"],
+      "explanation": "Browsers can read chunked response streams (`ReadableStream`) for server streaming, but cannot incrementally append chunks to an open request body while reading responses."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is Envoy JSON Transcoding (`grpc_json_transcoder`) preferred over gRPC-Web?",
+      "options": [
+        { "id": "a", "text": "When building an internal app that needs server-streaming Protobuf frames" },
+        { "id": "b", "text": "When exposing public developer REST APIs or third-party webhook receivers using standard JSON" },
+        { "id": "c", "text": "When you want zero proxies in front of your service" },
+        { "id": "d", "text": "When you need bidirectional binary streaming in Chrome" }
+      ],
+      "answer": ["b"],
+      "explanation": "JSON transcoding lets external callers use plain REST/JSON (`fetch('/v1/orders/1')`) and `curl` without generated gRPC-Web client stubs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In canonical Protobuf-to-JSON mapping, how is a snake_case field like `total_cents` serialized?",
+      "options": [
+        { "id": "a", "text": "`total_cents`" },
+        { "id": "b", "text": "`totalCents` (lowerCamelCase)" },
+        { "id": "c", "text": "`TotalCents` (PascalCase)" },
+        { "id": "d", "text": "`TOTAL_CENTS`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Canonical Protobuf JSON converts `snake_case` field names to `lowerCamelCase` (while accepting both casings on ingress)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why are 64-bit integer fields (`int64`, `uint64`, `sint64`) serialized as JSON strings instead of JSON numbers?",
+      "options": [
+        { "id": "a", "text": "JSON does not support negative numbers" },
+        { "id": "b", "text": "JavaScript numbers are IEEE-754 floats that lose precision above `Number.MAX_SAFE_INTEGER` (2^53 - 1)" },
+        { "id": "c", "text": "Envoy cannot parse numeric literals" },
+        { "id": "d", "text": "Strings compress better in HTTP/1.1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Values above 9,007,199,254,740,991 silently round in IEEE-754 double-precision floats, so Protobuf JSON quotes 64-bit integers as strings."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What caused the Zero-Inventory Outage when Envoy transcoded `{ sku: \"LAPTOP-X1\", stock: 0 }` to JSON?",
+      "options": [
+        { "id": "a", "text": "Envoy crashed on `stock = 0`" },
+        { "id": "b", "text": "Proto3 omits default zero values by default, so `stock` vanished and `response.stock` became `undefined` in TypeScript" },
+        { "id": "c", "text": "The database returned `-1`" },
+        { "id": "d", "text": "CORS blocked the HTTP 200 response" }
+      ],
+      "answer": ["b"],
+      "explanation": "With proto3 implicit presence, `0`, `\"\"`, and `false` are omitted by default unless `always_print_primitive_fields: true` or `optional` is used."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Envoy `GrpcJsonTranscoder` setting ensures proto3 zero values (`0`, `false`, `\"\"`) appear in transcoded JSON responses?",
+      "options": [
+        { "id": "a", "text": "`preserve_proto_field_names: true`" },
+        { "id": "b", "text": "`print_options.always_print_primitive_fields: true`" },
+        { "id": "c", "text": "`ignore_unknown_fields: true`" },
+        { "id": "d", "text": "`convert_grpc_status: false`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting `always_print_primitive_fields: true` forces Envoy to emit default scalar values in JSON payloads."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: In canonical Protobuf JSON, `bytes` fields are encoded as Base64 strings and `google.protobuf.Timestamp` values are formatted as RFC 3339 strings.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Binary `bytes` use Base64 for ASCII JSON safety, and `Timestamp` uses RFC 3339 (e.g., `\"2026-08-15T12:00:00Z\"`)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which CORS configuration in Envoy is required so browser gRPC-Web clients can inspect RPC status codes and error messages?",
+      "options": [
+        { "id": "a", "text": "`allow_methods: \"GET\"`" },
+        { "id": "b", "text": "`expose_headers: \"grpc-status,grpc-message\"`" },
+        { "id": "c", "text": "`max_age: \"0\"`" },
+        { "id": "d", "text": "`allow_credentials: false`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without `Access-Control-Expose-Headers` listing `grpc-status,grpc-message`, the browser sandbox hides them and reports `UNKNOWN (Failed to fetch)`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which request headers should Envoy's CORS `allow_headers` permit for gRPC-Web requests?",
+      "options": [
+        { "id": "a", "text": "Only `accept`" },
+        { "id": "b", "text": "`content-type,x-grpc-web,grpc-timeout,authorization`" },
+        { "id": "c", "text": "`host,connection`" },
+        { "id": "d", "text": "`x-forwarded-proto` only" }
+      ],
+      "answer": ["b"],
+      "explanation": "gRPC-Web clients send `x-grpc-web`, `grpc-timeout`, `content-type`, and `authorization`, all of which trigger CORS preflight checks if not allowed."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `.proto` option maps an RPC method like `GetOrder` to `GET /v1/orders/{id}` for Envoy JSON transcoding?",
+      "options": [
+        { "id": "a", "text": "`option (grpc.gateway.rest)`" },
+        { "id": "b", "text": "`option (google.api.http) = { get: \"/v1/orders/{id}\" };`" },
+        { "id": "c", "text": "`option (envoy.http.route)`" },
+        { "id": "d", "text": "`option (protobuf.json_path)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`google.api.http` annotations in `google/api/annotations.proto` define the REST verb and URL path template."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When compiling `descriptor.pb` with `protoc` for Envoy's `GrpcJsonTranscoder`, why must you pass `--include_imports`?",
+      "options": [
+        { "id": "a", "text": "To minify the generated JavaScript stubs" },
+        { "id": "b", "text": "To bundle imported proto definitions such as `google/api/annotations.proto` into `descriptor.pb`" },
+        { "id": "c", "text": "To enable TLS termination in Envoy" },
+        { "id": "d", "text": "To strip comments from `.proto` files" }
+      ],
+      "answer": ["b"],
+      "explanation": "Envoy needs the full transitive closure of imported descriptors (including `google/api/annotations.proto`) inside `descriptor.pb`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When Envoy JSON transcoding maps a gRPC `NOT_FOUND` (code 5) error to HTTP, what HTTP status code does the REST client receive?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "400 Bad Request" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "503 Service Unavailable" }
+      ],
+      "answer": ["c"],
+      "explanation": "Standard gRPC-to-HTTP status mapping translates gRPC `NOT_FOUND` (5) to HTTP `404 Not Found`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In an in-process dual-serving architecture (REST + gRPC in one binary), what is the key design principle?",
+      "options": [
+        { "id": "a", "text": "Duplicate business logic in both controllers" },
+        { "id": "b", "text": "Keep a pure shared domain layer with zero transport code, wrapped by thin REST and gRPC adapters" },
+        { "id": "c", "text": "Have the REST handler shell out to `grpcurl`" },
+        { "id": "d", "text": "Run REST and gRPC on the same HTTP/1.1 port without ALPN" }
+      ],
+      "answer": ["b"],
+      "explanation": "Isolating business logic in a transport-agnostic domain layer lets both Gin/FastAPI/Express and gRPC servicers share identical behavior."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: `google.protobuf.Duration` values serialize in canonical Protobuf JSON as strings with an `s` suffix, such as `\"3.5s\"`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Canonical Protobuf JSON formats `google.protobuf.Duration` as decimal seconds followed by `s` (e.g., `\"3.5s\"`)."
+    }
+  ]
+}

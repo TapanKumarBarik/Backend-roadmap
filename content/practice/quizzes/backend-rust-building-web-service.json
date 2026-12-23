@@ -1,0 +1,211 @@
+{
+  "title": "Building a Web Service",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/21-rust-for-backend-engineers/06-building-a-web-service/README.md",
+  "description": "Building HTTP services with axum, tower-http middleware, extractors (State, Path, Query, Json), IntoResponse error mapping, serde, and sqlx.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must `Json<T>` appear as the LAST parameter in an `axum` handler signature?",
+      "options": [
+        { "id": "a", "text": "Because Rust requires `Json` to be alphabetical" },
+        { "id": "b", "text": "Because `Json<T>` consumes the streaming HTTP request body (`FromRequest`), whereas `State`, `Path`, and `Query` only read request parts" },
+        { "id": "c", "text": "Because `Json<T>` is synchronous" },
+        { "id": "d", "text": "Because `axum` only allows one parameter per handler" }
+      ],
+      "answer": ["b"],
+      "explanation": "An HTTP body can only be consumed once, so body-consuming extractors (`FromRequest`) must come after all `FromRequestParts` extractors."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What trait must a custom `AppError` implement so an `axum` handler can return `Result<Json<User>, AppError>`?",
+      "options": [
+        { "id": "a", "text": "std::fmt::Binary" },
+        { "id": "b", "text": "axum::response::IntoResponse" },
+        { "id": "c", "text": "serde::Deserializer" },
+        { "id": "d", "text": "tokio::io::AsyncWrite" }
+      ],
+      "answer": ["b"],
+      "explanation": "`axum` requires both the `Ok` and `Err` types of a `Result` returned from a handler to implement `IntoResponse`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when `axum` clones `State<AppState>` (where `AppState` holds `Arc<Config>` or `sqlx::PgPool`) on every incoming request?",
+      "options": [
+        { "id": "a", "text": "It opens a brand-new PostgreSQL TCP connection on every request" },
+        { "id": "b", "text": "It performs a cheap atomic reference-count increment on the `Arc` without duplicating connections" },
+        { "id": "c", "text": "It deep-copies the entire database into RAM" },
+        { "id": "d", "text": "It blocks the Tokio runtime" }
+      ],
+      "answer": ["b"],
+      "explanation": "`PgPool` and `Arc<T>` are internally reference-counted handles, so cloning them per request is O(1) and shares the underlying pool."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "In `axum`, a single handler can have two `Json<T>` body extractors in its parameter list.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because `FromRequest` consumes the request body, at most one body-consuming extractor is permitted per handler."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which HTTP status code does `axum::Json<T>` return if a client sends JSON without a `Content-Type: application/json` header?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "415 Unsupported Media Type" },
+        { "id": "c", "text": "502 Bad Gateway" },
+        { "id": "d", "text": "301 Moved Permanently" }
+      ],
+      "answer": ["b"],
+      "explanation": "`axum::Json` validates the `Content-Type` header and rejects missing/wrong media types with `415 Unsupported Media Type`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which crate provides `TraceLayer`, `TimeoutLayer`, and `CorsLayer` for `axum`?",
+      "options": [
+        { "id": "a", "text": "serde_json" },
+        { "id": "b", "text": "tower-http" },
+        { "id": "c", "text": "sqlx" },
+        { "id": "d", "text": "thiserror" }
+      ],
+      "answer": ["b"],
+      "explanation": "`tower-http` provides HTTP-specific `tower::Layer` middleware compatible with `axum`, `hyper`, and `tonic`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How can you test an `axum::Router` in unit/integration tests without binding to a TCP port?",
+      "options": [
+        { "id": "a", "text": "Use `tower::ServiceExt::oneshot` to pass a `Request` directly to the `Router`" },
+        { "id": "b", "text": "You must always shell out to `curl`" },
+        { "id": "c", "text": "Call `tokio::spawn` on `main()`" },
+        { "id": "d", "text": "Use `cargo fmt --test`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Router` implements `tower::Service`, so `.oneshot(req)` executes the full middleware and routing stack in-memory."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What attribute on a `serde::Deserialize` struct rejects JSON payloads containing unexpected extra keys?",
+      "options": [
+        { "id": "a", "text": "#[serde(deny_unknown_fields)]" },
+        { "id": "b", "text": "#[serde(strict_json)]" },
+        { "id": "c", "text": "#[derive(Exact)]" },
+        { "id": "d", "text": "#[axum(no_extra)]" }
+      ],
+      "answer": ["a"],
+      "explanation": "`#[serde(deny_unknown_fields)]` causes deserialization to fail if any unmapped field is present in the JSON."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "`axum` is built on top of `hyper` and `tower`, rather than reimplementing HTTP/1.1 and HTTP/2 parsing from scratch.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`axum` is a thin ergonomic layer over `hyper` (HTTP) and `tower` (middleware/services)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you configure `acquire_timeout` and `max_connections` on `sqlx::PgPoolOptions`?",
+      "options": [
+        { "id": "a", "text": "To prevent pods from exhausting PostgreSQL's connection limit and to fail fast during DB contention" },
+        { "id": "b", "text": "To disable TLS encryption" },
+        { "id": "c", "text": "To allow SQL injection" },
+        { "id": "d", "text": "Because `PgPool` only supports 1 connection by default" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounding `max_connections` across replicas protects Postgres, and `acquire_timeout` ensures requests return 503/504 instead of hanging indefinitely."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `axum` extractor parses `/items/42` into a `u64`?",
+      "options": [
+        { "id": "a", "text": "Query<u64>" },
+        { "id": "b", "text": "Path<u64>" },
+        { "id": "c", "text": "State<u64>" },
+        { "id": "d", "text": "HeaderMap" }
+      ],
+      "answer": ["b"],
+      "explanation": "`axum::extract::Path<T>` deserializes URL path segments."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `#[serde(rename_all = \"camelCase\")]` do on a Rust struct?",
+      "options": [
+        { "id": "a", "text": "Renames the Rust struct at compile time" },
+        { "id": "b", "text": "Maps Rust `snake_case` fields to `camelCase` keys during JSON serialization/deserialization" },
+        { "id": "c", "text": "Converts all string values to uppercase" },
+        { "id": "d", "text": "Disables `Deserialize`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`rename_all = \"camelCase\"` lets Rust code stay idiomatic `snake_case` while speaking `camelCase` JSON to web clients."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the most common cause of `the trait Handler<_, _> is not implemented` in `axum`?",
+      "options": [
+        { "id": "a", "text": "A body-consuming extractor (`Json<T>`) was placed before `Path`/`State`, or the return type doesn't implement `IntoResponse`" },
+        { "id": "b", "text": "The port 3000 is already in use" },
+        { "id": "c", "text": "Postgres is not running" },
+        { "id": "d", "text": "`cargo fmt` was not run" }
+      ],
+      "answer": ["a"],
+      "explanation": "If extractors are misordered or the handler isn't `async` or returns a non-`IntoResponse` type, the `Handler` trait bound fails."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Using parameterized queries (`$1`, `$2`) in `sqlx` protects against SQL injection.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bound parameters send values separately from the SQL command string, preventing SQL injection."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should `ApiError::into_response` NOT include raw `sqlx::Error` database details in the HTTP response body?",
+      "options": [
+        { "id": "a", "text": "Raw DB errors cannot be converted to strings" },
+        { "id": "b", "text": "It leaks internal schema/infrastructure details to clients; log the internal error server-side and return a generic 500 message" },
+        { "id": "c", "text": "It slows down `serde` by 100x" },
+        { "id": "d", "text": "HTTP 500 responses cannot have a JSON body" }
+      ],
+      "answer": ["b"],
+      "explanation": "Log internal database errors via `tracing::error!` and return a safe, generic error payload to callers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In `axum`, how do you attach shared `AppState` to a `Router`?",
+      "options": [
+        { "id": "a", "text": ".with_state(state)" },
+        { "id": "b", "text": ".set_global(state)" },
+        { "id": "c", "text": ".inject(state)" },
+        { "id": "d", "text": ".state_layer(state)" }
+      ],
+      "answer": ["a"],
+      "explanation": "`.with_state(state)` provides the state instance to all routes on the `Router`."
+    }
+  ]
+}

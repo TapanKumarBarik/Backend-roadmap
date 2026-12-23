@@ -1,0 +1,213 @@
+{
+  "title": "Kafka Schemas and Evolution with Schema Registry",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/17-kafka-and-streaming/03-schemas-and-evolution-with-schema-registry/README.md",
+  "description": "Confluent 5-byte wire framing, Writer vs Reader schema resolution, BACKWARD_TRANSITIVE vs BACKWARD drift, Avro nullable unions, TopicRecordNameStrategy, and CI compatibility gates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the 5-byte Confluent Schema Registry wire framing header contain?",
+      "options": [
+        { "id": "a", "text": "The full Avro JSON schema compressed with Gzip" },
+        { "id": "b", "text": "A 1-byte Magic Byte (`0x00`) followed by a 4-byte big-endian Schema ID" },
+        { "id": "c", "text": "A 5-character topic name" },
+        { "id": "d", "text": "A CRC32 checksum only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every message carries `[0x00][4-byte Schema ID]` before the raw Avro or Protobuf payload."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is `BACKWARD_TRANSITIVE` strongly preferred over plain `BACKWARD` compatibility?",
+      "options": [
+        { "id": "a", "text": "`BACKWARD` only checks the new schema against the previous version, allowing multi-version drift that crashes historical replays" },
+        { "id": "b", "text": "`BACKWARD` disables Schema IDs" },
+        { "id": "c", "text": "`BACKWARD_TRANSITIVE` skips CI checks" },
+        { "id": "d", "text": "`BACKWARD` only works with JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a field is deleted in `v5` and re-added without a default in `v11`, `BACKWARD` passes `v11` vs `v10`, but replaying `v2` crashes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Historical Replay Crash war story, why did the 3:15 AM warehouse replay fail on Schema `v2` records?",
+      "options": [
+        { "id": "a", "text": "The broker ran out of disk space" },
+        { "id": "b", "text": "Schema `v14` expected a non-nullable `customer_tax_id` with no default value, which didn't exist in `v2` records" },
+        { "id": "c", "text": "The consumer used `read_committed`" },
+        { "id": "d", "text": "The topic had 1 partition" }
+      ],
+      "answer": ["b"],
+      "explanation": "When the Reader schema has a field missing from the Writer schema (`v2`) and no `default` is declared, Avro deserialization fails."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When evolving a schema under `BACKWARD` or `BACKWARD_TRANSITIVE` compatibility, what is the mandatory deployment order?",
+      "options": [
+        { "id": "a", "text": "Deploy Producers first, then Consumers" },
+        { "id": "b", "text": "Deploy Consumers first, then Producers" },
+        { "id": "c", "text": "Delete the topic first" },
+        { "id": "d", "text": "Restart Schema Registry without consumers" }
+      ],
+      "answer": ["b"],
+      "explanation": "New consumers can read both old and new records; old consumers would fail on records written with the new schema."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When evolving a schema under `FORWARD` or `FORWARD_TRANSITIVE` compatibility, what is the mandatory deployment order?",
+      "options": [
+        { "id": "a", "text": "Deploy Consumers first, then Producers" },
+        { "id": "b", "text": "Deploy Producers first, then Consumers" },
+        { "id": "c", "text": "Pause all partitions" },
+        { "id": "d", "text": "Set `acks=0`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Under `FORWARD`, older schemas can read records written by newer schemas, so producers must roll out before consumers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Apache Avro, why must an optional nullable string with `\"default\": null` be declared as `[\"null\", \"string\"]` rather than `[\"string\", \"null\"]`?",
+      "options": [
+        { "id": "a", "text": "Because `string` is a reserved keyword" },
+        { "id": "b", "text": "Because Avro requires a union's `default` value to match the *first* type listed in the union" },
+        { "id": "c", "text": "Because `null` must always be last in JSON" },
+        { "id": "d", "text": "Because Schema Registry sorts types alphabetically" }
+      ],
+      "answer": ["b"],
+      "explanation": "If `string` is first, Avro rejects `\"default\": null` as a type mismatch."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which compatibility mode allows adding or deleting optional fields (with defaults) and deploying producers and consumers in either order?",
+      "options": [
+        { "id": "a", "text": "`NONE`" },
+        { "id": "b", "text": "`BACKWARD`" },
+        { "id": "c", "text": "`FORWARD`" },
+        { "id": "d", "text": "`FULL_TRANSITIVE`" }
+      ],
+      "answer": ["d"],
+      "explanation": "`FULL_TRANSITIVE` guarantees both backward and forward compatibility across all historical versions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should a topic carrying multiple event types (e.g., `OrderPlaced` and `OrderCancelled`) configure `TopicRecordNameStrategy`?",
+      "options": [
+        { "id": "a", "text": "Default `TopicNameStrategy` (`<topic>-value`) forces all events in the topic under one subject, rejecting distinct schemas" },
+        { "id": "b", "text": "`TopicRecordNameStrategy` removes the 5-byte header" },
+        { "id": "c", "text": "`TopicRecordNameStrategy` disables compatibility checks" },
+        { "id": "d", "text": "It splits the topic into separate physical topics" }
+      ],
+      "answer": ["a"],
+      "explanation": "`TopicRecordNameStrategy` namespaces subjects as `<topic>-<record_name>`, letting multiple event types share one ordered topic."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Deleting an older schema version from Schema Registry is safe once live producers have upgraded to the latest version.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Historical records in Kafka only contain the 4-byte Schema ID; deleting that schema causes HTTP 404 deserialization crashes during replays."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does an Avro consumer resolve a field that exists in its local Reader Schema but is absent in a historical Writer Schema?",
+      "options": [
+        { "id": "a", "text": "It skips the entire message" },
+        { "id": "b", "text": "It populates the field using the `default` value declared in the Reader Schema" },
+        { "id": "c", "text": "It rewrites the record in Kafka" },
+        { "id": "d", "text": "It queries PostgreSQL" }
+      ],
+      "answer": ["b"],
+      "explanation": "Avro schema resolution merges Writer and Reader schemas, filling missing Reader fields from their declared `default`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the canonical `order_placed.avsc` example, what does `\"aliases\": [\"total_amount\"]` on the `total` field enable?",
+      "options": [
+        { "id": "a", "text": "Encrypting `total`" },
+        { "id": "b", "text": "Mapping historical records written under the old field name `total_amount` to the renamed `total` field" },
+        { "id": "c", "text": "Making `total` nullable" },
+        { "id": "d", "text": "Changing `double` to `string`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Avro `aliases` let a Reader schema match a renamed field against its previous name in older Writer schemas."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the CLI verification step, why did `/compatibility/subjects/orders.v1-value/versions/latest` return `{\"is_compatible\": false}`?",
+      "options": [
+        { "id": "a", "text": "Schema Registry was offline" },
+        { "id": "b", "text": "`new_required_field` was added without a `default` value" },
+        { "id": "c", "text": "`order_id` was a string" },
+        { "id": "d", "text": "The subject used `TopicRecordNameStrategy`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding a required field with no default violates backward compatibility because new readers cannot decode older records lacking that field."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which HTTP `Content-Type` header is used when calling Confluent Schema Registry's REST API?",
+      "options": [
+        { "id": "a", "text": "`application/grpc`" },
+        { "id": "b", "text": "`application/vnd.schemaregistry.v1+json`" },
+        { "id": "c", "text": "`text/plain`" },
+        { "id": "d", "text": "`application/avro-binary`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Schema Registry REST endpoints accept `application/vnd.schemaregistry.v1+json`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does a consumer avoid making an HTTP call to Schema Registry for every single Kafka message?",
+      "options": [
+        { "id": "a", "text": "It caches the Writer Schema by its 4-byte Schema ID in a local LRU cache after fetching it once" },
+        { "id": "b", "text": "It embeds the schema in the message key" },
+        { "id": "c", "text": "It disables Schema Registry in production" },
+        { "id": "d", "text": "It uses `read_uncommitted`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Schema IDs are immutable, so deserializers cache `id -> schema` locally after the first lookup."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Under default `TopicNameStrategy`, what subject name is used for the value schema of topic `orders.v1`?",
+      "options": [
+        { "id": "a", "text": "`orders.v1`" },
+        { "id": "b", "text": "`orders.v1-value`" },
+        { "id": "c", "text": "`OrderPlaced`" },
+        { "id": "d", "text": "`orders.v1-OrderPlaced`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`TopicNameStrategy` names value subjects `<topic>-value` (and key subjects `<topic>-key`)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Integrating `/compatibility/subjects/<subject>/versions/latest` into CI blocks incompatible schema changes before they reach production.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Running compatibility checks in CI catches breaking schema edits before producers or consumers are deployed."
+    }
+  ]
+}

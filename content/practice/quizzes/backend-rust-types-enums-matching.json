@@ -1,0 +1,211 @@
+{
+  "title": "Types, Enums and Pattern Matching",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/21-rust-for-backend-engineers/02-types-enums-and-pattern-matching/README.md",
+  "description": "Structs, data-carrying enums, exhaustive match, newtype pattern, let-else, and making illegal states unrepresentable.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What distinguishes a Rust `enum` from a traditional C integer enum?",
+      "options": [
+        { "id": "a", "text": "Rust enums can only hold `i32` values" },
+        { "id": "b", "text": "Each variant of a Rust enum can carry its own distinct typed data (a tagged union)" },
+        { "id": "c", "text": "Rust enums are allocated on the heap automatically" },
+        { "id": "d", "text": "Rust enums cannot be used in `match` expressions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rust enums are algebraic sum types where variants can be unit-like, tuple-like, or struct-like with distinct payloads."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens when you add a new variant to an enum and a `match` expression does not cover it (and has no `_` arm)?",
+      "options": [
+        { "id": "a", "text": "It compiles and panics at runtime if the new variant is hit" },
+        { "id": "b", "text": "It fails to compile due to non-exhaustive patterns" },
+        { "id": "c", "text": "It silently returns `None`" },
+        { "id": "d", "text": "It logs a warning at runtime" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rust enforces exhaustive `match` at compile time, preventing unhandled enum variants in production."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the primary benefit of the newtype pattern (e.g., `struct OrderId(u64);`)?",
+      "options": [
+        { "id": "a", "text": "It encrypts the `u64` in memory" },
+        { "id": "b", "text": "It gives compile-time type safety to prevent mixing up IDs with zero runtime overhead" },
+        { "id": "c", "text": "It automatically generates a SQL migration" },
+        { "id": "d", "text": "It allows `u64` to hold negative numbers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Newtypes create distinct compile-time types (so `OrderId` cannot be passed where `UserId` is expected) while compiling to the same underlying representation."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Using a `_ =>` wildcard arm in `match` on your own domain enum can hide bugs when new variants are added later.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`_ =>` satisfies exhaustiveness for any future variant, bypassing the compiler error that would remind you to handle the new case."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which syntax is best for extracting an expected `Some(value)` and returning early if it is `None`?",
+      "options": [
+        { "id": "a", "text": "`let Some(value) = opt else { return Err(...); };`" },
+        { "id": "b", "text": "`unwrap_or_panic(opt)`" },
+        { "id": "c", "text": "`for value in opt`" },
+        { "id": "d", "text": "`try_match!(opt)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`let-else` binds the inner value in the current scope and requires the `else` block to diverge (`return`, `break`, `panic!`, etc.)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you 'make illegal states unrepresentable' for a `Payment` that is either Pending, Paid (with `tx_id`), or Failed (with `reason`)?",
+      "options": [
+        { "id": "a", "text": "Use a struct with `status: String`, `tx_id: Option<String>`, and `reason: Option<String>`" },
+        { "id": "b", "text": "Use an `enum PaymentState` where `Paid { tx_id: String }` and `Failed { reason: String }` are separate variants" },
+        { "id": "c", "text": "Store all fields in a `HashMap<String, String>`" },
+        { "id": "d", "text": "Use two booleans `is_paid` and `is_failed`" }
+      ],
+      "answer": ["b"],
+      "explanation": "An enum guarantees that `Paid` always has `tx_id` and never has `reason`, making contradictory combinations impossible to construct."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which trait must be derived on a struct to format it with `println!(\"{:?}\", val)`?",
+      "options": [
+        { "id": "a", "text": "Display" },
+        { "id": "b", "text": "Debug" },
+        { "id": "c", "text": "Clone" },
+        { "id": "d", "text": "Copy" }
+      ],
+      "answer": ["b"],
+      "explanation": "`#[derive(Debug)]` enables `{:?}` and `{:#?}` debug formatting."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In `match`, what is a match guard?",
+      "options": [
+        { "id": "a", "text": "A mutex protecting the `match` block" },
+        { "id": "b", "text": "An extra `if` condition attached to a pattern arm (e.g., `Paid { amount } if amount > 1000 => ...`)" },
+        { "id": "c", "text": "A compiler flag that disables `_` arms" },
+        { "id": "d", "text": "A macro that logs unmatched patterns" }
+      ],
+      "answer": ["b"],
+      "explanation": "Match guards add runtime boolean conditions after a pattern using `if <condition>`."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "`if let` requires you to handle every single variant of an enum, just like `match`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`if let` is intentionally non-exhaustive—it runs a block only when one specific pattern matches."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which two traits are required to use `assert_eq!(a, b)` on a custom struct in a unit test?",
+      "options": [
+        { "id": "a", "text": "`Debug` and `PartialEq`" },
+        { "id": "b", "text": "`Copy` and `Hash`" },
+        { "id": "c", "text": "`Default` and `Display`" },
+        { "id": "d", "text": "`Ord` and `Clone`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`assert_eq!` compares values using `PartialEq` (`==`) and prints them on failure using `Debug` (`{:?}`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a 'product type' in Rust?",
+      "options": [
+        { "id": "a", "text": "An `enum`" },
+        { "id": "b", "text": "A `struct` or tuple (combines fields simultaneously)" },
+        { "id": "c", "text": "A trait object" },
+        { "id": "d", "text": "A closure" }
+      ],
+      "answer": ["b"],
+      "explanation": "Structs and tuples are product types (A AND B), whereas enums are sum types (A OR B)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `..` do when destructuring a struct variant in a `match` arm, such as `Order::Paid { id, .. }`?",
+      "options": [
+        { "id": "a", "text": "It creates a range of `Order` structs" },
+        { "id": "b", "text": "It ignores the remaining fields of the variant that you don't need" },
+        { "id": "c", "text": "It clones all remaining fields" },
+        { "id": "d", "text": "It panics if other fields are non-zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "`..` in a struct pattern explicitly ignores any fields not listed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In `struct UserId(String);`, how do you access the inner `String`?",
+      "options": [
+        { "id": "a", "text": "`user_id.value`" },
+        { "id": "b", "text": "`user_id.0`" },
+        { "id": "c", "text": "`user_id[0]`" },
+        { "id": "d", "text": "`user_id.inner()` automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tuple struct fields are accessed by zero-based index (`.0`), or by destructuring `let UserId(id) = user_id;`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A `match` expression in Rust can return a value, provided all arms evaluate to compatible types.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`match` is an expression in Rust, so `let msg = match event { ... };` is idiomatic and common."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Clippy lint warns when a `match` uses a `_` wildcard on an enum instead of listing variants explicitly?",
+      "options": [
+        { "id": "a", "text": "clippy::wildcard_enum_match_arm" },
+        { "id": "b", "text": "clippy::no_default_arm" },
+        { "id": "c", "text": "clippy::exhaustive_only" },
+        { "id": "d", "text": "clippy::enum_guard" }
+      ],
+      "answer": ["a"],
+      "explanation": "`clippy::wildcard_enum_match_arm` flags wildcard `_` arms on enum matches."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens to `event` when you match on `match event { WebhookEvent::Paid { order_id, .. } => ... }`?",
+      "options": [
+        { "id": "a", "text": "`order_id` is moved out of `event` (unless `Copy` or matched by reference)" },
+        { "id": "b", "text": "`event` is always cloned automatically" },
+        { "id": "c", "text": "`order_id` becomes a global static" },
+        { "id": "d", "text": "It only compiles if `WebhookEvent` implements `Copy`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Matching by value moves non-`Copy` fields out of the enum; match on `&event` to borrow fields instead."
+    }
+  ]
+}

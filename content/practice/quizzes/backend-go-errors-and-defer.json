@@ -1,0 +1,211 @@
+{
+  "title": "Errors and defer",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/18-go-for-backend-engineers/02-errors-and-defer/README.md",
+  "description": "Errors as values, wrapping with %w, errors.Is vs. errors.As, defer LIFO semantics and loop pitfalls, and panic/recover boundaries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the definition of Go's built-in `error` type?",
+      "options": [
+        { "id": "a", "text": "A struct containing `Code int` and `Stack []byte`" },
+        { "id": "b", "text": "An interface with a single method: `Error() string`" },
+        { "id": "c", "text": "A subclass of `runtime.Exception`" },
+        { "id": "d", "text": "A string alias" }
+      ],
+      "answer": ["b"],
+      "explanation": "`error` is a built-in interface requiring only `Error() string`, allowing any type to act as an error value."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which `fmt.Errorf` format verb preserves the wrapped error chain for `errors.Is` and `errors.As`?",
+      "options": [
+        { "id": "a", "text": "`%s`" },
+        { "id": "b", "text": "`%v`" },
+        { "id": "c", "text": "`%w`" },
+        { "id": "d", "text": "`%+v`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`%w` creates a wrapped error implementing `Unwrap() error`, preserving the chain for `errors.Is` and `errors.As`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you use `errors.Is(err, ErrNotFound)` instead of `err == ErrNotFound`?",
+      "options": [
+        { "id": "a", "text": "`==` does not compile on `error` values" },
+        { "id": "b", "text": "`errors.Is` unwraps any `%w` error chain to find `ErrNotFound`, whereas `==` only checks the outermost error" },
+        { "id": "c", "text": "`errors.Is` automatically logs the stack trace" },
+        { "id": "d", "text": "`errors.Is` converts errors into HTTP 404 responses" }
+      ],
+      "answer": ["b"],
+      "explanation": "If a lower layer wraps `ErrNotFound` with context via `%w`, `err == ErrNotFound` is `false`, while `errors.Is` traverses the chain and returns `true`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When should you use `errors.As(err, &target)` instead of `errors.Is`?",
+      "options": [
+        { "id": "a", "text": "When you want to ignore the error" },
+        { "id": "b", "text": "When you want to match a concrete custom error type and read its fields (like `Field` or `RetryAfter`)" },
+        { "id": "c", "text": "When comparing against `nil`" },
+        { "id": "d", "text": "When formatting an error to JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "`errors.As` unwraps the chain and assigns the first matching error of `target`'s type so you can inspect its structured fields."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In what order do three `defer` statements (`defer a()`, `defer b()`, `defer c()`) run when the enclosing function returns?",
+      "options": [
+        { "id": "a", "text": "`a()`, `b()`, `c()` (FIFO)" },
+        { "id": "b", "text": "`c()`, `b()`, `a()` (LIFO)" },
+        { "id": "c", "text": "Random order" },
+        { "id": "d", "text": "Concurrently in separate goroutines" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deferred calls are pushed onto a per-function stack and executed in Last-In, First-Out (LIFO) order."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Given `x := 1; defer fmt.Println(x); x = 2`, what is printed when the function returns?",
+      "options": [
+        { "id": "a", "text": "`2`" },
+        { "id": "b", "text": "`1`" },
+        { "id": "c", "text": "`0`" },
+        { "id": "d", "text": "Nothing is printed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Arguments to a `defer` call are evaluated immediately when the `defer` statement executes (`x` is `1`), even though the call itself runs at function return."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What bug occurs if you write `defer f.Close()` inside a `for` loop that opens 10,000 files?",
+      "options": [
+        { "id": "a", "text": "The compiler rejects `defer` inside `for` loops" },
+        { "id": "b", "text": "None of the files are closed until the entire function exits, risking file-descriptor exhaustion" },
+        { "id": "c", "text": "Each file is closed before it can be read" },
+        { "id": "d", "text": "Go closes only the last file" }
+      ],
+      "answer": ["b"],
+      "explanation": "`defer` is scoped to the enclosing function, not the loop block. Extract each iteration's work into a helper function so `defer` runs per iteration."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "It is safe to write `defer resp.Body.Close()` immediately before checking `if err != nil` after `client.Do(req)`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "When `client.Do(req)` returns an error, `resp` can be `nil`; deferring `resp.Body.Close()` before checking `err` risks a `nil` pointer panic."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if a child goroutine panics and does not have its own `defer recover()`, even though the HTTP handler that spawned it has recovery middleware?",
+      "options": [
+        { "id": "a", "text": "The HTTP middleware's `recover()` catches it" },
+        { "id": "b", "text": "Only the child goroutine exits silently" },
+        { "id": "c", "text": "The entire Go process crashes" },
+        { "id": "d", "text": "The panic is converted into `context.Canceled`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`recover()` only intercepts panics on the same goroutine. An unrecovered panic in any goroutine terminates the entire process."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which situation is an appropriate use of `panic` in a Go backend service?",
+      "options": [
+        { "id": "a", "text": "A user submits an invalid JSON request body" },
+        { "id": "b", "text": "A database query returns no matching row" },
+        { "id": "c", "text": "An unrecoverable startup invariant fails (e.g., invalid compiled regex with `regexp.MustCompile`)" },
+        { "id": "d", "text": "An upstream HTTP API returns `503 Service Unavailable`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Expected operational failures (bad input, missing rows, network errors) must return `error`; `panic` is reserved for programmer bugs or fatal startup invariants."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can a deferred function modify a named return value (e.g., to capture a `Close()` error when returning)?",
+      "options": [
+        { "id": "a", "text": "It cannot; deferred functions cannot affect return values" },
+        { "id": "b", "text": "By using a named return `(err error)` and assigning to `err` inside a `defer func() { ... }()` closure" },
+        { "id": "c", "text": "By calling `return` inside `defer`" },
+        { "id": "d", "text": "By using `panic` inside `defer`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deferred closures run after the `return` expression evaluates its values and before the function actually returns to its caller, so they can read and update named return variables."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If you use `fmt.Errorf(\"db: %v\", err)`, callers can still match the inner error with `errors.Is`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`%v` formats the error as a string and drops the error chain; only `%w` wraps the error for `errors.Is` and `errors.As`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a 'sentinel error' in Go?",
+      "options": [
+        { "id": "a", "text": "A package-level exported error value created with `errors.New`, such as `sql.ErrNoRows` or `io.EOF`" },
+        { "id": "b", "text": "An error that automatically restarts the server" },
+        { "id": "c", "text": "A syntax error caught by `go vet`" },
+        { "id": "d", "text": "Any error returned from `main()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sentinel errors are predefined package-level `error` values (conventionally prefixed `Err...`) compared with `errors.Is`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where does `recover()` return a non-nil value?",
+      "options": [
+        { "id": "a", "text": "Anywhere inside a `catch` block" },
+        { "id": "b", "text": "Only when called directly inside a deferred function while the current goroutine is panicking" },
+        { "id": "c", "text": "Inside `init()` functions" },
+        { "id": "d", "text": "Whenever `err != nil`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Calling `recover()` outside a deferred function (or when no panic is active) always returns `nil`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do Go developers intentionally use `if err != nil` at each call site instead of `try/except`?",
+      "options": [
+        { "id": "a", "text": "Go does not support functions returning multiple values" },
+        { "id": "b", "text": "It keeps error handling explicit, local, and visible in code review without hidden stack unwinding" },
+        { "id": "c", "text": "Because `try/except` cannot be compiled to machine code" },
+        { "id": "d", "text": "Because Go functions can only return one error per program" }
+      ],
+      "answer": ["b"],
+      "explanation": "Treating errors as explicit return values makes every failure path visible and encourages handling or annotating errors right where they occur."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Since Go 1.20, `errors.Join(err1, err2)` and multiple `%w` verbs in `fmt.Errorf` allow a single error to wrap multiple underlying errors.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Go 1.20 added `errors.Join` and multi-`%w` support via `Unwrap() []error`, and `errors.Is`/`errors.As` traverse all wrapped errors."
+    }
+  ]
+}

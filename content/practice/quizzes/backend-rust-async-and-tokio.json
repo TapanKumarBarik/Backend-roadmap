@@ -1,0 +1,211 @@
+{
+  "title": "Async Rust and Tokio",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/21-rust-for-backend-engineers/05-async-rust-and-tokio/README.md",
+  "description": "Lazy Futures, Tokio work-stealing runtime, avoiding blocking the executor, tokio::join!, tokio::select!, channels, and cancellation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when you call `let f = fetch_user(1);` on an `async fn` without `.await` or `tokio::spawn`?",
+      "options": [
+        { "id": "a", "text": "The HTTP request runs immediately in a background thread" },
+        { "id": "b", "text": "Nothing executes yet because Rust `Future`s are lazy until polled" },
+        { "id": "c", "text": "It blocks the main thread until `fetch_user` finishes" },
+        { "id": "d", "text": "It panics at runtime" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rust `Future`s are lazy state machines; calling an `async fn` only constructs the future without running it until `.await` or `tokio::spawn`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is calling `std::thread::sleep` or heavy synchronous CPU work directly inside a Tokio `async fn` dangerous?",
+      "options": [
+        { "id": "a", "text": "It causes `Cargo.toml` to recompile" },
+        { "id": "b", "text": "It blocks the Tokio OS worker thread, starving all other async tasks scheduled on that thread" },
+        { "id": "c", "text": "It converts TCP sockets into UDP" },
+        { "id": "d", "text": "It automatically frees `AppState`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Async Rust uses cooperative scheduling: tasks only yield at `.await` points, so blocking calls freeze the worker thread."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How should you run CPU-intensive work (such as Argon2 password hashing) or a synchronous blocking library inside a Tokio service?",
+      "options": [
+        { "id": "a", "text": "Wrap it in `tokio::task::spawn_blocking(move || ...).await`" },
+        { "id": "b", "text": "Call it directly inside the Axum handler" },
+        { "id": "c", "text": "Use `std::mem::forget`" },
+        { "id": "d", "text": "Wrap it in `unsafe { ... }`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`spawn_blocking` moves blocking/CPU work onto Tokio's dedicated blocking thread pool so async I/O worker threads stay responsive."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "`tokio::join!(f1, f2)` runs `f1` and `f2` concurrently and waits for both to complete before continuing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`tokio::join!` polls multiple futures concurrently on the current task and returns a tuple of all results."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `tokio::select!` do when one of its branches finishes first?",
+      "options": [
+        { "id": "a", "text": "It waits for all other branches to finish too" },
+        { "id": "b", "text": "It executes that branch's body and drops (cancels) the remaining in-flight futures" },
+        { "id": "c", "text": "It panics if two branches are ready" },
+        { "id": "d", "text": "It spawns each branch as an OS process" }
+      ],
+      "answer": ["b"],
+      "explanation": "`tokio::select!` races multiple futures and cancels losing branches by dropping them as soon as the winner completes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does `clippy::await_holding_lock` warn when a `std::sync::MutexGuard` is held across an `.await`?",
+      "options": [
+        { "id": "a", "text": "It can deadlock the Tokio worker thread and makes the future `!Send`" },
+        { "id": "b", "text": "Because `std::sync::Mutex` is not thread-safe" },
+        { "id": "c", "text": "Because `.await` deletes the mutex" },
+        { "id": "d", "text": "Because `MutexGuard` is `Copy`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Holding an OS mutex guard while yielding at `.await` can deadlock another task on the same thread and fails `Send` bounds for `tokio::spawn`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which trait bounds does `tokio::spawn` require on the future you pass to it?",
+      "options": [
+        { "id": "a", "text": "`Copy + Debug`" },
+        { "id": "b", "text": "`Send + 'static`" },
+        { "id": "c", "text": "`Default + Clone`" },
+        { "id": "d", "text": "`Display + Sync`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A spawned task may be moved across worker threads (`Send`) and can outlive the caller's stack frame (`'static`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should backend services prefer bounded `tokio::sync::mpsc::channel(capacity)` over `unbounded_channel()`?",
+      "options": [
+        { "id": "a", "text": "Unbounded channels only support `i32`" },
+        { "id": "b", "text": "Bounded channels apply backpressure so a slow consumer cannot cause unbounded memory growth and OOM" },
+        { "id": "c", "text": "Bounded channels skip `.await`" },
+        { "id": "d", "text": "Unbounded channels cannot cross threads" }
+      ],
+      "answer": ["b"],
+      "explanation": "Backpressure forces producers to wait when the buffer is full instead of exhausting pod memory."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In Rust, cancelling an async task happens by dropping its `Future`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When a `Future` is dropped (e.g., via timeout or client disconnect), it stops being polled and cleans up its owned values via `Drop`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Tokio utility wraps a `Future` with a maximum allowed duration?",
+      "options": [
+        { "id": "a", "text": "`tokio::time::timeout`" },
+        { "id": "b", "text": "`tokio::time::block`" },
+        { "id": "c", "text": "`tokio::sync::deadline`" },
+        { "id": "d", "text": "`std::time::Instant::limit`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`tokio::time::timeout(duration, fut).await` returns `Err(Elapsed)` and drops `fut` if it doesn't finish in time."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `#[tokio::main]` do on `async fn main()`?",
+      "options": [
+        { "id": "a", "text": "It compiles the program to WebAssembly" },
+        { "id": "b", "text": "It generates a synchronous `fn main()` that initializes the Tokio runtime and runs `block_on` on your async body" },
+        { "id": "c", "text": "It disables multi-threading" },
+        { "id": "d", "text": "It automatically adds an HTTP server" }
+      ],
+      "answer": ["b"],
+      "explanation": "`#[tokio::main]` is a procedural macro that sets up the Tokio `Runtime` and drives the top-level async `main` future to completion."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which channel type is designed for sending a single response value back from one worker task to a requester?",
+      "options": [
+        { "id": "a", "text": "`tokio::sync::oneshot`" },
+        { "id": "b", "text": "`tokio::sync::broadcast`" },
+        { "id": "c", "text": "`std::sync::Barrier`" },
+        { "id": "d", "text": "`tokio::io::DuplexStream`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`oneshot` is a single-producer, single-consumer channel optimized for sending exactly one result."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is `Arc<AppState>` commonly used when sharing state across `tokio::spawn` tasks?",
+      "options": [
+        { "id": "a", "text": "`Arc` provides thread-safe reference-counted shared ownership that satisfies `'static + Send + Sync`" },
+        { "id": "b", "text": "`Arc` makes `AppState` mutable without any synchronization" },
+        { "id": "c", "text": "`Arc` copies the entire database into each task" },
+        { "id": "d", "text": "`Arc` disables the borrow checker" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Arc<T>` allows multiple `'static` tasks to share ownership of `T` safely across threads."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Using `tokio::time::sleep(Duration::from_secs(1)).await` blocks the OS worker thread for 1 second.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`tokio::time::sleep` yields to the runtime timer wheel so the worker thread can run other tasks during that 1 second."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How many OS threads does Tokio's default multi-threaded runtime create?",
+      "options": [
+        { "id": "a", "text": "One thread per spawned task" },
+        { "id": "b", "text": "Typically one worker thread per CPU core" },
+        { "id": "c", "text": "Exactly 1,000 threads" },
+        { "id": "d", "text": "Zero threads" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tokio's work-stealing runtime defaults to `num_cpus` worker threads, multiplexing thousands of async tasks onto them."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If `fetch_a()` takes 40 ms and `fetch_b()` takes 60 ms, how long does `tokio::join!(fetch_a(), fetch_b())` take roughly?",
+      "options": [
+        { "id": "a", "text": "~100 ms" },
+        { "id": "b", "text": "~60 ms" },
+        { "id": "c", "text": "~40 ms" },
+        { "id": "d", "text": "~2400 ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because both run concurrently, total time is bounded by the slowest branch (~60 ms) rather than their sum."
+    }
+  ]
+}

@@ -1,8 +1,31 @@
 # Module 05: Stream Processing — Windows, Joins and State
 
+<!-- hero: hld -->
+**Track 17: Kafka & Streaming · Lesson 6 of 8** · Prerequisites: [02-delivery-semantics-and-exactly-once](../02-delivery-semantics-and-exactly-once/README.md), [04-retention-compaction-and-topics-as-state](../04-retention-compaction-and-topics-as-state/README.md)
+
+> [!sixty]
+> 1. **Always window and join on Event Time, never Processing Time.** Processing time breaks historical replays because yesterday's events get bucketed under today's wall clock.
+> 2. **Configure an explicit `grace_period` and emit `late_dropped_records_total`.** Setting `grace=0` silently discards delayed mobile/IoT events as soon as any newer timestamp advances the watermark.
+> 3. **Advance watermarks using the *minimum* event time across assigned partitions.** Using the maximum lets one fast partition drag the watermark forward and drop normal records on slower partitions.
+> 4. **Joined topics MUST be co-partitioned (same partition count + same key).** Otherwise `hash(key) % N` routes matching keys to different stream tasks and joins silently emit zero results.
+> 5. **Stream-Table joins are non-deterministic on replay.** Enriching against a compacted table's *current* state uses today's tier (`GOLD`) rather than the historical tier (`BRONZE`) unless you use versioned/temporal tables.
+
 > [!TIP]
 > **The Golden Rule of Stream Processing:**
 > Aggregations and windowed joins must always be evaluated in **Event Time** (the business timestamp carried in the message payload)—never in processing time. Processing time breaks replayability: re-running yesterday's stream against today's system clock will produce conflicting calculations. Always configure an explicit grace period to accommodate out-of-order late arrivals, track watermarks as the minimum across assigned partitions, and emit a dedicated metric for late-dropped records.
+
+## Roadmap
+
+Real-time stream pipelines fail silently in ways batch SQL never does: a missing grace period drops 15% of mobile revenue, a mismatched partition count produces empty joins with zero errors, and a skewed partition closes windows prematurely.
+
+After this lecture you will be able to:
+- Apply Stream-Table duality and select between Tumbling, Hopping, Session, and Sliding windows.
+- Implement Event-Time windowing with monotonic watermarks, `grace_period` buffering, and `late_dropped_records_total` metrics.
+- Enforce the Co-Partitioning Axiom for Stream-Stream, Stream-Table, and Table-Table joins.
+- Explain why Stream-Table joins are non-deterministic on historical replays and why watermarks must track the minimum across partitions.
+
+> [!key]
+> Evaluate windows in Event Time with a measured `grace_period` + `late_dropped_records_total` metric, track watermarks as the minimum across partitions, and enforce identical partition counts on all joined topics.
 
 ```mermaid
 sequenceDiagram
@@ -23,6 +46,12 @@ sequenceDiagram
 ## 1. The Stream-Table Duality
 
 In event streaming, streams and tables represent two distinct perspectives on the same underlying data:
+
+> [!model]
+> Think of **Event Time, Watermarks, and Grace Periods** like **an election night ballot count**: `Event Time` is when the voter cast the ballot (not when the truck arrived at headquarters), the `Watermark` is the latest precinct report received so far (paced by the *slowest* precinct so no precinct gets cut off early), and the `Grace Period` is the extra 60-second window holding the ballot box open for late-arriving mail trucks before sealing the tally.
+
+> [!pitfall]
+> **Setting `grace_period = 0`, advancing watermarks by `max()` across partitions, or joining topics with different partition counts.** `grace = 0` silently drops delayed mobile events; `max()` watermarks let one fast partition seal windows before slower partitions catch up; and mismatched partition counts route matching keys to different workers so joins silently return nothing.
 
 ```mermaid
 flowchart TD
@@ -384,4 +413,77 @@ If a consumer processes three partitions ($P_0, P_1, P_2$) and advances the glob
 
 **Temporal State Mutation:**
 In a stream-table join, incoming stream events are enriched against the *current* state of the table at the instant the record is processed. If a customer was in tier "BRONZE" when an order was placed in January, but upgraded to "GOLD" in July, replaying the January order stream in August will look up the customer's current August table record and enrich the order with "GOLD". To achieve reproducible historical replays, applications must implement versioned temporal tables or snapshot joins.
+</details>
+
+---
+
+> [!cheatsheet] Stream Processing: Windows, Joins & State — Master Cheat Sheet
+> ### 1. Windows, Watermarks & Joins
+> - **Windows:** Tumbling (fixed, non-overlapping), Hopping (fixed, overlapping), Session (inactivity gap), Sliding (join $\pm \Delta t$).
+> - **Watermark Rule:** $\text{Watermark} = \min(\text{partition watermarks})$; seal window when $\text{Watermark} > \text{window\_end} + \text{grace}$.
+> - **Co-Partitioning:** Joined topics must share identical partition counts and identical key hashing.
+>
+> ### 2. Stream Processing Checklist
+> - [ ] Compute all windows and joins using **Event Time** from the payload, never wall-clock processing time
+> - [ ] Measure empirical lateness (`processing_time - event_time`) and set `grace_period` above the p99.8 tail
+> - [ ] Emit and alert on `late_dropped_records_total` so silent drops are never invisible
+> - [ ] Verify identical partition counts across joined topics (`kafka-topics.sh --describe`)
+> - [ ] Use versioned/temporal tables if Stream-Table joins must be reproducible on historical replay
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why should stream windows use Event Time + Watermark + Grace Period instead of Processing Time?**  
+> Processing time depends on when a worker happens to read a message, so replaying yesterday's topic today produces completely different window buckets. Event Time uses the timestamp inside the event, while Watermarks + Grace Periods tolerate out-of-order network delays deterministically.
+
+> [!interview]
+> **Why does a Stream-Table join silently produce zero matches if the two topics have 6 and 3 partitions?**  
+> Stream tasks co-locate partition $k$ of Topic A with partition $k$ of Topic B. Because `hash(key) % 6 != hash(key) % 3`, matching keys land on different partition numbers and are processed by different workers, never meeting in local state.
+
+> [!interview]
+> **Why must a multi-partition consumer track the *minimum* event time across its assigned partitions as the watermark?**  
+> If it used the maximum, a burst of newer events on Partition 0 would advance the global watermark past windows that Partition 1 and Partition 2 haven't reached yet, falsely dropping on-time records from slower partitions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Stream Processing: Windows, Joins and State Quiz](/practice/quiz/backend-kafka-stream-processing/).
+
+<details>
+<summary><strong>1. Which window type expands dynamically until an inactivity gap expires?</strong></summary>
+
+Session windows (e.g., user web sessions or IoT connectivity gaps).
+</details>
+
+<details>
+<summary><strong>2. When does an Event-Time tumbling window permanently seal and emit its finalized result?</strong></summary>
+
+When `watermark > window_end + grace_period`.
+</details>
+
+<details>
+<summary><strong>3. Which stream join type *mandates* a time window?</strong></summary>
+
+Stream-Stream joins, because two unbounded streams cannot buffer state infinitely in memory.
+</details>
+
+<details>
+<summary><strong>4. What caused the 15% Revenue Undercount Outage?</strong></summary>
+
+`grace_period_ms = 0` caused mobile orders delayed by a few seconds to be silently dropped as soon as a $T+1$ event arrived, with no `late_dropped_records_total` metric.
+</details>
+
+<details>
+<summary><strong>5. Why is a standard Stream-Table join non-deterministic when replaying a 6-month-old topic?</strong></summary>
+
+It enriches historical events against the *current* compacted table state (e.g., `GOLD` today) rather than the historical state at event time (`BRONZE`).
+</details>
+
+<details>
+<summary><strong>6. What must be true for two Kafka topics to satisfy the Co-Partitioning Axiom?</strong></summary>
+
+Both topics must have the exact same partition count and use the same partition key / hashing strategy.
 </details>

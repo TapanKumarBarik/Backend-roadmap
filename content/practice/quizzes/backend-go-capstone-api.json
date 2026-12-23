@@ -1,0 +1,211 @@
+{
+  "title": "Capstone: A Small API in Go",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/18-go-for-backend-engineers/07-capstone-a-small-api-in-go/README.md",
+  "description": "End-to-end Go API architecture: cmd/ and internal/ layout, interface injection, RWMutex store, HTTP validation, httptest with -race, and Go vs. Python trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a well-structured Go API, what is the primary responsibility of `cmd/api/main.go`?",
+      "options": [
+        { "id": "a", "text": "Implementing all SQL queries and JSON validation rules" },
+        { "id": "b", "text": "Loading configuration, wiring concrete stores/handlers together, starting `http.Server`, and handling graceful shutdown" },
+        { "id": "c", "text": "Holding global mutable state accessed by all packages" },
+        { "id": "d", "text": "Replacing `go.mod`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keeping `main.go` as the composition root (wiring + lifecycle) keeps `internal/` packages modular and easy to test."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where should the `BookmarkStore` interface be defined so `internal/handler` can be tested with an in-memory fake or wired to PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "Inside `internal/handler` (the consumer)" },
+        { "id": "b", "text": "Inside `cmd/api/main.go`" },
+        { "id": "c", "text": "Inside `go.sum`" },
+        { "id": "d", "text": "Inside `testing.T`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Defining `BookmarkStore` in `internal/handler` follows Go's consumer-side interface idiom and avoids circular imports."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which package layer is responsible for translating `errors.Is(err, store.ErrNotFound)` into an HTTP `404 Not Found` response?",
+      "options": [
+        { "id": "a", "text": "`internal/store`" },
+        { "id": "b", "text": "`internal/handler`" },
+        { "id": "c", "text": "`encoding/json`" },
+        { "id": "d", "text": "`sync.RWMutex`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The store returns domain errors (`store.ErrNotFound`), and the HTTP handler layer maps those errors to HTTP status codes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does `MemoryStore` use `sync.RWMutex` (`RLock` in `Get`, `Lock` in `Save`)?",
+      "options": [
+        { "id": "a", "text": "To allow multiple concurrent readers while preventing concurrent map read/write crashes during writes" },
+        { "id": "b", "text": "Because `RLock` persists data to disk" },
+        { "id": "c", "text": "Because Go maps only allow 1 reader per second" },
+        { "id": "d", "text": "To encrypt map keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "`RLock` permits concurrent `GET` reads, while `Lock` serializes `Save` writes so no data race or concurrent-map crash occurs."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Passing `r.Context()` from the HTTP handler into `store.Save(r.Context(), b)` allows downstream database calls to abort automatically if the client disconnects.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`http.Server` cancels `r.Context()` on client disconnect or request timeout, propagating cancellation into the store/DB driver."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which combination of protections should a `POST` JSON handler apply before accepting user input?",
+      "options": [
+        { "id": "a", "text": "`http.MaxBytesReader`, `dec.DisallowUnknownFields()`, and explicit field/URL validation" },
+        { "id": "b", "text": "Only `json.Unmarshal` with no size limit" },
+        { "id": "c", "text": "Calling `panic()` on bad JSON" },
+        { "id": "d", "text": "Disabling `WriteTimeout`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping body size prevents OOMs, `DisallowUnknownFields()` rejects unexpected keys, and explicit validation prevents malformed data from entering the store."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you test the full `POST /v1/bookmarks` -> `GET /v1/bookmarks/{id}` flow without binding a real TCP port?",
+      "options": [
+        { "id": "a", "text": "Register routes on `http.ServeMux` and drive it with `httptest.NewRequest` + `httptest.NewRecorder`" },
+        { "id": "b", "text": "Run `curl` in a `for` loop inside `main()`" },
+        { "id": "c", "text": "Disable `net/http` and call `json.Marshal` only" },
+        { "id": "d", "text": "Use `go vet`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`mux.ServeHTTP(rec, req)` exercises routing, JSON decoding, validation, store state, and response encoding in memory."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What advantage does `go test -race ./...` provide when testing `BookmarkHandler` + `MemoryStore` under concurrent requests?",
+      "options": [
+        { "id": "a", "text": "It proves no goroutine accessed the map without holding the mutex during the test run" },
+        { "id": "b", "text": "It automatically generates OpenAPI docs" },
+        { "id": "c", "text": "It benchmarks Docker build speed" },
+        { "id": "d", "text": "It formats `.go` files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running concurrent `httptest` requests under `-race` catches any missing lock or shared-state data race immediately."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Compared to a Python/FastAPI service, what is a primary operational advantage of the compiled Go API?",
+      "options": [
+        { "id": "a", "text": "Automatic Swagger UI with zero code" },
+        { "id": "b", "text": "A single ~10-25 MB static container image with ~5 ms cold start and native multi-core scaling in one process" },
+        { "id": "c", "text": "Dynamic runtime duck-typing" },
+        { "id": "d", "text": "Built-in NumPy/PyTorch tensor support" }
+      ],
+      "answer": ["b"],
+      "explanation": "Go's ahead-of-time static binary and M:N goroutine scheduler deliver tiny containers, fast cold starts, and multi-core parallelism without worker-process duplication."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is Python/FastAPI still a better choice than Go for a small API?",
+      "options": [
+        { "id": "a", "text": "When building a high-throughput L7 reverse proxy" },
+        { "id": "b", "text": "When the API wraps Python ML/data-science libraries (PyTorch, pandas) or prioritizes rapid Pydantic/OpenAPI prototyping" },
+        { "id": "c", "text": "When you need a 15 MB `scratch` Docker image" },
+        { "id": "d", "text": "When you want zero runtime dependencies" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python dominates ML/data-science ecosystems and declarative schema prototyping, while Go excels at high-concurrency network services and lean infrastructure."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Using `package handler_test` in `bookmarks_test.go` lets the test verify `BookmarkHandler` strictly through its exported API.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "External test packages (`_test`) only see exported symbols, ensuring tests exercise the same public contract as real callers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if an internal `Bookmark` struct has `CreatedAt time.Time` with tag `` `json:\"created_at\"` ``?",
+      "options": [
+        { "id": "a", "text": "`encoding/json` serializes it in RFC 3339 format (e.g., `\"2026-01-15T10:00:00Z\"`)" },
+        { "id": "b", "text": "`encoding/json` fails because `time.Time` is not supported" },
+        { "id": "c", "text": "It serializes as a Unix nanosecond integer by default" },
+        { "id": "d", "text": "It is omitted from JSON output" }
+      ],
+      "answer": ["a"],
+      "explanation": "`time.Time` implements `json.Marshaler` and encodes as an RFC 3339 timestamp string automatically."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should `http.ResponseWriter` status codes be written after setting `w.Header().Set(\"Content-Type\", \"application/json\")`?",
+      "options": [
+        { "id": "a", "text": "Because `w.WriteHeader(status)` sends headers immediately, and any header set afterward is ignored" },
+        { "id": "b", "text": "Because `w.Header()` panics after `WriteHeader`" },
+        { "id": "c", "text": "Because `json.NewEncoder` clears all headers" },
+        { "id": "d", "text": "Because HTTP/2 forbids `Content-Type` headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Headers must be mutated before `WriteHeader` (or `Write`) commits the response header block."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "During a Kubernetes rolling update, which sequence prevents dropped in-flight requests in `cmd/api/main.go`?",
+      "options": [
+        { "id": "a", "text": "Catch `SIGTERM` with `signal.NotifyContext`, call `srv.Shutdown(timeoutCtx)`, and wait for active handlers to finish" },
+        { "id": "b", "text": "Call `os.Exit(0)` immediately on `SIGTERM`" },
+        { "id": "c", "text": "Call `srv.Close()` without waiting" },
+        { "id": "d", "text": "Ignore `SIGTERM` completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "`srv.Shutdown(timeoutCtx)` stops accepting new connections and lets in-flight requests finish cleanly within the grace period."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should `internal/store` NOT import `internal/handler`?",
+      "options": [
+        { "id": "a", "text": "Because Go forbids circular package imports, and storage should remain independent of HTTP transport details" },
+        { "id": "b", "text": "Because `internal/` packages cannot import other `internal/` packages" },
+        { "id": "c", "text": "Because `sync.RWMutex` cannot be used with `net/http`" },
+        { "id": "d", "text": "Because `go.mod` only allows one package per repo" }
+      ],
+      "answer": ["a"],
+      "explanation": "Go prohibits import cycles at compile time, and keeping storage independent of HTTP makes it reusable across CLI, gRPC, and HTTP."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "To swap `MemoryStore` for a PostgreSQL store in `cmd/api/main.go`, you must rewrite `BookmarkHandler`'s `create` and `getByID` methods even if the Postgres store implements `Save` and `Get`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because `BookmarkHandler` depends only on the `BookmarkStore` interface, any Postgres implementation with matching `Save` and `Get` methods plugs in with zero changes to the handler."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Errors with Result and Option",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/21-rust-for-backend-engineers/03-errors-with-result-and-option/README.md",
+  "description": "Option<T>, Result<T, E>, the ? operator, thiserror vs anyhow, avoiding panics in handlers, and mapping domain errors to HTTP status codes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Rust model an expected absence of a value (like an optional HTTP query parameter)?",
+      "options": [
+        { "id": "a", "text": "Using `null`" },
+        { "id": "b", "text": "Using `Option<T>` (`Some(T)` or `None`)" },
+        { "id": "c", "text": "Using `Result<T, ()>` exclusively" },
+        { "id": "d", "text": "By throwing `NotFoundException`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rust has no `null`; optional values are represented by `Option<T>`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the `?` operator do when placed after an expression returning `Result<T, E1>`?",
+      "options": [
+        { "id": "a", "text": "It panics if the result is `Err`" },
+        { "id": "b", "text": "It unwraps `Ok(T)` or returns `Err(From::from(e))` from the current function" },
+        { "id": "c", "text": "It retries the operation three times" },
+        { "id": "d", "text": "It converts `Result` into `Option` silently" }
+      ],
+      "answer": ["b"],
+      "explanation": "`?` propagates errors up the call stack and uses the `From` trait to convert `E1` into the function's return error type."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should `.unwrap()` be avoided in production HTTP route handlers?",
+      "options": [
+        { "id": "a", "text": "It makes JSON serialization 10x slower" },
+        { "id": "b", "text": "It panics on `None` or `Err`, aborting the request task instead of returning a clean HTTP error response" },
+        { "id": "c", "text": "It disables async execution" },
+        { "id": "d", "text": "It is only valid in `Cargo.toml`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Untrusted input or transient I/O errors should return `Result` errors mapped to 4xx/5xx responses, never panics."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "You can use `?` directly on an `Option<T>` inside a function that returns `Result<T, MyError>` without converting it first.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You must first convert `Option<T>` to `Result<T, MyError>` using `.ok_or(...)` or `.ok_or_else(...)` before applying `?`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When should you prefer `thiserror` over `anyhow`?",
+      "options": [
+        { "id": "a", "text": "In libraries and domain modules where callers need to `match` on specific error variants (e.g., to map to HTTP status codes)" },
+        { "id": "b", "text": "Only in quick one-off shell scripts" },
+        { "id": "c", "text": "When you want to erase all error types into a single dynamic type" },
+        { "id": "d", "text": "When writing C FFI bindings only" }
+      ],
+      "answer": ["a"],
+      "explanation": "`thiserror` generates `Error` and `From` implementations for strongly typed enums, which is ideal for domain logic and HTTP error mapping."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `#[from]` do inside a `thiserror::Error` enum?",
+      "options": [
+        { "id": "a", "text": "Logs the error to `stderr` automatically" },
+        { "id": "b", "text": "Generates a `From<InnerError> for OuterError` impl so `?` converts errors automatically" },
+        { "id": "c", "text": "Marks the error as non-recoverable" },
+        { "id": "d", "text": "Serializes the error to JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "`#[from]` enables seamless `?` propagation from underlying error types (like `ParseIntError` or `sqlx::Error`) into your `AppError`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is `opt.ok_or_else(|| AppError::Missing(name.to_string()))` preferred over `opt.ok_or(AppError::Missing(name.to_string()))`?",
+      "options": [
+        { "id": "a", "text": "`ok_or` is deprecated" },
+        { "id": "b", "text": "`ok_or_else` only runs the closure and allocates the `String` if `opt` is `None`" },
+        { "id": "c", "text": "`ok_or_else` retries the function automatically" },
+        { "id": "d", "text": "`ok_or` returns an `Option`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`ok_or` evaluates its argument eagerly even on `Some`, whereas `ok_or_else` evaluates lazily on `None`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Clippy lint catches `.unwrap()` calls in non-test production code?",
+      "options": [
+        { "id": "a", "text": "clippy::unwrap_used" },
+        { "id": "b", "text": "clippy::no_panic" },
+        { "id": "c", "text": "clippy::result_only" },
+        { "id": "d", "text": "clippy::safe_option" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running `cargo clippy -- -D clippy::unwrap_used` turns `.unwrap()` into a build failure."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "`anyhow::Result<T>` is ideal for top-level `main()` functions and CLI tools where you want `.context(\"...\")` without defining custom error enums.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`anyhow` excels in application entrypoints and CLIs where human-readable error chains matter more than programmatic variant matching."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `result.ok()` do?",
+      "options": [
+        { "id": "a", "text": "Converts `Result<T, E>` into `Option<T>`, discarding the `Err(E)` value" },
+        { "id": "b", "text": "Asserts that the result is `Ok`" },
+        { "id": "c", "text": "Logs the error and returns `true`" },
+        { "id": "d", "text": "Retries the operation" }
+      ],
+      "answer": ["a"],
+      "explanation": "`.ok()` turns `Ok(v)` into `Some(v)` and `Err(_)` into `None`, which means you should only use it when the error reason is genuinely irrelevant."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does `map_err` help when calling a library that returns `std::io::Error`?",
+      "options": [
+        { "id": "a", "text": "It transforms the `Err(io::Error)` into your own error type without affecting `Ok(T)`" },
+        { "id": "b", "text": "It ignores all `io::Error` values" },
+        { "id": "c", "text": "It converts `io::Error` into a `panic!`" },
+        { "id": "d", "text": "It maps `Ok` values to `Err`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`.map_err(|e| ...)` transforms only the error variant of a `Result`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is `panic!` / `.expect()` considered acceptable in a backend binary?",
+      "options": [
+        { "id": "a", "text": "Whenever a database query times out" },
+        { "id": "b", "text": "When validating user JSON payloads" },
+        { "id": "c", "text": "For compile-time/startup invariants (like compiling a hardcoded regex) or inside unit tests" },
+        { "id": "d", "text": "When a user is not found (404)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Panics are for unrecoverable bugs or boot-time invariant checks, never runtime user/network failures."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `expect(\"config must exist\")` do differently from `unwrap()`?",
+      "options": [
+        { "id": "a", "text": "It returns a `Result` instead of panicking" },
+        { "id": "b", "text": "It still panics on `None`/`Err`, but includes your custom message in the panic output" },
+        { "id": "c", "text": "It recovers gracefully in release mode" },
+        { "id": "d", "text": "It logs a warning and continues" }
+      ],
+      "answer": ["b"],
+      "explanation": "`.expect(msg)` panics just like `.unwrap()`, but prints `msg` so debugging invariant violations is clearer."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Rust, `fn main()` can return `Result<(), E>` so you can use `?` directly in `main`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`fn main() -> Result<(), Box<dyn Error>>` or `anyhow::Result<()>` allows using `?` in `main`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which method provides a fallback value for an `Option<T>` by running a closure only if it is `None`?",
+      "options": [
+        { "id": "a", "text": "unwrap_or_else" },
+        { "id": "b", "text": "unwrap_err" },
+        { "id": "c", "text": "ok_or" },
+        { "id": "d", "text": "and_then" }
+      ],
+      "answer": ["a"],
+      "explanation": "`.unwrap_or_else(|| default_val)` computes the fallback lazily only when the `Option` is `None`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where should domain errors like `AppError::NotFound` be translated into HTTP status codes (`404`)?",
+      "options": [
+        { "id": "a", "text": "Inside the SQL repository layer" },
+        { "id": "b", "text": "At the HTTP boundary (e.g., an `IntoResponse` implementation)" },
+        { "id": "c", "text": "Inside `Cargo.toml`" },
+        { "id": "d", "text": "They should panic so the reverse proxy returns 502" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keeping domain logic HTTP-agnostic and translating `AppError` at the web boundary makes business logic reusable and easy to test."
+    }
+  ]
+}

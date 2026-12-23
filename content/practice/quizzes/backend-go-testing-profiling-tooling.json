@@ -1,0 +1,213 @@
+{
+  "title": "Testing, Profiling and Tooling",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/18-go-for-backend-engineers/06-testing-profiling-and-tooling/README.md",
+  "description": "Table-driven tests, t.Helper/t.Cleanup, httptest.NewRecorder vs NewServer, testing.B benchmarks, pprof CPU/heap/goroutine profiling, and go vet/golangci-lint.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do Go engineers use `t.Run(tc.name, func(t *testing.T) { ... })` inside table-driven tests?",
+      "options": [
+        { "id": "a", "text": "Go refuses to compile tests without `t.Run`" },
+        { "id": "b", "text": "It creates named subtests so failures identify the exact test case and individual cases can be run via `-run`" },
+        { "id": "c", "text": "It automatically mocks database connections" },
+        { "id": "d", "text": "It enables the race detector without `-race`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Subtests via `t.Run` give each table row its own name, clean failure output, and selective execution with `go test -run TestFoo/case_name`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does calling `t.Helper()` at the top of a test assertion function do?",
+      "options": [
+        { "id": "a", "text": "Makes the function run in parallel" },
+        { "id": "b", "text": "Causes failure stack traces to report the caller's file and line number rather than the line inside the helper" },
+        { "id": "c", "text": "Skips the test in CI" },
+        { "id": "d", "text": "Automatically retries flaky assertions" }
+      ],
+      "answer": ["b"],
+      "explanation": "`t.Helper()` tells the `testing` package to skip that function's frame when printing file/line info on `t.Error` or `t.Fatal`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When should you use `httptest.NewRecorder()` instead of `httptest.NewServer()`?",
+      "options": [
+        { "id": "a", "text": "When testing an HTTP handler directly in memory without opening a TCP socket" },
+        { "id": "b", "text": "When testing TLS certificate rotation" },
+        { "id": "c", "text": "When testing an external third-party API client that requires a real URL" },
+        { "id": "d", "text": "When load-testing 10,000 concurrent TCP connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "`httptest.NewRecorder()` implements `http.ResponseWriter` in memory for fast handler unit tests, whereas `NewServer()` opens a real loopback TCP listener for testing HTTP clients."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `go test -bench=. -benchmem ./...` report in addition to `ns/op`?",
+      "options": [
+        { "id": "a", "text": "Total Docker image size" },
+        { "id": "b", "text": "Bytes allocated per operation (`B/op`) and heap allocations per operation (`allocs/op`)" },
+        { "id": "c", "text": "SQL query execution plans" },
+        { "id": "d", "text": "Goroutine leak counts" }
+      ],
+      "answer": ["b"],
+      "explanation": "`-benchmem` prints `B/op` and `allocs/op`, helping you spot unnecessary heap allocations in hot code paths."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you call `b.ResetTimer()` after setting up test fixtures inside a `BenchmarkX(b *testing.B)` function?",
+      "options": [
+        { "id": "a", "text": "To reset `b.N` to 1" },
+        { "id": "b", "text": "To exclude one-time setup time and allocations from the benchmark measurement" },
+        { "id": "c", "text": "To force garbage collection on every iteration" },
+        { "id": "d", "text": "Because `b.N` is 0 before `ResetTimer()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Calling `b.ResetTimer()` after fixture creation ensures setup overhead does not skew the measured per-operation time."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the security risk of importing `_ \"net/http/pprof\"` and serving `http.DefaultServeMux` on your public `:8080` API port?",
+      "options": [
+        { "id": "a", "text": "It disables TLS" },
+        { "id": "b", "text": "Anyone on the internet can inspect `/debug/pprof/` goroutine stacks, heap dumps, and trigger expensive CPU profiles" },
+        { "id": "c", "text": "It causes `go build` to fail" },
+        { "id": "d", "text": "It turns off garbage collection" }
+      ],
+      "answer": ["b"],
+      "explanation": "`net/http/pprof` registers `/debug/pprof/*` on `http.DefaultServeMux`. Always expose `pprof` only on an internal/localhost port (e.g. `127.0.0.1:6060`)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which `pprof` endpoint is best for diagnosing a steadily growing number of leaked goroutines in a running Go service?",
+      "options": [
+        { "id": "a", "text": "`/debug/pprof/goroutine?debug=1`" },
+        { "id": "b", "text": "`/debug/pprof/cmdline`" },
+        { "id": "c", "text": "`/debug/pprof/symbol`" },
+        { "id": "d", "text": "`/healthz`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`/debug/pprof/goroutine?debug=1` groups all active goroutines by stack trace, immediately revealing where leaked goroutines are blocked."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the difference between `t.Error(...)` and `t.Fatal(...)` in a Go test?",
+      "options": [
+        { "id": "a", "text": "`t.Error` logs a warning and passes the test; `t.Fatal` fails it" },
+        { "id": "b", "text": "`t.Error` marks the test failed and continues running; `t.Fatal` marks it failed and immediately exits the current test/subtest goroutine" },
+        { "id": "c", "text": "`t.Fatal` crashes the entire `go test` binary without running other tests" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["b"],
+      "explanation": "Use `t.Fatal` when continuing would panic (e.g., `err != nil` before dereferencing a result), and `t.Error` when subsequent assertions are still meaningful."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "You should never call `t.Fatal` from inside a separate background goroutine spawned by a test; use `t.Error` or send the error back to the test goroutine instead.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`t.Fatal` calls `runtime.Goexit()` on the calling goroutine—calling it from a non-test goroutine only exits that child goroutine instead of failing the test cleanly."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `t.Cleanup(func() { ... })` provide compared to `defer` inside a test helper?",
+      "options": [
+        { "id": "a", "text": "It runs when the *test* (and all its subtests) finishes, even if registered inside a helper function" },
+        { "id": "b", "text": "It runs before the test starts" },
+        { "id": "c", "text": "It only runs when the test passes" },
+        { "id": "d", "text": "It deletes the `_test.go` file" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `defer` inside a helper runs when the helper returns; `t.Cleanup` registers teardown for when the entire test/subtest completes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why must test files end in `_test.go`?",
+      "options": [
+        { "id": "a", "text": "So `go build` excludes them from production binaries while `go test` compiles and runs them" },
+        { "id": "b", "text": "Because `gofmt` ignores files without `_test.go`" },
+        { "id": "c", "text": "To allow Python `pytest` to discover them" },
+        { "id": "d", "text": "Because `_test.go` files cannot import standard library packages" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Go toolchain compiles `*_test.go` files only during `go test`, keeping test code and test-only dependencies out of production binaries."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a `testing.B` benchmark, what is `b.N`?",
+      "options": [
+        { "id": "a", "text": "A fixed constant equal to 1,000" },
+        { "id": "b", "text": "A target iteration count dynamically adjusted by the Go benchmark runner until timing stabilizes" },
+        { "id": "c", "text": "The number of CPU cores" },
+        { "id": "d", "text": "The number of failed assertions" }
+      ],
+      "answer": ["b"],
+      "explanation": "The benchmark harness invokes `BenchmarkX` with increasing `b.N` values until the benchmark runs long enough (default 1s) to produce a reliable average."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which tool runs a comprehensive suite of Go linters (such as `errcheck`, `staticcheck`, and `ineffassign`) in a single pass?",
+      "options": [
+        { "id": "a", "text": "`golangci-lint run`" },
+        { "id": "b", "text": "`go mod tidy`" },
+        { "id": "c", "text": "`go doc`" },
+        { "id": "d", "text": "`gofmt -l`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`golangci-lint` is the standard Go meta-linter that runs dozens of fast static checks in parallel."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Go, placing tests in `package foo_test` (external test package) instead of `package foo` forces your tests to exercise only the package's exported public API.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Black-box testing in `package foo_test` verifies the exported API from a caller's perspective and helps prevent circular test imports."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you inspect an interactive web flamegraph of a saved CPU profile `cpu.prof`?",
+      "options": [
+        { "id": "a", "text": "`go tool pprof -http=:8081 cpu.prof`" },
+        { "id": "b", "text": "`go test -pprof cpu.prof`" },
+        { "id": "c", "text": "`go vet cpu.prof`" },
+        { "id": "d", "text": "`cat cpu.prof`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`go tool pprof -http=:8081 cpu.prof` launches a local web UI with call graphs and flamegraphs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does `go test -cover ./...` display?",
+      "options": [
+        { "id": "a", "text": "The percentage of statements in each package covered by unit tests" },
+        { "id": "b", "text": "The number of HTTP endpoints in `main.go`" },
+        { "id": "c", "text": "The binary size in megabytes" },
+        { "id": "d", "text": "Memory usage per goroutine" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-cover` instruments code to report statement test coverage per package."
+    }
+  ]
+}

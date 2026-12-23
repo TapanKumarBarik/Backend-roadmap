@@ -1,0 +1,213 @@
+{
+  "title": "Capstone: A Small API in Java",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/20-java-for-backend-engineers/07-capstone-a-small-api-in-java/README.md",
+  "description": "End-to-end Java 21 + Spring Boot 3 URL Shortener API: REST contracts, atomic SQL updates, Flyway, JdbcClient, ProblemDetail, Testcontainers, and Java vs. Python tradeoffs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is `UPDATE links SET clicks = clicks + 1 WHERE code = :code RETURNING target_url` superior to `SELECT clicks` followed by `UPDATE links SET clicks = ?`?",
+      "options": [
+        { "id": "a", "text": "It is atomic in PostgreSQL (preventing lost updates under concurrent redirects) and completes in 1 DB round trip" },
+        { "id": "b", "text": "It bypasses HikariCP completely" },
+        { "id": "c", "text": "It disables PostgreSQL row locks" },
+        { "id": "d", "text": "It converts `clicks` into a `String`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Performing `clicks + 1` in SQL eliminates read-modify-write race conditions across concurrent threads and halves network round trips."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which HTTP status code and header should `POST /api/links` return when a new short link is successfully created?",
+      "options": [
+        { "id": "a", "text": "200 OK with no body" },
+        { "id": "b", "text": "201 Created with a `Location` header pointing to the new link" },
+        { "id": "c", "text": "302 Found" },
+        { "id": "d", "text": "204 No Content" }
+      ],
+      "answer": ["b"],
+      "explanation": "`201 Created` with a `Location` header is the standard REST response for resource creation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should a URL shortener validate that submitted target URLs begin with `http://` or `https://`?",
+      "options": [
+        { "id": "a", "text": "To make PostgreSQL indexes smaller" },
+        { "id": "b", "text": "To block dangerous schemes like `javascript:` or `data:` that could be abused in redirect/XSS attacks" },
+        { "id": "c", "text": "Because `URI.create()` throws on `https://`" },
+        { "id": "d", "text": "Because Jackson only serializes `https://` strings" }
+      ],
+      "answer": ["b"],
+      "explanation": "Allowlisting `http`/`https` schemes at the `@Valid` DTO boundary prevents malicious `javascript:` or `file:` redirects."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What HTTP status code does `GET /r/{code}` return when redirecting a user to the target URL while still tracking every click?",
+      "options": [
+        { "id": "a", "text": "302 Found (temporary redirect so browsers continue hitting the shortener to count clicks)" },
+        { "id": "b", "text": "404 Not Found" },
+        { "id": "c", "text": "201 Created" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "`302 Found` instructs browsers not to permanently cache the redirect, ensuring subsequent clicks still reach the backend for analytics."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When `GET /api/links/missing/stats` throws `LinkNotFoundException`, what should `@RestControllerAdvice` return?",
+      "options": [
+        { "id": "a", "text": "500 Internal Server Error with a full Java stack trace" },
+        { "id": "b", "text": "404 Not Found with an RFC 9457 `ProblemDetail` JSON payload" },
+        { "id": "c", "text": "200 OK with `null`" },
+        { "id": "d", "text": "302 Found" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mapping domain not-found exceptions to `404 Not Found` `ProblemDetail` keeps error contracts clean and hides internal stack traces."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does the capstone schema put `PRIMARY KEY` on `links.code`?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL automatically creates a unique B-tree index on `code`, making `WHERE code = :code` lookups `O(log n)` and enforcing uniqueness" },
+        { "id": "b", "text": "To disable Flyway migrations" },
+        { "id": "c", "text": "To store `clicks` in Redis" },
+        { "id": "d", "text": "Because `TEXT` columns cannot be indexed" }
+      ],
+      "answer": ["a"],
+      "explanation": "A primary key enforces uniqueness at the database level and backs `WHERE code = :code` with an index for fast lookups."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In the capstone service, `spring.jpa.open-in-view` should be set to `false` so database resources are never held open during HTTP response serialization.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Disabling `open-in-view` keeps persistence strictly inside the service layer and prevents lazy-loading surprises in controllers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When comparing Java 21 + Spring Boot 3 vs. Python 3.12 + FastAPI for a new backend service, which is a strength of Java + Spring Boot?",
+      "options": [
+        { "id": "a", "text": "Lower cold-start memory (~50 MB) than Python" },
+        { "id": "b", "text": "Compile-time static typing, HotSpot C2 JIT steady-state throughput, and virtual threads scaling blocking-style code" },
+        { "id": "c", "text": "Zero build step required for dependencies" },
+        { "id": "d", "text": "Built-in browser DOM rendering" }
+      ],
+      "answer": ["b"],
+      "explanation": "Java + Spring Boot excels at long-lived, high-throughput services with strong compile-time type safety, JIT optimization, and virtual-thread concurrency."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In which scenario is Python + FastAPI typically a better fit than Java + Spring Boot?",
+      "options": [
+        { "id": "a", "text": "Rapid prototypes, AI/ML orchestration APIs, or lightweight services where low idle RAM and fast startup matter" },
+        { "id": "b", "text": "Multi-terabyte high-frequency JVM trading engines" },
+        { "id": "c", "text": "When you specifically need Generational ZGC" },
+        { "id": "d", "text": "When you want compile-time `sealed` exhaustiveness checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "FastAPI shines for rapid iteration, Python ML/data ecosystems, and lower baseline memory/startup footprint."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does the capstone use `JdbcClient` instead of JPA `@Entity` for `incrementAndGetTarget`?",
+      "options": [
+        { "id": "a", "text": "JPA does not support PostgreSQL" },
+        { "id": "b", "text": "`JdbcClient` expresses atomic `UPDATE ... RETURNING` directly in clean SQL and maps straight to `record`s with zero ORM overhead" },
+        { "id": "c", "text": "`JdbcClient` skips HikariCP" },
+        { "id": "d", "text": "`JdbcClient` does not require a database" }
+      ],
+      "answer": ["b"],
+      "explanation": "`JdbcClient` is ideal for explicit, high-efficiency SQL like `UPDATE ... RETURNING` and direct projection into immutable Java `record`s."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Spring Boot configuration ensures in-flight `POST /api/links` requests finish cleanly during a Kubernetes rolling update?",
+      "options": [
+        { "id": "a", "text": "server.shutdown: graceful" },
+        { "id": "b", "text": "spring.jpa.show-sql: true" },
+        { "id": "c", "text": "-XX:+UseSerialGC" },
+        { "id": "d", "text": "spring.main.banner-mode: off" }
+      ],
+      "answer": ["a"],
+      "explanation": "`server.shutdown: graceful` stops accepting new requests on `SIGTERM` while letting active requests finish within the shutdown timeout."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does enabling `spring.threads.virtual.enabled=true` affect `LinkController`?",
+      "options": [
+        { "id": "a", "text": "Each incoming HTTP request runs on a lightweight Java 21 virtual thread that unmounts while waiting on PostgreSQL I/O" },
+        { "id": "b", "text": "It disables HikariCP" },
+        { "id": "c", "text": "It forces all requests onto 1 single thread" },
+        { "id": "d", "text": "It converts REST endpoints into gRPC" }
+      ],
+      "answer": ["a"],
+      "explanation": "With virtual threads enabled, Tomcat dispatches each request on a virtual thread, freeing carrier OS threads during JDBC/network waits."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If `LinkController` uses constructor injection (`public LinkController(LinkService service)`), you can unit-test `LinkService` in JUnit 5 without starting Spring Boot.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Constructor injection lets tests pass a fake/mock repository directly to `new LinkService(...)` in milliseconds."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a Testcontainers integration test for `GET /r/{code}`, why should you disable automatic redirect following on the test HTTP client?",
+      "options": [
+        { "id": "a", "text": "So the test can directly assert the `302 Found` status and `Location` header rather than following the redirect to an external website" },
+        { "id": "b", "text": "Because `TestRestTemplate` crashes on 200 OK" },
+        { "id": "c", "text": "Because PostgreSQL returns 302" },
+        { "id": "d", "text": "To disable Flyway" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the test client follows redirects automatically, it will try to fetch the external `target_url` over the internet instead of verifying your `302` and `Location` header."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which JVM container flag should be set in the capstone's multi-stage `Dockerfile` `ENTRYPOINT` to leave headroom for Metaspace and native memory?",
+      "options": [
+        { "id": "a", "text": "-Xmx100%" },
+        { "id": "b", "text": "-XX:MaxRAMPercentage=75.0" },
+        { "id": "c", "text": "-Xss64m" },
+        { "id": "d", "text": "-DskipTests" }
+      ],
+      "answer": ["b"],
+      "explanation": "`-XX:MaxRAMPercentage=75.0` caps the Java heap at 75% of container RAM, leaving 25% for Metaspace, thread stacks, Code Cache, and direct buffers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Flyway naming convention ensures `V1__create_links.sql` is discovered and applied automatically by Spring Boot on startup?",
+      "options": [
+        { "id": "a", "text": "src/main/resources/db/migration/V1__create_links.sql (with double underscore `__`)" },
+        { "id": "b", "text": "src/main/java/V1_create_links.sql" },
+        { "id": "c", "text": "pom.xml/V1.sql" },
+        { "id": "d", "text": "target/migrations/1.sql" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flyway's default location is `classpath:db/migration` and requires `V<version>__<description>.sql` with a double underscore."
+    }
+  ]
+}

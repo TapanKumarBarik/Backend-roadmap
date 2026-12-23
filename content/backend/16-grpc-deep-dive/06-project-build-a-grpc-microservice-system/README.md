@@ -1,11 +1,30 @@
 # Module 06: Project — Build a Production gRPC Microservice System
 
-> **Prerequisites:** Protobuf Schemas & Evolution (`01`), gRPC Streaming Modalities (`02`), Deadlines & Error Codes (`03`), Interceptors & Auth (`04`), and Health Checks & Reflection (`05`).  
-> **Estimated Reading Time:** 45 minutes  
-> **Target Audience:** Backend Engineers, Microservice Architects, Platform Engineers.
+<!-- hero: hld -->
+**Track 16: gRPC Deep Dive · Lesson 7 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [01-security-tls-mtls-and-auth](../01-security-tls-mtls-and-auth/README.md), [02-production-serving-health-lb-and-keepalive](../02-production-serving-health-lb-and-keepalive/README.md), [03-observability-and-testing](../03-observability-and-testing/README.md), [04-grpc-web-and-gateways](../04-grpc-web-and-gateways/README.md)
+
+> [!sixty]
+> 1. **Separate public REST ingress from internal gRPC hops.** A REST Gateway (`:8000`) validates external JWTs and translates HTTP calls into mTLS-authenticated gRPC calls to `Orders` (`:50051`) and `Inventory` (`:50052`).
+> 2. **Enforce strictly shorter cascading deadlines at every hop.** If the Gateway has a `2.0s` budget, `Orders -> Inventory` must use `<= 1.5s` so downstream services abort abandoned work instead of exhausting threads.
+> 3. **Guard server streams with `context.is_active()` / `CancellationToken`.** Checking cancellation before each `Send`/`WriteAsync` prevents zombie loops when clients disconnect mid-stream.
+> 4. **Authenticate service-to-service traffic with mTLS + SANs, and propagate caller JWTs.** mTLS proves pod identity (`DNS:orders`), while forwarded `authorization` metadata enforces end-user permissions.
+> 5. **Bypass auth on `grpc.health.v1.Health/Check` and isolate health threads.** Otherwise Kubernetes liveness probes fail during auth or worker-pool saturation, triggering crash loops.
 
 > [!TIP]
 > **The Golden Rule of Production gRPC Systems:** Real-world microservice architectures require strict separation of concerns across transport and domain boundaries: versioned Protocol Buffer contracts guard against breaking changes, mutual TLS authenticates service-to-service communication, distributed metadata propagates caller context and deadlines, fail-closed interceptors enforce security and metrics across all four RPC streaming modalities, and standard health protocols ensure zero-downtime rolling deploys.
+
+## Roadmap
+
+Knowing individual gRPC features—`.proto` evolution, mTLS, deadlines, streaming, and health probes—is only half the battle; production incidents happen at the seams where they interact. In this capstone, you wire all of them together into a three-tier e-commerce system (`Gateway -> Orders -> Inventory`).
+
+After this lecture you will be able to:
+- Design a three-tier microservice topology combining public REST ingress, unary gRPC, client-streaming (`BulkRestock`), and server-streaming (`WatchOrders`).
+- Propagate cascading deadlines (`2.0s -> 1.5s`) and `authorization` metadata across hops without thread-pool exhaustion.
+- Secure internal service-to-service calls with mTLS SAN certificates while keeping `grpc.health.v1.Health/Check` probes unblocked.
+- Verify the end-to-end system using `openssl` PKI generation, JWT minting, `curl.exe`, and `grpcurl`.
+
+> [!key]
+> Combine versioned `.proto` contracts, mTLS with SANs, cascading hop deadlines (`gateway > downstream`), cancellation-aware streams, and isolated health probes so no single slow dependency can collapse the mesh.
 
 ```mermaid
 sequenceDiagram
@@ -28,6 +47,12 @@ sequenceDiagram
 ## 1. System Topology & Architectural Blueprint
 
 This guided project constructs a complete three-tier production e-commerce fulfillment architecture:
+
+> [!model]
+> Think of **cascading deadlines across microservices** like **connecting flight layovers**: if your total trip to the customer's browser must finish in `2.0s`, the `Orders -> Inventory` leg must carry a shorter `1.5s` ticket. If `Inventory` stalls, `Orders` cancels cleanly before the Gateway's `2.0s` timer expires—instead of letting every service keep working on an already-abandoned request.
+
+> [!pitfall]
+> **Unbounded downstream calls (`timeout=None`) and unguarded streaming loops.** Omitting a downstream deadline lets a single slow DB lock exhaust all Gateway threads and starve Kubernetes `/healthz` probes into a reboot death spiral; omitting `context.is_active()` / `call.cancelled` checks in `WatchOrders` leaks goroutines/threads after clients disconnect.
 
 ```mermaid
 flowchart TD
@@ -627,4 +652,77 @@ In server streaming RPCs (`WatchOrders`), a client may disconnect, navigate away
 **Cryptographic Identity Isolation:**
 In an internal service mesh, IP addresses can be spoofed or reused across dynamic container lifecycles. With mTLS, every service presents an X.509 certificate signed by the internal cluster Certificate Authority. The receiving server validates the digital signature against the CA certificate and matches the `subjectAltName` (e.g., `DNS:orders`) against its authorized caller policy. Even if an attacker compromises a pod in the cluster, they cannot impersonate the Orders service without possessing its private key.
 
+</details>
+
+---
+
+> [!cheatsheet] Production gRPC Microservice System — Master Cheat Sheet
+> ### 1. End-to-End Architecture & Budgets
+> - **Ingress:** Gateway (`:8000` REST) -> Orders (`:50051` gRPC) -> Inventory (`:50052` gRPC).
+> - **Deadlines:** Gateway `2.0s` -> Orders-to-Inventory `1.5s` (strictly decreasing per hop).
+> - **Modalities:** `CreateOrder` / `CheckStock` (Unary), `BulkRestock` (Client Stream), `WatchOrders` (Server Stream).
+>
+> ### 2. Production Readiness Checklist
+> - [ ] Reserve retired `.proto` field numbers and names (`reserved 4; reserved "total_cents";`) and set enum `0` to `*_UNSPECIFIED`
+> - [ ] Propagate `authorization` metadata and enforce strictly shorter downstream deadlines on every hop
+> - [ ] Check `context.is_active()` / `call.cancelled` / `CancellationToken` inside all streaming loops
+> - [ ] Validate mTLS SANs (`DNS:orders`, `DNS:inventory`) and exempt `grpc.health.v1.Health` from JWT auth
+> - [ ] Isolate health probe execution from saturated business worker pools
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do cascading deadlines prevent a single slow downstream database from taking down an entire microservice mesh?**  
+> Each upstream hop sets a strictly shorter deadline on downstream RPCs (e.g., Gateway `2.0s`, Orders->Inventory `1.5s`). When Inventory stalls, `Orders` receives `DEADLINE_EXCEEDED` before the Gateway times out, frees its worker thread immediately, and prevents thread-pool exhaustion and liveness-probe crash loops.
+
+> [!interview]
+> **In a multi-service gRPC mesh, why use both mTLS and forwarded JWT metadata?**  
+> mTLS authenticates **service-to-service identity** at the transport layer (verifying X.509 SANs like `DNS:orders` so rogue pods can't impersonate services), while forwarded `authorization` JWT metadata carries **end-user identity and claims** across hops.
+
+> [!interview]
+> **Why should `grpc.health.v1.Health/Check` bypass the JWT auth interceptor and avoid sharing the main worker pool?**  
+> Kubernetes kubelets call health probes without user JWTs; requiring auth would cause every pod to fail readiness/liveness checks. Isolating health checks from saturated business worker pools also prevents transient load spikes from triggering unnecessary pod restarts.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Production gRPC Microservice System Quiz](/practice/quiz/backend-grpc-project-microservice-system/).
+
+<details>
+<summary><strong>1. If the API Gateway has a 2.0s request timeout, what deadline should Orders set when calling Inventory?</strong></summary>
+
+Strictly less than 2.0s (e.g., 1.5s) so Orders can handle `DEADLINE_EXCEEDED` and return cleanly before the Gateway gives up.
+</details>
+
+<details>
+<summary><strong>2. Which gRPC streaming pattern does `InventoryService/BulkRestock` use?</strong></summary>
+
+Client streaming (`rpc BulkRestock(stream RestockItem) returns (BulkRestockSummary)`), where the warehouse CLI streams items and half-closes to receive one summary.
+</details>
+
+<details>
+<summary><strong>3. What happens if `WatchOrders` omits `context.is_active()` / `call.cancelled` checks?</strong></summary>
+
+When a client disconnects mid-stream, the server keeps fetching records and writing to a dead stream, leaking threads/goroutines and memory.
+</details>
+
+<details>
+<summary><strong>4. Why must internal mTLS certificates include `subjectAltName` (SAN) entries like `DNS:orders`?</strong></summary>
+
+Modern TLS libraries validate hostnames against SANs (not `CN`), and SANs cryptographically bind pod identity rather than ephemeral container IPs.
+</details>
+
+<details>
+<summary><strong>5. Why does `Order` in `shop.proto` include `reserved 4; reserved "total_cents";`?</strong></summary>
+
+To prevent future engineers from reusing field number `4` or field name `"total_cents"` after retiring that field, avoiding wire and JSON collisions.
+</details>
+
+<details>
+<summary><strong>6. Which gRPC status code should `Orders` return if `Inventory` is unreachable or times out?</strong></summary>
+
+`UNAVAILABLE` (mapped from downstream `DEADLINE_EXCEEDED` or transport failure), signaling to callers that the dependency is temporarily degraded.
 </details>

@@ -1,0 +1,213 @@
+{
+  "title": "Classes, Interfaces and Generics",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/20-java-for-backend-engineers/01-classes-interfaces-and-generics/README.md",
+  "description": "Interfaces, Java 21 records, sealed hierarchies, pattern matching, generic type erasure, and PECS wildcard rules for backend services.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Java construct is best suited for an immutable HTTP response DTO with automatic `equals`, `hashCode`, and `toString`?",
+      "options": [
+        { "id": "a", "text": "abstract class" },
+        { "id": "b", "text": "record" },
+        { "id": "c", "text": "sealed interface" },
+        { "id": "d", "text": "enum" }
+      ],
+      "answer": ["b"],
+      "explanation": "Java `record`s are immutable data carriers that automatically generate canonical constructors, accessors, `equals`, `hashCode`, and `toString`."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "A Java `record` can extend an abstract base class to inherit mutable fields.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Records implicitly extend `java.lang.Record` and are `final`, so they cannot extend any other class, though they can implement interfaces."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What advantage does a `sealed interface` paired with `record` subtypes provide in a Java 21 `switch` expression?",
+      "options": [
+        { "id": "a", "text": "Automatic SQL table generation" },
+        { "id": "b", "text": "Compile-time exhaustiveness checking without needing a `default` branch" },
+        { "id": "c", "text": "Dynamic runtime method injection" },
+        { "id": "d", "text": "Zero-allocation reflection" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because a `sealed` type enumerates all permitted subtypes, the compiler verifies that a pattern-matching `switch` handles every case."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does `List<Integer>` NOT count as a subtype of `List<Number>` in Java?",
+      "options": [
+        { "id": "a", "text": "`Integer` does not extend `Number`" },
+        { "id": "b", "text": "Java generics are invariant to prevent inserting a `Double` into a `List<Integer>`" },
+        { "id": "c", "text": "`List` is a primitive array" },
+        { "id": "d", "text": "Interfaces cannot be generic" }
+      ],
+      "answer": ["b"],
+      "explanation": "Invariance prevents heap pollution: if `List<Integer>` were assignable to `List<Number>`, someone could call `numbers.add(3.14)` and corrupt the `Integer` list."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "According to PECS (Producer Extends, Consumer Super), which parameter type should a method use if it only READS `Number` values from a list?",
+      "options": [
+        { "id": "a", "text": "List<? super Number>" },
+        { "id": "b", "text": "List<? extends Number>" },
+        { "id": "c", "text": "List<Object>" },
+        { "id": "d", "text": "Raw List" }
+      ],
+      "answer": ["b"],
+      "explanation": "A producer you read from uses `? extends T` (`List<? extends Number>`), allowing callers to pass `List<Integer>`, `List<Double>`, or `List<Number>`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "According to PECS, which parameter type allows a method to ADD `Order` instances into a caller-supplied destination list?",
+      "options": [
+        { "id": "a", "text": "List<? extends Order>" },
+        { "id": "b", "text": "List<? super Order>" },
+        { "id": "c", "text": "List<?>" },
+        { "id": "d", "text": "List<String>" }
+      ],
+      "answer": ["b"],
+      "explanation": "A consumer you write `Order` objects into uses `? super Order`, accepting `List<Order>` as well as `List<Object>`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens to generic type arguments like `<Order>` when `javac` compiles a `.java` file to `.class` bytecode?",
+      "options": [
+        { "id": "a", "text": "The JVM generates a separate `.class` file per type argument" },
+        { "id": "b", "text": "Type erasure replaces type parameters with their bounds (`Object` or upper bound) and inserts casts" },
+        { "id": "c", "text": "They are converted into `String` annotations at runtime" },
+        { "id": "d", "text": "They are stored in the Java heap" }
+      ],
+      "answer": ["b"],
+      "explanation": "Java implements generics via type erasure: compile-time type checks are enforced by `javac`, then type arguments are erased in bytecode."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which expression fails to compile in Java due to generic type erasure?",
+      "options": [
+        { "id": "a", "text": "if (x instanceof List<?>)" },
+        { "id": "b", "text": "if (x instanceof List<String>)" },
+        { "id": "c", "text": "List<String> list = new ArrayList<>();" },
+        { "id": "d", "text": "<T extends Comparable<T>> T max(T a, T b)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because `<String>` is erased at runtime, `instanceof List<String>` cannot be checked by the JVM and is a compile-time error; use `instanceof List<?>`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You call `objectMapper.readValue(json, List.class)` and cast to `(List<ProductDto>)`. What happens when your controller loops over `ProductDto` elements?",
+      "options": [
+        { "id": "a", "text": "Jackson automatically infers `ProductDto` from the local variable" },
+        { "id": "b", "text": "It throws `ClassCastException: LinkedHashMap cannot be cast to ProductDto` at runtime" },
+        { "id": "c", "text": "It returns an empty list" },
+        { "id": "d", "text": "It fails to compile" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without generic type information, Jackson deserializes JSON objects into `LinkedHashMap`s, and the unchecked `(List<ProductDto>)` cast defers the crash until element access."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you give Jackson the full generic type `List<ProductDto>` at runtime?",
+      "options": [
+        { "id": "a", "text": "Pass `List<ProductDto>.class`" },
+        { "id": "b", "text": "Pass `new TypeReference<List<ProductDto>>() {}` or `constructCollectionType(List.class, ProductDto.class)`" },
+        { "id": "c", "text": "Pass `Object[].class`" },
+        { "id": "d", "text": "Use `var` on the return variable" }
+      ],
+      "answer": ["b"],
+      "explanation": "`TypeReference<T>` uses an anonymous subclass whose superclass generic signature is preserved in bytecode, letting Jackson read `ProductDto` via reflection."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why are `class`es still preferred over `record`s for JPA `@Entity` models?",
+      "options": [
+        { "id": "a", "text": "Records cannot have `String` fields" },
+        { "id": "b", "text": "JPA providers require a no-arg constructor and non-final proxyable classes/fields for lazy loading and dirty checking" },
+        { "id": "c", "text": "Records cannot be serialized to JSON" },
+        { "id": "d", "text": "Records are slower than classes in the JVM" }
+      ],
+      "answer": ["b"],
+      "explanation": "JPA/Hibernate relies on no-arg constructors, mutable fields, and runtime subclass proxies, which conflict with `record`s being `final` and immutable."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where should invariant validation (e.g. `if (amountCents < 0) throw new IllegalArgumentException(...)`) be placed in a Java `record`?",
+      "options": [
+        { "id": "a", "text": "In a compact constructor inside the `record`" },
+        { "id": "b", "text": "In `toString()`" },
+        { "id": "c", "text": "In `finalize()`" },
+        { "id": "d", "text": "Records cannot validate their fields" }
+      ],
+      "answer": ["a"],
+      "explanation": "A compact constructor (`public Money { if (amountCents < 0) throw ...; }`) validates and normalizes arguments before the record's fields are assigned."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A Java class can `extends` multiple abstract classes at the same time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Java supports single class inheritance (`extends` at most one class) and multiple interface implementation (`implements A, B`)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does `<T extends Comparable<T>>` appear in generic sorting or repository ID bounds?",
+      "options": [
+        { "id": "a", "text": "It restricts `T` to types that implement `Comparable<T>`, guaranteeing `.compareTo()` is available" },
+        { "id": "b", "text": "It makes `T` nullable" },
+        { "id": "c", "text": "It forces `T` to be a `record`" },
+        { "id": "d", "text": "It disables type erasure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded type parameters (`<T extends ...>`) constrain the allowed types and let the generic code safely call methods defined on the bound."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `javac` compiler flag helps catch unsafe raw-type casts like `(List<T>) rawList` during CI builds?",
+      "options": [
+        { "id": "a", "text": "-Xlint:unchecked" },
+        { "id": "b", "text": "-XX:+UseZGC" },
+        { "id": "c", "text": "-Xmx512m" },
+        { "id": "d", "text": "--skip-generics" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-Xlint:unchecked` (often paired with `-Werror`) surfaces all unchecked generic conversion warnings so unsafe casts are caught at build time."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the primary architectural benefit of having `OrderService` depend on a `PaymentGateway` interface instead of `StripeClient`?",
+      "options": [
+        { "id": "a", "text": "It eliminates the need for a JVM" },
+        { "id": "b", "text": "It decouples domain logic from HTTP/vendor details and makes unit testing with fakes trivial" },
+        { "id": "c", "text": "It doubles the heap size" },
+        { "id": "d", "text": "It automatically retries failed HTTP calls" }
+      ],
+      "answer": ["b"],
+      "explanation": "Programming to an interface (Dependency Inversion) keeps business logic independent of external SDKs and lets tests inject fast in-memory doubles."
+    }
+  ]
+}

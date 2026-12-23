@@ -1,8 +1,31 @@
 # Module 04: gRPC-Web, Gateways and Interop
 
+<!-- hero: hld -->
+**Track 16: gRPC Deep Dive · Lesson 5 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [01-security-tls-mtls-and-auth](../01-security-tls-mtls-and-auth/README.md), [API Design & Contracts](../../02-api-layer-and-request-handling/README.md)
+
+> [!sixty]
+> 1. **Browsers cannot speak native gRPC.** `fetch()` and `XHR` cannot read HTTP/2 trailer frames (`grpc-status`) or stream incremental request bodies, so browsers require a proxy or REST gateway.
+> 2. **gRPC-Web bridges browsers via Envoy or Traefik.** The proxy encodes HTTP/2 trailers into a framed response-body chunk and supports unary + server streaming (never client or bidirectional streaming).
+> 3. **JSON transcoding exposes REST + OpenAPI from `.proto` via `google.api.http`.** Compile a `descriptor.pb` set and mount Envoy's `grpc_json_transcoder` filter so external clients use standard JSON over HTTP.
+> 4. **Always set `always_print_primitive_fields: true` when transcoding proto3 to JSON.** Otherwise zero values (`0`, `""`, `false`) are omitted from JSON responses and become `undefined` in JavaScript.
+> 5. **64-bit integers (`int64`, `uint64`) serialize as JSON strings.** JavaScript's `Number.MAX_SAFE_INTEGER` is $2^{53} - 1$; string encoding prevents silent IEEE-754 precision loss.
+
 > [!TIP]
 > **The Golden Rule of gRPC Web & Interoperability:**
 > Web browsers cannot communicate via native gRPC because browser networking APIs (`fetch`, `XHR`) cannot read HTTP/2 trailer frames or write request bodies incrementally. To expose gRPC to the web, you must either bridge through a gRPC-Web proxy (which encodes trailers into a framed chunk in the response body) or transcode to REST via `google.api.http` annotations. When transcoding to JSON, always enable `always_print_primitive_fields: true` to prevent proto3 default zero-values from vanishing from client JSON payloads.
+
+## Roadmap
+
+Every internal microservice team eventually hits the same wall: your gRPC APIs are strongly typed and fast, but web browsers and third-party webhooks can't speak native HTTP/2 gRPC. Choosing the wrong bridge—or misconfiguring proto3 JSON defaults—causes silent data corruption and CORS failures.
+
+After this lecture you will be able to:
+- Explain why browser `fetch()`/`XHR` APIs cannot consume native gRPC HTTP/2 trailers or perform client/bidi streaming.
+- Choose between gRPC-Web (typed frontend SDKs + server streaming), Envoy JSON transcoding (public REST APIs), and in-process dual serving.
+- Apply canonical Protobuf-to-JSON mapping rules (`lowerCamelCase`, `int64` as strings, Base64 `bytes`, RFC 3339 `Timestamp`).
+- Configure Envoy CORS (`expose_headers: "grpc-status,grpc-message"`) and `always_print_primitive_fields: true` to prevent zero-value bugs.
+
+> [!key]
+> Bridge browsers with gRPC-Web (when you want typed SDKs and server streaming) or Envoy JSON transcoding (for public REST), and always enable `always_print_primitive_fields: true` plus `expose_headers: "grpc-status,grpc-message"`.
 
 ```mermaid
 sequenceDiagram
@@ -24,6 +47,12 @@ sequenceDiagram
 ## 1. Browser Limitations & gRPC Gateway Architectures
 
 Web browsers are structurally incapable of acting as direct native gRPC clients:
+
+> [!model]
+> Think of **gRPC-Web vs. JSON Transcoding** like **customs adapters at a port**: gRPC-Web keeps the cargo in its original binary Protobuf crate and just wraps the shipping manifest (HTTP/2 trailers) inside the box so the browser can read it; JSON Transcoding unpacks the binary crate at the dock into human-readable JSON envelopes for any standard REST client.
+
+> [!pitfall]
+> **Forgetting `always_print_primitive_fields: true` or `expose_headers: "grpc-status,grpc-message"`.** Omitting proto3 zero values turns `stock: 0` into `undefined` in JavaScript, while omitting `expose_headers` in Envoy CORS causes browsers to strip `grpc-status` and report every failed RPC as an opaque `UNKNOWN (Failed to fetch)`.
 
 ```mermaid
 flowchart TD
@@ -423,4 +452,76 @@ The JSON specification defines numbers as double-precision floating-point number
 
 **Transport Framing Limitations:**
 Browser networking APIs (`fetch()` and `XMLHttpRequest`) allow reading chunked HTTP response streams progressively via `ReadableStream`. However, browsers do not permit a client to incrementally append chunks to an open HTTP request body while reading responses. Once the request payload is dispatched, the request stream is closed. Consequently, client streaming and full bidirectional streaming are impossible over gRPC-Web.
+</details>
+
+---
+
+> [!cheatsheet] gRPC-Web, Gateways & Interop — Master Cheat Sheet
+> ### 1. Interop Architecture Selection
+> - **gRPC-Web (Envoy/Traefik):** Typed JS/TS stubs, unary + server-streaming only (no client/bidi streaming).
+> - **Envoy JSON Transcoder:** Plain REST/JSON via `google.api.http` annotations + compiled `descriptor.pb`.
+> - **In-Process Dual Serving:** Shared domain service exposed via both HTTP/1.1 REST and HTTP/2 gRPC in one binary.
+>
+> ### 2. Protobuf-to-JSON & CORS Checklist
+> - [ ] Set `always_print_primitive_fields: true` in Envoy `GrpcJsonTranscoder` so `0`, `""`, and `false` are never omitted
+> - [ ] Parse 64-bit integers (`int64`, `uint64`) as JSON strings in frontend clients to avoid IEEE-754 precision loss
+> - [ ] Expose `grpc-status,grpc-message` in Envoy `cors.expose_headers` and allow `x-grpc-web,grpc-timeout` in `allow_headers`
+> - [ ] Regenerate `descriptor.pb` with `--include_imports` whenever `.proto` contracts change
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can't a web browser call a native gRPC backend directly using `fetch()`?**  
+> Native gRPC relies on HTTP/2 `TRAILERS` frames to deliver `grpc-status` and `grpc-message` after the response body, and supports full-duplex request/response streaming. Browser `fetch()` and `XMLHttpRequest` APIs do not expose HTTP/2 trailers to JavaScript and cannot incrementally stream a request body while reading a response.
+
+> [!interview]
+> **Why does Protobuf's canonical JSON mapping serialize `int64` as a string and omit `0` by default?**  
+> JavaScript parses JSON numbers as IEEE-754 64-bit floats, which lose integer precision above $2^{53} - 1$ (`Number.MAX_SAFE_INTEGER`), so `int64` is quoted as a string to preserve all 64 bits. Scalar zero values (`0`, `""`, `false`) are omitted by default due to proto3 implicit presence—enable `always_print_primitive_fields: true` in transcoders or use `optional` fields so frontends don't see `undefined`.
+
+> [!interview]
+> **When would you choose gRPC-Web over Envoy JSON transcoding?**  
+> Choose **gRPC-Web** for internal or first-party web apps that benefit from generated TypeScript stubs and server streaming. Choose **Envoy JSON transcoding** for public developer APIs, third-party webhooks, and curl-friendly REST endpoints where callers expect standard JSON and OpenAPI docs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question gRPC-Web, Gateways and Interop Quiz](/practice/quiz/backend-grpc-web-and-gateways/).
+
+<details>
+<summary><strong>1. Which gRPC streaming modalities are supported over gRPC-Web in a browser?</strong></summary>
+
+Unary and server-streaming only; client-streaming and bidirectional streaming are not supported because browser APIs cannot incrementally stream request bodies while reading responses.
+</details>
+
+<details>
+<summary><strong>2. What does Envoy's `grpc_web` HTTP filter do to HTTP/2 response trailers?</strong></summary>
+
+It encodes the `grpc-status` and `grpc-message` trailers into a length-prefixed framed chunk inside the HTTP response body so browser JavaScript can unpack them.
+</details>
+
+<details>
+<summary><strong>3. What happens if `always_print_primitive_fields` is left false on a JSON transcoder?</strong></summary>
+
+Proto3 default values (`0`, `false`, `""`) are omitted from the JSON output, causing JavaScript clients to receive `undefined` instead of `0`.
+</details>
+
+<details>
+<summary><strong>4. Why are `int64` and `uint64` fields serialized as JSON strings in canonical Protobuf JSON?</strong></summary>
+
+Because JSON numbers in JavaScript are IEEE-754 floats with only 53 bits of integer precision, so values above `9007199254740991` would silently round.
+</details>
+
+<details>
+<summary><strong>5. Which CORS setting must Envoy configure so browser gRPC-Web SDKs can read RPC errors?</strong></summary>
+
+`expose_headers: "grpc-status,grpc-message"` (plus `allow_headers` including `x-grpc-web` and `grpc-timeout`).
+</details>
+
+<details>
+<summary><strong>6. Which protoc flag is required when generating `descriptor.pb` for Envoy's `GrpcJsonTranscoder`?</strong></summary>
+
+`--descriptor_set_out=descriptor.pb --include_imports` so imported definitions like `google/api/annotations.proto` are bundled in the descriptor set.
 </details>

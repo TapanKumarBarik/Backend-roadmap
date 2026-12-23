@@ -1,0 +1,213 @@
+{
+  "title": "Building a Service with Spring Boot",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/20-java-for-backend-engineers/04-building-a-service-with-spring-boot/README.md",
+  "description": "Spring Boot IoC container, constructor injection, @ConfigurationProperties, profiles, Bean Validation, @RestControllerAdvice, ProblemDetail, and graceful shutdown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the default scope of a `@Service` or `@RestController` bean in Spring Boot?",
+      "options": [
+        { "id": "a", "text": "request (one instance per HTTP request)" },
+        { "id": "b", "text": "singleton (one shared instance per Spring application context)" },
+        { "id": "c", "text": "prototype (new instance on every method call)" },
+        { "id": "d", "text": "thread (one instance per virtual thread)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Spring beans default to `singleton` scope, which is why controllers and services must never store mutable per-request state in instance fields."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is constructor injection preferred over `@Autowired` field injection in Spring Boot?",
+      "options": [
+        { "id": "a", "text": "Constructor injection skips dependency resolution" },
+        { "id": "b", "text": "Dependencies can be `final`, required collaborators are explicit, and classes can be unit-tested with `new` without booting Spring" },
+        { "id": "c", "text": "Field injection is deprecated and fails to compile in Java 21" },
+        { "id": "d", "text": "Constructor injection automatically encrypts HTTP payloads" }
+      ],
+      "answer": ["b"],
+      "explanation": "Constructor injection enforces immutability (`final` fields), makes dependencies explicit, catches circular dependencies early, and simplifies plain unit tests."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "If a `@Service` class has only one constructor, Spring Boot automatically injects its parameters without requiring `@Autowired` on the constructor.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Since Spring 4.3, a class with a single constructor does not need `@Autowired`; Spring automatically uses that constructor for dependency injection."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if a `@Service` singleton stores `private String currentUserId;` as a field and updates it on each HTTP request?",
+      "options": [
+        { "id": "a", "text": "Spring isolates the field per HTTP request automatically" },
+        { "id": "b", "text": "Concurrent requests race and overwrite each other's `currentUserId`, causing cross-user data leaks" },
+        { "id": "c", "text": "The JVM throws `SingletonMutationException`" },
+        { "id": "d", "text": "Jackson strips the field from JSON responses" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because only one singleton instance exists across all threads, mutating an instance field per request introduces severe data-corruption race conditions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which annotation binds a group of `application.yml` keys (like `payments.base-url` and `payments.timeout-ms`) to a typed Java `record`?",
+      "options": [
+        { "id": "a", "text": "@RestControllerAdvice" },
+        { "id": "b", "text": "@ConfigurationProperties(prefix = \"payments\")" },
+        { "id": "c", "text": "@RequestMapping" },
+        { "id": "d", "text": "@Entity" }
+      ],
+      "answer": ["b"],
+      "explanation": "`@ConfigurationProperties` binds structured configuration properties onto typed classes or `record`s, and pairs with `@Validated` for fail-fast startup checks."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Spring Boot's property precedence order, what happens when both `application.yml` and an OS environment variable (`PAYMENTS_TIMEOUT_MS=5000`) define `payments.timeout-ms`?",
+      "options": [
+        { "id": "a", "text": "Spring Boot throws an ambiguity error at startup" },
+        { "id": "b", "text": "The OS environment variable (`5000`) overrides `application.yml`" },
+        { "id": "c", "text": "`application.yml` always overrides OS environment variables" },
+        { "id": "d", "text": "Spring averages the two values" }
+      ],
+      "answer": ["b"],
+      "explanation": "OS environment variables have higher precedence than `application.yml` and `application-{profile}.yml`, making container/Kubernetes overrides clean."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which annotation must be placed on a controller's `@RequestBody` parameter so Jakarta Bean Validation annotations (`@NotBlank`, `@Positive`) are enforced?",
+      "options": [
+        { "id": "a", "text": "@ValidatedBean" },
+        { "id": "b", "text": "@Valid" },
+        { "id": "c", "text": "@Check" },
+        { "id": "d", "text": "@NotNull" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding `@Valid` before `@RequestBody` instructs Spring MVC to validate the deserialized DTO and throw `MethodArgumentNotValidException` (400 Bad Request) if invalid."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the role of `@RestControllerAdvice` combined with `@ExceptionHandler` in a Spring Boot API?",
+      "options": [
+        { "id": "a", "text": "To centralize exception-to-HTTP-response translation across all controllers" },
+        { "id": "b", "text": "To compile `.java` files faster" },
+        { "id": "c", "text": "To manage database connection pools" },
+        { "id": "d", "text": "To generate OpenAPI Swagger UI HTML" }
+      ],
+      "answer": ["a"],
+      "explanation": "`@RestControllerAdvice` intercepts exceptions thrown by any `@RestController` and formats consistent JSON error responses (such as RFC 9457 `ProblemDetail`)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Spring Framework 6 / Spring Boot 3 class implements the RFC 9457 standard JSON error format (`type`, `title`, `status`, `detail`)?",
+      "options": [
+        { "id": "a", "text": "ErrorResponseEntity" },
+        { "id": "b", "text": "ProblemDetail" },
+        { "id": "c", "text": "HttpTraceDto" },
+        { "id": "d", "text": "ExceptionEnvelope" }
+      ],
+      "answer": ["b"],
+      "explanation": "`org.springframework.http.ProblemDetail` provides first-class RFC 9457 Problem Details support for HTTP APIs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does setting `server.shutdown: graceful` in `application.yml` prevent during Kubernetes rolling deployments?",
+      "options": [
+        { "id": "a", "text": "Garbage collection pauses" },
+        { "id": "b", "text": "Abruptly dropping in-flight HTTP requests with `502 Bad Gateway` when `SIGTERM` arrives" },
+        { "id": "c", "text": "SQL syntax errors" },
+        { "id": "d", "text": "DNS TTL caching" }
+      ],
+      "answer": ["b"],
+      "explanation": "Graceful shutdown stops accepting new connections while allowing active requests to complete within `spring.lifecycle.timeout-per-shutdown-phase`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you activate a specific Spring profile like `prod` when launching a Spring Boot JAR?",
+      "options": [
+        { "id": "a", "text": "SPRING_PROFILES_ACTIVE=prod java -jar app.jar" },
+        { "id": "b", "text": "java -XX:+UseProdProfile -jar app.jar" },
+        { "id": "c", "text": "javac --profile=prod" },
+        { "id": "d", "text": "curl -H 'X-Profile: prod'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting `SPRING_PROFILES_ACTIVE=prod` (or `--spring.profiles.active=prod`) loads `application-prod.yml` and activates `@Profile(\"prod\")` beans."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Spring Boot component is responsible for routing incoming HTTP requests to the matching `@RestController` method and invoking Jackson serialization?",
+      "options": [
+        { "id": "a", "text": "HikariDataSource" },
+        { "id": "b", "text": "DispatcherServlet" },
+        { "id": "c", "text": "ClassLoader" },
+        { "id": "d", "text": "EntityManagerFactory" }
+      ],
+      "answer": ["b"],
+      "explanation": "`DispatcherServlet` is Spring MVC's front controller that dispatches requests through handler mappings, argument resolvers (Jackson), and `@Valid`."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Spring Boot Starters (like `spring-boot-starter-web`) bundle curated, version-compatible dependencies and auto-configuration so you don't have to align library versions manually.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Starters provide curated BOM-managed dependency sets (Tomcat, Jackson, Spring MVC, logging) that work together cleanly."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If a `@ConfigurationProperties` record is annotated with `@Validated` and `@NotBlank String apiKey`, what happens if `API_KEY` is missing at startup?",
+      "options": [
+        { "id": "a", "text": "The app starts normally and throws `NullPointerException` on the first request" },
+        { "id": "b", "text": "Spring Boot fails fast at startup with a `BindValidationException` describing the missing property" },
+        { "id": "c", "text": "Spring Boot generates a random UUID for `apiKey`" },
+        { "id": "d", "text": "The property is ignored silently" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fail-fast validation on `@ConfigurationProperties` catches misconfigured environments immediately during startup rather than in production traffic."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Where does `@ResponseStatus(HttpStatus.CREATED)` belong in a Spring Boot REST endpoint?",
+      "options": [
+        { "id": "a", "text": "On a `@PostMapping` controller method that creates a new resource (returning HTTP 201)" },
+        { "id": "b", "text": "On a `@Repository` interface" },
+        { "id": "c", "text": "Inside `pom.xml`" },
+        { "id": "d", "text": "On a `record` field" }
+      ],
+      "answer": ["a"],
+      "explanation": "`@ResponseStatus(HttpStatus.CREATED)` sets the HTTP status code to `201 Created` when the controller method returns normally."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Spring Boot Actuator endpoints are specifically designed for Kubernetes liveness and readiness probes?",
+      "options": [
+        { "id": "a", "text": "/actuator/env and /actuator/beans" },
+        { "id": "b", "text": "/actuator/health/liveness and /actuator/health/readiness" },
+        { "id": "c", "text": "/actuator/heapdump and /actuator/threaddump" },
+        { "id": "d", "text": "/actuator/mappings" }
+      ],
+      "answer": ["b"],
+      "explanation": "Actuator exposes dedicated `/actuator/health/liveness` and `/actuator/health/readiness` probes so Kubernetes only routes traffic to ready pods."
+    }
+  ]
+}

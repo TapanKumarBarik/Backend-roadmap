@@ -1,0 +1,211 @@
+{
+  "title": "Building an HTTP Service",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/19-typescript-and-node-for-backend-engineers/03-building-an-http-service/README.md",
+  "description": "node:http vs Express/Fastify/Hono, Keep-Alive and headersTimeout tuning, middleware pipelines, startup config validation, and graceful SIGTERM shutdown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is Node.js's default `server.keepAliveTimeout`, and what happens when it is shorter than an AWS ALB's 60-second idle timeout?",
+      "options": [
+        { "id": "a", "text": "60 seconds; nothing happens" },
+        { "id": "b", "text": "5 seconds; Node closes idle sockets early, causing TCP RST and intermittent `502 Bad Gateway` errors" },
+        { "id": "c", "text": "0 seconds; Keep-Alive is disabled" },
+        { "id": "d", "text": "300 seconds; the ALB crashes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Node.js defaults `keepAliveTimeout` to 5,000 ms. Set it strictly above the load balancer's idle timeout (e.g., 65,000 ms) to prevent socket close races."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When setting `server.keepAliveTimeout = 65_000`, how should `server.headersTimeout` be configured?",
+      "options": [
+        { "id": "a", "text": "Lower than `keepAliveTimeout` (e.g., 5,000 ms)" },
+        { "id": "b", "text": "Strictly greater than `keepAliveTimeout` (e.g., 66,000 ms)" },
+        { "id": "c", "text": "Set to `0`" },
+        { "id": "d", "text": "Equal to `requestTimeout`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`headersTimeout` must be strictly greater than `keepAliveTimeout` so reused Keep-Alive sockets don't hit header timeouts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should a Node.js HTTP server inside a Docker container call `server.listen(port, '0.0.0.0')` rather than binding to `127.0.0.1`?",
+      "options": [
+        { "id": "a", "text": "`127.0.0.1` only accepts loopback traffic from inside the container, blocking external Docker/Kubernetes traffic" },
+        { "id": "b", "text": "`0.0.0.0` enables HTTPS automatically" },
+        { "id": "c", "text": "`127.0.0.1` is reserved for IPv6" },
+        { "id": "d", "text": "`0.0.0.0` disables DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding to `0.0.0.0` listens on all network interfaces inside the container so port forwarding and service meshes can reach it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the correct sequence for handling `SIGTERM` during a rolling Kubernetes deployment?",
+      "options": [
+        { "id": "a", "text": "Call `process.exit(0)` immediately" },
+        { "id": "b", "text": "Call `server.close()` to stop new connections, drain in-flight requests, close DB pools, and then exit" },
+        { "id": "c", "text": "Ignore `SIGTERM` completely" },
+        { "id": "d", "text": "Restart the server on a different port" }
+      ],
+      "answer": ["b"],
+      "explanation": "`server.close()` stops accepting new connections while allowing active requests to finish cleanly before shutting down."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a graceful shutdown handler, why do we call `.unref()` on the 10-second fallback force-exit `setTimeout`?",
+      "options": [
+        { "id": "a", "text": "So the timer does not keep the Node.js event loop alive if `server.close()` finishes early" },
+        { "id": "b", "text": "So the timer runs twice as fast" },
+        { "id": "c", "text": "To cancel the `SIGTERM` signal" },
+        { "id": "d", "text": "To flush `console.log` buffers" }
+      ],
+      "answer": ["a"],
+      "explanation": "`.unref()` tells `libuv` not to wait for that timer to fire if all other handles (`server`, DB pool) have already closed cleanly."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Validating `process.env` variables at application startup allows misconfigured deployments to fail fast before serving traffic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Failing on boot when required env vars are missing or malformed prevents pods from passing readiness checks and failing mid-request later."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Node.js framework is built on Web Standard `Request`/`Response` objects and provides end-to-end inferred TypeScript route types?",
+      "options": [
+        { "id": "a", "text": "Express v4" },
+        { "id": "b", "text": "Hono" },
+        { "id": "c", "text": "Connect" },
+        { "id": "d", "text": "http-server" }
+      ],
+      "answer": ["b"],
+      "explanation": "Hono uses Web Standard `Request`/`Response` and offers strong TypeScript route/RPC type inference across Node.js and edge runtimes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the primary purpose of attaching a unique `x-request-id` in early HTTP middleware?",
+      "options": [
+        { "id": "a", "text": "To encrypt the HTTP response body" },
+        { "id": "b", "text": "To correlate all logs, errors, and downstream calls for a single request across services" },
+        { "id": "c", "text": "To bypass CORS checks" },
+        { "id": "d", "text": "To cache GET responses in Redis" }
+      ],
+      "answer": ["b"],
+      "explanation": "A request ID ties together structured logs and upstream/downstream traces for faster incident debugging."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do high-throughput Node.js services prefer `pino` over `console.log` for production logging?",
+      "options": [
+        { "id": "a", "text": "`pino` emits structured JSON with minimal main-thread overhead" },
+        { "id": "b", "text": "`console.log` cannot print strings" },
+        { "id": "c", "text": "`pino` automatically fixes TypeScript errors" },
+        { "id": "d", "text": "`console.log` writes to PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pino` formats logs as fast JSON objects without blocking the event loop with heavy formatting."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `node:http` server property protects against slow-loris clients that trickle request bytes over several minutes?",
+      "options": [
+        { "id": "a", "text": "`server.requestTimeout`" },
+        { "id": "b", "text": "`server.maxConnections`" },
+        { "id": "c", "text": "`server.keepAliveTimeout`" },
+        { "id": "d", "text": "`process.uptime`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`server.requestTimeout` bounds the total time allowed to receive an entire HTTP request from the client."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Middleware functions in an HTTP framework always execute in the order they are registered.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Middleware forms an ordered pipeline—for example, request ID and logging must run before auth and route handlers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if an async route handler in Express v4 rejects a Promise without calling `next(err)`?",
+      "options": [
+        { "id": "a", "text": "Express v4 catches it automatically" },
+        { "id": "b", "text": "The request hangs until timeout or triggers an `UnhandledPromiseRejection` crash" },
+        { "id": "c", "text": "Express v4 returns `400 Bad Request`" },
+        { "id": "d", "text": "Node retries the handler" }
+      ],
+      "answer": ["b"],
+      "explanation": "Express v4 did not catch rejected Promises from async handlers (fixed in Express v5, Fastify, and Hono)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which HTTP header should a Node.js service trust only when configured with trusted proxy rules to read the real client IP?",
+      "options": [
+        { "id": "a", "text": "`User-Agent`" },
+        { "id": "b", "text": "`X-Forwarded-For`" },
+        { "id": "c", "text": "`Content-Length`" },
+        { "id": "d", "text": "`Accept-Encoding`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reverse proxies append the peer IP to `X-Forwarded-For`, which must be parsed with trusted-proxy rules to avoid spoofing."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does Fastify achieve higher JSON throughput than Express by default?",
+      "options": [
+        { "id": "a", "text": "It uses compiled JSON Schema serializers (`fast-json-stringify`) and a radix-tree router" },
+        { "id": "b", "text": "It runs on Python instead of V8" },
+        { "id": "c", "text": "It skips TCP handshakes" },
+        { "id": "d", "text": "It disables HTTP headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fastify pre-compiles schema-based JSON serializers and uses `find-my-way` radix-tree routing."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "When `server.close()` is called, existing Keep-Alive idle connections that have no active request are closed, while active in-flight requests are allowed to finish.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "In Node.js 19+, `server.close()` closes idle Keep-Alive sockets and waits for in-flight requests to complete."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Node.js 22+, how can you load a `.env` file natively without installing the `dotenv` package?",
+      "options": [
+        { "id": "a", "text": "`node --env-file=.env dist/server.js`" },
+        { "id": "b", "text": "`node --strict-env`" },
+        { "id": "c", "text": "`npm run env`" },
+        { "id": "d", "text": "`tsc --env`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Node.js 20.6+ / 22 supports `--env-file=.env` natively for local development."
+    }
+  ]
+}

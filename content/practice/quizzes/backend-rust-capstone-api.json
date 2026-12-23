@@ -1,0 +1,211 @@
+{
+  "title": "Capstone: A Small API in Rust",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/21-rust-for-backend-engineers/07-capstone-a-small-api-in-rust/README.md",
+  "description": "End-to-end Rust API architecture: layered Router + AppState + Store trait, graceful shutdown, oneshot integration tests, multi-stage Docker builds, and Rust vs Python trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `axum::serve(listener, app).with_graceful_shutdown(shutdown_signal())` do when `SIGTERM` arrives?",
+      "options": [
+        { "id": "a", "text": "Immediately kills all open TCP sockets with `RST`" },
+        { "id": "b", "text": "Stops accepting new connections and waits for in-flight requests to finish before exiting" },
+        { "id": "c", "text": "Restarts the Tokio runtime on a new port" },
+        { "id": "d", "text": "Deletes the database pool" }
+      ],
+      "answer": ["b"],
+      "explanation": "Graceful shutdown prevents `502 Bad Gateway` errors during rolling deployments by draining active requests before process termination."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should a production Rust `Dockerfile` use exec-form `ENTRYPOINT [\"/app/api\"]` instead of shell-form `CMD /app/api`?",
+      "options": [
+        { "id": "a", "text": "Exec-form runs the binary as PID 1 so `SIGTERM` reaches the app directly instead of being swallowed by `/bin/sh`" },
+        { "id": "b", "text": "Shell-form cannot execute `--release` binaries" },
+        { "id": "c", "text": "Exec-form automatically enables `cargo clippy`" },
+        { "id": "d", "text": "Shell-form disables TCP port 3000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wrapping the process in `/bin/sh -c` often prevents `SIGTERM` from reaching the Rust process, breaking graceful shutdown."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the main advantage of a multi-stage Docker build (`rust:1-slim` -> `distroless`) for a Rust API?",
+      "options": [
+        { "id": "a", "text": "It lets you run `cargo test` inside production containers" },
+        { "id": "b", "text": "It shrinks the final image from ~1.5 GB to ~20–30 MB and removes compilers/shells from production" },
+        { "id": "c", "text": "It enables garbage collection in Rust" },
+        { "id": "d", "text": "It doubles the number of Tokio worker threads" }
+      ],
+      "answer": ["b"],
+      "explanation": "Copying only the compiled `--release` binary into `distroless` or `scratch` minimizes image pull time and attack surface."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Scaling an `InMemoryTaskStore` service horizontally to 3 Kubernetes pods works seamlessly without a shared database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each pod has isolated RAM, so tasks created on Pod A will return 404 on Pod B. Multi-pod deployments require a shared store like PostgreSQL (`sqlx::PgPool`)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does the capstone define `trait TaskStore: Send + Sync` and store `Arc<dyn TaskStore>` in `AppState`?",
+      "options": [
+        { "id": "a", "text": "To decouple HTTP handlers from storage so tests can use `InMemoryTaskStore` and production can swap in `PgTaskStore`" },
+        { "id": "b", "text": "Because `axum` forbids structs in `AppState`" },
+        { "id": "c", "text": "To make `Task` implement `Copy`" },
+        { "id": "d", "text": "To bypass `serde` validation" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `Send + Sync` trait boundary makes handlers testable in-memory and storage-agnostic."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which HTTP status code should `POST /tasks` return upon successfully creating a new task?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "201 Created" },
+        { "id": "c", "text": "204 No Content" },
+        { "id": "d", "text": "302 Found" }
+      ],
+      "answer": ["b"],
+      "explanation": "RESTful creation endpoints return `201 Created` (along with the created resource representation)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens when a client sends `{\"status\": \"InvalidState\"}` to `PATCH /tasks/1` when `TaskStatus` is an enum deriving `Deserialize`?",
+      "options": [
+        { "id": "a", "text": "The handler receives `TaskStatus::Open` as a fallback" },
+        { "id": "b", "text": "`axum::Json` rejects the request with `422 Unprocessable Entity` before the handler runs" },
+        { "id": "c", "text": "The server panics" },
+        { "id": "d", "text": "It returns `200 OK` with an empty body" }
+      ],
+      "answer": ["b"],
+      "explanation": "`serde` deserializes `TaskStatus` strictly; unknown enum variants fail deserialization and `axum::Json` returns `422`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do `tower::ServiceExt::oneshot` integration tests run faster and more reliably than spawning a live TCP server per test?",
+      "options": [
+        { "id": "a", "text": "They skip `axum` routing and validation" },
+        { "id": "b", "text": "They execute the full `Router` and middleware stack in-memory without binding OS ports or risking port collisions" },
+        { "id": "c", "text": "They compile without `rustc`" },
+        { "id": "d", "text": "They disable `tokio::test`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`oneshot` passes a `Request` directly into `Router::call`, exercising extractors, middleware, and handlers in milliseconds."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Compared to Python (`FastAPI`), a compiled Rust (`axum`) service typically uses significantly less idle memory (RSS) and has tighter p99 tail latency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Rust has no interpreter or garbage collector, routinely idling at 15–25 MB RSS with deterministic latency."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where is Python (`FastAPI`) typically a better choice than Rust (`axum`) for a small API?",
+      "options": [
+        { "id": "a", "text": "When rapid prototyping, minimal boilerplate, or tight integration with Python data/ML libraries is the primary goal" },
+        { "id": "b", "text": "When you need a 25 MB `distroless` static binary" },
+        { "id": "c", "text": "When you need zero garbage collection pauses" },
+        { "id": "d", "text": "When you need compile-time borrow checking" }
+      ],
+      "answer": ["a"],
+      "explanation": "FastAPI excels at rapid iteration and Python ecosystem integration, whereas Rust excels at runtime efficiency and compile-time guarantees."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the capstone `ApiError`, why does `ApiError::Validation` map to `400 Bad Request` while `ApiError::NotFound` maps to `404 Not Found`?",
+      "options": [
+        { "id": "a", "text": "Because `IntoResponse` matches on `ApiError` variants to choose the appropriate HTTP status code and JSON error body" },
+        { "id": "b", "text": "Because `thiserror` hardcodes HTTP status codes" },
+        { "id": "c", "text": "Because `axum` only supports 400 and 404" },
+        { "id": "d", "text": "Because `RwLock` returns 404 on write" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralizing status mapping in `impl IntoResponse for ApiError` keeps handlers focused on business logic."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which CI command enforces that no `.unwrap()` calls slip into production code and all lints are treated as errors?",
+      "options": [
+        { "id": "a", "text": "cargo clippy -- -D warnings -D clippy::unwrap_used" },
+        { "id": "b", "text": "cargo run --release" },
+        { "id": "c", "text": "cargo check --ignore-errors" },
+        { "id": "d", "text": "cargo clean" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-D` denies the specified lints, failing the CI build if any warning or `.unwrap()` appears."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `TimeoutLayer::new(Duration::from_secs(5))` protect your API against?",
+      "options": [
+        { "id": "a", "text": "Slow or hung downstream operations tying up handlers and connections indefinitely" },
+        { "id": "b", "text": "Syntax errors in `Cargo.toml`" },
+        { "id": "c", "text": "Missing `#[derive(Debug)]` attributes" },
+        { "id": "d", "text": "Large Docker image sizes" }
+      ],
+      "answer": ["a"],
+      "explanation": "`TimeoutLayer` bounds maximum request duration so slow dependencies fail fast instead of cascading."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A `GET /health` liveness endpoint in Kubernetes should usually stay lightweight and avoid failing if a non-critical external dependency is momentarily slow.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Liveness probes should verify the process event loop is alive; heavy dependency checks belong on readiness probes if needed."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does `create_task` call `req.title.trim()` and check `is_empty()`?",
+      "options": [
+        { "id": "a", "text": "`serde` guarantees non-empty strings automatically" },
+        { "id": "b", "text": "`serde` checks that `title` is a `String`, but business rules (non-empty/non-whitespace) still require explicit domain validation" },
+        { "id": "c", "text": "`trim()` converts `String` to `u64`" },
+        { "id": "d", "text": "`axum` rejects whitespace in JSON by default" }
+      ],
+      "answer": ["b"],
+      "explanation": "Type deserialization guarantees structure and types, while semantic constraints (non-empty, length bounds) are validated in the handler or newtype."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the purpose of `TraceLayer::new_for_http()` in `build_router`?",
+      "options": [
+        { "id": "a", "text": "It automatically creates SQL tables" },
+        { "id": "b", "text": "It emits structured `tracing` spans/logs for incoming HTTP requests, latencies, and response status codes" },
+        { "id": "c", "text": "It encrypts HTTP bodies" },
+        { "id": "d", "text": "It replaces `serde_json`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`TraceLayer` instruments every request/response with `tracing` spans for observability."
+    }
+  ]
+}

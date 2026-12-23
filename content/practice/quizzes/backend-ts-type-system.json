@@ -1,0 +1,211 @@
+{
+  "title": "The TypeScript Type System",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/19-typescript-and-node-for-backend-engineers/01-the-typescript-type-system/README.md",
+  "description": "Structural vs nominal typing, discriminated unions, exhaustiveness with never, generics, utility types, unknown narrowing, and satisfies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What type system model does TypeScript use when checking whether two object types are compatible?",
+      "options": [
+        { "id": "a", "text": "Nominal typing (based strictly on declared class/type names)" },
+        { "id": "b", "text": "Structural typing (based on the shape and properties of the values)" },
+        { "id": "c", "text": "Dynamic duck typing only at runtime" },
+        { "id": "d", "text": "Pointer-address typing" }
+      ],
+      "answer": ["b"],
+      "explanation": "TypeScript uses structural typing: if an object has all required properties with compatible types, it satisfies the target type regardless of its alias name."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How can you prevent accidentally passing an `OrderId` string into a function expecting a `UserId` string without adding runtime overhead?",
+      "options": [
+        { "id": "a", "text": "Use `type UserId = string; type OrderId = string;`" },
+        { "id": "b", "text": "Use branded types such as `string & { readonly __brand: 'UserId' }`" },
+        { "id": "c", "text": "Use `any` for both parameters" },
+        { "id": "d", "text": "Disable `strictNullChecks`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Branded (opaque) types intersect a primitive with a phantom readonly tag so the compiler rejects mixing them while emitting plain strings at runtime."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `unknown` preferred over `any` for `JSON.parse()` results and `catch (err)` blocks?",
+      "options": [
+        { "id": "a", "text": "`unknown` is faster for V8 to garbage-collect" },
+        { "id": "b", "text": "`unknown` forces explicit narrowing before accessing properties, whereas `any` disables type checking" },
+        { "id": "c", "text": "`unknown` automatically validates JSON against interfaces at runtime" },
+        { "id": "d", "text": "`any` is deprecated in ES2023" }
+      ],
+      "answer": ["b"],
+      "explanation": "`unknown` is the type-safe top type: TypeScript requires you to narrow it via `typeof`, `in`, `instanceof`, or a validator before use."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which TypeScript feature guarantees a compile-time error if you add a new status to a union and forget to handle it in a `switch` statement?",
+      "options": [
+        { "id": "a", "text": "Passing the `default` branch variable to a helper expecting `never`" },
+        { "id": "b", "text": "Returning `null` in the `default` branch" },
+        { "id": "c", "text": "Using `as any` in the `default` branch" },
+        { "id": "d", "text": "Adding `// @ts-ignore`" }
+      ],
+      "answer": ["a"],
+      "explanation": "If every union member is handled, the `default` branch narrows to `never`. Any unhandled member fails to assign to `never` at compile time."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Given `interface User { id: string; email: string; passwordHash: string; }`, which utility type creates a safe public response DTO?",
+      "options": [
+        { "id": "a", "text": "Partial<User>" },
+        { "id": "b", "text": "Omit<User, 'passwordHash'>" },
+        { "id": "c", "text": "Required<User>" },
+        { "id": "d", "text": "Readonly<User>" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Omit<User, 'passwordHash'>` removes `passwordHash` from the type while keeping `id` and `email`."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In a discriminated union like `{ ok: true; data: T } | { ok: false; error: E }`, checking `if (res.ok)` automatically narrows `res` so `res.data` is accessible.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "TypeScript's control-flow analysis narrows discriminated unions based on their shared literal discriminant property (`ok`)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `satisfies` do in `const routes = { health: '/healthz' } satisfies Record<string, string>`?",
+      "options": [
+        { "id": "a", "text": "Widens `routes` so `routes.health` has type `string` and loses the key name" },
+        { "id": "b", "text": "Checks that `routes` conforms to `Record<string, string>` while preserving exact keys and literal types" },
+        { "id": "c", "text": "Converts `routes` into a runtime `Map`" },
+        { "id": "d", "text": "Bypasses type checking completely" }
+      ],
+      "answer": ["b"],
+      "explanation": "`satisfies` validates an expression against a type constraint without widening its inferred literal type."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the return annotation `val is ApiError` mean on `function isApiError(val: unknown): val is ApiError`?",
+      "options": [
+        { "id": "a", "text": "It returns a string `'ApiError'`" },
+        { "id": "b", "text": "It is a type predicate that narrows `val` to `ApiError` when the function returns `true`" },
+        { "id": "c", "text": "It casts `val` to `ApiError` without checking" },
+        { "id": "d", "text": "It throws an exception if `val` is not an `ApiError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A type predicate tells TypeScript that if the function returns `true`, the parameter has the narrowed type in the caller's truthy branch."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which utility type is best suited for a `PATCH /users/:id` payload where all updatable fields are optional?",
+      "options": [
+        { "id": "a", "text": "Partial<Pick<User, 'email' | 'role'>>" },
+        { "id": "b", "text": "Required<User>" },
+        { "id": "c", "text": "NonNullable<User>" },
+        { "id": "d", "text": "Record<string, never>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Partial<...>` marks every property in the selected subset as optional (`?`), matching partial `PATCH` semantics."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In `function getProp<T, K extends keyof T>(obj: T, key: K): T[K]`, what does `K extends keyof T` enforce?",
+      "options": [
+        { "id": "a", "text": "`key` can be any arbitrary string" },
+        { "id": "b", "text": "`key` must be a valid property key of `obj`, and the return type matches that property's type" },
+        { "id": "c", "text": "`obj` must be an array" },
+        { "id": "d", "text": "`T` must be a primitive" }
+      ],
+      "answer": ["b"],
+      "explanation": "`K extends keyof T` constrains `K` to known keys of `T`, and `T[K]` is an indexed access type returning the exact property type."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A TypeScript `type` alias can represent union types (`'a' | 'b'`) and tuples (`[number, string]`), whereas an `interface` cannot.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`interface` only describes object/callable shapes, while `type` can alias unions, primitives, tuples, and mapped types."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is `typeof val === 'object'` alone NOT sufficient to narrow `val: unknown` before reading `val.id`?",
+      "options": [
+        { "id": "a", "text": "Because `typeof null === 'object'` in JavaScript, so `val` could still be `null`" },
+        { "id": "b", "text": "Because `typeof` only works on numbers" },
+        { "id": "c", "text": "Because `val.id` is always a boolean" },
+        { "id": "d", "text": "Because `typeof` is async" }
+      ],
+      "answer": ["a"],
+      "explanation": "In JavaScript `typeof null` evaluates to `'object'`, so you must also check `val !== null` and `'id' in val`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `Awaited<ReturnType<typeof fetchConfig>>` compute?",
+      "options": [
+        { "id": "a", "text": "The parameter list of `fetchConfig`" },
+        { "id": "b", "text": "The unwrapped resolved value type of the Promise returned by `fetchConfig`" },
+        { "id": "c", "text": "A Promise wrapper around `fetchConfig`" },
+        { "id": "d", "text": "The runtime execution time of `fetchConfig`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`ReturnType<F>` extracts `Promise<Config>`, and `Awaited<...>` recursively unwraps the Promise to yield `Config`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When using `exactOptionalPropertyTypes: true`, what is the difference between `{ name?: string }` and `{ name?: string | undefined }`?",
+      "options": [
+        { "id": "a", "text": "There is no difference" },
+        { "id": "b", "text": "`{ name?: string }` allows omitting `name`, but forbids explicitly passing `{ name: undefined }`" },
+        { "id": "c", "text": "`{ name?: string }` makes `name` required" },
+        { "id": "d", "text": "`{ name?: string }` converts `undefined` to `null`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`exactOptionalPropertyTypes` distinguishes missing properties from properties explicitly set to `undefined`."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A `readonly` modifier on an interface property (`readonly id: string`) prevents mutation at compile time and also freezes the object in V8 at runtime.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`readonly` is a compile-time TypeScript check that is erased in JavaScript; runtime immutability requires `Object.freeze()`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which TypeScript operator narrows a union of objects `{ kind: 'a'; a: number } | { kind: 'b'; b: string }` without a shared discriminant key?",
+      "options": [
+        { "id": "a", "text": "`'a' in obj`" },
+        { "id": "b", "text": "`obj.toString()`" },
+        { "id": "c", "text": "`typeof obj`" },
+        { "id": "d", "text": "`delete obj.a`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `in` operator narrows union members by checking whether a specific property name exists on the object."
+    }
+  ]
+}

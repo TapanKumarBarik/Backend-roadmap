@@ -1,8 +1,31 @@
 # Module 00: Producer Internals — Acks, Idempotence and Partitioning
 
+<!-- hero: hld -->
+**Track 17: Kafka & Streaming · Lesson 1 of 8** · Prerequisites: [Event-Driven Architecture & Kafka](../../10-messaging-and-event-driven/01-event-driven-and-kafka/README.md)
+
+> [!sixty]
+> 1. **`produce()` only enqueues into memory—never assume it reached the broker.** Without calling `flush()` on shutdown, buffered batches in `RecordAccumulator` vanish on process exit.
+> 2. **Durability requires a three-way contract.** Pair `acks=all` on the producer with `min.insync.replicas=2` and `replication.factor=3` on the topic; `acks=all` alone degrades to `acks=1` if the ISR shrinks to 1.
+> 3. **`enable.idempotence=true` prevents duplicates and out-of-order retries.** The broker tracks `(ProducerID, SequenceNumber)` per partition, deduplicating retries while allowing `max.in.flight.requests.per.connection <= 5`.
+> 4. **Use `delivery.timeout.ms` to bound total send + retry wall-clock time.** `retries` alone can linger across backoffs; `delivery.timeout.ms` caps buffer + network + retry duration.
+> 5. **Adding partitions to a keyed topic breaks key-level ordering.** Because $\text{partition} = \text{hash}(\text{key}) \pmod N$, changing $N$ sends new events for the same key to a different partition while old events remain in the previous one.
+
 > [!TIP]
 > **The Golden Rule of Kafka Producer Durability:**
 > `produce()` does not mean "sent"—it buffers in memory asynchronously. Without an explicit `flush()` on shutdown, buffered messages vanish. Durability is a three-way contract: `acks=all` on the producer, `min.insync.replicas=2`, and `replication.factor=3` on the topic. Always set `enable.idempotence=true` to guarantee exactly-once per-partition delivery and strict ordering without throttling in-flight requests.
+
+## Roadmap
+
+Most Kafka data loss and duplicate-order bugs aren't broker bugs—they happen because default producer settings prioritize throughput over durability (`acks=1`, `enable.idempotence=false`, or missing `flush()` on SIGTERM).
+
+After this lecture you will be able to:
+- Trace the producer write path from `RecordAccumulator` to leader log and ISR followers, and identify both data-loss windows.
+- Configure the Durability Triad (`acks=all`, `min.insync.replicas=2`, `replication.factor=3`) so rolling broker restarts never drop acknowledged writes.
+- Explain how `enable.idempotence=true` uses `(PID, Seq)` per partition to deduplicate retries and preserve FIFO order with `max.in.flight <= 5`.
+- Tune `linger.ms`, `batch.size`, `compression.type=lz4`, and `delivery.timeout.ms`, and verify key-based partitioning with `kafka-console-consumer.sh`.
+
+> [!key]
+> Enforce the Durability Triad (`acks=all` + `min.insync.replicas=2` + `replication.factor=3`), enable `enable.idempotence=true`, and always call `flush()` during graceful shutdown.
 
 ```mermaid
 sequenceDiagram
@@ -24,6 +47,12 @@ sequenceDiagram
 ## 1. The Write Path: Where Messages Disappear
 
 A default Kafka producer configuration will lose data during ordinary rolling broker upgrades. There are two distinct loss windows:
+
+> [!model]
+> Think of **`acks=all` + `min.insync.replicas=2` + `enable.idempotence=true`** like **registered certified mail with a receipt stamp**: `flush()` ensures the letter actually leaves your desk (`RecordAccumulator`), `acks=all` + `min.insync.replicas=2` requires at least two post offices to stamp it before confirming delivery, and `(PID, Seq)` ensures that if a truck retries the same numbered envelope after a timeout, the post office discards the duplicate and keeps the letters in exact sequence.
+
+> [!pitfall]
+> **Using `acks=1` or setting `acks=all` with `min.insync.replicas=1`.** With `acks=1`, a leader crash or rolling reboot before follower replication silently loses already-acknowledged messages; with `min.insync.replicas=1`, a shrinking ISR silently degrades `acks=all` into `acks=1`.
 
 ```mermaid
 flowchart TD
@@ -401,4 +430,77 @@ Default Kafka producers assign partitions using a hash modulus: $\text{partition
 
 **Timeout vs Attempt Budgeting:**
 The `retries` parameter configures the maximum count of retry attempts (often set to $\infty$). However, an unacknowledged message can linger indefinitely if attempts are paced by exponential backoff. The `delivery.timeout.ms` parameter sets an absolute wall-clock ceiling on the total lifespan of a record—spanning local queuing in the `RecordAccumulator`, network transmission, and all subsequent retry attempts. If a record is not successfully acknowledged within this timeout, the delivery callback immediately fires with a timeout error.
+</details>
+
+---
+
+> [!cheatsheet] Kafka Producer Internals — Master Cheat Sheet
+> ### 1. Durability & Idempotence Settings
+> - **Durability Triad:** Producer `acks=all` + Topic `min.insync.replicas=2` + Topic `replication.factor=3`.
+> - **Idempotence:** `enable.idempotence=true` assigns `(PID, Seq)` per partition, enforces `acks=all` and `retries=INT_MAX`, and allows `max.in.flight.requests.per.connection <= 5`.
+> - **Partitioning:** $\text{partition} = \text{hash}(\text{key}) \pmod N$; never change $N$ on a keyed topic without migrating.
+>
+> ### 2. Production Producer Checklist
+> - [ ] Set `enable.idempotence=true` and `acks=all` on every producer
+> - [ ] Configure `min.insync.replicas=2` and `replication.factor=3` on production topics
+> - [ ] Tune `linger.ms` (e.g. `15`), `batch.size` (`65536`), and `compression.type=lz4` for throughput
+> - [ ] Bound total send + retry duration with `delivery.timeout.ms` (e.g. `120000`)
+> - [ ] Call `flush()` on SIGTERM/shutdown and inspect `on_delivery` callbacks
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `acks=all` on the producer not enough to guarantee zero data loss during a broker failure?**  
+> `acks=all` only waits for all *currently in-sync* replicas (ISR). If followers fall behind and the ISR shrinks to just the leader (`ISR=1`), `acks=all` silently degrades to `acks=1`. Pairing it with `min.insync.replicas=2` and `replication.factor=3` forces the broker to reject writes with `NOT_ENOUGH_REPLICAS` instead of acknowledging unreplicated data.
+
+> [!interview]
+> **How does `enable.idempotence=true` prevent both duplicates and out-of-order batches when `max.in.flight.requests.per.connection > 1`?**  
+> The broker assigns each producer a 64-bit Producer ID (`PID`) and tracks a monotonic sequence number (`Seq`) per topic-partition. If Batch 1 times out and is retried after Batch 2, the broker rejects out-of-order sequences or deduplicates already-committed `(PID, Seq)` batches and returns the cached ack.
+
+> [!interview]
+> **What happens to key ordering if you increase the partition count of an existing keyed topic from 3 to 6?**  
+> Kafka routes keyed messages via `hash(key) % num_partitions`. Doubling partitions remaps keys to new partitions, so newly produced events for a key land in a new partition while older unconsumed events sit in the old partition—causing consumers to process them out of order.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kafka Producer Internals Quiz](/practice/quiz/backend-kafka-producer-internals/).
+
+<details>
+<summary><strong>1. What happens if a producer calls `produce()` and the process exits without calling `flush()`?</strong></summary>
+
+Messages still buffered in the in-memory `RecordAccumulator` are never transmitted to the broker and are silently lost.
+</details>
+
+<details>
+<summary><strong>2. What error does a broker return when `acks=all` + `min.insync.replicas=2` is configured and only 1 replica is in the ISR?</strong></summary>
+
+`NOT_ENOUGH_REPLICAS`, rejecting the write rather than silently degrading durability to `acks=1`.
+</details>
+
+<details>
+<summary><strong>3. What three settings does `enable.idempotence=true` implicitly enforce or constrain?</strong></summary>
+
+`acks=all`, `retries=INT_MAX`, and `max.in.flight.requests.per.connection <= 5`.
+</details>
+
+<details>
+<summary><strong>4. How does `delivery.timeout.ms` differ from `retries`?</strong></summary>
+
+`retries` caps the attempt count, whereas `delivery.timeout.ms` sets a hard wall-clock ceiling across local buffering, network sends, and all retry backoffs.
+</details>
+
+<details>
+<summary><strong>5. Why do `linger.ms=15`, `batch.size=65536`, and `compression.type=lz4` improve producer throughput?</strong></summary>
+
+Wait up to 15 ms to coalesce records into 64 KB batches and compress them once with fast LZ4, amortizing network round-trips and broker disk writes.
+</details>
+
+<details>
+<summary><strong>6. Why does increasing a topic's partition count break per-key FIFO ordering?</strong></summary>
+
+Because `hash(key) % N` maps the same key to a different partition index when $N$ changes, splitting old and new events across separate partitions.
 </details>

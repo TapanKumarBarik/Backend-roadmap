@@ -1,0 +1,213 @@
+{
+  "title": "Project: Build an Event-Driven Order Processing System",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/17-kafka-and-streaming/07-project-build-an-event-driven-system/README.md",
+  "description": "End-to-end Kafka event-driven system: idempotent ingest, deterministic transactional.id zombie fencing, co-partitioned topics, compacted inventory-state, DLQ isolation, and read_committed EOS verification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do both `orders` and `payments` topics in the capstone use 6 partitions keyed by `order_id`?",
+      "options": [
+        { "id": "a", "text": "To disable `enable.idempotence`" },
+        { "id": "b", "text": "Co-partitioning ensures matching `order_id` events land on the same partition index for deterministic joins and per-order ordering" },
+        { "id": "c", "text": "Because Kafka only allows 6 partitions per cluster" },
+        { "id": "d", "text": "To force `cleanup.policy=compact` on `orders`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Matching partition counts and keys satisfy the Co-Partitioning Axiom for downstream stream joins."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Ghost Offset Incident war story, what caused 1,420 customers to be double-charged during a 90-second network partition?",
+      "options": [
+        { "id": "a", "text": "Pods generated random UUIDs for `transactional.id`, disabling Kafka's epoch-based zombie fencing" },
+        { "id": "b", "text": "`inventory-state` used `cleanup.policy=compact`" },
+        { "id": "c", "text": "`orders.DLQ` had 3 partitions" },
+        { "id": "d", "text": "`read_committed` was enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zombie fencing only works when a replacement pod initializes with the exact same `transactional.id` as the partitioned pod."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does configuring deterministic `transactional.id` (`payment-processor-${INSTANCE_ID}`) prevent zombie writes?",
+      "options": [
+        { "id": "a", "text": "It disables consumer groups" },
+        { "id": "b", "text": "`initTransactions()` increments the producer epoch for that ID, causing any stale zombie's `produce`/`commitTransaction` to fail with `ProducerFencedException`" },
+        { "id": "c", "text": "It deletes the `orders` topic" },
+        { "id": "d", "text": "It sets `acks=0`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kafka's Transaction Coordinator enforces single-writer semantics per `transactional.id` via monotonic epoch fencing."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does `inventory-state` use `cleanup.policy=compact` while `orders` and `payments` use `cleanup.policy=delete`?",
+      "options": [
+        { "id": "a", "text": "`inventory-state` models mutable latest stock per `sku`, whereas `orders` and `payments` are immutable event logs requiring full history" },
+        { "id": "b", "text": "Compaction is faster for `orders`" },
+        { "id": "c", "text": "`delete` topics cannot have keys" },
+        { "id": "d", "text": "Compact topics cannot have 6 partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compaction keeps the latest value per key (`sku`) for state rebuilds; business event logs must retain full history via `delete`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the capstone verification step, why did `kafka-get-offsets.sh` report `215` offsets on `payments` when `verify_eos.py` read exactly `200` orders?",
+      "options": [
+        { "id": "a", "text": "15 duplicate orders were produced" },
+        { "id": "b", "text": "Kafka writes physical Transaction Control Markers (commit/abort records) at transaction boundaries, incrementing LEO; `read_committed` consumers filter them out" },
+        { "id": "c", "text": "`orders.DLQ` leaked into `payments`" },
+        { "id": "d", "text": "`verify_eos.py` skipped 15 messages" }
+      ],
+      "answer": ["b"],
+      "explanation": "Transaction Control Markers occupy physical log offsets in `payments` but are transparently filtered by `read_committed` consumers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does the Inventory Projector guarantee state correctness on startup even if background log compaction hasn't run yet?",
+      "options": [
+        { "id": "a", "text": "It deletes all segments first" },
+        { "id": "b", "text": "It replays `inventory-state` sequentially from offset 0 to the High Watermark, so later `state[sku] = val` assignments overwrite earlier ones" },
+        { "id": "c", "text": "It reads from `orders.DLQ`" },
+        { "id": "d", "text": "It queries `kafka-get-offsets.sh`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reading in strict partition offset order guarantees in-memory convergence to the latest value per `sku` even before compaction runs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What role does `group.instance.id` play alongside `transactional.id` in the Payment Processor?",
+      "options": [
+        { "id": "a", "text": "Static membership avoids unnecessary partition rebalances during brief restarts within `session.timeout.ms`" },
+        { "id": "b", "text": "It disables `sendOffsetsToTransaction`" },
+        { "id": "c", "text": "It sets `retention.ms` to 30 days" },
+        { "id": "d", "text": "It converts JSON to Avro" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pairing static membership (`group.instance.id`) with deterministic `transactional.id` keeps partition-to-worker affinity stable across rolling restarts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When the Payment Processor encounters an unparseable poison pill (`BAD_RECORD:not-json-at-all`), how does it avoid head-of-line blocking?",
+      "options": [
+        { "id": "a", "text": "It retries the poison pill forever" },
+        { "id": "b", "text": "It produces the raw record to `orders.DLQ` with `original_topic`, `original_partition`, `original_offset`, and `error` headers, and commits its offset in the transaction" },
+        { "id": "c", "text": "It shuts down the entire Kafka cluster" },
+        { "id": "d", "text": "It writes the record to `inventory-state`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Quarantining malformed records into `orders.DLQ` preserves full diagnostic lineage while letting the partition advance."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: In `verify_eos.py`, setting `isolation.level: \"read_committed\"` ensures aborted batches from a `kill -9` crash are never counted.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`read_committed` blocks at the Last Stable Offset and filters out any records from aborted transactions."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does `inventory-state` configure `segment.ms=10000` and `min.cleanable.dirty.ratio=0.01`?",
+      "options": [
+        { "id": "a", "text": "To roll active segments every 10 seconds and trigger log compaction aggressively on low-volume dev/test state updates" },
+        { "id": "b", "text": "To delete the topic every 10 seconds" },
+        { "id": "c", "text": "To disable tombstones" },
+        { "id": "d", "text": "To increase `retention.ms` to 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because compaction only runs on closed segments above `min.cleanable.dirty.ratio`, low thresholds make compaction observable quickly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does the Ingest service (`POST /orders`) guarantee zero data loss and per-order ordering?",
+      "options": [
+        { "id": "a", "text": "It produces with `acks=0` and random keys" },
+        { "id": "b", "text": "It produces with `enable.idempotence=true`, `acks=all`, and `key=order_id`" },
+        { "id": "c", "text": "It writes only to `orders.DLQ`" },
+        { "id": "d", "text": "It disables `flush()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Idempotence + `acks=all` + `key=order_id` ensures durable, duplicate-free, FIFO writes per order."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Payment Processor's transactional lifecycle, what must happen *before* calling `commitTransaction()`?",
+      "options": [
+        { "id": "a", "text": "Calling `sendOffsetsToTransaction(positions, group_metadata)` so consumer offsets commit atomically with output records" },
+        { "id": "b", "text": "Calling `abortTransaction()`" },
+        { "id": "c", "text": "Enabling `enable.auto.commit=true`" },
+        { "id": "d", "text": "Deleting `orders.DLQ`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sendOffsetsToTransaction()` binds the consumed offsets into the same atomic 2PC commit as the produced `payments` / `orders.DLQ` records."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What retention period is configured for `orders.DLQ` in the Topic Topology matrix, and why?",
+      "options": [
+        { "id": "a", "text": "1 second, to auto-purge errors" },
+        { "id": "b", "text": "30 days (`2592000000` ms), giving engineers ample time to inspect, fix, and replay quarantined poison pills" },
+        { "id": "c", "text": "`compact`, to keep only the last error" },
+        { "id": "d", "text": "0 ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "A 30-day `delete` retention on `orders.DLQ` preserves failed payloads long enough for incident triage and replay."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should the SRE Lag Monitor measure queue health across the 6 partitions of `orders`?",
+      "options": [
+        { "id": "a", "text": "By alerting only on `sum(lag) > 100000`" },
+        { "id": "b", "text": "By tracking per-partition lag rate of change ($d\\text{Lag}/dt$) and time-normalized lag" },
+        { "id": "c", "text": "By polling `kafka-topics.sh --list`" },
+        { "id": "d", "text": "By counting Transaction Control Markers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Per-partition $d\\text{Lag}/dt$ catches a single stalled partition immediately without aggregate masking."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `inventory-state`, what record format represents removing a discontinued SKU from the in-memory table?",
+      "options": [
+        { "id": "a", "text": "`key=sku, value=\"\"`" },
+        { "id": "b", "text": "`key=sku, value=null` (a tombstone)" },
+        { "id": "c", "text": "`key=null, value=sku`" },
+        { "id": "d", "text": "`key=sku, value=\"DELETE\"`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A record with `key=sku` and `value=null` is a Kafka tombstone that evicts the key from both compacted segments and materialized views."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: In `verify_eos.py`, after generating 200 orders while killing a worker mid-batch, the `read_committed` check prints `Total Received: 200 | Unique Orders: 200 | Duplicates: 0`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Atomic Kafka transactions + `read_committed` guarantee 200 unique committed outputs with zero duplicates even across `kill -9` restarts."
+    }
+  ]
+}

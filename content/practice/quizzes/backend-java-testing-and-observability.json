@@ -1,0 +1,213 @@
+{
+  "title": "Testing and Observability",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/20-java-for-backend-engineers/06-testing-and-observability/README.md",
+  "description": "JUnit 5, @WebMvcTest, Testcontainers @ServiceConnection, Micrometer metrics, Prometheus, SLF4J MDC, OpenTelemetry tracing, and multi-stage Dockerfiles.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is Testcontainers with `postgres:16-alpine` preferred over an H2 in-memory database for integration testing a PostgreSQL-backed Spring Boot service?",
+      "options": [
+        { "id": "a", "text": "H2 does not support Java 21" },
+        { "id": "b", "text": "H2 misses PostgreSQL-specific SQL features (`JSONB`, `ON CONFLICT`, locking) and can pass tests that fail in production" },
+        { "id": "c", "text": "Testcontainers requires no Docker daemon" },
+        { "id": "d", "text": "H2 cannot run inside JUnit 5" }
+      ],
+      "answer": ["b"],
+      "explanation": "H2 only approximates PostgreSQL; running against a real Postgres container via Testcontainers catches dialect, constraint, and Flyway migration bugs before deploy."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does Spring Boot 3.1+'s `@ServiceConnection` annotation do on a `@Container` Testcontainers field?",
+      "options": [
+        { "id": "a", "text": "Automatically wires `spring.datasource.*` properties from the container without manual `@DynamicPropertySource` code" },
+        { "id": "b", "text": "Deploys the container to Kubernetes" },
+        { "id": "c", "text": "Disables Flyway migrations" },
+        { "id": "d", "text": "Mocks the database with Mockito" }
+      ],
+      "answer": ["a"],
+      "explanation": "`@ServiceConnection` inspects the Testcontainers instance (e.g., `PostgreSQLContainer`) and injects connection details directly into Spring Boot's auto-configuration."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Spring Boot test slice boots ONLY the web layer (`@RestController`, Jackson, `@Valid`, `@RestControllerAdvice`) for fast HTTP contract testing?",
+      "options": [
+        { "id": "a", "text": "@SpringBootTest" },
+        { "id": "b", "text": "@WebMvcTest" },
+        { "id": "c", "text": "@DataJpaTest" },
+        { "id": "d", "text": "@EnableAutoConfiguration" }
+      ],
+      "answer": ["b"],
+      "explanation": "`@WebMvcTest` slices only the MVC web tier and pairs with `MockMvc` and `@MockitoBean` for sub-second HTTP contract tests."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Pure domain-logic unit tests for a constructor-injected `@Service` should boot the full `@SpringBootTest` context.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "With constructor injection, you can instantiate `@Service` classes directly in JUnit 5 with `new OrderService(fakeRepo)` in milliseconds without booting Spring."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What bug occurs if you call `MDC.put(\"orderId\", id)` in a controller or service and forget to clear it?",
+      "options": [
+        { "id": "a", "text": "The JVM crashes with `OutOfMemoryError` immediately" },
+        { "id": "b", "text": "Pooled worker threads carry the stale `orderId` into subsequent unrelated HTTP requests" },
+        { "id": "c", "text": "Micrometer stops recording HTTP latencies" },
+        { "id": "d", "text": "Logback refuses to start" }
+      ],
+      "answer": ["b"],
+      "explanation": "`MDC` uses a `ThreadLocal` under the hood; on reused server threads, failing to clear it in a `finally` block (or `MDC.putCloseable`) leaks context across requests."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which `MDC` helper implements `AutoCloseable` so you can scope a diagnostic key safely with `try-with-resources`?",
+      "options": [
+        { "id": "a", "text": "MDC.putCloseable(key, value)" },
+        { "id": "b", "text": "MDC.putPermanent(key, value)" },
+        { "id": "c", "text": "MDC.lock(key)" },
+        { "id": "d", "text": "MDC.flush()" }
+      ],
+      "answer": ["a"],
+      "explanation": "`try (var ignored = MDC.putCloseable(\"orderId\", id))` automatically removes `orderId` when the block exits, even if an exception is thrown."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should containerized Java services write single-line JSON logs to `stdout` instead of multi-line plain-text log files on disk?",
+      "options": [
+        { "id": "a", "text": "Log aggregators ingest `stdout` per line; multi-line stack traces split into broken events, whereas single-line JSON preserves fields like `traceId` and `stack_trace`" },
+        { "id": "b", "text": "Docker forbids writing to `stdout`" },
+        { "id": "c", "text": "JSON logs compress CPU usage by 90%" },
+        { "id": "d", "text": "SLF4J cannot write plain text" }
+      ],
+      "answer": ["a"],
+      "explanation": "12-factor containers stream `stdout` to log collectors (Fluent Bit, Promtail); single-line JSON keeps stack traces intact and makes fields like `traceId` queryable."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Spring Boot Actuator endpoint exposes JVM, HikariCP, and HTTP request RED metrics in Prometheus scrape format?",
+      "options": [
+        { "id": "a", "text": "/actuator/beans" },
+        { "id": "b", "text": "/actuator/prometheus" },
+        { "id": "c", "text": "/actuator/env" },
+        { "id": "d", "text": "/actuator/shutdown" }
+      ],
+      "answer": ["b"],
+      "explanation": "With `micrometer-registry-prometheus` on the classpath and `prometheus` exposed, `/actuator/prometheus` serves metrics for Prometheus scraping."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Micrometer meter type is designed to measure request latency distributions (count, total time, max, and histogram percentiles)?",
+      "options": [
+        { "id": "a", "text": "Counter" },
+        { "id": "b", "text": "Timer" },
+        { "id": "c", "text": "Gauge" },
+        { "id": "d", "text": "LongAdder" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Timer` records both event counts and durations, enabling p95/p99 latency histograms."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What role does `micrometer-tracing-bridge-otel` play in Spring Boot 3?",
+      "options": [
+        { "id": "a", "text": "It replaces JUnit 5" },
+        { "id": "b", "text": "It bridges Micrometer Observation spans to OpenTelemetry, propagating `traceparent` headers and populating `traceId`/`spanId` in `MDC`" },
+        { "id": "c", "text": "It compiles Java to Go" },
+        { "id": "d", "text": "It manages PostgreSQL schemas" }
+      ],
+      "answer": ["b"],
+      "explanation": "Micrometer Tracing + OpenTelemetry automatically creates spans for HTTP/JDBC calls, propagates W3C `traceparent`, and injects `traceId`/`spanId` into logs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a multi-stage Dockerfile for a Java 21 service, why is the final runtime stage based on `eclipse-temurin:21-jre-alpine` instead of `21-jdk`?",
+      "options": [
+        { "id": "a", "text": "The JRE omits `javac`, Maven, and build-time tools, producing a smaller image with a reduced security attack surface" },
+        { "id": "b", "text": "The JDK cannot run `.jar` files" },
+        { "id": "c", "text": "The JRE disables Garbage Collection" },
+        { "id": "d", "text": "Alpine JRE is required for Spring Boot annotations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Production containers only need the JRE to execute bytecode; excluding the compiler and build cache shrinks images and reduces CVEs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should a production `Dockerfile` include a non-root `USER` instruction before `ENTRYPOINT`?",
+      "options": [
+        { "id": "a", "text": "To make `javac` run faster" },
+        { "id": "b", "text": "To follow least-privilege security so a compromised app process cannot modify system files as `root`" },
+        { "id": "c", "text": "To enable virtual threads" },
+        { "id": "d", "text": "Because Java 21 refuses to start as `root`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Running as a non-root user limits container breakout and filesystem-modification impact if an application vulnerability is exploited."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Exposing `/actuator/env` and `/actuator/heapdump` publicly on the internet without authentication is safe in production.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`/actuator/env` can expose configuration metadata and `/actuator/heapdump` dumps raw JVM memory (potentially containing secrets and PII); keep them internal/authenticated."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `mvn` / `./mvnw` command runs the dependency download step in a Dockerfile layer before copying `src/` to maximize Docker layer caching?",
+      "options": [
+        { "id": "a", "text": "./mvnw dependency:go-offline -B" },
+        { "id": "b", "text": "./mvnw clean" },
+        { "id": "c", "text": "java -jar pom.xml" },
+        { "id": "d", "text": "docker prune" }
+      ],
+      "answer": ["a"],
+      "explanation": "Copying `pom.xml` and running `dependency:go-offline` before `COPY src src` caches Maven dependencies across code-only rebuilds."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `hikaricp_connections_pending` > 0 sustained over time in `/actuator/prometheus` indicate?",
+      "options": [
+        { "id": "a", "text": "Your database pool is healthy and mostly idle" },
+        { "id": "b", "text": "Request threads are waiting for a free DB connection—indicating pool exhaustion, slow queries, or external I/O inside `@Transactional`" },
+        { "id": "c", "text": "The JVM heap is empty" },
+        { "id": "d", "text": "DNS TTL expired" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pending connections mean all `maximum-pool-size` connections are busy and incoming requests are queuing for a connection."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which three signals make up the standard observability triad for diagnosing production backend incidents?",
+      "options": [
+        { "id": "a", "text": "Getters, setters, and constructors" },
+        { "id": "b", "text": "Metrics, structured Logs, and distributed Traces" },
+        { "id": "c", "text": "Maven, Gradle, and Ant" },
+        { "id": "d", "text": "HTML, CSS, and SQL" }
+      ],
+      "answer": ["b"],
+      "explanation": "Metrics detect *what* is wrong, Traces pinpoint *where* in the call graph time/errors occur, and structured Logs with `traceId` explain *why*."
+    }
+  ]
+}

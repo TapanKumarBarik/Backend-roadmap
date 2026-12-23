@@ -1,0 +1,211 @@
+{
+  "title": "Synchronization and Context",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/18-go-for-backend-engineers/04-synchronization-and-context/README.md",
+  "description": "Mutexes, RWMutex, WaitGroup, Once, atomic counters, errgroup, context cancellation trees, and detecting data races with go test -race.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens if one goroutine writes to a standard Go `map` while another goroutine reads from it without synchronization?",
+      "options": [
+        { "id": "a", "text": "Go automatically acquires an internal lock" },
+        { "id": "b", "text": "The reader sees the old value safely" },
+        { "id": "c", "text": "The Go runtime throws an unrecoverable `fatal error: concurrent map read and map write`" },
+        { "id": "d", "text": "It returns an error from the map lookup" }
+      ],
+      "answer": ["c"],
+      "explanation": "Built-in Go maps are not safe for concurrent writes. The runtime actively detects concurrent read/write or write/write access and crashes the process."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where must `wg.Add(1)` be placed when spawning a worker goroutine with `sync.WaitGroup`?",
+      "options": [
+        { "id": "a", "text": "As the first line inside the spawned goroutine" },
+        { "id": "b", "text": "Right after `wg.Wait()`" },
+        { "id": "c", "text": "In the parent goroutine *before* the `go` statement" },
+        { "id": "d", "text": "Inside `defer wg.Done()`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Calling `wg.Add(1)` inside the new goroutine creates a race with `wg.Wait()`, which might observe a zero counter and return before the goroutine even starts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you always call `defer cancel()` immediately after `ctx, cancel := context.WithTimeout(parent, 5*time.Second)`?",
+      "options": [
+        { "id": "a", "text": "Otherwise the timeout never fires" },
+        { "id": "b", "text": "To release the internal timer and detach the child context from `parent` as soon as the work finishes, avoiding leaks" },
+        { "id": "c", "text": "Because `go build` fails if `cancel` is unused" },
+        { "id": "d", "text": "To cancel the parent context as well" }
+      ],
+      "answer": ["b"],
+      "explanation": "If the function returns early, `defer cancel()` stops the timer and frees the parent's reference to the child context immediately."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Canceling a child `context.Context` also cancels its parent `context.Context`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Context cancellation propagates strictly downward (parent -> children), never upward from child to parent."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which `sync` primitive is optimized for a cache that has 99% concurrent reads and 1% writes?",
+      "options": [
+        { "id": "a", "text": "`sync.RWMutex` (`RLock` for reads, `Lock` for writes)" },
+        { "id": "b", "text": "`sync.WaitGroup`" },
+        { "id": "c", "text": "`sync.Once`" },
+        { "id": "d", "text": "`sync.Cond`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sync.RWMutex` lets multiple readers hold `RLock()` concurrently while ensuring exclusive access for `Lock()` writers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens if you pass a struct containing a `sync.Mutex` by value to a function?",
+      "options": [
+        { "id": "a", "text": "Both copies share the same underlying OS lock" },
+        { "id": "b", "text": "The mutex is copied, breaking mutual exclusion between the caller and callee (and `go vet` warns about it)" },
+        { "id": "c", "text": "The mutex automatically resets to unlocked" },
+        { "id": "d", "text": "It improves performance" }
+      ],
+      "answer": ["b"],
+      "explanation": "Copying a `sync.Mutex` duplicates its internal state; each copy locks independently, violating mutual exclusion."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which command runs unit tests with Go's dynamic data race detector enabled?",
+      "options": [
+        { "id": "a", "text": "`go vet --race ./...`" },
+        { "id": "b", "text": "`go test -race ./...`" },
+        { "id": "c", "text": "`go build -check-races`" },
+        { "id": "d", "text": "`gofmt -race .`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`go test -race ./...` compiles with race instrumentation and reports concurrent unsynchronized memory accesses during test execution."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the best primitive for a single shared request counter incremented by 500 concurrent goroutines?",
+      "options": [
+        { "id": "a", "text": "`sync/atomic.Int64` (`Add(1)`)" },
+        { "id": "b", "text": "`sync.Once`" },
+        { "id": "c", "text": "`context.WithValue`" },
+        { "id": "d", "text": "`sync.WaitGroup`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`atomic.Int64` performs lock-free hardware atomic increments with minimal contention compared to a mutex."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `sync.Once.Do(fn)` guarantee if 100 goroutines call it simultaneously?",
+      "options": [
+        { "id": "a", "text": "`fn` runs 100 times concurrently" },
+        { "id": "b", "text": "`fn` executes exactly once, and all other callers block until that first execution completes" },
+        { "id": "c", "text": "Only the first caller runs `fn`; the other 99 return immediately before `fn` finishes" },
+        { "id": "d", "text": "It panics on the second call" }
+      ],
+      "answer": ["b"],
+      "explanation": "`sync.Once` guarantees single execution AND synchronization: no caller returns from `Do` until the one execution of `fn` has finished."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you use an unexported struct type (`type ctxKey struct{}`) as the key in `context.WithValue`?",
+      "options": [
+        { "id": "a", "text": "Plain string keys do not compile" },
+        { "id": "b", "text": "To prevent key collisions with other packages that might choose the same string key" },
+        { "id": "c", "text": "Struct keys are encrypted in memory" },
+        { "id": "d", "text": "String keys cannot be garbage-collected" }
+      ],
+      "answer": ["b"],
+      "explanation": "Two packages using `\"user_id\"` would overwrite each other's context values; an unexported type makes collisions impossible."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "It is idiomatic in Go to store `context.Context` as a field inside a long-lived `Service` struct.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`context.Context` should be passed explicitly as the first argument to functions/methods (`ctx context.Context`), never stored inside structs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What advantage does `golang.org/x/sync/errgroup.Group` have over a raw `sync.WaitGroup` when fanning out API calls?",
+      "options": [
+        { "id": "a", "text": "It automatically retries failed HTTP requests 3 times" },
+        { "id": "b", "text": "It propagates the first non-nil `error` back to `g.Wait()` and cancels the shared derived `ctx` for sibling tasks" },
+        { "id": "c", "text": "It runs tasks on remote servers" },
+        { "id": "d", "text": "It eliminates the need for `context.Context`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`errgroup.WithContext` cancels its derived context as soon as any subtask returns a non-nil error, enabling fail-fast fan-out."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is holding a `sync.Mutex` while making an external HTTP call a serious production anti-pattern?",
+      "options": [
+        { "id": "a", "text": "`net/http` refuses to run while a mutex is locked" },
+        { "id": "b", "text": "If the remote HTTP call takes 5 seconds or hangs, every other goroutine needing that lock stalls behind it" },
+        { "id": "c", "text": "Go's garbage collector pauses while any mutex is locked" },
+        { "id": "d", "text": "HTTP headers cannot be serialized under a lock" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keep critical sections fast and in-memory only; copy what you need under the lock, release it, and then perform network I/O."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When an HTTP client disconnects mid-request, how does your `net/http` handler learn about it?",
+      "options": [
+        { "id": "a", "text": "Via `r.Context().Done()`, which closes when the client connection drops or the server cancels the request" },
+        { "id": "b", "text": "Via `os.Signal` `SIGINT`" },
+        { "id": "c", "text": "The handler receives a `panic`" },
+        { "id": "d", "text": "`r.Body` becomes `nil`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`http.Server` cancels `r.Context()` when the client closes the connection, so passing `r.Context()` to DB/RPC calls aborts wasted work."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `ctx.Err()` return after a `context.WithTimeout` deadline expires?",
+      "options": [
+        { "id": "a", "text": "`nil`" },
+        { "id": "b", "text": "`context.Canceled`" },
+        { "id": "c", "text": "`context.DeadlineExceeded`" },
+        { "id": "d", "text": "`io.EOF`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Explicit cancellation yields `context.Canceled`, whereas an expired deadline/timeout yields `context.DeadlineExceeded`."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Under Go's `sync.Mutex`, forgetting to call `Unlock()` on an early `return` path can permanently deadlock all other goroutines waiting on that mutex.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Always pair `mu.Lock()` with `defer mu.Unlock()` immediately on the next line so early returns and panics cannot leave the mutex locked."
+    }
+  ]
+}

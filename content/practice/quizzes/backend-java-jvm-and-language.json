@@ -1,0 +1,213 @@
+{
+  "title": "Java for Backend Engineers: the JVM and the Language",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/20-java-for-backend-engineers/00-java-for-backend-engineers-the-jvm-and-the-language/README.md",
+  "description": "How Java bytecode runs on the JVM, HotSpot JIT compilation, G1GC vs. ZGC, container memory sizing, Maven/Gradle wrappers, and Java 21 essentials.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the `javac` compiler produce when compiling `OrderService.java`?",
+      "options": [
+        { "id": "a", "text": "An x86_64 ELF binary linked against glibc" },
+        { "id": "b", "text": "Platform-independent JVM bytecode in a .class file" },
+        { "id": "c", "text": "A minified JavaScript bundle" },
+        { "id": "d", "text": "A Docker image layer" }
+      ],
+      "answer": ["b"],
+      "explanation": "`javac` compiles `.java` source files into platform-independent `.class` bytecode, which the JVM executes via interpretation and JIT compilation."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which JVM component profiles hot methods at runtime and compiles them into optimized native machine code?",
+      "options": [
+        { "id": "a", "text": "The ClassLoader" },
+        { "id": "b", "text": "The HotSpot JIT compiler (C1/C2)" },
+        { "id": "c", "text": "The Maven Wrapper" },
+        { "id": "d", "text": "The Garbage Collector" }
+      ],
+      "answer": ["b"],
+      "explanation": "HotSpot's tiered JIT compilers (C1 and C2) observe runtime execution profiles and compile hot bytecode paths into optimized native machine instructions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Java 21, where is loaded class metadata stored?",
+      "options": [
+        { "id": "a", "text": "Inside Young Generation Eden space" },
+        { "id": "b", "text": "In Metaspace (native off-heap memory)" },
+        { "id": "c", "text": "In the CPU L1 cache only" },
+        { "id": "d", "text": "Inside `pom.xml`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Class metadata is stored in Metaspace, which lives in native off-heap memory rather than the Java heap."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A Kubernetes pod has a 1 GiB memory limit, and you configure `-Xms1024m -Xmx1024m`. Under load, the pod dies with Exit Code 137 (`OOMKilled`) even though heap usage is 700 MB. Why?",
+      "options": [
+        { "id": "a", "text": "G1GC always crashes when heap usage crosses 60%" },
+        { "id": "b", "text": "Off-heap memory (Metaspace, thread stacks, Code Cache, direct buffers) pushed total RSS past the 1 GiB cgroup limit" },
+        { "id": "c", "text": "Java 21 does not support Kubernetes cgroups" },
+        { "id": "d", "text": "`-Xms` and `-Xmx` must always be different values" }
+      ],
+      "answer": ["b"],
+      "explanation": "`-Xmx` only caps the Java heap. Native off-heap allocations (thread stacks, Metaspace, Code Cache, direct buffers) count toward container RSS and trigger a kernel OOMKill if no headroom is left."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which JVM flag dynamically sizes the Java heap to 75% of a container's cgroup memory limit?",
+      "options": [
+        { "id": "a", "text": "-XX:MaxRAMPercentage=75.0" },
+        { "id": "b", "text": "-Xss75m" },
+        { "id": "c", "text": "-XX:MaxGCPauseMillis=75" },
+        { "id": "d", "text": "-Dheap.ratio=0.75" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-XX:MaxRAMPercentage=75.0` instructs the container-aware JVM to allocate up to 75% of the container's memory limit to the heap, leaving 25% for off-heap memory."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the default garbage collector in Java 21 LTS?",
+      "options": [
+        { "id": "a", "text": "Serial GC" },
+        { "id": "b", "text": "G1GC" },
+        { "id": "c", "text": "ZGC" },
+        { "id": "d", "text": "CMS (Concurrent Mark Sweep)" }
+      ],
+      "answer": ["b"],
+      "explanation": "G1GC (Garbage-First) is the default collector in Java 21, balancing throughput and bounded pause times."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which flags enable Generational ZGC in Java 21 for sub-millisecond GC pause times?",
+      "options": [
+        { "id": "a", "text": "-XX:+UseSerialGC -XX:+ZGenerational" },
+        { "id": "b", "text": "-XX:+UseZGC -XX:+ZGenerational" },
+        { "id": "c", "text": "-XX:+UseParallelGC -XX:MaxGCPauseMillis=1" },
+        { "id": "d", "text": "-XX:+UseG1GC -XX:+LowPause" }
+      ],
+      "answer": ["b"],
+      "explanation": "JEP 439 introduced Generational ZGC in Java 21, enabled via `-XX:+UseZGC -XX:+ZGenerational`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Approximately how much native memory does each JVM platform thread reserve for its call stack by default on 64-bit Linux?",
+      "options": [
+        { "id": "a", "text": "4 KB" },
+        { "id": "b", "text": "1 MB" },
+        { "id": "c", "text": "64 MB" },
+        { "id": "d", "text": "0 bytes (stacks live on the heap)" }
+      ],
+      "answer": ["b"],
+      "explanation": "By default on 64-bit Linux, `-Xss` is ~1 MB per platform thread, which is why hundreds of platform threads consume significant off-heap RAM."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "The Java heap is divided into Young and Old generations because most backend request objects die very shortly after allocation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The weak generational hypothesis holds strongly for web backends: per-request DTOs, JSON buffers, and temporary lists almost all become garbage before the HTTP response finishes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do Java teams commit `./mvnw` or `./gradlew` into their Git repository?",
+      "options": [
+        { "id": "a", "text": "To store database passwords securely" },
+        { "id": "b", "text": "To guarantee every developer and CI runner uses the exact pinned build tool version" },
+        { "id": "c", "text": "To bypass `javac` type checking" },
+        { "id": "d", "text": "To enable ZGC automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Maven/Gradle wrapper downloads and runs the exact build tool version configured for the project, preventing 'works on my machine' build drift."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Maven `pom.xml` property cleanly targets Java 21 language features and standard library APIs?",
+      "options": [
+        { "id": "a", "text": "<maven.compiler.release>21</maven.compiler.release>" },
+        { "id": "b", "text": "<java.heap.version>21</java.heap.version>" },
+        { "id": "c", "text": "<jvm.jit.level>21</jvm.jit.level>" },
+        { "id": "d", "text": "<gradle.jdk>21</gradle.jdk>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`<maven.compiler.release>21</maven.compiler.release>` sets both source/target bytecode level and enforces the Java 21 bootclasspath APIs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a Java `record` like `record HealthResponse(String status, String timestamp) {}` provide automatically?",
+      "options": [
+        { "id": "a", "text": "Mutable setters for every field" },
+        { "id": "b", "text": "Private final fields, canonical constructor, accessors, `equals()`, `hashCode()`, and `toString()`" },
+        { "id": "c", "text": "Automatic PostgreSQL table creation" },
+        { "id": "d", "text": "Sub-classing of `Thread`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Java records are concise, immutable data carriers that generate constructor, accessor, `equals`, `hashCode`, and `toString` implementations automatically."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Java 21, `var` disables static type checking and makes local variables dynamically typed like Python.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`var` is compile-time local variable type inference: the compiler infers the exact static type from the right-hand expression and enforces it strictly."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which JVM optimization eliminates a heap allocation entirely when the JIT proves an object never leaves a single method or thread?",
+      "options": [
+        { "id": "a", "text": "Class unloading" },
+        { "id": "b", "text": "Escape analysis (scalar replacement)" },
+        { "id": "c", "text": "Serial garbage collection" },
+        { "id": "d", "text": "Type erasure" }
+      ],
+      "answer": ["b"],
+      "explanation": "HotSpot's escape analysis detects objects that do not escape a method/thread and can scalar-replace their fields into CPU registers or stack slots, avoiding heap allocation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "You want to run a single-file Java 21 script (`HealthServer.java`) directly without manually invoking `javac` first. Which command works?",
+      "options": [
+        { "id": "a", "text": "java HealthServer.java" },
+        { "id": "b", "text": "javac --run HealthServer.java" },
+        { "id": "c", "text": "mvn exec HealthServer.java" },
+        { "id": "d", "text": "jar -xvf HealthServer.java" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since Java 11 (JEP 330), `java <File>.java` compiles in-memory and runs single-file source programs directly."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which command prints the exact heap and GC ergonomics the JVM computed for your current container?",
+      "options": [
+        { "id": "a", "text": "java -XX:+PrintFlagsFinal -version" },
+        { "id": "b", "text": "javac -v" },
+        { "id": "c", "text": "./mvnw clean" },
+        { "id": "d", "text": "jar --list" }
+      ],
+      "answer": ["a"],
+      "explanation": "`java -XX:+PrintFlagsFinal -version` outputs every JVM flag's resolved value—including `MaxHeapSize` and active GC—for the current environment."
+    }
+  ]
+}

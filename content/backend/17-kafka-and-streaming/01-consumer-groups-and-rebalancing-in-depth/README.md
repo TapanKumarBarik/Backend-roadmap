@@ -1,8 +1,31 @@
 # Module 01: Consumer Groups and Rebalancing in Depth
 
+<!-- hero: hld -->
+**Track 17: Kafka & Streaming · Lesson 2 of 8** · Prerequisites: [00-producer-internals-acks-idempotence-and-partitioning](../00-producer-internals-acks-idempotence-and-partitioning/README.md)
+
+> [!sixty]
+> 1. **Background heartbeats do NOT prevent consumer eviction.** Heartbeats only prove the process is alive; if your main loop doesn't call `poll()` within `max.poll.interval.ms` (default 5m), the coordinator evicts the member and triggers a rebalance.
+> 2. **Keep `max.poll.records * per_record_time < max.poll.interval.ms`.** Lower `max.poll.records` (e.g. `20–50`) for I/O-heavy consumers so downstream slowdowns don't trigger infinite rebalance storms.
+> 3. **Use `cooperative-sticky` (`KIP-429`) instead of eager assignors.** Eager protocols revoke every partition across the whole group; cooperative-sticky only migrates changing partitions with zero stop-the-world pause.
+> 4. **Use Static Membership (`group.instance.id`, `KIP-345`) for rolling deploys.** Pods that restart within `session.timeout.ms` reclaim their exact partitions with zero rebalances.
+> 5. **Commit offsets synchronously inside `on_revoke` and cap consumers at partition count.** Extra consumers beyond `N` partitions sit idle, and uncommitted offsets on revoke cause duplicate processing.
+
 > [!TIP]
 > **The Golden Rule of Kafka Consumer Groups:**
 > Heartbeats are transmitted by a background thread and only prove the process is alive; they will NOT prevent eviction if your main processing thread blocks. To prevent catastrophic rebalance storms, satisfy the golden inequality: $\text{max.poll.records} \times \text{per-record processing time} < \text{max.poll.interval.ms}$. Always configure `cooperative-sticky` assignment to eliminate stop-the-world pauses, and use `group.instance.id` to survive rolling container deploys with zero rebalances.
+
+## Roadmap
+
+In production, Kafka consumer outages rarely look like broker crashes—they look like **rebalance storms**, where consumers repeatedly stall, reprocess duplicate messages, and get evicted even though their pods look healthy.
+
+After this lecture you will be able to:
+- Distinguish the background heartbeat loop (`session.timeout.ms`, `heartbeat.interval.ms`) from main-thread liveness (`max.poll.interval.ms`, `max.poll.records`).
+- Eliminate stop-the-world group pauses using `cooperative-sticky` assignment (`KIP-429`) and static membership (`group.instance.id`, `KIP-345`).
+- Implement manual offset commits with synchronous `on_revoke` rebalance callbacks to prevent duplicate reprocessing.
+- Diagnose partition lag and member assignments with `kafka-consumer-groups.sh`.
+
+> [!key]
+> Size `max.poll.records` so worst-case batch time stays well below `max.poll.interval.ms`, enable `cooperative-sticky` + `group.instance.id`, and commit offsets synchronously in `on_revoke`.
 
 ```mermaid
 sequenceDiagram
@@ -25,6 +48,12 @@ sequenceDiagram
 ## 1. Rebalance Mechanics: Eager vs. Cooperative-Sticky
 
 Under the legacy **Eager** assignment protocol (e.g., `RangeAssignor`), whenever a consumer joins, leaves, or times out, every single member of the group must drop all its assigned partitions before the group coordinator can reassign them. This causes complete processing freezes across the entire consumer cluster.
+
+> [!model]
+> Think of **Eager vs. Cooperative-Sticky rebalancing** like **reassigning seats in a restaurant**: Eager makes every diner stand up in the lobby (`0 msgs/s`) whenever one new guest walks in, then seats everyone again; Cooperative-Sticky leaves existing diners eating at their tables and only moves the minimum number of plates needed to give the newcomer a seat.
+
+> [!pitfall]
+> **Leaving `max.poll.records=500` on I/O-heavy consumers or ignoring `on_revoke` commits.** If each record makes an 800 ms external API call, a 500-record batch takes 400 s (`> 300 s` `max.poll.interval.ms`), triggering eviction, duplicate processing, and a fleet-wide rebalance storm even while background heartbeats succeed.
 
 In contrast, the modern **Cooperative-Sticky** protocol (`KIP-429`) only revokes partitions that must physically migrate to new owners.
 
@@ -395,4 +424,77 @@ The `on_revoke` callback is invoked immediately before the group coordinator rev
 
 **Failure Detection Latency:**
 Static membership prevents rebalances during rolling deployments as long as a restarting container rejoins within `session.timeout.ms` (e.g., 45 seconds). However, if a static consumer node suffers a catastrophic unrecoverable hardware failure, the group coordinator will not trigger a rebalance until the entire `session.timeout.ms` window elapses. The partitions assigned to that dead node remain completely frozen for 45 seconds before being redistributed to surviving workers.
+</details>
+
+---
+
+> [!cheatsheet] Consumer Groups & Rebalancing — Master Cheat Sheet
+> ### 1. Liveness & Rebalance Rules
+> - **Golden Inequality:** $\text{max.poll.records} \times \text{per-record latency} < \text{max.poll.interval.ms}$.
+> - **Heartbeat Cadence:** `heartbeat.interval.ms` $\le \frac{1}{3} \times \text{session.timeout.ms}$ (defaults: `3000` ms / `45000` ms).
+> - **Max Parallelism:** At most 1 consumer per partition in a group; extra consumers sit idle.
+>
+> ### 2. Production Consumer Checklist
+> - [ ] Set `partition.assignment.strategy=cooperative-sticky` to avoid stop-the-world pauses
+> - [ ] Set `group.instance.id` on StatefulSet/ordinal workers for zero-rebalance rolling deploys
+> - [ ] Tune `max.poll.records` down (e.g. `20–50`) for I/O-heavy handlers
+> - [ ] Disable `enable.auto.commit` and commit synchronously inside `on_revoke`
+> - [ ] Monitor lag per partition with `kafka-consumer-groups.sh --describe --group <id>`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can a Kafka consumer be evicted from its group even when its background heartbeat thread is healthy?**  
+> Background heartbeats only check `session.timeout.ms` (process liveness). The Group Coordinator separately tracks `max.poll.interval.ms` between `poll()` calls on the main processing thread. If a batch takes longer than 300s, the consumer is evicted and its partitions are reassigned.
+
+> [!interview]
+> **How does `cooperative-sticky` assignment (`KIP-429`) improve over legacy Eager assignors?**  
+> Eager protocols force every consumer to revoke all partitions during a rebalance, halting the entire group. `cooperative-sticky` uses incremental revocation so consumers keep processing non-migrating partitions while only moving partitions are transferred.
+
+> [!interview]
+> **What is the trade-off of Static Membership (`group.instance.id`)?**  
+> Rolling restarts that rejoin within `session.timeout.ms` cause zero rebalances. However, if a static member suffers a hard crash, its partitions stay unassigned for the full `session.timeout.ms` (e.g. 45s) before the coordinator redistributes them.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Consumer Groups and Rebalancing Quiz](/practice/quiz/backend-kafka-consumer-groups-rebalancing/).
+
+<details>
+<summary><strong>1. Which inequality prevents `max.poll.interval.ms` eviction during slow downstream I/O?</strong></summary>
+
+`max.poll.records * per_record_processing_time < max.poll.interval.ms`.
+</details>
+
+<details>
+<summary><strong>2. What is the recommended relationship between `heartbeat.interval.ms` and `session.timeout.ms`?</strong></summary>
+
+`heartbeat.interval.ms <= (1/3) * session.timeout.ms` (e.g., 3s and 45s).
+</details>
+
+<details>
+<summary><strong>3. What happens when a consumer group has 12 instances reading from a 6-partition topic?</strong></summary>
+
+6 consumers read 1 partition each and the other 6 sit completely idle with empty assignments.
+</details>
+
+<details>
+<summary><strong>4. Why commit offsets synchronously (`asynchronous=False`) inside `on_revoke`?</strong></summary>
+
+`on_revoke` is the last moment the consumer owns the partition; committing synchronously prevents the next owner from reprocessing already-handled records.
+</details>
+
+<details>
+<summary><strong>5. How does `group.instance.id` eliminate rebalances during Kubernetes rolling restarts?</strong></summary>
+
+The coordinator holds the static member's partition assignment for `session.timeout.ms`, returning the same partitions if it rejoins in time.
+</details>
+
+<details>
+<summary><strong>6. Which CLI command displays `CURRENT-OFFSET`, `LOG-END-OFFSET`, and `LAG` per partition?</strong></summary>
+
+`kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group <group-id>`.
 </details>

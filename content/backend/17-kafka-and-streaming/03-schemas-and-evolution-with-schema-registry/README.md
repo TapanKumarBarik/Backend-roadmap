@@ -1,8 +1,31 @@
 # Module 03: Schemas and Evolution with Schema Registry
 
+<!-- hero: hld -->
+**Track 17: Kafka & Streaming · Lesson 4 of 8** · Prerequisites: [00-producer-internals-acks-idempotence-and-partitioning](../00-producer-internals-acks-idempotence-and-partitioning/README.md), [Protobuf Schema Design & Evolution](../../16-grpc-deep-dive/00-protobuf-schema-design-and-evolution/README.md)
+
+> [!sixty]
+> 1. **Kafka records only store a 5-byte Schema Registry header (`[0x00][4-byte Schema ID]`), never the schema body.** Deleting an old schema version from the registry breaks every historical replay with HTTP 404.
+> 2. **Always use `BACKWARD_TRANSITIVE`, not `BACKWARD`.** Plain `BACKWARD` only checks `vN` against `vN-1`, allowing incremental drift (delete in `v5`, re-add without default in `v11`) that crashes 10-month historical replays.
+> 3. **Every newly added field in a `BACKWARD_TRANSITIVE` Avro schema must have a `"default"`.** For nullable fields, put `"null"` first (`["null", "string"]` with `"default": null`).
+> 4. **Deploy consumers *before* producers for `BACKWARD` / `BACKWARD_TRANSITIVE` changes.** New consumers can read both old and new records; old consumers would choke on new schemas.
+> 5. **Use `TopicRecordNameStrategy` when multiple event types share one topic.** Default `TopicNameStrategy` (`<topic>-value`) rejects registering a second distinct event schema on the same topic.
+
 > [!TIP]
 > **The Golden Rule of Event Schema Evolution:**
 > Retained Kafka log records are immutable. A schema change must remain backward-compatible with every record version ever written that still resides within retention. Always configure `BACKWARD_TRANSITIVE` compatibility to prevent incremental drift across versions, enforce defaults on all newly added fields, and deploy consumers *before* producers. When multiple event types share a single topic to preserve ordering, use `TopicRecordNameStrategy`.
+
+## Roadmap
+
+Unlike REST APIs where you only support live clients, Kafka topics retain months or years of immutable binary events. A schema change that looks fine against yesterday's version can silently break a warehouse replay of records written 10 months ago.
+
+After this lecture you will be able to:
+- Decode the 5-byte Confluent wire framing header (`0x00` + 4-byte Schema ID) and explain how Writer vs. Reader schemas reconcile.
+- Prevent multi-version schema drift using `BACKWARD_TRANSITIVE` compatibility and CI compatibility gates.
+- Choose the right deployment order (`Consumers -> Producers` vs. `Producers -> Consumers`) for `BACKWARD`, `FORWARD`, and `FULL` modes.
+- Author safe Avro schemas with `"default"` values, `["null", "T"]` unions, `aliases`, and `TopicRecordNameStrategy` for multi-event topics.
+
+> [!key]
+> Enforce `BACKWARD_TRANSITIVE` compatibility in CI, give every new Avro field a `"default"` (with `null` first in nullable unions), deploy consumers before producers, and never delete historical schema IDs.
 
 ```mermaid
 sequenceDiagram
@@ -24,6 +47,12 @@ sequenceDiagram
 ## 1. Confluent Wire Framing & Schema Resolution
 
 Plain JSON payloads force consumers to perform unsafe runtime type guessing. Confluent Schema Registry standardizes binary payloads by prepending a 5-byte framing header to Avro or Protobuf bytes:
+
+> [!model]
+> Think of **Confluent Schema Registry** like **a library of blueprints referenced by barcode**: each Kafka message only carries a 5-byte barcode (`0x00` + `Schema ID`), while the full blueprint lives in Schema Registry. When a consumer reads a 10-month-old record, it fetches the Writer's blueprint by ID and reconciles it with its own Reader blueprint—filling any missing fields from `"default"` values.
+
+> [!pitfall]
+> **Using non-transitive `BACKWARD`, putting `["string", "null"]` with `"default": null`, or deleting old schema IDs.** Non-transitive `BACKWARD` lets `v11` break `v2` replays; Avro rejects `"default": null` unless `"null"` is the *first* type in the union; and deleting an old schema ID causes HTTP 404 crashes on historical reads.
 
 ```mermaid
 flowchart TD
@@ -357,4 +386,78 @@ By default, Schema Registry uses `TopicNameStrategy`, binding all messages in a 
 
 **Historical Payload Invalidation:**
 Historical messages stored in Kafka topics do not contain the schema body; they contain only the 4-byte numeric Schema ID. When a consumer reads older messages during an index backfill or data warehouse replay, it requests the historical schema by that ID. If an operator deletes the schema version from the registry, the Schema Registry returns an HTTP 404, causing all consumer pods to crash with deserialization errors across historical segments.
+</details>
+
+---
+
+> [!cheatsheet] Schema Registry & Evolution — Master Cheat Sheet
+> ### 1. Wire Framing & Compatibility Rules
+> - **5-Byte Header:** `[0x00 Magic Byte]` + `[4-byte Big-Endian Schema ID]` + `[Avro/Protobuf payload]`.
+> - **`BACKWARD_TRANSITIVE`:** New schema reads *all* historical schemas; deploy **Consumers -> Producers**.
+> - **`FORWARD_TRANSITIVE`:** All historical schemas read new records; deploy **Producers -> Consumers**.
+> - **`FULL_TRANSITIVE`:** Bidirectional across all versions; deploy in either order.
+>
+> ### 2. Schema Registry Checklist
+> - [ ] Set subject compatibility to `BACKWARD_TRANSITIVE` (or `FULL_TRANSITIVE`)
+> - [ ] Provide `"default"` values on all newly added Avro fields
+> - [ ] Place `"null"` first in nullable unions (`"type": ["null", "string"], "default": null`)
+> - [ ] Use `TopicRecordNameStrategy` when publishing multiple event types to one topic
+> - [ ] Gate PRs with `/compatibility/subjects/<subject>/versions/latest` in CI and never delete old schema IDs
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `BACKWARD_TRANSITIVE` critical in Kafka instead of the default `BACKWARD` compatibility mode?**  
+> Default `BACKWARD` only validates a new schema (`v11`) against the immediately preceding version (`v10`). If a field was deleted in `v5` and re-added without a default in `v11`, `BACKWARD` passes—but replaying historical `v2` records from retention crashes because `v2` lacks the field. `BACKWARD_TRANSITIVE` validates against every historical version.
+
+> [!interview]
+> **In what order must you deploy services when evolving a schema under `BACKWARD` vs. `FORWARD` compatibility?**  
+> Under `BACKWARD` / `BACKWARD_TRANSITIVE`, deploy **consumers first, then producers**, because new consumers can read both old and new records while old consumers cannot read new records. Under `FORWARD`, deploy **producers first, then consumers**.
+
+> [!interview]
+> **How do you store multiple distinct event schemas (`OrderPlaced`, `OrderCancelled`) in a single ordered Kafka topic with Schema Registry?**  
+> Switch the subject naming strategy from the default `TopicNameStrategy` (`<topic>-value`) to `TopicRecordNameStrategy` (`<topic>-<record_name>`). Each event type gets its own compatibility subject while sharing the topic's partition ordering.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Schema Registry and Evolution Quiz](/practice/quiz/backend-kafka-schema-registry-evolution/).
+
+<details>
+<summary><strong>1. What is stored in the 5-byte Confluent wire framing header?</strong></summary>
+
+1 magic byte (`0x00`) followed by a 4-byte big-endian 32-bit Schema ID.
+</details>
+
+<details>
+<summary><strong>2. Why does Avro reject `"type": ["string", "null"], "default": null`?</strong></summary>
+
+Avro requires a union's `"default"` value to match the *first* type in the union list, so `"null"` must come first: `["null", "string"]`.
+</details>
+
+<details>
+<summary><strong>3. Which deployment order is mandatory for `BACKWARD_TRANSITIVE` schema changes?</strong></summary>
+
+Deploy **consumers first**, then **producers**.
+</details>
+
+<details>
+<summary><strong>4. Why is `TopicRecordNameStrategy` used on multi-event topics?</strong></summary>
+
+It namespaces subjects as `<topic>-<record_name>` instead of `<topic>-value`, allowing multiple event types to evolve independently in one topic.
+</details>
+
+<details>
+<summary><strong>5. What happens if you delete an older schema version from Schema Registry?</strong></summary>
+
+Consumers replaying historical segments that reference that 4-byte Schema ID receive HTTP 404 and crash on deserialization.
+</details>
+
+<details>
+<summary><strong>6. What HTTP response does Schema Registry return when a CI compatibility check rejects a non-backward-compatible schema?</strong></summary>
+
+`{"is_compatible": false}` (from `/compatibility/subjects/.../versions/latest`), or `409 Conflict` when attempting to register an incompatible schema.
 </details>

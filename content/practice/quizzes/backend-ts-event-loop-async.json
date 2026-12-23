@@ -1,0 +1,211 @@
+{
+  "title": "The Event Loop, Promises and async/await",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/19-typescript-and-node-for-backend-engineers/02-the-event-loop-promises-and-async-await/README.md",
+  "description": "libuv event loop phases, microtask queues (nextTick vs Promise), Promise combinators, bounded concurrency, AbortController, and worker_threads.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "After synchronous JavaScript finishes executing, which queue does Node.js drain FIRST before entering the next `libuv` phase?",
+      "options": [
+        { "id": "a", "text": "`setTimeout` timers" },
+        { "id": "b", "text": "`process.nextTick` queue" },
+        { "id": "c", "text": "`setImmediate` check queue" },
+        { "id": "d", "text": "Close callbacks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Node.js drains `process.nextTick` first, then the `Promise` microtask queue, before advancing to the next `libuv` phase."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You have three independent 40 ms database queries inside an `async` route handler. Writing `await q1(); await q2(); await q3();` instead of `Promise.all` results in:",
+      "options": [
+        { "id": "a", "text": "~40 ms total latency" },
+        { "id": "b", "text": "~120 ms total latency (sequential waterfall)" },
+        { "id": "c", "text": "Automatic parallelization by V8" },
+        { "id": "d", "text": "A compile-time TypeScript error" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each `await` pauses the async function until that query finishes, turning three independent 40 ms calls into a 120 ms waterfall."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Promise combinator waits for ALL promises to finish and returns each outcome (`fulfilled` or `rejected`) without short-circuiting on the first error?",
+      "options": [
+        { "id": "a", "text": "`Promise.all`" },
+        { "id": "b", "text": "`Promise.allSettled`" },
+        { "id": "c", "text": "`Promise.race`" },
+        { "id": "d", "text": "`Promise.any`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Promise.allSettled` never rejects; it resolves with an array of outcome objects once every promise has settled."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Inside a `fs.readFile` callback (the `libuv` I/O Poll phase), which fires first: `setImmediate(fn)` or `setTimeout(fn, 0)`?",
+      "options": [
+        { "id": "a", "text": "`setImmediate` always fires first because the Check phase immediately follows Poll" },
+        { "id": "b", "text": "`setTimeout` always fires first" },
+        { "id": "c", "text": "They run in parallel on two threads" },
+        { "id": "d", "text": "Neither fires until the process exits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because `fs.readFile` callbacks run in the Poll phase, `libuv` moves directly to the Check phase (`setImmediate`) before looping back to Timers."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Marking a function `async` moves its execution onto a separate background OS thread.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`async/await` is syntax sugar over Promises on the single main thread; synchronous CPU code inside an `async` function still blocks the event loop."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens in modern Node.js (v15+) if a Promise rejects without any `.catch()` handler or `try/catch` around `await`?",
+      "options": [
+        { "id": "a", "text": "Node.js silently ignores it" },
+        { "id": "b", "text": "The Node.js process crashes with an `UnhandledPromiseRejection` error" },
+        { "id": "c", "text": "The Promise automatically retries 3 times" },
+        { "id": "d", "text": "The HTTP server returns `200 OK`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unhandled Promise rejections terminate the Node.js process by default to prevent silent corrupted state."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is `await Promise.all(users.map(u => sendEmail(u)))` risky when `users` has 10,000 entries?",
+      "options": [
+        { "id": "a", "text": "JavaScript arrays cannot hold 10,000 items" },
+        { "id": "b", "text": "It launches 10,000 concurrent requests at once, exhausting sockets, memory, and downstream rate limits" },
+        { "id": "c", "text": "`Promise.all` runs items one by one sequentially" },
+        { "id": "d", "text": "`Promise.all` only supports 10 items" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unbounded `Promise.all` provides zero backpressure; use a concurrency limiter (e.g., 10–20 workers) for large batches."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you enforce a 3-second timeout on an outbound `fetch()` call in Node.js 22 so the underlying socket is actually aborted?",
+      "options": [
+        { "id": "a", "text": "`fetch(url, { signal: AbortSignal.timeout(3000) })`" },
+        { "id": "b", "text": "`setTimeout(() => {}, 3000)` before `fetch`" },
+        { "id": "c", "text": "`await Promise.resolve(fetch(url))`" },
+        { "id": "d", "text": "Pass `timeout: 3000` in the `Accept` header" }
+      ],
+      "answer": ["a"],
+      "explanation": "`AbortSignal.timeout(3000)` cancels the `fetch` request and closes the socket after 3,000 ms, throwing a `TimeoutError`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What can happen if a function recursively calls `process.nextTick(loop)` indefinitely?",
+      "options": [
+        { "id": "a", "text": "It speeds up the I/O Poll phase" },
+        { "id": "b", "text": "It starves the event loop so timers and incoming I/O never run" },
+        { "id": "c", "text": "V8 converts it to `setImmediate` automatically" },
+        { "id": "d", "text": "Nothing; `nextTick` runs after I/O" }
+      ],
+      "answer": ["b"],
+      "explanation": "Node.js drains the entire `nextTick` queue before advancing to `libuv` phases, so recursive `nextTick` calls starve all I/O."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Node.js module should you use to run heavy CPU-bound work (like image compression or large PDF generation) without blocking HTTP request handling?",
+      "options": [
+        { "id": "a", "text": "`node:worker_threads`" },
+        { "id": "b", "text": "`node:events`" },
+        { "id": "c", "text": "`node:timers/promises`" },
+        { "id": "d", "text": "`node:url`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`node:worker_threads` runs JavaScript in separate V8 isolates on OS threads so the main event loop remains responsive."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `Promise.any([p1, p2, p3])` do?",
+      "options": [
+        { "id": "a", "text": "Resolves as soon as the FIRST promise fulfills (ignoring individual rejections unless ALL reject)" },
+        { "id": "b", "text": "Rejects on the first rejection" },
+        { "id": "c", "text": "Waits for all three to fulfill" },
+        { "id": "d", "text": "Cancels `p2` and `p3` automatically via HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Promise.any` returns the first fulfilled value and only rejects with an `AggregateError` if every input promise rejects."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A `Promise` executor function (`new Promise((resolve) => { ... })`) runs synchronously the moment `new Promise` is constructed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The executor runs synchronously during construction; only `.then()` / `.catch()` / `await` callbacks are scheduled asynchronously as microtasks."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In `async function f() { return 42; }`, what is the actual return type of `f()`?",
+      "options": [
+        { "id": "a", "text": "`number`" },
+        { "id": "b", "text": "`Promise<number>`" },
+        { "id": "c", "text": "`void`" },
+        { "id": "d", "text": "`unknown`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every `async` function wraps its return value in a resolved `Promise<T>`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does `try { setTimeout(() => { throw new Error('boom'); }, 10); } catch (e) {}` NOT catch the error?",
+      "options": [
+        { "id": "a", "text": "`try/catch` only catches synchronous exceptions on the current call stack, not future event-loop callbacks" },
+        { "id": "b", "text": "`setTimeout` suppresses all errors" },
+        { "id": "c", "text": "`Error` objects cannot be thrown in timers" },
+        { "id": "d", "text": "TypeScript removes `try/catch` blocks" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `try/catch` frame exits long before the timer callback executes in a later `libuv` Timers phase."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a `Promise.race([workPromise, timeoutPromise])`, why should you clear the timer when `workPromise` wins?",
+      "options": [
+        { "id": "a", "text": "An active `setTimeout` keeps the Node.js event loop alive and delays clean process exit" },
+        { "id": "b", "text": "V8 throws a syntax error if timers aren't cleared" },
+        { "id": "c", "text": "It doubles the CPU usage" },
+        { "id": "d", "text": "`Promise.race` hangs forever otherwise" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uncancelled timers hold a reference in `libuv`'s Timers phase, keeping the process alive or leaking closures until they fire."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Using `await` inside `array.forEach(async (item) => { ... })` causes the outer function to wait for all iterations to finish.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`Array.prototype.forEach` ignores returned Promises and does not `await` them. Use `for...of` for sequential awaits or `Promise.all(array.map(...))` for concurrent awaits."
+    }
+  ]
+}

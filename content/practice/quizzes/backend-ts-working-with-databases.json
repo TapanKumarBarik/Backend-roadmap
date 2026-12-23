@@ -1,0 +1,211 @@
+{
+  "title": "Working with Databases",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/19-typescript-and-node-for-backend-engineers/05-working-with-databases/README.md",
+  "description": "Parameterized SQL queries, drivers vs query builders (Kysely/Drizzle) vs ORMs (Prisma), connection pooling, transactions, and zero-downtime migrations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do parameterized queries (`client.query('SELECT * FROM users WHERE id = $1', [id])`) prevent SQL injection?",
+      "options": [
+        { "id": "a", "text": "The driver removes all quotes from the string" },
+        { "id": "b", "text": "The SQL template and parameter values are sent separately so the database never parses user input as SQL syntax" },
+        { "id": "c", "text": "TypeScript encrypts `$1` at compile time" },
+        { "id": "d", "text": "PostgreSQL rejects strings longer than 10 characters" }
+      ],
+      "answer": ["b"],
+      "explanation": "Parameterized queries bind values at the protocol level, separating executable SQL structure from untrusted data."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What goes wrong if you run `await pool.query('BEGIN'); await pool.query('INSERT ...'); await pool.query('COMMIT');` directly on a `pg.Pool`?",
+      "options": [
+        { "id": "a", "text": "Nothing; `pool.query` pins all queries to one connection automatically" },
+        { "id": "b", "text": "Each `pool.query()` may run on a different pooled connection, breaking transaction atomicity" },
+        { "id": "c", "text": "`BEGIN` deletes the table" },
+        { "id": "d", "text": "PostgreSQL automatically converts it to a NoSQL query" }
+      ],
+      "answer": ["b"],
+      "explanation": "For multi-statement transactions, you must check out one `client = await pool.connect()` and execute all statements on that client."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If `client = await pool.connect()` is used in a transaction and an error is thrown before `client.release()`, what happens if `client.release()` is NOT inside a `finally` block?",
+      "options": [
+        { "id": "a", "text": "The connection is leaked permanently; after `pool.max` errors, the entire service hangs waiting for a connection" },
+        { "id": "b", "text": "V8 garbage-collects the socket immediately" },
+        { "id": "c", "text": "PostgreSQL automatically commits the partial transaction" },
+        { "id": "d", "text": "Node.js restarts the pool" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always wrap `pool.connect()` in `try { ... } finally { client.release(); }` so failed queries never leak pool slots."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You run 30 Node.js pods in Kubernetes, each with `pool.max = 20`, against a PostgreSQL server with `max_connections = 200`. What happens under load?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL rejects new connections (`too many clients already`) because 30 × 20 = 600 > 200" },
+        { "id": "b", "text": "PostgreSQL automatically scales `max_connections` to 600" },
+        { "id": "c", "text": "Node.js merges all 30 pools into one" },
+        { "id": "d", "text": "Queries run 3x faster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Total connections across all pods must stay below Postgres `max_connections`, or you must place PgBouncer in front of Postgres."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which TypeScript database tool category gives you compile-time SQL table/column type safety while keeping SQL joins and CTEs explicit?",
+      "options": [
+        { "id": "a", "text": "Typed SQL query builders like Kysely or Drizzle" },
+        { "id": "b", "text": "Raw string concatenation" },
+        { "id": "c", "text": "LocalStorage" },
+        { "id": "d", "text": "CSV files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kysely and Drizzle provide TypeScript inference over SQL schemas without hiding SQL execution behind heavy ORM magic."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In an expand-and-contract migration, you should drop the old column in the very first migration before deploying the new application code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Dropping a column while old pods are still running breaks their queries. Always expand first, migrate code, and contract last."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is an atomic `UPDATE accounts SET balance_cents = balance_cents - $1 WHERE user_id = $2 AND balance_cents >= $1` safer than `SELECT balance` followed by `UPDATE` in JavaScript?",
+      "options": [
+        { "id": "a", "text": "It eliminates the check-then-act race condition where two concurrent requests both read a sufficient balance and overdraw the account" },
+        { "id": "b", "text": "It skips PostgreSQL transaction logs" },
+        { "id": "c", "text": "It runs without a connection pool" },
+        { "id": "d", "text": "It converts cents to floats" }
+      ],
+      "answer": ["a"],
+      "explanation": "Performing the balance check and decrement in one atomic `UPDATE` uses Postgres row-level locking to prevent double-spends."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `connectionTimeoutMillis: 3000` configure on a `pg.Pool`?",
+      "options": [
+        { "id": "a", "text": "How long a query can wait for a free connection from the pool before failing fast" },
+        { "id": "b", "text": "How long PostgreSQL keeps rows on disk" },
+        { "id": "c", "text": "The HTTP Keep-Alive timeout" },
+        { "id": "d", "text": "How long TypeScript takes to compile" }
+      ],
+      "answer": ["a"],
+      "explanation": "`connectionTimeoutMillis` bounds pool wait time so saturated databases fail fast instead of queueing requests indefinitely."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is an N+1 query problem commonly seen with ORMs?",
+      "options": [
+        { "id": "a", "text": "Fetching 100 parent rows in 1 query and then firing 100 separate queries in a loop to load each parent's children" },
+        { "id": "b", "text": "Adding 1 extra column to a table" },
+        { "id": "c", "text": "Using `LIMIT 1` on a `SELECT`" },
+        { "id": "d", "text": "Running `BEGIN` and `COMMIT`" }
+      ],
+      "answer": ["a"],
+      "explanation": "N+1 loops multiply database round trips; solve them with SQL `JOIN`s, `WHERE id = ANY($1)`, or eager-loading."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "During graceful `SIGTERM` shutdown of a Node.js service, what should you call on your `pg.Pool` after `server.close()` finishes?",
+      "options": [
+        { "id": "a", "text": "`await pool.end()`" },
+        { "id": "b", "text": "`await pool.query('DROP DATABASE')`" },
+        { "id": "c", "text": "`pool.connect()`" },
+        { "id": "d", "text": "`process.abort()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pool.end()` drains active queries and closes all idle TCP sockets to PostgreSQL cleanly."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Calling `await client.query('ROLLBACK')` inside a `catch` block ensures partial writes from a failed transaction are discarded.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`ROLLBACK` undoes all changes made since `BEGIN`, preserving database consistency when any step fails."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do teams place `PgBouncer` in transaction-pooling mode in front of PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "To multiplex thousands of application connections onto a small number of real PostgreSQL backend processes" },
+        { "id": "b", "text": "To compile TypeScript into SQL" },
+        { "id": "c", "text": "To replace HTTPS certificates" },
+        { "id": "d", "text": "To store static images" }
+      ],
+      "answer": ["a"],
+      "explanation": "PgBouncer reduces Postgres connection overhead when many stateless Node.js pods or serverless functions connect concurrently."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which PostgreSQL clause returns the newly inserted or updated row in a single round trip without a second `SELECT`?",
+      "options": [
+        { "id": "a", "text": "`RETURNING *` (or `RETURNING id, ...`)" },
+        { "id": "b", "text": "`GROUP BY`" },
+        { "id": "c", "text": "`OFFSET`" },
+        { "id": "d", "text": "`EXPLAIN`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`INSERT ... RETURNING` and `UPDATE ... RETURNING` return affected columns immediately in the same round trip."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does setting `statement_timeout = '5s'` in PostgreSQL protect against?",
+      "options": [
+        { "id": "a", "text": "Runaway queries or missing-index full table scans holding locks and CPU indefinitely" },
+        { "id": "b", "text": "DNS TTL expiration" },
+        { "id": "c", "text": "ESLint warnings" },
+        { "id": "d", "text": "Invalid JSON syntax in `req.body`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`statement_timeout` automatically cancels any SQL statement that runs longer than the configured threshold."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using `RETURNING` or `WHERE id = ANY($1)` with an array parameter avoids building dynamic comma-separated SQL strings.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "PostgreSQL natively supports `WHERE id = ANY($1)` with a single array parameter, keeping queries safe and concise."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should money/currency amounts in PostgreSQL and TypeScript backends be stored as integer cents (`total_cents: number` / `BIGINT`) rather than floating-point `FLOAT`?",
+      "options": [
+        { "id": "a", "text": "IEEE 754 binary floats suffer rounding errors (e.g., `0.1 + 0.2 !== 0.3`), whereas integer minor units are exact" },
+        { "id": "b", "text": "PostgreSQL does not support numbers" },
+        { "id": "c", "text": "JSON cannot serialize decimals" },
+        { "id": "d", "text": "`BIGINT` is smaller than `BOOLEAN`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using integer minor units (cents) or `NUMERIC` avoids binary floating-point rounding bugs in financial calculations."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Kafka Delivery Semantics and Exactly-Once",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/17-kafka-and-streaming/02-delivery-semantics-and-exactly-once/README.md",
+  "description": "At-Most-Once vs At-Least-Once vs Kafka Transactional EOS, zombie fencing, send_offsets_to_transaction, isolation.level=read_committed, and PostgreSQL idempotent consumers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the true boundary of Kafka's Exactly-Once Semantics (EOS) transactions?",
+      "options": [
+        { "id": "a", "text": "End-to-end across Kafka, PostgreSQL, and external HTTP APIs like Stripe" },
+        { "id": "b", "text": "Strictly within the Kafka-to-Kafka boundary (consume -> transform -> produce -> commit offset)" },
+        { "id": "c", "text": "Only between a single producer and `/dev/null`" },
+        { "id": "d", "text": "Across Redis and S3 automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kafka's 2PC Transaction Coordinator only spans topic partitions and `__consumer_offsets`; external DBs and APIs do not participate."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Stripe Double-Charge Illusion war story, why did enabling Kafka transactions still bill the customer twice?",
+      "options": [
+        { "id": "a", "text": "`POST /v1/charges` succeeded in Stripe before the Kafka transaction aborted, rolling back the offset so a new worker replayed the event" },
+        { "id": "b", "text": "Stripe deleted the transaction" },
+        { "id": "c", "text": "`isolation.level=read_committed` was enabled" },
+        { "id": "d", "text": "The producer used `acks=all`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka cannot roll back an external HTTP charge when a Kafka transaction aborts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the recommended production architecture when a Kafka consumer must mutate PostgreSQL or call an external payment API?",
+      "options": [
+        { "id": "a", "text": "At-Most-Once with `enable.auto.commit=true`" },
+        { "id": "b", "text": "At-Least-Once delivery paired with an idempotent consumer (`ON CONFLICT (event_id) DO NOTHING`) and an external `Idempotency-Key`" },
+        { "id": "c", "text": "Disable consumer offset commits completely" },
+        { "id": "d", "text": "Use `acks=0`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Recording `event_id` in a unique-constrained deduplication table inside the DB transaction prevents duplicate side effects on replays."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which delivery semantic occurs when a consumer commits offsets *before* processing the message?",
+      "options": [
+        { "id": "a", "text": "At-Least-Once" },
+        { "id": "b", "text": "At-Most-Once (if the worker crashes mid-processing, the message is lost forever)" },
+        { "id": "c", "text": "Exactly-Once" },
+        { "id": "d", "text": "Read-Committed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the offset is already committed, a restarting worker skips the unfinished message."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which delivery semantic occurs when a consumer commits offsets *after* processing the message?",
+      "options": [
+        { "id": "a", "text": "At-Most-Once" },
+        { "id": "b", "text": "At-Least-Once (if the worker crashes before committing, the message is redelivered)" },
+        { "id": "c", "text": "Zero-Delivery" },
+        { "id": "d", "text": "Best-Effort-Unordered" }
+      ],
+      "answer": ["b"],
+      "explanation": "Committing after processing ensures no message is lost, at the cost of potential redelivery on crash."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens in a transactional Kafka pipeline if you call `produce()` and `commit_transaction()` but forget `send_offsets_to_transaction()`?",
+      "options": [
+        { "id": "a", "text": "Kafka throws a syntax error" },
+        { "id": "b", "text": "Output messages commit atomically, but consumer offsets commit independently—degrading back to at-least-once" },
+        { "id": "c", "text": "Consumers switch to `read_uncommitted`" },
+        { "id": "d", "text": "All topics are compacted" }
+      ],
+      "answer": ["b"],
+      "explanation": "`send_offsets_to_transaction()` ties the consumer's `__consumer_offsets` update into the same 2PC transaction as the output records."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why must downstream consumers reading from a transactional topic set `isolation.level=read_committed`?",
+      "options": [
+        { "id": "a", "text": "Default `read_uncommitted` reads records from open or aborted transactions" },
+        { "id": "b", "text": "`read_committed` disables offset commits" },
+        { "id": "c", "text": "`read_committed` doubles partition count" },
+        { "id": "d", "text": "`read_uncommitted` drops all keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "In `read_committed` mode, consumers block at the Last Stable Offset (LSO) and skip records belonging to aborted transactions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the CLI verification step, what did `kafka-console-consumer.sh --isolation-level read_uncommitted` print that `read_committed` hid?",
+      "options": [
+        { "id": "a", "text": "`COMMITTED_CONFIRMED_DATA` only" },
+        { "id": "b", "text": "`ABORTED_SECRET_DATA` from the aborted transaction" },
+        { "id": "c", "text": "Nothing" },
+        { "id": "d", "text": "Only consumer group IDs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Aborted records remain in the log segment with an ABORT marker; `read_uncommitted` still reads them, while `read_committed` hides them."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: When committing offsets manually in Kafka, you must commit `msg.offset() + 1` rather than `msg.offset()`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A committed offset represents the *next* message offset to read on restart; committing `msg.offset()` re-reads the last message."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is \"Zombie Fencing\" in transactional Kafka producers?",
+      "options": [
+        { "id": "a", "text": "Deleting idle consumer pods in Kubernetes" },
+        { "id": "b", "text": "When a new instance calls `init_transactions()` with the same `transactional.id`, the coordinator bumps the epoch and rejects any stale instance with `ProducerFencedException`" },
+        { "id": "c", "text": "Encrypting keys with TLS" },
+        { "id": "d", "text": "Using `acks=0` for high throughput" }
+      ],
+      "answer": ["b"],
+      "explanation": "Epoch bumping on `transactional.id` prevents a GC-paused zombie from committing stale writes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the `idempotentConsumer.ts` example, why is `consumer.commitOffsets(...)` called *after* `await client.query('COMMIT')`?",
+      "options": [
+        { "id": "a", "text": "So if the PostgreSQL transaction fails and rolls back, the Kafka offset is not committed and the message will be retried" },
+        { "id": "b", "text": "Because KafkaJS forbids committing before SQL" },
+        { "id": "c", "text": "To enable `autoCommit: true`" },
+        { "id": "d", "text": "To trigger a rebalance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Committing the Kafka offset only after the DB commit succeeds preserves at-least-once durability."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `idempotentConsumer.ts`, what does `INSERT INTO processed_events ... ON CONFLICT (event_id) DO NOTHING RETURNING event_id` achieve?",
+      "options": [
+        { "id": "a", "text": "It deletes duplicate rows from Kafka" },
+        { "id": "b", "text": "If `rowCount > 0`, this is the first time seeing `event_id`; if `0`, the duplicate is safely skipped" },
+        { "id": "c", "text": "It disables PostgreSQL transactions" },
+        { "id": "d", "text": "It commits the Kafka offset automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "The `UNIQUE` constraint on `event_id` acts as an atomic idempotency gate inside the same DB transaction as the business update."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is `enable.auto.commit=true` (timer-based commit every 5s) unsuitable for financial or state-mutating pipelines?",
+      "options": [
+        { "id": "a", "text": "It only works with Avro" },
+        { "id": "b", "text": "It produces unpredictable at-most-once or at-least-once behavior depending on when the 5s timer fires relative to processing" },
+        { "id": "c", "text": "It forces `acks=0`" },
+        { "id": "d", "text": "It disables partition keys" }
+      ],
+      "answer": ["b"],
+      "explanation": "Auto-commit can advance offsets for polled records that haven't finished processing yet."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the Go transactional pipeline (`transactional_stream.go`), why is `enable.auto.commit` set to `false` on the consumer?",
+      "options": [
+        { "id": "a", "text": "Because the producer transaction manages offset commits atomically via `SendOffsetsToTransaction`" },
+        { "id": "b", "text": "Because Go does not support auto-commit" },
+        { "id": "c", "text": "To force `read_uncommitted`" },
+        { "id": "d", "text": "To skip `__consumer_offsets`" }
+      ],
+      "answer": ["a"],
+      "explanation": "In EOS pipelines, offsets must be committed exclusively through `SendOffsetsToTransaction` inside the transaction."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What blocks a `read_committed` consumer from reading beyond an open, uncommitted transaction?",
+      "options": [
+        { "id": "a", "text": "The Last Stable Offset (LSO), which only advances once the open transaction commits or aborts" },
+        { "id": "b", "text": "The `linger.ms` timer" },
+        { "id": "c", "text": "Schema Registry" },
+        { "id": "d", "text": "The heartbeat thread" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consumers in `read_committed` mode cannot read past the LSO until the transaction coordinator writes a COMMIT or ABORT marker."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: In a transactional Kafka producer, `transactional.id` should be a random UUID regenerated on every pod restart.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`transactional.id` must be a stable, persistent string per worker instance so `init_transactions()` can fence older zombies with the same ID."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Why TypeScript and Node.js for Backends",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/19-typescript-and-node-for-backend-engineers/00-why-typescript-and-node-js-for-backends/README.md",
+  "description": "Node.js architecture (V8 and libuv), I/O-bound vs CPU-bound workloads, TypeScript compile-time type erasure, and strict backend toolchain setup.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which two core C++ components power the Node.js runtime?",
+      "options": [
+        { "id": "a", "text": "SpiderMonkey and Tokio" },
+        { "id": "b", "text": "V8 (JavaScript engine) and libuv (event loop and async I/O)" },
+        { "id": "c", "text": "JVM and Netty" },
+        { "id": "d", "text": "V8 and the Python GIL" }
+      ],
+      "answer": ["b"],
+      "explanation": "Node.js pairs Google's V8 engine for executing JavaScript with libuv for cross-platform non-blocking I/O and the event loop."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does Node.js handle 10,000 concurrent idle HTTP/WebSocket connections more efficiently than a traditional thread-per-connection server?",
+      "options": [
+        { "id": "a", "text": "It compiles JavaScript directly to x86 machine code before startup" },
+        { "id": "b", "text": "It delegates socket readiness to the OS kernel (epoll/kqueue) instead of allocating an OS thread stack per connection" },
+        { "id": "c", "text": "It automatically spawns 10,000 CPU cores in the cloud" },
+        { "id": "d", "text": "It disables TCP Keep-Alive" }
+      ],
+      "answer": ["b"],
+      "explanation": "OS kernel event notification lets one Node.js process track thousands of open sockets with minimal memory overhead per connection."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens to all concurrent users if one request triggers a 500 ms synchronous CPU loop on the Node.js main thread?",
+      "options": [
+        { "id": "a", "text": "Only that single user waits 500 ms; other requests run in parallel" },
+        { "id": "b", "text": "The entire event loop stalls for 500 ms, delaying all other requests and health checks" },
+        { "id": "c", "text": "V8 automatically moves the loop to a background thread" },
+        { "id": "d", "text": "libuv kills the slow request after 50 ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "JavaScript executes on a single main thread per process, so any synchronous CPU-bound block freezes the event loop for every active connection."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "TypeScript `interface` definitions are preserved at runtime so V8 can automatically reject malformed JSON request bodies.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "TypeScript performs compile-time type erasure. Interfaces and type aliases do not exist in emitted JavaScript, so runtime validation (e.g., Zod) is still required."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which `tsconfig.json` compiler option ensures that indexing an array or record (`items[0]`, `map[key]`) includes `undefined` in the inferred type?",
+      "options": [
+        { "id": "a", "text": "strictNullChecks" },
+        { "id": "b", "text": "noUncheckedIndexedAccess" },
+        { "id": "c", "text": "skipLibCheck" },
+        { "id": "d", "text": "isolatedModules" }
+      ],
+      "answer": ["b"],
+      "explanation": "`noUncheckedIndexedAccess: true` adds `| undefined` to indexed access types, preventing uncaught runtime TypeErrors when keys or indices are missing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which workload is the BEST fit for a Node.js + TypeScript backend service?",
+      "options": [
+        { "id": "a", "text": "4K video transcoding on every HTTP request" },
+        { "id": "b", "text": "An I/O-heavy API gateway / BFF aggregating multiple downstream microservices and databases" },
+        { "id": "c", "text": "Training a large neural network in pure JavaScript" },
+        { "id": "d", "text": "Synchronous password hashing with high-cost scrypt on the main thread" }
+      ],
+      "answer": ["b"],
+      "explanation": "Node.js excels at I/O-bound orchestration where most time is spent waiting on network sockets and databases."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the default size of the `libuv` C++ worker thread pool (`UV_THREADPOOL_SIZE`)?",
+      "options": [
+        { "id": "a", "text": "1" },
+        { "id": "b", "text": "4" },
+        { "id": "c", "text": "64" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["b"],
+      "explanation": "By default, `libuv` initializes a thread pool of 4 threads for operations like `fs`, `dns.lookup()`, and async `crypto`/`zlib`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can a catastrophic backtracking regex (ReDoS) take down an entire Node.js pod's Kubernetes `/healthz` check?",
+      "options": [
+        { "id": "a", "text": "Regexes run inside the PostgreSQL database" },
+        { "id": "b", "text": "Regex matching runs synchronously on the V8 main thread, starving the event loop from answering `/healthz`" },
+        { "id": "c", "text": "Regexes delete the `dist/` folder" },
+        { "id": "d", "text": "Kubernetes blocks regexes in HTTP headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "A CPU-bound regex lockups the single V8 thread, preventing the event loop from ticking and responding to liveness probes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `tsc --noEmit` do in a CI pipeline?",
+      "options": [
+        { "id": "a", "text": "Deletes unused `node_modules` packages" },
+        { "id": "b", "text": "Runs full TypeScript type checking without writing `.js` output files" },
+        { "id": "c", "text": "Starts the HTTP server on port 3000" },
+        { "id": "d", "text": "Converts CommonJS files to ESM" }
+      ],
+      "answer": ["b"],
+      "explanation": "`tsc --noEmit` validates all types across the project and exits non-zero on errors without emitting compiled files."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Unlike `tsc`, `tsx` and `esbuild` perform full cross-file TypeScript type checking before running your code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`tsx` and `esbuild` strip TypeScript syntax for fast execution but do not perform type checking; you still need `tsc --noEmit`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Node.js built-in API measures event loop delay/lag so you can alert before CPU starvation causes 504 timeouts?",
+      "options": [
+        { "id": "a", "text": "fs.watchFile" },
+        { "id": "b", "text": "monitorEventLoopDelay from node:perf_hooks" },
+        { "id": "c", "text": "http.get" },
+        { "id": "d", "text": "path.resolve" }
+      ],
+      "answer": ["b"],
+      "explanation": "`monitorEventLoopDelay()` in `node:perf_hooks` samples how long the event loop takes between ticks, exposing synchronous blocking."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `package.json` + `tsconfig.json` pairing is recommended for modern Node.js 22+ ESM backends?",
+      "options": [
+        { "id": "a", "text": "`\"type\": \"commonjs\"` with `\"module\": \"AMD\"`" },
+        { "id": "b", "text": "`\"type\": \"module\"` with `\"module\": \"NodeNext\"` and `\"moduleResolution\": \"NodeNext\"`" },
+        { "id": "c", "text": "`\"type\": \"module\"` with `\"target\": \"ES5\"`" },
+        { "id": "d", "text": "No `package.json` at all" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting `\"type\": \"module\"` in `package.json` and `NodeNext` in `tsconfig.json` aligns TypeScript's module resolution with Node.js native ESM."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does `as CreateUserDto` in TypeScript NOT provide runtime security?",
+      "options": [
+        { "id": "a", "text": "`as` encrypts the request body" },
+        { "id": "b", "text": "`as` is a compile-time assertion that is completely erased in the emitted JavaScript" },
+        { "id": "c", "text": "`as` only works on numbers" },
+        { "id": "d", "text": "`as` forces Node.js to run in strict mode" }
+      ],
+      "answer": ["b"],
+      "explanation": "Type assertions (`as`) only silence the TypeScript compiler; they perform zero runtime checks or transformations."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which operations in Node.js use the `libuv` thread pool rather than pure OS kernel socket polling?",
+      "options": [
+        { "id": "a", "text": "TCP socket reads and writes" },
+        { "id": "b", "text": "Filesystem operations (`node:fs`), `dns.lookup()`, and async `crypto` hashing" },
+        { "id": "c", "text": "Array `.map()` and `.filter()`" },
+        { "id": "d", "text": "`JSON.stringify()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "File I/O, `dns.lookup()`, and async crypto/compression offload work to `libuv`'s thread pool, whereas TCP sockets use OS kernel polling directly."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using `npm ci` in a Dockerfile guarantees deterministic dependency installation from `package-lock.json`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`npm ci` installs exact versions from `package-lock.json` and fails if `package.json` and the lockfile are out of sync."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What advantage does Node.js 22+ `--experimental-strip-types` (native type stripping) offer?",
+      "options": [
+        { "id": "a", "text": "It lets Node.js execute `.ts` files with erasable type syntax directly without a separate transpiler step" },
+        { "id": "b", "text": "It enables multi-threaded JavaScript execution on all CPU cores automatically" },
+        { "id": "c", "text": "It replaces `tsc --noEmit` for full static type checking" },
+        { "id": "d", "text": "It turns JavaScript into Rust" }
+      ],
+      "answer": ["a"],
+      "explanation": "Native type stripping removes erasable TypeScript annotations on load, though you still run `tsc --noEmit` for static type checking."
+    }
+  ]
+}

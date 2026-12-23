@@ -1,0 +1,211 @@
+{
+  "title": "Validation and Error Handling",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/19-typescript-and-node-for-backend-engineers/04-validation-and-error-handling/README.md",
+  "description": "Runtime boundary validation with Zod, z.infer, mass-assignment prevention, typed AppError vs Result<T, E>, and RFC 9457 Problem Details.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does `const input = req.body as CreateUserInput` fail to protect a Node.js API from malformed client JSON?",
+      "options": [
+        { "id": "a", "text": "Because `as` only works on GET requests" },
+        { "id": "b", "text": "Because TypeScript assertions are erased at compile time and perform zero runtime checks" },
+        { "id": "c", "text": "Because `req.body` is always a `Buffer`" },
+        { "id": "d", "text": "Because V8 ignores `const` variables" }
+      ],
+      "answer": ["b"],
+      "explanation": "Type assertions are purely compile-time hints; runtime validation with a library like Zod or Valibot is required at every I/O boundary."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does `z.infer<typeof OrderSchema>` improve maintainability in a TypeScript backend?",
+      "options": [
+        { "id": "a", "text": "It generates SQL migrations automatically" },
+        { "id": "b", "text": "It derives the static TypeScript type from the runtime Zod schema so they never drift out of sync" },
+        { "id": "c", "text": "It encrypts the schema in production" },
+        { "id": "d", "text": "It replaces ESLint" }
+      ],
+      "answer": ["b"],
+      "explanation": "`z.infer` uses the runtime schema as the single source of truth for both validation and TypeScript types."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "An endpoint passes `req.body` directly into `db.users.update({ data: req.body })`, allowing a user to send `\"role\": \"admin\"`. What is this vulnerability called?",
+      "options": [
+        { "id": "a", "text": "DNS cache poisoning" },
+        { "id": "b", "text": "Mass assignment (Broken Object Property Level Authorization)" },
+        { "id": "c", "text": "TCP SYN flood" },
+        { "id": "d", "text": "Cross-site scripting (XSS)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mass assignment occurs when unvalidated client properties are bound directly to internal data models; strict schema parsing strips unexpected keys."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which `Content-Type` header is defined by RFC 9457 for standardized HTTP API error payloads?",
+      "options": [
+        { "id": "a", "text": "`text/plain`" },
+        { "id": "b", "text": "`application/problem+json`" },
+        { "id": "c", "text": "`application/octet-stream`" },
+        { "id": "d", "text": "`multipart/form-data`" }
+      ],
+      "answer": ["b"],
+      "explanation": "RFC 9457 specifies `application/problem+json` with standard fields like `type`, `title`, `status`, `detail`, and `instance`."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "In production, returning `err.stack` and raw database error messages in `500` responses is recommended so frontend developers can debug faster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Stack traces and raw SQL errors leak internal file paths, schema details, and potential secrets; log them server-side and return a safe message + `requestId`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the difference between `schema.parse(input)` and `schema.safeParse(input)` in Zod?",
+      "options": [
+        { "id": "a", "text": "`parse` throws a `ZodError` on failure, while `safeParse` returns a discriminated `{ success: boolean }` result object" },
+        { "id": "b", "text": "`safeParse` skips type checking" },
+        { "id": "c", "text": "`parse` is asynchronous and returns a Promise" },
+        { "id": "d", "text": "`safeParse` mutates the input in place" }
+      ],
+      "answer": ["a"],
+      "explanation": "`safeParse` avoids throwing exceptions for expected invalid-input control flow, returning `{ success: true, data }` or `{ success: false, error }`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which HTTP status code is most appropriate when JSON syntax is valid, but a field fails business/schema validation (e.g., `quantity: -5`)?",
+      "options": [
+        { "id": "a", "text": "`200 OK`" },
+        { "id": "b", "text": "`422 Unprocessable Entity` (or `400 Bad Request`)" },
+        { "id": "c", "text": "`502 Bad Gateway`" },
+        { "id": "d", "text": "`301 Moved Permanently`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`422` (or `400`) signals a client validation failure, whereas `5xx` indicates a server bug or outage."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the main advantage of returning `Result<T, E>` over `throw new Error()` in core domain functions?",
+      "options": [
+        { "id": "a", "text": "The TypeScript compiler forces callers to handle the error branch explicitly because errors appear in the return type" },
+        { "id": "b", "text": "`Result<T, E>` automatically retries failed HTTP calls" },
+        { "id": "c", "text": "`Result<T, E>` runs on a separate thread" },
+        { "id": "d", "text": "`throw` is not supported in TypeScript" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unlike thrown exceptions (which are invisible in TypeScript function signatures), `Result<T, E>` encodes possible failures directly in the type system."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Zod, what happens by default when an object contains extra keys not defined in `z.object({ email: z.string() })`?",
+      "options": [
+        { "id": "a", "text": "Zod strips the extra keys from the parsed output (use `.strict()` to reject them instead)" },
+        { "id": "b", "text": "Zod copies all extra keys to `process.env`" },
+        { "id": "c", "text": "Zod crashes the Node.js process" },
+        { "id": "d", "text": "Zod converts extra keys into arrays" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default `z.object()` strips unrecognized keys during parsing, protecting downstream code from unexpected properties."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should `req.query` and `req.params` ALSO be validated with schemas, not just `req.body`?",
+      "options": [
+        { "id": "a", "text": "Query parameters arrive as strings (or string arrays) and can contain invalid numbers, negative limits, or malformed UUIDs" },
+        { "id": "b", "text": "Query parameters are always encrypted" },
+        { "id": "c", "text": "`req.params` is only available in Python" },
+        { "id": "d", "text": "Browsers validate `req.query` automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Query strings are untrusted user input—e.g. `?limit=99999999` or `?limit=abc` must be coerced (`z.coerce.number()`) and bounded."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "An operational error (such as `NotFoundError` returning `404`) should be logged at `error` level and page the on-call engineer like a `500` crash.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Expected `4xx` operational errors are normal client mistakes and should be logged at `info`/`warn` level, reserving `error` alerts for `5xx` bugs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which validation library compiles schemas to JSON Schema for Ajv and is the default choice in Fastify for maximum throughput?",
+      "options": [
+        { "id": "a", "text": "TypeBox" },
+        { "id": "b", "text": "Lodash" },
+        { "id": "c", "text": "Chalk" },
+        { "id": "d", "text": "Prettier" }
+      ],
+      "answer": ["a"],
+      "explanation": "TypeBox produces standard JSON Schema objects that Fastify compiles with Ajv while still inferring full TypeScript types."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a `catch (err: unknown)` block, what is the safest first step before reading `err.message`?",
+      "options": [
+        { "id": "a", "text": "Check `err instanceof AppError` or `err instanceof Error`" },
+        { "id": "b", "text": "Cast `(err as any).message`" },
+        { "id": "c", "text": "Call `JSON.parse(err)`" },
+        { "id": "d", "text": "Ignore `err` completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "In JavaScript, anything can be thrown (strings, numbers, objects); narrowing with `instanceof` ensures safe property access."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In RFC 9457 Problem Details, which field identifies the specific occurrence of the error (often mapped to the request ID or URI)?",
+      "options": [
+        { "id": "a", "text": "`instance`" },
+        { "id": "b", "text": "`stack`" },
+        { "id": "c", "text": "`sql`" },
+        { "id": "d", "text": "`password`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`instance` identifies the specific occurrence of the problem, making it ideal for correlating with `requestId` in server logs."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "When using `z.coerce.number()` for query parameters like `?page=2`, Zod converts the string `'2'` into the number `2` before running `.int().min(1)`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`z.coerce.number()` coerces string query values into numbers before applying numeric constraints."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should a backend service include a centralized global error handler at the end of its HTTP middleware chain?",
+      "options": [
+        { "id": "a", "text": "To ensure every unhandled exception or rejected Promise is formatted consistently and never leaks raw stack traces" },
+        { "id": "b", "text": "To disable HTTP status codes" },
+        { "id": "c", "text": "To skip route validation" },
+        { "id": "d", "text": "To restart the database on every `404`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single global error boundary guarantees uniform JSON error shapes, proper logging, and zero stack-trace leaks."
+    }
+  ]
+}

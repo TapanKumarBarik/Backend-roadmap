@@ -1,8 +1,31 @@
 # Module 05: Performance and Benchmarking
 
+<!-- hero: hld -->
+**Track 16: gRPC Deep Dive · Lesson 6 of 7** · Prerequisites: [00-protobuf-schema-design-and-evolution](../00-protobuf-schema-design-and-evolution/README.md), [02-production-serving-health-lb-and-keepalive](../02-production-serving-health-lb-and-keepalive/README.md), [Latency, Throughput & Saturation](../../01-request-response-fundamentals/04-latency-throughput-and-saturation/README.md)
+
+> [!sixty]
+> 1. **"gRPC is 10× faster than REST" is usually a benchmark artifact.** Comparing persistent HTTP/2 gRPC channels against unpooled `requests.get()` REST calls measures TCP/TLS handshakes, not protocol speed.
+> 2. **In database-backed services, serialization is noise (~0.3 ms vs. ~25 ms SQL).** Adopt gRPC for strict contracts, codegen, and streaming—not for phantom 10× end-to-end speedups.
+> 3. **Always run open-loop benchmarks (`ghz --rps`), not just closed-loop (`-c 50`).** Closed-loop generators wait for responses before sending the next request, hiding queue buildup via coordinated omission.
+> 4. **Little's Law ($L = \lambda \times W$) bounds your concurrency.** A 16-worker pool handling 20 ms queries saturates at $16 / 0.02 = 800\text{ RPS}$; extra offered load queues and explodes p99 latency.
+> 5. **Report p95/p99 latencies and verify 0% errors before trusting throughput.** Also avoid Gzip compression on small (< 1 KB) LAN payloads where CPU cost exceeds wire savings.
+
 > [!TIP]
 > **The Golden Rule of gRPC Benchmarking:**
 > "gRPC is 10× faster than REST" is an industry myth born of flawed benchmarks that compare persistent gRPC channels against unpooled HTTP/1.1 connections. In real-world systems where handlers query a database, serialization is negligible (~0.3ms vs ~25ms SQL latency). Never measure closed-loop concurrency alone (which conceals tail queueing via self-throttling)—always benchmark open-loop load (`ghz --rps`), report p95/p99 percentiles instead of means, and verify zero error rates before trusting throughput numbers.
+
+## Roadmap
+
+Many teams spend months migrating REST services to gRPC expecting a 10× latency drop, only to see p99 drop by 1%. Flawed benchmarks—unpooled REST clients, concurrency=1 runs, and closed-loop coordinated omission—hide where time is actually spent.
+
+After this lecture you will be able to:
+- Separate real gRPC advantages (HTTP/2 multiplexing, compact binary framing, HPACK) from flawed strawman benchmarks.
+- Design fair three-way benchmarks comparing Naive REST, Pooled REST, and persistent gRPC channels under identical DB workloads.
+- Avoid coordinated omission by running open-loop load tests (`ghz --rps`) and applying Little's Law ($L = \lambda \times W$) to thread/worker pools.
+- Tune Go, Node.js, and Python gRPC servers (`InitialWindowSize`, `MaxConcurrentStreams`, `grpc.so_reuseport`) without hurting latency via unnecessary compression.
+
+> [!key]
+> Benchmark fairly against pooled REST with identical backend I/O, use open-loop `ghz --rps` tests to catch queue collapse, and judge results by p95/p99 latency at 0% error rate.
 
 ```mermaid
 sequenceDiagram
@@ -24,6 +47,12 @@ sequenceDiagram
 ## 1. Where gRPC Wins (and Where It Doesn't)
 
 gRPC derives its performance advantages from four specific architectural mechanisms:
+
+> [!model]
+> Think of **closed-loop vs. open-loop benchmarking** like **a tollbooth vs. a highway**: in closed-loop (`-c 50`), only 50 cars exist and a new car enters only when one exits—so traffic never backs up even if the booth slows down. In open-loop (`--rps 2500`), cars arrive at 2,500/sec regardless of whether earlier cars cleared the booth, immediately revealing the queue explosion at saturation.
+
+> [!pitfall]
+> **Benchmarking at `concurrency = 1`, using unpooled REST clients, or enabling Gzip on < 1 KB payloads.** `concurrency = 1` leaves HTTP/2 multiplexing idle; unpooled REST measures TCP/TLS handshakes instead of JSON vs. Protobuf; and Gzip on tiny LAN payloads burns hundreds of microseconds of CPU to save a few dozen bytes.
 
 ```mermaid
 flowchart TD
@@ -327,4 +356,77 @@ In closed-loop testing (`-c 50`), the load generator only issues a new request a
 
 **CPU vs. Wire Overhead Tradeoff:**
 For small payloads (e.g., standard microservice JSON or Protobuf messages under 1 KB), CPU compression algorithms (such as Gzip or Deflate) add several hundred microseconds of CPU encoding and decoding overhead while saving only a few dozen bytes on the wire. Over low-latency datacenter networks (10 Gbps LAN), the CPU compression penalty far exceeds any network transmission savings, degrading both p99 latency and server throughput.
+</details>
+
+---
+
+> [!cheatsheet] gRPC Performance & Benchmarking — Master Cheat Sheet
+> ### 1. Fair Benchmark Rules
+> - **Compare fairly:** Benchmark gRPC against **Pooled REST** (HTTP/1.1 Keep-Alive), not unpooled `requests.get()`.
+> - **Isolate real work:** Include identical DB/cache I/O in both handlers; pure echo benchmarks exaggerate serialization savings.
+> - **Open-loop load:** Use `ghz --rps <rate>` to prevent coordinated omission; inspect p95/p99 and status code distribution.
+> - **Little's Law:** $L = \lambda \times W$ (Concurrency = Throughput × Latency).
+>
+> ### 2. Server Tuning Checklist
+> - [ ] Verify `concurrency > 1` across persistent HTTP/2 connections so multiplexing is exercised
+> - [ ] Size Go HTTP/2 flow-control windows (`InitialWindowSize`, `InitialConnWindowSize`) and `MaxConcurrentStreams`
+> - [ ] Scale Python gRPC across CPU cores using `multiprocessing` + `grpc.so_reuseport`
+> - [ ] Disable Gzip compression on small (< 1 KB) low-latency LAN payloads
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do many "gRPC is 10× faster than REST" benchmarks fail to translate to production?**  
+> They typically compare a persistent HTTP/2 gRPC channel against an unpooled HTTP/1.1 REST client (paying TCP + TLS handshake costs on every REST call) or use mock handlers with no DB I/O. In production, pooled REST reuses sockets and handlers spend ~95% of latency waiting on databases, making serialization differences (~0.3 ms) negligible.
+
+> [!interview]
+> **What is coordinated omission in closed-loop load testing, and how do you avoid it?**  
+> In closed-loop tests (`-c 50`), each virtual user waits for a response before sending the next request—so when the server slows down, the client automatically throttles its arrival rate and hides queueing delay. Avoid it with open-loop load generation (`ghz --rps 2500`), which injects requests at a fixed rate regardless of server stalls.
+
+> [!interview]
+> **How do you scale a CPU-bound or synchronous Python gRPC server across multiple cores?**  
+> A single Python process is constrained by the GIL for CPU work and thread-pool size (`max_workers`). Spawn one worker process per CPU core via `multiprocessing` and set `("grpc.so_reuseport", 1)` so the OS kernel load-balances incoming connections across all processes bound to the same port.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question gRPC Performance and Benchmarking Quiz](/practice/quiz/backend-grpc-performance-and-benchmarking/).
+
+<details>
+<summary><strong>1. Why does comparing a gRPC channel against Python `requests.get()` without a `Session` produce misleading results?</strong></summary>
+
+Unpooled `requests.get()` opens a new TCP and TLS connection on every call, measuring handshake overhead rather than Protobuf vs. JSON protocol speed.
+</details>
+
+<details>
+<summary><strong>2. What does `ghz --rps 2500 -z 30s` test that `-c 50` does not?</strong></summary>
+
+Open-loop constant arrival rate—it keeps sending 2,500 requests/sec even when the server slows down, exposing true queueing and p99 latency collapse.
+</details>
+
+<details>
+<summary><strong>3. Using Little's Law, what is the max throughput of a 16-thread synchronous server if each DB query takes 20 ms?</strong></summary>
+
+$\lambda = L / W = 16 / 0.02\text{ s} = 800\text{ RPS}$; any higher arrival rate queues and spikes p99 latency.
+</details>
+
+<details>
+<summary><strong>4. Why does benchmarking gRPC at `concurrency = 1` hide HTTP/2's main advantage?</strong></summary>
+
+With only one in-flight call at a time, HTTP/2 stream multiplexing is never used.
+</details>
+
+<details>
+<summary><strong>5. How does Python's `grpc.so_reuseport` option help throughput?</strong></summary>
+
+It allows multiple worker processes to bind the same port (`:50051`) so the kernel distributes connections across CPU cores, bypassing single-process GIL limits.
+</details>
+
+<details>
+<summary><strong>6. When does enabling Gzip compression on gRPC calls hurt performance?</strong></summary>
+
+On small (< 1 KB) messages over fast datacenter networks, where CPU compression/decompression time exceeds the bytes saved on the wire.
 </details>

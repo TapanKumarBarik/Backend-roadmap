@@ -1,0 +1,213 @@
+{
+  "title": "Operating Kafka: Lag, Sizing and Reliability",
+  "topic": "backend",
+  "difficulty": "advanced",
+  "module": "backend/17-kafka-and-streaming/06-operating-kafka-lag-sizing-and-reliability/README.md",
+  "description": "Per-partition time lag and derivative alerting, partition capacity sizing, over-partitioning trade-offs, poison-pill Dead-Letter Queues (DLQ), and unclean leader election risks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is alerting on `sum(kafka_consumergroup_lag)` across a consumer group an operational anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Prometheus cannot sum integers" },
+        { "id": "b", "text": "Healthy partitions with fluctuating near-zero lag mask a single frozen poison-pill partition for hours" },
+        { "id": "c", "text": "Consumer groups do not report per-partition lag" },
+        { "id": "d", "text": "Aggregate lag always equals zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "In a 48-partition topic, 47 healthy partitions hide 1 stalled partition in the sum; use `max by (partition)` instead."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should consumer lag be converted to time (`lag_seconds = lag_records / processing_rate`) rather than judged by raw record count?",
+      "options": [
+        { "id": "a", "text": "10,000 records at 20,000 msg/s is 0.5s of lag (healthy), while 500 records at 2 msg/s is 4.1 minutes (severe)" },
+        { "id": "b", "text": "Kafka stores timestamps in `lag_seconds`" },
+        { "id": "c", "text": "Raw record count is always negative" },
+        { "id": "d", "text": "`lag_seconds` disables rebalancing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-normalized lag reveals whether a consumer is actually falling behind real time regardless of topic throughput."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a sustained positive `deriv(kafka_consumergroup_lag[10m]) > 0` indicate?",
+      "options": [
+        { "id": "a", "text": "The consumer is catching up" },
+        { "id": "b", "text": "Ingestion rate exceeds consumption rate and lag is growing unboundedly" },
+        { "id": "c", "text": "All partitions are offline" },
+        { "id": "d", "text": "Compaction is complete" }
+      ],
+      "answer": ["b"],
+      "explanation": "A positive lag derivative means the consumer cannot keep up with incoming traffic and needs scaling or unblocking."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which broker metric triggers a P0 critical alert because one or more partitions have no leader?",
+      "options": [
+        { "id": "a", "text": "`UnderReplicatedPartitions > 0`" },
+        { "id": "b", "text": "`OfflinePartitionsCount > 0`" },
+        { "id": "c", "text": "`kafka_consumer_dlq_routed_total`" },
+        { "id": "d", "text": "`linger_ms`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`OfflinePartitionsCount > 0` means reads and writes to those partitions are failing immediately."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `ActiveControllerCount != 1` on a Kafka cluster indicate?",
+      "options": [
+        { "id": "a", "text": "Normal rolling upgrade" },
+        { "id": "b", "text": "P0 critical failure: either no controller (`0`) or split-brain (`> 1`)" },
+        { "id": "c", "text": "A consumer rebalance" },
+        { "id": "d", "text": "High compression ratio" }
+      ],
+      "answer": ["b"],
+      "explanation": "A healthy Kafka cluster must always have exactly 1 active controller."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the partition sizing formula `Partitions = max(T/P, T/C, K) * 1.3`, why is a `1.3x` headroom multiplier included?",
+      "options": [
+        { "id": "a", "text": "To reserve 30% for `.index` files" },
+        { "id": "b", "text": "Because changing partition count later alters `hash(key) % N` and breaks per-key FIFO ordering" },
+        { "id": "c", "text": "Because Kafka requires multiples of 13" },
+        { "id": "d", "text": "To force eager rebalancing" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sizing up front with headroom avoids having to add partitions later on keyed topics."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What are the hidden operational costs of extreme over-partitioning (e.g., 8,000 partitions per broker)?",
+      "options": [
+        { "id": "a", "text": "Zero cost; partitions are free" },
+        { "id": "b", "text": "More open `.log`/`.index` file handles, fragmented producer batching memory, and ~20× slower broker failover/leader elections" },
+        { "id": "c", "text": "Topics switch to `acks=0`" },
+        { "id": "d", "text": "Schema Registry stops caching" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each partition consumes file descriptors, accumulator memory, and leader-election time during broker restarts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Six-Hour Poison Pill Blackout war story, how did a single malformed Unicode record freeze Partition 7?",
+      "options": [
+        { "id": "a", "text": "The consumer caught `Exception`, slept, and retried the exact same offset indefinitely without routing to a DLQ or advancing" },
+        { "id": "b", "text": "The broker deleted Partition 7" },
+        { "id": "c", "text": "`unclean.leader.election` was false" },
+        { "id": "d", "text": "The producer used `lz4` compression" }
+      ],
+      "answer": ["a"],
+      "explanation": "Infinite retries on a permanent decode error block the partition forever."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Enabling `unclean.leader.election.enable=true` protects durability by waiting for all ISR replicas before electing a leader.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`unclean.leader.election.enable=true` allows an out-of-sync lagging replica to become leader, silently truncating committed messages."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should a resilient consumer handle transient errors (e.g., DB timeout) vs. permanent errors (e.g., malformed JSON)?",
+      "options": [
+        { "id": "a", "text": "Drop both silently" },
+        { "id": "b", "text": "Retry transient errors with bounded exponential backoff; route permanent errors immediately to a DLQ and commit the offset" },
+        { "id": "c", "text": "Retry permanent errors forever" },
+        { "id": "d", "text": "Restart the Kafka broker" }
+      ],
+      "answer": ["b"],
+      "explanation": "Error classification avoids wasting retries on unparseable payloads while tolerating brief network blips."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which diagnostic headers should be attached when routing a failed record to a Dead-Letter Queue (`orders.DLQ`)?",
+      "options": [
+        { "id": "a", "text": "Only the current timestamp" },
+        { "id": "b", "text": "`original_topic`, `original_partition`, `original_offset`, `error_reason`, and `failed_at`" },
+        { "id": "c", "text": "Only the consumer's IP address" },
+        { "id": "d", "text": "No headers are needed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Preserving origin coordinates and error details enables rapid triage and replay from the DLQ."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What consistency trade-off do you accept when routing a poison pill to a DLQ and committing the offset?",
+      "options": [
+        { "id": "a", "text": "Subsequent events for that same key (e.g., `CloseAccount` after a failed `DebitAccount`) are processed out of order relative to the skipped event" },
+        { "id": "b", "text": "All partitions stop processing" },
+        { "id": "c", "text": "Schema IDs are reset" },
+        { "id": "d", "text": "Compression is disabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping a key's failed message breaks per-key sequentiality; strict state machines must pause and page instead."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Go `ResilientConsumer` example, what happens after `rc.routeToDLQ(msg, err)` finishes?",
+      "options": [
+        { "id": "a", "text": "It calls `rc.consumer.CommitMessage(msg)` so the partition advances past the poison pill" },
+        { "id": "b", "text": "It seeks back to offset 0" },
+        { "id": "c", "text": "It panics and exits" },
+        { "id": "d", "text": "It retries `msg` 100 more times" }
+      ],
+      "answer": ["a"],
+      "explanation": "Committing the offset after durable DLQ `Flush()` unblocks the partition for subsequent valid records."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `UnderReplicatedPartitions > 0` for 5 minutes indicate?",
+      "options": [
+        { "id": "a", "text": "One or more broker replicas fell out of the In-Sync Replica (ISR) set, degrading fault tolerance" },
+        { "id": "b", "text": "Consumers are ahead of producers" },
+        { "id": "c", "text": "DLQ is empty" },
+        { "id": "d", "text": "All partitions have 0 lag" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sustained under-replicated partitions warn of broker disk/network issues or overloaded followers falling out of ISR."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the CLI verification step, why did `ord-4` and `ord-5` succeed even though `ord-3` was `POISON_PILL`?",
+      "options": [
+        { "id": "a", "text": "The consumer routed `ord-3` to `orders.DLQ` with diagnostic headers and committed its offset, unblocking the partition" },
+        { "id": "b", "text": "Kafka deleted `ord-3` automatically" },
+        { "id": "c", "text": "`ord-4` and `ord-5` bypassed Kafka" },
+        { "id": "d", "text": "Auto-commit skipped `ord-3` before polling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolating `ord-3` into `orders.DLQ` prevented head-of-line blocking for `ord-4` and `ord-5`."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: `kafka_consumer_dlq_routed_total` should be monitored with `rate() > 0` so operators are alerted whenever poison pills are quarantined.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Routing to a DLQ keeps the pipeline moving, but `rate(kafka_consumer_dlq_routed_total) > 0` alerts engineers to inspect and fix the root cause."
+    }
+  ]
+}

@@ -1,21 +1,43 @@
 # Module 07: Capstone Project — Production Event-Driven Order Processing System
 
-> **Status:** Production Capstone  
-> **Difficulty:** Advanced Distributed Systems  
-> **Estimated Time:** 8–12 Hours  
-> **Prerequisites:** Modules 00 through 06 (Producer Internals, Consumer Groups, EOS Transactions, Schema Evolution, Log Compaction, Windowed Streaming, SRE Lag Operations)
+<!-- hero: hld -->
+**Track 17: Kafka & Streaming · Lesson 8 of 8** · Prerequisites: [00-producer-internals](../00-producer-internals-acks-idempotence-and-partitioning/README.md), [01-consumer-groups](../01-consumer-groups-and-rebalancing-in-depth/README.md), [02-delivery-semantics](../02-delivery-semantics-and-exactly-once/README.md), [03-schemas-and-evolution](../03-schemas-and-evolution-with-schema-registry/README.md), [04-retention-compaction](../04-retention-compaction-and-topics-as-state/README.md), [05-stream-processing](../05-stream-processing-windows-joins-and-state/README.md), [06-operating-kafka](../06-operating-kafka-lag-sizing-and-reliability/README.md)
 
----
+> [!sixty]
+> 1. **Use deterministic `transactional.id` (`payment-processor-${INSTANCE_ID}`) + `group.instance.id`.** Random UUIDs defeat Kafka zombie fencing and allow partitioned pods to double-charge customers.
+> 2. **Co-partition `orders`, `payments`, and `inventory-state` (6 partitions each).** Matching partition counts allow local stream joins and deterministic per-order ordering.
+> 3. **Isolate mutable KV state in compacted `inventory-state` (`cleanup.policy=compact`).** Event logs (`orders`, `payments`) use `cleanup.policy=delete` to preserve full history.
+> 4. **Route poison pills to `orders.DLQ` with diagnostic headers inside the transaction.** Committing the offset alongside the DLQ produce unblocks the partition without losing malformed payloads.
+> 5. **Verify EOS with `isolation.level=read_committed` and expect extra LEO offsets.** Transaction control markers occupy physical offsets in `payments`, which `read_committed` consumers filter out automatically.
 
 > [!TIP]
 > **The Golden Rule of Event-Driven Systems**  
 > In event-driven distributed architectures, decoupling is an illusion unless transport, processing semantics, and failure domains are explicitly bounded. Never rely on incidental network reliability or default client parameters: every business event must carry deterministic idempotency keys, produce within explicit transactions or outbox patterns, isolate state mutations into compacted logs, route poison pills into header-annotated Dead Letter Queues (DLQ) without stalling partition progress, and measure queue health via consumer lag rate of change ($d\text{Lag}/dt$) rather than static message counts.
+
+## Roadmap
+
+Individual Kafka features—idempotence, static membership, EOS transactions, compaction, DLQs, and lag telemetry—are easy to configure in isolation, yet real production outages happen where those mechanisms intersect under pod crashes and poison pills.
+
+After this lecture you will be able to:
+- Architect a four-service Kafka event-driven system (`Ingest`, `Payment Processor`, `Inventory Projector`, `Analytics / SRE Monitor`) with co-partitioned topics.
+- Combine deterministic `transactional.id` + `group.instance.id` + `read_committed` to survive `kill -9` crashes with zero duplicates.
+- Rebuild in-memory `inventory-state` from offset `0` on compacted topics and quarantine poison pills into `orders.DLQ`.
+- Explain why raw `kafka-get-offsets.sh` LEO exceeds `read_committed` message counts due to Transaction Control Markers.
+
+> [!key]
+> Bind deterministic `transactional.id` and `group.instance.id` per worker, co-partition stream/table topics, route poison pills to a header-annotated DLQ, and verify zero duplicates under `read_committed`.
 
 ---
 
 ## 1. System Topology & Architecture
 
 The system coordinates four autonomous services around Apache Kafka, demonstrating the integration of all previous module concepts:
+
+> [!model]
+> Think of this **four-service Kafka topology** like **an automated fulfillment warehouse**: `Ingest` stamps every box with a unique tracking barcode (`order_id`) and puts it on the `orders` conveyor (`acks=all`); `Payment Processor` moves valid boxes atomically to `payments` or diverts damaged boxes to the `orders.DLQ` quarantine bin; `Inventory Projector` maintains a live stock clipboard from `inventory-state`; and `SRE Lag Monitor` watches the speed of every individual lane (`dLag/dt`).
+
+> [!pitfall]
+> **Generating random `transactional.id` values per pod startup.** In the Ghost Offset Incident, random UUIDs (`tx-rand-1`, `tx-rand-2`) disabled Kafka's epoch-based zombie fencing, letting a partitioned old pod and its replacement both charge 1,420 customers twice.
 
 #### Core Order, Payment & DLQ Pipeline
 
@@ -1182,3 +1204,76 @@ You have completed the Kafka & Streaming Systems track. You understand topic log
 - [← Back to Module 06: Operating Kafka: Lag, Sizing, and Reliability](../06-operating-kafka-lag-sizing-and-reliability/README.md)
 - [Back to Kafka & Streaming Overview](../README.md)
 - [Proceed to Track 2 Step 5: System Design Interview Practice](../../14-system-design-interview-practice/README.md)
+
+---
+
+> [!cheatsheet] Event-Driven Order Processing System — Master Cheat Sheet
+> ### 1. Topic & Service Architecture
+> - **`orders` & `payments`:** 6 partitions, `cleanup.policy=delete`, `retention.ms=7d`, keyed by `order_id` (co-partitioned).
+> - **`inventory-state`:** 6 partitions, `cleanup.policy=compact`, `segment.ms=10000`, keyed by `sku`.
+> - **`orders.DLQ`:** 3 partitions, `cleanup.policy=delete`, `retention.ms=30d`, carries `original_*` headers.
+>
+> ### 2. Capstone Production Checklist
+> - [ ] Use deterministic `transactional.id` (`payment-processor-${INSTANCE_ID}`) + `group.instance.id`
+> - [ ] Enable `enable.idempotence=true` and `acks=all` on `Ingest`
+> - [ ] Configure `isolation.level=read_committed` on `payments` and `orders` consumers
+> - [ ] Route unparseable records to `orders.DLQ` with diagnostic headers inside the transaction
+> - [ ] Monitor per-partition lag rate of change ($d\text{Lag}/dt$) rather than aggregate group sums
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did generating random `transactional.id` UUIDs cause 1,420 duplicate charges during a 90-second network partition?**  
+> Kafka's Transaction Coordinator only fences a stale zombie producer when a replacement calls `initTransactions()` with the **same** `transactional.id`. Random UUIDs (`tx-rand-1`, `tx-rand-2`) looked like two independent producers, allowing both pods to commit concurrently.
+
+> [!interview]
+> **Why does `kafka-get-offsets.sh` report 215 offsets on `payments` when exactly 200 orders were processed?**  
+> Each committed Kafka transaction writes an internal **Transaction Control Marker** record to the partition log, advancing the physical Log End Offset (LEO) by 15 extra offsets across the 6 partitions. `read_committed` consumers filter out control markers at the protocol level and receive exactly 200 order records.
+
+> [!interview]
+> **How does the Inventory Projector converge to the exact latest stock state on startup even before background log compaction runs?**  
+> It replays `inventory-state` sequentially from offset `0` to the High Watermark in strict partition offset order. Assigning `state[key] = val` overwrites older values with newer offsets in memory regardless of whether disk segments have been compacted yet.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Production Event-Driven Order Processing System Quiz](/practice/quiz/backend-kafka-project-event-driven/).
+
+<details>
+<summary><strong>1. Why must `orders` and `payments` both have 6 partitions and use `order_id` as the partition key?</strong></summary>
+
+Co-partitioning ensures matching `order_id` events map to the exact same partition index on both topics for deterministic stream joins.
+</details>
+
+<details>
+<summary><strong>2. What prevents a partitioned zombie `Payment Processor` pod from committing after a replacement pod takes over?</strong></summary>
+
+A deterministic `transactional.id` (`payment-processor-${INSTANCE_ID}`): `initTransactions()` bumps the epoch and fences the old pod with `ProducerFencedException`.
+</details>
+
+<details>
+<summary><strong>3. Which `cleanup.policy` is used for `inventory-state` vs. `orders`?</strong></summary>
+
+`compact` for `inventory-state` (latest state per `sku`) and `delete` for `orders` (immutable 7-day event log).
+</details>
+
+<details>
+<summary><strong>4. Why does `verify_eos.py` set `isolation.level: "read_committed"`?</strong></summary>
+
+To filter out aborted transactions and Transaction Control Markers, verifying exactly 200 unique committed payments with 0 duplicates.
+</details>
+
+<details>
+<summary><strong>5. What diagnostic headers are attached to poison-pill records sent to `orders.DLQ`?</strong></summary>
+
+`original_topic`, `original_partition`, `original_offset`, and `error`.
+</details>
+
+<details>
+<summary><strong>6. Why are extra offsets (e.g., 215 vs. 200) visible in raw `kafka-get-offsets.sh` LEO output on transactional topics?</strong></summary>
+
+Kafka writes physical Transaction Control Marker batches into the log at commit/abort boundaries, which increment LEO but are hidden from `read_committed` consumers.
+</details>

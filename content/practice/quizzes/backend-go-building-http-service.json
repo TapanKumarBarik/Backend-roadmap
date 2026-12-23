@@ -1,0 +1,213 @@
+{
+  "title": "Building an HTTP Service",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/18-go-for-backend-engineers/05-building-an-http-service/README.md",
+  "description": "Go 1.22+ ServeMux routing, composable middleware, http.Server timeouts, safe JSON decoding, and graceful shutdown with signal.NotifyContext.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Go 1.22+, how do you register a route that matches only `GET` requests with a path parameter `id` and read it inside the handler?",
+      "options": [
+        { "id": "a", "text": "Register `\"GET /users/{id}\"` on `http.ServeMux` and read `r.PathValue(\"id\")`" },
+        { "id": "b", "text": "Register `\"/users/:id\"` and read `r.Params[\"id\"]`" },
+        { "id": "c", "text": "Go's standard library does not support method routing" },
+        { "id": "d", "text": "Use `r.URL.Query().Get(\"id\")` for path segments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Go 1.22 enhanced `http.ServeMux` with HTTP method matching (`\"GET /users/{id}\"`) and wildcard extraction via `r.PathValue(\"id\")`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is calling `http.ListenAndServe(\":8080\", mux)` directly discouraged in production?",
+      "options": [
+        { "id": "a", "text": "It only supports HTTP/1.0" },
+        { "id": "b", "text": "It uses a default `http.Server` with zero (infinite) timeouts, exposing the server to Slowloris and hung sockets" },
+        { "id": "c", "text": "It runs handlers sequentially on one goroutine" },
+        { "id": "d", "text": "It cannot serve JSON responses" }
+      ],
+      "answer": ["b"],
+      "explanation": "Always instantiate `&http.Server{...}` with explicit `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`, and `IdleTimeout`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which `http.Server` timeout limits how long a client may take to send just the HTTP request headers?",
+      "options": [
+        { "id": "a", "text": "`IdleTimeout`" },
+        { "id": "b", "text": "`WriteTimeout`" },
+        { "id": "c", "text": "`ReadHeaderTimeout`" },
+        { "id": "d", "text": "`ShutdownTimeout`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`ReadHeaderTimeout` bounds the time spent reading request headers, defending against Slowloris attacks."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if you call `w.Header().Set(\"Content-Type\", \"application/json\")` *after* calling `w.WriteHeader(http.StatusOK)`?",
+      "options": [
+        { "id": "a", "text": "The header is updated before the body is sent" },
+        { "id": "b", "text": "The header change is silently ignored because headers are already committed" },
+        { "id": "c", "text": "It panics at runtime" },
+        { "id": "d", "text": "It sends a second HTTP response" }
+      ],
+      "answer": ["b"],
+      "explanation": "`WriteHeader` (or the first `Write`) locks and writes the HTTP headers. Always set headers before calling `WriteHeader` or `Write`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the idiomatic function signature for Go HTTP middleware?",
+      "options": [
+        { "id": "a", "text": "`func(w http.ResponseWriter, r *http.Request) bool`" },
+        { "id": "b", "text": "`func(http.Handler) http.Handler`" },
+        { "id": "c", "text": "`func(http.Server) error`" },
+        { "id": "d", "text": "`func(context.Context) context.Context`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Wrapping an `http.Handler` and returning an `http.Handler` allows clean composition across standard library and third-party routers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you cap the maximum JSON request body size to 1 MB so a client cannot exhaust server memory?",
+      "options": [
+        { "id": "a", "text": "Wrap `r.Body` with `http.MaxBytesReader(w, r.Body, 1<<20)` before decoding" },
+        { "id": "b", "text": "Set `ReadHeaderTimeout` to 1 second" },
+        { "id": "c", "text": "Check `len(r.URL.Path)`" },
+        { "id": "d", "text": "Call `dec.DisallowUnknownFields()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`http.MaxBytesReader` enforces a hard byte limit while reading `r.Body` and causes `Decode` to fail if the payload exceeds the limit."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `dec.DisallowUnknownFields()` do on `json.NewDecoder(r.Body)`?",
+      "options": [
+        { "id": "a", "text": "Silently strips extra JSON keys" },
+        { "id": "b", "text": "Returns an error if the JSON payload contains any field that does not match an exported struct field" },
+        { "id": "c", "text": "Rejects `null` values" },
+        { "id": "d", "text": "Validates email formats" }
+      ],
+      "answer": ["b"],
+      "explanation": "By default `encoding/json` ignores unknown JSON keys; `DisallowUnknownFields()` rejects unexpected keys with an error."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What error does `srv.ListenAndServe()` return when `srv.Shutdown(ctx)` initiates a graceful shutdown?",
+      "options": [
+        { "id": "a", "text": "`nil`" },
+        { "id": "b", "text": "`context.Canceled`" },
+        { "id": "c", "text": "`http.ErrServerClosed`" },
+        { "id": "d", "text": "`io.EOF`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`Shutdown` causes `ListenAndServe` to return `http.ErrServerClosed` immediately, which is expected and should not be logged as a fatal error."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Calling `srv.Shutdown(ctx)` immediately kills all active in-flight HTTP requests.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`Shutdown` stops accepting new connections and closes idle ones, but waits for active requests to finish until `ctx` expires (`srv.Close()` is the abrupt version)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If an AWS ALB has an idle timeout of 60 seconds, how should `http.Server.IdleTimeout` be configured?",
+      "options": [
+        { "id": "a", "text": "Strictly less than 60s (e.g. 5s)" },
+        { "id": "b", "text": "Strictly greater than 60s (e.g. 120s) so the ALB closes idle Keep-Alive sockets first" },
+        { "id": "c", "text": "Exactly 60s" },
+        { "id": "d", "text": "0s" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keeping backend `IdleTimeout` strictly greater than the load balancer's idle timeout prevents the FIN/RST race condition that causes `502 Bad Gateway`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which standard library function creates a context that cancels automatically when the process receives `SIGINT` or `SIGTERM`?",
+      "options": [
+        { "id": "a", "text": "`signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)`" },
+        { "id": "b", "text": "`os.ExitContext()`" },
+        { "id": "c", "text": "`http.GracefulContext()`" },
+        { "id": "d", "text": "`context.WithSignal()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`signal.NotifyContext` (added in Go 1.16) cancels the returned context when any listed OS signal is received."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does a logging middleware capture the HTTP status code written by the downstream handler?",
+      "options": [
+        { "id": "a", "text": "By reading `r.Response.StatusCode`" },
+        { "id": "b", "text": "By wrapping `http.ResponseWriter` in a custom struct that records the status passed to `WriteHeader(code)`" },
+        { "id": "c", "text": "By calling `w.Status()` on the standard `http.ResponseWriter`" },
+        { "id": "d", "text": "By inspecting `r.Context()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`http.ResponseWriter` has no `Status()` getter, so middleware wraps it to intercept `WriteHeader(code)` (defaulting to `200` if `Write` is called directly)."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "`net/http` runs each incoming HTTP request in its own goroutine automatically.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`http.Server` spawns a goroutine per accepted connection (or HTTP/2 stream), so handlers run concurrently without blocking other clients."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Go 1.22+ `http.ServeMux`, what happens if a `POST /v1/orders` request hits a server that only registered `GET /v1/orders`?",
+      "options": [
+        { "id": "a", "text": "It calls the `GET` handler anyway" },
+        { "id": "b", "text": "It returns `405 Method Not Allowed` with an `Allow` header" },
+        { "id": "c", "text": "It returns `404 Not Found`" },
+        { "id": "d", "text": "It panics" }
+      ],
+      "answer": ["b"],
+      "explanation": "When a path matches a registered pattern but the HTTP method does not, Go 1.22+ `ServeMux` automatically responds with `405 Method Not Allowed` and the `Allow` header."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is panic-recovery middleware essential in a Go `net/http` server?",
+      "options": [
+        { "id": "a", "text": "It speeds up JSON marshaling" },
+        { "id": "b", "text": "Although `http.Server` recovers panics per request internally, custom recovery middleware lets you log structured errors and return a clean JSON `500` instead of dropping the connection" },
+        { "id": "c", "text": "Without it, Go refuses to compile `http.ServeMux`" },
+        { "id": "d", "text": "It automatically retries failed database queries" }
+      ],
+      "answer": ["b"],
+      "explanation": "`net/http`'s built-in recovery closes the connection without writing a JSON `500` body; custom middleware logs the panic cleanly and sends a structured `500` response."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which standard library package (introduced in Go 1.21) provides structured key-value JSON logging?",
+      "options": [
+        { "id": "a", "text": "`log/slog`" },
+        { "id": "b", "text": "`fmt/json`" },
+        { "id": "c", "text": "`os/logger`" },
+        { "id": "d", "text": "`net/log`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`log/slog` provides fast, zero-allocation-friendly structured logging (`slog.NewJSONHandler`) in the standard library."
+    }
+  ]
+}

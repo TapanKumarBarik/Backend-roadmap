@@ -1,0 +1,211 @@
+{
+  "title": "Why Go, and How It Differs from Python",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/18-go-for-backend-engineers/00-why-go-and-how-it-differs-from-python/README.md",
+  "description": "Compiled static binaries vs. Python's interpreted runtime, zero values, go.mod and internal/ visibility, goroutine scheduling, and the Go toolchain.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `go build` produce for a `package main` service?",
+      "options": [
+        { "id": "a", "text": "A directory of `.pyc` bytecode files that require the `go` runtime installed on the host" },
+        { "id": "b", "text": "A single native executable binary containing your code, the garbage collector, and the goroutine scheduler" },
+        { "id": "c", "text": "A JavaScript bundle executed by V8" },
+        { "id": "d", "text": "A `requirements.txt` lockfile for container builds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Go compiles ahead-of-time into a standalone native binary with the Go runtime (GC and scheduler) linked in, requiring no external interpreter."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Go, how do you export a function or struct field so other packages can access it?",
+      "options": [
+        { "id": "a", "text": "Add the `public` keyword before the declaration" },
+        { "id": "b", "text": "List it inside `__all__` in `package.go`" },
+        { "id": "c", "text": "Capitalize the first letter of its identifier" },
+        { "id": "d", "text": "Mark it with an `@export` struct tag" }
+      ],
+      "answer": ["c"],
+      "explanation": "Go uses identifier casing for visibility: identifiers starting with an uppercase letter are exported, while lowercase identifiers are package-private."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What rule does the Go compiler enforce for packages placed under an `internal/` directory?",
+      "options": [
+        { "id": "a", "text": "They are excluded from `go test ./...`" },
+        { "id": "b", "text": "They can only be imported by packages rooted in the parent directory of `internal/`" },
+        { "id": "c", "text": "They are compiled without garbage collection" },
+        { "id": "d", "text": "They are automatically exposed as HTTP endpoints" }
+      ],
+      "answer": ["b"],
+      "explanation": "The `internal/` path segment is enforced by the Go toolchain: external modules cannot import packages inside another module's `internal/` tree."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What are the zero values of `var count int`, `var name string`, and `var active bool` in Go?",
+      "options": [
+        { "id": "a", "text": "`nil`, `nil`, `nil`" },
+        { "id": "b", "text": "`0`, `\"\"`, `false`" },
+        { "id": "c", "text": "`undefined`, `null`, `false`" },
+        { "id": "d", "text": "Go refuses to compile uninitialized variables" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every type in Go has a well-defined zero value (`0` for numbers, `\"\"` for strings, `false` for booleans, `nil` for reference/pointer types)."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Go has no garbage collector and requires manual `free()` calls like C.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Go includes a concurrent, low-latency garbage collector in its runtime; developers do not manually free heap allocations."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does Go avoid the `async`/`await` function-coloring problem found in Python `asyncio`?",
+      "options": [
+        { "id": "a", "text": "Go runs all HTTP handlers sequentially on a single thread" },
+        { "id": "b", "text": "The Go runtime's netpoller automatically parks a goroutine on blocking I/O and schedules another ready goroutine onto the OS thread" },
+        { "id": "c", "text": "Go forbids network I/O inside functions" },
+        { "id": "d", "text": "Go spawns a new Linux process for every HTTP request" }
+      ],
+      "answer": ["b"],
+      "explanation": "Goroutines write synchronous-looking code while the Go scheduler and netpoller handle non-blocking multiplexing under the hood."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which file defines a Go project's module path, Go toolchain version, and dependency requirements?",
+      "options": [
+        { "id": "a", "text": "`go.lock`" },
+        { "id": "b", "text": "`go.mod`" },
+        { "id": "c", "text": "`package.json`" },
+        { "id": "d", "text": "`main.go`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`go.mod` declares the module import path, minimum Go version, and required dependencies; `go.sum` stores cryptographic checksums."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the role of `go.sum` in a Go repository?",
+      "options": [
+        { "id": "a", "text": "It stores compiled machine code caches" },
+        { "id": "b", "text": "It records cryptographic hashes of module versions to verify reproducible, untampered downloads" },
+        { "id": "c", "text": "It lists environment variables for production" },
+        { "id": "d", "text": "It replaces `go.mod` during `go build`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`go.sum` contains cryptographic checksums of direct and indirect module dependencies so builds verify integrity."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which command automatically formats all `.go` files in the current directory tree according to Go's canonical style?",
+      "options": [
+        { "id": "a", "text": "`go style --fix`" },
+        { "id": "b", "text": "`gofmt -w .`" },
+        { "id": "c", "text": "`go vet --format`" },
+        { "id": "d", "text": "`go tidy`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`gofmt -w .` rewrites `.go` files in place using the single standard Go formatting rules."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `go vet ./...` check?",
+      "options": [
+        { "id": "a", "text": "Whether your code passes all HTTP load tests" },
+        { "id": "b", "text": "Suspicious static constructs such as mismatched `Printf` format verbs, unreachable code, or copying locks" },
+        { "id": "c", "text": "Whether your Docker image is under 20 MB" },
+        { "id": "d", "text": "Whether your dependencies have newer minor versions" }
+      ],
+      "answer": ["b"],
+      "explanation": "`go vet` runs static analyzers that catch subtle bugs that still compile, such as format-string mismatches or copied mutexes."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In Go, two `.go` files in the same directory can belong to different packages (excluding `_test.go` test packages).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "All non-test `.go` files in a single directory must declare the exact same `package <name>`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Roughly how large is a goroutine's initial stack compared to a typical OS thread stack?",
+      "options": [
+        { "id": "a", "text": "~2 KB vs. ~1-8 MB for an OS thread" },
+        { "id": "b", "text": "~16 MB vs. ~2 KB for an OS thread" },
+        { "id": "c", "text": "Identical (~2 MB each)" },
+        { "id": "d", "text": "Goroutines have no stack and allocate all locals on disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "Goroutines start with a ~2 KB stack that grows and shrinks dynamically, enabling hundreds of thousands of concurrent goroutines in one process."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do Python backend deployments commonly run multiple Gunicorn/Uvicorn worker processes per container, whereas Go services usually run one process?",
+      "options": [
+        { "id": "a", "text": "Go cannot bind to TCP ports from multiple threads" },
+        { "id": "b", "text": "CPython's GIL prevents one process from executing Python bytecode across multiple CPU cores simultaneously, whereas Go's scheduler uses all cores in one process" },
+        { "id": "c", "text": "Linux forbids Go binaries from forking" },
+        { "id": "d", "text": "Python workers share a single GIL across separate OS processes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multiple OS processes give Python multi-core parallelism around the GIL; a single Go process already scales across all cores via `GOMAXPROCS`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which environment flags produce a pure static Linux binary when cross-compiling from macOS or Windows?",
+      "options": [
+        { "id": "a", "text": "`CGO_ENABLED=0 GOOS=linux go build`" },
+        { "id": "b", "text": "`PYTHON_STATIC=1 go build`" },
+        { "id": "c", "text": "`GO_INTERPRETER=off go run`" },
+        { "id": "d", "text": "`GOOS=docker go compile`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting `CGO_ENABLED=0` and `GOOS=linux` disables dynamic libc linking and compiles a portable Linux ELF binary."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Go's standard library (`net/http`) includes a concurrent HTTP server, so you do not need an external ASGI/WSGI server like Uvicorn or Gunicorn to serve traffic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`net/http` includes a production-grade HTTP/1.1 and HTTP/2 server that handles each connection concurrently in goroutines."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where does an idiomatic Go service with multiple binaries or a single API binary typically place its `package main` entrypoint?",
+      "options": [
+        { "id": "a", "text": "Inside `internal/main/app.go`" },
+        { "id": "b", "text": "Inside `cmd/<app-name>/main.go`" },
+        { "id": "c", "text": "Inside `vendor/main.go`" },
+        { "id": "d", "text": "Inside `go.mod`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standard Go project layout places `package main` entrypoints under `cmd/<name>/main.go` and private domain packages under `internal/`."
+    }
+  ]
+}
