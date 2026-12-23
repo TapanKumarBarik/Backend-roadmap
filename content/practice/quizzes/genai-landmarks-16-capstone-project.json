@@ -1,0 +1,380 @@
+{
+  "title": "GenAI Landmarks 16: Capstone Project",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/16-capstone-project/README.md",
+  "description": "Splitting before augmenting, how uncertain a small test set is, what an acceptance checker catches and misses, and what an honest comparison and card must contain.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the capstone's constructed example, what did 'augment-then-split' report compared with what the model scored on fresh tickets?",
+      "options": [
+        {
+          "id": "a",
+          "text": "96.3% to 99.1% reported, against 69.4% to 73.9% on fresh tickets"
+        },
+        {
+          "id": "b",
+          "text": "69.4% to 73.9% reported, against 96.3% to 99.1% on fresh tickets"
+        },
+        {
+          "id": "c",
+          "text": "About 70% reported and about 70% on fresh tickets in every trial"
+        },
+        {
+          "id": "d",
+          "text": "75.0% to 83.3% reported, against 67.8% to 71.7% on fresh tickets"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Order A put paraphrases of the same ticket on both sides of the split, so the memorising model scored 96% to 99% on its test rows but only 69% to 74% on 180 tickets it had not seen."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is split-then-augment the right order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Splitting first lets the test set be augmented as well, to be fairer"
+        },
+        {
+          "id": "b",
+          "text": "Augmenting first changes the class proportions, which the split must keep"
+        },
+        {
+          "id": "c",
+          "text": "The test rows are real tickets with no near-duplicate in the training data"
+        },
+        {
+          "id": "d",
+          "text": "Augmenting after the split makes the training set larger than the test set"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "If augmentation comes first, paraphrases of one ticket can land on both sides of the split and the test measures memory. Splitting first and augmenting only the training part keeps the test set untouched."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Order B reported 75.0% in trial 0 and 83.3% in trial 1 on 36 test rows. What does the 8-point difference mainly show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the model improved between trials, since it was trained longer"
+        },
+        {
+          "id": "b",
+          "text": "That Order B leaks information from the test set into the training set"
+        },
+        {
+          "id": "c",
+          "text": "That the nearest-neighbour model is unstable and cannot be evaluated"
+        },
+        {
+          "id": "d",
+          "text": "Noise from a small test set: one example is 2.8 points"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each trial used a different random split of the same 120 tickets, and with 36 test rows one example moves the score by 1/36, about 2.8 points. Differences of this size are within noise."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a 95% Wilson interval for an observed 80% on 40 test examples look like?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 70% to 90%, which is exactly the observed value plus or minus 10"
+        },
+        {
+          "id": "b",
+          "text": "About 65.2% to 89.5%, a range of 24 points"
+        },
+        {
+          "id": "c",
+          "text": "About 50% to 100%, so nothing at all can be said"
+        },
+        {
+          "id": "d",
+          "text": "About 79% to 81%, a range of 2 points"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The Wilson interval at n = 40 and p = 0.80 is 65.2% to 89.5%. At n = 1,000 it narrows to 77.4% to 82.4%, about 5 points wide."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Two arms score 32/40 and 24/40 on the same test set. What can you say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Their intervals overlap, so 40 examples cannot separate the two"
+        },
+        {
+          "id": "b",
+          "text": "The two arms are certainly equal, since the intervals overlap"
+        },
+        {
+          "id": "c",
+          "text": "The first arm is certainly better, since 32 is larger than 24"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, because accuracy cannot be compared across arms at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "32/40 gives 65.2% to 89.5% and 24/40 gives 44.6% to 73.7%, which overlap. Overlap means the data cannot separate them, not that they are equal."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which pair of results can 40 test examples separate, per the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32/40 against 24/40, a 20-point gap in accuracy"
+        },
+        {
+          "id": "b",
+          "text": "36/40 against 24/40, whose intervals do not overlap"
+        },
+        {
+          "id": "c",
+          "text": "32/40 against 28/40, a 10-point gap in accuracy"
+        },
+        {
+          "id": "d",
+          "text": "None: 40 examples can never separate any two arms at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "36/40 gives 76.9% to 96.0% and 24/40 gives 44.6% to 73.7%, which do not overlap. The 10-point and 20-point gaps in the other options still overlap."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The acceptance checker rejects a submission where a test id is also in train. Which mistake does that NOT catch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A test id listed twice inside the training list of ids"
+        },
+        {
+          "id": "b",
+          "text": "The same ticket id copied into both the train and test lists"
+        },
+        {
+          "id": "c",
+          "text": "Paraphrases of one ticket on both sides of the split (different ids)"
+        },
+        {
+          "id": "d",
+          "text": "A test set whose ids all appear in the training ids as well"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The check compares ids. Near-duplicates have different ids, so only a look at the data (or splitting by source) finds them."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the capstone record the SHA-256 of the few-shot prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A hash encrypts the prompt so that the model cannot see the examples in it at all"
+        },
+        {
+          "id": "b",
+          "text": "Hashing is needed to update the model's weights with the few-shot examples it contains"
+        },
+        {
+          "id": "c",
+          "text": "The prompt text can change the answers, so results are tied to the exact text"
+        },
+        {
+          "id": "d",
+          "text": "A hash makes the prompt run faster, since the model reads the hash in place of the text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The decoder arm makes no weight updates. What can change its answers is the prompt text, so the checker verifies that the prompt in the submission matches the hash recorded with the results."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the synthetic submission, the encoder is wrong on every 8th test example of 40. What accuracy does the checker compute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.875"
+        },
+        {
+          "id": "b",
+          "text": "0.900"
+        },
+        {
+          "id": "c",
+          "text": "0.800"
+        },
+        {
+          "id": "d",
+          "text": "0.975"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every eighth example of 40 is 5 wrong, so 35/40 = 0.875. The decoder is wrong on every fifth example (8 wrong), giving 0.800."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A student reports 0.95 accuracy while their saved predictions give 0.875. What does the checker do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ignores accuracy and checks only that the macro-F1 matches"
+        },
+        {
+          "id": "b",
+          "text": "It accepts, since the reported value is higher than the recomputed value"
+        },
+        {
+          "id": "c",
+          "text": "It replaces the reported value with the recomputed one and passes"
+        },
+        {
+          "id": "d",
+          "text": "It rejects the submission, showing both the reported and the recomputed values"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The checker recomputes accuracy and macro-F1 from the predictions and gold labels and flags any difference over 0.005 between the reported and recomputed numbers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why must the capstone's expert-layer counts come from your own layer's config?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The count depends on the training data, so it differs for every dataset"
+        },
+        {
+          "id": "b",
+          "text": "Counts from the lessons are always wrong, since they used toy sizes"
+        },
+        {
+          "id": "c",
+          "text": "Counts from the lessons are accepted, but the config must still be present"
+        },
+        {
+          "id": "d",
+          "text": "A copied count fails whenever your layer differs, and the checker recomputes it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The checker recomputes total and active parameters from the config you report. A copied number such as 1,156 fails as soon as your experts, widths or top-k differ."
+    },
+    {
+      "id": "q12",
+      "type": "multiple",
+      "text": "Which statements about the capstone's report are right? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model card's evaluation number must be the same one as the reported accuracy"
+        },
+        {
+          "id": "b",
+          "text": "The arm with the higher point estimate always wins, however small the test set is"
+        },
+        {
+          "id": "c",
+          "text": "It is valid to conclude that the data cannot tell the arms apart, if their intervals overlap"
+        },
+        {
+          "id": "d",
+          "text": "A card needs no probe if the training accuracy is high enough"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The lesson treats 'the data cannot tell' as a valid, honest result. The checker also requires the card's number to match the reported one and a probe of a failure mode to be described."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a model card's 'probe' in this capstone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A hardware sensor that measures the temperature of the GPU during training"
+        },
+        {
+          "id": "b",
+          "text": "The YAML header at the top of the card that lists licence and datasets"
+        },
+        {
+          "id": "c",
+          "text": "A test you ran on your own model for one failure mode, reported with its result"
+        },
+        {
+          "id": "d",
+          "text": "A separate model that grades the first one and writes its limitations section"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Lesson 15 reproduced the BERT card's bias claim by running the model. The capstone asks for at least one probe like that, run by you and reported with its real result."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "'A very good score on a large test set shows that a model will do well on new data.' Is this true in the lesson's example?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Order A had the larger test set (109 rows) and the best scores (96% to 99%), but the same model scored 69% to 74% on fresh tickets, because the test rows had near-duplicates in training. Size does not cure leakage."
+    }
+  ]
+}
