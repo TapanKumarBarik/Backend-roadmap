@@ -490,6 +490,60 @@
         "c"
       ],
       "explanation": "The lesson names only models whose papers state the attention type, such as Llama 3 (GQA with 8 key-value heads). An unpublished design is not described as fact."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "What did the config reading in Step A give for the cache of Llama 3 8B and of GPT-2 small, per token in 16-bit numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "524,288 bytes for both, since the lesson's table assumes multi-head attention for every model"
+        },
+        {
+          "id": "b",
+          "text": "131,072 bytes for both, since the head width is 128 in both models"
+        },
+        {
+          "id": "c",
+          "text": "16,384 bytes for Llama 3 8B and 12,288 bytes for GPT-2 small, as with multi-query attention"
+        },
+        {
+          "id": "d",
+          "text": "131,072 bytes for Llama 3 8B (32 layers, 8 kv heads, width 128) and 36,864 bytes for GPT-2 small (12 layers, 12 heads, width 64)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "2 x layers x kv heads x head width x 2 bytes: 2 x 32 x 8 x 128 x 2 = 131,072 and 2 x 12 x 12 x 64 x 2 = 36,864. GPT-2's config has no num_key_value_heads key, so it has one per query head."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "What did the header read of Llama 3's first shard show about layer 0's attention weights, and about position parameters in the whole model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All four are 4096 x 4096, and a position table is stored under wpe.weight in the first shard"
+        },
+        {
+          "id": "b",
+          "text": "q_proj and o_proj are 4096 x 4096, k_proj and v_proj are 1024 x 4096, and no tensor name mentions position or rot"
+        },
+        {
+          "id": "c",
+          "text": "k_proj and v_proj are 4096 x 4096 and q_proj is 1024 x 4096, as grouped-query attention requires"
+        },
+        {
+          "id": "d",
+          "text": "All four are 1024 x 4096, and the rotary tensors are listed under a model.rotary prefix"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The key and value matrices are smaller because Llama 3 has 8 key/value heads of width 128 = 1024. The index listed no tensor with 'rot' or 'position' in its name, since RoPE has no stored parameters."
     }
   ]
 }

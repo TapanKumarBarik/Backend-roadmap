@@ -25,6 +25,16 @@ The formulas from Section 3.2.2 of [Attention Is All You Need](https://arxiv.org
 
 $$\text{MultiHead}(Q,K,V) = \text{Concat}(\text{head}_1, \dots, \text{head}_h)\,W^O \qquad \text{head}_i = \text{Attention}(Q W^Q_i,\; K W^K_i,\; V W^V_i)$$
 
+Grouped-query attention (Section "Going deeper") changes only which key/value head a query head reads. With 8 query heads and 2 key/value heads, each group of 4 query heads shares one:
+
+```mermaid
+flowchart TD
+    G1["Query heads 0 to 3"] --> K1["Key and value head 0"]
+    G2["Query heads 4 to 7"] --> K2["Key and value head 1"]
+    K1 --> Cache["The cache stores 2 key/value heads per token, not 8"]
+    K2 --> Cache
+```
+
 The original base model used $h = 8$ with $d_k = d_v = d_{model}/h = 64$ and $d_{model} = 512$. The paper says that multi-head attention "allows the model to jointly attend to information from different representation subspaces at different positions" and that "with a single attention head, averaging inhibits this". Because each head is narrower, "the total computational cost is similar to that of single-head attention with full dimensionality".
 
 ---
@@ -193,6 +203,128 @@ Reading it:
 - **Part 2.** For $d_{model} = 12$ the four projections hold 576 numbers, which is $4 d^2$, for every head count from 1 to 12, and the scores need 432 multiplications, which is $n^2 d = 36 \times 12$, for every head count. Heads cost nothing extra here.
 - **Part 3.** Slicing the big query projection into $h$ column blocks gives exactly the per-head matrices of the paper's formula (difference 0.0). The two heads' outputs differ, but that is only because their weights are random; training is what could make them useful.
 
+## 5. Practical CLI Workflows: Heads, Cache and Weight Shapes from Real Files
+
+Head counts and shapes are the first thing to read when you meet a model. All of it is in public files, and none of it needs the weights to be downloaded in full.
+
+**Step A: key/value heads and cache size from `config.json`.** The key `num_key_value_heads` says how many key/value heads a model has; a config without it has as many as query heads. The cache needed per token is $2 \times \text{layers} \times \text{kv heads} \times d_{head} \times$ bytes per number (the 2 is for keys and values). The program reads three public configs and prints it for 16-bit numbers:
+
+```python
+import json
+import urllib.request
+
+
+def config(repo):
+    url = f"https://huggingface.co/{repo}/resolve/main/config.json"
+    return json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "lesson-check"}), timeout=60))
+
+
+print(f"{'model':<28} {'layers':>6} {'q heads':>8} {'kv heads':>9} {'head':>5} {'cache bytes / token (16-bit)':>29} {'at 8,192 tokens':>16}")
+for repo in ("NousResearch/Meta-Llama-3-8B", "mistralai/Mistral-7B-v0.1", "openai-community/gpt2"):
+    c = config(repo)
+    layers = c.get("num_hidden_layers") or c["n_layer"]
+    heads = c.get("num_attention_heads") or c["n_head"]
+    kv = c.get("num_key_value_heads", heads)                 # a config without the key means one key/value head per query head
+    head = (c.get("hidden_size") or c["n_embd"]) // heads
+    per_token = 2 * layers * kv * head * 2                   # keys and values, 2 bytes per number, every layer
+    print(f"{repo:<28} {layers:>6} {heads:>8} {kv:>9} {head:>5} {per_token:>29,} {per_token * 8192 / 2**30:>13.3f} GiB")
+```
+
+**Output:**
+
+```text
+model                        layers  q heads  kv heads  head  cache bytes / token (16-bit)  at 8,192 tokens
+NousResearch/Meta-Llama-3-8B     32       32         8   128                       131,072         1.000 GiB
+mistralai/Mistral-7B-v0.1        32       32         8   128                       131,072         1.000 GiB
+openai-community/gpt2            12       12        12    64                        36,864         0.281 GiB
+```
+
+Llama 3 8B and Mistral 7B both have 32 layers, 32 query heads and 8 key/value heads of width 128, so each token costs 131,072 bytes and 8,192 tokens fill exactly 1.000 GiB. GPT-2 small has no `num_key_value_heads` key, so every one of its 12 heads has its own keys and values: 12 layers $\times$ 12 heads $\times$ 64 $\times$ 2 $\times$ 2 bytes = 36,864 bytes per token. It is a smaller model with a smaller cache, but per head it is the full multi-head layout: with the Llama 3 layout of 4 query heads to 1 key/value head it would be a quarter of that. The cache size is exact arithmetic from the configuration. The 16-bit assumption is mine (GPT-2's published weights are 32-bit), and a serving system may store the cache in another format.
+
+**Step B: the weight shapes behind the numbers.** A safetensors repository lists which file holds each tensor in `model.safetensors.index.json`, and each file starts with a header listing the shapes. The program asks the index for layer 0's attention matrices, then reads only the header of that shard (a few kilobytes) with a range request:
+
+```python
+import json
+import struct
+import urllib.request
+
+REPO = "https://huggingface.co/NousResearch/Meta-Llama-3-8B/resolve/main/"
+
+
+def get(name, start=None, end=None):
+    headers = {"User-Agent": "lesson-check"}
+    if start is not None:
+        headers["Range"] = f"bytes={start}-{end}"
+    return urllib.request.urlopen(urllib.request.Request(REPO + name, headers=headers), timeout=120).read()
+
+
+weight_map = json.loads(get("model.safetensors.index.json"))["weight_map"]
+shard = weight_map["model.layers.0.self_attn.q_proj.weight"]
+print("layer 0 attention weights live in:", shard)
+(n,) = struct.unpack("<Q", get(shard, 0, 7))
+header = json.loads(get(shard, 8, 8 + n - 1))
+for name in ("q_proj", "k_proj", "v_proj", "o_proj"):
+    info = header[f"model.layers.0.self_attn.{name}.weight"]
+    print(f"model.layers.0.self_attn.{name}.weight  {info['dtype']} {info['shape']}")
+print("tensor names mentioning rotary or position in the whole index:", [k for k in weight_map if "rot" in k or "position" in k])
+```
+
+**Output:**
+
+```text
+layer 0 attention weights live in: model-00001-of-00004.safetensors
+model.layers.0.self_attn.q_proj.weight  BF16 [4096, 4096]
+model.layers.0.self_attn.k_proj.weight  BF16 [1024, 4096]
+model.layers.0.self_attn.v_proj.weight  BF16 [1024, 4096]
+model.layers.0.self_attn.o_proj.weight  BF16 [4096, 4096]
+tensor names mentioning rotary or position in the whole index: []
+```
+
+The shapes confirm the counting of the lesson. The query and output matrices are $4096 \times 4096$, which is $d_{model}^2$ each. The key and value matrices are $1024 \times 4096$: the rows are the output width $8 \times 128 = 1024$ (this library stores a weight as output by input). Together they are $2 \times 16{,}777{,}216 + 2 \times 4{,}194{,}304 = 41{,}943{,}040$ numbers, the figure of the lab. The last line shows something that matters in Lesson 11: no tensor in the whole index has "rot" or "position" in its name, because Llama 3 has no position parameters at all.
+
+GPT-2 does it differently. The same kind of header read shows that its three projections are fused into one `c_attn.weight` of shape `[768, 2304]`, where $2304 = 3 \times 768$ holds the query, key and value columns side by side, and that it stores a separate table `wpe.weight` of shape `[1024, 768]` for positions (Lesson 09 reads it). A different packing, the same $4 d_{model}^2$ parameters per layer.
+
+**Step C: what real heads do.** The question of this lesson is whether heads differ. The program below takes the first layer of GPT-2 small (the helper of Lesson 06) and, for the query "it" in "The cat sat on the mat because it was tired", prints which token each of the 12 heads reads most, with the entropy of its weights (a uniform row over the 8 readable tokens has entropy 2.08):
+
+```python
+import math
+from gpt2_layer0 import IDS, WORDS, H, qkv, attend
+
+q, k, v = qkv(IDS)
+weights, _ = attend(q, k, v)                         # weights[head][query][key], causal mask
+i = WORDS.index("it")                                # the query "it" may read the tokens up to and including itself
+print(f"layer 0 of GPT-2 small: what the query {WORDS[i]!r} (position {i}) reads, head by head")
+favourites = []
+for h in range(H):
+    w = weights[h][i][: i + 1]
+    j = max(range(i + 1), key=lambda t: w[t])
+    entropy = -sum(p * math.log(p) for p in w if p > 0)
+    favourites.append(WORDS[j])
+    print(f"head {h:>2}: most weight on {WORDS[j]!r:<10} {w[j]:.3f}   entropy {entropy:.2f} (uniform: {math.log(i + 1):.2f})")
+print("distinct favourite tokens over the 12 heads:", sorted(set(favourites)))
+```
+
+**Output:**
+
+```text
+layer 0 of GPT-2 small: what the query 'it' (position 7) reads, head by head
+head  0: most weight on 'mat'      0.283   entropy 1.79 (uniform: 2.08)
+head  1: most weight on 'it'       0.961   entropy 0.22 (uniform: 2.08)
+head  2: most weight on 'The'      0.315   entropy 1.84 (uniform: 2.08)
+head  3: most weight on 'it'       0.928   entropy 0.37 (uniform: 2.08)
+head  4: most weight on 'because'  0.335   entropy 1.75 (uniform: 2.08)
+head  5: most weight on 'it'       0.844   entropy 0.62 (uniform: 2.08)
+head  6: most weight on 'cat'      0.236   entropy 1.77 (uniform: 2.08)
+head  7: most weight on 'because'  0.378   entropy 1.67 (uniform: 2.08)
+head  8: most weight on 'the'      0.354   entropy 1.65 (uniform: 2.08)
+head  9: most weight on 'The'      0.288   entropy 1.94 (uniform: 2.08)
+head 10: most weight on 'The'      0.268   entropy 1.86 (uniform: 2.08)
+head 11: most weight on 'The'      0.281   entropy 1.96 (uniform: 2.08)
+distinct favourite tokens over the 12 heads: ['The', 'because', 'cat', 'it', 'mat', 'the']
+```
+
+The heads clearly differ. Heads 1, 3 and 5 put 0.844 to 0.961 of their weight on the query's own position (entropy 0.22 to 0.62), the others spread it out with entropies of 1.65 to 1.96, and the favourite token is "The", "because", "cat", "it", "mat" or "the" depending on the head. This is layer 0 on one sentence, before any layer has had a chance to build features, so the table says that the heads are not copies of one another; it does not say that any head resolves the pronoun "it" to "cat". In this layer the one that favours "cat" (head 6) gives it only 0.236. Whether heads in deeper layers do something interpretable is the kind of claim the paper's figures and the pruning study speak to, and this lesson has not measured it.
+
 ---
 
 ## Going deeper: shared keys and values, and what they save
@@ -303,6 +435,71 @@ print([round(v, 3) for v in two])
 Both heads give the blend $[0.5, 0.5]$, so the concatenation is just the one-head answer written twice. A second head helps only if its softmax looks somewhere different.
 </details>
 
+### Step 3: Grouped-query attention is tied key/value heads
+
+One function handles multi-head ($kv = h$), grouped-query ($1 < kv < h$) and multi-query ($kv = 1$) attention: query head $h$ reads key/value head $h \div (\text{heads} / kv)$. The program prints the key/value parameters and the cache size per token for 8 query heads of width 4, then checks that a layer with 2 key/value heads gives the same output as a full 8-head layer whose key and value matrices repeat each group four times:
+
+```python
+import math
+import random
+
+random.seed(11)
+N, HEADS, DH = 5, 8, 4                         # 5 tokens, 8 query heads of width 4, so d_model = 32
+D = HEADS * DH
+
+
+def matmul(a, b):
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*b)] for row in a]
+
+
+def rand(r, c):
+    return [[random.gauss(0, 1) / math.sqrt(r) for _ in range(c)] for _ in range(r)]
+
+
+def attention(x, Wq, Wk, Wv, kv_heads):
+    """Query head h reads key/value head h // (HEADS // kv_heads). Returns the concatenated head outputs."""
+    group = HEADS // kv_heads
+    q, k, v = matmul(x, Wq), matmul(x, Wk), matmul(x, Wv)
+    out = [[] for _ in range(N)]
+    for h in range(HEADS):
+        g = h // group
+        for i in range(N):
+            s = [sum(q[i][h * DH + c] * k[j][g * DH + c] for c in range(DH)) / math.sqrt(DH) for j in range(i + 1)]
+            top = max(s)
+            e = [math.exp(t - top) for t in s]
+            w = [t / sum(e) for t in e]
+            out[i] += [sum(w[j] * v[j][g * DH + c] for j in range(i + 1)) for c in range(DH)]
+    return out
+
+
+x = rand(N, D)
+Wq = rand(D, HEADS * DH)
+print(f"{'key/value heads':>16} {'W_K + W_V numbers':>18} {'cache numbers per token':>24}")
+for kv in (8, 4, 2, 1):
+    print(f"{kv:>16} {2 * D * kv * DH:>18,} {2 * kv * DH:>24}")
+
+# GQA with 2 key/value heads is the same function as a full 8-head layer whose key/value matrices repeat each group.
+Wk, Wv = rand(D, 2 * DH), rand(D, 2 * DH)
+repeat = lambda W: [sum((row[(h // 4) * DH:(h // 4 + 1) * DH] for h in range(HEADS)), []) for row in W]
+grouped = attention(x, Wq, Wk, Wv, kv_heads=2)
+full = attention(x, Wq, repeat(Wk), repeat(Wv), kv_heads=8)
+print("GQA (2 kv heads) versus the 8-head layer with repeated key/value matrices: largest difference",
+      max(abs(a - b) for r1, r2 in zip(grouped, full) for a, b in zip(r1, r2)))
+```
+
+**Output:**
+
+```text
+ key/value heads  W_K + W_V numbers  cache numbers per token
+               8              2,048                       64
+               4              1,024                       32
+               2                512                       16
+               1                256                        8
+GQA (2 kv heads) versus the 8-head layer with repeated key/value matrices: largest difference 0.0
+```
+
+Both the key/value parameters and the cache per token fall in proportion to the number of key/value heads (2,048 to 256 numbers, 64 to 8 per token), and the grouped layer is exactly the full layer with tied key/value heads (difference 0.0). This is also why only the cache and the key/value matrices shrink while the query side stays at full width. The GQA paper's abstract describes a recipe for uptraining an existing multi-head checkpoint into the shared form; how the shared heads are initialised is in that paper and was not reproduced here.
+
 ### Stretch
 
 A model has $d_{model} = 768$. List every head count $h \le 16$ for which $d_{head}$ is a whole number, and give the head width for each. Then compute the key-value cache per token, over 12 layers, of a 12-head model and of the same model with 4 key/value heads, in 16-bit numbers. No solution is given.
@@ -313,24 +510,30 @@ The heads are slices of one matrix, so the cost does not grow with $h$; what gro
 
 ---
 
-## 5. Operational Validation Checkpoints
+## 6. Operational Validation Checkpoints
 
 <details>
 <summary><b>Checkpoint 1: Do more heads mean more parameters?</b></summary>
 
 **Analysis:** Not in the standard layout. $W_Q$ holds $h$ matrices of $d_{model} \times d_{head}$, which is $h \cdot d_{model} \cdot d_{model}/h = d_{model}^2$ numbers, and the same holds for $W_K$, $W_V$ and $W_O$, so the total is $4 d_{model}^2$ for every $h$ (576 for $d_{model} = 12$ in part 2). Biases and any change to the model width are separate matters.
+
+**Check to run:** sum the sizes of the four projection tensors of one layer from the safetensors header (Step B) and compare with $4 d_{model}^2$, or with the key/value-reduced figure when `num_key_value_heads` is below the head count.
 </details>
 
 <details>
 <summary><b>Checkpoint 2: A model has $d_{model} = 768$ and a configuration of 10 heads. What is wrong?</b></summary>
 
 **Analysis:** $768 / 10 = 76.8$, which is not a whole number, so the columns cannot be divided into equal head blocks. A head count must divide the model width: 12 heads give $d_{head} = 64$ and 8 heads give 96. (Libraries commonly reject a width that is not divisible by the number of heads; the arithmetic is the reason.)
+
+**Check to run:** `hidden_size % num_attention_heads == 0` on the config before building anything; for 768 and 12 heads the head width is 64.
 </details>
 
 <details>
 <summary><b>Checkpoint 3: What does grouped-query attention save, and what does it leave alone?</b></summary>
 
 **Analysis:** It shrinks $W_K$, $W_V$ and the key-value cache, since fewer key/value heads are stored: 8 instead of 32 gave 131,072 bytes per token instead of 524,288 for the Llama 3 8B shape. It leaves the number of query heads and the arithmetic of the scores unchanged: every query head still computes its own softmax. It does not by itself make decoding a given factor faster.
+
+**Check to run:** Step A on the model you plan to serve, then multiply by the longest context and the number of sequences in a batch to see whether the cache fits in memory next to the weights.
 </details>
 
 ---
@@ -343,6 +546,7 @@ The heads are slices of one matrix, so the cost does not grow with $h$; what gro
 - **How many heads were best in the paper?** In Table 3 rows A, 1 head scored 24.9 BLEU, 8 and 16 heads 25.8 and 32 heads 25.4: a middle count worked best on that development set.
 - **Are all the heads of a trained model needed?** Often not: Michel et al. found that a large percentage can be removed at test time without significantly impacting performance.
 - **What does sharing key/value heads save?** Going from 32 to 8 key/value heads cut the Llama 3 8B cache from 524,288 to 131,072 bytes per token (1.0 GiB instead of 4.0 GiB at 8,192 tokens), without changing the number of query heads.
+- **What do real files show?** Llama 3 8B and Mistral 7B both have 8 key/value heads of width 128 (131,072 cache bytes per token in 16-bit numbers), and in GPT-2's first layer the heads of one query disagree: three put 0.844 to 0.961 on the query's own position while the other nine spread their weight out.
 - **What is the classic merge bug?** Re-cutting the (head, token, channel) buffer without permuting gives rows of the right shape that mix heads and tokens, so a shape check passes and only a round-trip test fails.
 
 ## Glossary: terms in one line
