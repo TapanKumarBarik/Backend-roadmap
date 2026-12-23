@@ -1,0 +1,479 @@
+{
+  "title": "GenAI Transformers 01: The math you actually need",
+  "topic": "genai",
+  "difficulty": "beginner",
+  "module": "genai/02-transformer-architecture/01-the-math-you-actually-need-vectors-matrices-dot-products/README.md",
+  "description": "Dot products, cosine and matrix products by hand, shapes and multiply-add counts, why the variance of a dot product grows with the vector length, and the order-of-addition effect in floating point.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the dot product of q = [0.8, 0.6] and the key [-0.6, 0.8]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.96"
+        },
+        {
+          "id": "b",
+          "text": "0.00"
+        },
+        {
+          "id": "c",
+          "text": "-1.00"
+        },
+        {
+          "id": "d",
+          "text": "1.00"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "0.8 * (-0.6) + 0.6 * 0.8 = -0.48 + 0.48 = 0. The two vectors are perpendicular. 1.00 is the same direction and -1.00 the opposite direction."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The key [1.6, 1.2] points the same way as q = [0.8, 0.6] but is twice as long. What are its dot product and cosine with q?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dot 1.00, cosine 1.00"
+        },
+        {
+          "id": "b",
+          "text": "Dot 1.00, cosine 2.00"
+        },
+        {
+          "id": "c",
+          "text": "Dot 2.00, cosine 2.00"
+        },
+        {
+          "id": "d",
+          "text": "Dot 2.00, cosine 1.00"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Doubling a vector doubles the dot product (2.00) but leaves the angle, and so the cosine, unchanged (1.00). This is the difference between the two measures."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the dot product of q = [0.8, 0.6] with the key [3, 4], and the cosine?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dot 4.8, cosine 0.96"
+        },
+        {
+          "id": "b",
+          "text": "Dot 4.8, cosine 4.8"
+        },
+        {
+          "id": "c",
+          "text": "Dot 0.96, cosine 4.8"
+        },
+        {
+          "id": "d",
+          "text": "Dot 3.4, cosine 0.68"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dot: 0.8 * 3 + 0.6 * 4 = 4.8. The key's length is 5 and q's is 1, so the cosine is 4.8 / 5 = 0.96."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A is 3 x 2 and B is 2 x 3. What is the shape of AB?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 x 3"
+        },
+        {
+          "id": "b",
+          "text": "2 x 2"
+        },
+        {
+          "id": "c",
+          "text": "3 x 3"
+        },
+        {
+          "id": "d",
+          "text": "3 x 2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The shared length 2 disappears: (3 x 2)(2 x 3) = 3 x 3. Nine entries, each a dot product of length 2."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many multiply-adds does the product A (3 x 2) times B (2 x 3) take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "27"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "12"
+        },
+        {
+          "id": "d",
+          "text": "18"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Rows of A (3) times columns of B (3) times the shared length (2) = 18. Each of the nine entries is a dot product of length 2, so 9 * 2 = 18."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the lesson's product, what is entry C[2][1] (counting from 0)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "117"
+        },
+        {
+          "id": "b",
+          "text": "95"
+        },
+        {
+          "id": "c",
+          "text": "68"
+        },
+        {
+          "id": "d",
+          "text": "106"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Row 2 of A is [5, 6] and column 1 of B is [8, 11]: 5 * 8 + 6 * 11 = 40 + 66 = 106."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Q has shape n x d_k. What shape must K have after the transpose so that Q K^T gives the table of scores?",
+      "options": [
+        {
+          "id": "a",
+          "text": "d_k x d_k"
+        },
+        {
+          "id": "b",
+          "text": "n x d_k"
+        },
+        {
+          "id": "c",
+          "text": "d_k x n"
+        },
+        {
+          "id": "d",
+          "text": "n x n"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "(n x d_k)(d_k x n) = n x n, one score per pair of positions. An untransposed K (n x d_k) would have the wrong inner length unless n happened to equal d_k."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which matrix product is allowed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(3 x 4) times (3 x 5)"
+        },
+        {
+          "id": "b",
+          "text": "(4 x 3) times (4 x 3)"
+        },
+        {
+          "id": "c",
+          "text": "(4 x 3) times (3 x 5)"
+        },
+        {
+          "id": "d",
+          "text": "(4 x 3) times (2 x 4)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The inner lengths must match: (4 x 3)(3 x 5) = 4 x 5. The others have inner pairs 3 and 2, 3 and 4, and 4 and 3."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Two random vectors of length d have independent slots with mean 0 and variance 1. What is the variance of their dot product?",
+      "options": [
+        {
+          "id": "a",
+          "text": "d squared"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "d"
+        },
+        {
+          "id": "d",
+          "text": "sqrt(d)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The dot product is a sum of d independent products, each with variance 1, so the variance is d. The lab run gave 1013.77 for d = 1,024."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lab run at d = 1,024, what was the variance of the dot product divided by sqrt(d), that is, of q.k / sqrt(d)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1 (the printed value was 0.99)"
+        },
+        {
+          "id": "b",
+          "text": "About 1,014"
+        },
+        {
+          "id": "c",
+          "text": "About 32"
+        },
+        {
+          "id": "d",
+          "text": "About 0.03"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dividing by sqrt(d) divides the variance by d: 1013.77 / 1024 = 0.99. That is the reason for the scaling in scaled dot-product attention."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What reason does the Transformer paper give for scaling the dot products by 1/sqrt(d_k)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It forces the scores to sum to 1"
+        },
+        {
+          "id": "b",
+          "text": "It makes the scores independent of the sequence length"
+        },
+        {
+          "id": "c",
+          "text": "It makes the matrix product faster"
+        },
+        {
+          "id": "d",
+          "text": "Large dot products push the softmax into regions with extremely small gradients"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper suspects that for large d_k the dot products grow large and push the softmax into regions with extremely small gradients. The softmax, not the scaling, makes the weights sum to 1."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: dividing every score of one query by sqrt(d_k) can change which key has the highest score.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Every score in the row is divided by the same positive number, so the order of the scores does not change. What changes is how sharp the softmax of those scores is."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does the program print for (0.1 + 0.2) + 0.3, and what does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.6, so floating-point addition is exact"
+        },
+        {
+          "id": "b",
+          "text": "0.5999999, so Python rounds down"
+        },
+        {
+          "id": "c",
+          "text": "0.6000000000000001, so the order of addition can change the last digits"
+        },
+        {
+          "id": "d",
+          "text": "An error, because 0.1 cannot be stored"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The program printed 0.6000000000000001 for (0.1 + 0.2) + 0.3 and 0.6 for 0.1 + (0.2 + 0.3). Two orders of the same sum differ in the last digit."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For Llama 3 8B the query projection W_Q is 4,096 x 4,096. How many multiply-adds does it take for one position?",
+      "options": [
+        {
+          "id": "a",
+          "text": "67,108,864"
+        },
+        {
+          "id": "b",
+          "text": "4,096"
+        },
+        {
+          "id": "c",
+          "text": "8,192"
+        },
+        {
+          "id": "d",
+          "text": "16,777,216"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each of the 4,096 output numbers is a dot product of length 4,096: 4,096 * 4,096 = 16,777,216. For a 1,000-token prompt that is 16,777,216,000 for W_Q alone."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In lab step 3 you add a third row to B but nothing fails and the product is unchanged. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The program rounds the extra entries to zero"
+        },
+        {
+          "id": "b",
+          "text": "Python reorders the matrices to fit"
+        },
+        {
+          "id": "c",
+          "text": "A 3-row B is allowed with a 3 x 2 matrix A"
+        },
+        {
+          "id": "d",
+          "text": "zip stops at the shorter list, so the extra row is silently ignored"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The dot function pairs entries with zip, which stops at the shorter of the two lists, so a length mismatch is hidden. Adding an assert on the lengths makes the bug visible."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which statement about cosine similarity and attention is supported by the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cosine is faster than the dot product on GPUs"
+        },
+        {
+          "id": "b",
+          "text": "Attention scores are cosines, so key length never matters"
+        },
+        {
+          "id": "c",
+          "text": "Attention uses scaled dot products, so a longer key in the same direction gets a larger score"
+        },
+        {
+          "id": "d",
+          "text": "Cosine similarity cannot be negative"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper's attention divides dot products by sqrt(d_k); it does not normalise the lengths. Doubling a key doubles its dot product. The cosine can be negative (-1.00 for the opposite direction)."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the variance experiment, why would using 40 samples instead of 400 make the estimated variances noisier?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The estimate's noise shrinks with the square root of the sample count, so 10 times fewer samples is about 3 times more noise"
+        },
+        {
+          "id": "b",
+          "text": "The true variance of the dot product changes with the sample size"
+        },
+        {
+          "id": "c",
+          "text": "Python's random generator is less accurate for small samples"
+        },
+        {
+          "id": "d",
+          "text": "Fewer samples make the vectors shorter"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The true variance is a property of the distribution, which stays d. The estimate from fewer samples scatters more, by about sqrt(10) = 3.2 times for 10 times fewer samples."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: the cosine of a vector with itself is 1, and so is the cosine of the vector with twice itself.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "True. The dot of a with a equals the squared length, so cosine = |a|^2 / (|a| * |a|) = 1, and doubling one copy doubles both the dot product and the length it is divided by."
+    }
+  ]
+}
