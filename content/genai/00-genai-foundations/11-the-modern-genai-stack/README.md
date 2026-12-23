@@ -312,6 +312,8 @@ Section 1 names the layers and Section 4 runs a gateway. Three questions about t
 
 ---
 
+<!-- play: genai-stack-load -->
+
 ## Hands-on lab: a layer-by-layer cost sketch, retries, and one request as a trace
 
 **Goal.** By the end you will have built a cost and latency table for one request across the layers, seen what retries and fallbacks do to expected load and worst-case waiting, priced a cache, and built a small trace and read the time off it.

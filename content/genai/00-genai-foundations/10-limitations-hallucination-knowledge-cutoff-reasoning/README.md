@@ -155,6 +155,8 @@ The gate finds three citation-shaped strings and sends the draft to a person bec
 
 ---
 
+<!-- play: genai-citation-gate -->
+
 ## 5. Practical Hands-On Verification Workflows
 
 ### Verification 1: Check the dates for your model

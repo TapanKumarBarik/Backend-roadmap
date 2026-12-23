@@ -230,6 +230,8 @@ Checkpoint 1 says the endpoint serves a *subset* of the OpenAI API, and Section 
 
 ---
 
+<!-- play: genai-context-cut -->
+
 ## Hands-on lab: an environment check, a leaked key in the history, and a silent cut
 
 **Goal.** By the end you will have a virtual environment with two packages, a script that checks the whole setup and fails loudly, a scan that finds a "deleted" key in a repository's history, and measurements of two ways a local server differs from the cloud API.

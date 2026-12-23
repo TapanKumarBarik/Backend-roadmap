@@ -265,6 +265,8 @@ Section 3 says "a validator cannot catch a well-formed wrong fact", and the Gold
 
 ---
 
+<!-- play: genai-valid-levels -->
+
 ## Hands-on lab: the capstone brief
 
 **Goal.** Deliver the audit of Section 2 for a task of your own choosing, with a runnable benchmark, and pass the acceptance checks below. This lab is a brief, not a walkthrough: the Section 4 program is a reference build for one domain, and no solution is given for yours.
