@@ -1,0 +1,60 @@
+{
+  "title": "Weight Initialisation: He, Xavier and Friends",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy/README.md",
+  "description": "Compute the standard deviation that He, Xavier, LeCun, small and zero initialisation give a weight matrix, and draw the matrix from a given random generator.",
+  "related": [
+    {
+      "slug": "mlp-forward-pass",
+      "why": "The forward pass of the layers whose weights are initialised here."
+    },
+    {
+      "slug": "nn00-03-layer-cost",
+      "why": "Counting the parameters that this function fills in."
+    }
+  ],
+  "statement": "A layer with `n_in` inputs and `n_out` outputs has a weight matrix of `n_in` rows and `n_out` columns. Write two functions.\n\n`expected_std(n_in, n_out, kind)` returns the standard deviation of the weights, as a `float`:\n\n| `kind` | standard deviation |\n|---|---|\n| `'he'` | `sqrt(2 / n_in)` |\n| `'xavier'` | `sqrt(2 / (n_in + n_out))` |\n| `'lecun'` | `sqrt(1 / n_in)` |\n| `'small'` | `0.01` |\n| `'zero'` | `0.0` |\n\n`init_weights(n_in, n_out, kind, rng)` returns the matrix as a list of `n_in` rows of `n_out` floats. Every entry is `rng.gauss(0.0, std)` for the standard deviation of that kind, drawn row by row, left to right, so the same seed gives the same matrix. For `'zero'` every entry is `0.0` and `rng` is not used at all.\n\n`n_in` and `n_out` must be integers of at least 1 (a `bool` is not accepted), and `kind` one of the five names above; otherwise raise `ValueError`.\n\n**Example**\n\n```python\nimport random\nexpected_std(64, 32, 'he')                                   # 0.1767766952966369\nW = init_weights(3, 2, 'he', random.Random(0))\nlen(W), len(W[0])                                            # (3, 2)\n```",
+  "starter": "import math\n\n\ndef expected_std(n_in, n_out, kind):\n    ...\n\n\ndef init_weights(n_in, n_out, kind, rng):\n    ...\n",
+  "tests": [
+    "import random\nimport math\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef stats(W):\n    values = [v for row in W for v in row]\n    mean = sum(values) / len(values)\n    return mean, math.sqrt(sum((v - mean) ** 2 for v in values) / len(values))",
+    "assert abs(expected_std(64, 32, 'he') - 0.1767766952966369) < 1e-15",
+    "assert abs(expected_std(64, 32, 'xavier') - math.sqrt(2 / 96)) < 1e-15",
+    "assert abs(expected_std(64, 32, 'lecun') - 0.125) < 1e-15",
+    "assert expected_std(64, 32, 'small') == 0.01 and expected_std(64, 32, 'zero') == 0.0",
+    "assert abs(expected_std(10, 40, 'he') - math.sqrt(0.2)) < 1e-15 and abs(expected_std(10, 40, 'xavier') - math.sqrt(2 / 50)) < 1e-15",
+    "assert abs(expected_std(1, 1, 'he') - math.sqrt(2)) < 1e-15 and abs(expected_std(1, 1, 'lecun') - 1.0) < 1e-15",
+    "assert all(type(expected_std(8, 4, k)) is float for k in ('he', 'xavier', 'lecun', 'small', 'zero'))",
+    "W = init_weights(3, 2, 'he', random.Random(0))",
+    "assert len(W) == 3 and all(len(row) == 2 for row in W)",
+    "r = random.Random(7)\nby_hand = [[r.gauss(0.0, math.sqrt(2 / 3)) for _ in range(5)] for _ in range(3)]",
+    "assert init_weights(3, 5, 'he', random.Random(7)) == by_hand",
+    "assert init_weights(4, 4, 'xavier', random.Random(1)) == init_weights(4, 4, 'xavier', random.Random(1))",
+    "assert init_weights(4, 4, 'xavier', random.Random(1)) != init_weights(4, 4, 'xavier', random.Random(2))",
+    "assert init_weights(2, 3, 'zero', random.Random(0)) == [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]",
+    "spent = random.Random(5)\ninit_weights(10, 10, 'zero', spent)",
+    "assert spent.random() == random.Random(5).random()",
+    "rows = init_weights(2, 3, 'small', random.Random(3))",
+    "assert len(rows) == 2 and len(rows[0]) == 3 and rows[0] != rows[1]",
+    "for kind, n_in, n_out in (('he', 200, 100), ('xavier', 100, 300), ('lecun', 400, 50), ('small', 100, 200)):\n    mean, std = stats(init_weights(n_in, n_out, kind, random.Random(0)))\n    want = expected_std(n_in, n_out, kind)\n    assert abs(std / want - 1) < 0.05, (kind, std, want)\n    assert abs(mean) < 5 * want / math.sqrt(n_in * n_out), (kind, mean)\nhe, lecun = init_weights(30, 7, 'he', random.Random(1)), init_weights(30, 7, 'lecun', random.Random(1))",
+    "assert all(abs(a - b * math.sqrt(2)) < 1e-12 for ra, rb in zip(he, lecun) for a, b in zip(ra, rb))",
+    "assert len(set(v for row in init_weights(20, 20, 'he', random.Random(2)) for v in row)) == 400",
+    "assert raises(ValueError, expected_std, 4, 4, 'glorot')",
+    "assert raises(ValueError, init_weights, 4, 4, 'glorot', random.Random(0))",
+    "assert raises(ValueError, init_weights, 0, 4, 'he', random.Random(0))",
+    "assert raises(ValueError, init_weights, 4, 0, 'he', random.Random(0))",
+    "assert raises(ValueError, init_weights, -3, 4, 'he', random.Random(0))",
+    "assert raises(ValueError, init_weights, 4.0, 4, 'he', random.Random(0))",
+    "assert raises(ValueError, init_weights, True, 4, 'he', random.Random(0))",
+    "assert raises(ValueError, expected_std, 0, 4, 'he')",
+    "assert raises(ValueError, expected_std, 4, 4.5, 'xavier')",
+    "assert raises(ValueError, expected_std, 4, True, 'xavier')"
+  ],
+  "hints": [
+    "Put the argument checks in one helper that both functions call, so the two cannot disagree about what is allowed. A `bool` is an `int` in Python, so test for it first.",
+    "He: `sqrt(2 / n_in)`. Xavier: `sqrt(2 / (n_in + n_out))`. Remember the square root: those formulas are variances.",
+    "Build the matrix with the rows as the outer loop, `[[rng.gauss(0.0, std) for _ in range(n_out)] for _ in range(n_in)]`, and return the zeros without touching `rng`."
+  ],
+  "solution": "import math\n\n\ndef _check(n_in, n_out, kind):\n    for n in (n_in, n_out):\n        if isinstance(n, bool) or not isinstance(n, int) or n < 1:\n            raise ValueError(\"n_in and n_out must be integers of at least 1\")\n    if kind not in (\"he\", \"xavier\", \"lecun\", \"small\", \"zero\"):\n        raise ValueError(\"unknown kind of initialisation\")\n\n\ndef expected_std(n_in, n_out, kind):\n    _check(n_in, n_out, kind)\n    if kind == \"he\":\n        return math.sqrt(2.0 / n_in)\n    if kind == \"xavier\":\n        return math.sqrt(2.0 / (n_in + n_out))\n    if kind == \"lecun\":\n        return math.sqrt(1.0 / n_in)\n    if kind == \"small\":\n        return 0.01\n    return 0.0\n\n\ndef init_weights(n_in, n_out, kind, rng):\n    std = expected_std(n_in, n_out, kind)\n    if kind == \"zero\":\n        return [[0.0] * n_out for _ in range(n_in)]\n    return [[rng.gauss(0.0, std) for _ in range(n_out)] for _ in range(n_in)]\n",
+  "explanation": "Each rule keeps the size of the signal steady through a layer. For a ReLU layer, half of the pre-activations are cut to zero, so the second moment of the output is `n_in / 2` times `Var(w)` times that of the input, and `Var(w) = 2 / n_in` keeps it at 1: that is He initialisation. Xavier (Glorot) averages the fan-in and the fan-out, `2 / (n_in + n_out)`, to keep both the forward signal and the backward gradient steady for roughly linear units; LeCun uses `1 / n_in`. `'small'` is the fixed 0.01 of older code, and `'zero'` is the symmetric start that never learns.\n\nThe matrix is a list of `n_in` rows of `n_out` draws, row by row, which is what makes the same seed give the same matrix. The statistical checks use large matrices, so the sample standard deviation lands within a few percent of the target: a wrong formula (fan-out instead of fan-in, a missing factor 2, the variance instead of its root) is off by far more than that. `'zero'` skips the generator entirely, so a layer of zeros does not disturb the random numbers drawn for the next layer."
+}

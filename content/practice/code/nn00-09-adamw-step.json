@@ -1,0 +1,65 @@
+{
+  "title": "AdamW Update Rule with Decoupled Weight Decay",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy/README.md",
+  "description": "Write the AdamW optimiser for a list of parameters: bias-corrected first and second moments, an epsilon outside the root, and weight decay applied to the weight itself.",
+  "related": [
+    {
+      "slug": "linear-regression-gradient-descent",
+      "why": "Plain gradient descent, the update that AdamW rescales."
+    },
+    {
+      "slug": "nn00-06-gradient-checker",
+      "why": "Checking the gradients that the optimiser then consumes."
+    }
+  ],
+  "statement": "Write the class `AdamW` for parameters kept in a plain list of floats. It must give the same numbers as `torch.optim.AdamW`.\n\n- `AdamW(lr=0.001, betas=(0.9, 0.999), eps=1e-8, weight_decay=0.01)` stores the settings. `lr` and `eps` must be greater than 0, each beta must be at least 0 and below 1, and `weight_decay` must not be negative; otherwise raise `ValueError`. The attribute `t` counts the steps taken and starts at 0.\n- `step(params, grads)` changes the list `params` **in place** and returns `None`. `grads` holds one gradient per parameter; a different length raises `ValueError`. The length of `params` must stay the same on every call (the first call fixes it); a different length later raises `ValueError`. A call that raises changes nothing, and does not count as a step.\n- One step, for step number `t` (1 for the first step), applies to each parameter `p` with gradient `g`, in this order:\n  1. weight decay on the weight itself: `p = p * (1 - lr * weight_decay)`\n  2. `m = beta1 * m + (1 - beta1) * g` and `v = beta2 * v + (1 - beta2) * g * g`, where `m` and `v` start at 0 for every parameter and are kept between calls\n  3. bias correction: `m_hat = m / (1 - beta1 ** t)` and `v_hat = v / (1 - beta2 ** t)`\n  4. `p = p - lr * m_hat / (sqrt(v_hat) + eps)`\n\nThe decay is not part of the gradient: a weight with a huge gradient is decayed by exactly as much as one with a gradient of zero.\n\n**Example**\n\n```python\nopt = AdamW()\nparams = [1.0]\nopt.step(params, [1.0])\nparams          # [0.99899000001]\n```",
+  "starter": "import math\n\n\nclass AdamW:\n    def __init__(self, lr=0.001, betas=(0.9, 0.999), eps=1e-8, weight_decay=0.01):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef close(a, b, tol=1e-12):\n    return len(a) == len(b) and all(abs(x - y) <= tol for x, y in zip(a, b))\ndef steps(params, grad_list, **settings):\n    opt = AdamW(**settings)\n    p = list(params)\n    history = []\n    for g in grad_list:\n        opt.step(p, list(g))\n        history.append(list(p))\n    return opt, p, history\nmix = steps([1.0, -2.0, 0.5], [[0.5, -1.0, 0.0], [0.2, 0.3, -0.4], [-0.1, 0.0, 0.6]], lr=0.1, betas=(0.9, 0.99), eps=1e-8, weight_decay=0.1)[2]",
+    "assert close(mix[0], [0.890000002, -1.880000001, 0.495])",
+    "assert close(mix[1], [0.7910948524084916, -1.8183340657021498, 0.5642959762219258])",
+    "assert close(mix[2], [0.7263610329882612, -1.7669398344035374, 0.5374550119651375])",
+    "assert close(steps([1.0], [[1.0]])[1], [0.99899000001])",
+    "assert close(steps([1.0], [[1.0]] * 3)[1], [0.9969700303298988])",
+    "assert close(steps([2.0], [[0.0]], lr=0.5, weight_decay=0.2)[1], [1.8])",
+    "assert close(steps([3.0, -3.0], [[4.0, -4.0]] * 2, lr=0.01, betas=(0.0, 0.0), weight_decay=0.0)[1], [2.9800000000500004, -2.9800000000500004])",
+    "assert close(steps([1.0, 1.0], [[100.0, 0.001]] * 5, lr=0.01, weight_decay=0.0)[1], [0.9500000000050001, 0.9500004999950002])",
+    "decayed = steps([1.0, 1.0], [[0.0, 1000.0]], lr=0.1, weight_decay=0.1)[1]",
+    "assert decayed[0] == 0.99 and abs(decayed[1] - 0.89) < 1e-9",
+    "opt = AdamW()\nparams = [1.0, 2.0]\nresult = opt.step(params, [0.1, 0.2])",
+    "assert result is None and opt.t == 1",
+    "same = params\nopt.step(params, [0.1, 0.2])",
+    "assert params is same and opt.t == 2",
+    "assert AdamW().t == 0",
+    "settings = AdamW(lr=0.5, betas=(0.8, 0.9), eps=1e-6, weight_decay=0.3)",
+    "assert (settings.lr, settings.eps, settings.weight_decay) == (0.5, 1e-6, 0.3)",
+    "assert raises(ValueError, AdamW, 0)",
+    "assert raises(ValueError, AdamW, -0.1)",
+    "assert raises(ValueError, AdamW, 0.001, (1.0, 0.999))",
+    "assert raises(ValueError, AdamW, 0.001, (0.9, 1.0))",
+    "assert raises(ValueError, AdamW, 0.001, (-0.1, 0.999))",
+    "assert raises(ValueError, AdamW, 0.001, (0.9, -0.5))",
+    "assert raises(ValueError, AdamW, 0.001, (0.9, 0.999), 0.0)",
+    "assert raises(ValueError, AdamW, 0.001, (0.9, 0.999), -1e-8)",
+    "assert raises(ValueError, AdamW, 0.001, (0.9, 0.999), 1e-8, -0.01)",
+    "assert AdamW(weight_decay=0.0).weight_decay == 0.0 and AdamW(betas=(0.0, 0.0)).beta1 == 0.0",
+    "bad = AdamW()",
+    "assert raises(ValueError, bad.step, [1.0, 2.0], [1.0])",
+    "assert bad.t == 0",
+    "bad.step([1.0, 2.0], [0.5, 0.5])",
+    "assert raises(ValueError, bad.step, [1.0, 2.0, 3.0], [0.5, 0.5, 0.5])",
+    "assert bad.t == 1",
+    "untouched = [1.0, 2.0, 3.0]\nraises(ValueError, bad.step, untouched, [0.5, 0.5, 0.5])",
+    "assert untouched == [1.0, 2.0, 3.0]",
+    "assert close(steps([1.0], [[1.0]] * 2, lr=0.1, betas=(0.9, 0.99), weight_decay=0.0)[1], steps([1.0], [[1.0], [1.0]], lr=0.1, betas=(0.9, 0.99), weight_decay=0.0)[1])"
+  ],
+  "hints": [
+    "Keep `m`, `v` and the step counter `t` on the object. Create the two lists of zeros on the first call, when the number of parameters is known.",
+    "Compute `1 - beta1 ** t` and `1 - beta2 ** t` once per step, after `t` has been increased. Divide `m` and `v` by them before using them.",
+    "Do all the checks first (lengths, then the length of the first call), and only then add 1 to `t` and touch the lists."
+  ],
+  "solution": "import math\n\n\nclass AdamW:\n    def __init__(self, lr=0.001, betas=(0.9, 0.999), eps=1e-8, weight_decay=0.01):\n        if not lr > 0:\n            raise ValueError(\"lr must be positive\")\n        beta1, beta2 = betas\n        if not (0 <= beta1 < 1 and 0 <= beta2 < 1):\n            raise ValueError(\"each beta must be at least 0 and below 1\")\n        if not eps > 0:\n            raise ValueError(\"eps must be positive\")\n        if weight_decay < 0:\n            raise ValueError(\"weight_decay must not be negative\")\n        self.lr, self.beta1, self.beta2 = lr, beta1, beta2\n        self.eps, self.weight_decay = eps, weight_decay\n        self.t = 0\n        self.m = None\n        self.v = None\n\n    def step(self, params, grads):\n        if len(params) != len(grads):\n            raise ValueError(\"one gradient for each parameter\")\n        if self.m is None:\n            self.m = [0.0] * len(params)\n            self.v = [0.0] * len(params)\n        elif len(params) != len(self.m):\n            raise ValueError(\"the number of parameters changed\")\n        self.t += 1\n        c1 = 1 - self.beta1 ** self.t\n        c2 = 1 - self.beta2 ** self.t\n        for i, g in enumerate(grads):\n            params[i] *= 1 - self.lr * self.weight_decay\n            self.m[i] = self.beta1 * self.m[i] + (1 - self.beta1) * g\n            self.v[i] = self.beta2 * self.v[i] + (1 - self.beta2) * g * g\n            m_hat = self.m[i] / c1\n            v_hat = self.v[i] / c2\n            params[i] -= self.lr * m_hat / (math.sqrt(v_hat) + self.eps)\n",
+  "explanation": "Adam keeps two running averages per parameter: `m`, the mean of the gradients, and `v`, the mean of their squares. Both start at zero, so early on they are too small; dividing by `1 - beta ** t` undoes that, and is why the first step moves every weight by almost exactly `lr` whatever the size of its gradient (`m_hat / sqrt(v_hat)` is then the sign of `g`). The update divides by `sqrt(v_hat) + eps`, so `eps` guards the division and must be added after the root.\n\nThe difference between Adam and AdamW is one line: AdamW shrinks the weight directly, `p *= 1 - lr * weight_decay`, before the Adam step. Adding `weight_decay * p` to the gradient instead (L2 regularisation) sends the decay through the division by `sqrt(v_hat)`, so a weight with large gradients would be decayed less than one with small gradients. The checks also pin down the bookkeeping: `step` validates before it changes anything, so a rejected call neither counts as a step nor moves a weight."
+}

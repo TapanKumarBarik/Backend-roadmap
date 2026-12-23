@@ -1,0 +1,427 @@
+{
+  "title": "Building an MLP: shapes, init and AdamW",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy/README.md",
+  "description": "Dense-layer shapes, a stable softmax loss, initial scale, AdamW against L2, gradient checks and the sanity checks of a from-scratch NumPy network.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A batch X of B images with 64 pixels goes through a dense layer with 32 units, Z = X W + b. What shape does the gradient dW have, and how is it computed from dZ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(64, 32), as X transposed times dZ"
+        },
+        {
+          "id": "b",
+          "text": "(B, 32), as dZ times W transposed"
+        },
+        {
+          "id": "c",
+          "text": "(32, 64), as dZ transposed times W"
+        },
+        {
+          "id": "d",
+          "text": "(B, 64), as dZ times X"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "W has shape (64, 32), and a gradient has the shape of the thing it belongs to. Entry (j, k) of dW adds up, over the images, the pixel j of the image times the gradient of unit k, which is the product of X transposed (64 by B) with dZ (B by 32). The second option is the shape and formula of the gradient that goes back to the previous layer, dX = dZ W^T (B by 64 in the first layer); the other two do not have the shape of W."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The loss is the mean over a batch of B images. If the backward pass of the loss returns p - y instead of (p - y) / B, what happens when the learning rate is left as it was?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every step is B times larger than intended, because the gradient of a mean is 1/B times the gradient of a sum"
+        },
+        {
+          "id": "b",
+          "text": "Nothing changes: the optimiser divides by the batch size itself"
+        },
+        {
+          "id": "c",
+          "text": "Training runs B times slower, because the gradients are B times too large"
+        },
+        {
+          "id": "d",
+          "text": "The gradients become zero for the images that were classified correctly"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The loss is a mean, so its gradient carries the factor 1/B. Without it the gradient is the gradient of the sum, B times larger, and a learning rate tuned for the mean is B times too big: with B = 64 a rate that suited the mean would be 64 times too large. Nothing in the framework divides for you, larger gradients mean larger steps and not slower ones, and p - y is not zero for a correct image unless the probability is exactly 1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A 64-32-10 network with He initialisation has a mean loss of 2.52 on the training images before any step, averaged over 20 random starts, while ln 10 = 2.30. What is the best explanation, and what check confirms it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The data are not normalised, and dividing the pixels by 16 would give exactly 2.30"
+        },
+        {
+          "id": "b",
+          "text": "The ten logits are not equal at the start; the loss is about ln 10 plus 0.45 times their variance, and scaling the last layer's weights down brings it back to 2.30"
+        },
+        {
+          "id": "c",
+          "text": "There is a bug in the loss, because a correct loss starts at exactly ln 10 for any network"
+        },
+        {
+          "id": "d",
+          "text": "The loss is higher because He initialisation sets the biases to ln 10"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A network that gives all ten classes the same probability scores ln 10 = 2.3026, but random logits with variance v raise the average loss by about 0.45 v (the second-order expansion of log-sum-exp). The lesson measured 0.213 above ln 10 and 0.45 times the logit variance gave 0.213; with the last layer's weights 100 times smaller the loss was 2.3025. The loss function is not at fault, He initialisation leaves the biases at zero, and the pixels were already divided by 16."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The textbook softmax cross-entropy fails for the logits [1000, 1001, 1002] but the version that subtracts the largest logit does not. Why does subtracting the maximum not change the answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because exp(1000) is only slightly larger than exp(1002)"
+        },
+        {
+          "id": "b",
+          "text": "Because the loss only depends on the largest logit"
+        },
+        {
+          "id": "c",
+          "text": "Softmax is unchanged when the same number is subtracted from every logit, and after the shift the largest exponent is exp(0) = 1"
+        },
+        {
+          "id": "d",
+          "text": "Because the maximum logit is always the correct class"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "exp(z - c) / sum exp(z_j - c) equals exp(z) / sum exp(z_j) for any c, since the factor exp(-c) cancels. Choosing c as the largest logit makes every exponent at most 0, so nothing overflows (Python's math.exp(1000) raises OverflowError; NumPy returns inf), and the largest term is exactly 1, so the sum is at least 1 and the logarithm is safe. The maximum has nothing to do with the label, and the loss depends on all the logits."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "All weights of a 64-32-10 ReLU network are set to zero and the biases to zero. After the first batch, the gradient of the first layer's weights is exactly zero, so that layer never changes.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "With zero weights every hidden unit outputs ReLU(0) = 0 and the output layer's weights are zero, so the gradient that reaches the hidden units, dZ times W2 transposed, is exactly zero. The measured norm of the first layer's gradient at the first step was 0.00e+00. After 30 epochs both weight matrices and the hidden biases were still exactly 0; only the output biases had moved, so the network gave the same answer for every image and the test accuracy was 10.2%, chance for ten digits. A zero start is worse than a symmetric one: nothing but the output biases moves at all."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A 64-32-10 network starts with every weight equal to 0.5 and trains for 30 epochs. How many different hidden units does it have at the end, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One: the 32 units receive identical gradients at every step, so they stay copies of each other"
+        },
+        {
+          "id": "b",
+          "text": "32: gradient descent pulls the units apart because their weights are not zero"
+        },
+        {
+          "id": "c",
+          "text": "Two: one for each sign of the gradient"
+        },
+        {
+          "id": "d",
+          "text": "Ten: one for each output class"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With equal weights all hidden units compute the same activation, and in the output layer every hidden unit has the same row of weights, so each hidden unit gets the same gradient (the lesson counted 1 distinct incoming weight vector out of 32 after 30 epochs, and a test accuracy of 22.7%, far below the 96% of the random starts). Random initialisation exists to break this symmetry; a nonzero constant does not."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lesson's experiment, ten ReLU layers of width 64 are stacked and the weights have standard deviation 1/sqrt(n) = 0.125. Roughly what size (root mean square) do the activations have after layer 10, when the input has size 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly 0"
+        },
+        {
+          "id": "b",
+          "text": "About 0.03: the signal loses roughly a factor of the square root of 2 at every layer"
+        },
+        {
+          "id": "c",
+          "text": "About 1, because 1/sqrt(n) keeps the variance steady"
+        },
+        {
+          "id": "d",
+          "text": "About 3,000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For a ReLU layer the second moment of the output is n/2 times Var(w) times that of the input, so with Var(w) = 1/n it halves at each layer and the size shrinks by sqrt(2): the measured sizes were 0.72, 0.52, 0.21 and 0.028 after layers 1, 2, 5 and 10. The variance 2/n of He initialisation keeps it near 1 (0.90 at layer 10); a scale of 0.4 grew it to about 3,000, and 0.01 shrank it to nothing."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Adding weight_decay * w to the gradient in Adam gives the same update as AdamW's decay, so the two differ only in how they are implemented.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Adam divides the whole gradient, decay term included, by sqrt(v_hat), so a weight with large gradients is decayed less than one with small gradients. The lesson's experiment: a weight that starts at 1.0, with loss gradients of size 0.1, 1 and 10 and a decay of 0.1, ends at 0.190, 0.818 and 0.978 with the decay in the gradient, and at 0.817 for all three with AdamW, which shrinks the weight directly. Loshchilov and Hutter's point is exactly this inequivalence."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "At the first step of Adam, one weight has a gradient of 100 and another a gradient of 0.001. With a learning rate of 0.01, how far does each move?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.01 each: after bias correction, m_hat / sqrt(v_hat) is the sign of the gradient on the first step"
+        },
+        {
+          "id": "b",
+          "text": "About 1 for the first and 0.00001 for the second, in proportion to the gradients"
+        },
+        {
+          "id": "c",
+          "text": "Neither moves, because the gradients are too far apart"
+        },
+        {
+          "id": "d",
+          "text": "The first moves 100 times further, as in plain gradient descent"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "On the first step m_hat = g and v_hat = g^2, so the update is lr * g / (|g| + eps), which is lr times the sign of g unless g is as small as eps. In the lesson's test the weights with gradients of 100 and 0.001 both moved by almost exactly 0.01 per step (0.9500000000 and 0.9500005 after five steps from 1.0). Plain gradient descent would move them by 1 and 0.00001. This scale invariance is what the division by the second moment buys."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A central finite difference of exp(sin(3x)) at x = 0.7 is computed in float64 for eps = 1e-1, 1e-6 and 1e-15. Which error ordering did the lesson measure, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.8e-1, 1.4e-10 and 3.8e-2: truncation error shrinks like eps squared, rounding error grows like 1/eps, so the best eps is near the cube root of the machine epsilon"
+        },
+        {
+          "id": "b",
+          "text": "About 1.8e-1, 1.4e-10 and 1e-25: the smaller eps, the better"
+        },
+        {
+          "id": "c",
+          "text": "The same error for all three, because the central difference is exact"
+        },
+        {
+          "id": "d",
+          "text": "About 1e-10, 1e-10 and 1e-10, because float64 has 16 digits"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The central difference has a truncation error of order eps^2 and a rounding error of order eps_mach / eps, because the two function values cancel almost completely when eps is tiny. The measured errors fell from 1.8e-1 at 1e-1 to a minimum of 1.4e-10 at 1e-6 (the cube root of 2.2e-16 is 6.1e-6) and rose again to 3.8e-2 at 1e-15, where almost all significant digits cancel. Smaller is therefore not better."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A finite-difference check of a ReLU network disagrees with the backward pass for one parameter, by 45%. Which is the most plausible reason that does not involve a bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The backward pass of a ReLU is exactly 0.5 at 0"
+        },
+        {
+          "id": "b",
+          "text": "A pre-activation was within eps of 0, so the two nudged evaluations lie on different sides of the kink and the difference averages the two slopes"
+        },
+        {
+          "id": "c",
+          "text": "ReLU has no derivative, so the check cannot be used on it"
+        },
+        {
+          "id": "d",
+          "text": "The check is only valid for networks with sigmoid activations"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ReLU has a kink at 0: at x = 1e-7 with eps = 1e-6 the central difference gives (1.1e-6 - 0) / 2e-6 = 0.55 although the one-sided slope used by the backward pass is 1. Real networks rarely land that close to 0, and the lesson's check on a ReLU network and on a GELU network both gave relative errors near 1e-9. The check works for ReLU away from the kink, and the usual backward convention is 0 or 1 at the kink, not 0.5."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A new network cannot drive the loss to near zero on a single batch of 16 images when trained on just those images. What does that tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is normal: a good network must not memorise"
+        },
+        {
+          "id": "b",
+          "text": "The learning rate is surely too small, and nothing else needs checking"
+        },
+        {
+          "id": "c",
+          "text": "There is a bug or a limit in the model, the loss or the optimiser; a working network can memorise 16 images, so fix this before training on the full data"
+        },
+        {
+          "id": "d",
+          "text": "The network is too large, and it will do better with more data"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Memorising 16 images is the easiest task a network can have: in the lesson the 64-32-10 network reached 100% accuracy on them by step 25 and a loss of 0.008 by step 200. If it cannot, something is broken (a wrong gradient, a frozen layer, a learning rate that is far off, a loss that ignores the labels). Karpathy's recipe lists it among the first checks, together with the loss at initialisation. Generalisation is a later question."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A Dense layer's backward pass writes `self.dW = self.x.T @ dz`, while the optimiser was created earlier from the list of (parameter, gradient) pairs. What did the lesson measure after a whole epoch of training?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No parameter had changed at all, and the test accuracy was 12.4%: the optimiser kept reading the old gradient array, which was never filled in"
+        },
+        {
+          "id": "b",
+          "text": "Training worked, because Python updates references everywhere"
+        },
+        {
+          "id": "c",
+          "text": "A crash with a shape error in the first step"
+        },
+        {
+          "id": "d",
+          "text": "The parameters changed twice as much as normal, because the gradient was stored twice"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The assignment creates a new array and rebinds the attribute; the optimiser still holds the array of zeros that it was given. The largest change of any parameter after one epoch was exactly 0.0 and the network stayed at the accuracy of its random start (12.4%). The lesson's Dense layer fills the buffer in place (`self.dW[:] = ...`), so the optimiser and the layer always share the same array."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "On the lesson's grid, a learning rate of 1.0 gave 9.8% test accuracy with 8 hidden units and 97.1% with 128. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The usable learning rate depends on the network: a step that makes a narrow network bounce can suit a wide one, so the rate has to be tuned together with the architecture"
+        },
+        {
+          "id": "b",
+          "text": "Learning rate 1.0 is simply too large for every network"
+        },
+        {
+          "id": "c",
+          "text": "More hidden units always cause the training to diverge"
+        },
+        {
+          "id": "d",
+          "text": "The test set is too small to say anything"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The runs differ only in the number of hidden units. At 1.0 the 8-unit network stayed at chance (9.8%), the 32-unit network bounced (best 95.3% at epoch 25, final 59.6%) and the 128-unit network ended at 97.1%. The grid also shows the opposite pattern for slow rates: 0.01 was far from finished at 40 epochs for every width. So neither 'always too large' nor 'wider diverges' is supported."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "SGD with momentum 0.9 uses v = 0.9 v + g and p = p - lr * v. If the gradient is the same g at every step, what does the step size approach?",
+      "options": [
+        {
+          "id": "a",
+          "text": "lr * g, the same as plain SGD"
+        },
+        {
+          "id": "b",
+          "text": "10 times lr * g, because the velocity converges to g / (1 - 0.9)"
+        },
+        {
+          "id": "c",
+          "text": "Zero, because the momentum cancels the gradient"
+        },
+        {
+          "id": "d",
+          "text": "0.9 times lr * g"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A constant gradient makes v = g (1 + 0.9 + 0.81 + ...) = g / (1 - 0.9) = 10 g in the limit, so the effective learning rate along a consistent direction is ten times larger. That is why the lesson's momentum run used lr = 0.1, a third of the 0.3 of plain SGD, and still fell faster: its training loss ended at 0.0072 against 0.0617. Along a direction where the gradient flips sign, the terms cancel instead."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which of these checks are worth doing before a long training run of a network written from scratch? Pick all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Check that the model can drive the loss to near zero on one tiny batch"
+        },
+        {
+          "id": "b",
+          "text": "Train for 100 epochs and look only at the test accuracy at the end"
+        },
+        {
+          "id": "c",
+          "text": "Compare the backward pass with central differences on a few images, in float64"
+        },
+        {
+          "id": "d",
+          "text": "Check that the loss before training is close to ln(number of classes)"
+        }
+      ],
+      "answer": [
+        "c",
+        "d",
+        "a"
+      ],
+      "explanation": "The first three are cheap and each catches a different failure: a wrong gradient (the lesson's checks gave relative errors near 1e-9), a wrong loss or last-layer scale (the loss before training was 2.52 on average instead of 2.30), and a model that cannot learn at all. The fourth discards the information in the loss curve, so a run that bounced, stalled or never started is seen only at the end and cannot be diagnosed."
+    }
+  ]
+}

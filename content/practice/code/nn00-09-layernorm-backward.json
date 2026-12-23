@@ -1,0 +1,64 @@
+{
+  "title": "Layer Normalisation Backward Pass for One Row",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy/README.md",
+  "description": "Write layer normalisation of one feature vector and its backward pass: the gradient with respect to the input, the scale and the shift, without building any Jacobian.",
+  "related": [
+    {
+      "slug": "nn00-06-dense-layer-backward",
+      "why": "The matrix layer whose input gradient this layer passes on."
+    },
+    {
+      "slug": "nn00-08-gradient-check",
+      "why": "The finite-difference check that tests a backward pass like this one."
+    }
+  ],
+  "statement": "Write two functions for one row `x` of `D` numbers.\n\n`layer_norm(x, gamma, beta, eps=1e-5)` returns the list `y` with `y[j] = gamma[j] * xhat[j] + beta[j]`, where `xhat[j] = (x[j] - mean) / sqrt(var + eps)`, `mean` is the mean of `x` and `var` is its variance (the mean of the squared differences, dividing by `D`, not `D - 1`).\n\n`layer_norm_backward(x, gamma, dy, eps=1e-5)` takes `dy[j]`, the gradient of a loss with respect to `y[j]`, and returns the tuple `(dx, dgamma, dbeta)` of lists:\n\n- `dbeta[j] = dy[j]`\n- `dgamma[j] = dy[j] * xhat[j]`\n- with `delta[j] = gamma[j] * dy[j]` and `s = sqrt(var + eps)`: `dx[j] = (D * delta[j] - sum(delta) - xhat[j] * sum(delta[k] * xhat[k])) / (D * s)`\n\nAn empty row, lists of different lengths, or an `eps` that is not greater than 0 raise `ValueError`.\n\n**Example**\n\n```python\nx, gamma, beta = [1.0, 2.0, 3.0, 4.0], [1.0] * 4, [0.0] * 4\ny = layer_norm(x, gamma, beta)          # about [-1.3416, -0.4472, 0.4472, 1.3416]\ndx, dgamma, dbeta = layer_norm_backward(x, gamma, [1.0, 0.0, 0.0, 0.0])\nsum(dx)                                  # about 0: a shift of the whole row changes nothing\n```",
+  "starter": "import math\n\n\ndef layer_norm(x, gamma, beta, eps=1e-5):\n    ...\n\n\ndef layer_norm_backward(x, gamma, dy, eps=1e-5):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef close(a, b, tol=1e-9):\n    return len(a) == len(b) and all(abs(x - y) <= tol * max(1.0, abs(y)) for x, y in zip(a, b))\ndef all_three(x, gamma, beta, dy, eps=1e-5):\n    dx, dgamma, dbeta = layer_norm_backward(x, gamma, dy, eps)\n    return layer_norm(x, gamma, beta, eps), dx, dgamma, dbeta\ny, dx, dgamma, dbeta = all_three([1.0, 2.0, 3.0, 4.0], [1.0, 0.5, 2.0, -1.0], [0.0, 0.1, -0.1, 0.2], [0.3, -0.2, 0.5, 0.1])",
+    "assert close(y, [-1.34163541997, -0.123605903328, 0.794423613313, -1.14163541997])",
+    "assert close(dx, [0.0089443434631, -0.339880937282, 0.652929201942, -0.321992608123])",
+    "assert close(dgamma, [-0.402490625991, 0.0894423613313, 0.223605903328, 0.134163541997])",
+    "assert close(dbeta, [0.3, -0.2, 0.5, 0.1])",
+    "y, dx, dgamma, dbeta = all_three([-2.0, 0.0, 2.0], [1.0, 1.0, 1.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0])",
+    "assert close(y, [-1.224742575, 0.0, 1.224742575]) and close(dx, [0.102063029442, -0.2041237625, 0.102060733058])",
+    "assert close(dgamma, [-1.224742575, 0.0, 0.0]) and dbeta == [1.0, 0.0, 0.0]",
+    "y, dx, dgamma, dbeta = all_three([3.0, -1.0], [2.0, 3.0], [0.0, 0.0], [1.0, 1.0])",
+    "assert close(y, [1.9999975, -2.99999625001]) and close(dx, [-6.24997656296e-07, 6.24997656296e-07], 1e-6)",
+    "assert close(dgamma, [0.999998750002, -0.999998750002])",
+    "y, dx, dgamma, dbeta = all_three([5.0, 5.0, 5.0], [1.0, 2.0, 3.0], [0.5, 0.5, 0.5], [1.0, -1.0, 2.0])",
+    "assert y == [0.5, 0.5, 0.5] and close(dx, [-210.818510678, -1159.50180873, 1370.32031941]) and dgamma == [0.0, 0.0, 0.0]",
+    "y, dx, _, _ = all_three([1000.0, 1001.0, 1003.0], [1.0, 1.0, 1.0], [0.0, 0.0, 0.0], [0.1, 0.2, -0.3])",
+    "assert close(y, [-1.06904153145, -0.267260382863, 1.33630191431], 1e-7) and close(dx, [-0.0801770840039, 0.120267430002, -0.040090345998], 1e-6)",
+    "y, dx, dgamma, dbeta = all_three([0.5, -1.5, 2.5, 3.5, 0.0], [1.0, 2.0, 0.5, 1.5, -1.0], [0.1, 0.2, 0.3, 0.4, 0.5], [1.0, -1.0, 0.5, 0.25, 2.0], 1e-3)",
+    "assert close(y, [-0.179464834218, -2.59464834218, 0.719197251327, 2.49598625664, 1.05892966844])",
+    "assert close(dx, [0.960836069898, -0.170293699589, -0.00402041724953, -0.206983826605, -0.579538126455])",
+    "assert close(dgamma, [-0.279464834218, 1.39732417109, 0.419197251327, 0.349331042773, -1.11785933687])",
+    "z = layer_norm([2.0, 4.0, 6.0, 8.0, 10.0], [1.0] * 5, [0.0] * 5, eps=1e-12)",
+    "assert abs(sum(z)) < 1e-9 and abs(sum(v * v for v in z) / 5 - 1.0) < 1e-9",
+    "x, gamma, beta, w = [0.3, -1.2, 2.2, 0.7, -0.4], [1.1, 0.9, -0.5, 2.0, 0.3], [0.0, 0.2, -0.1, 0.4, 0.0], [0.5, -1.0, 0.25, 2.0, -0.75]\ndx, dgamma, dbeta = layer_norm_backward(x, gamma, w)\ndef loss(x, gamma, beta):\n    return sum(a * b for a, b in zip(w, layer_norm(x, gamma, beta)))\ndef slope(which, j):\n    args = [list(x), list(gamma), list(beta)]\n    args[which][j] += 1e-6\n    up = loss(*args)\n    args[which][j] -= 2e-6\n    return (up - loss(*args)) / 2e-6",
+    "assert all(abs(dx[j] - slope(0, j)) < 1e-7 for j in range(5))",
+    "assert all(abs(dgamma[j] - slope(1, j)) < 1e-7 for j in range(5))",
+    "assert all(abs(dbeta[j] - slope(2, j)) < 1e-7 for j in range(5))",
+    "assert abs(sum(dx)) < 1e-12",
+    "assert all(type(v) is float for v in dx + dgamma)",
+    "assert raises(ValueError, layer_norm, [], [], [])",
+    "assert raises(ValueError, layer_norm_backward, [], [], [])",
+    "assert raises(ValueError, layer_norm, [1.0, 2.0], [1.0], [0.0, 0.0])",
+    "assert raises(ValueError, layer_norm, [1.0, 2.0], [1.0, 1.0], [0.0])",
+    "assert raises(ValueError, layer_norm_backward, [1.0, 2.0], [1.0], [1.0, 1.0])",
+    "assert raises(ValueError, layer_norm_backward, [1.0, 2.0], [1.0, 1.0], [1.0])",
+    "assert raises(ValueError, layer_norm, [1.0, 2.0], [1.0, 1.0], [0.0, 0.0], 0.0)",
+    "assert raises(ValueError, layer_norm_backward, [1.0, 2.0], [1.0, 1.0], [1.0, 1.0], -1e-5)",
+    "assert raises(ValueError, layer_norm, [1.0, 2.0], [1.0, 1.0], [0.0, 0.0], 0.0) and layer_norm([1.0], [1.0], [0.25]) == [0.25]"
+  ],
+  "hints": [
+    "Write one helper that returns `xhat` and `s = sqrt(var + eps)` so that the forward and the backward pass cannot disagree on the variance.",
+    "In the backward pass compute `delta = gamma * dy` first, then the two sums `sum(delta)` and `sum(delta * xhat)`, and only then each `dx[j]`.",
+    "Check the result with the fact that `sum(dx)` is 0, and with a central difference on one input."
+  ],
+  "solution": "import math\n\n\ndef _validate(x, others, eps):\n    d = len(x)\n    if d == 0 or any(len(o) != d for o in others):\n        raise ValueError(\"the row and the other lists need the same, non-zero length\")\n    if not eps > 0:\n        raise ValueError(\"eps must be positive\")\n\n\ndef _normalise(x, eps):\n    d = len(x)\n    mean = sum(x) / d\n    var = sum((v - mean) ** 2 for v in x) / d\n    s = math.sqrt(var + eps)\n    return [(v - mean) / s for v in x], s\n\n\ndef layer_norm(x, gamma, beta, eps=1e-5):\n    _validate(x, (gamma, beta), eps)\n    xhat, _ = _normalise(x, eps)\n    return [g * h + b for g, h, b in zip(gamma, xhat, beta)]\n\n\ndef layer_norm_backward(x, gamma, dy, eps=1e-5):\n    _validate(x, (gamma, dy), eps)\n    d = len(x)\n    xhat, s = _normalise(x, eps)\n    delta = [g * u for g, u in zip(gamma, dy)]\n    sum_delta = sum(delta)\n    sum_delta_xhat = sum(a * h for a, h in zip(delta, xhat))\n    dx = [(d * a - sum_delta - h * sum_delta_xhat) / (d * s) for a, h in zip(delta, xhat)]\n    dgamma = [u * h for u, h in zip(dy, xhat)]\n    dbeta = list(dy)\n    return dx, dgamma, dbeta\n",
+  "explanation": "The forward pass is the mean, the variance, and the scaled difference. The backward pass is the chain rule through all three: `xhat` depends on `x[j]` directly, through the mean (every element moves it by `1/D`) and through the variance. Collecting the three paths gives `dx = (D * delta - sum(delta) - xhat * sum(delta * xhat)) / (D * s)`, which needs only two sums over the row, so no `D` by `D` matrix is ever built. The result adds up to zero, because adding a constant to the whole row changes nothing, and it is checked here against central differences.\n\n`dgamma` and `dbeta` are the gradients of a per-feature scale and shift: `y[j]` is linear in them, so each gets `dy[j]` times the thing it multiplies (`xhat[j]` and 1). The validation lives in one helper, and `eps` is added inside the root, so a constant row (variance 0) gives `xhat = 0` instead of a division by zero."
+}
