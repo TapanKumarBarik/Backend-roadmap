@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Landmarks 03: Fine-tuning BERT for classification",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/03-fine-tuning-bert-for-classification/README.md",
+  "description": "The classification head and its size, the learning-rate and data-size findings measured on SST-2, frozen body versus full fine-tuning, training mode versus eval mode, and why held-out accuracy is the only honest number.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many new parameters does BertForSequenceClassification add for a two-label task?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,538, from 768 x 2 + 2"
+        },
+        {
+          "id": "b",
+          "text": "3,072, from 2 x 1,536 of weights alone"
+        },
+        {
+          "id": "c",
+          "text": "590,592, the size of a new pooler layer"
+        },
+        {
+          "id": "d",
+          "text": "109,482,240, the size of a whole new body"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The head is one linear layer from 768 to 2: 1,536 weights plus 2 biases = 1,538. The pooler is already part of the pretrained body."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many parameters does a three-label head have, and what is the total of the classifier in the lesson's CLI example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,304 head parameters and 109,482,240 trainable in total"
+        },
+        {
+          "id": "b",
+          "text": "2,307 head parameters and 109,484,547 trainable in total"
+        },
+        {
+          "id": "c",
+          "text": "1,538 head parameters and 109,483,778 trainable in total"
+        },
+        {
+          "id": "d",
+          "text": "3 head parameters and 109,482,243 trainable in total"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "768 x 3 + 3 = 2,307 head parameters, so the model has 109,482,240 + 2,307 = 109,484,547 trainable parameters."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which tensor does the classification head read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every token vector of the last_hidden_state tensor"
+        },
+        {
+          "id": "b",
+          "text": "The word embedding of [CLS] before the encoder layers"
+        },
+        {
+          "id": "c",
+          "text": "The pooled [CLS] vector (pooler_output) after dropout"
+        },
+        {
+          "id": "d",
+          "text": "The mean of the segment embeddings of the input"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The head sits on pooler_output, the [CLS] vector passed through the pretrained pooler, with dropout 0.1 in front of the linear layer."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should the loss of a freshly initialised two-class head be, approximately?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.0, because the head has no signal yet"
+        },
+        {
+          "id": "b",
+          "text": "About 2.0, because there are two classes"
+        },
+        {
+          "id": "c",
+          "text": "About 10.3, which is ln of the vocabulary size"
+        },
+        {
+          "id": "d",
+          "text": "About 0.69, which is ln 2 for two classes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With near-uniform predictions over two classes the cross-entropy is ln 2 = 0.693. The scratch run in the lab ended at 0.704 for the same reason: it had learnt nothing."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What learning rate range and number of epochs does the BERT paper recommend for fine-tuning?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1e-3 to 1e-2 for 10 to 20 epochs of training"
+        },
+        {
+          "id": "b",
+          "text": "5e-5, 3e-5 or 2e-5 for 2 to 4 epochs of training"
+        },
+        {
+          "id": "c",
+          "text": "1e-4 for 100 epochs of training on the labels"
+        },
+        {
+          "id": "d",
+          "text": "Any rate at all, because Adam adapts it by itself"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Appendix A.3 gives batch sizes 16 or 32, learning rates 5e-5, 3e-5, 2e-5 and 2, 3 or 4 epochs, with dropout 0.1."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the lab, what held-out accuracy did fine-tuning reach with 32 training examples (3 epochs, batch 16, lr 2e-5)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.700, the same as with 128 examples"
+        },
+        {
+          "id": "b",
+          "text": "0.828, the same as with 256 examples"
+        },
+        {
+          "id": "c",
+          "text": "0.9106, the same as a full training set"
+        },
+        {
+          "id": "d",
+          "text": "0.503, which is about chance level"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With 32 examples there are only 6 optimiser steps, and accuracy stayed at 0.503. It rose to 0.700 at 128 and 0.828 at 256 examples."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the lab's row 'n=0' with accuracy 0.491 represent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A model trained for one epoch on one single example"
+        },
+        {
+          "id": "b",
+          "text": "A model that has no body and only a head layer"
+        },
+        {
+          "id": "c",
+          "text": "A pretrained body with a random head that was never trained"
+        },
+        {
+          "id": "d",
+          "text": "A model that was trained on the validation set"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With n=0 no training step runs, so the number is the accuracy of the random head on the 872 validation sentences, which are 50.9% positive."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The validation split has 872 sentences. About how far can a single accuracy of 0.70 be from the true value by chance alone (95% interval)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About plus or minus 3 points, from the standard error"
+        },
+        {
+          "id": "b",
+          "text": "About plus or minus 0.1, a tenth of the score"
+        },
+        {
+          "id": "c",
+          "text": "About plus or minus 0.001, a tenth of a point"
+        },
+        {
+          "id": "d",
+          "text": "It is exact, because the split is fixed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The standard error is sqrt(0.7 x 0.3 / 872) = 0.016, so the 95% interval is about 3 points. A difference of one or two points between two settings could be noise."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the lab, freezing the body and training only the 1,538 head parameters (lr 1e-3, 128 examples) gave which held-out accuracy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.700, the same as full fine-tuning"
+        },
+        {
+          "id": "b",
+          "text": "0.91, as good as a model on the full set"
+        },
+        {
+          "id": "c",
+          "text": "0.539, barely above chance level"
+        },
+        {
+          "id": "d",
+          "text": "0.000, because every prediction was wrong"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The frozen-body run scored 0.539 against 0.700 for full fine-tuning on the same 128 examples. A pooled [CLS] vector from a pretrained body was not enough by itself in 24 steps."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Full fine-tuning at learning rate 1e-3 (instead of 2e-5) with 128 examples ended with which result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The best accuracy of all the runs, since the rate was higher"
+        },
+        {
+          "id": "b",
+          "text": "Loss 0.732 and accuracy 0.509: pretraining was lost"
+        },
+        {
+          "id": "c",
+          "text": "A crash with an out-of-memory error on the CPU machine"
+        },
+        {
+          "id": "d",
+          "text": "Exactly the same result as with the learning rate 2e-5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The run ended above ln 2 (0.693) in loss and at 0.509 held-out accuracy, no better than a coin, while lr 2e-5 gave 0.700 on the same data."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The lab's scratch run (BERT architecture, random weights, 256 examples) reached 0.509. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Random weights learn nothing from 256 examples, pretrained gave 0.828"
+        },
+        {
+          "id": "b",
+          "text": "Pretraining is irrelevant, since the architecture decides"
+        },
+        {
+          "id": "c",
+          "text": "256 examples is too few for any model to learn anything"
+        },
+        {
+          "id": "d",
+          "text": "The architecture was wrong for a classification task"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The same architecture with 256 examples reached 0.828 when started from pretrained weights and 0.509 from random ones. The weights, not the shape, carry the knowledge."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does model.training report right after AutoModelForSequenceClassification.from_pretrained?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True, as for any new PyTorch module"
+        },
+        {
+          "id": "b",
+          "text": "None, because the flag is only set by train()"
+        },
+        {
+          "id": "c",
+          "text": "It depends on whether a GPU is present"
+        },
+        {
+          "id": "d",
+          "text": "False: the model is returned in evaluation mode"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lab printed False. A loaded model is already in eval mode; it becomes a problem after a training loop calls model.train() and nobody switches back."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "After model.train(), three calls on the same input under torch.no_grad() gave different logits. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "no_grad also turns off dropout inside the model"
+        },
+        {
+          "id": "b",
+          "text": "no_grad leaves dropout on, so model.eval() is still needed"
+        },
+        {
+          "id": "c",
+          "text": "The weights changed between the three calls somehow"
+        },
+        {
+          "id": "d",
+          "text": "The tokenizer produced different ids on every call"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The first logit varied from -0.30 to 0.14 for one input. no_grad stops gradient tracking only. After model.eval() the three calls were identical."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A service returns different labels for the same text on repeated requests. What is the first thing to check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the vocabulary has the right number of entries"
+        },
+        {
+          "id": "b",
+          "text": "That the position table has exactly 512 rows"
+        },
+        {
+          "id": "c",
+          "text": "That model.training is False in the serving process"
+        },
+        {
+          "id": "d",
+          "text": "That the labels are sorted alphabetically"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Dropout left on by a stray model.train() is the usual cause. Print model.training, assert it is False and test that two identical requests give identical logits."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A model fine-tuned for 50 epochs on 30 examples has training loss 0.002 and 51% on held-out data. What is the best explanation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It memorised the 30 examples, as the memoriser in Section 4 did"
+        },
+        {
+          "id": "b",
+          "text": "The learning rate was far too low for this kind of model"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer truncated the text of every one of the tickets"
+        },
+        {
+          "id": "d",
+          "text": "BERT cannot classify tickets because they are not reviews"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A 109-million parameter model can store 30 examples exactly. The memoriser in Section 4 scored 1.000 on its training points and 0.494 on new ones for the same reason."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the CLI example the public fine-tuned DistilBERT SST-2 config has id2label {0: NEGATIVE, 1: POSITIVE}. Why does this matter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It sets the learning rate that the head layer is trained with"
+        },
+        {
+          "id": "b",
+          "text": "It defines the vocabulary that the tokenizer uses for the text"
+        },
+        {
+          "id": "c",
+          "text": "It is only cosmetic and does not change any prediction made"
+        },
+        {
+          "id": "d",
+          "text": "It holds the class names, so an inverted map mislabels silently"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The model outputs class numbers. If your code reads the labels in the other order, every prediction is mislabelled and nothing raises an error."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What held-out accuracy did the public DistilBERT SST-2 checkpoint reach on the 872 validation sentences in the lab?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.5, no better than a coin flip on the set"
+        },
+        {
+          "id": "b",
+          "text": "0.70, the same as the 128-example run in the lab"
+        },
+        {
+          "id": "c",
+          "text": "1.0, perfect on every one of the sentences"
+        },
+        {
+          "id": "d",
+          "text": "0.9106, a different smaller model trained on the full set"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It scored 0.9106. It is a different, smaller model trained on 67,349 sentences, used in the lesson only as a reference for what a full training set reaches."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "According to the BERT paper, how expensive is fine-tuning compared with pretraining?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same 4 days on 16 TPU chips that pretraining needed"
+        },
+        {
+          "id": "b",
+          "text": "A new full pretraining run, repeated for every new task"
+        },
+        {
+          "id": "c",
+          "text": "All of its results in at most 1 hour on one Cloud TPU"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be run on a GPU, only on Cloud TPU machines"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Section 3.2 says this about all of the paper's results, starting from the same pretrained model. Pretraining took 4 days on 16 TPU chips."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "The paper observed that fine-tuning of the large model was sometimes unstable on small data sets. What did the authors do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dropped the small data sets from all of the experiments"
+        },
+        {
+          "id": "b",
+          "text": "Ran several restarts and kept the best on the dev set"
+        },
+        {
+          "id": "c",
+          "text": "Removed dropout from the model while fine-tuning it"
+        },
+        {
+          "id": "d",
+          "text": "Trained for 100 epochs on each of the small data sets"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Seeds change the head's initialisation and the data order. The lesson's stretch task asks for several seeds so you see the spread yourself."
+    }
+  ]
+}
