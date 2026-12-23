@@ -1,685 +1,421 @@
-# Module 06: GPT: Causal Language Modeling
+# GPT: Causal Language Modeling
 
-> **Prerequisites:** [Track 02, Module 07: Attention Masks and Causal Masking](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md) and [Track 02, Module 16: Encoder-Only vs. Decoder-Only vs. Encoder-Decoder](../../02-transformer-architecture/16-encoder-only-vs-decoder-only-vs-encoder-decoder/README.md)  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Backend Engineers, LLM Inference Engineers, Deep Learning Systems Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 40m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Causal Language Modeling**  
-> **Train all positions in one parallel forward pass; generate one token per sequential pass.** An upper-triangular $-\infty$ causal mask guarantees token $i$ only attends to positions $\le i$, letting training score every position's next-token prediction simultaneously in $\mathcal{O}(1)$ sequential passes—while autoregressive inference remains $\mathcal{O}(N)$ steps because token $t+1$ does not exist until token $t$ is sampled.
+> **The Golden Rule of Causal Language Modeling:**
+> **Train every position at once, generate one token at a time.** A GPT-style model is trained to predict token $i+1$ from tokens $1..i$ and nothing else. The causal mask guarantees that row $i$ of the output never looks at a later token, so one forward pass over a text of $N$ tokens yields $N$ predictions that are all valid training examples. Generation cannot copy that trick: the token you want to condition on does not exist until the previous step has produced it.
 
 ---
 
-## Why this matters
+After this lesson you can explain how a GPT model learns from raw text without labels, compute the loss and the perplexity of a sentence by hand, and say why training is one forward pass while generation takes one pass per new token. You will also check, on the real GPT-2 weights, that editing the last token changes nothing before it.
 
-Module 00 previewed causal language modeling ("predict the NEXT token, using only what came before") and verified GPT-2 computing a real loss directly on raw text. Module 01 verified BERT's masked-language-modeling objective and explained *why* BERT can't use that causal objective under full bidirectional attention — it would let the model cheat by attending straight to the answer (track 02 module 07's finding). This module is the GPT-side counterpart to module 01's BERT deep-dive: it verifies, against a real pretrained GPT-2, that causal language modeling actually does what its name promises — generating text one token at a time using only past context, and, in a single forward pass, predicting *every* position's next token simultaneously and in parallel, the property track 02 module 07's causal mask exists to make safe. It closes with a direct, numbers-grounded comparison against BERT-base, the two landmark models this track is built around.
+## 1. Visual Mental Models: One Objective, Two Loops
+
+The objective is the one Radford et al. wrote down for GPT-1 ([the 2018 paper](https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf), Equation 1): maximise $\sum_i \log P(u_i \mid u_{i-k}, \dots, u_{i-1}; \Theta)$, where $k$ is the context window. Maximising the log-probability of every token given the tokens before it is the same as minimising the average negative log-probability, which is the cross-entropy **loss** used in practice. No label is needed: the text is its own answer key.
+
+**Training: all positions in one pass**
+
+```mermaid
+flowchart TD
+    A["Text of N tokens"] --> B["One forward pass with the causal mask"]
+    B --> C["N rows of scores over the vocabulary"]
+    C --> D["Row i is scored against token i+1"]
+    D --> E["Average loss over the N-1 rows"]
+```
+
+**Generation: one new token per pass**
+
+```mermaid
+flowchart TD
+    P["Prompt"] --> F["Forward pass"]
+    F --> L["Read the last row of scores"]
+    L --> S["Pick a token"]
+    S --> AP["Append it to the prompt"]
+    AP --> F
+```
+
+Both loops use the same network. What differs is where the targets come from. In training they are already in the text, so every row has a target. In generation the target is the very thing being produced, so the loop is sequential.
+
+This objective belongs to the **decoder-only** family of Transformers: the blocks of the foundations track (Lesson 06) with a causal mask on self-attention and no encoder. BERT, covered earlier in this track, makes the opposite choices. It sees both sides of a position, hides about 15% of the tokens, and is trained to fill them in, so only those 15% produce a loss ([the BERT paper](https://arxiv.org/abs/1810.04805), Section 3.1 and Appendix A.1). A causal LM gets a loss from every position except the last, which is one reason the objective makes efficient use of each training text.
 
 ---
 
-## 1. Architectural Mental Models & Verified Mechanics
+## 2. Worked Example: Loss and Perplexity of One Sentence, by Hand
 
-**Training: Single Parallel Forward Pass**
+> [!NOTE]
+> **A constructed example, not a real model.** The "model" below is a table of which word followed which in a 20-word toy text, with add-one smoothing. It is far too small to be useful. It is here so that every number in the loss can be read and checked. Section 3 repeats the idea with the real GPT-2.
 
-```mermaid
-flowchart TD
-    Seq["Sequence X_0..X_N-1"] -->|"wte + wpe"| Emb["Embeddings (N x 768)"]
-    Emb -->|"12 Causal Blocks"| Hidden["Hidden H_0..H_N-1"]
-    Hidden -->|"Tied wte^T"| LogitsAll["Logits (N x 50257)"]
-    LogitsAll -->|"vs X_1..X_N"| Loss["Parallel Loss"]
+Take the test sentence `the dog sat on the mat .` (7 words). It supplies 6 training examples: the prefix `the` has target `dog`, the prefix `the dog` has target `sat`, and so on. For each one the model gives a probability to the target, and the loss of that position is $-\ln p$. The program prints the six rows, the mean loss, and the perplexity $e^{\text{mean loss}}$, which can be read as "the model was as unsure as if it had to choose between that many equally likely words".
+
+### Python (`causal_lm_by_hand.py`)
+
+```python
+import math
+from collections import Counter, defaultdict
+
+CORPUS = "the cat sat on the mat . the dog sat on the rug . the cat saw the dog .".split()
+VOCAB = sorted(set(CORPUS))
+
+# A toy "language model": counts of which word follows which, with add-one smoothing.
+follows = defaultdict(Counter)
+for a, b in zip(CORPUS, CORPUS[1:]):
+    follows[a][b] += 1
+
+
+def next_word_probs(prefix):
+    """p(next word | prefix). This toy only looks at the last word of the prefix."""
+    c = follows[prefix[-1]]
+    total = sum(c.values()) + len(VOCAB)
+    return {w: (c[w] + 1) / total for w in VOCAB}
+
+
+test = "the dog sat on the mat .".split()
+print(f"{'prefix':<26}{'target':<9}{'p(target)':>10}{'-log p':>9}")
+losses = []
+for i in range(len(test) - 1):          # every position except the last has a target
+    prefix, target = test[: i + 1], test[i + 1]
+    p = next_word_probs(prefix)[target]
+    losses.append(-math.log(p))
+    print(f"{' '.join(prefix):<26}{target:<9}{p:10.4f}{-math.log(p):9.4f}")
+
+mean_loss = sum(losses) / len(losses)
+print(f"\n{len(losses)} next-word predictions from one sentence")
+print(f"mean loss  = {mean_loss:.4f} nats per word")
+print(f"perplexity = exp(mean loss) = {math.exp(mean_loss):.3f}   (a vocabulary of {len(VOCAB)} words would give {len(VOCAB)} if the model were clueless)")
+
+# Chain rule: the probability of the whole sentence is the product of the per-position probabilities.
+prob = 1.0
+for i in range(len(test) - 1):
+    prob *= next_word_probs(test[: i + 1])[test[i + 1]]
+print(f"P(rest of sentence | 'the') = {prob:.3e};  exp(-sum of losses) = {math.exp(-sum(losses)):.3e}")
+
+# Generation is a different loop: each word must exist before the next prediction can be made.
+words = ["the"]
+for _ in range(7):
+    probs = next_word_probs(words)
+    words.append(max(probs, key=probs.get))      # greedy: take the most probable word
+print("\ngreedy generation from 'the':", " ".join(words))
 ```
 
-**Generation: Autoregressive Loop (Step t)**
+**Output:**
 
-```mermaid
-flowchart TD
-    Prompt["Prompt Tokens 0..t"] -->|"Forward + Causal Mask"| LastLogit["Final Position Logits (1 x 50257)"]
-    LastLogit -->|"argmax or sample"| NextTok["Next Token y_t+1"]
-    NextTok -->|"Append to Right End"| Prompt
+```text
+prefix                    target    p(target)   -log p
+the                       dog          0.2000   1.6094
+the dog                   sat          0.1818   1.7047
+the dog sat               on           0.2727   1.2993
+the dog sat on            the          0.2727   1.2993
+the dog sat on the        mat          0.1333   2.0149
+the dog sat on the mat    .            0.2000   1.6094
+
+6 next-word predictions from one sentence
+mean loss  = 1.5895 nats per word
+perplexity = exp(mean loss) = 4.901   (a vocabulary of 9 words would give 9 if the model were clueless)
+P(rest of sentence | 'the') = 7.213e-05;  exp(-sum of losses) = 7.213e-05
+
+greedy generation from 'the': the cat sat on the cat sat on
 ```
 
-### Verified: manual greedy decoding, one token at a time, using only past context
+Three things to notice. First, six predictions came from one sentence, and each is a separate row in the table. Second, the probability of the whole continuation is the product of the six row probabilities, and the last line of the first block confirms that $e^{-\sum \text{losses}}$ equals that product (the chain rule, which is why a sum of per-row losses is the right thing to minimise). Third, the greedy generation at the bottom falls into the loop `the cat sat on the cat sat on`, because this toy only looks at the previous word. A real GPT reads the whole prefix, but a deterministic "take the most probable token" rule can still repeat itself; Lesson 16 of the tokens track covers the sampling methods that reduce that.
 
-`GPT2LMHeadModel` applies the causal mask internally (track 02 module 07's additive `-inf`-before-softmax mechanism, confirmed there against `is_causal=True`) — no explicit mask needs to be passed here. Each loop iteration below re-runs the *entire* sequence so far through the model and reads off the prediction for the position that was just appended, making the "only past context, nothing after" property directly observable step by step:
+---
+
+## 3. The Same Thing on Real GPT-2
+
+The toy computed row $i$ with a function of the prefix. A Transformer computes **all** rows at once, and the causal mask is what makes that safe: row $i$ is only allowed to attend to positions up to $i$ (the foundations track showed the mask and a leak test on four words). The program below uses the real GPT-2 small weights. It needs `torch` and `transformers` (it ran with `torch` 2.16.0 on CPU and `transformers` 5.27.1), so it is a plain block, not a Run-button block.
+
+```python
+import torch
+import torch.nn.functional as F
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+tok = AutoTokenizer.from_pretrained("gpt2")
+model = AutoModelForCausalLM.from_pretrained("gpt2").eval()
+
+text = "The cat sat on the mat and looked out the window"
+ids = tok(text, return_tensors="pt")["input_ids"]
+print("tokens:", [tok.decode(i) for i in ids[0]])
+print("input_ids shape:", tuple(ids.shape))
+
+with torch.no_grad():
+    out = model(ids, labels=ids)
+logits = out.logits
+print("logits shape   :", tuple(logits.shape), " (one row of 50,257 scores per input token, from ONE forward call)")
+
+# Row i predicts token i+1. Shift by one and take the loss of every position.
+per_token = F.cross_entropy(logits[0, :-1], ids[0, 1:], reduction="none")
+for i, l in enumerate(per_token):
+    print(f"  after {tok.decode(ids[0, :i + 1])!r:<44} target {tok.decode(ids[0, i + 1])!r:<10} loss {l:6.3f}")
+print(f"mean of the {len(per_token)} per-position losses: {per_token.mean():.4f}")
+print(f"loss returned by the model with labels=ids : {out.loss:.4f}")
+
+# The causality test on real weights: change the LAST token and compare the earlier rows.
+changed = ids.clone()
+changed[0, -1] = tok.encode(" dog")[0]
+with torch.no_grad():
+    logits2 = model(changed).logits
+earlier = (logits[0, :-1] - logits2[0, :-1]).abs().max().item()
+last = (logits[0, -1] - logits2[0, -1]).abs().max().item()
+print(f"\nlargest change in rows 0..{ids.shape[1] - 2} after editing the last token: {earlier:.1e}")
+print(f"largest change in the last row                                : {last:.3f}")
+```
+
+**Output:**
+
+```text
+tokens: ['The', ' cat', ' sat', ' on', ' the', ' mat', ' and', ' looked', ' out', ' the', ' window']
+input_ids shape: (1, 11)
+logits shape   : (1, 11, 50257)  (one row of 50,257 scores per input token, from ONE forward call)
+  after 'The'                                        target ' cat'     loss  9.196
+  after 'The cat'                                    target ' sat'     loss  7.259
+  after 'The cat sat'                                target ' on'      loss  1.496
+  after 'The cat sat on'                             target ' the'     loss  0.790
+  after 'The cat sat on the'                         target ' mat'     loss  5.511
+  after 'The cat sat on the mat'                     target ' and'     loss  1.898
+  after 'The cat sat on the mat and'                 target ' looked'  loss  2.926
+  after 'The cat sat on the mat and looked'          target ' out'     loss  3.576
+  after 'The cat sat on the mat and looked out'      target ' the'     loss  1.428
+  after 'The cat sat on the mat and looked out the'  target ' window'  loss  0.112
+mean of the 10 per-position losses: 3.4192
+loss returned by the model with labels=ids : 3.4192
+
+largest change in rows 0..9 after editing the last token: 0.0e+00
+largest change in the last row                                : 26.122
+```
+
+Reading the output:
+
+- **One call, eleven rows.** The input has 11 tokens and the logits have shape `(1, 11, 50257)`. Ten of the rows have a target in the text; the last row would predict the token after "window", which the text does not contain, so it carries no loss.
+- **The loss is the mean of the rows.** The ten per-position losses average to the same number the model reports when given `labels`. Inside the library the labels are shifted by one position, exactly as in the hand-made version.
+- **Rows differ a lot.** After "The" the real next word " cat" costs 9.2 nats (a probability near 0.0001), after "...looked out the" the word " window" costs 0.11. A single sentence is a very noisy estimate of a model's quality; perplexity is normally measured over many thousands of tokens.
+- **The mask holds on real weights.** Replacing the last token changed rows 0 to 9 by exactly 0.0 and the last row by 26.1. Row $i$ really is a function of tokens up to $i$.
+
+---
+
+## 4. Worked Example: Batching Prompts of Different Lengths
+
+> [!NOTE]
+> **A constructed scenario, not a reported incident.** It names no company and no cost. The numbers are from the program below, run on GPT-2 small.
+
+**Setup (assumptions).** You serve a decoder-only model and want to answer two prompts in one batch: `The capital of France is` (5 tokens) and `Once` (1 token). A batch must be a rectangle, so the shorter prompt is padded to length 5. Then you read the scores at the last position of each row to get the next token, which is correct only if the last position of every row is a real token.
+
+Padding on the **right** puts pad tokens at the end of the short prompt, so "the last position" is a pad token. Padding on the **left** puts the real tokens at the end of every row. Left padding is not enough on its own for a model with learned absolute positions such as GPT-2: the token `Once` now sits at position 4 instead of position 0, and the model has only ever seen it at the start of a text. The attention mask hides the pad tokens from attention, but it does not move the position. The fix is to number positions by counting real tokens only (`position_ids`). The `generate()` method does that for you; a hand-written loop must do it itself.
 
 ```python
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
 
 tok = AutoTokenizer.from_pretrained("gpt2")
-model = AutoModelForCausalLM.from_pretrained("gpt2")
-model.eval()
+tok.pad_token = tok.eos_token
+model = AutoModelForCausalLM.from_pretrained("gpt2").eval()
+prompts = ["The capital of France is", "Once"]            # 5 tokens and 1 token
 
-prompt = "The capital of France is"
-generated = tok(prompt, return_tensors="pt")["input_ids"]
 
-for step in range(8):
+def top1(logits):
+    return [tok.decode(t) for t in logits.argmax(-1)]
+
+
+alone = []
+for p in prompts:
+    ids = tok(p, return_tensors="pt")["input_ids"]
     with torch.no_grad():
-        logits = model(generated).logits
-    next_id = torch.argmax(logits[0, -1]).unsqueeze(0).unsqueeze(0)
-    print(f"step {step}: seen={generated.shape[1]:2d} tokens -> "
-          f"{tok.decode(generated[0])!r} -> predicts next={tok.decode(next_id[0])!r}")
-    generated = torch.cat([generated, next_id], dim=1)
+        alone.append(top1(model(ids).logits[0, -1:])[0])
+print("each prompt alone                       :", alone)
 
-print("\nFinal:", tok.decode(generated[0]))
-```
+for side in ("right", "left"):
+    tok.padding_side = side
+    enc = tok(prompts, return_tensors="pt", padding=True)
+    with torch.no_grad():
+        plain = model(**enc).logits[:, -1]                       # last row of every sequence
+    print(f"pad {side:<5}, read row -1                 :", top1(plain), " mask rows:", enc["attention_mask"].tolist())
 
-Verified output:
-
-```text
-step 0: seen= 5 tokens -> 'The capital of France is' -> predicts next=' the'
-step 1: seen= 6 tokens -> 'The capital of France is the' -> predicts next=' capital'
-step 2: seen= 7 tokens -> 'The capital of France is the capital' -> predicts next=' of'
-step 3: seen= 8 tokens -> 'The capital of France is the capital of' -> predicts next=' the'
-step 4: seen= 9 tokens -> 'The capital of France is the capital of the' -> predicts next=' French'
-step 5: seen=10 tokens -> 'The capital of France is the capital of the French' -> predicts next=' Republic'
-step 6: seen=11 tokens -> '...the French Republic' -> predicts next=','
-step 7: seen=12 tokens -> '...the French Republic,' -> predicts next=' and'
-
-Final: The capital of France is the capital of the French Republic, and
-```
-
-Every step only ever grows the sequence by appending to the *right* end and re-reading the whole thing forward — there is no mechanism by which a later prediction could feed back and change an earlier token, because earlier tokens are never revisited. Note base GPT-2 (124M, no instruction tuning) drifts off-topic after a few steps rather than saying "Paris" — this is a real, honest limitation of the small base model, not a bug in the causal-decoding loop itself, which is exactly what module 07 will address.
-
-### Verified: one forward pass predicts *every* position's next token, in parallel
-
-The loop above re-runs the model at every step, which is how generation has to work (each new token depends on the last). But **training** never runs a loop like that — track 02 module 00's "why transformers parallelize" point applies directly here: a single forward pass over a complete sentence produces a next-token prediction for *every* position simultaneously, because the causal mask (track 02 module 07) already guarantees position `i`'s output only used positions `<= i`. This is checkable directly, position by position, in one pass:
-
-```python
-text = "The cat sat on the mat and looked out the window"
-enc = tok(text, return_tensors="pt")
-input_ids = enc["input_ids"][0]
+tok.padding_side = "left"
+enc = tok(prompts, return_tensors="pt", padding=True)
+pos = (enc["attention_mask"].cumsum(-1) - 1).clamp(min=0)         # positions count real tokens only
+with torch.no_grad():
+    fixed = model(**enc, position_ids=pos).logits[:, -1]
+print("pad left,  read row -1 + position_ids   :", top1(fixed), " position_ids:", pos.tolist())
 
 with torch.no_grad():
-    logits = model(**enc).logits[0]     # shape (seq_len, vocab_size)
-
-in_top5, exact, total = 0, 0, 0
-for i in range(len(input_ids) - 1):
-    top5 = torch.topk(logits[i], 5).indices.tolist()
-    actual_next = input_ids[i + 1].item()
-    hit, is_top1 = actual_next in top5, top5[0] == actual_next
-    in_top5 += hit; exact += is_top1; total += 1
-    print(f"seen={tok.decode(input_ids[:i+1])!r:42s} "
-          f"top1={tok.decode([top5[0]])!r:10s} "
-          f"actual_next={tok.decode([actual_next])!r:10s} top5_hit={hit}")
-print(f"{exact}/{total} exact top-1 matches, {in_top5}/{total} actual-next-in-top5")
+    gen = model.generate(**enc, max_new_tokens=1, do_sample=False, pad_token_id=tok.eos_token_id)
+print("pad left,  generate() (builds positions):", [tok.decode(g[-1]) for g in gen])
 ```
 
-Verified output:
+**Output:**
 
 ```text
-seen='The'                                       top1='\n'       actual_next=' cat'     top5_hit=False
-seen='The cat'                                   top1=' was'     actual_next=' sat'     top5_hit=False
-seen='The cat sat'                               top1=' on'      actual_next=' on'      top5_hit=True
-seen='The cat sat on'                            top1=' the'     actual_next=' the'     top5_hit=True
-seen='The cat sat on the'                        top1=' floor'   actual_next=' mat'     top5_hit=False
-seen='The cat sat on the mat'                    top1=','        actual_next=' and'     top5_hit=True
-seen='The cat sat on the mat and'                top1=' looked'  actual_next=' looked'  top5_hit=True
-seen='The cat sat on the mat and looked'         top1=' at'      actual_next=' out'     top5_hit=True
-seen='The cat sat on the mat and looked out'     top1=' the'     actual_next=' the'     top5_hit=True
-seen='...looked out the'                          top1=' window' actual_next=' window'  top5_hit=True
-5/10 exact top-1 matches, 7/10 actual-next-in-top5
+each prompt alone                       : [' the', ' the']
+pad right, read row -1                 : [' the', 'The']  mask rows: [[1, 1, 1, 1, 1], [1, 0, 0, 0, 0]]
+pad left , read row -1                 : [' the', 'Once']  mask rows: [[1, 1, 1, 1, 1], [0, 0, 0, 0, 1]]
+pad left,  read row -1 + position_ids   : [' the', ' the']  position_ids: [[0, 1, 2, 3, 4], [0, 0, 0, 0, 0]]
+pad left,  generate() (builds positions): [' the', ' the']
 ```
 
-`logits` has shape `(10, 50257)` — one full next-token distribution *per position*, computed in a single forward pass, not ten separate calls. Five of nine predictable positions get the exact real continuation as the single top prediction (`' on'`, `' the'`, `' looked'`, `' the'`, `' window'`), and seven of nine have the real next token somewhere in the top-5 — direct, checkable evidence that the causal LM objective is genuinely predicting "what comes next" at every position at once, which is exactly what lets training compute a loss over an entire sequence in one pass (module 00's GPT-2 loss of `5.09` was this same mechanism, averaged over every position) instead of one input/target pair at a time.
+Alone, both prompts give the top-1 token ` the`. Right padding gives `The` for the second prompt (the model's guess after a pad token, which has nothing to do with the prompt). Left padding with no position fix gives `Once` (a repeat of the only real token, read from the wrong position). Only left padding **plus** positions that skip the pads reproduces the unbatched answers. A test that compares a batched answer with an unbatched one catches all three mistakes, and costs a few lines.
 
-### Verified: GPT-2's real configuration numbers, connected to earlier formulas
+---
+
+## Going deeper: counting GPT-2's parameters, and why the output layer is free
+
+GPT-2 small has $d = 768$, 12 layers, a vocabulary of 50,257 and 1,024 positions (its `config.json`). One block has two LayerNorms ($2d$ numbers each), the fused query/key/value projection ($3d^2 + 3d$), the attention output projection ($d^2 + d$), and the MLP with a hidden width of $4d$ ($4d^2 + 4d$ up, $4d^2 + d$ down). That sums to $12d^2 + 13d$ per block. The program uses only the standard library, so it runs in the browser.
+
+### Python (`gpt2_parameter_count.py`)
 
 ```python
-from transformers import AutoConfig
-config = AutoConfig.from_pretrained("gpt2")
-print(config.n_layer, config.n_head, config.n_embd,
-      config.vocab_size, config.n_positions, config.n_inner)
-print(sum(p.numel() for p in model.parameters()))
-```
+# GPT-2 small, from its config.json: n_layer 12, n_embd 768, n_positions 1024, vocab 50257, MLP width 4 * 768
+d, layers, positions, vocab = 768, 12, 1024, 50257
 
-Verified output:
-
-```text
-n_layer:            12
-n_head:             12
-n_embd (d_model):   768
-vocab_size:         50257
-n_positions:        1024
-n_inner:            None    (GPT-2's MLP hardcodes d_ff = 4 * n_embd when unset)
-total parameters:   124,439,808   (~124.4M — this is GPT-2 "small")
-```
-
-`n_inner: None` isn't a missing value to be worried about — it's confirmed directly against the real weight shape:
-
-```python
-block0 = model.transformer.h[0]
-print(block0.mlp.c_fc.weight.shape)     # torch.Size([768, 3072])
-print(block0.attn.c_attn.weight.shape)  # torch.Size([768, 2304]) -- fused Q,K,V
-print(sum(p.numel() for p in block0.attn.parameters()))
-```
-
-Verified output: `c_fc` projects `768 -> 3072`, exactly `4 * 768` — GPT-2's feedforward network follows the same **4x ratio** verified for BERT-base in module 02 (track 02 module 12's standard). The fused `c_attn` weight (`768 -> 2304 = 3 * 768`, one matrix producing Q, K, and V together) has `2,362,368` total attention parameters per layer, matching track 02 module 08's `4 * d_model^2 + 4 * d_model` formula exactly (`4 * 768^2 + 4 * 768 = 2,362,368`) — multi-head attention here costs the same as it did in BERT, independent of head count, just as module 08 verified.
-
-The embedding table follows track 01 module 08's `vocab_size * d_model` formula directly: `50257 * 768 = 38,597,376` (~38.6M) — verified against `model.transformer.wte.weight.shape == (50257, 768)`. This is larger than BERT-base's 23.4M-parameter table (module 02) purely because GPT-2's byte-level BPE vocabulary (50,257 entries) is bigger than BERT's WordPiece vocabulary (30,522 entries) — same formula, a different vocabulary size. GPT-2 also ties its output projection to this same embedding table (`tie_word_embeddings: true` in the config) — one weight matrix used both to look up input tokens and to score output tokens, which is why the total parameter count doesn't include a second, separate 38.6M-parameter output layer.
-
-### BERT vs. GPT: what's identical, what differs
-
-Both are built from the same transformer block (track 02 modules 04-15); everything that differs traces back to two decisions already verified elsewhere in this track — not to some entirely separate mechanism. The layer/head/hidden-size numbers (`12`, `12`, `768`) are identical by coincidence of these two specific checkpoints' design choices, not because BERT and GPT are architecturally forced to match — the real, structural differences are exactly the two module 16 identified (self-attention masking, cross-attention presence), plus the vocabulary and tied-embedding choices verified above. Everything else — the FFN's 4x ratio, the attention parameter formula, the embedding-table formula — is the *same* transformer machinery, verified against two genuinely different real models now instead of one.
-
----
-
-## 2. Systematic Comparison Matrix & Reference
-
-### BERT-base vs. GPT-2 Small Architectural Matrix
-
-| Property | BERT-base (Module 02) | GPT-2 Small (This Module) |
-| :--- | :--- | :--- |
-| **Model Class / Role** | Encoder-Only (`BertForMaskedLM`) | Decoder-Only (`GPT2LMHeadModel`) |
-| **Self-Attention (Track 02 Module 07/16)** | Bidirectional, no mask (every token sees all) | **Causal, masked** (position $i$ sees $\le i$ only) |
-| **Pretraining Objective** | Masked LM (Module 01) + NSP | **Causal LM** (predict next token, this module) |
-| **Cross-Attention (Track 02 Module 16)** | None (encoder-only) | None (decoder-only) |
-| **`n_layer`** | 12 | 12 |
-| **`n_head`** | 12 | 12 |
-| **`d_model` (hidden size)** | 768 | 768 |
-| **`d_ff` (`4 * d_model`)** | 3072 | 3072 (via `c_fc` when `n_inner=None`) |
-| **`vocab_size` & Tokenizer** | 30,522 (WordPiece) | 50,257 (Byte-level BPE) |
-| **Max Sequence Length** | 512 | 1024 |
-| **Total Parameters** | 109.5M | 124,439,808 (~124.4M) |
-| **Embedding Table Params (`vocab_size * d_model`)** | 23.4M | 38,597,376 (~38.6M) |
-| **Segment Embeddings (Module 02)** | Yes (`type_vocab_size=2`) | None |
-| **Output Layer** | Separate MLM head | **Tied** to input embedding table (`tie_word_embeddings=true`) |
-
-### Causal LM Formulas & Verified Constants Reference
-
-| Term / Formula | Verified Value / Meaning |
-| :--- | :--- |
-| **Causal language modeling (CLM)** | Predict token $i+1$ from tokens $0..i$ only; enforced by Track 02 Module 07's causal mask |
-| **Greedy decoding** | `argmax` over logits at each generation step; sequential loop re-running/advancing the model |
-| **Parallel training objective** | One forward pass produces a next-token prediction for **every** position at once (verified: logits shape `(seq_len, vocab)`) |
-| **$d_{\text{ff}} = 4 \times d_{\text{model}}$** | GPT-2: `3072 = 4 * 768` (matches BERT, Module 02) |
-| **Attention params per layer** | $4 d_{\text{model}}^2 + 4 d_{\text{model}}$ (Track 02 Module 08); verified `2,362,368` for GPT-2's 768-dim layers |
-| **Embedding table params** | $\text{vocab\_size} \times d_{\text{model}}$ (Track 01 Module 08); GPT-2: `50257 * 768 = 38.6M`; BERT: `30522 * 768 = 23.4M` |
-| **Weight tying** | GPT-2 shares one matrix (`wte`) for input token lookup and output unembedding projection (`lm_head`) |
-| **GPT-2 small total params** | `124,439,808` (~124.4M) |
-
----
-
-## 3. Production War Story Post-Mortem: Batched Right-Padding Corrupting Causal Autoregressive Completions
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Silent Generation Corruption Under Dynamic Batching) |
-| **Detection / Resolution Time** | Detected in 18 minutes via user-reported nonsensical suffixes / Resolved in 42 minutes |
-| **Impact** | ~35% of batched API completions emitted repetitive punctuation or ignored prompt endings once traffic crossed `batch_size > 1` |
-
-### What Happened
-
-An internal code-autocomplete service moved from single-request execution (`batch_size=1`) to micro-batched inference (`batch_size=8`) using Hugging Face's `GPT2LMHeadModel`. Engineers set `tok.pad_token = tok.eos_token` to allow batching variable-length prompts, leaving `tok.padding_side` at its default `"right"`. During manual generation, the loop sliced `logits[:, -1, :]` to predict the next token. For the longest prompt in a batch, position `-1` was the real final token; for the 7 shorter prompts, position `-1` was an `<|endoftext|>` padding token sitting at the right edge! Even worse, without `attention_mask` masking out right-padded tokens, causal attention let real tokens or subsequent steps condition across pad tokens.
-
-**Incident Path: Right-Padding Misaligns Final Token**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Batch as Batcher
-    participant Tok as Tokenizer (right pad)
-    participant Model as GPT2LMHeadModel
-
-    Batch->>Tok: Row A (len 12) + Row B (len 5)
-    Tok-->>Model: Row B padded at 5..11 with EOS
-    Model-->>Batch: Reads logits[:, -1, :] for next token
-    Note over Batch,Model: Row B index -1 is PAD instead of token 4
-```
-
-**Hardened Path: Left-Padding + Attention Mask**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Batch as Batcher
-    participant Tok as Tokenizer (left pad)
-    participant Model as GPT2LMHeadModel
-
-    Batch->>Tok: padding_side=left + attention_mask
-    Tok-->>Model: Row B padded 0..6, real tokens end at 11
-    Model-->>Batch: logits[:, -1, :] aligned for all rows
-    Note over Batch,Model: Greedy predictions match batch_size=1
-```
-
-### Root Cause Analysis
-
-1. **Decoder-only right-padding misalignment**: Unlike bidirectional encoders (BERT) that pool over `[CLS]` at index `0`, causal decoder generation reads the *rightmost* token (`index -1`). Right-padding places dummy tokens at index `-1` for every shorter row in a batch.
-2. **Missing `attention_mask` + `position_ids` awareness**: Without an explicit attention mask and shifted position IDs, left-padded tokens still corrupt positional embeddings unless handled via `generate()` or explicit `position_ids = attention_mask.cumsum(-1) - 1`.
-3. **Lack of batch invariance tests**: Unit tests asserted valid HTTP 200 JSON only for `batch_size=1`, missing batch-vs-unbatched equivalence assertions.
-
-### The Fix & Architectural Hardening
-
-- Configured `tok.padding_side = "left"` globally on decoder tokenizers and always passed `attention_mask` alongside `input_ids`.
-- For custom manual decoding loops, computed explicit `position_ids = attention_mask.long().cumsum(-1) - 1` masked at pad positions (`position_ids.masked_fill_(attention_mask == 0, 1)`).
-- Added a CI regression check asserting `torch.allclose(unbatched_logits, batched_left_padded_logits, atol=1e-4)`.
-
----
-
-## 4. Multi-Language Production Implementation: Autoregressive Streaming & Parallel Loss Inspection
-
-The four implementations below demonstrate production causal LM patterns: streaming autoregressive token loops with token-budget enforcement (Go, TypeScript, C#) and direct PyTorch verification of parallel teacher-forced cross-entropy vs. sequential decoding and weight-tying parameter counts (Python).
-
-````carousel
-```go
-package causallm
-
-import (
-	"bufio"
-	"bytes"
-	"context"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-	"strings"
-	"time"
+wte = vocab * d                       # token embedding (also used, transposed, as the output layer)
+wpe = positions * d                   # learned position embedding
+per_block = (
+    2 * d                             # LayerNorm before attention: scale and shift
+    + d * 3 * d + 3 * d               # fused query, key, value projection with biases
+    + d * d + d                       # attention output projection
+    + 2 * d                           # LayerNorm before the MLP
+    + d * 4 * d + 4 * d               # MLP up projection
+    + 4 * d * d + d                   # MLP down projection
 )
+final_norm = 2 * d
+total = wte + wpe + layers * per_block + final_norm
 
-type CompletionRequest struct {
-	Model       string  `json:"model"`
-	Prompt      string  `json:"prompt"`
-	MaxTokens   int     `json:"max_tokens"`
-	Temperature float64 `json:"temperature"` // 0.0 == greedy argmax
-	Stream      bool    `json:"stream"`
-}
-
-type StreamChunk struct {
-	Token     string `json:"token"`
-	Finished  bool   `json:"finished"`
-	FinishWhy string `json:"finish_reason,omitempty"`
-}
-
-// StreamAutoregressive reads Server-Sent Events (one token per forward step)
-// and enforces context/generation caps to bound sequential O(N) decode latency.
-func StreamAutoregressive(
-	ctx context.Context,
-	endpoint string,
-	prompt string,
-	maxNewTokens int,
-	onToken func(tok string),
-) (string, time.Duration, error) {
-	if maxNewTokens <= 0 || maxNewTokens > 1024 {
-		return "", 0, fmt.Errorf("maxNewTokens=%d outside GPT-2 safe bounds (1..1024)", maxNewTokens)
-	}
-	body, _ := json.Marshal(CompletionRequest{
-		Model:       "gpt2",
-		Prompt:      prompt,
-		MaxTokens:   maxNewTokens,
-		Temperature: 0.0,
-		Stream:      true,
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
-	if err != nil {
-		return "", 0, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	start := time.Now()
-	var ttft time.Duration
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", 0, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", 0, fmt.Errorf("inference server returned HTTP %d", resp.StatusCode)
-	}
-
-	var out strings.Builder
-	scanner := bufio.NewScanner(resp.Body)
-	for scanner.Scan() {
-		line := strings.TrimPrefix(scanner.Text(), "data: ")
-		if line == "" || line == "[DONE]" {
-			continue
-		}
-		var chunk StreamChunk
-		if err := json.Unmarshal([]byte(line), &chunk); err != nil && err != io.EOF {
-			return "", ttft, err
-		}
-		if ttft == 0 {
-			ttft = time.Since(start)
-		}
-		out.WriteString(chunk.Token)
-		if onToken != nil {
-			onToken(chunk.Token)
-		}
-		if chunk.Finished {
-			break
-		}
-	}
-	return out.String(), ttft, scanner.Err()
-}
+print(f"token embedding  {wte:>12,}")
+print(f"position table   {wpe:>12,}")
+print(f"one block        {per_block:>12,}   (12 d^2 + 13 d = {12 * d * d + 13 * d:,})")
+print(f"12 blocks        {layers * per_block:>12,}")
+print(f"final LayerNorm  {final_norm:>12,}")
+print(f"TOTAL            {total:>12,}")
+print(f"if the output layer were a separate matrix: {total + wte:,}")
 ```
-<!-- slide -->
-```typescript
-// causalDecoderClient.ts
-// Enforces decoder-only batch invariants (left-padding intent, max_new_tokens guard)
-// and tracks sequential autoregressive time-to-first-token (TTFT) vs per-token latency.
 
-export interface CausalBatchRequest {
-  prompts: string[];
-  maxNewTokens: number;
-  greedy: boolean;
-  paddingSide: "left"; // Enforced at type level for causal decoders
-}
+**Output:**
 
-export interface TokenTimingStats {
-  completion: string;
-  ttftMs: number;
-  meanInterTokenMs: number;
-  generatedTokens: number;
-}
-
-export async function generateAutoregressive(
-  endpoint: string,
-  req: CausalBatchRequest,
-  signal?: AbortSignal
-): Promise<TokenTimingStats> {
-  if (req.maxNewTokens < 1 || req.maxNewTokens > 1024) {
-    throw new Error(`Invalid maxNewTokens=${req.maxNewTokens} for GPT-2 context window`);
-  }
-
-  const t0 = performance.now();
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      inputs: req.prompts,
-      parameters: {
-        max_new_tokens: req.maxNewTokens,
-        do_sample: !req.greedy,
-        padding_side: req.paddingSide,
-      },
-      stream: true,
-    }),
-    signal,
-  });
-
-  if (!res.ok || !res.body) {
-    throw new Error(`Causal LM endpoint failed with HTTP ${res.status}`);
-  }
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let ttftMs = 0;
-  let tokenCount = 0;
-  let completion = "";
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    const chunk = decoder.decode(value, { stream: true });
-    if (ttftMs === 0) ttftMs = performance.now() - t0;
-    tokenCount += 1;
-    completion += chunk;
-  }
-
-  const totalMs = performance.now() - t0;
-  const decodeSteps = Math.max(1, tokenCount - 1);
-  return {
-    completion,
-    ttftMs,
-    meanInterTokenMs: (totalMs - ttftMs) / decodeSteps,
-    generatedTokens: tokenCount,
-  };
-}
+```text
+token embedding    38,597,376
+position table        786,432
+one block           7,087,872   (12 d^2 + 13 d = 7,087,872)
+12 blocks          85,054,464
+final LayerNorm         1,536
+TOTAL             124,439,808
+if the output layer were a separate matrix: 163,037,184
 ```
-<!-- slide -->
+
+The count, 124,439,808, is exactly the number PyTorch reports when the real model is loaded (lab step 3). Two details matter:
+
+- **The output layer costs nothing extra.** GPT-2 reuses the token-embedding matrix, transposed, to turn the last hidden state into 50,257 scores. GPT-1 wrote this down as $P(u) = \text{softmax}(h_n W_e^T)$. A separate output matrix would add 38,597,376 parameters, which is what the last line prints (163,037,184).
+- **The embedding is a big share of a small model.** 38.6 million of 124.4 million parameters (31%) are the token table. That share shrinks as models grow, because the blocks scale with $d^2$ and the embedding only with $d$. Lesson 07 compares the four GPT-2 sizes.
+
+What this lesson did not cover: how the next token is **chosen** from the 50,257 scores (greedy, temperature, top-p; see Lesson 16 of the tokens track), and how the key-value cache avoids recomputing the earlier rows during generation (Lesson 10 of this track).
+
+---
+
+## Hands-on lab: loss, perplexity and the causal contract
+
+**Goal.** By the end you will have computed a loss and a perplexity by hand, shown that editing the last word of a sentence changes only the last row, confirmed the same on GPT-2, and rebuilt GPT-2's parameter count from its config.
+
+**Setup.** Steps 1 and 2 are standard-library Python (Run button). Step 3 needs `torch` and `transformers` (`pip install torch transformers`; GPT-2 small is a 548 MB download).
+
+### Step 1: The six rows
+
+Run the program of Section 2. The first block of output is the table you will compare against in the next step.
+
+### Change one thing and predict
+
+Replace the last word of the test sentence, `.`, with `cat` (so `test = "the dog sat on the mat cat".split()`). **Before you run it**, predict which of the six rows change.
+
+<details>
+<summary>Answer</summary>
+
+Only the last row changes: its target is now `cat` instead of `.`. The prefix of every earlier row ends before the edited word, and the toy model reads nothing but the prefix, so the five earlier rows are identical.
+
+```text
+prefix                    target    p(target)   -log p
+the                       dog          0.2000   1.6094
+the dog                   sat          0.1818   1.7047
+the dog sat               on           0.2727   1.2993
+the dog sat on            the          0.2727   1.2993
+the dog sat on the        mat          0.1333   2.0149
+the dog sat on the mat    cat          0.1000   2.3026
+
+6 next-word predictions from one sentence
+mean loss  = 1.7050 nats per word
+perplexity = exp(mean loss) = 5.502   (a vocabulary of 9 words would give 9 if the model were clueless)
+P(rest of sentence | 'the') = 3.606e-05;  exp(-sum of losses) = 3.606e-05
+
+greedy generation from 'the': the cat sat on the cat sat on
+```
+
+The last row went from 0.2000 (target `.`) to 0.1000 (target `cat`), so its loss rose from 1.6094 to 2.3026, and nothing else moved. The same property, row $i$ depends on tokens up to $i$ only, is what the causal mask enforces in a Transformer, and Section 3 measured it on real weights.
+</details>
+
+### Step 2: Perplexity is a per-token average
+
+Using the six losses from Step 1, check by hand that $e^{\text{mean loss}}$ equals the printed perplexity, and find the single row that contributes most. Then explain in one sentence why a clueless model over this 9-word vocabulary would have a perplexity of exactly 9.
+
+### Step 3: GPT-2
+
+Run the programs of Sections 3 and 4 and the check below, which compares the parameter formula with the loaded model.
+
 ```python
-"""causal_lm_verifier.py — Parallel Causal Loss, Left-Padded Batching, and Param Audit."""
-import torch
-import torch.nn.functional as F
-from transformers import AutoTokenizer, AutoModelForCausalLM
+from transformers import AutoModelForCausalLM
 
-
-class CausalLMInspector:
-    def __init__(self, model_name: str = "gpt2"):
-        self.tok = AutoTokenizer.from_pretrained(model_name)
-        self.tok.pad_token = self.tok.eos_token
-        self.tok.padding_side = "left"  # Critical for batched causal decoding
-        self.model = AutoModelForCausalLM.from_pretrained(model_name)
-        self.model.eval()
-
-    @torch.no_grad()
-    def parallel_next_token_loss(self, text: str) -> float:
-        """Compute exact teacher-forced causal LM loss across all positions in ONE pass."""
-        enc = self.tok(text, return_tensors="pt")
-        input_ids = enc["input_ids"]
-        logits = self.model(**enc).logits  # (1, N, V)
-
-        # Position i predicts token i+1: shift logits left and targets right
-        shift_logits = logits[:, :-1, :].contiguous()
-        shift_labels = input_ids[:, 1:].contiguous()
-        loss = F.cross_entropy(
-            shift_logits.view(-1, shift_logits.size(-1)),
-            shift_labels.view(-1),
-        )
-        return float(loss.item())
-
-    @torch.no_grad()
-    def greedy_generate_left_padded(self, prompts: list[str], max_new_tokens: int = 8) -> list[str]:
-        enc = self.tok(prompts, return_tensors="pt", padding=True)
-        out = self.model.generate(
-            **enc,
-            max_new_tokens=max_new_tokens,
-            do_sample=False,
-            pad_token_id=self.tok.eos_token_id,
-        )
-        return [self.tok.decode(row, skip_special_tokens=True) for row in out]
-
-    def audit_parameter_math(self) -> dict[str, int]:
-        cfg = self.model.config
-        attn_per_layer = 4 * (cfg.n_embd ** 2) + 4 * cfg.n_embd
-        actual_attn = sum(p.numel() for p in self.model.transformer.h[0].attn.parameters())
-        return {
-            "expected_attn_per_layer": attn_per_layer,
-            "actual_attn_per_layer": actual_attn,
-            "wte_params": cfg.vocab_size * cfg.n_embd,
-            "total_params": sum(p.numel() for p in self.model.parameters()),
-        }
-```
-<!-- slide -->
-```csharp
-using System.Net.Http.Json;
-using System.Runtime.CompilerServices;
-using System.Text.Json;
-
-namespace GenAI.CausalLM;
-
-public sealed record CausalDecodeOptions(string Prompt, int MaxNewTokens = 32, bool Greedy = true);
-
-public sealed class CausalStreamingClient
-{
-    private readonly HttpClient _http;
-
-    public CausalStreamingClient(HttpClient http) => _http = http;
-
-    public async IAsyncEnumerable<string> StreamTokensAsync(
-        string endpoint,
-        CausalDecodeOptions options,
-        [EnumeratorCancellation] CancellationToken ct = default)
-    {
-        if (options.MaxNewTokens is < 1 or > 1024)
-            throw new ArgumentOutOfRangeException(nameof(options), "MaxNewTokens must fit within GPT-2 1024-token window.");
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
-        {
-            Content = JsonContent.Create(new
-            {
-                prompt = options.Prompt,
-                max_new_tokens = options.MaxNewTokens,
-                do_sample = !options.Greedy,
-                stream = true
-            })
-        };
-
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        response.EnsureSuccessStatusCode();
-
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        using var reader = new StreamReader(stream);
-
-        while (!reader.EndOfStream && !ct.IsCancellationRequested)
-        {
-            string? line = await reader.ReadLineAsync(ct);
-            if (string.IsNullOrWhiteSpace(line) || line == "data: [DONE]") continue;
-            string json = line.StartsWith("data: ") ? line[6..] : line;
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("token", out var tokenProp))
-            {
-                yield return tokenProp.GetString() ?? string.Empty;
-            }
-        }
-    }
-}
-```
-````
-
----
-
-## 5. Practical Hands-On Verification & CLI Workflows
-
-### CLI Verification 1: Single-Pass Parallel Next-Token Inspection
-
-Run this command to inspect `logits` shape `(seq_len, 50257)` and parallel top-1 / top-5 hit rates in one forward pass:
-
-```bash
-python -c "
-import torch
-from transformers import AutoTokenizer, AutoModelForCausalLM
-
-tok = AutoTokenizer.from_pretrained('gpt2')
-model = AutoModelForCausalLM.from_pretrained('gpt2').eval()
-enc = tok('The cat sat on the mat and looked out the window', return_tensors='pt')
-ids = enc['input_ids'][0]
-with torch.no_grad():
-    logits = model(**enc).logits[0]
-print('logits shape:', tuple(logits.shape))
-exact = sum(int(torch.topk(logits[i], 5).indices[0].item() == ids[i+1].item()) for i in range(len(ids)-1))
-top5 = sum(int(ids[i+1].item() in torch.topk(logits[i], 5).indices.tolist()) for i in range(len(ids)-1))
-print(f'{exact}/{len(ids)-1} exact top-1, {top5}/{len(ids)-1} in top-5')
-"
+model = AutoModelForCausalLM.from_pretrained("gpt2")
+print("parameters counted by PyTorch:", f"{sum(p.numel() for p in model.parameters()):,}")
+print("output layer shares the embedding matrix:", model.lm_head.weight is model.transformer.wte.weight)
 ```
 
-**Expected Output:**
+**Output:**
+
 ```text
-logits shape: (11, 50257)
-5/10 exact top-1, 7/10 in top-5
-```
-*(Wait: note `'The cat sat on the mat and looked out the window'` tokenizes to 11 BPE tokens in GPT-2, giving 10 next-token predictions: `5/10 exact top-1 matches, 7/10 actual-next-in-top5`, matching the verified loop above.)*
-
-### CLI Verification 2: Auditing GPT-2 Config & Parameter Breakdown
-
-Verify the exact parameter formulas directly against `gpt2` weights:
-
-```bash
-python -c "
-from transformers import AutoConfig, AutoModelForCausalLM
-
-cfg = AutoConfig.from_pretrained('gpt2')
-m = AutoModelForCausalLM.from_pretrained('gpt2')
-b0 = m.transformer.h[0]
-print('c_fc:', tuple(b0.mlp.c_fc.weight.shape), 'c_attn:', tuple(b0.attn.c_attn.weight.shape))
-print('attn_params_actual:', sum(p.numel() for p in b0.attn.parameters()), 'formula:', 4*cfg.n_embd**2 + 4*cfg.n_embd)
-print('wte_params:', m.transformer.wte.weight.numel(), 'formula:', cfg.vocab_size * cfg.n_embd)
-print('tie_word_embeddings:', cfg.tie_word_embeddings, 'total_params:', sum(p.numel() for p in m.parameters()))
-"
+parameters counted by PyTorch: 124,439,808
+output layer shares the embedding matrix: True
 ```
 
-**Expected Output:**
-```text
-c_fc: (768, 3072) c_attn: (768, 2304)
-attn_params_actual: 2362368 formula: 2362368
-wte_params: 38597376 formula: 38597376
-tie_word_embeddings: True total_params: 124439808
-```
+The formula of the previous section and the library agree to the last parameter, and the second line shows that the output matrix and the embedding are the same tensor.
 
-### Hands-on exercises
+### Stretch
 
-#### 1 — reproduce the manual greedy-decoding loop
+GPT-2 medium has 24 layers, $d = 1024$, the same vocabulary and 1,024 positions. Change the first line of the parameter-count program and predict the total before you run it. Then do the same for $d = 1280$ with 36 layers and compare each total with the published size name. No solution is given.
 
-Run the exact `"The capital of France is"` example above with your own prompt. Confirm each step only ever appends to the sequence and never revisits earlier tokens, and that the model's causal mask is never explicitly passed by you — it's applied internally by `GPT2LMHeadModel`, consistent with track 02 module 07's mechanism.
+### What you should have noticed
 
-#### 2 — reproduce the parallel next-token verification and try a harder sentence
+A causal language model gets its training signal from every position of every text, and it gets it in one pass because row $i$ is forbidden from seeing anything after position $i$. That prohibition is also what makes generation a loop: each token has to exist before the row that conditions on it can be read. The same prohibition has a practical side effect in serving, where a batch of prompts of different lengths must be padded on the left and given positions that skip the padding, or the batched answer differs from the single one.
 
-Run the exact `"The cat sat on the mat..."` example above, then try the pangram `"The quick brown fox jumps over the lazy dog"` (all distinct letters, deliberately unnatural phrasing). Compare the top-5 hit rate between the two sentences and explain, using this module's verified mechanism, why an artificial pangram gets a *lower* hit rate than an ordinary sentence — connect this to what the causal LM objective is actually optimizing for (plausible continuations of natural text, not grammatical validity of any string).
+---
 
-#### 3 — verify GPT-2's parameter breakdown adds up
+## Operational Validation Checkpoints
 
-Using `AutoConfig` and `AutoModelForCausalLM` as above, independently compute: the embedding table size (`vocab_size * n_embd`), one layer's attention parameter count (`4 * n_embd^2 + 4 * n_embd`), and one layer's FFN parameter count (`2 * n_embd * (4 * n_embd) + 4*n_embd + n_embd`, accounting for both the up- and down-projections' biases). Multiply the per-layer figures by `n_layer` (12), add the embedding table and positional embedding table (`n_positions * n_embd`), and confirm your hand-computed total is close to the verified `124,439,808` (note: weight tying means the embedding table isn't counted twice, and LayerNorm parameters add a small remainder your formula won't capture).
+Confirm your understanding of causal language modelling with these scenarios.
 
-### Independent challenge
+<details>
+<summary><b>Checkpoint 1: Why does training take one forward pass over a text while generating the same text takes one pass per token?</b></summary>
 
-A teammate says: "BERT and GPT are trained completely differently, so there's no reason their configs would ever end up looking similar." Using this module's verified BERT-vs-GPT comparison table, and module 16's finding that the *only* mechanical difference between encoder-only and decoder-only self-attention is whether the causal mask is applied, write two or three sentences on why BERT-base and GPT-2 small sharing identical `n_layer`, `n_head`, and `d_model` values isn't actually surprising, despite their genuinely different pretraining objectives.
+**Targets exist in training and not in generation:** during training every target token $x_2, \dots, x_N$ is already in the text. Feeding $[x_1, \dots, x_{N-1}]$ through the causal mask lets row $i$ compute the scores for $x_{i+1}$ at the same time as every other row, with no leakage from later tokens. During generation $x_{t+1}$ is the output of row $t$, so rows cannot be computed in parallel. (A key-value cache makes each of those passes cheap by reusing the earlier rows; it does not remove the loop.)
+</details>
 
-<details><summary>Discussion</summary>
+<details>
+<summary><b>Checkpoint 2: GPT-2 small has 124,439,808 parameters. Why not 163,037,184?</b></summary>
 
-BERT and GPT differ in exactly two verified respects: which pretraining objective is used (masked LM vs. causal LM) and whether self-attention is masked (track 02 modules 07 and 16) — neither of those decisions constrains layer count, head count, or hidden size at all. `n_layer=12`, `n_head=12`, `d_model=768` are architectural capacity choices, independent of the masking/objective decision, and both BERT-base and GPT-2's original authors happened to pick the same "base-sized" transformer configuration as a reasonable, comparable starting point for their era — not because the objective forced it. The genuine differences that *do* trace back to the objective are visible in the comparison table instead: BERT's larger relative embedding-to-vocabulary-size gap is unrelated, but BERT's segment embeddings (module 02, needed for its sentence-pair NSP objective) and GPT-2's tied output embedding (needed because it has no separate next-sentence task) are both real structural consequences of the different objectives, unlike the shared layer/head/hidden-size numbers.
+**Weight tying:** the output layer is the token-embedding matrix used transposed, so the 38,597,376 numbers are stored and counted once. The larger number is what you would get with a separate output matrix. When you read a parameter count from a model card, check whether the embedding and the output layer are tied.
+</details>
 
+<details>
+<summary><b>Checkpoint 3: A batched request returns a different answer from the same request alone. What do you check first?</b></summary>
+
+**Padding side and positions:** a decoder that reads the last row of each sequence needs real tokens in the last position, so pad on the left, pass the attention mask, and for models with absolute positions make the position ids count real tokens only. Then compare the batched and unbatched logits. In the run above, right padding, left padding without positions, and left padding with positions gave three different answers for the short prompt, and only the last matched the unbatched one.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Further Reading & Sources
 
-- **Assuming `GPT2LMHeadModel` needs an explicit causal mask passed in.** Verified above: it's applied internally, automatically, consistent with track 02 module 07's mechanism — you never construct or pass an `attn_mask` for ordinary autoregressive use.
-- **Confusing the training-time parallel prediction (one forward pass, every position at once) with the generation-time loop (one token per forward pass, sequentially).** Both are real and verified above, but they're different things: training can process a whole sequence at once because the *targets* (the actual next tokens) already exist in the training text; generation can't, because the next token doesn't exist yet until the model produces it.
-- **Expecting every position's top-1 prediction to exactly match the real next token.** Verified above: even a fluent model gets several positions "wrong" in the sense of not reproducing the exact original continuation (5/10 exact matches here) — this doesn't mean the model failed; natural language has many plausible continuations, and a higher top-5 hit rate (7/10) is a fairer measure of whether the prediction is reasonable, not just literal.
-- **Assuming `n_inner: None` in the config means GPT-2 has no feedforward hidden layer.** Verified above: GPT-2's implementation hardcodes `d_ff = 4 * n_embd` when `n_inner` isn't set explicitly; confirmed directly against the real `768 -> 3072` weight shape.
-- **Using right-padding for batched autoregressive generation.** Hugging Face tokenizers default to `padding_side="right"` for encoder models; slicing `logits[:, -1, :]` on right-padded batches reads dummy pad tokens on shorter prompts. Always set `tok.padding_side = "left"` and pass `attention_mask` for batched causal decoding.
+- [Improving Language Understanding by Generative Pre-Training (Radford et al., 2018)](https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf) - the GPT-1 paper: Equation 1 (the objective), Equation 2 (the model, with tied embeddings), Section 4.1 (12 layers, 768 dimensions, 512-token sequences).
+- [BERT: Pre-training of Deep Bidirectional Transformers (Devlin et al., 2018)](https://arxiv.org/abs/1810.04805) - the masked-language-model contrast: 15% of the tokens are chosen for prediction.
+- [What Language Model Architecture and Pretraining Objective Work Best for Zero-Shot Generalization? (Wang et al., 2022)](https://arxiv.org/abs/2204.05832) - Section 2 describes the full language modeling objective, where all tokens in a sequence can generate a loss signal in parallel.
+- [GPT-2 `config.json` on the Hugging Face Hub](https://huggingface.co/gpt2/blob/main/config.json) - the layer, width, vocabulary and position numbers used in the parameter count.
 
 ---
-
-## 7. Operational Validation Checkpoints & Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Why causal LM training takes 1 forward pass while generation takes T passes</strong></summary>
-
-During training, every target token $x_{1..T}$ is already known on disk. Passing `[x_0, ..., x_{T-1}]` through the causal mask lets position $i$ compute logits for $x_{i+1}$ simultaneously without leaking $x_{\ge i+1}$. During generation, $x_{t+1}$ does not exist until logits at position $t$ are sampled, forcing sequential steps.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Explaining why total parameter count is 124.4M instead of ~163M</strong></summary>
-
-`wte` (`50257 * 768 = 38,597,376`) is tied (`tie_word_embeddings=True`) to the output `lm_head` projection matrix (`weight` points to the exact same tensor in memory). Counting input embeddings and output projection separately would falsely double-count ~38.6M parameters (~163M total).
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Debugging gibberish outputs only when batch_size > 1</strong></summary>
-
-If `batch_size=1` produces coherent completions while `batch_size=8` emits repetitive `<|endoftext|>` or random fragments, check `tokenizer.padding_side`. Decoder-only generation requires `padding_side="left"` plus a matching `attention_mask` so every row's final real prompt token aligns at index `-1`.
-
-</details>
-
-### Checkpoint quiz
-
-1. In the manual greedy-decoding loop, why is it correct that no later step can ever change an earlier token's prediction?
-2. What did the verified single-forward-pass experiment on `"The cat sat on the mat..."` show about how many next-token predictions come out of one call to the model, and why does this matter for training?
-3. GPT-2's config reports `n_inner: None`. What is the real value of `d_ff`, and how was it verified directly (not just assumed)?
-4. Which two of GPT-2's and BERT-base's differences trace back to their different pretraining objectives, versus which shared numbers (`n_layer`, `n_head`, `d_model`) are unrelated to the objective at all?
-5. Why is GPT-2's embedding table (~38.6M parameters) larger than BERT-base's (~23.4M), given that both use the exact same formula?
-
-<details><summary>Answers</summary>
-
-1. Because the causal mask (track 02 module 07), applied automatically inside `GPT2LMHeadModel`, guarantees every position's output only ever depends on positions at or before it — and the decoding loop only appends new tokens to the end of the sequence, never edits earlier ones, so there is no mechanism for a later step to reach back and change an earlier prediction.
-2. One forward pass produced a full next-token probability distribution for *every* position in the sequence simultaneously (`logits` shape `(10, 50257)` for a 10-token sentence) — this is why training can compute a loss over an entire sequence in a single pass (as module 00's GPT-2 loss computation did), rather than needing one forward pass per token the way generation does.
-3. `d_ff = 3072 = 4 * 768`, matching the standard 4x ratio (track 02 module 12) also verified for BERT-base in module 02. This was verified directly against the real `c_fc` weight shape (`torch.Size([768, 3072])`), not inferred from the `None` config value.
-4. BERT's segment embeddings (`type_vocab_size=2`, module 02) exist because of its sentence-pair NSP objective; GPT-2's tied output embedding exists because it has no separate sentence-pair task and needs no distinct unembedding matrix. `n_layer`, `n_head`, and `d_model` being identical (12, 12, 768) is unrelated to either model's objective — those are independent architectural capacity choices, not consequences of masked vs. causal LM.
-5. Because the formula (`vocab_size * d_model`) is identical, but GPT-2's byte-level BPE vocabulary (50,257 entries) is larger than BERT's WordPiece vocabulary (30,522 entries) — the same formula applied to a larger vocabulary size produces a larger table; the mechanism, not the size, is what's shared.
-
-</details>
-
-## Further reading & sources
-
-- [Language Models are Unsupervised Multitask Learners (Radford et al., 2019)](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf) - the GPT-2 paper; describes the model configuration and causal LM training objective verified directly against real GPT-2 weights in this module.
-- [Improving Language Understanding by Generative Pre-Training (Radford et al., 2018)](https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf) - the original GPT-1 paper, first framing the decoder-only causal LM pretraining approach this module verifies on its successor.
-- [Hugging Face documentation: GPT2LMHeadModel](https://huggingface.co/docs/transformers/en/model_doc/gpt2#transformers.GPT2LMHeadModel) - the real model class used throughout this module's verification code, including its internal causal masking.
-- [Track 02, Module 07: Attention Masks and Causal Masking](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md) - the additive `-inf` causal-masking mechanism this module confirms is applied automatically inside GPT-2, without an explicit mask argument.
-- [Track 02, Module 16: Encoder-Only vs. Decoder-Only vs. Encoder-Decoder](../../02-transformer-architecture/16-encoder-only-vs-decoder-only-vs-encoder-decoder/README.md) - establishes that masking is the single mechanical difference between BERT-style and GPT-style self-attention, the basis for this module's BERT-vs-GPT comparison table.
 
 ## Next
 
-[Module 07: GPT-1 and GPT-2](../07-gpt-1-and-gpt-2/README.md)
+Continue to **[07-gpt-1-and-gpt-2](../07-gpt-1-and-gpt-2/README.md)** to see how the same recipe was run at four sizes and what the zero-shot claim of GPT-2 actually showed.
