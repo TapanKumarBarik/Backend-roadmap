@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Foundations 03: Word2Vec and the embedding revolution",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/00-genai-foundations/03-word2vec-and-the-embedding-revolution/README.md",
+  "description": "One-hot vs dense vectors, CBOW and skip-gram, negative sampling, dot product vs cosine, analogies with and without exclusions, and what a real word2vec run showed.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the lesson's program, what is the cosine between the one-hot vectors of 'cat' and 'dog', and of 'cat' and 'car'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.5 for both, because both pairs share one position in the vector"
+        },
+        {
+          "id": "b",
+          "text": "0.0 for both: every pair of different words is equally far apart"
+        },
+        {
+          "id": "c",
+          "text": "About 0.9 for cat and dog but 0.0 for cat and car, since cats and dogs are alike"
+        },
+        {
+          "id": "d",
+          "text": "1.0 for both, because each vector has a single 1 in it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A one-hot vector has a single 1 at the word's own position, so two different words never share a nonzero position and their dot product is 0. The vectors carry no information about meaning, which is the gap that learned dense vectors fill."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What idea does Word2Vec rely on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Words that have the same spelling have the same meaning in every sentence"
+        },
+        {
+          "id": "b",
+          "text": "Words that are rare carry the most meaning, so they are given the longest vectors"
+        },
+        {
+          "id": "c",
+          "text": "Words must first be labelled with their parts of speech by a linguist before training"
+        },
+        {
+          "id": "d",
+          "text": "Words in similar contexts have similar meanings (distributional hypothesis)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Levy and Goldberg trace the distributional hypothesis to Harris (1954); Firth's 'company it keeps' line is the common summary. Word2Vec learns from raw co-occurrence and needs no labels. Spelling and rarity are not the signal."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does CBOW use word order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It reads the context left to right, so the order of words changes the prediction"
+        },
+        {
+          "id": "b",
+          "text": "It uses only the word directly before the position, as a bigram model does"
+        },
+        {
+          "id": "c",
+          "text": "It ignores it: the context vectors are averaged before the prediction"
+        },
+        {
+          "id": "d",
+          "text": "It sorts the context words alphabetically so that the model sees a fixed order"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper calls it a bag-of-words model 'as the order of words in the history does not influence the projection': it averages four history and four future words. The 'continuous' in the name refers to the learned vectors, not to a sequence."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the first Word2Vec paper, how long did CBOW and skip-gram take to train on the same 783M words (3 epochs)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3 days for CBOW and 1 day for skip-gram, since CBOW predicts a word from many"
+        },
+        {
+          "id": "b",
+          "text": "About 1 day each, since both use the same projection layer"
+        },
+        {
+          "id": "c",
+          "text": "About 1 hour for CBOW and 1 day for skip-gram on the same machine"
+        },
+        {
+          "id": "d",
+          "text": "About 1 day for CBOW and about 3 days for skip-gram, on the same data"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Table 5 lists 1 day for the CBOW run and 3 days for skip-gram. Skip-gram makes one prediction per context word rather than one per position. The lesson's own gensim run showed the same order: 116 seconds for CBOW and 329 for skip-gram."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "On the paper's semantic analogy questions (300 dimensions, 783M words), what did the two models score?",
+      "options": [
+        {
+          "id": "a",
+          "text": "CBOW 50.0% and skip-gram 15.5%, because CBOW sees more context words"
+        },
+        {
+          "id": "b",
+          "text": "CBOW 53.1% and skip-gram 55.9%, the two models being close on semantic questions"
+        },
+        {
+          "id": "c",
+          "text": "Both about 36%, since the totals in the table are the same for the two models"
+        },
+        {
+          "id": "d",
+          "text": "CBOW 15.5% and skip-gram 50.0%: skip-gram is far ahead on semantic questions"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Table 4 gives CBOW 15.5 / 53.1 / 36.1 and skip-gram 50.0 / 55.9 / 53.3 for semantic, syntactic and total. 53.1 and 55.9 are the syntactic columns. Skip-gram is far ahead on semantic questions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What range of negative samples k does the second paper find useful for small training sets, and for large ones?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5 to 20 for small data; as few as 2 to 5 for large data, the paper reports"
+        },
+        {
+          "id": "b",
+          "text": "2 to 5 for small data and 5 to 20 for large data, because more data needs more noise"
+        },
+        {
+          "id": "c",
+          "text": "Exactly 1 negative sample, whatever the size of the training set"
+        },
+        {
+          "id": "d",
+          "text": "100 to 1,000, so that the noise words cover a good part of the vocabulary"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper reports that values of k in the range 5-20 are useful for small training datasets and that for large datasets k can be as small as 2-5. The lesson's toy program used k=3, and the one-update trace used two noise words."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "From which distribution are the negative samples drawn in the second paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The uniform distribution over the vocabulary, so every word is equally likely"
+        },
+        {
+          "id": "b",
+          "text": "The unigram distribution raised to the 3/4 power, not the plain one"
+        },
+        {
+          "id": "c",
+          "text": "The unigram distribution itself, so frequent words are drawn most often"
+        },
+        {
+          "id": "d",
+          "text": "The distribution of words that never occur near the centre word"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper found the unigram distribution raised to the 3/4 power outperformed significantly both the plain unigram and the uniform distributions. The 3/4 power lowers the weight of very frequent words relative to rare ones."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A full softmax over a 100,000-word vocabulary needs 100,000 dot products per training pair. How many does negative sampling with k=5 need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5, because only the noise words need a score"
+        },
+        {
+          "id": "b",
+          "text": "600, because each of the 5 noise words is scored 100 times"
+        },
+        {
+          "id": "c",
+          "text": "6 (one real context plus five noise words), about 16,667 times fewer"
+        },
+        {
+          "id": "d",
+          "text": "100,005, because the noise words are added to the full softmax"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each pair is trained against 1 real context and k noise words, so 1 + 5 = 6 dot products; 100,000 / 6 is about 16,667. That is a ratio of dot products, not of wall-clock time."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Section 4's constructed example, why does the long, mostly off-topic document (cosine 0.5) outrank the short on-topic one (cosine 0.990) by dot product?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The long document has a smaller angle to the query than the short one has"
+        },
+        {
+          "id": "b",
+          "text": "The dot product includes length: 10.00 for the long one, 0.99 for the short"
+        },
+        {
+          "id": "c",
+          "text": "Dot products are only valid for vectors that have not been scaled to length 1"
+        },
+        {
+          "id": "d",
+          "text": "The query vector has length 20, which doubles the long document's score"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "u . v = |u| |v| cos(theta): length 20 times cosine 0.5 gives 10.00, while length 1 times 0.990 gives 0.99. The long document's angle is 60 degrees, larger than the short one's 8. Cosine removes the lengths, and ranks the short document above it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "On real text, a document vector made as the SUM of word vectors had length 8.85 for 5 words, 81.19 for 50 and 612.94 for 400. What about the MEAN?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It grew in the same proportion, so the mean and the sum behave alike"
+        },
+        {
+          "id": "b",
+          "text": "It shrank toward 0, because dividing by the count removes the information"
+        },
+        {
+          "id": "c",
+          "text": "It stayed between 1.53 and 1.77, so it does not grow with the document"
+        },
+        {
+          "id": "d",
+          "text": "It was exactly 1.0 for every length, since means are always unit vectors"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The sum grows with the number of words, so a dot product against sums rewards long documents. The mean divides that growth out and stayed at 1.77, 1.62 and 1.53 in the lab. A mean is not a unit vector, though; only dividing by the length makes one."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "After training the toy skip-gram program, animal-animal cosine is +0.98 and animal-vehicle +0.11. What produced this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Animals shared contexts ('slept on the farm') and vehicles shared others"
+        },
+        {
+          "id": "b",
+          "text": "The program was given a list saying which words are animals and which are vehicles"
+        },
+        {
+          "id": "c",
+          "text": "The random starting vectors were already grouped, and training only rescaled them"
+        },
+        {
+          "id": "d",
+          "text": "Cosine similarity is high for any two words that were trained in the same program"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The program saw only sentences. Before training the animal-animal cosine was -0.02 and the vehicle-vehicle one -0.31, so there was no starting structure; the group structure came from shared contexts. The cosine between a vehicle and an animal stayed low."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the 'change one thing and predict' question, EPOCHS is set to 1. What happens to the animal-vehicle cosine?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stays at +0.11, since the groups separate immediately"
+        },
+        {
+          "id": "b",
+          "text": "It becomes about -1.0, since animals and vehicles are opposite after one pass"
+        },
+        {
+          "id": "c",
+          "text": "It is +0.94: after one pass all vectors still share a common direction"
+        },
+        {
+          "id": "d",
+          "text": "It becomes exactly 0, since one pass cannot change a random vector"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "After one pass the animal-animal cosine was +0.99 and vehicle-vehicle +0.97, but animal-vehicle was +0.94: everything looked alike. The contrast (+0.11) appeared only after five passes. A barely trained model can look good on one measure and say little on another."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lesson's gensim model, king - man + woman with the three query words excluded gave queen (0.660). With nothing excluded, what came first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "king itself (0.810), with queen second (0.705)"
+        },
+        {
+          "id": "b",
+          "text": "queen again, with a higher score than before"
+        },
+        {
+          "id": "c",
+          "text": "man, because it is the word that was subtracted"
+        },
+        {
+          "id": "d",
+          "text": "woman, because adding her vector moves the result toward her"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The vector king - man + woman is still closest to king, so an unrestricted search returns the input. This is Nissim et al.'s point: standard tools exclude the query words, and without that rule many analogies return one of the inputs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The same model answers 'France : Paris :: Italy : ?' with venice, bologna, florence. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model has learned that the capital of Italy is Venice, which is a valid answer"
+        },
+        {
+          "id": "b",
+          "text": "The capital relation missed the top three for this small model: it depends on data size"
+        },
+        {
+          "id": "c",
+          "text": "Word vectors never capture any country-capital relation, so the method is useless"
+        },
+        {
+          "id": "d",
+          "text": "The analogy was typed wrongly, so the answers cannot be interpreted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The project page says the regularities need a large training set and enough dimensions; this model has 17M words and 100 dimensions. The neighbours are Italian cities, which is some structure, but not the capital. The same model found queen for the king question."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the gensim run, skip-gram scored overall 0.287 and CBOW 0.237 on the analogy questions. Which statement is supported?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Skip-gram was ahead, most clearly on semantic questions (0.230 against 0.147)"
+        },
+        {
+          "id": "b",
+          "text": "CBOW was ahead on syntactic questions, 0.301 against 0.328"
+        },
+        {
+          "id": "c",
+          "text": "The two models scored the same on semantic questions, 0.230 each"
+        },
+        {
+          "id": "d",
+          "text": "Skip-gram was ahead only on syntactic questions, and behind on semantic ones"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Semantic: skip-gram 0.230, CBOW 0.147. Syntactic: skip-gram 0.328, CBOW 0.301 (so skip-gram is ahead there too, narrowly). In the paper's Table 3 CBOW led on syntactic questions, so 'CBOW wins on syntax' is not a general rule."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The nearest neighbours of 'python' in the model were monty, grail and gilliam. What does this illustrate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model has a bug that confuses the programming language with a snake"
+        },
+        {
+          "id": "b",
+          "text": "Word2Vec cannot represent any proper nouns, so it falls back to similar words"
+        },
+        {
+          "id": "c",
+          "text": "One vector per word, so it reflects the sense that dominates the text"
+        },
+        {
+          "id": "d",
+          "text": "The neighbours are random, which is typical for rare words in small text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In this 2006 Wikipedia extract 'python' is mostly the comedy group, and the model has no way to keep a second vector for another sense. Contextual models compute a different vector for each occurrence."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Step 4, count vectors (28 dimensions) gave animal-animal +0.97 and animal-vehicle +0.50. What is the fair conclusion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Counts alone separate the groups, with vectors as long as the vocabulary"
+        },
+        {
+          "id": "b",
+          "text": "Counts fail to separate the groups, so a neural network is necessary"
+        },
+        {
+          "id": "c",
+          "text": "Counts separate the groups better than skip-gram did, so they are always preferable"
+        },
+        {
+          "id": "d",
+          "text": "Counts and skip-gram vectors are identical, because both come from the same sentences"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The count rows already cluster animals and vehicles, while skip-gram gave a sharper +0.11 across groups with only 6 dimensions. At a 100,000-word vocabulary a count row would have 100,000 entries, which is why learned dense vectors are used."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Levy and Goldberg analysed skip-gram with negative sampling. What did they show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is identical to CBOW with a different learning rate, so the two are interchangeable"
+        },
+        {
+          "id": "b",
+          "text": "It implicitly factorizes a PMI word-context matrix, shifted by a constant"
+        },
+        {
+          "id": "c",
+          "text": "It cannot be understood mathematically, which is why it needs so much data"
+        },
+        {
+          "id": "d",
+          "text": "It stores a table of word counts, so no vectors are learned at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Their abstract states that SGNS is implicitly factorizing a PMI matrix shifted by a global constant, which connects the neural method to count-based matrices like the one in Step 4. It does learn vectors and is not CBOW."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the one-update trace, the real context scores sigma = 0.4950 for a target of 1 and the learning rate is 0.1. What is the step size and its effect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-0.0505: the centre vector moves away from the real context"
+        },
+        {
+          "id": "b",
+          "text": "+0.4950: the centre vector jumps most of the way to the context vector"
+        },
+        {
+          "id": "c",
+          "text": "0.0: a score near 0.5 means the model is already correct"
+        },
+        {
+          "id": "d",
+          "text": "+0.0505: the centre vector moves toward the context vector"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The step size is lr x (target - sigma) = 0.1 x (1 - 0.4950) = +0.0505, which pulls the centre vector toward the context vector. A score near 0.5 for a target of 1 is far from correct. The noise words had targets of 0 and negative steps, so they push away."
+    }
+  ]
+}
