@@ -407,6 +407,28 @@ Confirm your understanding of causal language modelling with these scenarios.
 
 ---
 
+## Key takeaways
+
+- **What is the training objective of a GPT model?** Predict token $i+1$ from tokens $1..i$ for every position, which GPT-1's Equation 1 writes as maximising $\sum_i \log P(u_i \mid u_{i-k}, \dots, u_{i-1})$; the text supplies its own labels.
+- **How many predictions does one forward pass give in training?** One per input token: GPT-2 returned logits of shape (1, 11, 50257) for an 11-token sentence, ten of which had a target in the text.
+- **Why can training use all positions at once?** Because the causal mask makes row $i$ depend only on tokens up to $i$; editing the last token changed rows 0 to 9 by exactly 0.0 and the last row by 26.1.
+- **What is perplexity?** The exponential of the mean per-token loss; the toy model's mean loss of 1.5895 nats gives 4.901, against 9 for a uniform guess over its 9-word vocabulary.
+- **Why must generation be a loop?** Because the token that row $t$ predicts is the input of the next step and does not exist before the step is run.
+- **How do you batch prompts of different lengths for a decoder?** Pad on the left, pass the attention mask, and for GPT-2 give positions that skip the pads; only that variant matched the unbatched top-1 tokens in the lab.
+- **Why does GPT-2 small have 124,439,808 parameters and not 163 million?** Its output layer reuses the 38,597,376-number token embedding, so a separate matrix would add that amount.
+
+## Glossary: terms in one line
+
+- **causal language model**: a model trained to predict each token from the tokens before it, with later tokens hidden by a mask.
+- **cross-entropy loss**: the average of $-\ln p$ over the target tokens, where $p$ is the probability the model gave to each true next token.
+- **perplexity**: $e^{\text{mean loss}}$, the effective number of equally likely choices the model was torn between per token.
+- **teacher forcing**: training with the true previous tokens as input at every position instead of the model's own guesses.
+- **autoregressive generation**: producing text one token at a time, feeding each chosen token back in as input.
+- **weight tying**: using one matrix as both the input embedding and (transposed) the output layer.
+- **left padding**: adding pad tokens before the real tokens so that the last position of every row in a batch is a real token.
+
+---
+
 ## Further Reading & Sources
 
 - [Improving Language Understanding by Generative Pre-Training (Radford et al., 2018)](https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf) - the GPT-1 paper: Equation 1 (the objective), Equation 2 (the model, with tied embeddings), Section 4.1 (12 layers, 768 dimensions, 512-token sequences).

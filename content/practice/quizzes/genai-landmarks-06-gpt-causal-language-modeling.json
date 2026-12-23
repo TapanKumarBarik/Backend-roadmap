@@ -1,0 +1,516 @@
+{
+  "title": "GenAI Landmarks 06: GPT: Causal Language Modeling",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/06-gpt-causal-language-modeling/README.md",
+  "description": "The next-token objective, loss and perplexity worked by hand, the causal contract checked on GPT-2, batching with padding, and GPT-2's parameter count.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the training objective of a GPT-style model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fill in randomly hidden tokens using context from both sides"
+        },
+        {
+          "id": "b",
+          "text": "Classify whether the second sentence follows the first one"
+        },
+        {
+          "id": "c",
+          "text": "Predict a label from a task-specific labelled dataset"
+        },
+        {
+          "id": "d",
+          "text": "Predict each token from the tokens before it, at every position"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "GPT-1's Equation 1 maximises the sum of log P(u_i given the previous k tokens). Filling in hidden tokens is BERT's objective, and no labelled dataset is needed for pretraining."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "GPT-2 was given an 11-token sentence in one forward call. What was the shape of the logits and how many rows had a target in the text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(1, 50257), one row for the whole sentence"
+        },
+        {
+          "id": "b",
+          "text": "(11, 11), a score between every pair of tokens"
+        },
+        {
+          "id": "c",
+          "text": "(1, 11, 50257), with ten rows that have a target"
+        },
+        {
+          "id": "d",
+          "text": "(1, 11, 768), hidden vectors with no vocabulary scores"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each input token gets a row of 50,257 scores. The last row would predict a token after the text ends, so only ten rows are scored."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why can a causal LM score every position of a text in one pass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Row i never depends on tokens after i, so no row can read its own answer"
+        },
+        {
+          "id": "b",
+          "text": "The model first memorises the text and then scores it from memory"
+        },
+        {
+          "id": "c",
+          "text": "Every position is handled by its own small copy of the model"
+        },
+        {
+          "id": "d",
+          "text": "The targets are hidden from the model, so row order does not matter"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Row i only attends to positions up to i, so the target token i+1 cannot leak into it. All rows are then valid training examples at once."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the toy example the six per-row losses average 1.5895 nats. What is the perplexity?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.5895 squared, which is about 2.53"
+        },
+        {
+          "id": "b",
+          "text": "e to the power 1.5895, which is 4.901"
+        },
+        {
+          "id": "c",
+          "text": "6 divided by 1.5895, which is about 3.78"
+        },
+        {
+          "id": "d",
+          "text": "1.5895 times 9, which is about 14.3"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Perplexity is exp(mean loss). It reads as the number of equally likely words the model was torn between per position."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The toy vocabulary has 9 words. What perplexity would a model get if it assigned every word probability 1/9 at every position?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly 1"
+        },
+        {
+          "id": "b",
+          "text": "About 2.2, the natural log of 9"
+        },
+        {
+          "id": "c",
+          "text": "Infinity"
+        },
+        {
+          "id": "d",
+          "text": "Exactly 9"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The loss at each row is ln 9, and exp(ln 9) is 9. Perplexity 4.901 therefore means the toy model was better than guessing uniformly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The toy model's greedy generation from 'the' produced 'the cat sat on the cat sat on'. What explains the repetition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The toy had too few training words to learn the word 'the' properly"
+        },
+        {
+          "id": "b",
+          "text": "Greedy decoding picks at random, so a repeat is an accident here"
+        },
+        {
+          "id": "c",
+          "text": "The toy looks at the previous word only, and the top word revisits one cycle"
+        },
+        {
+          "id": "d",
+          "text": "The causal mask forces the model to repeat the tokens it has seen"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "After 'on' the most probable word is 'the', after 'the' it is 'cat', and so on. A real model sees the whole prefix, but a deterministic rule can still repeat itself."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Lab Step 1: the last word of the test sentence is changed from '.' to 'cat'. Which of the six rows change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All six rows"
+        },
+        {
+          "id": "b",
+          "text": "Only the last row, whose target changed"
+        },
+        {
+          "id": "c",
+          "text": "The first row and the last row"
+        },
+        {
+          "id": "d",
+          "text": "None, because the loss is an average"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each earlier row reads only its own prefix, which ends before the edited word. The last row went from 0.2000 to 0.1000 and its loss from 1.6094 to 2.3026."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "On real GPT-2, the last token of an 11-token input was replaced. By how much did the logits of rows 0 to 9 change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By exactly 0.0"
+        },
+        {
+          "id": "b",
+          "text": "By about 26.1, the same as the last row"
+        },
+        {
+          "id": "c",
+          "text": "By a small amount near 0.01"
+        },
+        {
+          "id": "d",
+          "text": "Only row 9 changed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The largest change in rows 0 to 9 printed as 0.0e+00, while the last row changed by 26.1. That is the causal contract holding on the real weights."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After the single token 'The', GPT-2 gave the real next word ' cat' a loss of 9.196. What is the sensible conclusion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model is broken, because any row loss above 5 means failure"
+        },
+        {
+          "id": "b",
+          "text": "The causal mask removed the information that was needed"
+        },
+        {
+          "id": "c",
+          "text": "Perplexity should be computed from this single worst row"
+        },
+        {
+          "id": "d",
+          "text": "One sentence is a noisy estimate, since rows range from 0.11 to 9.2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Many words can follow 'The', so a specific one can be unlikely. The ten rows averaged 3.4192, and real perplexity is measured over many thousands of tokens."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What fraction of tokens does BERT's masked-language objective compute a loss on, compared with a causal LM?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 15% for BERT, and every position but the last for a causal LM"
+        },
+        {
+          "id": "b",
+          "text": "100% of the tokens for both kinds of model, since both see whole texts"
+        },
+        {
+          "id": "c",
+          "text": "About 50% for BERT and about 15% for a causal LM, as BERT sees more"
+        },
+        {
+          "id": "d",
+          "text": "About 15% for both, because both kinds of model mask the same share"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "BERT chooses 15% of tokens for prediction. A causal LM gets a target at every position except the last, so one text gives more training signal."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is generation a loop even though training is one pass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model forgets the earlier tokens between generation steps"
+        },
+        {
+          "id": "b",
+          "text": "Row t's predicted token is the next step's input and does not exist before"
+        },
+        {
+          "id": "c",
+          "text": "Generation uses a different network with a smaller attention mask"
+        },
+        {
+          "id": "d",
+          "text": "A GPU cannot process more than one token at a time in any case"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In training the targets are in the text. In generation each target is the output of the step before it, so the steps are sequential."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Two prompts of 5 and 1 tokens are padded on the right and the last row of each sequence is read. What goes wrong for the short prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The short prompt is truncated down to its first token"
+        },
+        {
+          "id": "b",
+          "text": "The attention mask hides the one real token from the model"
+        },
+        {
+          "id": "c",
+          "text": "The last position is a pad token, so the prediction ignores the prompt"
+        },
+        {
+          "id": "d",
+          "text": "Nothing goes wrong, because pad positions are dropped from the logits"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Right padding places pad tokens at the end of the short row. The run gave 'The' there, while the unbatched answer was ' the'."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lab, left padding without position ids gave 'Once' for the short prompt. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The attention mask let the pad tokens through to the real token"
+        },
+        {
+          "id": "b",
+          "text": "Left padding moves the token to the end of the vocabulary table"
+        },
+        {
+          "id": "c",
+          "text": "GPT-2 cannot read any left-padded input at all, whatever the setup"
+        },
+        {
+          "id": "d",
+          "text": "Its real token sat at position 4, and the mask does not move positions"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The attention mask hides pads from attention but position numbers still count them. Position ids built from the mask (0 for the first real token) fixed it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which setup reproduced the unbatched top-1 tokens for both prompts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Left padding with mask-based position ids, or generate()"
+        },
+        {
+          "id": "b",
+          "text": "Right padding, reading the last row of every sequence in the batch"
+        },
+        {
+          "id": "c",
+          "text": "Left padding with the default positions and no other change at all"
+        },
+        {
+          "id": "d",
+          "text": "Right padding with an attention mask passed in and nothing else"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only left padding plus real-token positions matched the unbatched ' the' for both prompts. generate() computes the positions itself."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For GPT-2 small (d = 768) how many parameters does one block have, using 12 d^2 + 13 d?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7,077,888"
+        },
+        {
+          "id": "b",
+          "text": "589,824"
+        },
+        {
+          "id": "c",
+          "text": "7,087,872"
+        },
+        {
+          "id": "d",
+          "text": "85,054,464"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "12 x 768^2 = 7,077,888 and 13 x 768 = 9,984, giving 7,087,872. Twelve blocks make 85,054,464."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "GPT-2 small has 124,439,808 parameters. What would the count be with a separate, untied output matrix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "124,439,808 plus 786,432"
+        },
+        {
+          "id": "b",
+          "text": "163,037,184"
+        },
+        {
+          "id": "c",
+          "text": "248,879,616"
+        },
+        {
+          "id": "d",
+          "text": "86,000,000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The token embedding has 50,257 x 768 = 38,597,376 numbers. A separate output matrix adds exactly that amount to the tied total."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A teammate says a batched request gives a different answer from the same request alone. Which first check does this lesson support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compare padding side and position ids against an unbatched run"
+        },
+        {
+          "id": "b",
+          "text": "Lower the sampling temperature to 0 and run the batch again"
+        },
+        {
+          "id": "c",
+          "text": "Increase the context window so that the whole batch fits"
+        },
+        {
+          "id": "d",
+          "text": "Retrain the model on a longer corpus of the same kind of text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Padding side and positions caused all three wrong answers in the lab, and a batched-versus-unbatched comparison catches them. Temperature and context length are unrelated."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which of these are true? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Training a causal LM on N tokens yields N-1 scored predictions from one forward pass"
+        },
+        {
+          "id": "b",
+          "text": "Generating N tokens takes N forward passes"
+        },
+        {
+          "id": "c",
+          "text": "GPT-2's output layer reuses the token-embedding matrix"
+        },
+        {
+          "id": "d",
+          "text": "The causal mask lets row i read tokens up to i+1"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The first three match the lesson. The mask lets row i see positions up to i only, otherwise the target would leak."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: the GPT-1 paper's training objective also gives a loss for the last token of each text window.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Each prediction needs a target token after the prefix, and the last token has none within the window. In the run, an 11-token input gave ten scored rows."
+    }
+  ]
+}
