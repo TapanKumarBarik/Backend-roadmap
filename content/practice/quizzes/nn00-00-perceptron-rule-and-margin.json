@@ -1,0 +1,428 @@
+{
+  "title": "The perceptron rule, margins and the mistake bound",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/00-biological-neurons-to-artificial-perceptrons/README.md",
+  "description": "Rosenblatt's update rule, hyperplane geometry, Novikoff's mistake bound, non-separable data, Hebbian learning and the step's missing gradient.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A perceptron has w = (1, 1) and b = 0.5. It sees the point x = (2, 3) with label -1, and the learning rate is 1. What are w and b after the rule is applied?",
+      "options": [
+        {
+          "id": "a",
+          "text": "w = (3, 4), b = 1.5"
+        },
+        {
+          "id": "b",
+          "text": "w = (1, 1), b = 0.5, because the point is already classified correctly"
+        },
+        {
+          "id": "c",
+          "text": "w = (-1, -2), b = 0.5"
+        },
+        {
+          "id": "d",
+          "text": "w = (-1, -2), b = -0.5"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The score is 1*2 + 1*3 + 0.5 = 5.5, but the label is -1, so label times score is -5.5, which is at most 0: a mistake. The rule adds label times the point to w and label to b: w = (1, 1) - (2, 3) = (-1, -2) and b = 0.5 - 1 = -0.5. The tempting mistakes are adding the point instead of subtracting it, reading the score as correct without comparing it with the label, and forgetting to update the bias."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "A perceptron starts from w = 0 and b = 0 and makes an update only when label * score < 0 (strictly less). On any dataset it still learns.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "From zero weights every score is exactly 0, so label * score is 0 and never below 0: the strict test never fires, nothing is updated, and the weights stay at zero for ever. The rule has to treat a score of 0 as a mistake (label * score <= 0)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "All augmented points satisfy ||x|| <= 6 and some separating hyperplane has margin 0.3. What is the largest number of updates the perceptron rule can make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "400"
+        },
+        {
+          "id": "c",
+          "text": "20"
+        },
+        {
+          "id": "d",
+          "text": "36"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Novikoff's bound is (R / gamma)^2 = (6 / 0.3)^2 = 20^2 = 400. Twenty is R / gamma without the square, 36 is R squared, and 6 is R itself."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A dataset's margin doubles while its radius R stays the same. What happens to Novikoff's bound (R / gamma)^2, and what does that say about the actual number of mistakes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The bound becomes four times smaller; the actual count is only guaranteed to stay below it"
+        },
+        {
+          "id": "b",
+          "text": "The bound becomes two times smaller; the count halves"
+        },
+        {
+          "id": "c",
+          "text": "The bound does not change, because the bound depends only on R"
+        },
+        {
+          "id": "d",
+          "text": "The bound becomes four times smaller, and the count becomes exactly four times smaller"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "gamma sits squared in the denominator, so doubling it divides the bound by 4. The bound is a ceiling that holds for every order of the data; the real count depends on the order and can be far below it (305 against at most 23 on Iris setosa and versicolor), so it need not shrink by any particular factor."
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "text": "Which of these does the perceptron convergence theorem assume? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every point lies within a ball of some radius R around the origin (with the bias input included)"
+        },
+        {
+          "id": "b",
+          "text": "The points are presented in a randomly shuffled order"
+        },
+        {
+          "id": "c",
+          "text": "The learning rate has been tuned"
+        },
+        {
+          "id": "d",
+          "text": "Some hyperplane separates the two classes with a margin greater than 0"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "The theorem needs a separating hyperplane with positive margin gamma and a bounded radius R. It holds for every order of the data, so shuffling is not required, and from zero weights the learning rate does not change which points are mistakes, so tuning it is irrelevant."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is the weight vector w perpendicular to the decision boundary w.x + b = 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because b is subtracted from every point before the dot product"
+        },
+        {
+          "id": "b",
+          "text": "It is only true when b = 0"
+        },
+        {
+          "id": "c",
+          "text": "For two points x_A and x_B on the boundary, w.(x_A - x_B) = 0, so w is orthogonal to every direction along the boundary"
+        },
+        {
+          "id": "d",
+          "text": "Because the learning rule always adds vectors at right angles to w"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Subtracting w.x_A + b = 0 and w.x_B + b = 0 gives w.(x_A - x_B) = 0, and x_A - x_B can be any direction lying in the boundary. The bias only shifts the boundary and does not change the direction of its normal, so the statement holds for every b."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The perceptron ends with w = (4, -2) and b = 0. What is the signed distance of the point (3, 2) to its decision line?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.45"
+        },
+        {
+          "id": "b",
+          "text": "About 1.79"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The score is 4*3 - 2*2 + 0 = 8, and the distance divides it by the length of w, sqrt(16 + 4) = sqrt(20) = 4.47, which gives 1.79. Eight is the score without the division, and 0.45 is the margin of the closest point of the lesson's data, (1, 3), not the distance of this one."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Starting from w = 0 and b = 0, running the perceptron rule with learning rate 100 instead of 1 changes which points are mistakes and in what order.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Every weight is exactly 100 times the weight for rate 1, so every score is 100 times larger and keeps its sign. The same points are mistakes in the same order; only the size of the final weights differs (the lesson's four points give 4 mistakes at rates 0.01, 1 and 100)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the key difference between a Hebbian update and the perceptron rule?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hebb uses a smooth activation; the perceptron uses a step"
+        },
+        {
+          "id": "b",
+          "text": "The perceptron rule is unsupervised; Hebb's rule needs labels"
+        },
+        {
+          "id": "c",
+          "text": "There is none: the two rules are the same"
+        },
+        {
+          "id": "d",
+          "text": "Hebb strengthens the weights on every example; the perceptron rule changes them only after a mistake"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A Hebbian update adds y*x whether the unit was right or wrong, so the weights grow without limit and an error is never corrected (in the lesson's run, 500 updates and still 2 of 5 points wrong). The perceptron rule needs the label and acts only on mistakes, which is what lets it stop. Both use the same step output in this setting."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A perceptron loop that stops 'when a pass has no mistake' is run on data that no line separates. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stops as soon as the training accuracy is highest"
+        },
+        {
+          "id": "b",
+          "text": "It converges to the least-squares line"
+        },
+        {
+          "id": "c",
+          "text": "No pass is ever clean, so without an epoch cap it never ends, and the weights keep changing"
+        },
+        {
+          "id": "d",
+          "text": "It stops after at most (R / gamma)^2 mistakes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The bound needs a margin, and with overlapping classes there is none: each pass has at least one mistake, so the stopping rule never fires. On Iris versicolor against virginica the mistakes per epoch stayed between 2 and 4 for 200 epochs. Cap the epochs and keep the best weights seen."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why can a unit with a step (Heaviside) activation not be trained by gradient descent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The step has a derivative that is too large"
+        },
+        {
+          "id": "b",
+          "text": "The step is flat except at 0, so its derivative is 0 where it exists and the gradient of the loss is 0"
+        },
+        {
+          "id": "c",
+          "text": "The step is not defined for negative numbers"
+        },
+        {
+          "id": "d",
+          "text": "Gradient descent only works with at least two layers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The chain rule multiplies by the derivative of the activation, which is 0 for every z other than 0, so the whole gradient is 0 and the weights never move. PyTorch's torch.heaviside has no derivative implemented, while torch.sigmoid backpropagates."
+    },
+    {
+      "id": "q12",
+      "type": "multiple",
+      "text": "A perceptron-style classifier never converges on noisy production data. Which changes help? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cap the number of epochs and report whether the run converged"
+        },
+        {
+          "id": "b",
+          "text": "Keep the weights with the fewest training mistakes seen (the pocket)"
+        },
+        {
+          "id": "c",
+          "text": "Switch to a smooth loss such as logistic regression"
+        },
+        {
+          "id": "d",
+          "text": "Raise the learning rate"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "Without a separating line there is no stopping guarantee, so a cap, a pocket, or a loss that has a minimum on overlapping data are all sound. A bigger learning rate changes nothing from zero weights (it only scales them) and cannot create a margin."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the proof, why is ||w_k||^2 <= ||w_(k-1)||^2 + R^2 after a mistake?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because every update is orthogonal to w"
+        },
+        {
+          "id": "b",
+          "text": "Because the weights are normalised after every update"
+        },
+        {
+          "id": "c",
+          "text": "Because R is defined as the length of the weights"
+        },
+        {
+          "id": "d",
+          "text": "Expanding the square gives a cross term 2 y w.x that is at most 0, because the point was a mistake, leaving at most R^2 added"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "||w + y x||^2 = ||w||^2 + 2 y w.x + ||x||^2. A mistake means y w.x <= 0, so the middle term cannot increase the length, and ||x||^2 <= R^2. The update is not orthogonal to w in general, and nothing normalises the weights."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Two points, x1 = (1, 0) with label +1 and x2 = (0, 1) with label -1, caused 2 and 1 updates respectively during a run with learning rate 1 from zero. What are the final w and b?",
+      "options": [
+        {
+          "id": "a",
+          "text": "w = (2, 1), b = 3"
+        },
+        {
+          "id": "b",
+          "text": "w = (3, -3), b = 1"
+        },
+        {
+          "id": "c",
+          "text": "w = (2, -1), b = 1"
+        },
+        {
+          "id": "d",
+          "text": "w = (1, -1), b = 0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every update adds label times the point to w and label to b, so w = 2*(+1)*(1, 0) + 1*(-1)*(0, 1) = (2, -1) and b = 2*(+1) + 1*(-1) = 1. This 'weights are a sum of mistakes' form is what the kernel perceptron builds on."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which part of Rosenblatt's Mark I Perceptron had weights that were learned?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the photocells"
+        },
+        {
+          "id": "b",
+          "text": "Only the connections from the association units to the response units, whose weights were potentiometers turned by motors"
+        },
+        {
+          "id": "c",
+          "text": "All connections, including the random wiring from the photocells to the association units"
+        },
+        {
+          "id": "d",
+          "text": "None: its weights were set by hand like a McCulloch-Pitts unit"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The photocell-to-association-unit wiring was fixed and random, set through a plugboard. Only the weights into the response units were adjusted during training (per the encyclopedia articles on the perceptron and the Mark I, which cite the machine's operators' manual)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A dataset's two classes are separable by the line x1 + x2 = 11, which does not pass through the origin. What goes wrong for a perceptron with no bias term?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every boundary it can represent passes through the origin, so it can never separate the classes and never stops"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: the bias is optional for separable data"
+        },
+        {
+          "id": "c",
+          "text": "It converges, but more slowly"
+        },
+        {
+          "id": "d",
+          "text": "It converges to the same line as with a bias"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With b = 0 the boundary w.x = 0 always contains the origin, and here no such line separates the classes: the lesson's run still made 3 mistakes in its last of 1000 passes. With a bias it stops, and after subtracting the mean from every point it needed only 2 updates."
+    }
+  ]
+}

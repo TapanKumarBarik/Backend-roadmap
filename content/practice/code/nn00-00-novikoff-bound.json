@@ -1,0 +1,45 @@
+{
+  "title": "Novikoff Bound From a Separator",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/00-biological-neurons-to-artificial-perceptrons/README.md",
+  "description": "Given points, labels and a candidate separating line, compute R, the geometric margin and the mistake bound (R/gamma) squared, or refuse a line that separates nothing.",
+  "related": [
+    {
+      "slug": "logistic-regression-step",
+      "why": "Another model that scores points with w . x + b."
+    },
+    {
+      "slug": "softmax",
+      "why": "Another function that must be checked on bad input before it is trusted."
+    }
+  ],
+  "statement": "Write `novikoff_bound(points, labels, w, b)`.\n\n`points` is a non-empty list of equal-length lists or tuples of numbers, `labels` a list of the integers `1` and `-1` of the same length, `w` a list or tuple of numbers with one entry per feature, and `b` a number. Anything else raises `ValueError` (a `bool` is not a number or a label here), and so does a separator with `w` all zeros and `b == 0`.\n\nReturn `(R, gamma, bound)` as floats:\n\n- `R` is the largest length of a point written with an extra input 1: `max(sqrt(|x|^2 + 1))`.\n- `gamma` is the smallest `label * (w . x + b)`, divided by the length of the separator `(w, b)`, that is `sqrt(|w|^2 + b^2)`.\n- `bound` is `(R / gamma) ** 2`.\n\nIf `gamma <= 0`, the line does not separate every point (a point exactly on it does not count as separated): return `None`.\n\n**Example**\n\n```python\nnovikoff_bound([(2, 1), (1, 3), (3, 2), (0, 2)], [1, -1, 1, -1], (1, -1), 0)   # (3.7416..., 0.7071..., 28.0...)\n```",
+  "starter": "def novikoff_bound(points, labels, w, b):\n    ...\n",
+  "tests": [
+    "import math\ndef raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef close(got, want):\n    return abs(got - want) < 1e-9\nHAND = [(2, 1), (1, 3), (3, 2), (0, 2)]\nHAND_Y = [1, -1, 1, -1]\nR, gamma, bound = novikoff_bound(HAND, HAND_Y, (1, -1), 0)",
+    "assert close(R, math.sqrt(14)) and close(gamma, 1 / math.sqrt(2)) and close(bound, 28.0)",
+    "assert all(type(v) is float for v in (R, gamma, bound))",
+    "R, gamma, bound = novikoff_bound(HAND, HAND_Y, [4, -2], 0)",
+    "assert close(R, math.sqrt(14)) and close(gamma, 2 / math.sqrt(20)) and close(bound, 70.0)",
+    "assert close(novikoff_bound(HAND, HAND_Y, (40, -20), 0)[2], 70.0) and close(novikoff_bound(HAND, HAND_Y, (40, -20), 0)[1], gamma)",
+    "R, gamma, bound = novikoff_bound([(1,), (3,)], [-1, 1], [1], -2)",
+    "assert close(R, math.sqrt(10)) and close(gamma, 1 / math.sqrt(5)) and close(bound, 50.0)",
+    "assert close(novikoff_bound([(0, 0)], [1], (0, 0), 3)[1], 1.0) and close(novikoff_bound([(0, 0)], [1], (0, 0), 3)[0], 1.0)",
+    "assert novikoff_bound(HAND, HAND_Y, (-1, 1), 0) is None",
+    "assert novikoff_bound(HAND, HAND_Y, (0, 1), -2) is None",
+    "assert novikoff_bound([(1, 0), (-1, 0)], [1, -1], (0, 1), 0) is None",
+    "assert novikoff_bound([(1, 0), (-1, 0)], [1, -1], (1, 0), 0) is not None",
+    "assert novikoff_bound([(0, 0), (0, 1), (1, 0), (1, 1)], [-1, 1, 1, -1], (1, 1), -0.5) is None",
+    "assert novikoff_bound([(1, 1), (-1, -1)], [1, -1], (0, 0), 1) is None",
+    "assert novikoff_bound([(1, 1), (-1, -1)], [1, -1], (0, 0), -1) is None",
+    "for call_args in (([], [], (1,), 0), ([(1,)], [1, -1], (1,), 0), ([(1,), (1, 2)], [1, 1], (1,), 0), ([(1, 2)], [1], (1,), 0), ([(1, 2)], [0], (1, 1), 0), ([(1, 2)], [True], (1, 1), 0), ([(1, 2)], [1], (0, 0), 0), ([(1, 2)], [1], (True, 1), 0), ([(1, 2)], [1], (1, 1), \"0\"), ([(1, \"a\")], [1], (1, 1), 0), ([(1, 2)], [1], (1, 1), True), ([(1, 2)], [1], (1, 1, 1), 0)):\n    assert raises(ValueError, novikoff_bound, *call_args), call_args"
+  ],
+  "hints": [
+    "Validate the shapes and types first; a `bool` is an instance of `int`, so test `type(v)`.",
+    "`R` is the largest `sqrt(sum of squares + 1)`; the margin is the smallest `label * score`, divided by `sqrt(|w|^2 + b^2)`.",
+    "Return `None` when the smallest margin is 0 or negative, before dividing by it."
+  ],
+  "solution": "import math\n\n\ndef _number(v):\n    return type(v) in (int, float)\n\n\ndef novikoff_bound(points, labels, w, b):\n    if not isinstance(points, (list, tuple)) or not points or not isinstance(labels, (list, tuple)) or len(points) != len(labels):\n        raise ValueError(\"points and labels must be non-empty and of the same length\")\n    if not isinstance(w, (list, tuple)) or not all(_number(v) for v in w) or not _number(b):\n        raise ValueError(\"w must be a sequence of numbers and b a number\")\n    d = len(w)\n    for x in points:\n        if not isinstance(x, (list, tuple)) or len(x) != d or not all(_number(v) for v in x):\n            raise ValueError(\"every point must have one number for each entry of w\")\n    for y in labels:\n        if type(y) is not int or y not in (1, -1):\n            raise ValueError(\"labels must be the integers 1 and -1\")\n    length = math.sqrt(sum(v * v for v in w) + b * b)\n    if length == 0:\n        raise ValueError(\"the separator (w, b) must not be all zeros\")\n    radius = max(math.sqrt(sum(v * v for v in x) + 1) for x in points)\n    margin = min(y * (sum(wi * xi for wi, xi in zip(w, x)) + b) for x, y in zip(points, labels)) / length\n    if margin <= 0:\n        return None\n    return float(radius), float(margin), float((radius / margin) ** 2)\n",
+  "explanation": "Three things are easy to get wrong. `R` uses the point **with the extra 1**, `sqrt(|x|^2 + 1)`, because the bias is a weight on a constant input. The margin divides by the length of the whole separator `(w, b)`, not of `w` alone, so that `(w, b)` and `(40 w, 40 b)` give the same `gamma`. And a line that leaves any point on the wrong side, or exactly on the line, has `gamma <= 0` and no bound at all: the theorem needs a strict margin, so the function returns `None` rather than a number that means nothing.\n\nFor the lesson's four points and the line `x1 - x2 = 0` the margin is `1/sqrt(2)` and the bound 28; the best separator the lesson finds has a margin of about 1.01 and a bound of about 13.6. A better separator gives a smaller bound, and the theorem holds for every separator."
+}
