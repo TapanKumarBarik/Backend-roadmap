@@ -99,6 +99,8 @@ flowchart TD
 
 ---
 
+<!-- play: genai-attention-map -->
+
 ## 4. Worked Example: Finding One Key Phrase Among 48 Positions
 
 > [!NOTE]

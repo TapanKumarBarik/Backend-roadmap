@@ -282,6 +282,8 @@ Four query heads share each key/value head. Only the projection weights (and the
 
 ---
 
+<!-- play: genai-block-steps -->
+
 ## Hands-on lab: count a Transformer's parameters from its config
 
 **Goal.** By the end you will have rebuilt the parameter count of Llama 3 8B from six numbers and matched it to the size of the published weight files, found that more than two thirds of the parameters are in the feed-forward layers, tried to reproduce the parameter counts of the original Transformer, and priced the key-value cache with and without shared key/value heads.

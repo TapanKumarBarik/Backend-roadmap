@@ -2,6 +2,34 @@
   "corrections": [
     {
       "date": "2026-12-23",
+      "page": "genai/00-genai-foundations/10-limitations-hallucination-knowledge-cutoff-reasoning",
+      "title": "Limitations: Hallucination, Knowledge Cutoff, Reasoning",
+      "wrong": "The lesson retold Mata v. Avianca, the case in which a lawyer filed ChatGPT-invented citations, and said the sanctions included the suspension of the partner's legal license. The court's sanctions order says no such thing. The lesson also told the story in an invented incident format with figures that are not in the order.",
+      "changed": "The lesson now states only what the court's sanctions order (docket 54) says: a $5,000 penalty imposed jointly and severally, letters to the client and to the judges falsely named as authors, six cited decisions that ChatGPT generated and that do not exist, and ChatGPT's answer that one of them was real. The lesson links the order. The extrinsic-hallucination definition was also corrected to follow Ji et al."
+    },
+    {
+      "date": "2026-12-23",
+      "page": "genai/00-genai-foundations/04-rnns-lstms-and-the-sequence-problem",
+      "title": "RNNs, LSTMs, and the Sequence Problem",
+      "wrong": "The lesson drew the forget gate as part of the 1997 LSTM of Hochreiter and Schmidhuber. The 1997 paper has input and output gates only. The decay table and the incident that followed it were invented, and the lesson described BERT as if it were recurrent.",
+      "changed": "The forget gate is now credited to Gers, Schmidhuber and Cummins (2000). The decay numbers are computed by a program the lesson runs, the incident is replaced by a constructed example whose only numbers are computed, and the BERT sentence is corrected."
+    },
+    {
+      "date": "2026-12-23",
+      "page": "genai/00-genai-foundations/05-the-attention-breakthrough",
+      "title": "The Attention Breakthrough",
+      "wrong": "The lesson said the sequence-to-sequence encoder squeezes a sentence into 512 numbers and that translation quality collapsed past 20 words. Sutskever et al.'s model carries a vector of about 8,000 numbers and did not degrade on long sentences, partly because it read the source in reverse. The claim of a collapse at 20 words had no source, and the incident with percentages and dollar figures was invented.",
+      "changed": "The bottleneck is now shown with the evidence that exists: Cho et al. (2014) and Figure 2 and Table 1 of Bahdanau et al. (2014), quoted from the papers. The invented incident is replaced by a computed example of one matching key among 48 positions. The heatmap that used random numbers is replaced by a measurement."
+    },
+    {
+      "date": "2026-12-23",
+      "page": "genai/00-genai-foundations/06-the-transformer-moment",
+      "title": "The Transformer Moment",
+      "wrong": "The lesson said eight researchers at Google Brain wrote Attention Is All You Need. The authors' affiliations are Google Brain, Google Research and the University of Toronto. It also gave invented roles for attention heads and an invented incident, called the architecture permutation-invariant where it is permutation-equivariant, and listed the architectures of GPT-4, Claude and Gemini, which their makers have not published.",
+      "changed": "The affiliations are stated correctly, the head roles are replaced by what the paper reports, the incident is replaced by a leak test the lesson computes, the property is named correctly, and the undisclosed architectures are removed. The lesson now counts Llama 3 8B from its published configuration, and the total equals the published size of the model file."
+    },
+    {
+      "date": "2026-12-23",
       "page": "neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy",
       "title": "Capstone: An MLP from Scratch in NumPy",
       "wrong": "The lesson told an \"autonomous-vehicle zero-init incident\" (a 50-million-parameter model, a 64-GPU cluster, $35,000, three weeks) and a \"fraud detection team\" scenario as fact; both were invented. It said zero initialisation gives rank-1 collapse and identical updates (with ReLU, the first-layer gradient is exactly 0 and accuracy stays at 10.2%; a constant 0.5 start does give identical units), mislabelled an exercise \"Batch Layer Normalization\" when it was LayerNorm, and printed outputs that no run had produced.",

@@ -54,6 +54,8 @@ Holtzman et al. (published at ICLR 2020) define top-p as "the smallest set such 
 
 ---
 
+<!-- play: genai-next-token -->
+
 ## 3. What a Real Distribution Looks Like
 
 Textbook examples show a model that is sure ("Paris, 0.88") or a flat list of ten candidates. A real model has a probability for every one of its 50,257 tokens, and the number of tokens that top-p keeps depends entirely on the position. The program below runs GPT-2 small (124 million parameters) on six prompts and counts the tokens that top-p with $p = 0.9$ and min-p with ratio 0.1 would keep.

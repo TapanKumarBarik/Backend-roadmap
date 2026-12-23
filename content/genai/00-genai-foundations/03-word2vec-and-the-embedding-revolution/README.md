@@ -87,6 +87,8 @@ Three cautions (the lab checks each):
 1. **The query words are left out of the answer.** word2vec's and gensim's analogy search do not allow the three input words as answers, and [Nissim, van Noord and van der Goot (2020)](https://arxiv.org/abs/1905.09866) show that without that rule the answer is often one of the inputs (`man is to king as woman is to king`). The lab reproduces it: with nothing excluded, `king` itself comes first.2. **It needs enough data.** The project page says the regularities need "large data set, with sufficient vector dimensionality". The lab's small model finds `queen` but answers `venice` for "France : Paris :: Italy : ?".3. **It fails on some relations.** Even a good model gets some relation types wrong; the relations in the original test set include verb tenses and plurals as well as capitals. In the lab, "walking : walked :: swimming : ?" gets `bounced`, not `swam`.
 ---
 
+<!-- play: genai-word-vectors -->
+
 ## 4. Worked Example: The Dot Product That Rewarded Length
 
 > [!NOTE]
