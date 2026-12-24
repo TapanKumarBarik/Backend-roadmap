@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Training 12: LoRA, low-rank adaptation",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/12-lora-low-rank-adaptation/README.md",
+  "description": "The LoRA update W0 x + (alpha / r) B A x, why B starts at zero, adapter sizes computed from model configs, rank and target-module findings from the papers, the alpha scale, merging and its precision, and where the training memory really goes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In LoRA, which matrices receive gradients and optimizer state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every weight of the base model, with A and B added on top of them"
+        },
+        {
+          "id": "b",
+          "text": "Only the two thin matrices A and B of each adapted layer"
+        },
+        {
+          "id": "c",
+          "text": "Only the biases and layer norms of the base model, which are tiny"
+        },
+        {
+          "id": "d",
+          "text": "Only the embedding table and the output head, since they are largest"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The base weight W0 is frozen. Only A (r x d_in) and B (d_out x r) are trained, which is why the optimizer state shrinks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the adapted layer compute for input x, in the lesson's notation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(W0 + B + A) x, where all three matrices are trained together"
+        },
+        {
+          "id": "b",
+          "text": "W0 x multiplied elementwise by the vector B A x at every position"
+        },
+        {
+          "id": "c",
+          "text": "B A x alone, because W0 is deleted from the layer after training"
+        },
+        {
+          "id": "d",
+          "text": "W0 x plus (alpha / r) times B A x"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Equation 3 of the paper is h = W0 x + B A x, with the second term scaled by alpha / r."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is B initialised to zero while A is random?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The layer equals the pretrained one at step 0, and a random A still lets gradients reach B"
+        },
+        {
+          "id": "b",
+          "text": "Zero B keeps the adapter inactive for good, so the base model never changes at all"
+        },
+        {
+          "id": "c",
+          "text": "A random A is needed so that W0 can be recovered exactly when training ends"
+        },
+        {
+          "id": "d",
+          "text": "Zero B halves the memory that the adapter needs during training"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The toy run printed a gap of 0.0 at step 0. The gradient on B is proportional to A, so a random A keeps it non-zero."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In tiny_lora.py both A and B were set to zero. What happened to the gradients?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the gradient on B was zero, so A trained alone and then pulled B along"
+        },
+        {
+          "id": "b",
+          "text": "They were NaN because the update divides by the rank of the product"
+        },
+        {
+          "id": "c",
+          "text": "Both were exactly zero, so neither matrix could ever move"
+        },
+        {
+          "id": "d",
+          "text": "They were tiny but non-zero, so training was only very slow"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The gradient on A is proportional to B and the gradient on B is proportional to A, so with both zero both gradients are exactly 0.0."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many numbers does one adapter add for a matrix with d_in = 896 and d_out = 128 at rank 8?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 x 896 x 128 = 917,504, the rank times the size of the matrix"
+        },
+        {
+          "id": "b",
+          "text": "896 x 128 = 114,688, the size of the matrix it replaces"
+        },
+        {
+          "id": "c",
+          "text": "8 x 896 = 7,168, because only A has to be stored on disk"
+        },
+        {
+          "id": "d",
+          "text": "8 x (896 + 128) = 8,192"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A is r x d_in and B is d_out x r, so the count is r x (d_in + d_out). For Qwen's k_proj (896 to 128) that is 8,192."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For Qwen2.5-0.5B with all seven linear layers adapted at r=8, how many trainable parameters did peft report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "494,032,768, which is every parameter of the base model"
+        },
+        {
+          "id": "b",
+          "text": "4,399,104, equal to the formula from shapes"
+        },
+        {
+          "id": "c",
+          "text": "540,672, the count when only q_proj and v_proj are adapted"
+        },
+        {
+          "id": "d",
+          "text": "35,192,832, which is the count when the rank is raised to 64"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "peft printed trainable=4,399,104 of 498,431,872 total, matching lora_counts.py. 540,672 is the q,v count and 35,192,832 is all-linear at r=64."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The paper reports 18M trainable parameters for GPT-3 175B. Which setting reproduces it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rank 8 on W_q and W_v in all 96 layers, which gives 37,748,736"
+        },
+        {
+          "id": "b",
+          "text": "Rank 1 on all four attention matrices in all 96 layers, which gives 9,437,184"
+        },
+        {
+          "id": "c",
+          "text": "Rank 4 on W_q and W_v in all 96 layers with d_model 12,288"
+        },
+        {
+          "id": "d",
+          "text": "Rank 4 on the two MLP matrices of every layer, each of width 49,152"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "96 x 2 x 4 x (12,288 + 12,288) = 18,874,368. Rank 8 gives 37.7M, which is another row of the paper's Table 4."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "At what rank does a LoRA adapter for a square d x d layer stop being smaller than the layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At r = d / 2, where r x 2d equals d x d"
+        },
+        {
+          "id": "b",
+          "text": "At r = d, the full rank of the matrix, where B A can represent anything"
+        },
+        {
+          "id": "c",
+          "text": "At r = 2d, twice the width of the layer"
+        },
+        {
+          "id": "d",
+          "text": "Never: an adapter is smaller than its layer at every rank"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "r x (d + d) = d x d gives r = d / 2. In the toy run r=3 on a 6 x 6 layer used 36 numbers, the same as the layer."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the toy run the wanted update had rank 2. What did rank 1 reach after 600 steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A loss of exactly zero, since any rank at all is enough to fit the update"
+        },
+        {
+          "id": "b",
+          "text": "A loss that diverged to infinity after about 100 steps of training"
+        },
+        {
+          "id": "c",
+          "text": "The same loss as rank 4, within rounding error of the last digit"
+        },
+        {
+          "id": "d",
+          "text": "A loss of about 0.96, not zero, since rank 1 cannot represent a rank-2 update"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "r=1 ended at 0.962026 while r=2 and r=4 reached 0.000000."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does Table 6 of the LoRA paper show about rank on GPT-3 when W_q and W_v are adapted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Accuracy rises steadily with rank and is highest at r=64 on both tasks"
+        },
+        {
+          "id": "b",
+          "text": "Accuracy on WikiSQL and MultiNLI is within noise from r=1 to r=64"
+        },
+        {
+          "id": "c",
+          "text": "Accuracy falls steadily as the rank grows because of overfitting"
+        },
+        {
+          "id": "d",
+          "text": "Only r=4 works and every other rank fails to train at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "WikiSQL ran 73.4, 73.3, 73.7, 73.8, 73.5 for r = 1, 2, 4, 8, 64, within the stated 0.5 point fluctuation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "At an 18M-parameter budget on GPT-3 (Table 5), which choice scored best on WikiSQL?",
+      "options": [
+        {
+          "id": "a",
+          "text": "W_q and W_v together at rank 4 (73.7)"
+        },
+        {
+          "id": "b",
+          "text": "W_q alone at rank 8, which put the whole budget in the query matrix (70.4)"
+        },
+        {
+          "id": "c",
+          "text": "W_k alone at rank 8, which put the whole budget in the key matrix (70.0)"
+        },
+        {
+          "id": "d",
+          "text": "No adapter at all, i.e. the frozen model with a prompt"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two matrices at rank 4 beat any single matrix at rank 8, the paper's argument for adapting more matrices instead of a higher rank."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did the QLoRA paper find about which layers to adapt on LLaMA 7B and Alpaca?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adapting only q and v always matches full fine-tuning at a fraction of the cost"
+        },
+        {
+          "id": "b",
+          "text": "Only the embedding layer needs an adapter, since it holds most parameters"
+        },
+        {
+          "id": "c",
+          "text": "LoRA on all linear transformer block layers was needed to match full fine-tuning"
+        },
+        {
+          "id": "d",
+          "text": "Adapters on the MLP layers hurt quality and should be left out"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper says LoRA on all linear layers is critical to match 16-bit performance and that the rank r does not affect performance."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A serving system loads your adapter but ignores lora_alpha and uses scale 1.0, while you trained with alpha / r = 2.0. What is the likely effect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing at all, because the scale only matters while the adapter is training"
+        },
+        {
+          "id": "b",
+          "text": "The model crashes at load time with a shape error in the A matrices"
+        },
+        {
+          "id": "c",
+          "text": "The adapter is merged twice and its effect is doubled in every layer"
+        },
+        {
+          "id": "d",
+          "text": "The effective update is half the trained one, so the model differs from the one you evaluated"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In the toy run, training at scale 2.0 gave loss 0.000000 and serving at 1.0 gave 1.0143."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does target_modules='all-linear' select in peft, according to the docs and the run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the four attention projections q, k, v and o of every block"
+        },
+        {
+          "id": "b",
+          "text": "Every parameter in the model, including embeddings and norm weights"
+        },
+        {
+          "id": "c",
+          "text": "Every linear layer in the blocks, excluding the output layer (lm_head)"
+        },
+        {
+          "id": "d",
+          "text": "Only the layers whose module names contain the word linear"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The run printed seven module names (q, k, v, o, gate, up, down) and lm_head was not trainable."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What error did target_modules=['c_attn'] raise on Qwen2.5-0.5B, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "NoMatchingPeftModuleError, since c_attn is GPT-2's name and Qwen uses q_proj, k_proj, v_proj and o_proj"
+        },
+        {
+          "id": "b",
+          "text": "A CUDA out-of-memory error, because the c_attn matrix is too large for the card"
+        },
+        {
+          "id": "c",
+          "text": "No error: peft silently adapted nothing and training ran with zero trainable parameters"
+        },
+        {
+          "id": "d",
+          "text": "A shape mismatch raised inside the first forward pass of the model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "peft raised: Target modules {'c_attn'} not found in the base model."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "After merge_and_unload in float32, the maximum logit difference against the unmerged adapter was 0.00013. In bfloat16 it was 1.125. What explains the gap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The merge formula itself is different when the weights are stored in bfloat16"
+        },
+        {
+          "id": "b",
+          "text": "bfloat16 keeps about three significant digits, so part of the small update is rounded away"
+        },
+        {
+          "id": "c",
+          "text": "bfloat16 models cannot be merged, so the result is meaningless"
+        },
+        {
+          "id": "d",
+          "text": "The adapter in the second run was trained for more steps than the first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The adapter's contribution is small next to W0, and storing the sum in 16 bits rounds it. Merge in float32, then convert, and compare outputs."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why is the paper's 350 GB figure for training GPT-3 175B with LoRA the number it is?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the adapter's optimizer state, which is large for a 175B model"
+        },
+        {
+          "id": "b",
+          "text": "It is the activation memory of one training batch at the paper's sequence length"
+        },
+        {
+          "id": "c",
+          "text": "It is the size of the fine-tuning dataset that was held in memory"
+        },
+        {
+          "id": "d",
+          "text": "It equals the frozen 16-bit weights alone: 175e9 x 2 bytes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "175 billion parameters x 2 bytes = 350 GB. The adapter state is negligible beside the frozen weights, which motivates Module 13."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the lesson's GPU test (batch 8 x 128 tokens), the LoRA run held 984 MiB of weights and peaked at 5,141 MiB. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "LoRA stores a full set of gradients for the base model, which fills the card"
+        },
+        {
+          "id": "b",
+          "text": "Most of the peak was activations and temporary tensors, not weights or optimizer state"
+        },
+        {
+          "id": "c",
+          "text": "The adapter itself takes about 4 GB, because r=16 on all layers is large"
+        },
+        {
+          "id": "d",
+          "text": "The reading is wrong, because a LoRA run cannot exceed the size of its weights"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "About 4,000 MiB of the peak came from activations and temporaries. The QLoRA paper makes the same point: input gradients (567 MB) outweigh LoRA parameters (26 MB) for a 7B model."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Which statement about merging versus serving adapters separately does the lesson support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Merged adapters are always slower than separate ones, since the matrix is bigger"
+        },
+        {
+          "id": "b",
+          "text": "Separate adapters need no extra computation per token and no extra code"
+        },
+        {
+          "id": "c",
+          "text": "Merging adds no latency but blocks mixing adapters in one batch, while separate adapters can be swapped"
+        },
+        {
+          "id": "d",
+          "text": "Merging is only possible for adapters whose rank is exactly one"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper states no additional inference latency after merging and names the batching limitation. Unmerged adapters add small extra multiplications per layer."
+    }
+  ]
+}
