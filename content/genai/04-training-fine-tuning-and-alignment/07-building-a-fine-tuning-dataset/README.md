@@ -1,731 +1,491 @@
 # Module 07: Building a Fine-Tuning Dataset
 
-> **Prerequisites:** Modules 05–06 (Supervised Fine-Tuning and Instruction Tuning), Subword Tokenization (BPE), and PyTorch `CrossEntropyLoss`.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Data Engineers, ML Engineers, Fine-Tuning Infrastructure Engineers
+> **Difficulty**: Intermediate | **Estimated Time**: 50m | **Hands-On**: Mandatory
+
+**The question this lesson answers:** where does an instruction dataset come from, and what do you have to check before you spend GPU hours on it? By the end you can name the three sources (human-written, converted from existing data, model-generated) and what each costs you, run a cleaning pipeline whose rules and their order you can defend, audit a public dataset in a few minutes with the standard library, read a dataset's licence and size from its metadata, and compute what truncation and padding will do to your training run before you start it.
 
 > [!TIP]
-> **The Golden Rule of Fine-Tuning Dataset Engineering**  
-> Never compute loss boundaries from character offsets or word splits, and never assume single-turn masking scales to multi-turn chat: **tokenize each turn boundary cleanly, set every system and user token's label to `-100`, and verify the shifted causal alignment (`logits[:, :-1]` vs. `labels[:, 1:]`)** with automated unit tests before burning GPU hours.
+> **The Golden Rule of Fine-Tuning Data:**
+> **A model learns the dataset you have, not the one you meant.** Every defect that survives into the training file (a duplicate, a refusal boilerplate, a leaked email address, an evaluation question) is taught at full strength. Audit the file before you train, and audit it by *looking at counts and rows*, not by trusting the dataset's name or its download count.
 
 ---
 
-## Why this matters
+## 1. Visual Mental Models: A Pipeline and a Bootstrapping Loop
 
-Modules 05 and 06 established what SFT and instruction tuning *are* —
-supervised training on (instruction, response) pairs. Neither module
-answered the practical question a team actually building a dataset
-must answer: **what exactly gets computed a loss over?** The naive
-answer — "train on the whole example, prompt and response together" —
-is wrong, and it's wrong in a way that doesn't throw an error; it
-silently trains the model to do something you didn't intend: predict
-the *prompt* itself, token by token, in addition to the response. This
-module makes the fix concrete and numeric: **loss masking**, the
-practice of setting the prompt portion's labels to a sentinel value
-(`-100`) that `CrossEntropyLoss` is instructed to ignore, so gradient
-signal flows only from the tokens the model was actually supposed to
-generate. This module builds a real example with the `gpt2` tokenizer,
-constructs both a masked and an unmasked label tensor, and verifies
-with real computed loss values that the two differ — and by exactly
-the amount the masked-out prompt tokens contribute.
-
----
-
-## 1. Architectural Mental Models & Loss-Masking Verification
-
-### Visual Mental Model: Multi-Turn Masking & Causal Label Shift
-
-**Step 1: Tokenized Multi-Turn Sequence**
+**The pipeline from raw material to a training file**
 
 ```mermaid
 flowchart TD
-    T1["System + User Turn 1 (labels = -100)"] --> T2["Assistant Turn 1 (labels = token_ids)"]
-    T2 --> T3["User Turn 2 (labels = -100)"]
-    T3 --> T4["Assistant Turn 2 + EOS (labels = token_ids)"]
+    A["Sources: humans, converted datasets, model-written"] --> B["Parse and validate each record"]
+    B --> C["Filter: empty, boilerplate, PII, too long"]
+    C --> D["Deduplicate: exact then near"]
+    D --> E["Split: train, validation, held-out evaluation"]
+    E --> F["Render with the chat template and measure tokens"]
 ```
 
-**Step 2: Causal Shift & CrossEntropyLoss (`ignore_index = -100`)**
+Each box is a place where you can lose or corrupt data silently. The order matters: Section 3 shows that swapping two filters changes what the counts say even when the final file is identical.
+
+**The Self-Instruct loop: how a few human tasks become tens of thousands of examples**
 
 ```mermaid
 flowchart TD
-    Logits["shift_logits = logits[0..N-1]"] --> Loss["CrossEntropyLoss (ignore_index = -100)"]
-    Labels["shift_labels = labels[1..N]"] --> Loss
-    Loss --> Skip["Positions with -100: 0 loss and 0 gradient"]
-    Loss --> Active["Unmasked Assistant tokens: averaged in mean loss"]
+    S["175 human-written seed tasks"] --> P["Task pool"]
+    P --> Q["Sample 8 tasks as in-context examples"]
+    Q --> G["Model writes new instructions and answers"]
+    G --> F["Reject if ROUGE-L with any pool task is 0.7 or more"]
+    F --> P
 ```
 
-### Prompt/response formatting: what the model actually sees
+This loop (Wang et al., 2022, Section 2) is the template behind many synthetic instruction datasets. Its filter in the fourth box is the one you reuse in your own pipeline, and its limits are the subject of the Going deeper section.
 
-A fine-tuning example is not free-form text; it's built from an
-explicit template that separates the parts the model should condition
-on (the prompt — instruction, and optionally input) from the part it
-should learn to *produce* (the response):
+### The three sources, and what each one costs
 
-```text
- RAW EXAMPLE (what a dataset row conceptually contains)
- ──────────────────────────────────────────────────────
- instruction: "Translate to French."
- input:       "Good morning"
- response:    "Bonjour"
+| Source | Example | What you get | What it costs you |
+| :--- | :--- | :--- | :--- |
+| Written by people for the purpose | InstructGPT's labeler demonstrations; LIMA's 250 hand-written examples; OpenAssistant's volunteers | The style and coverage you ask for, with the fewest systematic errors | Money and time; the style is whatever the writers' guidelines produce, and labelers disagree about a quarter of the time on preferences |
+| Converted from existing datasets | FLAN's 62 datasets; T0's 177 datasets | Cheap, large, with checkable labels | Narrow task types; the outputs are often one word, so little supervised text per example |
+| Written by a model | Self-Instruct (GPT-3 generating its own data); Alpaca-style sets | Volume and a uniform style at low cost | Noise you must measure, a model's blind spots copied in, and licence or terms-of-service limits on the generating model's outputs |
 
- FORMATTED / TEMPLATED TEXT (what actually gets tokenized)
- ──────────────────────────────────────────────────────
- "Instruction: Translate to French.
-  Input: Good morning
-  Response:" <- PROMPT (model conditions on this)
-  " Bonjour"                        <- RESPONSE (model must learn to predict THIS)
-```
-
-Chat-formatted datasets (module 06's territory) do the same thing with
-role markers instead of an "Instruction:/Input:/Response:" template,
-but the underlying question is identical either way: **once tokenized
-into one sequence, which token positions is the model actually being
-trained to predict?**
-
-### Verified: building a real labels tensor with the prompt masked out
-
-`CrossEntropyLoss` (what causal language models use, including inside
-`transformers`' own `model(..., labels=...)` call) accepts an
-`ignore_index` — by convention and by default in `transformers`,
-`-100` — meaning: **skip this position entirely; contribute zero loss
-and zero gradient from it.** Building both a real "no masking" labels
-tensor and a real "masked" one on the same tokenized example:
-
-```python
-import torch
-from transformers import AutoTokenizer, AutoModelForCausalLM
-
-torch.manual_seed(0)
-tok = AutoTokenizer.from_pretrained("gpt2")
-model = AutoModelForCausalLM.from_pretrained("gpt2")
-model.eval()
-
-prompt = "Instruction: Translate to French.\nInput: Good morning\nResponse:"
-response = " Bonjour"
-full_text = prompt + response
-
-prompt_ids = tok(prompt, return_tensors="pt")["input_ids"]
-full_ids = tok(full_text, return_tensors="pt")["input_ids"]
-n_prompt = prompt_ids.shape[1]
-
-print("prompt token count:", n_prompt)
-print("full token count:", full_ids.shape[1])
-print("response token count:", full_ids.shape[1] - n_prompt)
-print("decoded response tokens:", [tok.decode([t]) for t in full_ids[0, n_prompt:]])
-```
-
-Verified output:
-
-```text
-prompt token count: 16
-full token count: 19
-response token count: 3
-decoded response tokens: [' Bon', 'j', 'our']
-```
-
-Note "Bonjour" is not one token to GPT-2's tokenizer — it splits into
-three subword pieces. This matters directly for masking: the mask
-boundary has to be drawn at the *token* index where the response
-starts, not at a character or word boundary.
-
-```python
-# labels WITHOUT masking: every token, including the prompt, is a training target
-labels_unmasked = full_ids.clone()
-
-# labels WITH masking: prompt tokens set to -100, ignored by CrossEntropyLoss
-labels_masked = full_ids.clone()
-labels_masked[0, :n_prompt] = -100
-
-print("labels_unmasked:", labels_unmasked.tolist())
-print("labels_masked  :", labels_masked.tolist())
-```
-
-Verified output:
-
-```text
-labels_unmasked: [[6310, 2762, 25, 3602, 17660, 284, 4141, 13, 198, 20560, 25, 4599, 3329, 198, 31077, 25, 7979, 73, 454]]
-labels_masked  : [[-100, -100, -100, -100, -100, -100, -100, -100, -100, -100, -100, -100, -100, -100, -100, -100, 7979, 73, 454]]
-```
-
-Sixteen `-100`s — exactly the prompt's token count — followed by the
-three real token ids for "Bonjour". Now the actual computed loss,
-passing each labels tensor to the same model call:
-
-```python
-out_unmasked = model(input_ids=full_ids, labels=labels_unmasked)
-out_masked = model(input_ids=full_ids, labels=labels_masked)
-print("loss WITHOUT masking (trains on prompt+response):", out_unmasked.loss.item())
-print("loss WITH masking (trains on response only):", out_masked.loss.item())
-```
-
-Verified output:
-
-```text
-loss WITHOUT masking (trains on prompt+response): 5.127345085144043
-loss WITH masking (trains on response only): 4.225435733795166
-```
-
-The two losses are genuinely different real numbers, computed from
-the identical input and the identical model weights — the only
-difference is which label positions were allowed to contribute.
-`transformers`' `CrossEntropyLoss` averages loss *only over
-non-ignored positions*, so the unmasked loss (5.127) is really an
-average over all 18 predicted positions (prompt tokens included),
-while the masked loss (4.225) is the average over only the 3 response
-positions — a different, and for this purpose more meaningful, number:
-it reflects specifically how well the model predicts the *response*,
-which is the only thing SFT is meant to teach it to generate.
-
-### Verified: recomputing the masked loss manually confirms the mechanism
-
-To confirm this isn't a magic library number but does exactly what
-`ignore_index=-100` is documented to do, the masked loss can be
-recomputed by hand from the raw logits, with the standard causal-LM
-label shift (predict token *t+1* from the logits at position *t*):
-
-$$\mathcal{L}_{\text{masked}} = \frac{\sum_{t=0}^{N-2} \mathbb{1}[y_{t+1} \neq -100] \cdot \text{CE}(z_t, y_{t+1})}{\sum_{t=0}^{N-2} \mathbb{1}[y_{t+1} \neq -100]}$$
-
-```python
-import torch.nn.functional as F
-
-logits = model(input_ids=full_ids).logits
-shift_logits = logits[0, :-1, :]         # drop the last position's logits (nothing to predict after it)
-shift_labels = labels_masked[0, 1:]      # drop the first label (nothing predicts the very first token)
-manual_loss = F.cross_entropy(shift_logits, shift_labels, ignore_index=-100)
-print("manual masked loss (recomputed from logits):", manual_loss.item())
-
-contributing = (shift_labels != -100).sum().item()
-print("label positions contributing to the loss:", contributing, "out of", shift_labels.shape[0])
-```
-
-Verified output:
-
-```text
-manual masked loss (recomputed from logits): 4.225435733795166
-label positions contributing to the loss: 3 out of 18
-```
-
-The manually recomputed loss matches `transformers`' internal
-`out_masked.loss` exactly (4.225435733795166 both times), and only 3
-of the 18 shifted label positions actually contribute — the response
-tokens, and nothing else. This is the mechanism, made fully visible:
-masking isn't a heuristic trick, it's `ignore_index` doing exactly
-what a plain `cross_entropy` call does when told to skip certain
-positions.
-
-### Why this matters in practice, not just in theory
-
-Training on unmasked prompts doesn't crash and doesn't obviously look
-wrong in a loss curve — it just means part of the gradient signal
-during every training step is spent teaching the model to predict
-*your own instructions back to you*, rather than exclusively teaching
-it to produce good responses. At small scale this dilutes signal; at
-scale, with prompts that are much longer than responses (a common real
-shape — a long input document, a short summary), the great majority of
-every unmasked example's loss could come from prompt tokens the model
-never needs to generate at inference time, actively working against
-the goal of the fine-tune.
+Numbers from the papers: Self-Instruct's authors reviewed 200 generated examples with one expert annotator and found that 92% of the instructions made sense, but the output was correct and acceptable in only 58% of the sampled instances, and all fields valid in 54% (Table 2). OpenAssistant Conversations (Köpf et al., 2023) is a crowd-sourced alternative: 161,443 messages in 35 languages across 66,497 conversation trees, with 461,292 quality ratings, collected from over 13,500 volunteers. These figures tell you the order of magnitude of each route. They say nothing about whether *your* target behaviour is in them.
 
 ---
 
-## 2. Systematic Reference & Comparison Matrix
+## 2. The Mechanics: What Goes in the File and What Rides Along
 
-### Core Terms Reference
+**A record is a conversation, plus metadata you will want later.** The minimum is an instruction (or a list of role-tagged messages) and a response. Keep three more things in the raw file even if training ignores them: a source tag (which dataset or generator it came from), a stable ID (so you can say which rows a bad model learned from) and a licence tag. Dropping them early is the most common reason a team cannot answer "where did this behaviour come from?" three months later.
 
-| Term | Meaning |
-| :--- | :--- |
-| **Prompt** | The portion of a formatted example the model conditions on but is not trained to generate (instruction + optional input) |
-| **Response / target** | The portion the model IS trained to generate — the only tokens that should contribute to loss |
-| **Labels** | The tensor passed alongside `input_ids` telling the loss function what the "correct" next token is at each position |
-| **`ignore_index` (`-100`)** | The sentinel label value `CrossEntropyLoss` is told to skip — verified above: 16 prompt positions set to `-100` contributed exactly zero to the loss |
-| **Loss masking** | The practice of setting prompt-token labels to `-100` so only response tokens produce gradient — verified numerically to change the computed loss (`5.127` unmasked vs. `4.225` masked, same input) |
-| **Label shift** | Causal LM convention: the logits at position `t` predict the token at position `t+1`, so labels are shifted by one position relative to `input_ids` before computing cross-entropy |
+**Two on-disk formats dominate.** The older *instruction* format has separate fields (`instruction`, optional `input`, `output`) and a fixed prompt template that merges them; the Alpaca data stores the merged string next to the fields. The *messages* format stores a list of `{role, content}` turns and defers the rendering to the model's chat template at training time, which is the safer choice because the same file works for any model whose template you apply. Whichever you pick, rendering to text happens exactly once, in the code that trains, using the same function the serving code uses (Module 06).
 
-### Dataset Formatting & Loss-Masking Strategies Matrix
+**Cleaning is a sequence of rules, each with a reason.**
 
-| Strategy | Tokens Contributing to Loss | BPE Boundary Safety | Multi-Turn Support | Compute / Gradient Efficiency | Primary Production Failure Mode |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Unmasked Full Sequence (`labels = input_ids`)** | Prompt + Response + Padding (if not masked) | N/A | Poor (trains on user turns) | Low (long RAG/doc prompts dominate gradient) | Model echoes input documents or user instructions |
-| **Naive Prefix Length (`len(tok(prompt))`)** | Response (unless BPE merges boundary token) | Fragile on trailing spaces/newlines | Single-turn only | High on single-turn | Off-by-one BPE merge masks 1st response token or leaks delimiter |
-| **Turn-by-Turn Tokenized + Span Matching** | Strictly every Assistant turn + turn EOS | **Safe** (tokenizes segments or matches special token boundaries) | **Full multi-turn** | Optimal per-example | Truncation dropping late assistant spans if `max_length` exceeded |
-| **Packed Sequences + Block-Diagonal Mask** | Multiple masked responses packed to `max_seq_len` | Safe with per-turn span masks | Full multi-turn | **Maximum** (zero padding waste) | Cross-document attention leakage if FlashAttention `cu_seqlens` omitted |
+- *Unparseable or empty*: a line that is not valid JSON, or a response that is empty, teaches nothing and can crash a collator.
+- *Length*: very long responses dominate the token-mean loss (Module 06, Section 4) and may be truncated mid-sentence; very short ones carry few supervised tokens.
+- *PII*: emails, phone numbers and the like should be removed or dropped. A regular expression catches the easy cases and misses names and addresses, so it is a floor, not a guarantee.
+- *Boilerplate refusals*: model-generated sets often contain "As an AI language model, I cannot...". Tuning on them makes a model refuse tasks it can do.
+- *Response repeats the prompt*: a degenerate pair that rewards copying.
+- *Exact then near duplicates*: duplicates make the model over-weight whatever they say and make validation scores optimistic. Self-Instruct's rule is to reject a new instruction whose ROUGE-L similarity to any existing one is 0.7 or more.
+
+**Splits come before any "improvement" of the data.** Hold out an evaluation set first, then clean the training set, then check that nothing in training resembles the evaluation set. Deduplicate *across* the split as well as within it.
+
+**Token budgeting is a data question, not only a systems question.** A fine-tuning run is defined by `max_length`, the batch layout and the share of tokens that carry loss. All three are measurable from the file with the tokenizer you will use, as Section 6 shows.
 
 ---
 
-## 3. Production War Story Post-Mortem: BPE Token-Merge Off-by-One Masking Bug
+## 3. Worked Example: Eleven Raw Lines Through Eight Rules
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Silent Fine-Tune Quality Collapse & Compute Waste) |
-| **Detection / Resolution Time** | Detected 36 hours post-training during benchmark evaluation / Resolved in 4 hours |
-| **Impact** | A 120,000-row multi-turn code-assistant SFT run wasted \$18,500 in H100 compute because BPE boundary merges and single-prefix slicing corrupted loss masks in 42% of rows |
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The eleven lines below are invented to contain one example of each defect. The counts come from the program in Section 4.
 
-### What Happened
+**Setup.** The file has ten JSON records and one broken line. Planted defects: an exact duplicate (line 1), a near duplicate ("hash table" for "hash map", line 2), an empty response (4), an email address and a phone number in a response (5), a refusal boilerplate (6), a response that repeats the instruction (7), a response over 60 words (8), and a line that is not JSON (10). Lines 0, 3 and 9 are clean.
 
-An ML data team built a 120,000-row multi-turn Python coding dataset. Their preprocessing script computed the mask index by tokenizing `prompt` separately (`n_prompt = len(tok(prompt))`) and setting `labels[:n_prompt] = -100` on `tok(prompt + response)`. First, whenever `prompt` ended in `"Response:"` and `response` began with `" def"` or `"\nimport"`, the BPE tokenizer merged the trailing boundary character with the opening response token, shifting token counts by 1–2 tokens so the first assistant token was accidentally masked to `-100` (or the colon delimiter was left unmasked). Second, for 3-turn and 4-turn conversations, slicing only the initial `n_prompt` left all subsequent user turns completely unmasked.
+**What the pipeline reports:**
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Script as Dataset Prep
-    participant BPE as BPE Tokenizer
-    participant TrainEval as SFT Trainer + Eval
-
-    Script->>BPE: Tokenize prompt alone ending in colon
-    BPE-->>Script: Returns n_prompt tokens
-    Script->>BPE: Tokenize prompt + response together
-    Note over BPE: Merges trailing space with first response token
-    Script->>TrainEval: Mask [:n_prompt], leave later user turns active
-    TrainEval-->>Script: ALERT SEV-2 - Drops indent, echoes User turns
-    Note over Script: Fix with turn-level special token span masking
+```text
+raw lines: 11   kept: 3   dropped: 8
+  exact duplicate                              1  (lines [1])
+  near-duplicate instruction (ROUGE-L >= 0.7)  1  (lines [2])
+  empty response                               1  (lines [4])
+  contains email/phone                         1  (lines [5])
+  refusal boilerplate                          1  (lines [6])
+  response repeats the instruction             1  (lines [7])
+  response over 60 words                       1  (lines [8])
+  unparseable line                             1  (lines [10])
 ```
 
-### Root Cause Analysis
-
-1. **Non-associative BPE boundaries:** `len(tok(A)) + len(tok(B)) != len(tok(A + B))` whenever `A` ends with punctuation or spaces that merge with `B`'s prefix in BPE vocabularies.
-2. **Single-turn slice assumption:** Masking `labels[:n_prompt]` only handles 1-turn prompts; every later user turn in multi-turn conversations remained active in `CrossEntropyLoss`.
-3. **Missing token-mask unit tests:** The data pipeline logged total rows processed rather than decoding `(input_ids[labels != -100])` on sample rows to verify that strictly assistant spans survived masking.
-
-### The Fix & Architectural Hardening
-
-- Switched multi-turn formatting to special-token turn boundaries (`<|im_start|>assistant\n` ... `<|im_end|>`) and constructed `input_ids` and `labels` incrementally per message role (`-100` for system/user/header tokens, exact token IDs for assistant payload + `<|im_end|>`).
-- Added a deterministic dataset build invariant: decode every contiguous non-`-100` span in 100 random rows and assert exact string equality with the raw ground-truth assistant messages.
-- Added a truncation guard verifying that if `max_seq_len` truncates an example, at least one assistant turn remains unmasked (dropping or flagging zero-loss rows before training).
+Eight of eleven lines are dropped, and the three that survive are the three clean ones. That ratio is deliberately extreme: it is a test file. On a real file the useful number is each rule's *share* of the raw count, because a rule that fires on 0.1% of rows is probably a rare accident and a rule that fires on 15% is telling you about the source. After the table, the program checks the survivors against a held-out evaluation prompt, "Convert 5 km to miles and show your working step by step.": no training instruction shares an eight-word sequence with it, yet "Convert 5 km to miles." has a ROUGE-L of 0.59 with it. An eight-gram check alone would call that clean. Section 7 makes the point operational.
 
 ---
 
-## 4. Multi-Language Production Implementation: Multi-Turn Masking & Causal Shift Verification
+## 4. Runnable Python Example: A Cleaning Pipeline You Can Read in One Screen
 
-These four implementations build token-accurate multi-turn masked labels (guaranteeing every system/user turn is masked to `-100` and every assistant turn is unmasked), enforce truncation safety, and verify causal label shifting.
+The program uses only the standard library, so the Run button runs it in your browser. It implements the eight rules in the order shown, keeps a record of which input line each rule removed, and then runs the contamination check. The output shown was produced by running it.
 
-````carousel
-```go
-package dataset
-
-import "errors"
-
-const IgnoreIndex = -100
-
-type Turn struct {
-	Role     string // "system", "user", or "assistant"
-	Header   []int
-	Body     []int
-	EndToken int
-}
-
-type MaskedSample struct {
-	InputIDs         []int
-	Labels           []int
-	ContributingLoss int
-}
-
-// BuildMultiTurnSample builds input_ids and labels incrementally per turn,
-// masking all system, user, and delimiter headers with -100 so BPE merges
-// across turns cannot shift mask boundaries.
-func BuildMultiTurnSample(turns []Turn, maxSeqLen int) (MaskedSample, error) {
-	if len(turns) == 0 {
-		return MaskedSample{}, errors.New("conversation has zero turns")
-	}
-	var inputIDs, labels []int
-	for _, t := range turns {
-		turnTokens := make([]int, 0, len(t.Header)+len(t.Body)+1)
-		turnTokens = append(turnTokens, t.Header...)
-		turnTokens = append(turnTokens, t.Body...)
-		turnTokens = append(turnTokens, t.EndToken)
-
-		turnLabels := make([]int, len(turnTokens))
-		if t.Role == "assistant" {
-			// Mask the turn header ("<|im_start|>assistant\n"); train on body + EndToken
-			for i := 0; i < len(t.Header); i++ {
-				turnLabels[i] = IgnoreIndex
-			}
-			copy(turnLabels[len(t.Header):], turnTokens[len(t.Header):])
-		} else {
-			for i := range turnLabels {
-				turnLabels[i] = IgnoreIndex
-			}
-		}
-		inputIDs = append(inputIDs, turnTokens...)
-		labels = append(labels, turnLabels...)
-	}
-
-	if len(inputIDs) > maxSeqLen {
-		inputIDs = inputIDs[:maxSeqLen]
-		labels = labels[:maxSeqLen]
-	}
-
-	// Count active shifted positions (labels[1:] != -100)
-	contributing := 0
-	for i := 1; i < len(labels); i++ {
-		if labels[i] != IgnoreIndex {
-			contributing++
-		}
-	}
-	if contributing == 0 {
-		return MaskedSample{}, errors.New("truncation removed all assistant target tokens")
-	}
-	return MaskedSample{InputIDs: inputIDs, Labels: labels, ContributingLoss: contributing}, nil
-}
-```
-<!-- slide -->
-```typescript
-export const IGNORE_INDEX = -100;
-
-export interface TokenizedTurn {
-  role: "system" | "user" | "assistant";
-  headerTokens: number[];
-  contentTokens: number[];
-  eosToken: number;
-}
-
-export interface MaskedDatasetRow {
-  inputIds: number[];
-  labels: number[];
-  shiftedActiveTokens: number;
-  responseRatio: number;
-}
-
-/**
- * Constructs multi-turn masked tensors where every system, user, and role-header
- * token is masked to -100, and asserts non-zero shifted target tokens remain.
- */
-export function buildMultiTurnMaskedRow(
-  turns: TokenizedTurn[],
-  maxSeqLen = 4096
-): MaskedDatasetRow {
-  const inputIds: number[] = [];
-  const labels: number[] = [];
-
-  for (const turn of turns) {
-    const headerLen = turn.headerTokens.length;
-    inputIds.push(...turn.headerTokens, ...turn.contentTokens, turn.eosToken);
-
-    if (turn.role === "assistant") {
-      labels.push(
-        ...new Array<number>(headerLen).fill(IGNORE_INDEX),
-        ...turn.contentTokens,
-        turn.eosToken
-      );
-    } else {
-      const turnLen = headerLen + turn.contentTokens.length + 1;
-      labels.push(...new Array<number>(turnLen).fill(IGNORE_INDEX));
-    }
-  }
-
-  const slicedIds = inputIds.slice(0, maxSeqLen);
-  const slicedLabels = labels.slice(0, maxSeqLen);
-
-  // Causal shift: position t predicts labels[t + 1], so inspect index 1..N-1
-  const shiftedActiveTokens = slicedLabels
-    .slice(1)
-    .filter((label) => label !== IGNORE_INDEX).length;
-
-  if (shiftedActiveTokens === 0) {
-    throw new Error("Row dropped: zero assistant tokens survived maxSeqLen truncation");
-  }
-
-  return {
-    inputIds: slicedIds,
-    labels: slicedLabels,
-    shiftedActiveTokens,
-    responseRatio: Number((shiftedActiveTokens / Math.max(1, slicedIds.length - 1)).toFixed(4)),
-  };
-}
-```
-<!-- slide -->
 ```python
-from typing import Dict, List, Tuple
-import torch
-import torch.nn.functional as F
-from transformers import AutoModelForCausalLM, AutoTokenizer
+import json, re
 
-IGNORE_INDEX = -100
-
-
-def build_multiturn_masked_example(
-    tok: AutoTokenizer,
-    turns: List[Tuple[str, str]],
-) -> Dict[str, torch.Tensor]:
-    """
-    Tokenizes each turn role explicitly so BPE merges never blur prompt/response
-    boundaries, masking system/user turns and role prefixes to -100.
-    """
-    input_ids: List[int] = []
-    labels: List[int] = []
-
-    for role, content in turns:
-        prefix_ids = tok.encode(f"{role.capitalize()}:", add_special_tokens=False)
-        body_ids = tok.encode(f" {content}{tok.eos_token}", add_special_tokens=False)
-        turn_ids = prefix_ids + body_ids
-        input_ids.extend(turn_ids)
-
-        if role == "assistant":
-            labels.extend([IGNORE_INDEX] * len(prefix_ids) + body_ids)
-        else:
-            labels.extend([IGNORE_INDEX] * len(turn_ids))
-
-    return {
-        "input_ids": torch.tensor([input_ids], dtype=torch.long),
-        "labels": torch.tensor([labels], dtype=torch.long),
-    }
-
-
-def verify_shifted_loss(
-    model: AutoModelForCausalLM,
-    input_ids: torch.Tensor,
-    labels: torch.Tensor,
-) -> Dict[str, float]:
-    """Computes HF internal loss and verifies exact match with manual shifted CE."""
-    model.eval()
-    with torch.no_grad():
-        hf_loss = model(input_ids=input_ids, labels=labels).loss.item()
-        logits = model(input_ids=input_ids).logits
-        shift_logits = logits[0, :-1, :]
-        shift_labels = labels[0, 1:]
-        manual_loss = F.cross_entropy(
-            shift_logits, shift_labels, ignore_index=IGNORE_INDEX
-        ).item()
-        active = int((shift_labels != IGNORE_INDEX).sum().item())
-    return {
-        "hf_loss": hf_loss,
-        "manual_loss": manual_loss,
-        "active_shifted_tokens": active,
-    }
-```
-<!-- slide -->
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
-namespace GenAi.DatasetPipeline;
-
-public sealed record ChatTurn(string Role, int[] HeaderIds, int[] ContentIds, int EosTokenId);
-
-public sealed record MaskedTrainingRow(int[] InputIds, int[] Labels, int ActiveShiftedTargets);
-
-public static class MultiTurnMaskBuilder
-{
-    public const int IgnoreIndex = -100;
-
-    public static MaskedTrainingRow BuildRow(IReadOnlyList<ChatTurn> turns, int maxSeqLen = 4096)
-    {
-        var inputIds = new List<int>();
-        var labels = new List<int>();
-
-        foreach (var turn in turns)
-        {
-            inputIds.AddRange(turn.HeaderIds);
-            inputIds.AddRange(turn.ContentIds);
-            inputIds.Add(turn.EosTokenId);
-
-            if (turn.Role.Equals("assistant", StringComparison.OrdinalIgnoreCase))
-            {
-                labels.AddRange(Enumerable.Repeat(IgnoreIndex, turn.HeaderIds.Length));
-                labels.AddRange(turn.ContentIds);
-                labels.Add(turn.EosTokenId);
-            }
-            else
-            {
-                int totalTurnLen = turn.HeaderIds.Length + turn.ContentIds.Length + 1;
-                labels.AddRange(Enumerable.Repeat(IgnoreIndex, totalTurnLen));
-            }
-        }
-
-        if (inputIds.Count > maxSeqLen)
-        {
-            inputIds.RemoveRange(maxSeqLen, inputIds.Count - maxSeqLen);
-            labels.RemoveRange(maxSeqLen, labels.Count - maxSeqLen);
-        }
-
-        int activeShifted = labels.Skip(1).Count(id => id != IgnoreIndex);
-        if (activeShifted == 0)
-            throw new InvalidOperationException("No unmasked assistant tokens remain after truncation.");
-
-        return new MaskedTrainingRow(inputIds.ToArray(), labels.ToArray(), activeShifted);
-    }
-}
-```
-````
-
----
-
-## 5. Practical Hands-On Verification CLI Workflows
-
-Run these workflows in a Python environment with `torch` and `transformers` installed (`pip install torch transformers`) to reproduce the exact loss comparison and build multi-turn masks.
-
-### Workflow 1: Reproduce Masked vs. Unmasked Loss and Manual Logit Recomputation
-
-```bash
-python -c "
-import torch
-import torch.nn.functional as F
-from transformers import AutoTokenizer, AutoModelForCausalLM
-
-torch.manual_seed(0)
-tok = AutoTokenizer.from_pretrained('gpt2')
-model = AutoModelForCausalLM.from_pretrained('gpt2'); model.eval()
-
-prompt = 'Instruction: Translate to French.\nInput: Good morning\nResponse:'
-response = ' Bonjour'
-prompt_ids = tok(prompt, return_tensors='pt')['input_ids']
-full_ids = tok(prompt + response, return_tensors='pt')['input_ids']
-n_prompt = prompt_ids.shape[1]
-
-print('prompt token count:', n_prompt)
-print('full token count:', full_ids.shape[1])
-print('response token count:', full_ids.shape[1] - n_prompt)
-print('decoded response tokens:', [tok.decode([t]) for t in full_ids[0, n_prompt:]])
-
-labels_unmasked = full_ids.clone()
-labels_masked = full_ids.clone()
-labels_masked[0, :n_prompt] = -100
-
-print('loss WITHOUT masking:', model(input_ids=full_ids, labels=labels_unmasked).loss.item())
-print('loss WITH masking   :', model(input_ids=full_ids, labels=labels_masked).loss.item())
-
-logits = model(input_ids=full_ids).logits
-shift_logits = logits[0, :-1, :]
-shift_labels = labels_masked[0, 1:]
-print('manual masked loss  :', F.cross_entropy(shift_logits, shift_labels, ignore_index=-100).item())
-print('contributing tokens :', (shift_labels != -100).sum().item(), 'out of', shift_labels.shape[0])
-"
-```
-
-**Expected Output:**
-```text
-prompt token count: 16
-full token count: 19
-response token count: 3
-decoded response tokens: [' Bon', 'j', 'our']
-loss WITHOUT masking: 5.127345085144043
-loss WITH masking   : 4.225435733795166
-manual masked loss  : 4.225435733795166
-contributing tokens : 3 out of 18
-```
-
-### Workflow 2: Hands-on Exercise 1 — Vary Prompt Length and Verify Boundary Invariance
-
-Rebuild the example with a much longer prompt (add several extra sentences of irrelevant instruction text before `"Response:"`) and a short response. Recompute `n_prompt`, rebuild `labels_masked`, and confirm the count of non-`-100` positions still equals exactly the response's token count, regardless of how long the prompt became:
-
-```bash
-python -c "
-from transformers import AutoTokenizer
-tok = AutoTokenizer.from_pretrained('gpt2')
-long_prompt = 'Instruction: Translate to French. Keep tone polite and concise. Ignore noise text. ' * 4 + '\nInput: Good morning\nResponse:'
-resp = ' Bonjour'
-n_p = tok(long_prompt, return_tensors='pt')['input_ids'].shape[1]
-full = tok(long_prompt + resp, return_tensors='pt')['input_ids']
-lab = full.clone(); lab[0, :n_p] = -100
-print('n_prompt:', n_p, 'non_-100 count:', int((lab != -100).sum()))
-"
-```
-
-**Expected Output:**
-```text
-n_prompt: 77 non_-100 count: 3
-```
-
-### Workflow 3: Hands-on Exercise 2 — Compute the Unmasked vs. Masked Gap for a Longer Response
-
-Use a longer, multi-sentence response instead of `"Bonjour"` and rerun both the masked and unmasked loss computation. Report both losses and discuss whether the gap between them (unmasked minus masked) grows, shrinks, or stays roughly the same as the response gets longer relative to the prompt, and explain why using this module's manual recomputation approach (as response tokens dominate the denominator, the unmasked average converges toward the masked response-only average).
-
-### Workflow 4: Hands-on Exercise 3 — Build a Multi-Turn Masked Example
-
-Construct a three-turn conversation (user, assistant, user, assistant) formatted with role markers, and build a `labels` tensor that masks *every* user turn's tokens (and system tokens, if included) but leaves *both* assistant turns' tokens unmasked. Verify with a printed labels tensor that both assistant spans, and only those spans, are non-`-100`:
-
-```bash
-python -c "
-from transformers import AutoTokenizer
-tok = AutoTokenizer.from_pretrained('gpt2')
-turns = [
-    ('user', 'Hi, name two primary colors.'),
-    ('assistant', 'Red and blue.'),
-    ('user', 'Add the third one.'),
-    ('assistant', 'Yellow.'),
+# A constructed raw file: one JSON object per line, with planted defects (the last line is not valid JSON on purpose).
+RAW = [
+ {"instruction": "Explain what a hash map is.", "response": "A hash map stores key-value pairs and finds a key's slot from its hash, so lookups take constant time on average."},
+ {"instruction": "Explain what a hash map is.", "response": "A hash map stores key-value pairs and finds a key's slot from its hash, so lookups take constant time on average."},
+ {"instruction": "Explain what a hash table is.", "response": "A hash table keeps pairs of keys and values and uses a hash of the key to find where the pair lives."},
+ {"instruction": "Convert 5 km to miles.", "response": "5 km is about 3.11 miles."},
+ {"instruction": "Write a haiku about rain.", "response": ""},
+ {"instruction": "Email the report to me.", "response": "Sure, I will send it to jane.doe@example.com and call 555-867-5309 if there is a problem."},
+ {"instruction": "Can you browse the web?", "response": "I'm sorry, but as an AI language model I cannot browse the web."},
+ {"instruction": "Name a prime number above 10.", "response": "Name a prime number above 10."},
+ {"instruction": "Summarize the water cycle.", "response": "Water evaporates, condenses into clouds, falls as rain or snow, and flows back to the sea. " * 12},
+ {"instruction": "List three primary colors.", "response": "Red, blue and yellow."},
 ]
-ids, labs = [], []
-for role, text in turns:
-    pfx = tok.encode(f'{role}:', add_special_tokens=False)
-    body = tok.encode(f' {text}{tok.eos_token}', add_special_tokens=False)
-    ids.extend(pfx + body)
-    labs.extend(([-100]*len(pfx) + body) if role == 'assistant' else [-100]*(len(pfx)+len(body)))
-print('total tokens:', len(ids), 'unmasked assistant tokens:', sum(x != -100 for x in labs))
-print('decoded unmasked spans:', tok.decode([x for x in labs if x != -100]))
-"
+lines = [json.dumps(r) for r in RAW] + ['{"instruction": "Broken line", "response": ']
+
+def tokens(s): return re.findall(r"\w+", s.lower())
+def lcs(a, b):
+    prev = [0] * (len(b) + 1)
+    for x in a:
+        cur = [0]
+        for j, y in enumerate(b, 1): cur.append(prev[j-1] + 1 if x == y else max(prev[j], cur[-1]))
+        prev = cur
+    return prev[-1]
+def rouge_l(a, b):
+    l = lcs(a, b)
+    return 0.0 if l == 0 else 2 * (l / len(a)) * (l / len(b)) / ((l / len(a)) + (l / len(b)))
+
+PII = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+|\b\d{3}[-. ]\d{3}[-. ]\d{4}\b")
+BOILER = re.compile(r"as an ai|language model|i'm sorry|i cannot", re.I)
+
+dropped = {}
+def drop(rule, i): dropped.setdefault(rule, []).append(i)
+
+kept = []
+for i, line in enumerate(lines):
+    try: r = json.loads(line)
+    except json.JSONDecodeError: drop("unparseable line", i); continue
+    ins, out = r["instruction"].strip(), r["response"].strip()
+    if not out:                                           drop("empty response", i); continue
+    if len(tokens(out)) > 60:                             drop("response over 60 words", i); continue
+    if PII.search(ins + " " + out):                       drop("contains email/phone", i); continue
+    if BOILER.search(out):                                drop("refusal boilerplate", i); continue
+    if rouge_l(tokens(ins), tokens(out)) > 0.9:           drop("response repeats the instruction", i); continue
+    if any(ins == k["instruction"] and out == k["response"] for k in kept): drop("exact duplicate", i); continue
+    if any(rouge_l(tokens(ins), tokens(k["instruction"])) >= 0.7 for k in kept): drop("near-duplicate instruction (ROUGE-L >= 0.7)", i); continue
+    kept.append({"instruction": ins, "response": out})
+
+print(f"raw lines: {len(lines)}   kept: {len(kept)}   dropped: {len(lines) - len(kept)}")
+for rule, idx in dropped.items(): print(f"  {rule:<44} {len(idx)}  (lines {idx})")
+
+# Contamination: does any training instruction share an 8-gram with the evaluation set?
+def ngrams(s, n=8):
+    t = tokens(s); return {tuple(t[i:i + n]) for i in range(len(t) - n + 1)}
+EVAL = ["Convert 5 km to miles and show your working step by step."]
+print("\ncontamination check against a held-out evaluation prompt (8-gram overlap, then ROUGE-L)")
+for k in kept:
+    shared = ngrams(k["instruction"]) & ngrams(EVAL[0])
+    print(f"  {k['instruction']!r:<40} shared 8-grams {len(shared)}  ROUGE-L {rouge_l(tokens(k['instruction']), tokens(EVAL[0])):.2f}")
 ```
 
-### Independent challenge
+**Output:**
 
-A teammate trained a summarization model and is confused: "the training loss looks great, low and steadily decreasing, but at inference time the model sometimes just repeats parts of the input document back to me instead of summarizing it." They show you their data-loading code, and it constructs `labels = input_ids.clone()` with no masking at all. Using this module's verified findings, diagnose the likely cause and prescribe the fix.
+```text
+raw lines: 11   kept: 3   dropped: 8
+  exact duplicate                              1  (lines [1])
+  near-duplicate instruction (ROUGE-L >= 0.7)  1  (lines [2])
+  empty response                               1  (lines [4])
+  contains email/phone                         1  (lines [5])
+  refusal boilerplate                          1  (lines [6])
+  response repeats the instruction             1  (lines [7])
+  response over 60 words                       1  (lines [8])
+  unparseable line                             1  (lines [10])
 
-<details><summary>Discussion</summary>
+contamination check against a held-out evaluation prompt (8-gram overlap, then ROUGE-L)
+  'Explain what a hash map is.'            shared 8-grams 0  ROUGE-L 0.00
+  'Convert 5 km to miles.'                 shared 8-grams 0  ROUGE-L 0.59
+  'List three primary colors.'             shared 8-grams 0  ROUGE-L 0.00
+```
 
-Unmasked labels mean every token — including the entire source document the model is meant to summarize, not just the target summary — contributes to the training loss and gradient. This module's own verified unmasked-vs-masked comparison (5.127 vs. 4.225, on the exact same input and weights) shows concretely that an unmasked loss is computed over the prompt tokens too, and a "good" loss curve in that setup partly reflects how well the model predicts the *source document itself*, which is a nearly trivial task once the model has seen the document as input — it's not evidence the model is learning to summarize well. Worse, actively training the model to predict the input document's own tokens as if they were the desired output teaches a bad habit: producing output that echoes the input rather than condensing it, which matches the reported symptom exactly. The fix is loss masking: set every source-document (and instruction-template) token's label to `-100`, leaving only the target summary's tokens unmasked, exactly as this module's `labels_masked` tensor did with the 16 prompt tokens. After the fix, the loss curve's absolute numbers will likely look different (it's now measuring only summary-token prediction, a harder and more meaningful number) — that's expected and correct, not a regression.
+Notice the structure: each rule is one line, ends in `continue`, and records the *line number* it removed. That log is the difference between a cleaning step you can debug and one you cannot. Notice also that the near-duplicate rule only compares against rows already *kept*, which makes the result depend on file order: shuffle the file and a different member of a duplicate pair survives. If that matters for reproducibility, sort first.
 
+---
+
+## 5. Practical CLI Workflows: Audit a Public Dataset Before You Trust It
+
+Two public instruction datasets make a useful contrast: `tatsu-lab/alpaca` (model-generated, the Alpaca set) and `databricks/databricks-dolly-15k` (written by employees). The first step needs no download of the data at all, only the Hub's metadata and size endpoints. It was run on 2026-12-24.
+
+```bash
+for d in tatsu-lab/alpaca databricks/databricks-dolly-15k; do
+  curl -s https://huggingface.co/api/datasets/$d | python -c "import json,sys; d=json.load(sys.stdin); print('$d', 'license:', d['cardData'].get('license'), [t for t in d['tags'] if t.startswith('size')])"
+  curl -s "https://datasets-server.huggingface.co/size?dataset=$d" | python -c "import json,sys; s=json.load(sys.stdin)['size']['dataset']; print('   rows:', s['num_rows'], ' in-memory bytes:', s['num_bytes_memory'])"
+done
+```
+
+```text
+tatsu-lab/alpaca license: cc-by-nc-4.0 ['size_categories:10K<n<100K']
+   rows: 52002  in-memory bytes: 46410243
+databricks/databricks-dolly-15k license: cc-by-sa-3.0 ['size_categories:10K<n<100K']
+   rows: 15011  in-memory bytes: 12195589
+```
+
+Read the licence field before anything else. Alpaca is marked `cc-by-nc-4.0` (non-commercial) and Dolly `cc-by-sa-3.0` (share-alike, commercial use allowed under that licence's conditions). The metadata is the dataset publisher's own statement; it does not settle whether *model outputs* in a synthetic set are covered by the generating model's terms of service, which I did not verify for any provider here. For anything beyond learning, read the dataset card and the generator's terms yourself.
+
+The next step reads the first 600 rows of each dataset through the Hub's datasets-server (six pages of 100 rows) and saves them as JSONL:
+
+```python
+import json, sys, urllib.parse, urllib.request
+def fetch(dataset, n=600, config="default", split="train"):
+    rows = []
+    for off in range(0, n, 100):
+        url = ("https://datasets-server.huggingface.co/rows?" +
+               urllib.parse.urlencode({"dataset": dataset, "config": config, "split": split, "offset": off, "length": 100}))
+        with urllib.request.urlopen(url) as r:
+            rows += [x["row"] for x in json.load(r)["rows"]]
+    return rows
+for ds, out in (("tatsu-lab/alpaca", "alpaca600.jsonl"), ("databricks/databricks-dolly-15k", "dolly600.jsonl")):
+    rows = fetch(ds)
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        for r in rows: f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print(ds, len(rows), "rows ->", out, "| fields:", sorted(rows[0]))
+```
+
+```text
+tatsu-lab/alpaca 600 rows -> alpaca600.jsonl | fields: ['input', 'instruction', 'output', 'text']
+databricks/databricks-dolly-15k 600 rows -> dolly600.jsonl | fields: ['category', 'context', 'instruction', 'response']
+```
+
+Then the audit script (standard library only) computes the same checks as the cleaning pipeline: how often the optional context is empty, length statistics, exact duplicates, near duplicates by ROUGE-L among instructions whose lengths differ by under six words, refusal boilerplate and non-ASCII rows:
+
+```python
+import json, re, statistics, collections
+
+def load(path): return [json.loads(l) for l in open(path, encoding="utf-8")]
+def lcs(a, b):
+    prev = [0] * (len(b) + 1)
+    for x in a:
+        cur = [0]
+        for j, y in enumerate(b, 1):
+            cur.append(prev[j - 1] + 1 if x == y else max(prev[j], cur[-1]))
+        prev = cur
+    return prev[-1]
+def rouge_l(a, b):
+    if not a or not b: return 0.0
+    l = lcs(a, b)
+    if l == 0: return 0.0
+    p, r = l / len(a), l / len(b)
+    return 2 * p * r / (p + r)
+def words(s): return re.findall(r"\w+", s.lower())
+
+def audit(name, rows, ins_key, out_key, ctx_key):
+    n = len(rows)
+    ins = [r[ins_key] for r in rows]; out = [r[out_key] for r in rows]
+    print(f"== {name}: {n} rows, fields {sorted(rows[0])}")
+    print(f"   empty {ctx_key!r}: {sum(not r[ctx_key].strip() for r in rows)}/{n}")
+    wi, wo = [len(words(x)) for x in ins], [len(words(x)) for x in out]
+    print(f"   instruction words: median {statistics.median(wi):.0f}, max {max(wi)} | {out_key} words: median {statistics.median(wo):.0f}, p90 {sorted(wo)[int(.9 * n)]}, max {max(wo)}")
+    print(f"   {out_key} under 3 words: {sum(w < 3 for w in wo)}   |   {out_key} over 200 words: {sum(w > 200 for w in wo)}")
+    c = collections.Counter(i.strip().lower() for i in ins)
+    print(f"   exact duplicate instructions: {sum(v - 1 for v in c.values() if v > 1)}")
+    tok = [words(x) for x in ins]
+    pairs = [(i, j, rouge_l(tok[i], tok[j])) for i in range(n) for j in range(i + 1, n) if abs(len(tok[i]) - len(tok[j])) < 6]
+    near = [(i, j, s) for i, j, s in pairs if s >= 0.7]
+    print(f"   pairs compared (instruction lengths within 5 words): {len(pairs):,} of {n*(n-1)//2:,}; with ROUGE-L >= 0.7 (Self-Instruct's rejection threshold): {len(near)}")
+    for i, j, s in sorted(near, key=lambda t: -t[2])[:3]:
+        print(f"      {s:.2f}  {ins[i][:60]!r}  ~  {ins[j][:60]!r}")
+    boiler = re.compile(r"\b(as an ai|language model|i'm sorry|i cannot|i am sorry|i apologize)\b", re.I)
+    print(f"   {out_key} containing refusal/boilerplate phrases: {sum(bool(boiler.search(x)) for x in out)}")
+    print(f"   rows with non-ASCII characters in instruction or {out_key}: {sum(any(ord(ch) > 127 for ch in a + b) for a, b in zip(ins, out))}")
+    return rows
+
+audit("alpaca", load("alpaca600.jsonl"), "instruction", "output", "input")
+print()
+rows = audit("dolly", load("dolly600.jsonl"), "instruction", "response", "context")
+print("   categories:", dict(collections.Counter(r["category"] for r in rows).most_common()))
+```
+
+```text
+== alpaca: 600 rows, fields ['input', 'instruction', 'output', 'text']
+   empty 'input': 324/600
+   instruction words: median 8, max 24 | output words: median 21, p90 95, max 323
+   output under 3 words: 54   |   output over 200 words: 5
+   exact duplicate instructions: 0
+   pairs compared (instruction lengths within 5 words): 151,115 of 179,700; with ROUGE-L >= 0.7 (Self-Instruct's rejection threshold): 0
+   output containing refusal/boilerplate phrases: 2
+   rows with non-ASCII characters in instruction or output: 35
+
+== dolly: 600 rows, fields ['category', 'context', 'instruction', 'response']
+   empty 'context': 443/600
+   instruction words: median 10, max 251 | response words: median 33, p90 161, max 1363
+   response under 3 words: 29   |   response over 200 words: 41
+   exact duplicate instructions: 1
+   pairs compared (instruction lengths within 5 words): 96,651 of 179,700; with ROUGE-L >= 0.7 (Self-Instruct's rejection threshold): 45
+      1.00  'What is the English Premier League?'  ~  'What is the English Premier League?'
+      0.82  'What is the best tv series in the world'  ~  'What is the best language in the world'
+      0.80  'What is the difference between a shrub and a tree?'  ~  'What is the difference between a paint and a pinto?'
+   response containing refusal/boilerplate phrases: 0
+   rows with non-ASCII characters in instruction or response: 57
+   categories: {'open_qa': 155, 'general_qa': 104, 'brainstorming': 79, 'classification': 78, 'closed_qa': 60, 'information_extraction': 50, 'summarization': 47, 'creative_writing': 27}
+```
+
+Read this like a data engineer, not like a leaderboard.
+
+- **Alpaca has no near duplicates in its first 600 rows** and Dolly has 45 pairs over the 0.7 threshold, which seems backwards for the model-generated dataset. The dataset cards explain part of it. Alpaca's card says its authors built on the Self-Instruct generation pipeline and that each of its 52K instructions is unique, which matches the 0 exact duplicates found here. Dolly's card says it was written by thousands of Databricks employees, who each wrote their own questions, and the card describes a stage where contributors rephrased questions posed by others, so repeats are plausible. The Dolly hits include a true duplicate (similarity 1.00) and two *different questions* that share a template ("What is the difference between a shrub and a tree?" against "...a paint and a pinto?" at 0.80). So ROUGE-L at 0.7 is a decent first pass and a poor final decision: it has false positives on templated questions, and a human or a second signal should look at what it flags.
+- **Alpaca's outputs are short.** The median output is 21 words and 54 of 600 outputs are under three words, so a tuning run on it sees few supervised tokens per example. Dolly's responses are longer (median 33 words, 41 over 200 words, one of 1,363 words) and more variable, which matters for the token-mean loss from Module 06.
+- **Alpaca has two rows containing refusal-style phrases in 600; Dolly has none.** A rate of 2 in 600 is 0.33%: small, but the cheapest defect to fix, and if you tune on many such rows the model learns to refuse.
+- **Only the first 600 rows of each file were read.** Do not extend these rates to the whole 52,002 or 15,011 rows. The point is the method; for decisions, run it on the full file.
+- **The `input` and `context` fields are optional.** Alpaca leaves `input` empty in 324 of 600 rows (54%; the Alpaca card says around 40% of examples have an input, so the first 600 rows are not exactly representative of the file) and Dolly leaves `context` empty in 443 of 600, so the rendering code must handle both shapes. A template that always prints "### Input:" teaches the model to expect an input that is not there.
+
+---
+
+## 6. What Tokens Will Do to Your Run: Truncation, Padding and Packing
+
+The Alpaca authors store the rendered training string next to the fields in a `text` column, so the template is visible. This block (needs `transformers`; transformers 5.27.1 on 2026-12-24) prints one stored row, tokenises all 600 rows with the GPT-2 tokenizer, splits each example at `### Response:` to find how many tokens carry loss, and computes what truncation, random batching, length-sorted batching and packing cost:
+
+```python
+import json, random, statistics
+from transformers import AutoTokenizer
+
+rows = [json.loads(l) for l in open("alpaca600.jsonl", encoding="utf-8")]
+print(repr(rows[1]["text"][:420]))                       # the template the Alpaca authors used, exactly as stored
+
+tok = AutoTokenizer.from_pretrained("gpt2")
+split = "### Response:\n"
+total, resp = [], []
+for r in rows:
+    head, tail = r["text"].split(split, 1)
+    p = len(tok(head + split)["input_ids"]); t = len(tok(r["text"])["input_ids"]) + 1   # +1 end token
+    total.append(t); resp.append(t - p)
+n = len(rows)
+print(f"\n{n} rows, GPT-2 tokenizer: tokens per example median {statistics.median(total):.0f}, p90 {sorted(total)[int(.9*n)]}, max {max(total)}")
+print(f"response share of tokens (these carry loss): {sum(resp)/sum(total):.1%} overall; per example median {statistics.median([a/b for a, b in zip(resp, total)]):.1%}")
+for L in (128, 256, 512):
+    cut = sum(t > L for t in total)
+    print(f"  max_length {L:>3}: {cut:>3} examples longer ({cut/n:.1%}); tokens lost to truncation {sum(max(0, t - L) for t in total)}")
+
+# padding waste for batches of 8 under three batching strategies, cut at 512
+batch = 8; L = 512
+def waste(order):
+    padded = real = 0
+    for i in range(0, n, batch):
+        b = [min(L, total[j]) for j in order[i:i + batch]]
+        padded += max(b) * len(b); real += sum(b)
+    return 1 - real / padded
+rng = random.Random(0); idx = list(range(n)); rng.shuffle(idx)
+print(f"\npadding share of computed positions, batch {batch}: random order {waste(idx):.1%}, sorted by length {waste(sorted(idx, key=lambda j: total[j])):.1%}")
+# packing: greedy first-fit into 512-token sequences
+bins = []
+for t in sorted((min(L, t) for t in total), reverse=True):
+    for b in bins:
+        if b[0] + t <= L: b[0] += t; break
+    else: bins.append([t])
+print(f"packing into {L}-token rows: {len(bins)} rows instead of {n}, padding share {1 - sum(min(L,t) for t in total)/(len(bins)*L):.1%}")
+```
+
+```text
+'Below is an instruction that describes a task. Write a response that appropriately completes the request.\n\n### Instruction:\nWhat are the three primary colors?\n\n### Response:\nThe three primary colors are red, blue, and yellow.'
+
+600 rows, GPT-2 tokenizer: tokens per example median 90, p90 173, max 428
+response share of tokens (these carry loss): 49.2% overall; per example median 36.4%
+  max_length 128: 158 examples longer (26.3%); tokens lost to truncation 7245
+  max_length 256:  12 examples longer (2.0%); tokens lost to truncation 742
+  max_length 512:   0 examples longer (0.0%); tokens lost to truncation 0
+
+padding share of computed positions, batch 8: random order 44.4%, sorted by length 2.3%
+packing into 512-token rows: 126 rows instead of 600, padding share 1.6%
+```
+
+Four things this tells you before you launch a job. First, every example starts with the same fixed preamble sentence and the instruction, so only 49.2% of all tokens carry loss. Second, `max_length=128` would cut 26.3% of the examples and lose 7,245 tokens, whereas 256 cuts 2.0%; this is a choice you make from the length distribution, not from a default in a tutorial. Third, with random batches of 8 and a 512 cap, 44.4% of the positions the GPU computes are padding; sorting by length brings that to 2.3% and packing to 1.6%. Fourth, packing needs attention masks that stop one packed example attending to its neighbour, or the model learns across example boundaries, so it is a trade and not a free win. These figures are for the first 600 rows with the GPT-2 tokenizer; the same file under another tokenizer has other lengths.
+
+---
+
+## Going deeper: What the Pipeline Cannot See
+
+**Filters check form, not truth.** Every rule above works on strings. None of them detects a response that is fluent and wrong. Self-Instruct's own review found that only 58% of sampled outputs were correct and acceptable even though 92% of the instructions were fine, and the authors argue that the remaining errors are mostly "in the correct format or partially correct", which still teaches the format. That is a defensible reason to tune on noisy synthetic data when the goal is format and style, and a poor reason when the goal is factual accuracy. Know which of the two you are buying.
+
+**Label bias in generated inputs.** Self-Instruct reports that asking a model to write an input first and then its output produced inputs biased toward one label on classification tasks (a grammar-checking task mostly got grammatical inputs), so for classification they used an *output-first* approach: generate the class labels, then write an input for each label (Section 2.2). The generalisation: if your pipeline creates both the question and the answer, check the *label balance* of what it produces.
+
+**Quality over volume has data behind it.** LIMA's 1,000 examples (750 from Stack Exchange, wikiHow and Reddit, 250 written by the authors) were chosen for diversity and a uniform response style. In its ablations at a fixed 2,000 examples, quality-filtered Stack Exchange scored about 0.5 points higher than unfiltered Stack Exchange, and the more diverse source beat the homogeneous one. The practical reading: a thousand rows you have read are a better start than fifty thousand you have not, and doubling the file is not a substitute for reading it.
+
+**Contamination is not only exact text.** The check in Section 4 found no shared eight-word sequences with a held-out question that a training row nearly restated ("Convert 5 km to miles." against "Convert 5 km to miles and show your working step by step.", ROUGE-L 0.59). Use at least two signals (an n-gram overlap and a similarity score) and review the pairs they flag; neither is a proof of absence.
+
+**Licences travel with the data.** A model tuned on a dataset marked non-commercial may be restricted in how it can be used. Keep the licence tag from Section 2 with every row and filter on it before training, not after you have shipped.
+
+---
+
+## Hands-on lab: Audit, Clean and Budget a Dataset
+
+**Goal.** By the end you will have audited two public datasets, run a cleaning pipeline and seen how rule order changes what the counts say, and computed the token budget of a real file.
+
+### Step 1: Audit two datasets
+
+Run the fetch script and the audit script from Section 5. Write down, for each dataset, the share of rows with an empty optional field (Alpaca 324/600 empty, Dolly 443/600 empty), the median response length in words (21 and 33), and the number of near-duplicate pairs (0 and 45).
+
+### Step 2: Run the cleaning pipeline
+
+Run the program in Section 4 and confirm the eight counts. Read the three kept rows.
+
+### Change one thing and predict
+
+Swap the order of the "exact duplicate" rule and the "near-duplicate" rule, so the near-duplicate check runs first. Predict the counts for those two rules and the number of rows kept.
+
+<details>
+<summary>Answer</summary>
+
+Line 1 is an exact copy of line 0, so its ROUGE-L with line 0 is 1.0, which is at least 0.7, and the near-duplicate rule now catches it first. The run gives "near-duplicate instruction (ROUGE-L >= 0.7)" 2 (lines 1 and 2) and no "exact duplicate" row; the other six rules are unchanged and the kept count is still 3. The final file is identical, but the report would now tell you there were no exact duplicates, which is false. When you report counts per rule, order them from the strictest and cheapest rule to the loosest.
+</details>
+
+### Step 3: Budget the tokens
+
+Run the program in Section 6 on the Alpaca file. Write down the percentage of examples longer than 128, 256 and 512 tokens (26.3%, 2.0%, 0.0%), and the padding share for random batches and for sorted batches (44.4% and 2.3%).
+
+### Step 4: Write your own audit
+
+Take a dataset of your own (or 600 rows of any dataset on the Hub) and add one check to the audit script that the two datasets above would fail differently. Examples: the share of responses that start with the same three words, the share of instructions that end in a question mark, or the number of rows whose response contains the instruction's first six words.
+
+### Stretch
+
+Change the audit to compare every pair of instructions regardless of length (remove the length filter). Report how many more pairs you compare and whether the number of pairs over 0.7 changes for either dataset. No solution is given.
+
+### What you should have noticed
+
+The audit found different things in the two datasets, and a threshold from a paper (ROUGE-L 0.7) both caught a real duplicate and mis-flagged templated questions that were different. The token budget is a property of the file and the tokenizer together, and the cheapest saving (sorting by length) was larger than any change to the model. None of the checks needed a GPU.
+
+---
+
+## 7. Operational Validation Checkpoints
+
+<details>
+<summary><b>Scenario 1: After fine-tuning, your held-out evaluation score is far higher than a baseline's, and the gain disappears on a new set you wrote last week. What do you check?</b></summary>
+
+**Analysis:** This is the signature of contamination: training rows that restate the evaluation items. **Check to run:** compute an n-gram overlap *and* a ROUGE-L between every training instruction and every evaluation prompt, review the highest pairs by hand, and remove them from training. Section 4's example shows a pair that an eight-gram check scored 0 and ROUGE-L scored 0.59, so run both. Then re-run the evaluation; a score that falls back toward the baseline is the contamination you removed.
+</details>
+
+<details>
+<summary><b>Scenario 2: Your tuned model starts replying "As an AI language model, I cannot..." to ordinary requests it used to answer. The training file was model-generated. What happened and what is the check?</b></summary>
+
+**Analysis:** Refusal boilerplate in the training outputs taught the model that this is a normal way to respond. Section 5 found 2 of 600 Alpaca outputs with such phrases and 0 of 600 in Dolly; a larger generated file will have more. **Check to run:** grep the training outputs for the phrases (`as an ai`, `language model`, `i'm sorry`, `i cannot`) and count them as a share of rows, then look at the rows. Remove them or rewrite them, retrain, and compare the refusal rate on a fixed set of ordinary prompts before and after.
+</details>
+
+<details>
+<summary><b>Scenario 3: A teammate wants to ship a model tuned on a public instruction set. What do you verify first?</b></summary>
+
+**Analysis:** The licence and the provenance. **Check to run:** read `license` in the dataset's metadata (Section 5: `cc-by-nc-4.0` for Alpaca, `cc-by-sa-3.0` for Dolly), read the dataset card, and for model-generated data read the generating model's terms. If the licence is non-commercial or the terms are unclear, treat the dataset as research-only until someone with the authority to decide has read them. The metadata is a statement by the publisher, not legal advice.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Constructing labels as a plain clone of `input_ids` with no masking.** This module's verified numbers show it produces a genuinely different (and less meaningful) loss than masking does — it's not a cosmetic difference.
-- **Masking at the wrong token index because of subword tokenization.** This module's own example shows `"Bonjour"` is 3 tokens, not 1 — computing the mask boundary from character or word counts instead of actually tokenizing the prompt alone first (`tok(prompt)`) and using *its* token count is a common off-by-many bug.
-- **Forgetting the label shift when computing loss manually.** As shown in the manual recomputation, `cross_entropy` needs `logits[:, :-1]` matched against `labels[:, 1:]` — comparing same-index logits and labels without the shift silently computes a different (wrong) loss that happens to still run without error. `transformers`' `model(..., labels=...)` call handles this shift for you internally, which is worth confirming rather than assuming.
-- **Masking the wrong span in multi-turn data.** Once a conversation has more than one assistant turn, every user/system turn must be masked and every assistant turn must be left unmasked — masking only the *first* prompt and leaving all subsequent turns (including later user turns) unmasked silently reintroduces the same problem this module fixes, just partway through the sequence.
-- **Assuming a lower loss number always means a better fine-tune.** Masked and unmasked losses are not comparable to each other (they're averaged over different numbers and different kinds of positions) — a masked loss of 4.2 is not "worse" than an unmasked loss of 5.1 computed on the same data; they're measuring different things entirely, as this module's manual recomputation makes concrete.
+- **Where do instruction datasets come from?** Three sources: written by people (InstructGPT's labelers, LIMA's 250 examples, OpenAssistant's volunteers), converted from existing datasets (FLAN's 62, T0's 177) and written by a model (Self-Instruct), each with a different cost profile.
+- **What does a Self-Instruct filter do?** It rejects a new instruction when its ROUGE-L similarity to any instruction already in the pool is 0.7 or more, which keeps the pool diverse.
+- **How trustworthy is model-generated data?** In Self-Instruct's review of 200 samples, 92% of instructions made sense but only 58% of outputs were correct and acceptable, so it teaches format reliably and facts unreliably.
+- **Does the order of cleaning rules matter?** For the final file often not, but for the report always: swapping the exact-duplicate and near-duplicate rules turned a count of one exact duplicate into two near duplicates and none exact.
+- **What did auditing 600 rows of each dataset show?** Alpaca: 0 near-duplicate pairs, median output 21 words, 54 outputs under 3 words; Dolly: 45 pairs over 0.7 (including one exact duplicate and several false positives on templated questions), median response 33 words, 41 over 200 words.
+- **How much of an Alpaca example carries loss?** 49.2% of tokens overall under the GPT-2 tokenizer, because the template and instruction are context.
+- **What does token budgeting buy?** On the same 600 rows, padding was 44.4% of computed positions with random batches of 8, 2.3% when sorted by length and 1.6% with packing; `max_length` 128 would truncate 26.3% of examples and 256 only 2.0%.
+- **Why check licences at all?** The metadata says `cc-by-nc-4.0` for Alpaca and `cc-by-sa-3.0` for Dolly, so two datasets of the same shape have different rules for what you may do with a tuned model.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Review
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: BPE Merge Boundary Shifts Between Prompt and Response</strong></summary>
-
-Concatenating strings before tokenizing (`tok(prompt + response)`) can merge the final character of `prompt` (such as a space or newline) with the first characters of `response`, making `len(tok(prompt))` mismatch the actual token offset in `tok(prompt + response)`. Always tokenize turns individually or align against explicit special delimiter token IDs (e.g., `<|im_start|>assistant\n`) so BPE merges cannot shift the `-100` boundary.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Comparing Loss Curves Across Unmasked vs. Masked Runs</strong></summary>
-
-When fixing an unmasked SFT dataset (`labels = input_ids.clone()`) to properly mask prompt tokens (`-100`), the reported training loss often *increases* initially (e.g., from `1.2` unmasked to `2.8` masked) because easy-to-predict template/document boilerplate is no longer diluting the denominator. Never interpret this shift as a regression—masked loss directly measures uncertainty over assistant targets alone.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Cross-Contamination in Sequence-Packed Batches</strong></summary>
-
-To avoid padding waste on variable-length SFT rows, production pipelines pack multiple `(prompt, response)` pairs into a single `max_seq_len` tensor. Unless custom block-diagonal attention masks (or FlashAttention `cu_seqlens` document boundaries) isolate packed conversations, tokens from Example 1's response bleed into Example 2's prompt attention—always pair sequence packing with strict per-document attention isolation and per-turn `-100` label masking.
-
-</details>
-
-### Checkpoint quiz
-
-1. What does setting a label position to `-100` actually do inside `CrossEntropyLoss`, and what did this module verify about how many of the 19 total label positions in its example ended up contributing to the masked loss?
-2. Why did this module's masked and unmasked loss come out to two different real numbers (`5.127` vs. `4.225`) on the exact same `input_ids` and model weights?
-3. Why is `"Bonjour"` split into 3 tokens relevant to how the mask boundary must be computed?
-4. What is the label shift, and why does the manual recomputation use `logits[:, :-1]` against `labels[:, 1:]`?
-5. Give one concrete symptom a fine-tuned model can exhibit at inference time if its training labels were never masked, and explain the causal link using this module's findings.
-
-<details><summary>Answers</summary>
-
-1. It marks that position as ignored by the loss — no gradient signal is computed from it. This module verified that of the 18 shifted label positions in its example, exactly 3 (the response tokens for `"Bonjour"`) contributed to the masked loss; the 15 masked prompt positions among them contributed zero.
-2. Because the unmasked loss averages cross-entropy over all 18 shifted positions (16 prompt-adjacent positions plus response), while the masked loss averages only over the 3 response positions — different sets of positions being averaged produce different real numbers even though the underlying model and input are identical.
-3. Because the mask boundary must be drawn at the correct *token* index, and if `"Bonjour"` is 3 tokens rather than 1, computing the boundary from character or word counts rather than actually tokenizing the prompt separately and using its real token count would place the mask in the wrong position — potentially masking part of the intended response, or leaving part of the prompt unmasked.
-4. The label shift reflects that a causal LM's logits at position `t` predict the token at position `t+1`, not the token at position `t` itself. The manual recomputation drops the last position's logits (nothing follows it to predict) and the first position's label (nothing predicts it), aligning `shift_logits[i]` with `shift_labels[i]` as "logits that should predict this label."
-5. A model trained on unmasked source-document tokens can learn to echo or repeat parts of the input back at inference time instead of producing the intended transformation (e.g. a summary), because part of its training gradient explicitly rewarded reproducing the input's own tokens as if they were correct output — exactly the mechanism this module's independent challenge diagnoses.
-
-</details>
+- **instruction format**: separate `instruction`, optional `input` and `output` fields merged by a fixed prompt template.
+- **messages format**: a list of role-tagged turns rendered later by the model's chat template.
+- **Self-Instruct**: bootstrapping instruction data by having a model write new tasks from a small human seed set and filtering similar ones.
+- **ROUGE-L**: an overlap score based on the longest common subsequence of words; used here as a similarity filter.
+- **near duplicate**: two records that differ in wording but carry nearly the same content.
+- **contamination**: training data that restates evaluation items, which inflates scores.
+- **PII**: personally identifiable information, such as an email address or a phone number.
+- **packing**: concatenating several short examples into one fixed-length row to avoid padding, with masks that keep them separate.
+- **truncation**: cutting an example at `max_length`, which can remove the end of the response.
 
 ---
 
-## Further reading & sources
+## Further Reading & Sources
 
-- [Hugging Face: Fine-tuning a language model documentation](https://huggingface.co/docs/transformers/main/en/tasks/language_modeling) - documents `transformers`' `labels` argument and its internal shift-and-cross-entropy behavior this module recomputes manually.
-- [PyTorch: torch.nn.CrossEntropyLoss documentation](https://docs.pytorch.org/docs/stable/generated/torch.nn.CrossEntropyLoss.html) - the official documentation of the `ignore_index` parameter this module's masking relies on.
-- [Training language models to follow instructions with human feedback (Ouyang et al., 2022)](https://arxiv.org/abs/2203.02155) - Appendix details on the SFT dataset construction (prompt/response formatting) this module's practical concerns are drawn from.
-- [Stanford Alpaca: An Instruction-following LLaMA Model (project page)](https://crfm.stanford.edu/2023/03/13/alpaca.html) - a widely-cited real example of instruction/input/response-formatted fine-tuning data, matching this module's template shape.
+- [Self-Instruct: Aligning Language Models with Self-Generated Instructions (Wang et al., 2022)](https://arxiv.org/abs/2212.10560) - Section 2 (pipeline, ROUGE-L 0.7 filter, input-first and output-first generation), Table 1 and Table 2 (statistics and the 200-sample quality review).
+- [LIMA: Less Is More for Alignment (Zhou et al., 2023)](https://arxiv.org/abs/2305.11206) - Section 2 (1,000 examples, sources) and Section 5 (diversity, quality and quantity ablations).
+- [OpenAssistant Conversations (Köpf et al., 2023)](https://arxiv.org/abs/2304.07327) - dataset size and collection process.
+- [Finetuned Language Models Are Zero-Shot Learners (Wei et al., 2021)](https://arxiv.org/abs/2109.01652) - how existing datasets were converted to instructions (Section 2).
+- [Training language models to follow instructions with human feedback (Ouyang et al., 2022)](https://arxiv.org/abs/2203.02155) - Section 3.2 for the sizes and sources of the SFT, reward-model and PPO prompt sets.
+- [tatsu-lab/alpaca on the Hugging Face Hub](https://huggingface.co/datasets/tatsu-lab/alpaca) and [databricks/databricks-dolly-15k](https://huggingface.co/datasets/databricks/databricks-dolly-15k) - dataset cards, the `license` field and the rows used in Section 5 (read through the datasets-server API on 2026-12-24).
+
+---
 
 ## Next
 
-[Module 08: RLHF: Reward Models](../08-rlhf-reward-models/README.md)
+Continue to **[08-rlhf-reward-models](../08-rlhf-reward-models/README.md)** to see how comparisons between two answers are turned into a scalar reward with the Bradley-Terry loss.
