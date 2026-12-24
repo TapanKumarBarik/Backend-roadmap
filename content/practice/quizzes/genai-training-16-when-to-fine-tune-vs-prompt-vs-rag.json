@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Training 16: When to fine-tune, prompt or retrieve",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/16-when-to-fine-tune-vs-prompt-vs-rag/README.md",
+  "description": "What prompting, retrieval and fine-tuning each change, measured on a format task and on invented facts, the FLOP break-even between long prompts and training, retrieval failure modes, what changes when facts change, and how to compare options with a held-out set and an interval.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A task needs the model to follow a fixed output format. Which is the cheapest thing to try first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A LoRA fine-tune on a few thousand labelled examples"
+        },
+        {
+          "id": "b",
+          "text": "A retrieval index over the format specification"
+        },
+        {
+          "id": "c",
+          "text": "A prompt with one or two worked examples"
+        },
+        {
+          "id": "d",
+          "text": "Pretraining a new model on formatted text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The decision order is by cost: prompt, then retrieval, then fine-tuning. One example gave exact match 1.00 and 0.90 on the extraction task."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With no examples in the prompt, what did the base model score on the JSON extraction task?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exact match 0.50 on both test sets, with valid JSON on 100%"
+        },
+        {
+          "id": "b",
+          "text": "Exact match 0.90 on the first set and 1.00 on the second"
+        },
+        {
+          "id": "c",
+          "text": "Exact match 0.00 and no valid JSON at all on either set"
+        },
+        {
+          "id": "d",
+          "text": "Exact match 0.00 on both, valid JSON on 63% and 35%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Row k=0 of the table: 0.00 (0.63) and 0.00 (0.35), exact match then (valid JSON)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many prompt tokens per request did a prompt with 2 examples need, against the fine-tuned model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "37.4 against 18.4"
+        },
+        {
+          "id": "b",
+          "text": "342.4 against 73.4"
+        },
+        {
+          "id": "c",
+          "text": "111.4 against 18.4"
+        },
+        {
+          "id": "d",
+          "text": "18.4 against 111.4"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The measured means were 18.4 tokens with no examples (the fine-tuned model's prompt), 73.4 with one, 111.4 with two and 642.4 with sixteen."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the break-even calculation, what does 6N per training token versus 2N per prompt token represent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A rule of thumb: 6N for forward plus backward, 2N forward only"
+        },
+        {
+          "id": "b",
+          "text": "The exact FLOPs of the Qwen architecture, measured with a profiler"
+        },
+        {
+          "id": "c",
+          "text": "The price in dollars of a training token against a prompt token"
+        },
+        {
+          "id": "d",
+          "text": "The memory in bytes needed per training token and per prompt token"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The program labels it a rule of thumb; the result is a FLOP count, not a measurement of time or money."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What was the break-even against a 2-example prompt for the 250-step run, and for a run stopped at step 10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 25 requests, and about 2 requests"
+        },
+        {
+          "id": "b",
+          "text": "About 2,571 requests, and about 103 requests"
+        },
+        {
+          "id": "c",
+          "text": "About 100,000 requests, and about 4,000 requests"
+        },
+        {
+          "id": "d",
+          "text": "About 383 requests, and about 4,347 requests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Training FLOPs 2.36e14 against 9.19e10 extra FLOPs per request is 2,571; the step-10 run costs 25 times less."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the break-even calculation deliberately leave out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of parameters in the model being fine-tuned"
+        },
+        {
+          "id": "b",
+          "text": "The extra tokens that the prompt carries on each request"
+        },
+        {
+          "id": "c",
+          "text": "The number of training steps that the run used in total"
+        },
+        {
+          "id": "d",
+          "text": "Data preparation, evaluation, a second model to serve, retraining"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It counts compute only; the lesson says the omitted costs often dominate and that it has no measured numbers for them."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "After fine-tuning on 60 statements (one phrasing each), what was the accuracy when the fact was asked as a question?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.00, since the fact was learned and can be asked any way"
+        },
+        {
+          "id": "b",
+          "text": "0.55 (33 of 60); 1.00 on the training sentence's opening"
+        },
+        {
+          "id": "c",
+          "text": "0.00, since nothing was learned from the 60 statements"
+        },
+        {
+          "id": "d",
+          "text": "0.92, as with three training phrasings of each fact"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The fine-tuned model reproduced the sentence but answered the question form for only 33 of 60 facts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happened when the training set had each fact in three phrasings and the test used phrasings never seen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Accuracy fell to below chance on the unseen phrasings"
+        },
+        {
+          "id": "b",
+          "text": "Accuracy stayed at 0.55 on the unseen phrasings"
+        },
+        {
+          "id": "c",
+          "text": "Accuracy rose to 0.88 and 0.92 on the two unseen phrasings"
+        },
+        {
+          "id": "d",
+          "text": "Accuracy was 1.00 on the unseen phrasings and 0.55 on the seen ones"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "E2 printed 0.883 and 0.917 (53 and 55 of 60), the direction reported by Ovadia et al."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Twenty of the 60 facts changed. What did the fine-tuned model, not retrained, answer for those 20?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The new city for none, the old city for 10 of them"
+        },
+        {
+          "id": "b",
+          "text": "The new city for all 20, because the weights adapt to the world"
+        },
+        {
+          "id": "c",
+          "text": "The new city for 10 of them and the old city for 10"
+        },
+        {
+          "id": "d",
+          "text": "Nothing at all, because it refuses to answer changed facts"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The printout was (0.0, 0.5): new-city accuracy 0.0 and old-city rate 0.5."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "After one edit of the retrieval store for the 20 changed facts, what did the retrieval system answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The new city for 10 of 20 until the index was rebuilt"
+        },
+        {
+          "id": "b",
+          "text": "The new city for all 20 and the old city for none"
+        },
+        {
+          "id": "c",
+          "text": "The old city for all 20 until retraining"
+        },
+        {
+          "id": "d",
+          "text": "The new city for none of the 20"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The printout was (1.0, 0.0): editing the store took effect immediately."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What did the base model score closed book on the 60 invented project facts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 4% (chance level) in all three forms of the question"
+        },
+        {
+          "id": "b",
+          "text": "About 55% in the statement form and less in the others"
+        },
+        {
+          "id": "c",
+          "text": "About 98% in the question form and less in the others"
+        },
+        {
+          "id": "d",
+          "text": "0 of 60 in all three forms, since the facts are not in it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Part A printed 0.0 for all three forms; the facts were invented, so they cannot be in the pretraining data."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the retrieval check, why did the question with no code word retrieve the right statement only 1 time in 60?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All statements tied on shared words; the first won the tie"
+        },
+        {
+          "id": "b",
+          "text": "The retriever crashed on questions that had no code name"
+        },
+        {
+          "id": "c",
+          "text": "Embeddings were required for this and none were used"
+        },
+        {
+          "id": "d",
+          "text": "The store held only one statement for each project"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every statement shared 3 words with that question, and max() returned the first, which matched only the first project."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does returning None on a tied top score do for the misspelt name 'Halcion'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns the right project, Halcyon, by fuzzy matching"
+        },
+        {
+          "id": "b",
+          "text": "It raises an exception in the generation step"
+        },
+        {
+          "id": "c",
+          "text": "It returns nothing instead of another project's fact"
+        },
+        {
+          "id": "d",
+          "text": "It returns every statement in the store"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The tie check printed None for the misspelt name; the plain retriever had returned the Aldor statement."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which statement fits what Gekhman et al. (2024) report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "New facts are learned faster than facts the model already knows well"
+        },
+        {
+          "id": "b",
+          "text": "Fine-tuning on new facts removes the tendency to hallucinate"
+        },
+        {
+          "id": "c",
+          "text": "Fine-tuning is the best way to add new facts to a model"
+        },
+        {
+          "id": "d",
+          "text": "New-knowledge examples are learned slowly and then raise hallucination"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Their finding is that factual knowledge comes mainly from pretraining and fine-tuning mostly teaches the model to use it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did Ovadia et al. (2023) report comparing unsupervised fine-tuning and RAG for knowledge?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fine-tuning beat RAG on both kinds of knowledge they tested"
+        },
+        {
+          "id": "b",
+          "text": "RAG did better on seen and new knowledge; varied phrasings may help"
+        },
+        {
+          "id": "c",
+          "text": "The two were identical on every topic that they compared"
+        },
+        {
+          "id": "d",
+          "text": "RAG worked only for knowledge that was seen during training"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The abstract says RAG outperformed fine-tuning and that training on many variants of a fact may help."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the safest way to decide between a longer prompt and a fine-tune?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always fine-tune, since changing weights beats changing prompts"
+        },
+        {
+          "id": "b",
+          "text": "Always prompt, since prompting is always the cheaper option"
+        },
+        {
+          "id": "c",
+          "text": "Score both on one held-out set with intervals; compute break-even"
+        },
+        {
+          "id": "d",
+          "text": "Choose whichever one the latest paper on the topic recommends"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson's evidence is task-specific: one example matched fine-tuning on extraction, while on facts the order reversed."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "On 100 examples, are scores of 0.98 and 0.96 meaningfully different?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, their 95% intervals (0.93 to 0.99 and 0.90 to 0.98) overlap"
+        },
+        {
+          "id": "b",
+          "text": "Yes, because 0.98 is higher than 0.96 on the same test set"
+        },
+        {
+          "id": "c",
+          "text": "Yes, because 100 examples is already a very large test set"
+        },
+        {
+          "id": "d",
+          "text": "Only if the same random seed was used when running both"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A difference of two points on 100 examples is within noise; 0.55 against 0.88 on 60 questions is not."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A support bot must answer from a policy document that changes monthly and always reply in a fixed JSON format. Which design does the lesson point to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fine-tune the policy text into the weights again every month"
+        },
+        {
+          "id": "b",
+          "text": "Put the full document into the weights and nothing in the prompt"
+        },
+        {
+          "id": "c",
+          "text": "Use a prompt only for the format and never retrieve anything"
+        },
+        {
+          "id": "d",
+          "text": "Retrieve the policy per request; prompt or fine-tune the JSON format"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Volatile facts belong in a store you can edit; format is the part a prompt or a fine-tune handles. Combined systems need their own test."
+    }
+  ]
+}
