@@ -129,6 +129,8 @@ def twenty(C):
     N = math.sqrt(C / 120)
     return N, 20 * N
 
+print("tokens per parameter implied by Table 3:", ", ".join(f"{d / n:.1f}" for n, c, d in TABLE3))
+print()
 BUDGETS = [("1e21 FLOPs (the paper's head-to-head)", 1e21), ("GPT-3 (6 x 174.6B x 300B)", 6 * 174.6e9 * 300e9),
            ("Gopher (5.76e23)", 5.76e23), ("Llama 3 405B (3.8e25)", 3.8e25)]
 for name, C in BUDGETS:
@@ -141,6 +143,8 @@ for name, C in BUDGETS:
 **Output:**
 
 ```text
+tokens per parameter implied by Table 3: 20.0, 20.2, 20.5, 22.4, 21.1, 21.1, 21.2, 21.2, 21.6
+
 1e21 FLOPs (the paper's head-to-head): C = 1e+21 FLOPs = 12 petaflop/s-days
    Kaplan Table 6         N =      7.8B   D =      38.7B tokens   D/N =    5.0
    Chinchilla Table 3     N =      2.9B   D =      58.3B tokens   D/N =   20.3
@@ -165,7 +169,7 @@ Llama 3 405B (3.8e25): C = 3.8e+25 FLOPs = 439,815 petaflop/s-days
 
 Four things to read. (1) At every budget the Chinchilla Table 3 row and the $D = 20N$ rule agree closely (2.9B on 58B tokens against 2.9B on 58B at $10^{21}$; 67.0B on 1.5T against 69.3B on 1.39T at Gopher's budget), because the table's ratio is near 20 throughout (below). (2) The Kaplan row is far off: at Gopher's budget it recommends 804 billion parameters on 216 billion tokens, a ratio of 0.3. It is an upper estimate: $C_{min}$ in the paper is "an estimate of the minimum amount of non-embedding compute to reach a given value of the loss", never more than the compute actually used, and using $C$ in its place overstates it. Even so, the Chinchilla paper's own Appendix D.4 says that Kaplan's analysis gives 4.68 billion parameters at $10^{21}$ FLOPs against its own 2.86 billion; the direct use of Table 6 here gives 7.8 billion, and I could not reproduce 4.68, so the conventions differ in some way the programs here do not capture. (3) The parametric closed form gives smaller models still (1.8B at $10^{21}$, 32.2B at Gopher's budget, 213.5B at Llama 3's). The paper says its third approach "predicts even smaller models", and the rounding of the printed constants alone moves the answer: Table A3 of the paper, for the same approach, implies about 2.3B at $10^{21}$. (4) At Llama 3 405B's budget the Chinchilla rows suggest about 550 billion parameters on 11.6 trillion tokens; the Llama 3 paper chose 405 billion on 15.6 trillion and said that the size is "approximately compute-optimal according to scaling laws on our data", with its own fit (Lesson 03).
 
-The tokens-per-parameter ratio in Chinchilla's Table 3 is: 400M: 8.0B tokens, a ratio of 20.0; 1B: 20.2B, 20.2; 10B: 205.1B, 20.5; 67B: 1.5T, 22.4; 175B: 3.7T, 21.1; 280B: 5.9T, 21.1; 520B: 11.0T, 21.2; 1T: 21.2T, 21.2; 10T: 216.2T, 21.6. The paper never states "20 tokens per parameter" as a rule; that is a reading of this table, which holds to within about 10% over four orders of magnitude of model size.
+The first line of the output gives the tokens-per-parameter ratio in Chinchilla's Table 3, row by row: 20.0 for 400M parameters (8.0B tokens), 20.2 for 1B (20.2B), 20.5 for 10B (205.1B), 22.4 for 67B (1.5T), 21.1 for 175B (3.7T), 21.1 for 280B (5.9T), 21.2 for 520B (11.0T), 21.2 for 1T (21.2T) and 21.6 for 10T (216.2T). The paper never states "20 tokens per parameter" as a rule; that is a reading of this table, which holds to within about 10% over four orders of magnitude of model size.
 
 ### Program 2: the loss along a fixed budget, and what over-training buys (`loss_tradeoffs.py`)
 
