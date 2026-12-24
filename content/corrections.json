@@ -1,6 +1,139 @@
 {
   "corrections": [
     {
+      "date": "2026-12-24",
+      "page": "genai/03-landmark-models-bert-gpt-and-moe/14-mixtral-and-moe-in-practice",
+      "title": "Mixtral and MoE in Practice",
+      "wrong": "The lesson presented router_aux_loss_coef = 0.02 as \"a REAL production load-balancing coefficient\" and said Mixtral was trained with such a loss. The Mixtral paper does not describe how load balance was trained; 0.02 is a field in the Transformers configuration, not a disclosed recipe. The lesson also described a Mixtral incident (A100 replicas, a 41-minute outage) with figures that were invented.",
+      "changed": "The lesson now says what the paper and the configuration files show, counts Mixtral 8x7B from its configuration to the byte (46,702,792,704 parameters, matching the size listed in the Hub index) and labels its sizing example as constructed."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/03-landmark-models-bert-gpt-and-moe/13-moe-routing-and-load-balancing",
+      "title": "MoE Routing and Load Balancing",
+      "wrong": "The lesson called 1.0 \"the mathematical minimum\" of the Switch auxiliary loss N times the sum of f_i P_i. With f held fixed the loss can go below 1 (to 0 when P moves onto idle experts); 1.0 is its value under uniform routing, which is what the Switch Transformers paper says it is minimized by. The lesson also told an invented incident (74% of tokens on one expert, an 82% throughput collapse).",
+      "changed": "The lesson states the loss as the paper does, shows the gradient checked against a finite difference, and replaces the incident with a constructed request whose numbers are computed on the page."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/03-landmark-models-bert-gpt-and-moe/12-mixture-of-experts-the-core-idea",
+      "title": "Mixture of Experts: The Core Idea",
+      "wrong": "The lesson showed an untrained router sending 5 of 6 tokens to one expert as a real, recurring problem and told an invented incident ($4,800 of idle GPU time, a 6.4 times slower p99). In runs over seeds 0 to 5 the busiest expert took 2 to 4 of 6 tokens, and with 600 tokens the shares were 87 to 186 against an even 150: a small-sample effect. The self-reinforcing imbalance that matters happens during training.",
+      "changed": "The lesson now measures a random router at several sizes, explains where the training-time imbalance comes from (Shazeer et al. 2017, Section 4) and labels its server-sizing example as constructed."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/03-landmark-models-bert-gpt-and-moe/10-why-decoder-only-won",
+      "title": "Why Decoder-Only Won",
+      "wrong": "The lesson said KV caching cuts the cost of attention from O(N squared) to O(N), and that GPT-4, Claude and Gemini are all decoder-only. Caching makes each generation step O(N); the total over a generation stays quadratic. The architectures of GPT-4, Claude and Gemini are not published (the GPT-4 report says only \"Transformer-style\").",
+      "changed": "The lesson counts the positions fed with and without a cache for a whole generation, and names only the models whose architecture is published."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/03-landmark-models-bert-gpt-and-moe/07-gpt-1-and-gpt-2",
+      "title": "GPT-1 and GPT-2",
+      "wrong": "The lesson said GPT-1 has 117M parameters \"published in the paper (Section 3)\" and that the gap between GPT-1 and the smallest GPT-2 is exactly 7.4M parameters. The GPT-1 paper states no parameter count. 117M is the GPT-2 paper's label for its smallest model, which OpenAI later said was wrong: the released files count 124,439,808, 354,823,168, 774,030,080 and 1,557,611,200 parameters, against the paper's 117M, 345M, 762M and 1542M. The GPT-1 checkpoint counts 116,534,784 and the gap is 7,905,024.",
+      "changed": "The lesson counts every size from the released files, shows the gap by part (vocabulary 7,510,272, positions 393,216, final LayerNorm 1,536) and links OpenAI's own note about the original counts."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/03-landmark-models-bert-gpt-and-moe/04-bert-variants-roberta-distilbert-deberta",
+      "title": "Module 04: BERT Variants: RoBERTa, DistilBERT, DeBERTa",
+      "wrong": "Several tokenizer splits in the lesson were wrong. BERT splits \"kubernetes\" as ku, ##ber, ##net, ##es (not ku, ##bern, ##ete, ##s); RoBERTa as k, uber, net, es; RoBERTa splits \"electroencephalography\" as elect, ro, ence, phal, ography. The lesson also said DistilBertModel raises a TypeError on token_type_ids; with transformers 5.27.1 it accepts them.",
+      "changed": "The splits are now pasted from a run of the tokenizers, and the lesson says which library version each behaviour was checked on."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/03-landmark-models-bert-gpt-and-moe/03-fine-tuning-bert-for-classification",
+      "title": "Module 03: Fine-Tuning BERT for Classification",
+      "wrong": "The lesson said a service that loads a model and never calls model.eval() serves with dropout switched on. from_pretrained returns the model in evaluation mode (model.training is False). The real failure comes after a training loop has called model.train(). The lesson also told an invented serving incident.",
+      "changed": "The lesson now shows train-mode against eval-mode logits and measures the accuracy of fine-tuning at 0, 32, 128 and 256 examples on SST-2."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/03-landmark-models-bert-gpt-and-moe/01-bert-masked-language-modeling",
+      "title": "Module 01: BERT: Masked Language Modeling",
+      "wrong": "The lesson said that replacing 100% of the chosen tokens with [MASK] degrades fine-tuning accuracy. Table 8 of the BERT paper reports that fine-tuning is \"surprisingly robust\": MNLI 84.3 with 100% [MASK] against 84.2 with the 80/10/10 mix. The gap shows only in the feature-based NER setting (94.0 against 94.9). The fill-in list for \"He walked into the [MASK].\" was also not what the model returns (room, kitchen, house, bathroom, office).",
+      "changed": "The lesson reports the table as the paper gives it and measures the fills and the accuracy at masked, random and unchanged positions on 872 SST-2 sentences."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/03-landmark-models-bert-gpt-and-moe/00-the-pretraining-paradigm",
+      "title": "Module 00: The Pretraining Paradigm",
+      "wrong": "The lesson gave the GPT-2 loss on \"To be or not to be, that is the question.\" as 1.45 and on a nonsense sentence as 8.12. Measured on GPT2LMHeadModel they are 2.5704 and 9.8726 nats per token. The lesson also told an invented incident with compute costs and miss rates.",
+      "changed": "The losses are pasted from a run, with the label-shift bug shown on real GPT-2 (held-out loss 5.425 with the shift against 15.072 without), and the example is labelled as constructed."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/02-transformer-architecture/14-the-complete-transformer-block",
+      "title": "The Complete Transformer Block",
+      "wrong": "The lesson said a parallel attention-and-feed-forward block cuts memory bandwidth by about 15%, with a convergence cost above 65B parameters. PaLM reports roughly 15% faster training, with a small quality loss at 8B and none at 62B: the scale direction was reversed.",
+      "changed": "The lesson now states what PaLM reports and counts two real blocks by hand and five from tensor headers."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/02-transformer-architecture/13-residual-connections-and-layer-normalization",
+      "title": "Residual Connections and Layer Normalization",
+      "wrong": "The lesson said RMSNorm gives a \"10-30% kernel speedup\". The RMSNorm paper reports a 7% to 64% reduction in running time across the models it tried. The lesson also listed DeepNorm and \"BatchNorm: never in LLMs\" with no source.",
+      "changed": "The lesson quotes the paper's range and drops the two unsourced claims."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/02-transformer-architecture/12-the-feed-forward-network",
+      "title": "The Feed-Forward Network",
+      "wrong": "The lesson listed PaLM among the models that use GeGLU. PaLM uses SwiGLU (Chowdhery et al., arXiv 2204.02311, Section 2). It also told an invented incident with cost and latency figures.",
+      "changed": "The lesson now works SwiGLU by hand, shows the gate-and-up swap as a silent bug, and reads real feed-forward tensors from BERT, GPT-2, T5 and Llama 3."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/02-transformer-architecture/11-rotary-position-embeddings",
+      "title": "Rotary Position Embeddings (RoPE)",
+      "wrong": "The lesson gave a YaRN formula (theta prime = base to the power of minus 2i/d, times alpha) that does not match YaRN or NTK-aware scaling, and an invented perplexity story. It also listed ALiBi in BLOOM and a Llama 2 training length without a source.",
+      "changed": "The lesson now works RoPE by hand, runs the Llama 3 rotary code, shows what changing the base and scaling positions do to the angles, and drops what it could not check."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/02-transformer-architecture/10-sinusoidal-positional-encoding",
+      "title": "Sinusoidal Positional Encoding",
+      "wrong": "The \"expected output\" block showed a difference of exactly 0.00e+00 for the rotation property; real runs give about 1e-14 to 1e-16. The list of models using ALiBi (including Falcon) was not sourced and probably wrong.",
+      "changed": "The output is pasted from a run, and the lesson shows that the library's own sinusoidal table is stored as a sine block then a cosine block, not interleaved."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/02-transformer-architecture/08-multi-head-attention",
+      "title": "Multi-Head Attention",
+      "wrong": "The lesson gave a \"KV cache 2.15 GB\" for a 128k-token stream, which is a per-layer figure (the whole 32-layer Llama 3 8B shape is 64 GiB with full multi-head attention), a column of \"4.0x, 8.0x, 32.0x faster decode\" that was never measured, \"MHA (GPT-4)\" although GPT-4's architecture is unpublished, and \"up to 40% of heads can be pruned\" although the cited abstract says only \"a large percentage\".",
+      "changed": "The lesson computes cache size and weights per head count from real configurations, makes no speed claim, and quotes the pruning paper as it is written."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/02-transformer-architecture/06-scaled-dot-product-attention",
+      "title": "Scaled Dot-Product Attention",
+      "wrong": "The lesson showed a table of softmax gradients \"collapsing by over nine orders of magnitude\" (1.8e-7 at d_k = 128, 1.04e-10 at 256) and said raw scores \"frequently land at plus or minus 25\". The table was not measured. Averaged over rows the slope shrinks only moderately (0.206 at d_k = 4 to 0.024 at 1024); single saturated rows can reach about 1e-10, and the standard deviation of the scores at d_k = 128 is 11.3. The paper only suspects the gradient explanation (Section 3.2.1).",
+      "changed": "The lesson now prints a seeded measurement of the spread, the share of saturated rows and one saturated row's slope, and says what the paper does and does not claim."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/02-transformer-architecture/05-self-attention-step-by-step-by-hand",
+      "title": "Self-Attention Step by Step, By Hand",
+      "wrong": "The lesson said the output of one attention head has shape N by d_model; that holds only when d_v equals d_model. In the paper each head gives n by d_v and the heads are concatenated and projected by W^O to d_model. It also said long-context models \"use temperature scaling, Top-p pruning, or sliding-window attention\" to keep attention sharp: top-p is a sampling method, not an attention method.",
+      "changed": "The lesson states the shapes as the paper does and drops the sentence."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/02-transformer-architecture/03-what-attention-actually-computes",
+      "title": "What Attention Actually Computes",
+      "wrong": "The lesson said the order of few-shot examples changes accuracy \"by up to 20% to 30%\" and cited a \"Lost in the Middle\" effect, without a source. Lu et al. (arXiv 2104.08786) report that order can separate near state-of-the-art from random-guess performance, and that a good order does not transfer between models.",
+      "changed": "The lesson states what that paper says."
+    },
+    {
+      "date": "2026-12-24",
+      "page": "genai/02-transformer-architecture/02-embeddings-as-lookup-tables",
+      "title": "Embeddings as Lookup Tables",
+      "wrong": "The weight-tying table listed GPT-3 as untied and gave Llama 3.1 figures that were not checked, and the lesson gave the Llama 3 8B embedding memory as 0.978 GB in one place and 1.051 GB in another. The embedding matrix is 525,336,576 parameters, 1,050,673,152 bytes in 16-bit: 1.05 GB or 0.98 GiB.",
+      "changed": "Tying is now checked in the files of GPT-2, Llama 2 7B, Llama 3 8B and Gemma 2 9B, the unverified rows are gone, and the memory figure is given once with its unit."
+    },
+    {
       "date": "2026-12-23",
       "page": "genai/00-genai-foundations/10-limitations-hallucination-knowledge-cutoff-reasoning",
       "title": "Limitations: Hallucination, Knowledge Cutoff, Reasoning",
