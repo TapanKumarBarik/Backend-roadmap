@@ -786,6 +786,9 @@ export const PLAYS = {
   'genai-word-vectors': { kind: 'Playground', title: 'Word vectors from counting: a map and the king minus man plus woman test' },
   'genai-attention-map': { kind: 'Playground', title: 'Attention for one word: scores, softmax and the weighted sum' },
   'genai-block-steps': { kind: 'Step through', title: 'One transformer block on four tokens' },
+  'genai-dilution': { kind: 'Playground', title: 'One score among n positions: the weight it keeps and the cost of the n by n table' },
+  'genai-dk-scale': { kind: 'Playground', title: 'Why attention divides by the square root of the head width' },
+  'genai-mask-grid': { kind: 'Playground', title: 'Attention masks: what a token may read, and zero against minus infinity' },
   'genai-next-token': { kind: 'Playground', title: 'The next token: temperature, top-k and top-p' },
   'genai-token-explorer': { kind: 'Playground', title: 'Type text and see it cut into tokens with ids' },
   'genai-bpe-trainer': { kind: 'Step through', title: 'Byte-pair encoding trained one merge at a time' },
@@ -798,6 +801,12 @@ export const PLAYS = {
   'genai-chat-template': { kind: 'Playground', title: 'Chat templates: the exact prompt of four families and the tokens around every message' },
   'genai-context-window': { kind: 'Playground', title: 'The window budget, the KV cache of a request and the cost of attention' },
   'genai-cache-breakeven': { kind: 'Playground', title: 'Prompt-cache arithmetic: when a write pays back, a slow stream and a burst' },
+  'genai-position-shuffle': { kind: 'Playground', title: 'Shuffle the words: does attention notice the order?' },
+  'genai-swiglu': { kind: 'Step through', title: 'A gated feed-forward network: gate, up, product, down' },
+  'genai-norm': { kind: 'Playground', title: 'LayerNorm against RMSNorm: what each one drops' },
+  'genai-kv-heads': { kind: 'Playground', title: 'Query heads, key/value heads and the cache they leave behind' },
+  'genai-sinusoid': { kind: 'Playground', title: 'The sinusoidal table: wavelengths and the shift test' },
+  'genai-rope': { kind: 'Playground', title: 'Rotate the query and the key: the score depends on the offset' },
   'genai-utf8-stream': { kind: 'Step through', title: 'A token cuts a character: decoding a stream byte by byte' }
 };
 

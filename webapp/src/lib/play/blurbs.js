@@ -221,6 +221,9 @@ export const BLURBS = {
   'genai-word-vectors': "Build 24 word vectors from a tiny corpus by counting and SVD, see them on a map, and test king minus man plus woman with as many directions as you choose.",
   'genai-attention-map': "Click a word of a seven-word sentence and read its attention scores, softmax weights and weighted sum, with the arithmetic written out.",
   'genai-block-steps': "Step through one transformer block on four tokens, with the shape of every tensor, and count the parameters of any block size.",
+  'genai-dilution': "Move the sequence length and one position's score: the softmax weight it keeps, what the other positions share, and the memory of the n by n score table.",
+  'genai-dk-scale': "Move the head width and compare attention scores with and without the divider: their spread, the share of softmax rows above 0.99, and one row's slope.",
+  'genai-mask-grid': "Pick none, causal, padding, sliding-window or prefix on a token grid, write forbidden scores as minus infinity or 0, and run the leak tests.",
   'genai-next-token': "Move temperature, top-k and top-p over eight next-token scores and see who survives, the renormalised odds and 1000 seeded draws.",
   'genai-token-explorer': "Type any text, including Hindi or an emoji, and see it cut into tokens with ids on a small byte-level vocabulary, with the count against one token per byte, character and word.",
   'genai-bpe-trainer': "Step through byte-pair encoding on a small corpus: the pair counts, the merge chosen when pairs tie, the corpus after each merge, and the merges replayed on a word of your own.",
@@ -233,5 +236,11 @@ export const BLURBS = {
   'genai-chat-template': "Edit a chat and switch between four template families to read the exact prompt each one writes, the tokens it adds around every message, a forged control string, and how the cost grows over 20 turns.",
   'genai-context-window': "Move the window, the reserved reply and the length of a conversation to see which exchanges are dropped, then size the KV cache of a request with and without grouped-query attention and find where attention overtakes the rest.",
   'genai-cache-breakeven': "Set the price multipliers, the prefix and the gap between requests to see what a cache write costs, after how many requests it pays back, what a slow stream does to a cache lifetime and what ten parallel requests cost.",
+  'genai-position-shuffle': "Shuffle the words of a sentence and give the layer nothing, a causal mask or position vectors: see if the outputs only move or change, and count the orderings it can tell apart.",
+  'genai-swiglu': "Step one token through a gated feed-forward network by hand (gate, SiLU, up, product, down), swap the gate and up matrices to see the silent bug, and count the weights of two models.",
+  'genai-norm': "Edit a vector and compare LayerNorm with RMSNorm: mean, variance, output, what RMSNorm drops, epsilon at the edges, and a residual stream with one huge entry.",
+  'genai-kv-heads': "Set layers, query heads, key/value heads and head size to see the block's attention weights and the key-value cache per token and per sequence for multi-head, grouped-query or multi-query.",
+  'genai-sinusoid': "Draw the sinusoidal position table for any width and base, read every pair's wavelength, and test that the row at position + k is the row at position turned by an angle set by k alone.",
+  'genai-rope': "Turn a query and a key to two positions and watch the score depend only on the offset, in the lesson's 2D example and a Llama 3 head, then compare the angles pairs reach at longer contexts.",
   'genai-utf8-stream': "Type a string, see its UTF-8 bytes and how a toy tokenizer cuts them, then step through the stream and compare a decoder that decodes each token alone with one that holds back an unfinished character."
 };

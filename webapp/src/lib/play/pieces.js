@@ -5,7 +5,7 @@
 const divisors = () => import('./widgets/divisorScan.js');
 
 // The groups of styles a piece can ask for (`export const SHEET`), one file per group of lectures; mount.js has the files, pieces.test.js checks the two lists agree.
-export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai', 'genaib', 'genaic'];
+export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai', 'genaif', 'genaib', 'genaic', 'genaie','genaid'];
 
 export const PIECES = {
   'cache-budget': () => import('./widgets/cacheBudget.js'),
@@ -226,6 +226,9 @@ export const PIECES = {
   'genai-word-vectors': () => import('./widgets/genaiWordVectors.js'),
   'genai-attention-map': () => import('./widgets/genaiAttentionMap.js'),
   'genai-block-steps': () => import('./widgets/genaiBlockSteps.js'),
+  'genai-dilution': () => import('./widgets/genaiDilution.js'),
+  'genai-dk-scale': () => import('./widgets/genaiDkScale.js'),
+  'genai-mask-grid': () => import('./widgets/genaiMaskGrid.js'),
   'genai-next-token': () => import('./widgets/genaiNextToken.js'),
   'genai-token-explorer': () => import('./widgets/genaiTokenExplorer.js'),
   'genai-bpe-trainer': () => import('./widgets/genaiBpeTrainer.js'),
@@ -238,5 +241,11 @@ export const PIECES = {
   'genai-chat-template': () => import('./widgets/genaiChatTemplate.js'),
   'genai-context-window': () => import('./widgets/genaiContextWindow.js'),
   'genai-cache-breakeven': () => import('./widgets/genaiCacheBreakeven.js'),
+  'genai-position-shuffle': () => import('./widgets/genaiPositionShuffle.js'),
+  'genai-swiglu': () => import('./widgets/genaiSwiglu.js'),
+  'genai-norm': () => import('./widgets/genaiNorm.js'),
+  'genai-kv-heads': () => import('./widgets/genaiKvHeads.js'),
+  'genai-sinusoid': () => import('./widgets/genaiSinusoid.js'),
+  'genai-rope': () => import('./widgets/genaiRope.js'),
   'genai-utf8-stream': () => import('./widgets/genaiUtfStream.js')
 };
