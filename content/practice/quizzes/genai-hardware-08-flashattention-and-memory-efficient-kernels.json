@@ -1,0 +1,506 @@
+{
+  "title": "GenAI Hardware 08: FlashAttention and Memory-Efficient Kernels",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/05-gpus-and-genai-hardware/08-flashattention-and-memory-efficient-kernels/README.md",
+  "description": "Why attention is memory-bound, the online softmax update, the FlashAttention forward algorithm and its HBM-traffic theorem, what it does and does not change, and how to check which attention kernel ran.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What mainly limits the speed of standard attention on a GPU at long sequence lengths?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of matmul FLOPs, which exceeds what Tensor Cores can do"
+        },
+        {
+          "id": "b",
+          "text": "Moving the N x N score and probability matrices to and from HBM"
+        },
+        {
+          "id": "c",
+          "text": "The cost of launching a single kernel on the GPU"
+        },
+        {
+          "id": "d",
+          "text": "The precision of the softmax, which forces FP64 arithmetic"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each step of Algorithm 0 reads its input from HBM and writes an output back, two of them N x N, and the three steps do 62, about 1.2 and 62 FLOPs per byte against the A100's break-even of about 153. They are memory-bound."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "At N = 32,768, how many numbers of extra memory (beyond inputs and output) did the lesson count for the standard algorithm and for FlashAttention?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,147,483,648 for standard against 65,536 for FlashAttention"
+        },
+        {
+          "id": "b",
+          "text": "65,536 for standard against 2,147,483,648 for FlashAttention"
+        },
+        {
+          "id": "c",
+          "text": "Both about 2 billion, since both compute the same matrices"
+        },
+        {
+          "id": "d",
+          "text": "Both about 65,536, since only the row statistics are needed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Standard attention stores S and P, 2N^2 numbers. FlashAttention stores the row maxima and sums, 2N numbers. Theorem 1 of the paper states O(N) additional memory."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The A100 80GB SXM has 312 TFLOPS of dense FP16 Tensor Core math and 2,039 GB/s of memory bandwidth. What does the ratio mean for a step that does 62 FLOPs per byte?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is compute-bound, because 62 is more than 1"
+        },
+        {
+          "id": "b",
+          "text": "It is memory-bound, because 62 is below the ratio of about 153"
+        },
+        {
+          "id": "c",
+          "text": "It runs at exactly peak speed, because 62 is a power of two"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be compared, because bandwidth and FLOPs differ in units"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "312e12 / 2,039e9 is about 153 FLOPs per byte. A step below that spends more time moving data than computing, so it is limited by memory traffic. QK^T at N = 4,096 and d = 64 is at 62."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Online softmax keeps a running maximum m and running sum d. When a new chunk arrives with a larger maximum, what happens to d?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is reset to zero, and the new chunk is summed on its own"
+        },
+        {
+          "id": "b",
+          "text": "It is divided by the new maximum, then the chunk is added"
+        },
+        {
+          "id": "c",
+          "text": "It is multiplied by exp(m_old - m_new), then new terms are added"
+        },
+        {
+          "id": "d",
+          "text": "It is left unchanged, since the sum never depends on the maximum"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The old sum was expressed relative to the old maximum. Multiplying by exp(m_old - m_new), which is below 1 when the maximum rises, re-expresses it relative to the new one. Then the new terms exp(x - m_new) are added."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the lesson, leaving out the rescale factor made the running sum 6.5702 where the right value was 2.2628. What does that illustrate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Floating-point error accumulates over 1,000 elements"
+        },
+        {
+          "id": "b",
+          "text": "The online and three-pass versions differ by design"
+        },
+        {
+          "id": "c",
+          "text": "The bug raises an exception once the sum passes 5"
+        },
+        {
+          "id": "d",
+          "text": "The result is silently wrong, with no error message"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The wrong sum made the first probability 0.000057 instead of 0.000166, a factor of about 3, and nothing failed. The correct online version matched the three-pass result to 4e-16."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many memory accesses per element do the three-pass safe softmax and the online softmax need, according to the paper and the lesson's counter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 for safe softmax and 3 for online softmax"
+        },
+        {
+          "id": "b",
+          "text": "3 for safe softmax and 4 for online softmax"
+        },
+        {
+          "id": "c",
+          "text": "2 for both, one read and one write"
+        },
+        {
+          "id": "d",
+          "text": "6 for safe softmax and 3 for online softmax"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Safe softmax reads x three times and writes y once (4). Online softmax reads x once for the statistics, then reads and writes in the final pass (3). The paper reports up to 1.3x for softmax alone."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Algorithm 1 of the FlashAttention paper, which loop is the outer one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Blocks of Q, with blocks of K and V inside"
+        },
+        {
+          "id": "b",
+          "text": "Blocks of K and V, with blocks of Q inside"
+        },
+        {
+          "id": "c",
+          "text": "The attention heads, one at a time only"
+        },
+        {
+          "id": "d",
+          "text": "Individual rows of the output matrix O"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For each block of K and V loaded into SRAM, the algorithm passes over all blocks of Q, updating O, the row sums and the row maxima in HBM. FlashAttention-2 swaps the loops so the outer loop over Q can be parallelised across the sequence."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "With on-chip memory M = 50,000 elements and head dimension d = 64, what are the paper's block sizes B_c = ceil(M / 4d) and B_r = min(B_c, d)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "B_c = 196 and B_r = 64"
+        },
+        {
+          "id": "b",
+          "text": "B_c = 64 and B_r = 196"
+        },
+        {
+          "id": "c",
+          "text": "B_c = 782 and B_r = 64"
+        },
+        {
+          "id": "d",
+          "text": "B_c = 196 and B_r = 196"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "M / (4 x 64) = 195.3, rounded up to 196. B_r is the smaller of 196 and d = 64, so 64."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does Theorem 2 of the FlashAttention paper say about HBM accesses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both algorithms need Theta(N^2) accesses, with the same constant"
+        },
+        {
+          "id": "b",
+          "text": "Standard attention needs Theta(N d^2 / M) and FlashAttention Theta(N^2)"
+        },
+        {
+          "id": "c",
+          "text": "Standard needs Theta(N d + N^2) and FlashAttention Theta(N^2 d^2 / M)"
+        },
+        {
+          "id": "d",
+          "text": "FlashAttention needs Theta(N) accesses, independent of M"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The tiled algorithm still has N^2 in its count, divided by M / d^2. For d between 64 and 128 and M around 100 KB, d^2 is many times smaller than M, so there are many times fewer accesses, but the growth with N is still quadratic."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "'FlashAttention makes attention linear in the sequence length.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Its extra memory is linear, but its compute (4N^2 d matmul FLOPs) and its HBM traffic still grow quadratically: the counted traffic grew by x3.97 when N doubled. It makes long sequences fit and run faster, not cheaper in order of growth."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For N = 37 and d = 8 the lesson counted 43,808 matmul FLOPs for the naive version. How many did the tiled version perform?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About half as many, because tiles skip work"
+        },
+        {
+          "id": "b",
+          "text": "About twice as many, because of the rescaling"
+        },
+        {
+          "id": "c",
+          "text": "The same 43,808, which equals 4 N^2 d"
+        },
+        {
+          "id": "d",
+          "text": "Fewer, but only when N is a multiple of the block size"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both do 2N^2 d FLOPs for QK^T and 2N^2 d for PV, 4N^2 d in total. The saving is in HBM traffic and memory, not FLOPs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the lesson's sweep of the on-chip memory M at N = 4,096, d = 64, what happened to the tiled algorithm's traffic relative to the naive version?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was always lower than naive, whatever the value of M"
+        },
+        {
+          "id": "b",
+          "text": "It was lower only once M passed about 1,600,000 elements"
+        },
+        {
+          "id": "c",
+          "text": "3.0x higher at M = 4,000, lower from about M = 12,500"
+        },
+        {
+          "id": "d",
+          "text": "It was independent of M, since the algorithm is the same"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With tiny tiles the algorithm re-reads Q and O for every K block, moving 3.02x more than the textbook version at M = 4,000. It breaks even near 12,545 elements (24.5 KiB in FP16) and moves 0.26x at 50,000."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does FlashAttention store for the backward pass instead of the N x N matrix P?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The full matrix S, kept in a compressed FP8 form"
+        },
+        {
+          "id": "b",
+          "text": "O and row statistics; tiles of S and P are recomputed"
+        },
+        {
+          "id": "c",
+          "text": "Only the inputs Q, K and V, and no per-row statistics at all"
+        },
+        {
+          "id": "d",
+          "text": "A low-rank approximation of P, built during the forward pass"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It keeps O and the row statistics (maximum and sum, or their log-sum-exp in FlashAttention-2) and recomputes the tiles of S and P on chip from Q, K and V. That is selective gradient checkpointing."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the paper's Figure 2 (GPT-2 medium attention, A100) FlashAttention did more FLOPs than standard attention (75.2 against 66.6 GFLOPs) yet ran in 7.3 ms against 41.7 ms. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It used FP8 arithmetic, which runs faster than FP16 does"
+        },
+        {
+          "id": "b",
+          "text": "It moved much less data: 4.4 GB against 40.3 GB"
+        },
+        {
+          "id": "c",
+          "text": "Its extra FLOPs ran on a separate unit that is free"
+        },
+        {
+          "id": "d",
+          "text": "It approximated the softmax and skipped most of the tiles"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "HBM accesses are the main factor in attention's runtime. The recomputation adds FLOPs, but traffic to slow memory fell by about 9x for forward plus backward, which dominates."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What are FlashAttention-2's three changes, according to its abstract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fewer non-matmul FLOPs, sequence parallelism, a new warp split"
+        },
+        {
+          "id": "b",
+          "text": "A lower-precision softmax, approximate tiles and a much larger SRAM size"
+        },
+        {
+          "id": "c",
+          "text": "Sparse attention patterns, a smaller head dimension and weight pruning"
+        },
+        {
+          "id": "d",
+          "text": "Replacing the online softmax with the older two-pass softmax again"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper blames suboptimal work partitioning for reaching only 25-40% of the theoretical maximum FLOPs/s, and reports about 2x over FlashAttention and 50-73% on an A100."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A model has 32 query heads and a 32,768-token limit. How large is the FP16 score matrix S for all heads of one layer, written once by a textbook implementation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 GiB, which is one head's matrix alone"
+        },
+        {
+          "id": "b",
+          "text": "16 GiB, if there were 4 bytes per element"
+        },
+        {
+          "id": "c",
+          "text": "256 GiB, because P and S are both stored twice"
+        },
+        {
+          "id": "d",
+          "text": "64 GiB: 32 x 32,768^2 x 2 bytes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "32 x 32,768 x 32,768 x 2 bytes = 64 GiB, and the softmax then writes a second matrix of the same size. One head alone is 2 GiB. Mistral-7B-v0.1's config has these numbers (and a sliding window of 4,096 that an implementation can exploit)."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the causal tiled loop of Lab Step 3, what fraction of tiles was skipped at N = 128 with blocks of 8, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 47%: tiles above the diagonal are fully masked"
+        },
+        {
+          "id": "b",
+          "text": "About 5%: only tiles at the start of the matrix can be skipped"
+        },
+        {
+          "id": "c",
+          "text": "None: every tile still needs the online softmax statistics"
+        },
+        {
+          "id": "d",
+          "text": "About 90%: most keys come after most of the queries do"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "120 of 256 tiles lie wholly above the diagonal, so every key in them is later than every query. The share tends to one half as the number of tiles grows; tiles on the diagonal are computed and masked inside."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A row whose keys are all masked gives NaN in a hand-written online softmax. What is the mechanism?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sum d overflows to positive infinity"
+        },
+        {
+          "id": "b",
+          "text": "The rescale factor exp(-inf - -inf) is NaN"
+        },
+        {
+          "id": "c",
+          "text": "The division by the row count gives 0 / 0"
+        },
+        {
+          "id": "d",
+          "text": "The tile is skipped, leaving the output uninitialised"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Starting with m = -infinity, a fully masked first chunk leaves m_new = -infinity and the rescale factor is NaN. The guard skips chunks until something is unmasked. The library kernels on this machine returned zeros for such a row."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "'On the lesson's RTX PRO 500 laptop GPU with torch 2.14.1, the FlashAttention backend of scaled_dot_product_attention ran the benchmark.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Forcing the FlashAttention backend printed 'No available kernel'. The memory-efficient backend (a single fmha_cutlassF kernel) ran instead, so the lesson's memory measurements are for that kernel and the FlashAttention speed figures are quoted from the papers."
+    }
+  ]
+}
