@@ -183,6 +183,8 @@ after 200 steps : tokens per expert [16, 16, 16, 16] aux loss 1.0000
 
 The untrained router sends 9, 21, 24 and 10 tokens to the four experts and scores 1.1361; after 200 steps on the auxiliary loss alone it sends exactly 16 to each and scores 1.0000, the value for perfectly even routing. The loss for everything going to one expert is 4.0, which is $N$: the worst case grows with the number of experts. I also checked the hand-written gradient against a finite difference on one weight (analytic -0.009028, numerical -0.009028). One caveat for what follows: this experiment trains only the balance and ignores what the experts are good at, which is exactly why a real $\alpha$ has to be small.
 
+<!-- play: genai-capacity -->
+
 ---
 
 ## 5. Practical CLI Workflows: What a Config Says About Balancing

@@ -187,6 +187,8 @@ token 0, top-2 gates: {0: 0.736, 1: 0.264}
 
 Four experts give 4.13 times the parameters of one FFN (4 times from the experts, a little extra from the 36-parameter router), but six tokens cause only 6 expert runs with top-1 and 12 with top-2, not the 24 a dense ensemble would run. The weights are random and untrained, so the router's choices and the gate values mean nothing; the program shows the *counting*, not what a trained router learns. Even this untrained router left one of the four experts with no tokens under top-1 (the top-1 tally has a `0` in it); the lab measures how much of that is just six being a small sample.
 
+<!-- play: genai-moe-router -->
+
 ---
 
 ## 5. Practical CLI Workflows: Reading an MoE Model Without Downloading It

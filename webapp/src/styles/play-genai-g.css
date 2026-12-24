@@ -1,0 +1,100 @@
+/* Three pieces of the landmark-models track, mixture of experts (group "genaig": lib/play/widgets/genai{MoeRouter,Capacity,ExpertsTouched}.js). The frame, buttons, number boxes and the
+   step bar are in play.css and play-pieces.css; the classes here start with gg__ so they do not depend on any other genai sheet being loaded. */
+
+#content .lec-play {
+  --gg-a: #1d4ed8; --gg-b: #a8400a; --gg-bad: #b3261e; --gg-good: #1a7f37; --gg-warn: #946200;
+}
+html[data-theme="dark"] #content .lec-play { --gg-a: #7aa2ff; --gg-b: #f0a35e; --gg-bad: #ff8a80; --gg-good: #5fd47f; --gg-warn: #e8bd55; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gg-a: #7aa2ff; --gg-b: #f0a35e; --gg-bad: #ff8a80; --gg-good: #5fd47f; --gg-warn: #e8bd55; }
+}
+
+#content .lec-play .gg__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gg__toy b { color: var(--fg); }
+#content .lec-play .gg__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gg__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gg__formula { margin: 0 0 6px; font: 700 14px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gg__h { margin: 22px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lec-field, #content .lec-play .lec-seg { max-width: 100%; min-width: 0; }
+#content .lec-play .lec-seg .ui-btn, #content .lec-play .gg__row .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .lec-seg.gg__segwrap { flex-wrap: wrap; }
+#content .lec-play .gg__row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+#content .lec-play .gg__inline { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 12px; margin: 6px 0; }
+#content .lec-play .gg__inline > .gg__hint { margin: 0; align-self: center; }
+#content .lec-play .gg__numlabel { display: grid; gap: 2px; margin: 0; font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gg__num { width: 76px; min-width: 0; }
+#content .lec-play .gg__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .gg__sliders > [hidden] { display: none; }
+#content .lec-play .gg__slide { display: grid; gap: 4px; margin: 0; }
+#content .lec-play .gg__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gg__slide b { color: var(--fg); }
+#content .lec-play .gg__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .is-stale { opacity: .45; }
+
+/* facts: a label, a number and how it was made */
+#content .lec-play .gg__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .gg__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--area); min-width: 0; }
+#content .lec-play .gg__fact--bad { border-left-color: var(--gg-bad); background: color-mix(in srgb, var(--gg-bad) 10%, transparent); }
+#content .lec-play .gg__fact--warn { border-left-color: var(--gg-warn); background: color-mix(in srgb, var(--gg-warn) 12%, transparent); }
+#content .lec-play .gg__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gg__fact b { font: 800 17px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gg__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+/* the experts of one token: score, weight bar and what happens */
+#content .lec-play .gg__experts, #content .lec-play .gg__rows, #content .lec-play .gg__slots, #content .lec-play .gg__legend { margin: 6px 0; padding: 0; list-style: none; }
+#content .lec-play .gg__expert { display: grid; grid-template-columns: 76px 84px minmax(0, 1fr) minmax(0, 150px); gap: 4px 10px; align-items: center; margin: 0 0 4px; padding: 5px 8px; border: 1px solid var(--border); border-left: 4px solid var(--border-strong); background: var(--bg); font-size: 13px; }
+#content .lec-play .gg__expert.is-run { border-left-color: var(--gg-a); background: color-mix(in srgb, var(--gg-a) 9%, transparent); }
+#content .lec-play .gg__ename { font-weight: 800; color: var(--fg); }
+#content .lec-play .gg__escore { font: 600 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gg__estate { font: 700 12px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gg__expert:not(.is-run) .gg__estate { color: var(--fg-muted); font-weight: 600; }
+#content .lec-play .gg__track { display: block; height: 14px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .gg__track i { display: block; height: 100%; background: var(--gg-a); }
+
+/* tables */
+#content .lec-play .gg__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; }
+#content .lec-play .gg__table { display: table; width: 100%; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gg__table th, #content .lec-play .gg__table td { white-space: normal; padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; }
+#content .lec-play .gg__table thead th:first-child, #content .lec-play .gg__table tbody th { text-align: left; }
+#content .lec-play .gg__table thead th { font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; }
+#content .lec-play .gg__table tbody th { font-weight: 700; }
+#content .lec-play .gg__table th small { font: 600 11px var(--sans); color: var(--fg-muted); }
+#content .lec-play .gg__table tr.is-now th, #content .lec-play .gg__table tr.is-now td { background: var(--area-tint); }
+
+/* slots of the capacity piece: kept (solid), empty (hollow, dashed), dropped (hatched, red) */
+#content .lec-play .gg__slot { display: grid; gap: 3px; margin: 0 0 8px; }
+#content .lec-play .gg__slotline { font: 600 12.5px var(--sans); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gg__bar { display: flex; height: 20px; border: 1px solid var(--border); background: var(--bg-sunken); overflow: hidden; }
+#content .lec-play .gg__seg { display: block; height: 100%; flex: 0 0 auto; }
+#content .lec-play .gg__seg--kept { background: var(--gg-a); }
+#content .lec-play .gg__seg--empty { background: var(--bg); border: 2px dashed var(--fg-subtle); box-sizing: border-box; }
+#content .lec-play .gg__seg--dropped { background: repeating-linear-gradient(135deg, var(--gg-bad) 0 4px, color-mix(in srgb, var(--gg-bad) 45%, var(--bg)) 4px 8px); }
+#content .lec-play .gg__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 700 12px var(--sans); color: var(--fg); }
+#content .lec-play .gg__legend li { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+#content .lec-play .gg__sw { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--border-strong); }
+#content .lec-play .gg__sw--kept { background: var(--gg-a); }
+#content .lec-play .gg__sw--empty { background: transparent; border: 2px dashed var(--fg-subtle); }
+#content .lec-play .gg__sw--dropped { background: repeating-linear-gradient(135deg, var(--gg-bad) 0 3px, color-mix(in srgb, var(--gg-bad) 45%, var(--bg)) 3px 6px); }
+
+/* the batches of the experts-touched piece */
+#content .lec-play .gg__rowitem { display: grid; grid-template-columns: 78px minmax(0, 1fr) minmax(0, 210px); gap: 4px 10px; align-items: center; margin: 0 0 4px; padding: 5px 8px; border: 1px solid var(--border); border-left: 4px solid var(--border-strong); font-size: 13px; }
+#content .lec-play .gg__rowitem.is-now { border-left-color: var(--gg-a); background: var(--area-tint); }
+#content .lec-play .gg__rowlabel { font-weight: 800; color: var(--fg); }
+#content .lec-play .gg__rowtext { font: 800 13px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gg__rowtext small { display: block; font: 500 11.5px var(--sans); color: var(--fg-muted); }
+
+#content .lec-play .gg__hint, #content .lec-play .gg__fact, #content .lec-play .gg__table, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gg__expert { grid-template-columns: minmax(0, 1fr) auto; }
+  #content .lec-play .gg__expert .gg__track { grid-column: 1 / -1; grid-row: 2; }
+  #content .lec-play .gg__expert .gg__estate { grid-column: 1 / -1; }
+  #content .lec-play .gg__rowitem { grid-template-columns: minmax(0, 1fr); }
+  #content .lec-play .gg__table { font-size: 11.5px; }
+  #content .lec-play .gg__table th, #content .lec-play .gg__table td { padding: 4px 3px; }
+  #content .lec-play .gg__table thead th { font-size: 10px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #content .lec-play .gg__track i, #content .lec-play .gg__seg { transition: width .2s ease; }
+}
