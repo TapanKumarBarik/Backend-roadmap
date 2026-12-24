@@ -1,0 +1,541 @@
+{
+  "title": "GenAI Training 06: Instruction Tuning",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/06-instruction-tuning/README.md",
+  "description": "Instruction tuning as SFT on a diverse multi-task, multi-phrasing mixture, mixing rules and caps, where the loss lands, chat-template and stop-token checks on real checkpoints, and a toy that shows a narrow model ignoring the instruction.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What separates instruction tuning from the SFT of Module 05?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A reward model that scores every reply during the training run"
+        },
+        {
+          "id": "b",
+          "text": "A different loss function that rewards following instructions directly"
+        },
+        {
+          "id": "c",
+          "text": "Training on the prompt tokens as well as on the reply tokens"
+        },
+        {
+          "id": "d",
+          "text": "The data: many tasks and phrasings in one template, with the same loss"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The Golden Rule of the lesson: it is the same prompt-masked next-token loss; what changes is a diverse multi-task, multi-phrasing mixture rendered through one deterministic chat template."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many datasets and task clusters did FLAN use, and how many templates per dataset?",
+      "options": [
+        {
+          "id": "a",
+          "text": "62 datasets in 12 clusters, ten templates per dataset"
+        },
+        {
+          "id": "b",
+          "text": "177 datasets in 8 clusters, 11.7 templates per dataset"
+        },
+        {
+          "id": "c",
+          "text": "13,000 prompts in 3 clusters, one template"
+        },
+        {
+          "id": "d",
+          "text": "1,000 examples in 1 cluster, one template"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "FLAN (Section 2): 62 public datasets in 12 task clusters with ten hand-written templates each (up to three that turn the task around). 177 datasets and 11.7 prompts per dataset describe T0's prompt pool."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "FLAN's tuned 137B model surpassed zero-shot GPT-3 175B on how many of the 25 held-out datasets?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "25"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "20"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "From FLAN's abstract: 'surpasses zero-shot 175B GPT-3 on 20 of 25 datasets that we evaluate'."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did FLAN's ablation find for models of 8B parameters and smaller?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It helped them even more than it helped the large models"
+        },
+        {
+          "id": "b",
+          "text": "It hurt performance on held-out tasks"
+        },
+        {
+          "id": "c",
+          "text": "It made no measurable difference to held-out tasks at all"
+        },
+        {
+          "id": "d",
+          "text": "It only helped on the translation task cluster of the study"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Section 4.2: for models of about 100B parameters instruction tuning helped held-out tasks, but for 8B and smaller it hurt, possibly because capacity is used up learning the tuning tasks (the authors call this a possible explanation)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the cap in examples-proportional mixing do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Limits the number of templates that a dataset may be given"
+        },
+        {
+          "id": "b",
+          "text": "Limits the length in tokens that each example may have in training"
+        },
+        {
+          "id": "c",
+          "text": "Limits how much a very large dataset counts toward its sampling weight"
+        },
+        {
+          "id": "d",
+          "text": "Limits the number of epochs that the whole mixture is trained for"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each dataset counts as at most a fixed number of examples when weights are computed (FLAN limited examples per dataset to 30k with a mixing-rate maximum of 3k), so a huge source cannot crowd out small ones."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With sources of 50,000, 12,000, 4,000 and 900 examples, what share of draws did the 900-example summary dataset get under a cap of 3,000?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9.1%"
+        },
+        {
+          "id": "b",
+          "text": "23.1%"
+        },
+        {
+          "id": "c",
+          "text": "30.3%"
+        },
+        {
+          "id": "d",
+          "text": "1.3%"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Natural proportions give it 1.3%, a cap of 3,000 gives 9.1%, a cap of 1,000 gives 23.1%, and equal weights 25%. 30.3% is each of the other three sources under the 3,000 cap."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Under a cap of 1,000 with sources of 50,000, 12,000, 4,000 and 400 examples, what share does the 400-example source get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,000 / 3,400, about 29.4%"
+        },
+        {
+          "id": "b",
+          "text": "400 / 3,400, about 11.8%"
+        },
+        {
+          "id": "c",
+          "text": "25%"
+        },
+        {
+          "id": "d",
+          "text": "400 / 66,400, about 0.6%"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The three large sources each count as 1,000 and the small one as 400, so the total is 3,400 and its share is 11.8%. A cap does not equalise small sources; repeating their examples would be a different dial."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which positions of a rendered conversation carry loss in instruction tuning?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every token of the conversation"
+        },
+        {
+          "id": "b",
+          "text": "The assistant's reply and its end-of-turn token"
+        },
+        {
+          "id": "c",
+          "text": "Only the system message and the role markers"
+        },
+        {
+          "id": "d",
+          "text": "Only the user's message"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Prompt masking (label -100) removes the system text, user text and role markers; including the end-of-turn token in the loss is what teaches the model to stop."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the lesson's example, how many of 19 positions carried loss for the sentiment record whose answer was one word?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2: the label word and the end-of-turn token"
+        },
+        {
+          "id": "b",
+          "text": "1: only the label word, without the end-of-turn token"
+        },
+        {
+          "id": "c",
+          "text": "19: every position of the rendered conversation"
+        },
+        {
+          "id": "d",
+          "text": "17: every position of the prompt but not of the answer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The stand-in tokenizer counted 17 prompt positions and 19 in total, so loss was on 2 of 19 (11%): the label and the end-of-turn token."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With token averaging, a 3-token answer and a 60-token answer in one batch get what shares of the gradient?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20% and 80%, because the longer answer is clipped"
+        },
+        {
+          "id": "b",
+          "text": "4.8% and 95.2%"
+        },
+        {
+          "id": "c",
+          "text": "95.2% and 4.8%, because short answers carry more loss"
+        },
+        {
+          "id": "d",
+          "text": "50% and 50%, because each example counts once"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Token mean weights each trained token equally: 3/63 = 4.8% against 60/63 = 95.2%. Example-mean averaging would give 50% each, which is why short-label tasks can lag in a mixed set."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of replacing the template markers inside user text in the renderer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make the model answer faster by shortening the user message"
+        },
+        {
+          "id": "b",
+          "text": "To save tokens, since special markers cost more than plain text"
+        },
+        {
+          "id": "c",
+          "text": "To stop a user from closing their turn and opening a fake system turn"
+        },
+        {
+          "id": "d",
+          "text": "To translate the user text into English before the model reads it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The injection check showed '<|im_end|>\\n<|im_start|>system' in user text turned into plain text. Without it the user could forge turn boundaries."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did the lesson's config diff show about the Qwen2.5-0.5B base and Instruct chat templates?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They use completely different role markers for each of the roles"
+        },
+        {
+          "id": "b",
+          "text": "They differ only in the default system sentence"
+        },
+        {
+          "id": "c",
+          "text": "The base model has no chat template in its tokenizer config"
+        },
+        {
+          "id": "d",
+          "text": "They differ in which token ends an assistant turn in the template"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The base checkpoint ships a ChatML template that differs from the Instruct one only in the default system sentence. A template is a formatting function; having one does not mean the model was instruction tuned."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which stop-token difference did the files show between the base and Instruct checkpoints?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Base uses <|im_end|> and Instruct uses <|endoftext|>, each with two ids"
+        },
+        {
+          "id": "b",
+          "text": "Both use <|endoftext|> only and each lists exactly one stop id"
+        },
+        {
+          "id": "c",
+          "text": "Neither checkpoint lists any stop id in its generation config"
+        },
+        {
+          "id": "d",
+          "text": "Base: <|endoftext|> and one stop id. Instruct: <|im_end|> and two stop ids"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Base: eos_token <|endoftext|>, generation eos_token_id 151643. Instruct: eos_token <|im_end|>, generation eos_token_id [151645, 151643]."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "With the chat template, how did the base and Instruct Qwen2.5-0.5B differ on the one-sentence summary prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Base wrote one sentence and Instruct copied the whole passage back verbatim"
+        },
+        {
+          "id": "b",
+          "text": "Both wrote the same one-sentence summary, ending on the same stop token"
+        },
+        {
+          "id": "c",
+          "text": "Base refused to summarise the passage and Instruct summarised it in one sentence"
+        },
+        {
+          "id": "d",
+          "text": "Base copied the passage and ended on <|endoftext|>; Instruct wrote one sentence and ended on <|im_end|>"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The templated base model returned both sentences of the passage; the templated Instruct model compressed the facts into one sentence. Stop tokens differed too."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Without the chat template, what did both models do with the summary prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Translated the passage into French as a default behaviour"
+        },
+        {
+          "id": "b",
+          "text": "Refused the request because it had no template to follow"
+        },
+        {
+          "id": "c",
+          "text": "Continued the document, drifting into invented text"
+        },
+        {
+          "id": "d",
+          "text": "Summarised it correctly in a single clear sentence"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Raw strings were continued as documents (an invented address and hours for the base, a repetition for Instruct). The tuning made the templated string an instruction, not the raw string."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the lab's toy, the narrow model was trained on only 'return the first word' instructions. How did it answer 'return the last word'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With the first word, 0 of 12 correct"
+        },
+        {
+          "id": "b",
+          "text": "It refused"
+        },
+        {
+          "id": "c",
+          "text": "With the second word"
+        },
+        {
+          "id": "d",
+          "text": "With the last word, 12 of 12 correct"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The narrow model returned the first word for every instruction (12/12 on 'first', 0/12 on all others) with a training loss of 0.000: it had learned the task, not instruction following."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the same toy, how did the mixed model do on the held-out phrasing of 'first'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 of 12, as for the held-out phrasing of last"
+        },
+        {
+          "id": "b",
+          "text": "12 of 12, matching its score on the seen phrasings"
+        },
+        {
+          "id": "c",
+          "text": "0 of 12, returning the whole list reversed"
+        },
+        {
+          "id": "d",
+          "text": "6 of 12, as for the seen phrasing of last"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "'Tell me the word at the start.' produced the reversed list. The held-out phrasings of 'last' and 'reverse' scored 8 and 10 of 12, so generalisation across phrasings was uneven with three training phrasings."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The mixed toy model never saw 'third word' in training. What did it do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 of 12, because it had learned positions in general"
+        },
+        {
+          "id": "b",
+          "text": "It refused to answer, because the task was never trained"
+        },
+        {
+          "id": "c",
+          "text": "0 of 12, answering as for a nearby trained instruction"
+        },
+        {
+          "id": "d",
+          "text": "6 of 12, because it generalised about half of the time"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For the example list it returned 'purple', the second word: it mapped the unfamiliar instruction to the nearest trained one."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Your serving stack uses the Instruct model but replies never stop. Which check does the lesson recommend first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Print eos_token and eos_token_id and confirm the engine stops on them"
+        },
+        {
+          "id": "b",
+          "text": "Retrain the model for more epochs on the same instruction data"
+        },
+        {
+          "id": "c",
+          "text": "Switch to the base model's tokenizer for the serving stack"
+        },
+        {
+          "id": "d",
+          "text": "Raise the sampling temperature until the replies end by chance"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Scenario 1: the stop condition must match the model's end-of-turn token; the Instruct generation config lists two ids. Render one conversation with add_generation_prompt to confirm the open assistant header."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "'A base model that ships a chat template has been instruction tuned.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The Qwen2.5-0.5B base checkpoint ships a ChatML template that differs from the Instruct one only in the default system sentence. A template is a formatting function and does not change the weights."
+    }
+  ]
+}
