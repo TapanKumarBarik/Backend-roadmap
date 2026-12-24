@@ -1,0 +1,507 @@
+{
+  "title": "GenAI Training 04: Compute budgets and Chinchilla optimality",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/04-compute-budgets-and-chinchilla-optimality/README.md",
+  "description": "Training compute as 6ND, the compute-optimal split from Kaplan and Hoffmann compared on four budgets, where 20 tokens per parameter comes from, the flat bottom of the loss at a fixed budget, the cost of over-training, the lifetime-cost argument, and an iso-compute run on a laptop.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "About how many FLOPs does training a dense Transformer with N parameters on D tokens need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 6ND: two per parameter per token forward and four backward"
+        },
+        {
+          "id": "b",
+          "text": "About 2ND, since only the forward pass touches every parameter"
+        },
+        {
+          "id": "c",
+          "text": "About 12ND, since the optimiser doubles the cost of the gradient"
+        },
+        {
+          "id": "d",
+          "text": "About ND squared, since attention compares every pair of tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "6ND matched GPT-3's published compute to 0.1%. Attention-score terms are left out, which Kaplan et al. note is small when d_model is much larger than n_ctx/12."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For a fixed budget C = 6ND, what does choosing the model size N determine?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The token count D = C / (6N), so the options form a one-parameter family"
+        },
+        {
+          "id": "b",
+          "text": "The learning rate, which must be proportional to N for the budget to hold"
+        },
+        {
+          "id": "c",
+          "text": "Nothing, since loss depends on the budget alone and not on how it is split"
+        },
+        {
+          "id": "d",
+          "text": "The number of epochs only, with the token count left free to choose"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Along that family the loss is U-shaped: small models cannot use the tokens, large ones see too few. The question is where the bottom is and how flat it is."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What exponents did Hoffmann et al.'s three methods find for the compute-optimal model size, N_opt proportional to C^a?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.00, 0.95 and 0.90, which put the whole budget on parameters"
+        },
+        {
+          "id": "b",
+          "text": "0.73, 0.73 and 0.73, which matched Kaplan et al. exactly"
+        },
+        {
+          "id": "c",
+          "text": "0.50, 0.49 and 0.46, against 0.73 for Kaplan et al."
+        },
+        {
+          "id": "d",
+          "text": "0.27, 0.25 and 0.30, which put almost the whole budget on data"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Table 2 of the paper gives 0.50 (0.488 to 0.502), 0.49 and 0.46 for parameters, and 0.50, 0.51 and 0.54 for tokens."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Where does the '20 tokens per parameter' rule of thumb come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is Kaplan et al.'s Equation 4.4 for avoiding overfitting"
+        },
+        {
+          "id": "b",
+          "text": "It is the ratio of Gopher's tokens to its parameters, 300B to 280B"
+        },
+        {
+          "id": "c",
+          "text": "It is stated as a theorem in the abstract of the Chinchilla paper itself"
+        },
+        {
+          "id": "d",
+          "text": "It is the ratio implied by Table 3: 20.0 at 400M, about 21 at 1T"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper does not state 20 as a rule; the table's tokens divided by parameters is 20.0, 20.2, 20.5, 22.4, 21.1, 21.1, 21.2, 21.2 and 21.6. Gopher's ratio was about 1.1."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Chinchilla and Gopher used about the same compute. How did they differ and what did the paper report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "70B on 1.4T tokens against 280B on 300B tokens; Gopher won on MMLU"
+        },
+        {
+          "id": "b",
+          "text": "70B on 300B tokens against 280B on 1.4T tokens; the two tied on all tasks"
+        },
+        {
+          "id": "c",
+          "text": "280B on 1.4T tokens against 70B on 300B tokens; Gopher won on most tasks"
+        },
+        {
+          "id": "d",
+          "text": "70B on 1.4T against 280B on 300B tokens; Chinchilla won nearly all tasks"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Chinchilla reached 67.5% on MMLU, over 7 points above Gopher, and is four times smaller to serve."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "At Gopher's budget (5.76e23 FLOPs), what did the program's Kaplan Table 6 row recommend, and why is it an upper estimate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 804B parameters on 216B tokens; the table gives parameters per token, so it is exact"
+        },
+        {
+          "id": "b",
+          "text": "About 804B parameters on 216B tokens; Cmin is a minimum compute, so using C overstates it"
+        },
+        {
+          "id": "c",
+          "text": "About 67B parameters on 1.5T tokens; Cmin counts embeddings, so using C understates it"
+        },
+        {
+          "id": "d",
+          "text": "About 8B parameters on 21T tokens; Cmin is the number of GPUs, so using C overstates it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Kaplan's Table 6 is in terms of Cmin, the minimum compute to reach a loss at small batch sizes, which is never more than the compute actually used. I could not reproduce the 4.68B the Chinchilla paper attributes to Kaplan at 1e21 FLOPs; direct use gave 7.8B."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "At a budget of 1e21 FLOPs, what did the Chinchilla Table 3 interpolation give, and how does it relate to the D = 20N rule?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1.8B parameters on 91B tokens, a ratio of about 50 tokens per parameter"
+        },
+        {
+          "id": "b",
+          "text": "About 29B parameters on 5.8B tokens, a ratio of about 0.2 tokens per parameter"
+        },
+        {
+          "id": "c",
+          "text": "About 7.8B parameters on 39B tokens, a ratio of about 5 tokens per parameter in all"
+        },
+        {
+          "id": "d",
+          "text": "About 2.9B parameters on 58B tokens, close to 20 tokens each"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Interpolating Table 3 gave 2.9B and 58.3B; D = 20N gave 2.9B and 57.7B. The 7.8B row is Kaplan's constants, and the 1.8B row is the closed form of the parametric fit."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "At Gopher's budget, how flat was the fitted loss along the fixed-compute curve?",
+      "options": [
+        {
+          "id": "a",
+          "text": "From 25B to 70B parameters it moved about 0.007, lowest near 35B"
+        },
+        {
+          "id": "b",
+          "text": "It fell steadily with model size, so the biggest model was the best"
+        },
+        {
+          "id": "c",
+          "text": "It rose by more than 1.0 nats whenever the model size was doubled or halved"
+        },
+        {
+          "id": "d",
+          "text": "It was exactly constant for every model size from 1B up to 1T parameters"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The values were 1.932 at 24.7B, 1.931 at 35B, 1.933 at 49.5B and 1.938 at 70B, with 1.984 at 280B and 1.951 at 8.8B."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The lesson's 1e22-FLOP example gave 2.145 for a 3B model, 2.139 for 6B and 2.146 for 9.1B (D = 20N). What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 9.1B model is clearly best, because it matches the 20 tokens per parameter rule"
+        },
+        {
+          "id": "b",
+          "text": "The three are within 0.007, so serving cost can decide among them"
+        },
+        {
+          "id": "c",
+          "text": "The losses are meaningless, because the formula has no free parameters"
+        },
+        {
+          "id": "d",
+          "text": "The 3B model is invalid, since its tokens per parameter are far above 20 in the table"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 3B model costs a third as many FLOPs to serve as the 9.1B one. These losses come from the fitted formula, used partly outside its fitted range, so they are an illustration."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "For the formula's loss, an 8B model on 15T tokens matched a 60B model at 20 tokens per parameter. What was the compute comparison?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The two used identical compute, since the predicted loss was the same for both"
+        },
+        {
+          "id": "b",
+          "text": "The 8B run used about 4.3e23 FLOPs against 7.2e23, so it is also cheaper to train"
+        },
+        {
+          "id": "c",
+          "text": "About 7.2e23 FLOPs against 4.3e23, for a model 7.5 times smaller"
+        },
+        {
+          "id": "d",
+          "text": "The 8B run used about 7.2e25 FLOPs against 4.3e23, which made it impractical to run"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "6 x 8e9 x 15e12 = 7.2e23 against 6 x 60e9 x 1.2e12 = 4.3e23: about 1.7 times more training compute for the same predicted loss. It is an extrapolation of a fit to 1,875 tokens per parameter."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lifetime-cost program, what happened to the cheapest model as the number of served tokens grew from none to 1e14?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stayed at 70B parameters, since the target loss did not change"
+        },
+        {
+          "id": "b",
+          "text": "It shrank from 70B to 29.9B parameters on the same 1.4T tokens"
+        },
+        {
+          "id": "c",
+          "text": "It grew from 8.8B to 29.9B parameters, since serving rewards capacity"
+        },
+        {
+          "id": "d",
+          "text": "It shrank from 29.9B to 8.8B parameters, on 2.7T then 20T tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The cost was 6ND for training plus 2N per token served. Total FLOPs at 1e14 tokens were 19% of the 70B reference's."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did Sardana and Frankle (2023) test beyond their formula?",
+      "options": [
+        {
+          "id": "a",
+          "text": "400 models of 70M to 16B parameters on 5 to 500 billion tokens"
+        },
+        {
+          "id": "b",
+          "text": "47 models, 150M to 6B parameters, up to 10,000 tokens each, still improving"
+        },
+        {
+          "id": "c",
+          "text": "A single 70B model trained for 1.4T tokens, which matched the Chinchilla run"
+        },
+        {
+          "id": "d",
+          "text": "Llama 3 405B, which they re-trained on 15.6T tokens of their own"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 400-model sweep is Hoffmann et al.'s. Sardana and Frankle report that quality keeps improving to extreme token ratios."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the tokens-per-parameter ratio of Llama 3 8B, and of the Llama 3 405B flagship?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 18,750 for 8B and about 385 for 405B, with the same 15T tokens each"
+        },
+        {
+          "id": "b",
+          "text": "About 1,875 for 8B on 15T tokens, about 38.5 for 405B on 15.6T"
+        },
+        {
+          "id": "c",
+          "text": "About 187 for 8B and about 3.85 for 405B, with the same 15T tokens each"
+        },
+        {
+          "id": "d",
+          "text": "About 20 for both, since both follow Chinchilla's rule exactly"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "15e12 / 8e9 = 1,875 and 15.6e12 / 405e9 = 38.5. The paper says the 405B size is approximately compute-optimal on its data, while the smaller models are trained far past that."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What limitations did Hoffmann et al. list for their own method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No real training runs, since all of the results were simulated from the formula"
+        },
+        {
+          "id": "b",
+          "text": "Only two big runs, an assumed power-law frontier, and under one epoch of data"
+        },
+        {
+          "id": "c",
+          "text": "Training on a single dataset in a single language with a single seed only"
+        },
+        {
+          "id": "d",
+          "text": "Models only up to 1B parameters, so nothing could be said about a 70B model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper says Chinchilla and Gopher are the only two comparable large runs, that the frontier may be overestimating optimal sizes at high budgets, and that all runs used less than an epoch."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How did the lesson's iso-compute run keep the compute fixed while changing the model size?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It froze the embedding layer in the larger models to equalise the FLOPs"
+        },
+        {
+          "id": "b",
+          "text": "It trained wider models for more steps, so each used the same wall-clock time"
+        },
+        {
+          "id": "c",
+          "text": "It set the step count so that 6 x N x tokens was the same for every width"
+        },
+        {
+          "id": "d",
+          "text": "It trained every width for 600 steps and reported loss per FLOP afterwards"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With N non-embedding parameters and D tokens, a fixed C means D = C / 6N: the width-16 model got about 9,000 steps and the width-128 model about 150."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What did Hoffmann et al. conclude about the learning-rate schedule, which Kaplan et al. had held fixed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A constant learning rate gives the best final loss at every model size tested"
+        },
+        {
+          "id": "b",
+          "text": "The schedule has no measurable effect on the loss of a model of any size at all"
+        },
+        {
+          "id": "c",
+          "text": "A cosine schedule as long as the training run gives the best final loss"
+        },
+        {
+          "id": "d",
+          "text": "The longest possible schedule is best, even for a short run of tokens or steps"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "They found the points on the loss frontier lie within the last 15% of training, and suggest decaying 10 times over about D tokens."
+    },
+    {
+      "id": "q17",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Chinchilla paper reports Chinchilla beat Gopher on nearly every measured task"
+        },
+        {
+          "id": "b",
+          "text": "Using 20 tokens per parameter as an optimum ignores how much the model will be served"
+        },
+        {
+          "id": "c",
+          "text": "The lesson's formula-based losses are measurements of real 8B and 60B training runs"
+        },
+        {
+          "id": "d",
+          "text": "The paper proves that 20 tokens per parameter is optimal for every budget"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "The ratio is read off a table, and the lesson's losses come from a fitted formula used outside its range, so they are illustrations rather than measurements."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: a model trained on 1,875 tokens per parameter is, by definition, a mistake because it is not compute-optimal.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Compute-optimal means minimum loss for training compute only. For a model that serves a lot of tokens, a smaller, longer-trained model can cost less over its life, which is how Llama 3 8B is built."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: the Llama 3 paper chose 405B parameters because its fitted scaling law gave exactly 405B.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Its extrapolation suggested 402B parameters on 16.55T tokens, and the IsoFLOPs curves were flat enough that a small change in the trade-off did not matter, so it chose 405B."
+    }
+  ]
+}
