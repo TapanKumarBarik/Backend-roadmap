@@ -1,941 +1,940 @@
 # Module 08: FlashAttention and Memory-Efficient Kernels
 
-> **Prerequisites:** [Module 03: Memory Hierarchy and Bandwidth](../03-memory-hierarchy-and-bandwidth/README.md), [Module 07: Mixed Precision Training](../07-mixed-precision-training/README.md), [Module 06: Scaled Dot-Product Attention](../../02-transformer-architecture/06-scaled-dot-product-attention/README.md), and [Module 07: Attention Masks and Causal Masking](../../02-transformer-architecture/07-attention-masks-and-causal-masking/README.md)  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** AI Systems Engineers, GPU Kernel Engineers, ML Infrastructure Architects
+> **Difficulty**: Advanced | **Estimated Time**: 55m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of IO-Aware Kernels**  
-> Standard attention is slow because it materializes and shuttles the huge $N \times N$ score and probability matrices between slow HBM and fast on-chip SRAM; FlashAttention computes the exact same mathematical result tile-by-tile inside on-chip SRAM using an **online softmax**, reducing extra memory from $\mathcal{O}(N^2)$ to $\mathcal{O}(N)$ and shrinking HBM traffic by an order of magnitude while leaving matmul FLOPs ($4N^2d$) and quadratic compute growth unchanged.
+> **The Golden Rule of FlashAttention**
+> **Attention is limited by how much data moves between the GPU's big slow memory and its small fast memory, not by arithmetic.** The standard implementation writes the N x N score matrix to slow memory and reads it back several times. FlashAttention computes exactly the same numbers in small tiles that stay in fast memory, using an *online softmax* that needs no second look at the data, so the N x N matrix is never stored. The answer does not change. The extra memory drops from quadratic to linear in the sequence length, and the traffic to slow memory drops by a constant factor that depends on the size of the fast memory.
 
 ---
 
-## Why This Matters
+## 1. The question this lesson answers
 
-You are in **Track 05: GPUs & GenAI Hardware**. This module applies the hardware realities of Modules 03–07 to the operation that dominates long-context transformers: **attention**. At long sequence lengths, the $N \times N$ score matrix—not the model weights—decides whether a training run or inference batch fits in VRAM and how fast it executes. The core engineering pattern (tiling data into fast on-chip SRAM, fusing operations, and writing results back once) is the template for nearly every high-performance GPU kernel.
+Attention is two matrix multiplies and a softmax. Yet at long sequence lengths it is the part of a Transformer that runs out of GPU memory first, and it is slow even before it does. This module answers: **why is the arithmetic not the problem, what exactly does FlashAttention change, and how can you check on your own machine that it did?**
 
-**After this module you can:**
-- Explain why standard attention is throttled by HBM bandwidth rather than Tensor Core arithmetic.
-- Implement an online (streaming) softmax and a tiled attention loop, and prove they match standard attention to floating-point tolerance.
-- Count HBM byte traffic for both approaches and distinguish what FlashAttention changes (memory, HBM IO) from what it leaves unchanged (matmul FLOPs, $\mathcal{O}(N^2)$ scaling).
-- Ensure framework calls such as PyTorch's `torch.nn.functional.scaled_dot_product_attention` dispatch to fused FlashAttention kernels rather than silently falling back to unfused math.
+After this module you will be able to:
+
+- Compute the size of the attention score matrix for a given model and context length from its `config.json`, and say when it will not fit.
+- Explain, with the arithmetic-intensity number, why the three steps of standard attention are memory-bound on a GPU.
+- Derive the online softmax update by hand and say why dropping its rescale term gives a wrong answer.
+- Walk through the FlashAttention forward algorithm (tiles of K and V in the outer loop, tiles of Q in the inner loop), and count its reads and writes against the standard algorithm's.
+- State what FlashAttention does *not* change (the result, the matmul FLOPs, the quadratic compute) and what it changes (extra memory, traffic to slow memory).
+- Check which attention kernel a library call actually used on your machine, and what happens to a row with no allowed keys.
+
+The two papers behind this module are read here with their tables and theorems named: Dao et al., *FlashAttention* (2022, [arXiv:2205.14135](https://arxiv.org/abs/2205.14135)) and Milakov and Gimelshein, *Online normalizer calculation for softmax* (2018, [arXiv:1805.02867](https://arxiv.org/abs/1805.02867)). Pure-Python programs use only the standard library, so the Run button works on them. PyTorch programs ran on this machine's GPU (an RTX PRO 500 Blackwell laptop GPU, 6,113 MiB, torch 2.14.1 for CUDA 13.0) on 2026-12-24 and are plain blocks.
 
 ---
 
-## 1. Visual Mental Models & Hardware IO-Awareness
+## 2. Visual Mental Models
 
-### Where the Time Goes in Standard Attention
+### Two memories, and which one the matrix lives in
 
-Attention executes three steps (derived in Track 02):
-1. $S = QK^T / \sqrt{d}$
-2. $P = \text{softmax}(S)$ (row-wise)
-3. $O = PV$
+A GPU has a small, very fast on-chip memory (SRAM: registers and shared memory) and a large, slower off-chip memory (HBM, the "VRAM" you buy). The FlashAttention paper's Figure 1 gives A100 numbers: SRAM about 19 TB/s with 20 MB in total, HBM about 1.5 TB/s with 40 GB. NVIDIA's A100 data sheet lists the 80 GB part's HBM bandwidth as 2,039 GB/s. Everything big (the weights, the key-value cache, the N x N matrix) lives in HBM. A computation is fast when it works on a block that fits in SRAM and slow when it keeps going back to HBM.
 
-Here $Q, K, V, O \in \mathbb{R}^{N \times d}$ where $N$ is the sequence length and $d$ is the head dimension (typically $64$–$128$), while $S$ and $P$ are **$N \times N$**. On a GPU, an unfused implementation launches separate kernels for each operation. Every kernel reads inputs from **HBM** (High Bandwidth Memory, the GPU's main VRAM), executes on chip, and writes outputs back to HBM. Consequently, $S$ is written and read back, and $P$ is written and read back.
+### Standard attention is three round trips through HBM
 
-Per head, per sequence in FP16/BF16 ($d = 64$, 2 bytes/element):
-
-```text
-      N    Q,K,V,O      S (N*N)        S + P  (S+P)/QKVO
-   1024     0.5 MiB        2 MiB        4 MiB          8x
-   4096     2.0 MiB       32 MiB       64 MiB         32x
-  16384     8.0 MiB      512 MiB    1,024 MiB        128x
-  65536    32.0 MiB    8,192 MiB   16,384 MiB        512x
-
-A100 balance point: 153 FLOPs per HBM byte
-softmax over S: ~1.25 FLOPs per HBM byte (assumed 5 FLOPs/element)
--> at most ~0.8% of peak compute is usable; memory sets the time
-```
-
-At $N = 4096$, $S + P$ is $32\times$ larger than $Q, K, V, O$ combined; at $N = 65{,}536$, it is $512\times$ larger ($16\,\text{GiB}$ per head per sequence!). This creates both a **VRAM capacity cliff** and a **bandwidth bottleneck**.
-
-### Compute-Bound vs. Memory-Bound & Arithmetic Intensity
-
-An operation is **compute-bound** when arithmetic limits speed, and **memory-bound** when byte movement limits speed. The threshold is **arithmetic intensity** ($\text{FLOPs} / \text{byte moved}$). According to NVIDIA's [A100 Tensor Core GPU datasheet](https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf), an A100 80GB SXM delivers $312\,\text{TFLOPS}$ dense BF16/FP16 and $2{,}039\,\text{GB/s}$ HBM bandwidth, yielding a ridge/balance point of **$153\text{ FLOPs/byte}$**. Large matrix multiplications (`GEMM`) easily exceed $153\text{ FLOPs/byte}$, whereas elementwise/reduction operations like `softmax` perform $\sim 1.25\text{ FLOPs/byte}$—leaving $>99\%$ of Tensor Cores idle waiting on HBM.
-
-> [!NOTE]
-> **Warehouse vs. Desk Mental Model**  
-> HBM is a huge warehouse across town: high capacity, slow round trips. On-chip SRAM is the desk right in front of you: tiny, but near-instant. Standard attention trucks the entire $N \times N$ pile of paper back and forth to the warehouse twice. FlashAttention processes one desk-sized tile stack at a time and never writes $S$ or $P$ to the warehouse at all.
-
-**Standard Attention (Unfused 3+ Kernels, 2 N x N HBM Round Trips)**
+Each step reads its input from HBM and writes its output back, and the middle two outputs are N x N:
 
 ```mermaid
 flowchart TD
-    HBM1["HBM: Q, K, V"] --> K1["Kernel 1: S = QK^T/sqrt(d) -> Write S (N x N) to HBM"]
-    K1 --> K2["Kernel 2: P = softmax(S) -> Write P (N x N) to HBM"]
-    K2 --> K3["Kernel 3: O = P*V -> Write O to HBM"]
+    A["Read Q and K from HBM"] --> B["S = Q K^T<br/>write N x N to HBM"]
+    B --> C["Read S, softmax<br/>write P (N x N) to HBM"]
+    C --> D["Read P and V<br/>write O to HBM"]
 ```
 
-**FlashAttention (Single Fused IO-Aware Kernel)**
+This is Algorithm 0 of the paper. Both N x N matrices are written once and read once, so the traffic is about $4N^2$ elements, and the storage is $2N^2$.
+
+### FlashAttention keeps the tile on chip
+
+The outer loop takes a block of K and V into SRAM. The inner loop streams blocks of Q through it, computes the small score tile on chip, and folds it into the running output with the online softmax. Only O and two numbers per row (the running maximum and sum) ever go back to HBM:
 
 ```mermaid
 flowchart TD
-    HBM2["HBM: Q, K, V, running O, l, m"] -->|"Load tiles"| SRAM["On-Chip SRAM: K_j, V_j & Q_i, O_i, m_i, l_i"]
-    SRAM --> Fused["Fused Tile S_ij, Online Softmax, Acc O_i"]
-    Fused -->|"Write O_i, l_i, m_i"| HBM2
+    K["Load a block of K, V<br/>into SRAM (outer loop)"] --> Q["Load a block of Q, O, m, l<br/>(inner loop)"]
+    Q --> T["Tile of S on chip<br/>exp, row sums, rescale"]
+    T --> W["Write the updated O, m, l<br/>to HBM"]
+    W -- next Q block --> Q
 ```
 
-### IO-Awareness: Counting Bytes Moved
-
-An **IO-aware** algorithm minimizes data movement across the slow HBM boundary. From the FlashAttention paper (Dao et al., 2022), an A100 holds $40$–$80\,\text{GB}$ of HBM at $1.5$–$2.0\,\text{TB/s}$, and $192\,\text{KB}$ of on-chip SRAM per streaming multiprocessor ($108$ SMs) at $\sim 19\,\text{TB/s}$ (about $10\times$ faster and orders of magnitude smaller).
-
-Theorem 2 of the paper proves:
-- **Standard attention HBM accesses:** $\Theta(Nd + N^2)$
-- **FlashAttention HBM accesses:** $\Theta\!\left(\frac{N^2 d^2}{M}\right)$ where $M$ is on-chip SRAM size.
-
-With $d \in [64, 128]$ and $M \approx 100\,\text{KB}$, $d^2 \ll M$, making HBM traffic many times smaller. Notice both remain proportional to $N^2$—FlashAttention shrinks the constant factor dramatically, not the quadratic exponent.
-
-### Tiling and Online Softmax
-
-To tile attention, we load blocks of $K$ and $V$ into SRAM and compute against blocks of $Q$. The mathematical obstacle is `softmax`, which requires the global row maximum (for numerical stability) and the global row sum of $\exp(\text{score} - \max)$.
-
-The solution is **online softmax** (Milakov & Gimelshein, 2018): maintain two running statistics per row—the running maximum $m$ and the running exponential sum $l$—and rescale prior partial accumulations whenever a new tile arrives:
+### Which parts of the N x N matrix exist where
 
 ```text
-new chunk of scores c:
-    m_new = max(m, max(c))
-    l_new = l * e^(m - m_new)  +  sum(e^(c - m_new))     <- old sum is rescaled to the new max
+  standard                         FlashAttention
+  +-------------------+            +---+---+---+---+
+  |                   |            |###|   |   |   |   ### = the one tile of S in SRAM now
+  |   all of S        |            +---+---+---+---+       (Br x Bc numbers, then discarded)
+  |   written to HBM  |            |   |   |   |   |
+  |   then all of P   |            +---+---+---+---+   the rest of the matrix is never stored:
+  |                   |            |   |   |   |   |   its rows are summarised by m and l
+  +-------------------+            +---+---+---+---+
+   2 N^2 numbers in HBM             2 N numbers in HBM (m and l)
 ```
-
-If the maximum does not increase, $e^{m - m_{\text{new}}} = 1$ and no rescaling occurs; if a larger score appears, prior partial sums and the running output block $O_i$ are multiplied down by $e^{m - m_{\text{new}}}$ before adding the new tile's $P_{\text{tile}} V_j$, and dividing by $l_{\text{new}}$ (or once at the very end in FlashAttention-2).
-
-In Algorithm 1 of the original paper, block sizes are chosen so $Q, K, V, O$ tiles and the $B_r \times B_c$ score tile fit inside SRAM budget $M$:
-$$B_c = \left\lceil \frac{M}{4d} \right\rceil, \qquad B_r = \min(B_c, d)$$
-
-```text
-FLASHATTENTION TILING LOOP (Algorithm 1: outer K/V blocks j, inner Q blocks i)
-
-  HBM                                           SRAM (on chip, ~100 KB)
- ┌─────────────────────────┐                   ┌─────────────────────────────┐
- │ K, V     read once      │ ── block j ─────► │ K_j, V_j         (Bc x d)   │
- │ Q, O, m, l  re-read for │ ── block i ─────► │ Q_i, O_i         (Br x d)   │
- │ each outer step j       │                   │ S_ij = Q_i.K_j^T (Br x Bc)  │
- │                         │ ◄─ O_i, m, l ──── │ online update of m, l, O_i  │
- └─────────────────────────┘                   └─────────────────────────────┘
- never stored in HBM: S and P (N x N)
-```
-
-> [!WARNING]
-> **Quadratic Compute Still Applies**  
-> Saying *"FlashAttention makes attention $\mathcal{O}(N)$"* is incorrect. Its **extra memory** is $\mathcal{O}(N)$, but its **compute** remains quadratic ($4N^2d$ forward matmul FLOPs) and its HBM traffic still grows quadratically with $N$ (our Step 5 experiment measures a $3.94\times$ growth when $N$ doubles). FlashAttention makes long sequences fit and run much faster; it does not eliminate quadratic compute scaling.
-
-### Backward Pass Recomputation & Related Advances
-
-- **Backward Pass Recomputation:** Standard training retains $P \in \mathbb{R}^{N \times N}$ for backpropagation. FlashAttention stores only $O$ and one scalar statistic per row—the log-sum-exp $L = m + \log(l)$ (as formulated in FlashAttention-2). During the backward pass, each tile of $P$ is recomputed on chip as $\exp(S_{\text{tile}} - L)$ from $Q$ and $K$. This selective gradient checkpointing trades $\sim 13\%$–$17\%$ more arithmetic (one extra $QK^T$ recomputation) to avoid $\mathcal{O}(N^2)$ HBM storage and bandwidth.
-- **FlashAttention-2 (Dao, 2023):** Swaps the loop order (outer loop over $Q$ blocks, inner loop over $K/V$ blocks) to parallelize cleanly across sequence length and thread blocks, delays division by $l$ until the end of the inner loop, and improves warp partitioning for $\sim 2\times$ speedup over v1 on A100.
-- **Rabe & Staats (2021):** Independently proved exact attention needs only $\mathcal{O}(\log N)$ or $\mathcal{O}(1)$ intermediate memory via chunked scanning while time remains quadratic.
-- **Framework Integration:** PyTorch's `torch.nn.functional.scaled_dot_product_attention` dispatches automatically to fused FlashAttention or memory-efficient kernels on supported CUDA GPUs and dtypes.
 
 ---
 
-## 2. Systematic Architecture Comparison Matrix
+## 3. The Mechanics
 
-| Metric / Property | Standard Attention (Unfused) | FlashAttention v1 | FlashAttention-2 |
-| :--- | :--- | :--- | :--- |
-| **Mathematical Output** | Exact | Exact (to float rounding tolerance) | Exact (to float rounding tolerance) |
-| **Extra HBM Memory Beyond $Q, K, V, O$** | $\mathcal{O}(N^2)$ (stores $S, P$) | $\mathcal{O}(N)$ (stores $m, l$ stats) | $\mathcal{O}(N)$ (single $L = m + \log l$ per row) |
-| **HBM Access Complexity** | $\Theta(Nd + N^2)$ | $\Theta(N^2 d^2 / M)$ | $\Theta(N^2 d^2 / M)$ (fewer non-matmul ops) |
-| **Forward Matmul FLOPs** | $4N^2 d$ | $4N^2 d$ (identical) | $4N^2 d$ (identical) |
-| **Backward Activation Storage** | Full $N \times N$ matrix $P$ | $O$ + $(m, l)$; recomputes $S, P$ in SRAM | $O$ + $L$; recomputes $S, P$ in SRAM |
-| **Loop Parallelization Axis** | Separate kernels per step | Outer K/V loop, parallel across batch/heads | Outer Q loop, parallel across batch/heads/seq |
-| **A100 Paper Benchmark (GPT-2 Med, $N=1024$)** | 66.6 GFLOPs, 40.3 GB HBM, 41.7 ms | 75.2 GFLOPs, 4.4 GB HBM, 7.3 ms | ~2x faster than v1 (higher Tensor Core occupancy) |
+### What attention computes, and what makes it slow
+
+For one head with query, key and value matrices $Q, K, V \in \mathbb{R}^{N \times d}$:
+
+$$S = \frac{Q K^\top}{\sqrt{d}}, \qquad P = \mathrm{softmax}(S) \ \text{(row by row)}, \qquad O = P V.$$
+
+The two matrix multiplies cost $2N^2 d$ FLOPs each and the softmax a few FLOPs per element of an $N \times N$ matrix. The paper's Section 2.2 describes the standard implementation as "materializing" $S$ and $P$ in HBM, an $O(N^2)$ memory cost, and observes that softmax and the element-wise operations around it (masking, dropout) are memory-bound, so the number of memory accesses becomes wall-clock time.
+
+The A100 numbers make the point. Its data sheet gives 312 TFLOPS (FP16/BF16 Tensor Core, dense) and 2,039 GB/s of HBM bandwidth for the 80 GB SXM part, so the machine can do $312 \times 10^{12} / 2{,}039 \times 10^{9} \approx 153$ FLOPs for every byte it moves before arithmetic becomes the limit. A step that does fewer FLOPs per byte than that is *memory-bound*. Program 3 below computes it for each step of standard attention at $N = 4{,}096$, $d = 64$: $S = QK^\top$ does 62 FLOPs per byte, the softmax about 1.2 (assuming roughly 5 FLOPs per element), $PV$ 62. All three are below 153.
+
+### Online softmax: the identity that makes tiling possible
+
+A softmax needs the whole row: the maximum (for stability) and the sum of exponentials. The classical "safe" version reads the row three times: once for the maximum, once for the sum, once to divide. Milakov and Gimelshein show the first two passes can be merged. Keep a running maximum $m$ and a running sum $d$ of $e^{x_i - m}$. When a new chunk $c$ arrives:
+
+$$m_{new} = \max(m, \max c), \qquad d_{new} = d \cdot e^{\,m - m_{new}} + \sum_{x \in c} e^{\,x - m_{new}}.$$
+
+If the maximum did not change the factor is 1 and nothing is rescaled. If it rose, everything accumulated so far is multiplied by $e^{m - m_{new}} < 1$, which re-expresses the old sum relative to the new maximum. The paper counts memory accesses per element: safe softmax does 4 (three reads and one write) and online softmax 3, and they report up to 1.3x for softmax alone. Program 1 counts both and verifies that the online result matches the three-pass result to $10^{-16}$.
+
+The same identity works on *partial results with outputs attached*, which is what attention needs. If a row of $O$ so far is $O = \sum_j e^{x_j - m} v_j / d$, then after a new tile with maximum $\tilde m$, sum $\tilde l$ and unnormalised partial output $\tilde P V$ the new output is
+
+$$O_{new} = \frac{d \, e^{\,m - m_{new}} \, O + e^{\,\tilde m - m_{new}} \, \tilde P V}{d_{new}}.$$
+
+This is line 12 of the paper's Algorithm 1. It lets a row of the output be built tile by tile, in any order of tiles, without ever holding the whole row of $S$.
+
+### The FlashAttention forward pass (Algorithm 1)
+
+Given on-chip memory of $M$ elements, the paper sets the block sizes $B_c = \lceil M / 4d \rceil$ and $B_r = \min(B_c, d)$ (so that tiles of $K_j, V_j, Q_i, O_i$ and the score tile fit). Then:
+
+1. Initialise $O = 0$, $\ell = 0$, $m = -\infty$ in HBM.
+2. For each block $j$ of K and V ($T_c = \lceil N / B_c \rceil$ blocks): load $K_j, V_j$ into SRAM.
+3. For each block $i$ of Q ($T_r = \lceil N / B_r \rceil$ blocks): load $Q_i, O_i, \ell_i, m_i$; compute the tile $S_{ij} = Q_i K_j^\top$ on chip; compute its row maxima $\tilde m$, exponentials $\tilde P$ and row sums $\tilde \ell$; update $m_{new}, \ell_{new}$; write $O_i \leftarrow$ the rescaled mix above, and $\ell_{new}, m_{new}$, back to HBM.
+
+All the work between loading and writing happens in a single fused CUDA kernel in the paper's implementation, so no intermediate tensor is written to HBM. Program 2 implements these loops in plain Python and counts every element it loads or stores.
+
+### What the paper proves
+
+- **Theorem 1:** Algorithm 1 returns $O = \mathrm{softmax}(QK^\top)V$ with $O(N^2 d)$ FLOPs and needs $O(N)$ additional memory beyond the inputs and output. The result is exact, not an approximation.
+- **Theorem 2:** for $d \le M \le Nd$, standard attention needs $\Theta(Nd + N^2)$ HBM accesses and FlashAttention $\Theta(N^2 d^2 M^{-1})$. For typical values ($d$ between 64 and 128, $M$ around 100 KB), $d^2$ is many times smaller than $M$, so FlashAttention makes many times fewer accesses. Note that it is still *quadratic in N*: it divides the quadratic traffic by $M / d^2$.
+- **Proposition 3:** no exact attention algorithm can achieve $o(N^2 d^2 M^{-1})$ accesses for all $M$ in that range, so the bound is tight.
+- **Backward pass:** the standard backward pass needs $P$. FlashAttention does not store it: it keeps $O$ and the row statistics $(m, \ell)$ and recomputes the tiles of $S$ and $P$ on chip from $Q, K, V$, a form of selective gradient checkpointing that costs extra FLOPs but reduces HBM traffic (the paper's Figure 2 left shows 75.2 GFLOPs against 66.6 for standard attention, yet 4.4 GB of HBM reads and writes against 40.3 GB and 7.3 ms against 41.7 ms, for forward plus backward of GPT-2 medium's attention on an A100: sequence length 1,024, head dimension 64, 16 heads, batch 64).
+
+### What does not change
+
+The output (to rounding), the matmul FLOPs ($4N^2 d$ for the forward pass in both versions; Program 2 counts 43,808 in both for $N = 37$, $d = 8$), and the quadratic growth of compute and of traffic with $N$. "FlashAttention makes attention linear" is wrong in two ways: the extra *memory* is linear, the *time* is still quadratic.
+
+### FlashAttention-2
+
+FlashAttention-2 (Dao, 2023, [arXiv:2307.08691](https://arxiv.org/abs/2307.08691)) keeps the algorithm and fixes how work is divided on the GPU. The abstract says FlashAttention reached only 25-40% of the theoretical maximum FLOPs/s, blames "suboptimal work partitioning between different thread blocks and warps", and makes three changes: fewer non-matmul FLOPs, parallelism over the sequence length even for a single head, and a different split of work between warps. It reports about 2x over FlashAttention, 50-73% of the theoretical maximum on an A100, and up to 225 TFLOPs/s per A100 (72% model FLOPs utilisation) end to end for GPT-style models. Its reason for cutting non-matmul FLOPs is the same ratio as above: the A100 does 312 TFLOPs/s of FP16/BF16 matmul but 19.5 TFLOPs/s of other FP32 work, "each non-matmul FLOP is 16x more expensive than a matmul FLOP".
+
+### Reported end-to-end results (the paper's own, A100 GPUs)
+
+| Result | Number | Where in the paper |
+| :--- | :--- | :--- |
+| BERT-large to 72.0% masked-LM accuracy, 8 x A100, 10 runs | 17.4 +/- 1.4 min with FlashAttention against 20.0 +/- 1.5 min for the MLPerf 1.1 record | Table 1 |
+| GPT-2 small on OpenWebText, 8 x A100 | 2.7 days (3.5x) against 9.5 days for Hugging Face and 4.7 days for Megatron-LM, same perplexity 18.2 | Table 2 |
+| GPT-2 medium | 6.9 days (3.0x) against 21.0 (Hugging Face) and 11.5 (Megatron-LM), perplexity 14.3 | Table 2 |
+| Long-range arena, average speed-up over standard attention | 2.4x | Table 3 |
+| GPT-2 small with 4K context against Megatron-LM with 1K | 30% faster training and 0.7 lower perplexity (17.5 against 18.2) | Table 4 |
 
 ---
 
-## 3. Verified Python IO & Accuracy Experiments
+## 4. Worked Example
 
 > [!NOTE]
-> The NumPy scripts below execute on CPU via Python tile loops, so wall-clock timing reflects Python loop overhead rather than GPU SRAM speed. What they verify rigorously is exact mathematical equivalence, float tolerance behavior, HBM element traffic counts, and peak allocation scaling.
+> **Constructed, not a real incident.** The scenario is invented to put numbers on one decision. The model shapes come from the real `config.json` files read in the CLI section; every figure is computed by a program in this lesson.
 
-All scripts run with Python 3.13 + NumPy 2.4.6. Save Step 1 as `attention_lib.py` in the same folder as the remaining scripts.
+**Setup.** A team wants to serve a 7B model on a 32,768-token prompt. The model has 32 query heads of width 128 (Mistral-7B-v0.1's configuration: hidden size 4,096, `max_position_embeddings` 32,768). A colleague writes attention the textbook way, as three tensor operations in PyTorch.
 
-### Step 1: Attention Library (`attention_lib.py`)
+**What the arithmetic says.** The score matrix for one head is $32{,}768^2$ numbers, 2 bytes each in FP16: 2,048 MiB. All 32 heads of one layer: 64 GiB. The softmax then writes a second matrix of the same size. That is before any weights (14.5 GB in BF16, from Module 06) and on a single sequence. No GPU with 80 GB holds S, P and the model together; the 6 GiB laptop GPU used for the measurements in this lesson is far smaller. The fused kernel's extra memory for the same layer is two FP32 numbers per row per head: $2 \times 32{,}768 \times 4$ bytes = 256 KiB per head. The same head's Q, K, V and O tensors are 32 MiB, and $S$ is 64 times larger than all four put together (Program 3's first table).
 
-```python
-import numpy as np
+**Why it is also slow.** Per head, with $N = 4{,}096$ and $d = 64$ for a smaller case: $S = QK^\top$ moves 34.6 MB of HBM traffic for 2.15 GFLOPs, the softmax moves 67.1 MB for 0.08 GFLOPs, and $PV$ moves 34.6 MB for 2.15 GFLOPs. On the A100's 2,039 GB/s that traffic alone is at least 17.0, 32.9 and 17.0 microseconds, while the arithmetic would take 6.9, 0.3 and 6.9 microseconds at peak. These are lower bounds computed from specification numbers (not measurements), and they say the same thing as the intensity figures: time is spent moving data.
 
+**What the fused kernel changes.** The same attention, computed tile by tile, has no $S$ and no $P$ in HBM. On this machine the measurement in Program 4 shows it directly: at $N = 8{,}192$ with 8 heads, the textbook version needed 2,056 MiB of extra memory and the fused kernel 8 MiB.
 
-def softmax(x, axis=-1):
-    z = x - x.max(axis=axis, keepdims=True)      # subtract the row max for stability
-    e = np.exp(z)
-    return e / e.sum(axis=axis, keepdims=True)
+---
 
+## 5. Runnable Python Example
 
-def standard_attention(Q, K, V, causal=False):
-    """Three separate steps, each of which would be its own kernel on a GPU:
-    S = QK^T/sqrt(d), P = softmax(S), O = PV.  S and P are N x N."""
-    N, d = Q.shape
-    S = (Q @ K.T) / np.sqrt(d)
-    if causal:
-        S = np.where(np.tril(np.ones((N, N), dtype=bool)), S, -np.inf)
-    P = softmax(S)
-    return P @ V, S, P
+Three pure-Python programs; the outputs below are pasted from a run on 2026-12-24 with Python 3.13.
 
+### Program 1: online softmax, with a memory-access counter
 
-def block_sizes(M, d):
-    """Block sizes from the FlashAttention paper (Algorithm 1): M is the
-    on-chip SRAM size measured in elements, d is the head dimension."""
-    Bc = -(-M // (4 * d))            # ceil(M / 4d)
-    Br = min(Bc, d)
-    return Br, Bc
-
-
-def flash_attention(Q, K, V, Br, Bc, causal=False, stats=None):
-    """Tiled exact attention with an online softmax (paper's Algorithm 1).
-    O, l, m live in 'HBM' (ordinary arrays); every tile is copied into locals
-    ('SRAM'), worked on, and written back.  `stats` counts element traffic."""
-    N, d = Q.shape
-    scale = 1.0 / np.sqrt(d)
-    O = np.zeros((N, d), dtype=Q.dtype)           # output so far
-    l = np.zeros(N, dtype=Q.dtype)                # running softmax denominator
-    m = np.full(N, -np.inf, dtype=Q.dtype)        # running row maximum
-    for j in range(0, N, Bc):                     # outer loop: blocks of K and V
-        Kj, Vj = K[j:j + Bc], V[j:j + Bc]
-        if stats is not None:
-            stats["reads"] += Kj.size + Vj.size
-        for i in range(0, N, Br):                 # inner loop: blocks of Q
-            if causal and j > i + Br - 1:
-                continue                          # whole tile is above the diagonal
-            Qi, Oi, li, mi = Q[i:i + Br], O[i:i + Br], l[i:i + Br], m[i:i + Br]
-            S = (Qi @ Kj.T) * scale               # Br x Bc tile, never leaves SRAM
-            if causal:
-                rows = np.arange(i, i + Qi.shape[0])[:, None]
-                cols = np.arange(j, j + Kj.shape[0])[None, :]
-                S = np.where(cols <= rows, S, -np.inf)
-            m_new = np.maximum(mi, S.max(axis=1))             # new running max
-            P = np.exp(S - m_new[:, None])                    # tile of softmax numerators
-            alpha = np.exp(mi - m_new)                        # rescales everything seen so far
-            l_new = alpha * li + P.sum(axis=1)
-            O[i:i + Br] = (alpha[:, None] * li[:, None] * Oi + P @ Vj) / l_new[:, None]
-            l[i:i + Br], m[i:i + Br] = l_new, m_new
-            if stats is not None:
-                br, bc = Qi.shape[0], Kj.shape[0]
-                stats["reads"] += 2 * Qi.size + 2 * br          # Q_i, O_i, l_i, m_i
-                stats["writes"] += Qi.size + 2 * br             # O_i, l_i, m_i
-                stats["matmul_flops"] += 4 * br * bc * d        # QK^T and PV for this tile
-    return O, l, m
-```
-
-### Step 2: Quantifying the Score Matrix & Arithmetic Intensity (`s1_score_matrix_size.py`)
-
-```python
-# How big is the N x N score matrix, compared with the Q/K/V/O it is computed from?
-d = 64                      # head dimension
-bytes_per_elem = 2          # fp16 / bf16
-MiB = 2 ** 20
-
-print(f"{'N':>7} {'Q,K,V,O':>10} {'S (N*N)':>12} {'S + P':>12} {'(S+P)/QKVO':>11}")
-for N in (1024, 4096, 16384, 65536):
-    qkvo = 4 * N * d * bytes_per_elem
-    s = N * N * bytes_per_elem
-    print(f"{N:>7} {qkvo / MiB:>7,.1f} MiB {s / MiB:>8,.0f} MiB {2 * s / MiB:>8,.0f} MiB {2 * s / qkvo:>10.0f}x")
-
-# Arithmetic intensity = FLOPs of work per byte moved to or from HBM.
-# A100 80GB SXM datasheet: 312 TFLOPS BF16 (dense), 2,039 GB/s memory bandwidth.
-balance = 312e12 / 2039e9
-print(f"\nA100 balance point: {balance:.0f} FLOPs per HBM byte")
-
-# Softmax, illustrative assumption: ~5 FLOPs per element (subtract max, exp, sum, divide),
-# 2 bytes read + 2 bytes written per element.
-softmax_intensity = 5 / (2 + 2)
-print(f"softmax over S: ~{softmax_intensity:.2f} FLOPs per HBM byte (assumed 5 FLOPs/element)")
-print(f"-> at most ~{softmax_intensity / balance * 100:.1f}% of peak compute is usable; memory sets the time")
-```
-
-### Step 3: Online Softmax & Rescale Failure Mode
-
-```python
-import numpy as np
-from attention_lib import softmax
-
-rng = np.random.default_rng(0)
-x = rng.standard_normal(12) * 3          # one row of scores
-ref = softmax(x)                         # reference: needs the WHOLE row at once
-
-# Online: see the row in chunks of 4; keep only a running max m and running denominator l.
-m, l = -np.inf, 0.0
-for start in range(0, len(x), 4):
-    chunk = x[start:start + 4]
-    m_new = max(m, chunk.max())
-    l = l * np.exp(m - m_new) + np.exp(chunk - m_new).sum()   # rescale old sum, add new chunk
-    m = m_new
-    print(f"after chunk {start // 4}: m = {m:7.4f}   l = {l:8.4f}")
-print("max |online - reference|:", np.abs(np.exp(x - m) / l - ref).max())
-
-# Drop the rescale term and the answer is wrong whenever the max changes.
-m, l_bad = -np.inf, 0.0
-for start in range(0, len(x), 4):
-    chunk = x[start:start + 4]
-    m = max(m, chunk.max())
-    l_bad += np.exp(chunk - m).sum()     # forgot: l * exp(m_old - m_new)
-print("without rescaling, max error:", np.abs(np.exp(x - m) / l_bad - ref).max())
-
-with np.errstate(invalid="ignore"):      # a fully masked row: -inf minus -inf is NaN
-    print("exp(-inf - (-inf)) =", np.exp(-np.inf - -np.inf))
-```
-
-**Verified Output:**
-```text
-after chunk 0: m =  1.9213   l =   1.5126
-after chunk 1: m =  3.9120   l =   1.6125
-after chunk 2: m =  3.9120   l =   1.6411
-max |online - reference|: 0.0
-without rescaling, max error: 0.2700173732766699
-exp(-inf - (-inf)) = nan
-```
-
-Notice the final line: `-inf - (-inf)` produces `NaN`. Real production kernels must explicitly guard fully-masked rows.
-
-### Step 4: Exact Equivalence & Matmul FLOP Verification
-
-```python
-import numpy as np
-from attention_lib import standard_attention, flash_attention, block_sizes
-
-d = 64
-M = 50_000                       # SRAM budget in elements (~100 KB at 2 bytes each)
-Br, Bc = block_sizes(M, d)
-print(f"block sizes from M={M}, d={d}:  Br={Br}, Bc={Bc}")
-
-rng = np.random.default_rng(0)
-print(f"\n{'N':>5} {'dtype':>8} {'causal':>7} {'max |tiled - standard|':>24} {'allclose':>9}")
-for N, dtype, causal in [(256, np.float64, False), (1000, np.float64, False),
-                         (1000, np.float64, True), (1000, np.float32, False),
-                         (1000, np.float32, True), (2048, np.float32, True)]:
-    Q, K, V = (rng.standard_normal((N, d)).astype(dtype) for _ in range(3))
-    O_ref, _, _ = standard_attention(Q, K, V, causal)
-    O_tiled, _, _ = flash_attention(Q, K, V, Br, Bc, causal)
-    err = np.abs(O_ref - O_tiled).max()
-    tol = dict(rtol=1e-9, atol=1e-10) if dtype == np.float64 else dict(rtol=1e-4, atol=1e-5)
-    ok = np.allclose(O_ref, O_tiled, **tol)
-    print(f"{N:>5} {np.dtype(dtype).name:>8} {str(causal):>7} {err:>24.3e} {str(ok):>9}")
-    assert ok
-
-# Same arithmetic: count the matmul FLOPs both versions perform (non-causal, N=1000).
-N = 1000
-Q, K, V = (rng.standard_normal((N, d)) for _ in range(3))
-stats = {"reads": 0, "writes": 0, "matmul_flops": 0}
-flash_attention(Q, K, V, Br, Bc, stats=stats)
-standard_flops = 2 * N * N * d + 2 * N * N * d       # QK^T and PV
-print(f"\nmatmul FLOPs, standard: {standard_flops:,}")
-print(f"matmul FLOPs, tiled   : {stats['matmul_flops']:,}")
-```
-
-**Verified Output:**
-```text
-block sizes from M=50000, d=64:  Br=64, Bc=196
-
-    N    dtype  causal   max |tiled - standard|  allclose
-  256  float64   False                5.551e-16      True
- 1000  float64   False                2.012e-16      True
- 1000  float64    True                7.772e-16      True
- 1000  float32   False                7.661e-08      True
- 1000  float32    True                2.157e-07      True
- 2048  float32    True                2.671e-07      True
-
-matmul FLOPs, standard: 256,000,000
-matmul FLOPs, tiled   : 256,000,000
-```
-
-> [!NOTE]
-> In `float64`, the outputs match to `~1e-16` rounding noise; in `float32`, to `~1e-7`. Tiling reorders floating-point additions, so equivalence always means "equal within floating-point tolerance," never bit-for-bit identity. Matmul FLOPs are strictly identical (`256,000,000`).
-
-### Step 5: Counting HBM Traffic & SRAM Sensitivity
+The program computes a softmax in three passes (max, sum, divide) and in the online form with chunks of 1, 7, 64 and 1,000 elements, checks they agree, then shows what goes wrong without the rescale term, checks that the statistics of two halves merge into the statistics of the whole, softmaxes logits near 1,000 (where a naive $e^{x}$ overflows), and counts memory accesses.
 
 ```python
 import math
-import numpy as np
-from attention_lib import flash_attention, block_sizes
+import random
 
-d = 64
-M = 50_000
-Br, Bc = block_sizes(M, d)
+# Softmax of one row, three ways, with a counter for how many times each element is read or written in memory.
+ACCESSES = {"reads": 0, "writes": 0}             # every pass over the vector in memory is counted here
 
+def touch(reads=0, writes=0):
+    ACCESSES["reads"] += reads
+    ACCESSES["writes"] += writes
 
-def standard_traffic(N, d):
-    """Elements moved to/from HBM by the three-step forward pass.
-    read Q,K | write S | read S | write P | read P,V | write O"""
-    return 2 * N * d + N * N + N * N + N * N + (N * N + N * d) + N * d     # = 4Nd + 4N^2
+def safe_softmax(x):
+    """Three passes: max, sum of exp(x - max), then the divisions."""
+    n = len(x)
+    m = max(x)
+    touch(reads=n)                                # pass 1: read every x
+    d = sum(math.exp(v - m) for v in x)
+    touch(reads=n)                                # pass 2: read every x
+    y = [math.exp(v - m) / d for v in x]
+    touch(reads=n, writes=n)                      # pass 3: read x, write y
+    return y
 
+def online_softmax(x, chunk):
+    """One pass for the statistics: keep a running max m and running sum d, rescaling d whenever the max grows."""
+    m, d = -math.inf, 0.0
+    for lo in range(0, len(x), chunk):
+        c = x[lo:lo + chunk]
+        touch(reads=len(c))                                                 # pass 1: each x is read once
+        m_new = max(m, max(c))
+        d = d * math.exp(m - m_new) + sum(math.exp(v - m_new) for v in c)   # old sum rescaled to the new max
+        m = m_new
+    touch(reads=len(x), writes=len(x))                                      # pass 2: read x, write y
+    return [math.exp(v - m) / d for v in x], m, d
 
-def flash_traffic(N, d, Bc):
-    """K,V are read once; for each of the Tc outer iterations every Q block, O block,
-    l and m is read and O, l, m written back:  2Nd + Tc * (3Nd + 4N)."""
-    Tc = math.ceil(N / Bc)
-    return 2 * N * d + Tc * (3 * N * d + 4 * N)
+random.seed(0)
+x = [random.gauss(0, 3) for _ in range(1000)]
+ref = safe_softmax(x)
+safe_counts = dict(ACCESSES); ACCESSES.update(reads=0, writes=0)
+online_softmax(x, 64)
+online_counts = dict(ACCESSES)
+ACCESSES.update(reads=0, writes=0)
+print("online softmax against the three-pass version on 1,000 random logits:")
+for chunk in (1, 7, 64, 1000):
+    y, m, d = online_softmax(x, chunk)
+    print(f"  chunk {chunk:>4}: max |difference| = {max(abs(a - b) for a, b in zip(y, ref)):.2e}   running (m, d) = ({m:.4f}, {d:.4f})")
 
+# Why the rescale matters: leave it out and the answer is wrong whenever a later chunk has a bigger maximum.
+m, d = -math.inf, 0.0
+for lo in range(0, len(x), 64):
+    c = x[lo:lo + 64]
+    m_new = max(m, max(c))
+    d = d + sum(math.exp(v - m_new) for v in c)                 # BUG: no  * exp(m - m_new)
+    m = m_new
+print(f"\nwithout the rescale term: d = {d:.4f} instead of {online_softmax(x, 64)[2]:.4f}; the first output is {math.exp(x[0] - m) / d:.6f} instead of {ref[0]:.6f}")
 
-rng = np.random.default_rng(0)
-print(f"d={d}, Br={Br}, Bc={Bc}, fp16 (2 bytes/element)\n")
-print(f"{'N':>6} {'standard':>14} {'tiled (counted)':>16} {'tiled (formula)':>16} {'standard/tiled':>15}")
-for N in (512, 1024, 2048, 4096):
-    Q, K, V = (rng.standard_normal((N, d)).astype(np.float32) for _ in range(3))
-    stats = {"reads": 0, "writes": 0, "matmul_flops": 0}
-    flash_attention(Q, K, V, Br, Bc, stats=stats)
-    counted = stats["reads"] + stats["writes"]
-    assert counted == flash_traffic(N, d, Bc)            # instrumented count == closed form
-    std = standard_traffic(N, d)
-    print(f"{N:>6} {std * 2 / 2**20:>11,.1f} MiB {counted * 2 / 2**20:>13,.1f} MiB "
-          f"{flash_traffic(N, d, Bc) * 2 / 2**20:>13,.1f} MiB {std / counted:>14.1f}x")
+# The statistics of two halves combine into the statistics of the whole: this is what lets tiles be processed one at a time.
+def stats(c):
+    m = max(c)
+    return m, sum(math.exp(v - m) for v in c)
+(m1, d1), (m2, d2) = stats(x[:500]), stats(x[500:])
+m12 = max(m1, m2)
+d12 = d1 * math.exp(m1 - m12) + d2 * math.exp(m2 - m12)
+m_all, d_all = stats(x)
+print(f"\nmerge two halves: (m, d) = ({m12:.4f}, {d12:.4f}); whole row in one go: ({m_all:.4f}, {d_all:.4f})")
 
-# Traffic is still quadratic in N for both; the tiled version just has a smaller constant.
-a, b = flash_traffic(4096, d, Bc), flash_traffic(8192, d, Bc)
-print(f"\ntiled traffic, N 4096 -> 8192 grows {b / a:.2f}x (2x would be linear, 4x quadratic)")
+# Large logits: the naive form overflows in float64 at 710, the online form does not.
+big = [1000.0, 1001.0, 1002.0]
+try:
+    [math.exp(v) for v in big]
+except OverflowError:
+    print("\nnaive exp(1000) raises OverflowError; online softmax of [1000, 1001, 1002]:", [round(v, 4) for v in online_softmax(big, 1)[0]])
 
-# Bigger SRAM -> bigger blocks -> fewer passes over Q -> less traffic.
-print("\nvarying the on-chip budget M at N=4096:")
-for M2 in (12_500, 25_000, 50_000, 100_000, 200_000):
-    _, Bc2 = block_sizes(M2, d)
-    print(f"  M={M2:>7} elements -> Bc={Bc2:>4}, tiled traffic = {flash_traffic(4096, d, Bc2) * 2 / 2**20:7.1f} MiB")
+# Memory accesses per element, counted from the algorithms: reads and writes of the vector x and the output y.
+n = len(x)
+print(f"\nmemory accesses per element, counted: safe softmax {safe_counts['reads'] / n:.0f} reads + {safe_counts['writes'] / n:.0f} write = {(safe_counts['reads'] + safe_counts['writes']) / n:.0f}; "
+      f"online softmax {online_counts['reads'] / n:.0f} reads + {online_counts['writes'] / n:.0f} write = {(online_counts['reads'] + online_counts['writes']) / n:.0f}")
 ```
 
-**Verified Output:**
+**Output:**
+
 ```text
-d=64, Br=64, Bc=196, fp16 (2 bytes/element)
+online softmax against the three-pass version on 1,000 random logits:
+  chunk    1: max |difference| = 4.44e-16   running (m, d) = (10.7148, 2.2628)
+  chunk    7: max |difference| = 5.55e-17   running (m, d) = (10.7148, 2.2628)
+  chunk   64: max |difference| = 0.00e+00   running (m, d) = (10.7148, 2.2628)
+  chunk 1000: max |difference| = 0.00e+00   running (m, d) = (10.7148, 2.2628)
 
-     N       standard  tiled (counted)  tiled (formula)  standard/tiled
-   512         2.2 MiB           0.7 MiB           0.7 MiB            3.2x
-  1024         8.5 MiB           2.5 MiB           2.5 MiB            3.3x
-  2048        33.0 MiB           8.9 MiB           8.9 MiB            3.7x
-  4096       130.0 MiB          33.2 MiB          33.2 MiB            3.9x
+without the rescale term: d = 6.5702 instead of 2.2628; the first output is 0.000057 instead of 0.000166
 
-tiled traffic, N 4096 -> 8192 grows 3.94x (2x would be linear, 4x quadratic)
+merge two halves: (m, d) = (10.7148, 2.2628); whole row in one go: (10.7148, 2.2628)
 
-varying the on-chip budget M at N=4096:
-  M=  12500 elements -> Bc=  49, tiled traffic =   129.6 MiB
-  M=  25000 elements -> Bc=  98, tiled traffic =    65.3 MiB
-  M=  50000 elements -> Bc= 196, tiled traffic =    33.2 MiB
-  M= 100000 elements -> Bc= 391, tiled traffic =    17.8 MiB
-  M= 200000 elements -> Bc= 782, tiled traffic =    10.2 MiB
+naive exp(1000) raises OverflowError; online softmax of [1000, 1001, 1002]: [0.09, 0.2447, 0.6652]
+
+memory accesses per element, counted: safe softmax 3 reads + 1 write = 4; online softmax 2 reads + 1 write = 3
 ```
 
-Real unfused GPU implementations also run separate kernels for scaling, causal masking, and dropout—widening the paper's measured forward+backward HBM savings to $\sim 9\times$ ($40.3\,\text{GB}$ vs. $4.4\,\text{GB}$).
+Four things in the output. First, the online result differs from the three-pass one by at most $4 \times 10^{-16}$, so it is the same function. Second, the running pair $(m, d) = (10.7148, 2.2628)$ is identical for every chunk size, which is what lets a kernel choose its chunk (tile) size freely. Third, the bug: without `* exp(m - m_new)` the sum is 6.5702 instead of 2.2628 and the first output is 0.000057 instead of 0.000166, wrong by a factor of about 3, with no error message. Fourth, merging two halves gives the same $(m, d)$ as one pass over the whole row, which is the property a tile loop relies on. The last line counts 4 accesses per element for the three-pass version and 3 for the online one, the paper's numbers.
 
-### Step 6: Memory Footprint & Backward Recomputation
+### Program 2: FlashAttention's forward pass, checked against the textbook version
+
+This program implements Algorithm 0 (naive) and Algorithm 1 (tiled, with online softmax) with plain lists. Every load from or store to the big lists counts as an HBM access, and the local variables of one tile are the "SRAM". The first part runs both on a small input (37 rows, which is not a multiple of the block size on purpose) and compares output, FLOPs and traffic. The second part runs only the counting loops for larger $N$, with $d = 64$ and $M = 50{,}000$ elements (100 KB of FP16), the paper's setting of "$M$ around 100 KB".
 
 ```python
-import tracemalloc
-import numpy as np
-from attention_lib import standard_attention, flash_attention, block_sizes
+import math
+import random
 
-d = 64
-Br, Bc = block_sizes(50_000, d)
-rng = np.random.default_rng(0)
+# Exact attention two ways, in plain Python, with counters for the elements moved between "HBM" (the big, slow
+# memory: the lists below) and "SRAM" (the small, fast memory: the local variables of one tile) and for matmul FLOPs.
+class Counter:
+    def __init__(self):
+        self.hbm_read = self.hbm_write = self.flops = 0
 
+def naive_attention(Q, K, V, c):
+    """Algorithm 0 of the FlashAttention paper: write S to HBM, read it back, write P, read it back, then O = P V."""
+    N, d = len(Q), len(Q[0])
+    S = [[sum(q * k for q, k in zip(Q[i], K[j])) / math.sqrt(d) for j in range(N)] for i in range(N)]
+    c.hbm_read += 2 * N * d; c.hbm_write += N * N; c.flops += 2 * N * N * d            # read Q, K; write S
+    P = []
+    for row in S:
+        m = max(row)
+        e = [math.exp(v - m) for v in row]
+        z = sum(e)
+        P.append([v / z for v in e])
+    c.hbm_read += N * N; c.hbm_write += N * N                                          # read S; write P
+    O = [[sum(P[i][j] * V[j][t] for j in range(N)) for t in range(d)] for i in range(N)]
+    c.hbm_read += N * N + N * d; c.hbm_write += N * d; c.flops += 2 * N * N * d        # read P, V; write O
+    return O
 
-def peak_extra_mib(fn, *args):
-    """Peak memory allocated by fn, beyond what was already allocated (numpy reports to tracemalloc)."""
-    tracemalloc.start()
-    base = tracemalloc.get_traced_memory()[0]
-    tracemalloc.reset_peak()
-    fn(*args)
-    peak = tracemalloc.get_traced_memory()[1]
-    tracemalloc.stop()
-    return (peak - base) / 2**20
+def flash_attention(Q, K, V, M, c):
+    """Algorithm 1: tiles of K and V in the outer loop, tiles of Q in the inner loop, online softmax per row.
+    M is the on-chip memory in elements. Only O, the row sums l and the row maxima m ever live in HBM."""
+    N, d = len(Q), len(Q[0])
+    Bc = math.ceil(M / (4 * d))
+    Br = min(Bc, d)
+    O = [[0.0] * d for _ in range(N)]
+    l = [0.0] * N
+    m = [-math.inf] * N
+    for j0 in range(0, N, Bc):
+        Kj, Vj = K[j0:j0 + Bc], V[j0:j0 + Bc]                                      # load K_j, V_j into SRAM
+        c.hbm_read += 2 * len(Kj) * d
+        for i0 in range(0, N, Br):
+            rows = range(i0, min(i0 + Br, N))
+            c.hbm_read += len(rows) * (2 * d + 2)                                  # load Q_i, O_i, l_i, m_i
+            for i in rows:
+                s = [sum(q * k for q, k in zip(Q[i], kj)) / math.sqrt(d) for kj in Kj]   # one row of S_ij, on chip
+                m_t = max(s)
+                p = [math.exp(v - m_t) for v in s]
+                l_t = sum(p)
+                m_new = max(m[i], m_t)
+                l_new = math.exp(m[i] - m_new) * l[i] + math.exp(m_t - m_new) * l_t
+                pv = [sum(p[b] * Vj[b][t] for b in range(len(Vj))) for t in range(d)]
+                O[i] = [(l[i] * math.exp(m[i] - m_new) * O[i][t] + math.exp(m_t - m_new) * pv[t]) / l_new for t in range(d)]
+                l[i], m[i] = l_new, m_new
+            c.hbm_write += len(rows) * (d + 2)                                     # write O_i, l_i, m_i
+            c.flops += 4 * len(rows) * len(Kj) * d                                 # Q K^T and P V for this tile
+    return O
 
+random.seed(0)
+N, d = 37, 8                                   # N is not a multiple of the block size on purpose
+Q, K, V = ([[random.gauss(0, 1) for _ in range(d)] for _ in range(N)] for _ in range(3))
+cn, cf = Counter(), Counter()
+On = naive_attention(Q, K, V, cn)
+Of = flash_attention(Q, K, V, M=256, c=cf)
+print(f"N = {N}, d = {d}, on-chip memory M = 256 elements -> Bc = {math.ceil(256 / (4 * d))}, Br = {min(math.ceil(256 / (4 * d)), d)}")
+print(f"largest difference between the outputs: {max(abs(a - b) for ra, rb in zip(On, Of) for a, b in zip(ra, rb)):.2e}")
+print(f"matmul FLOPs: naive {cn.flops:,}, flash {cf.flops:,}  (4 N^2 d = {4 * N * N * d:,})")
+print(f"elements moved to or from HBM: naive {cn.hbm_read + cn.hbm_write:,}, flash {cf.hbm_read + cf.hbm_write:,}")
 
-print(f"{'N':>6} {'standard peak':>15} {'tiled peak':>12}")
-for N in (1024, 2048, 4096, 8192):
-    Q, K, V = (rng.standard_normal((N, d)).astype(np.float32) for _ in range(3))
-    p_std = peak_extra_mib(standard_attention, Q, K, V)
-    p_tile = peak_extra_mib(lambda Q, K, V: flash_attention(Q, K, V, Br, Bc), Q, K, V)
-    print(f"{N:>6} {p_std:>11.1f} MiB {p_tile:>8.2f} MiB")
+# The same counts, without doing the arithmetic, for sizes where only counting is feasible. d = 64, M = 50,000 elements (100 KB in fp16).
+def count_flash(N, d, M):
+    Bc = math.ceil(M / (4 * d)); Br = min(Bc, d)
+    Tc, Tr = math.ceil(N / Bc), math.ceil(N / Br)
+    return Tc * 2 * Bc * d + Tc * Tr * Br * (3 * d + 4)             # loads of K_j, V_j; per tile: read Q,O,l,m and write O,l,m
 
-# Recomputation: the backward pass needs P. Instead of saving the N x N matrix,
-# save one number per row -- L = m + log(l), the log of the softmax denominator --
-# and rebuild any tile of P on demand from Q and K.
-N = 1000
-Q, K, V = (rng.standard_normal((N, d)) for _ in range(3))
-_, _, P_saved = standard_attention(Q, K, V)
-_, l, m = flash_attention(Q, K, V, Br, Bc)
-L = m + np.log(l)                                     # N numbers, not N*N
+def count_naive(N, d):
+    return 4 * N * N + 4 * N * d
 
-worst = 0.0
-for i in range(0, N, Br):
-    for j in range(0, N, Bc):
-        S_tile = Q[i:i + Br] @ K[j:j + Bc].T / np.sqrt(d)     # recomputed from Q and K
-        P_tile = np.exp(S_tile - L[i:i + Br, None])
-        worst = max(worst, np.abs(P_tile - P_saved[i:i + Br, j:j + Bc]).max())
-print(f"\nrecomputed P tiles vs stored P: max difference {worst:.2e}")
-print(f"numbers to keep for backward: standard {N * N:,}  vs  tiled {N:,}")
+print("\nelements moved to or from HBM, forward pass, d = 64, M = 50,000 elements")
+print(f"{'N':>7} {'naive':>16} {'flash':>14} {'ratio':>7} {'extra memory, naive':>20} {'extra memory, flash':>20}")
+for N in (512, 1024, 2048, 4096, 8192, 16384, 32768):
+    a, b = count_naive(N, 64), count_flash(N, 64, 50_000)
+    print(f"{N:>7,} {a:>16,} {b:>14,} {a / b:>6.1f}x {2 * N * N:>20,} {2 * N:>20,}")
+print(f"\nwhen N doubles: naive traffic x{count_naive(16384, 64) / count_naive(8192, 64):.2f}, flash traffic x{count_flash(16384, 64, 50_000) / count_flash(8192, 64, 50_000):.2f}")
 ```
 
-**Verified Output:**
+**Output:**
+
 ```text
-     N   standard peak   tiled peak
-  1024        32.1 MiB     0.66 MiB
-  2048       128.1 MiB     0.92 MiB
-  4096       512.1 MiB     1.43 MiB
-  8192      2048.1 MiB     2.46 MiB
+N = 37, d = 8, on-chip memory M = 256 elements -> Bc = 8, Br = 8
+largest difference between the outputs: 2.22e-16
+matmul FLOPs: naive 43,808, flash 43,808  (4 N^2 d = 43,808)
+elements moved to or from HBM: naive 6,660, flash 5,772
 
-recomputed P tiles vs stored P: max difference 5.20e-17
-numbers to keep for backward: standard 1,000,000  vs  tiled 1,000
+elements moved to or from HBM, forward pass, d = 64, M = 50,000 elements
+      N            naive          flash   ratio  extra memory, naive  extra memory, flash
+    512        1,179,648        376,320    3.1x              524,288                1,024
+  1,024        4,456,448      1,354,752    3.3x            2,097,152                2,048
+  2,048       17,301,504      4,691,456    3.7x            8,388,608                4,096
+  4,096       68,157,440     17,385,984    3.9x           33,554,432                8,192
+  8,192      270,532,608     68,490,240    3.9x          134,217,728               16,384
+ 16,384    1,077,936,128    271,853,568    4.0x          536,870,912               32,768
+ 32,768    4,303,355,904  1,083,199,488    4.0x        2,147,483,648               65,536
+
+when N doubles: naive traffic x3.98, flash traffic x3.97
 ```
 
-### Step 7: Framework Integration (CUDA PyTorch Skeleton, Not Executed Above)
+The two implementations agree to $2 \times 10^{-16}$ and perform the same 43,808 FLOPs, equal to $4N^2 d$. Their traffic differs by only 6,660 against 5,772 elements at $N = 37$, because with such a small input the tiles barely help. The table is the interesting part. With the paper's block sizes ($B_c = 196$, $B_r = 64$) the tiled algorithm moves 3.1x fewer elements at $N = 512$, 3.9x fewer at $N = 4{,}096$ and 4.0x fewer for large $N$. Both grow by about 4x each time $N$ doubles (3.98 and 3.97 in the last line): the traffic is still quadratic, as Theorem 2 says. And the last two columns are the point of the algorithm: the extra memory is $2N^2$ numbers for the standard version and $2N$ for the tiled one, 2,147,483,648 against 65,536 at $N = 32{,}768$.
+
+The paper's Figure 2 reports a larger traffic gap (40.3 GB against 4.4 GB). The two numbers are not contradictory: that figure measures forward plus backward of a real multi-head layer, including other memory-bound operations, while this program counts only the three steps of the forward pass.
+
+### Program 3: how big is the score matrix, and why each step is memory-bound
 
 ```python
-import torch
-import torch.nn.functional as F
+# 1. The score matrix S (N x N per head) against the tensors it is computed from, in fp16 (2 bytes).
+GiB = 2 ** 30
+HEAD_DIM = 128
+# From config.json on the Hugging Face Hub, read 2026-12-24: Mistral-7B-v0.1 has 32 query heads, hidden size 4096 (head dim 128),
+# max_position_embeddings 32,768; Qwen2.5-7B has 28 query heads, hidden size 3584 (head dim 128), max_position_embeddings 131,072.
+MODELS = {"Mistral-7B-v0.1": (32, 32_768), "Qwen2.5-7B": (28, 131_072)}
 
-# shapes: (batch, heads, sequence, head_dim)
-q = torch.randn(2, 16, 4096, 64, device="cuda", dtype=torch.bfloat16)
-k = torch.randn_like(q)
-v = torch.randn_like(q)
+print("one layer, one sequence, fp16: the N x N score matrix S of ONE head against Q, K, V and O of that head (head dim 128)")
+print(f"{'N':>8} {'S, one head':>14} {'Q+K+V+O, one head':>20} {'S / (Q+K+V+O)':>15} {'flash extra (m and l, fp32)':>28}")
+for N in (1024, 4096, 16384, 32768, 131072):
+    S = N * N * 2
+    qkvo = 4 * N * HEAD_DIM * 2
+    print(f"{N:>8,} {S / 2**20:>11,.1f} MiB {qkvo / 2**20:>17,.1f} MiB {S / qkvo:>14.0f}x {2 * N * 4 / 2**10:>24,.0f} KiB")
 
-# One call. On CUDA, PyTorch may route this to a fused FlashAttention-style kernel (depending on
-# dtype, shapes and hardware); if it does, the 4096 x 4096 score matrix is never materialised in HBM.
-out = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+print("\nthe whole layer: S for every query head at the model's maximum context (batch 1, fp16), written once")
+for name, (heads, ctx) in MODELS.items():
+    s = heads * ctx * ctx * 2
+    print(f"  {name:<16} {heads} heads x {ctx:,}^2 x 2 bytes = {s / GiB:>8,.0f} GiB   (the softmax then writes a second matrix of the same size)")
+
+# 2. Why the unfused version is slow even before memory runs out: arithmetic intensity against the machine's ratio.
+# A100 80GB SXM, NVIDIA data sheet (June 2021, read 2026-12-24): 312 TFLOPS FP16/BF16 Tensor Core (dense), 2,039 GB/s memory bandwidth.
+peak_flops, bandwidth = 312e12, 2039e9
+ridge = peak_flops / bandwidth
+print(f"\nA100 80GB SXM ridge point: {peak_flops / 1e12:.0f} TFLOPS / {bandwidth / 1e9:,.0f} GB/s = {ridge:.0f} FLOPs per byte moved")
+N, d = 4096, 64
+steps = [
+    ("S = Q K^T", 2 * N * N * d, (2 * N * d + N * N) * 2),
+    ("softmax(S), about 5 FLOPs per element (assumed)", 5 * N * N, (N * N + N * N) * 2),
+    ("O = P V", 2 * N * N * d, (N * N + N * d + N * d) * 2),
+]
+print(f"one head, N = {N:,}, d = {d}, fp16, every step reads its inputs from HBM and writes its output back")
+print(f"{'step':<50} {'GFLOPs':>8} {'MB moved':>9} {'FLOPs/byte':>11} {'min time from bytes':>20} {'min time from FLOPs':>20}")
+for name, flops, nbytes in steps:
+    print(f"{name:<50} {flops / 1e9:>8.2f} {nbytes / 1e6:>9.1f} {flops / nbytes:>11.1f} {nbytes / bandwidth * 1e6:>17.1f} us {flops / peak_flops * 1e6:>17.1f} us")
+print("every step is below the ridge point, so each is limited by memory traffic, not by arithmetic (lower bounds from spec numbers, not measurements)")
 ```
+
+**Output:**
+
+```text
+one layer, one sequence, fp16: the N x N score matrix S of ONE head against Q, K, V and O of that head (head dim 128)
+       N    S, one head    Q+K+V+O, one head   S / (Q+K+V+O)  flash extra (m and l, fp32)
+   1,024         2.0 MiB               1.0 MiB              2x                        8 KiB
+   4,096        32.0 MiB               4.0 MiB              8x                       32 KiB
+  16,384       512.0 MiB              16.0 MiB             32x                      128 KiB
+  32,768     2,048.0 MiB              32.0 MiB             64x                      256 KiB
+ 131,072    32,768.0 MiB             128.0 MiB            256x                    1,024 KiB
+
+the whole layer: S for every query head at the model's maximum context (batch 1, fp16), written once
+  Mistral-7B-v0.1  32 heads x 32,768^2 x 2 bytes =       64 GiB   (the softmax then writes a second matrix of the same size)
+  Qwen2.5-7B       28 heads x 131,072^2 x 2 bytes =      896 GiB   (the softmax then writes a second matrix of the same size)
+
+A100 80GB SXM ridge point: 312 TFLOPS / 2,039 GB/s = 153 FLOPs per byte moved
+one head, N = 4,096, d = 64, fp16, every step reads its inputs from HBM and writes its output back
+step                                                 GFLOPs  MB moved  FLOPs/byte  min time from bytes  min time from FLOPs
+S = Q K^T                                              2.15      34.6        62.1              17.0 us               6.9 us
+softmax(S), about 5 FLOPs per element (assumed)        0.08      67.1         1.2              32.9 us               0.3 us
+O = P V                                                2.15      34.6        62.1              17.0 us               6.9 us
+every step is below the ridge point, so each is limited by memory traffic, not by arithmetic (lower bounds from spec numbers, not measurements)
+```
+
+Read the first table: at $N = 32{,}768$ one head's $S$ is 2,048 MiB and the head's Q, K, V and O together are 32 MiB. $S$ grows with $N^2$ and the inputs with $N$, so the ratio grows with $N$ (2x at 1,024 tokens, 256x at 131,072). The second block gives 64 GiB for Mistral-7B's 32 heads at its 32,768-token limit, and 896 GiB for Qwen2.5-7B's 28 heads at 131,072. These are the sizes of the matrix a textbook implementation builds, not claims about what any particular serving stack allocates (Mistral-7B-v0.1's config also sets a sliding window of 4,096, which an implementation can use to avoid most of it). The third block is the roofline argument in numbers.
 
 ---
 
-## 4. Production War Story Post-Mortem: Silent SDPA Fallback OOM & All-Masked Row NaN Cascade
+## 6. Practical CLI Workflows
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Long-Context LLM Inference Cluster OOM + Silent NaN Responses) |
-| **Detection / Resolution Time** | Detected in 6 minutes via Prometheus `CUDA out of memory` alerts / Resolved in 38 minutes |
-| **Impact** | 100% of 32k-token enterprise RAG requests crashed pods (`ExitCode 137`); initial hotfix introduced NaN logits on left-padded batches |
+### Read the size of attention from a config
 
-### What Happened
+The fields that decide the size of $S$ are in `config.json`: the number of attention heads, the hidden size (head width is their quotient), the number of layers and the maximum context.
 
-An inference platform upgraded its 8B serving cluster to support 32,768-token context windows on 80 GB A100 GPUs. During testing with document-isolation masks, engineers passed a dense floating-point `attn_mask` tensor of shape `(batch, 1, N, N)` into `torch.nn.functional.scaled_dot_product_attention` alongside `is_causal=False`. Unknown to the team, PyTorch's FlashAttention backend does **not** accept arbitrary dense 4D float attention masks—so `scaled_dot_product_attention` emitted a warning-level log and **silently fell back to the unfused C++/CUDA math backend**.
-
-At $N = 32{,}768$ across 32 attention heads (`batch=4`), materializing $S$ and $P$ in HBM demanded $4 \times 32 \times 32768^2 \times 2\text{ bytes} \times 2 \approx 512\,\text{GiB}$, instantly triggering `CUDA out of memory` across the fleet. During the emergency mitigation, an engineer hotfixed a custom tiled Triton kernel to handle document boundaries, but iterated over key/value blocks without guarding rows where every key in the first tile was masked (`-inf`). Those queries produced `m_new = -inf` and `exp(-inf - (-inf)) = NaN`, corrupting downstream token sampling.
-
-**Part 1: Silent SDPA Fallback to Unfused Math**
-
-```mermaid
-sequenceDiagram
-    participant API as Inference API
-    participant SDPA as SDPA Dispatcher
-    participant Math as Math Backend
-
-    API->>SDPA: Forward (N=32768, 4D float mask)
-    Note over SDPA: Dense float mask blocks FlashAttention
-    SDPA->>Math: Falls back to unfused MATH
-    Math->>Math: Allocates N x N S and P in HBM
-    Math-->>API: CUDA OutOfMemoryError CrashLoop
-```
-
-**Part 2: Unprotected Online-Softmax NaN**
-
-```mermaid
-sequenceDiagram
-    participant API as Inference API
-    participant Custom as Tiled Triton Kernel
-
-    Note over API: Hotfix deploys kernel without -inf guard
-    API->>Custom: Left-padded seq hits fully-masked tile
-    Custom->>Custom: exp(-inf - (-inf)) = NaN in accumulator
-    Custom-->>API: Emits NaN logits -> corrupted output
-```
-
-### Root Cause Analysis
-
-1. **Silent backend fallback in `scaled_dot_product_attention`:** By default, PyTorch tries `FLASH_ATTENTION`, `EFFICIENT_ATTENTION`, and `MATH` in sequence. Any unsupported constraint (float32 dtype, dense 4D additive float masks, non-unit head dims $>256$, or unaligned strides) silently degrades to `MATH` with $\mathcal{O}(N^2)$ HBM allocation.
-2. **Unprotected online-softmax edge case:** In tiled causal or document-masked kernels, if an entire row in a tile is masked to $-\infty$, computing $\exp(S_{ij} - m_{\text{new}})$ evaluates $\exp(-\infty - (-\infty)) = \text{NaN}$, poisoning $l_{\text{new}}$ and $O_i$.
-
-### The Fix & Architectural Hardening
-
-- Replaced dense 4D masks with FlashAttention's native variable-length sequence packing (`flash_attn_varlen_func` using cumulative sequence lengths `cu_seqlens`) so $S$ and $P$ stay strictly in SRAM.
-- Wrapped critical serving paths in PyTorch's explicit backend guard: `with sdpa_kernel(SDPBackend.FLASH_ATTENTION):`, turning any incompatible tensor shape or mask into an immediate **CI/startup test failure** rather than a silent production OOM.
-- Enforced an explicit `-inf` guard in custom Triton kernels (`m_new = tl.where(m_tile == -inf, 0.0, m_tile)`) and added regression tests with fully-masked prefix rows.
-
----
-
-## 5. Multi-Language Production Implementation: IO-Aware Attention Verification & Planning
-
-````carousel
-```go
-package flashattention
-
-import (
-	"fmt"
-	"math"
-)
-
-// KernelProfile captures exact HBM IO traffic, memory footprint, and arithmetic intensity
-// comparing unfused 3-kernel attention against FlashAttention Algorithm 1.
-type KernelProfile struct {
-	SeqLen            int
-	HeadDim           int
-	SramElems         int
-	StandardMiB       float64
-	FlashMiB          float64
-	TrafficReductionX float64
-	PeakScoreMiB      float64
-}
-
-func ProfileIO(seqLen, headDim, sramElems int) KernelProfile {
-	bc := int(math.Ceil(float64(sramElems) / float64(4*headDim)))
-	tc := int(math.Ceil(float64(seqLen) / float64(bc)))
-	bytesPerElem := 2.0 // FP16 / BF16
-
-	stdElems := 4*seqLen*headDim + 4*seqLen*seqLen
-	flashElems := 2*seqLen*headDim + tc*(3*seqLen*headDim+4*seqLen)
-	mib := 1024.0 * 1024.0
-
-	return KernelProfile{
-		SeqLen:            seqLen,
-		HeadDim:           headDim,
-		SramElems:         sramElems,
-		StandardMiB:       float64(stdElems) * bytesPerElem / mib,
-		FlashMiB:          float64(flashElems) * bytesPerElem / mib,
-		TrafficReductionX: float64(stdElems) / float64(flashElems),
-		PeakScoreMiB:      float64(seqLen*seqLen) * bytesPerElem / mib,
-	}
-}
-
-// OnlineSoftmax verifies streaming chunked softmax with max-rescaling and -inf row guard.
-func OnlineSoftmax(scores []float64, chunkSize int) []float64 {
-	m := math.Inf(-1)
-	l := 0.0
-	for start := 0; start < len(scores); start += chunkSize {
-		end := min(start+chunkSize, len(scores))
-		chunkMax := math.Inf(-1)
-		for _, v := range scores[start:end] {
-			if v > chunkMax {
-				chunkMax = v
-			}
-		}
-		if math.IsInf(chunkMax, -1) && math.IsInf(m, -1) {
-			continue // Guard against -inf - (-inf) = NaN on fully-masked tiles
-		}
-		mNew := math.Max(m, chunkMax)
-		var chunkSum float64
-		for _, v := range scores[start:end] {
-			chunkSum += math.Exp(v - mNew)
-		}
-		l = l*math.Exp(m-mNew) + chunkSum
-		m = mNew
-	}
-	out := make([]float64, len(scores))
-	if l == 0 {
-		return out
-	}
-	for i, v := range scores {
-		out[i] = math.Exp(v-m) / l
-	}
-	return out
-}
-
-func ExampleReport() string {
-	p := ProfileIO(4096, 64, 50_000)
-	return fmt.Sprintf("N=%d: Std=%.1f MiB, Flash=%.1f MiB (%.1fx reduction, S_tile=%.1f MiB avoided)",
-		p.SeqLen, p.StandardMiB, p.FlashMiB, p.TrafficReductionX, p.PeakScoreMiB)
-}
-```
-<!-- slide -->
-```typescript
-export interface FlashAuditResult {
-  seqLen: number;
-  headDim: number;
-  br: number;
-  bc: number;
-  standardTrafficMiB: number;
-  flashTrafficMiB: number;
-  hbmSpeedupBound: number;
-  a100BalancePointFlopsPerByte: number;
-  softmaxIsMemoryBound: boolean;
-}
-
-export class FlashAttentionAuditor {
-  private static readonly A100_BF16_TFLOPS = 312e12;
-  private static readonly A100_HBM_BW_BYTES_S = 2039e9;
-
-  public static computeBlockSizes(sramElems: number, headDim: number): { br: number; bc: number } {
-    const bc = Math.ceil(sramElems / (4 * headDim));
-    const br = Math.min(bc, headDim);
-    return { br, bc };
-  }
-
-  public static audit(seqLen: number, headDim: number, sramElems = 50_000): FlashAuditResult {
-    const { br, bc } = this.computeBlockSizes(sramElems, headDim);
-    const tc = Math.ceil(seqLen / bc);
-    const mib = 1024 * 1024;
-    const elemBytes = 2;
-
-    const stdElems = 4 * seqLen * headDim + 4 * seqLen * seqLen;
-    const flashElems = 2 * seqLen * headDim + tc * (3 * seqLen * headDim + 4 * seqLen);
-
-    const balance = this.A100_BF16_TFLOPS / this.A100_HBM_BW_BYTES_S;
-    const softmaxIntensity = 5.0 / 4.0; // ~5 FLOPs / (2B read + 2B write)
-
-    return {
-      seqLen,
-      headDim,
-      br,
-      bc,
-      standardTrafficMiB: Number(((stdElems * elemBytes) / mib).toFixed(2)),
-      flashTrafficMiB: Number(((flashElems * elemBytes) / mib).toFixed(2)),
-      hbmSpeedupBound: Number((stdElems / flashElems).toFixed(2)),
-      a100BalancePointFlopsPerByte: Math.round(balance),
-      softmaxIsMemoryBound: softmaxIntensity < balance,
-    };
-  }
-}
-```
-<!-- slide -->
 ```python
-"""Production PyTorch SDPA wrapper enforcing FlashAttention backend without silent fallback."""
+import json
+import sys
+
+# usage: python cfg_fields.py config.json [config.json ...]
+# Prints the fields that decide how large attention is, and the size of the score matrix at the model's own maximum context.
+if len(sys.argv) < 2:
+    print("usage: python cfg_fields.py config.json [config.json ...]")
+for path in sys.argv[1:]:
+    c = json.load(open(path))
+    heads, hidden, ctx = c["num_attention_heads"], c["hidden_size"], c["max_position_embeddings"]
+    s = heads * ctx * ctx * 2
+    print(f"{path}")
+    print(f"  heads {heads}, key/value heads {c.get('num_key_value_heads')}, hidden {hidden} -> head dim {hidden // heads}, "
+          f"layers {c['num_hidden_layers']}, max_position_embeddings {ctx:,}, sliding_window {c.get('sliding_window')}")
+    print(f"  S for all heads of ONE layer at {ctx:,} tokens in fp16: {s / 2**30:,.0f} GiB")
+```
+
+```bash
+curl -sL https://huggingface.co/mistralai/Mistral-7B-v0.1/raw/main/config.json -o cfg_mistral.json
+curl -sL https://huggingface.co/Qwen/Qwen2.5-7B/raw/main/config.json -o cfg_qwen.json
+python cfg_fields.py cfg_mistral.json cfg_qwen.json
+```
+
+```text
+cfg_mistral.json
+  heads 32, key/value heads 8, hidden 4096 -> head dim 128, layers 32, max_position_embeddings 32,768, sliding_window 4096
+  S for all heads of ONE layer at 32,768 tokens in fp16: 64 GiB
+cfg_qwen.json
+  heads 28, key/value heads 4, hidden 3584 -> head dim 128, layers 28, max_position_embeddings 131,072, sliding_window 131072
+  S for all heads of ONE layer at 131,072 tokens in fp16: 896 GiB
+```
+
+The key/value head count (8 for Mistral, 4 for Qwen) shrinks the key-value cache, not $S$: the score matrix has one slice per *query* head. These two lines supply the shapes used in Program 3.
+
+### Program 4: the textbook kernel against the library's fused kernel, on a real GPU
+
+The program below runs attention with 8 heads of width 64 in FP16, written out the textbook way (`naive`) and through `F.scaled_dot_product_attention` restricted to the memory-efficient backend (`fused`). It measures the extra GPU memory at the peak, the time per call, and the error of each against the same computation in FP32. The first lines try the FlashAttention backend itself. On this machine they print `No available kernel`. This is a fact about this torch build on this GPU (a Blackwell laptop GPU, compute capability 12.0), not about FlashAttention in general; other GPUs were not tested. PyTorch's documentation lists FlashAttention-2, memory-efficient attention and a C++ math implementation as the implementations behind the function, and says it tries to pick the best one for the inputs. The memory-efficient backend that did run here is a different fused kernel (the profile below shows one `fmha_cutlassF` launch), and its measured memory growth is the behaviour this lesson is about. The naive version is not run above $N = 8{,}192$: its score matrix would not fit this GPU's 6 GiB and Windows would silently spill it to system memory.
+
+```python
+import math
 
 import torch
 import torch.nn.functional as F
 from torch.nn.attention import SDPBackend, sdpa_kernel
 
+dev = "cuda"
+H, D = 8, 64                                   # 8 heads of width 64, batch 1, fp16, no mask
 
-def run_strict_flash_attention(
-    q: torch.Tensor,
-    k: torch.Tensor,
-    v: torch.Tensor,
-    is_causal: bool = True,
-) -> torch.Tensor:
-    """Executes attention strictly via FlashAttention (no silent math OOM fallback)."""
-    if q.dtype not in (torch.float16, torch.bfloat16):
-        raise TypeError(f"FlashAttention requires fp16/bf16, got {q.dtype}")
-    if q.device.type != "cuda":
-        raise RuntimeError("FlashAttention requires CUDA tensors")
+def naive(q, k, v):
+    """Textbook attention: S and P are full N x N tensors in GPU memory."""
+    s = (q @ k.transpose(-2, -1)) / math.sqrt(q.shape[-1])
+    return torch.softmax(s, dim=-1) @ v
 
-    # Fails immediately if hardware, head_dim, or mask forces unfused math fallback
-    with sdpa_kernel(SDPBackend.FLASH_ATTENTION):
-        return F.scaled_dot_product_attention(q, k, v, attn_mask=None, is_causal=is_causal)
+def fused(q, k, v):
+    with sdpa_kernel(SDPBackend.EFFICIENT_ATTENTION):          # a fused, tiled kernel: S is never written to memory
+        return F.scaled_dot_product_attention(q, k, v)
+
+def measure(fn, *args):
+    """Extra GPU memory at the peak (above the inputs) and milliseconds per call, or None if the call runs out of memory."""
+    torch.cuda.synchronize(); torch.cuda.empty_cache(); torch.cuda.reset_peak_memory_stats()
+    base = torch.cuda.memory_allocated()
+    try:
+        fn(*args); torch.cuda.synchronize()                    # warm-up
+        t0, t1 = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        t0.record()
+        for _ in range(5):
+            fn(*args)
+        t1.record(); torch.cuda.synchronize()
+        return (torch.cuda.max_memory_allocated() - base) / 2**20, t0.elapsed_time(t1) / 5
+    except torch.OutOfMemoryError:
+        torch.cuda.empty_cache()
+        return None, None
+
+print(f"torch {torch.__version__}, {torch.cuda.get_device_name(0)}")
+q, k, v = (torch.randn(1, H, 1024, D, device=dev, dtype=torch.float16) for _ in range(3))
+for backend in (SDPBackend.FLASH_ATTENTION, SDPBackend.EFFICIENT_ATTENTION):
+    try:
+        with sdpa_kernel(backend):
+            F.scaled_dot_product_attention(q, k, v)
+        print(f"  backend {backend.name}: available")
+    except RuntimeError as e:
+        print(f"  backend {backend.name}: {e}".replace("\n", " "))
+
+print(f"\n{H} heads x head dim {D}, batch 1, fp16; error is for head 0 against the same attention computed in fp32")
+print(f"{'N':>6} {'S, all heads':>13} | {'naive: extra MiB':>17} {'ms':>7} {'error':>9} | {'fused: extra MiB':>17} {'ms':>7} {'error':>9}")
+torch.manual_seed(0)
+# The naive version is not run above N = 8,192: its S would not fit in this GPU's 6 GiB, and Windows would silently spill it to system memory.
+for N in (512, 1024, 2048, 4096, 8192, 16384, 32768):
+    q, k, v = (torch.randn(1, H, N, D, device=dev, dtype=torch.float16) for _ in range(3))
+    ref = naive(q[:, :1].float(), k[:, :1].float(), v[:, :1].float())          # one head in fp32 is the reference
+    cells = []
+    for fn in (naive, fused):
+        mem, ms = measure(fn, q, k, v) if (fn is fused or N <= 8192) else (None, None)
+        if mem is None:
+            cells.append(f"{'not run':>17} {'-':>7} {'-':>9}")
+        else:
+            err = (fn(q, k, v)[:, :1].float() - ref).abs().max().item()
+            cells.append(f"{mem:>17,.0f} {ms:>7.2f} {err:>9.1e}")
+    print(f"{N:>6,} {H * N * N * 2 / 2**20:>9,.0f} MiB | {cells[0]} | {cells[1]}")
+    del q, k, v, ref
+    torch.cuda.empty_cache()
 ```
-<!-- slide -->
-```csharp
-using System;
 
-namespace GpuKernels.FlashAttention;
+**Output:**
 
-public static class TiledOnlineSoftmax
-{
-    /// <summary>
-    /// Computes exact softmax over a row processed in SRAM-sized chunks, guarding
-    /// against all-masked (-Infinity) chunks that would otherwise yield NaN.
-    /// </summary>
-    public static double[] ComputeChunked(ReadOnlySpan<double> scores, int chunkSize)
-    {
-        double m = double.NegativeInfinity;
-        double l = 0.0;
+```text
+torch 2.14.1+cu130, NVIDIA RTX PRO 500 Blackwell Generation Laptop GPU
+  backend FLASH_ATTENTION: No available kernel. Aborting execution.
+  backend EFFICIENT_ATTENTION: available
 
-        for (int start = 0; start < scores.Length; start += chunkSize)
-        {
-            int len = Math.Min(chunkSize, scores.Length - start);
-            var chunk = scores.Slice(start, len);
+8 heads x head dim 64, batch 1, fp16; error is for head 0 against the same attention computed in fp32
+     N  S, all heads |  naive: extra MiB      ms     error |  fused: extra MiB      ms     error
+   512         4 MiB |                 8    0.16   4.4e-04 |                 1    0.08   1.4e-04
+ 1,024        16 MiB |                33    0.51   3.6e-04 |                 1    0.21   2.3e-04
+ 2,048        64 MiB |               130    2.62   1.9e-04 |                 2    1.02   7.6e-05
+ 4,096       256 MiB |               516   15.61   1.3e-04 |                 4    4.26   5.2e-05
+ 8,192     1,024 MiB |             2,056   92.07   1.3e-04 |                 8   18.52   4.1e-05
+16,384     4,096 MiB |           not run       -         - |                16   63.17   3.2e-05
+32,768    16,384 MiB |           not run       -         - |                32  229.15   2.3e-05
+```
 
-            double chunkMax = double.NegativeInfinity;
-            for (int i = 0; i < chunk.Length; i++)
-            {
-                if (chunk[i] > chunkMax) chunkMax = chunk[i];
-            }
+The memory column is the whole story. The textbook version's extra memory is 4x larger each time $N$ doubles (8, 33, 130, 516, 2,056 MiB), equal to a little over twice the size of the score matrix (4, 16, 64, 256, 1,024 MiB for the 8 heads): $S$ and then $P$. The fused kernel's extra memory is a few MiB and grows linearly (1, 1, 2, 4, 8, 16, 32 MiB). At $N = 32{,}768$ it runs where the textbook version would need 16 GiB for $S$ alone. The time is faster too (3.7x at $N = 4{,}096$ and 5.0x at $N = 8{,}192$ in this run) but it is one run on a shared laptop, and the time still grows by about 4x per doubling because the arithmetic does. Both implementations are within $5 \times 10^{-4}$ of the FP32 result, and the fused one is the closer in every row.
 
-            if (double.IsNegativeInfinity(chunkMax) && double.IsNegativeInfinity(m))
-            {
-                continue; // Fully masked tile guard
-            }
+### Program 5: which kernel really ran, which calls each backend accepts, and what a fully masked row gives
 
-            double mNew = Math.Max(m, chunkMax);
-            double chunkExpSum = 0.0;
-            for (int i = 0; i < chunk.Length; i++)
-            {
-                chunkExpSum += Math.Exp(chunk[i] - mNew);
-            }
+```python
+import math
+import warnings
 
-            l = (double.IsNegativeInfinity(m) ? 0.0 : l * Math.Exp(m - mNew)) + chunkExpSum;
-            m = mNew;
-        }
+import torch
+import torch.nn.functional as F
+from torch.nn.attention import SDPBackend, sdpa_kernel
+from torch.profiler import ProfilerActivity, profile
 
-        var result = new double[scores.Length];
-        if (l == 0.0 || double.IsNegativeInfinity(m)) return result;
+warnings.filterwarnings("ignore")
+dev = "cuda"
+torch.manual_seed(0)
 
-        for (int i = 0; i < scores.Length; i++)
-        {
-            result[i] = Math.Exp(scores[i] - m) / l;
-        }
-        return result;
-    }
+def mk(n=1024, d=64, dtype=torch.float16, heads=8):
+    return [torch.randn(1, heads, n, d, device=dev, dtype=dtype) for _ in range(3)]
+
+# 1. Which kernels run? Profile the textbook version and the library call.
+q, k, v = mk()
+def naive(q, k, v):
+    return torch.softmax((q @ k.transpose(-2, -1)) / math.sqrt(q.shape[-1]), dim=-1) @ v
+for name, fn in (("naive: matmul, softmax, matmul", naive), ("F.scaled_dot_product_attention (default)", F.scaled_dot_product_attention)):
+    fn(q, k, v); torch.cuda.synchronize()
+    with profile(activities=[ProfilerActivity.CUDA]) as prof:
+        fn(q, k, v); torch.cuda.synchronize()
+    kernels = [e for e in prof.key_averages() if e.device_time_total > 0 and e.count > 0]
+    print(f"{name}: {sum(e.count for e in kernels)} kernel launches")
+    for e in sorted(kernels, key=lambda e: -e.device_time_total)[:3]:
+        print(f"    {e.count} x {e.key[:84]}")
+
+# 2. Which backend accepts which call on this machine? (ok = the kernel ran, no = PyTorch refused it)
+cases = {
+    "fp16, no mask":            lambda: (mk(), {}),
+    "fp32, no mask":            lambda: (mk(dtype=torch.float32), {}),
+    "fp16, is_causal":          lambda: (mk(), {"is_causal": True}),
+    "fp16, boolean mask":       lambda: (mk(), {"attn_mask": torch.ones(1024, 1024, dtype=torch.bool, device=dev).tril()}),
+    "fp16, head dim 256":       lambda: (mk(d=256), {}),
 }
+backends = (SDPBackend.FLASH_ATTENTION, SDPBackend.EFFICIENT_ATTENTION, SDPBackend.CUDNN_ATTENTION, SDPBackend.MATH)
+print(f"\n{'call':<22}" + "".join(f"{b.name.split('_')[0]:>11}" for b in backends))
+for name, make in cases.items():
+    (q, k, v), kw = make()
+    row = []
+    for b in backends:
+        try:
+            with sdpa_kernel(b):
+                F.scaled_dot_product_attention(q, k, v, **kw)
+            row.append("ok")
+        except RuntimeError:
+            row.append("no")
+    print(f"{name:<22}" + "".join(f"{r:>11}" for r in row))
+
+# 3. A row whose keys are all masked out: what does each implementation return?
+q, k, v = mk(n=8, d=16, heads=1)
+mask = torch.ones(8, 8, dtype=torch.bool, device=dev)
+mask[0] = False                                                # query 0 may attend to nothing
+scores = (q @ k.transpose(-2, -1)) / math.sqrt(16)
+naive_out = torch.softmax(scores.masked_fill(~mask, float("-inf")), dim=-1) @ v
+print("\nfirst 4 numbers of output row 0 when query 0 is masked from every key:")
+print(f"  {'naive masked_fill + softmax':<30} {naive_out[0, 0, 0, :4].tolist()}")
+for b in (SDPBackend.EFFICIENT_ATTENTION, SDPBackend.MATH):
+    with sdpa_kernel(b):
+        out = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+    print(f"  {'SDPA, ' + b.name:<30} {out[0, 0, 0, :4].tolist()}")
 ```
-````
+
+**Output:**
+
+```text
+naive: matmul, softmax, matmul: 4 kernel launches
+    1 x _ZN43_GLOBAL__N__bcfaaeff_10_SoftMax_cu_0af7be2120softmax_warp_forwardIN3c104HalfES2
+    1 x _ZN2at6native29vectorized_elementwise_kernelILi4ENS0_13BUnaryFunctorIN3c104HalfES4_S
+    1 x _ZN7cutlass7Kernel2I65cutlass_80_tensorop_f16_s16816gemm_relu_f16_64x256_32x4_nn_ali
+F.scaled_dot_product_attention (default): 3 kernel launches
+    1 x _Z39fmha_cutlassF_f16_aligned_64x64_rf_sm80N22PyTorchMemEffAttention15AttentionKerne
+    2 x _ZN2at6native29vectorized_elementwise_kernelILi2ENS0_11FillFunctorIxEESt5arrayIPcLy1
+
+call                        FLASH  EFFICIENT      CUDNN       MATH
+fp16, no mask                  no         ok         ok         ok
+fp32, no mask                  no         ok         no         ok
+fp16, is_causal                no         ok         ok         ok
+fp16, boolean mask             no         ok         ok         ok
+fp16, head dim 256             no         ok         no         ok
+
+first 4 numbers of output row 0 when query 0 is masked from every key:
+  naive masked_fill + softmax    [nan, nan, nan, nan]
+  SDPA, EFFICIENT_ATTENTION      [0.0, 0.0, 0.0, 0.0]
+  SDPA, MATH                     [0.0, 0.0, 0.0, 0.0]
+```
+
+The kernel launch counts say what fusion is: the textbook version launches separate kernels for the matmul, the scaling, the softmax and the second matmul, and `scaled_dot_product_attention` launches one `fmha_cutlassF_f16_aligned_64x64_rf_sm80` kernel for the whole attention (the two other launches are small fill kernels). The table shows how a "FlashAttention is enabled" assumption fails quietly. On this machine the FlashAttention backend refuses every call, the memory-efficient backend accepts all five, the cuDNN backend refuses FP32 and head dimension 256, and the MATH backend (the textbook computation in PyTorch operations, which materialises $S$) accepts everything. The documentation says the function picks an implementation from the inputs and, when a requested fused kernel cannot run, issues a warning with the reasons. A call that lands on MATH raises no error, and shows up as a memory blow-up. The last block is a hand-written pitfall. A row with no allowed key gives NaN in the textbook version, because `softmax` of a row of $-\infty$ is $0/0$, while the library kernels in this torch version return zeros (the documentation page does not say what a fully masked row returns, so this is an observation about this version, not a promise). Lab Step 4 reproduces the same failure in the online softmax and fixes it.
 
 ---
 
-## 6. Practical Hands-On Verification CLI Workflows
+## Going deeper
 
-### Verification 1: Online Softmax & Break-Even SRAM Verification (CLI)
+**Why a constant factor is enough to matter.** Theorem 2's saving is $M / d^2$ in HBM accesses. With $d = 64$ and $M = 50{,}000$ elements it is about 12x; the counted forward traffic in Program 2 shows 4x because the standard algorithm's four $N^2$ terms and the tiled algorithm's re-reads of $Q$, $O$, $\ell$ and $m$ for every $K$ block are both counted. Lab Step 2 sweeps $M$: the tiled version overtakes the textbook one from $M \approx 12{,}500$ elements (24.5 KiB in FP16), is 4x better at 50,000, 7x at 100,000 and 25x at 400,000. This is why the tile sizes of real kernels are tuned to the GPU's shared-memory size, and why a better kernel can be faster than a worse one with identical FLOPs. The paper's Figure 2 (middle) measures the same effect on an A100: larger blocks mean fewer HBM accesses and shorter runtime, "up to a point", because beyond a block size of 256 the runtime is limited by other things and larger blocks no longer fit.
 
-Run this one-liner against `attention_lib.py` to verify online softmax precision and compute the break-even on-chip SRAM size for $N=4096, d=64$:
+**Recomputation is the opposite of a trade-off here.** Gradient checkpointing normally trades speed for memory. The paper says that in FlashAttention the recomputation of $S$ and $P$ in the backward pass costs more FLOPs yet speeds the backward pass up, because the traffic saved is worth more than the arithmetic added. FlashAttention-2 simplifies the stored statistics to the row log-sum-exp $L = m + \log \ell$, so the extra memory is one number per row.
 
-```bash
-python -c "
+**Causal masking and block skipping.** In decoder-only models a query may not see later keys. A tile whose keys all come after its queries is entirely masked and can be skipped, which roughly halves the work for long sequences; Lab Step 3 counts the skipped tiles (47% at $N = 128$ with blocks of 8) and checks that the result still equals the textbook causal attention.
+
+**Where the bytes go in serving.** FlashAttention solves the *score matrix* problem. At serving time the next large attention cost is the key-value cache, which grows linearly with the context and is stored for every layer; that is a separate memory (see Modules 04 and 05). GQA, as in the key/value head counts printed above, shrinks the cache but not $S$.
+
+**What this lesson did not measure.** No FlashAttention kernel ran on this machine, so every FlashAttention speed figure in this lesson is quoted from the papers (with table numbers), not measured. The measured results are for the memory-efficient fused kernel on a laptop GPU.
+
+---
+
+## Hands-on lab: online softmax, traffic against fast-memory size, causal tiles, and the empty row
+
+**Goal.** By the end you will have hand-traced the online softmax update, measured how the HBM traffic of the tiled algorithm depends on the on-chip memory size, run the causal version of the tile loop and counted the skipped tiles, and reproduced and fixed the NaN of a fully masked row. All four steps are standard-library Python (Run button).
+
+### Step 1: online softmax by hand
+
+Logits $[2, 1, 3, 0.5, 4, 1]$ arrive two at a time.
+
+```python
 import math
-def block_sizes(M, d):
-    Bc = -(-M // (4 * d))
-    return min(Bc, d), Bc
-def std_traffic(N, d): return 4 * N * d + 4 * N * N
-def flash_traffic(N, d, Bc): return 2 * N * d + math.ceil(N / Bc) * (3 * N * d + 4 * N)
+
+# Step 1: online softmax by hand. Logits [2, 1, 3, 0.5, 4, 1] arrive two at a time. Keep (m, d): the maximum so far
+# and the sum of exp(x - m) so far. When the maximum rises, the old sum is multiplied by exp(m_old - m_new).
+x = [2.0, 1.0, 3.0, 0.5, 4.0, 1.0]
+m, d = -math.inf, 0.0
+print(f"{'after':>12} {'chunk max':>10} {'m':>5} {'rescale exp(m_old - m_new)':>28} {'d':>10}")
+for lo in range(0, len(x), 2):
+    c = x[lo:lo + 2]
+    m_new = max(m, max(c))
+    scale = math.exp(m - m_new)                       # 1.0 when the maximum did not rise, 0.0 on the first chunk
+    d = d * scale + sum(math.exp(v - m_new) for v in c)
+    m = m_new
+    print(f"{'chunk ' + str(lo // 2 + 1):>12} {max(c):>10} {m:>5} {scale:>28.4f} {d:>10.4f}")
+two_pass = sum(math.exp(v - max(x)) for v in x)
+print(f"\ntwo-pass sum with the true maximum {max(x)}: {two_pass:.4f}   softmax = {[round(math.exp(v - m) / d, 4) for v in x]}")
+```
+
+**Output:**
+
+```text
+       after  chunk max     m   rescale exp(m_old - m_new)          d
+     chunk 1        2.0   2.0                       0.0000     1.3679
+     chunk 2        3.0   3.0                       0.3679     1.5853
+     chunk 3        4.0   4.0                       0.3679     1.6330
+
+two-pass sum with the true maximum 4.0: 1.6330   softmax = [0.0829, 0.0305, 0.2253, 0.0185, 0.6124, 0.0305]
+```
+
+After chunk 1 the maximum is 2 and the sum is $e^0 + e^{-1} = 1.3679$. Chunk 2 has a 3, so the maximum rises by 1 and the old sum is multiplied by $e^{-1} = 0.3679$ before the new chunk's terms ($e^{0} + e^{-2.5}$) are added, giving 1.5853. Chunk 3 raises the maximum to 4 and rescales again. The final $d = 1.6330$ equals the two-pass sum computed with the true maximum 4.0.
+
+### Step 2: how much does the on-chip memory matter?
+
+```python
+import math
+
+# Step 2: HBM traffic of Algorithm 1 as the on-chip memory M (and so the block size) grows. N = 4,096, d = 64.
+def count_flash(N, d, M):
+    Bc = math.ceil(M / (4 * d)); Br = min(Bc, d)
+    Tc, Tr = math.ceil(N / Bc), math.ceil(N / Br)
+    return Bc, Br, Tc * 2 * Bc * d + Tc * Tr * Br * (3 * d + 4)
 
 N, d = 4096, 64
-s_traf = std_traffic(N, d)
-for M in range(1, 100_000):
-    _, Bc = block_sizes(M, d)
-    f_traf = flash_traffic(N, d, Bc)
-    if f_traf <= s_traf:
-        print(f'Break-even M={M} elems ({M*2/1024:.1f} KB), Bc={Bc}, flash={f_traf:,} <= std={s_traf:,}')
-        break
-"
+naive = 4 * N * N + 4 * N * d
+print(f"naive attention moves {naive:,} elements\n")
+print(f"{'M (elements)':>13} {'Bc':>5} {'Br':>4} {'flash moves':>13} {'vs naive':>9}")
+for M in (4_000, 10_000, 25_000, 50_000, 100_000, 400_000, 1_600_000):
+    Bc, Br, moved = count_flash(N, d, M)
+    print(f"{M:>13,} {Bc:>5} {Br:>4} {moved:>13,} {moved / naive:>8.2f}x")
+M = 1
+while count_flash(N, d, M)[2] >= naive:
+    M += 1
+print(f"\nsmallest M at which flash moves fewer elements than naive: {M:,} elements ({M * 2 / 1024:.1f} KiB in fp16)")
 ```
 
-**Expected Output:**
+**Output:**
+
 ```text
-Break-even M=12289 elems (24.0 KB), Bc=49, flash=67,960,832 <= std=68,157,440
+naive attention moves 68,157,440 elements
+
+ M (elements)    Bc   Br   flash moves  vs naive
+        4,000    16   16   206,045,184     3.02x
+       10,000    40   40    83,701,920     1.23x
+       25,000    98   64    34,245,120     0.50x
+       50,000   196   64    17,385,984     0.26x
+      100,000   391   64     9,381,504     0.14x
+      400,000  1563   64     3,008,640     0.04x
+    1,600,000  6250   64     1,602,816     0.02x
+
+smallest M at which flash moves fewer elements than naive: 12,545 elements (24.5 KiB in fp16)
 ```
 
-### Hands-On Practice Exercises
+With $M = 4{,}000$ elements the tiles are $16 \times 16$ and the tiled algorithm moves three times *more* than the textbook one (it re-reads $Q$ and $O$ for every $K$ block). Around $M = 12{,}545$ it breaks even, and from there the traffic falls roughly as $1/M$ until $B_r$ stops growing (it is capped at $d = 64$): 0.26x at 50,000, 0.14x at 100,000, 0.02x at 1.6 million. FlashAttention is an algorithm for a fast memory that is big enough, and the number is small: 24.5 KiB in FP16.
 
-#### 1. Find the break-even SRAM size
-Using the closed-form `flash_traffic` and `standard_traffic` from Step 5, find the smallest on-chip budget `M` (in elements, $d = 64$) at which the tiled version moves no more data than the standard one at $N = 4096$. Convert it to KB assuming 2 bytes per element and compare it with the ~100 KB the paper calls typical.
+### Change one thing and predict
 
-<details><summary>Answer</summary>
+Set `N, d = 16384, 64` in `lab_b.py`. **Before you run it**, predict the break-even $M$. Will it be about 12,500 again, 4x larger, or 16x larger?
 
-Loop `M` upward, call `block_sizes(M, 64)` to get `Bc`, and compare `flash_traffic(4096, 64, Bc)` with `standard_traffic(4096, 64)` (`68,157,440` elements). The first `M` that works is **12,289** (`Bc = 49`, tiled traffic `67,960,832` elements). That is about **24 KB** at 2 bytes per element, a quarter of the ~100 KB SRAM budget the paper cites, so on real hardware the tiled version is comfortably on the winning side. The table in Step 5 shows the same thing: at `M = 12,500` the two are nearly tied.
+<details>
+<summary>Answer</summary>
 
+About 12,500 again. Both algorithms' traffic is quadratic in $N$ (Program 2's last line: x3.98 and x3.97 for a doubling), so their ratio, and with it the break-even $M$, hardly depends on $N$. Running it prints 12,545 for $N = 16{,}384$, the same value as for 4,096, against 12,289 for $N = 1{,}024$. What matters is $d^2 / M$, not $N$.
 </details>
 
-#### 2. Break the causal case on purpose
-Copy `flash_attention` and change the outer loop to visit K/V blocks in **reverse** (`for j in reversed(range(0, N, Bc))`), keeping the causal mask. Use $N = 300, B_r = 64, B_c = 100$. Predict how many output rows come out as `NaN`, then run it. Why does it happen, and what does a production kernel do about it?
+### Step 3: causal masking and skipped tiles
 
-<details><summary>Answer</summary>
+```python
+import math
+import random
 
-**200 of the 300 rows** are `NaN`. The first block visited is columns `200–299`; rows `0–199` may not look at any of those columns, so their whole score row is `-inf`, `m_new` stays `-inf`, and `S - m_new` is `-inf - (-inf) = NaN` (Step 3 printed exactly that). In the forward-order loop used in the module every row sees column 0 in its first block, so the running max is finite before any fully-masked block appears. Production kernels either guarantee that order, skip blocks that are completely masked, or replace an all-`-inf` maximum with `0` before exponentiating.
+# Step 3: causal masking in the tiled algorithm. A tile whose keys all come after its queries is entirely masked,
+# so it can be skipped. Compare with the textbook causal attention and count the tiles.
+def flash_causal(Q, K, V, Bc, Br):
+    N, d = len(Q), len(Q[0])
+    O, l, m = [[0.0] * d for _ in range(N)], [0.0] * N, [-math.inf] * N
+    done = skipped = 0
+    for j0 in range(0, N, Bc):
+        for i0 in range(0, N, Br):
+            if j0 > min(i0 + Br, N) - 1:                     # every key index in the tile is above every query index
+                skipped += 1
+                continue
+            done += 1
+            for i in range(i0, min(i0 + Br, N)):
+                js = [j for j in range(j0, min(j0 + Bc, N)) if j <= i]          # causal mask inside the tile
+                if not js:
+                    continue
+                s = [sum(a * b for a, b in zip(Q[i], K[j])) / math.sqrt(d) for j in js]
+                m_t = max(s)
+                p = [math.exp(v - m_t) for v in s]
+                m_new = max(m[i], m_t)
+                l_new = math.exp(m[i] - m_new) * l[i] + math.exp(m_t - m_new) * sum(p)
+                O[i] = [(l[i] * math.exp(m[i] - m_new) * O[i][t] + math.exp(m_t - m_new) * sum(pj * V[j][t] for pj, j in zip(p, js))) / l_new for t in range(d)]
+                l[i], m[i] = l_new, m_new
+    return O, done, skipped
 
-</details>
+def naive_causal(Q, K, V):
+    N, d = len(Q), len(Q[0])
+    O = []
+    for i in range(N):
+        s = [sum(a * b for a, b in zip(Q[i], K[j])) / math.sqrt(d) for j in range(i + 1)]
+        mx = max(s); e = [math.exp(v - mx) for v in s]; z = sum(e)
+        O.append([sum(e[j] / z * V[j][t] for j in range(i + 1)) for t in range(d)])
+    return O
 
-#### 3. Price the recomputation
-Counting matrix multiplies of size $N \times N \times d$: the standard forward has 2 (`QK^T`, `PV`) and the standard backward has 4. FlashAttention's backward recomputes `QK^T` once more. By matmul count, how much extra work is that, and how does it compare with the paper's 66.6 to 75.2 GFLOPs? Why is the kernel faster anyway?
+random.seed(1)
+d = 8
+for N, B in ((32, 8), (64, 8), (128, 8)):
+    Q, K, V = ([[random.gauss(0, 1) for _ in range(d)] for _ in range(N)] for _ in range(3))
+    O, done, skipped = flash_causal(Q, K, V, B, B)
+    diff = max(abs(a - b) for ra, rb in zip(O, naive_causal(Q, K, V)) for a, b in zip(ra, rb))
+    print(f"N = {N:>3}, block {B}: tiles computed {done:>3}, skipped {skipped:>3} ({100 * skipped / (done + skipped):.0f}% of {done + skipped}); max difference from naive causal {diff:.1e}")
+```
 
-<details><summary>Answer</summary>
+**Output:**
 
-By matmul count it is **7 instead of 6**, about **17% more** (the FlashAttention-2 paper likewise counts 5 matrix multiplies in the backward pass against 2 in the forward). The paper's measured totals rose from `66.6` to `75.2` GFLOPs, about **13%** (the other operations are unchanged, which dilutes the matmul-only figure). The kernel is still faster (`41.7 ms` down to `7.3 ms` in the paper) because its time is set by HBM traffic, which fell from `40.3 GB` to `4.4 GB`. Spending a few percent more arithmetic to avoid writing and reading an $N \times N$ matrix is a good trade when the hardware is waiting on memory.
+```text
+N =  32, block 8: tiles computed  10, skipped   6 (38% of 16); max difference from naive causal 2.2e-16
+N =  64, block 8: tiles computed  36, skipped  28 (44% of 64); max difference from naive causal 3.3e-16
+N = 128, block 8: tiles computed 136, skipped 120 (47% of 256); max difference from naive causal 2.2e-16
+```
 
-</details>
+The tiled algorithm gives the same output as the textbook causal attention (differences of $10^{-16}$) while skipping the tiles that lie wholly above the diagonal: 38% of 16 tiles at $N = 32$, 47% of 256 at $N = 128$, approaching one half as the number of tiles grows (the tiles that straddle the diagonal are still computed and masked inside).
 
-### Independent Project: Loop-Swapped FlashAttention-2 Variant
+### Step 4: a row in which every key is masked
 
-Build the **loop-swapped** variant from scratch, with no starting code: make the *outer* loop run over blocks of $Q$ and the *inner* loop over blocks of $K$ and $V$, keeping the output block and its running `(m, l)` in local variables across the inner loop and dividing by `l` only once, after the last K/V block (the arrangement the FlashAttention-2 paper describes: swapped loops, an un-scaled running output, one final division).
+```python
+import math
 
-Deliver, in one script and a short write-up:
-1. A correct forward pass, verified against standard attention in `float32` for several $N$ (including ones that are not multiples of your block sizes), with and without a causal mask.
-2. Instrumented element counters, and a closed-form formula for this variant's HBM traffic that your counters match exactly.
-3. A comparison table against the Algorithm 1 variant for the same `M`, and your explanation of which moves fewer elements and why.
-4. One sentence on why a GPU implementation might still prefer the variant that moves *more* data (hint: what runs in parallel?).
+# Step 4: a row in which every key is masked. In the online update the running maximum starts at -inf, and
+# exp(-inf - (-inf)) is exp(nan): the row turns into NaN. The fix is one guard.
+def online_row(scores, guard):
+    m, d = -math.inf, 0.0
+    for c in (scores[:2], scores[2:]):
+        m_new = max(m, max(c))
+        if guard and m_new == -math.inf:                 # nothing unmasked has been seen yet: keep the state, add nothing
+            continue
+        d = d * math.exp(m - m_new) + sum(math.exp(v - m_new) for v in c)
+        m = m_new
+    if guard and d == 0.0:
+        return [0.0] * len(scores)                       # same convention as the library kernels: a fully masked row gives zeros
+    return [math.exp(v - m) / d if d == d and d != 0 else math.nan for v in scores]
+
+normal = [0.5, -1.0, 2.0, 0.0]
+masked = [-math.inf] * 4
+half = [-math.inf, -math.inf, 1.0, 2.0]
+for name, row in (("ordinary row", normal), ("first half masked", half), ("all masked", masked)):
+    try:
+        a = [round(v, 4) for v in online_row(row, guard=False)]
+    except ValueError as e:
+        a = f"error: {e}"
+    print(f"{name:<18} no guard: {a}   guard: {[round(v, 4) for v in online_row(row, guard=True)]}")
+```
+
+**Output:**
+
+```text
+ordinary row       no guard: [0.1584, 0.0354, 0.7101, 0.0961]   guard: [0.1584, 0.0354, 0.7101, 0.0961]
+first half masked  no guard: [nan, nan, nan, nan]   guard: [0.0, 0.0, 0.2689, 0.7311]
+all masked         no guard: [nan, nan, nan, nan]   guard: [0.0, 0.0, 0.0, 0.0]
+```
+
+The online update starts with $m = -\infty$. If the first chunk is entirely masked, $m_{new}$ is still $-\infty$ and the rescale factor $e^{m - m_{new}} = e^{-\infty - (-\infty)} = e^{\mathrm{nan}}$ is NaN, which then poisons the sum for the whole row, *even when later chunks hold real values* (the "first half masked" row). The guard skips chunks until something is unmasked and returns zeros if nothing ever is, the convention the library kernels follow in the output above.
+
+### Stretch
+
+Extend `flash_forward.py` with the backward pass. Store only $O$ and the row log-sum-exp $L = m + \log \ell$ from the forward pass; in the backward pass recompute each tile of $P$ as $\exp(S_{ij} - L_i)$ on chip, and compute the gradients of $Q$, $K$ and $V$. Check them against the gradient of the textbook version computed with finite differences. No solution is given.
+
+### What you should have noticed
+
+Every number in this module is about *movement*, not arithmetic: the FLOPs were identical in both versions, the output was identical to $10^{-16}$, and the savings came from where the intermediate lived. The saving needs two ingredients that fit together: a softmax that can be updated one tile at a time, and a fast memory big enough to hold a tile. Remove either (Step 1 without the rescale, Step 2 with a small $M$) and the advantage disappears.
 
 ---
 
-## 7. Common Mistakes & Troubleshooting
+## 7. Operational Validation Checkpoints
 
-- **NaN in the output of a hand-written tiled causal kernel.** A row whose entire tile is masked yields `-inf - (-inf)`. Process blocks so every row meets a visible key first, skip fully masked blocks, or clamp an infinite running max to `0` (Practice Exercise 2).
-- **Results differ from the reference by about `1e-7` and the test fails.** That is `float32` rounding, not a bug. Compare with a tolerance (`np.allclose` with `rtol` around `1e-4` in `float32`) or run the check in `float64`, where the difference is about `1e-16`.
-- **Tiled output is wrong only for some inputs, and wrong by a lot.** The rescale term `e^(m - m_new)` was dropped or applied to the wrong quantity. Step 3 shows the symptom: a wrong answer exactly when the running maximum changes.
-- **Silent fallback in `scaled_dot_product_attention`.** Passing dense 4D float `attn_mask` tensors or `float32` inputs prevents FlashAttention dispatch and quietly triggers the $\mathcal{O}(N^2)$ unfused math kernel. Guard critical paths with `sdpa_kernel(SDPBackend.FLASH_ATTENTION)`.
-- **Reading speed off the NumPy version.** It runs on a CPU through a Python loop, so a stopwatch tells you nothing about a GPU kernel. Judge the algorithm by its counted traffic and memory, and judge real speed with a GPU profiler (`ncu` / PyTorch Profiler).
+<details>
+<summary><b>Scenario 1: A service runs out of GPU memory on long prompts, and the failing allocation is the size of the sequence length squared times the head count times 2 bytes. What do you check, and what do you change?</b></summary>
 
----
-
-## 8. Operational Validation Checkpoints & Interview Prep
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing Unexpected OOMs in PyTorch SDPA at Long Context</strong></summary>
-
-When a training or inference pod OOMs at `N = 16,384` even though it uses `F.scaled_dot_product_attention`, check whether a custom dense 4D `attn_mask` or `float32` dtype forced PyTorch to silently fall back to `SDPBackend.MATH`, materializing the $N \times N$ score/probability matrices in HBM. Enforce `with sdpa_kernel(SDPBackend.FLASH_ATTENTION):` in tests to fail fast on unsupported configurations.
-
+**Analysis:** An allocation of $H \times N^2 \times 2$ bytes is the score matrix of a textbook (or MATH-backend) attention: at $N = 8{,}192$ with 8 heads it is exactly the 1,024 MiB of the measurement above. The fused kernel's footprint at the same size was 8 MiB. **Check to run:** profile one attention call and read the kernel names (a single `fmha_cutlassF` or flash kernel against separate `gemm` and `softmax` kernels), and call `F.scaled_dot_product_attention` under `sdpa_kernel(...)` for each backend to see which one your dtype, mask and head dimension are accepted by. **Change:** use the fused call with a supported dtype (FP16 or BF16), a built-in mask argument (`is_causal=True`) and a supported head size, rather than building the mask and softmax by hand.
 </details>
 
-<details><summary><strong>Checkpoint 2: Predicting Speedup vs. Context-Length Scaling</strong></summary>
+<details>
+<summary><b>Scenario 2: A hand-written attention kernel returns NaN for some batch rows, only on inputs with padding at the start of the sequence. What is the mechanism and the one-line fix?</b></summary>
 
-When doubling sequence length from $N = 8{,}192$ to $N = 16{,}384$ under FlashAttention, VRAM usage for attention activations grows linearly ($2\times$), whereas wall-clock latency grows quadratically ($\sim 4\times$) because matmul FLOPs ($4N^2d$) and tile loop traffic remain $\mathcal{O}(N^2)$.
-
+**Analysis:** A query that may attend to no key (for example a left-padded position) gives a row of $-\infty$ scores. A textbook softmax computes $0/0$, and an online softmax computes $e^{-\infty - (-\infty)}$: both are NaN (Lab Step 4 and the `masked_fill + softmax` line of the `torch_sdpa_which.py` output). The library kernel in this torch version returns zeros for that row. **Check to run:** build the smallest input with one fully masked row and print its output row for your kernel and for the library call. **Fix:** guard the update so that a chunk with $m_{new} = -\infty$ adds nothing, and return zeros (or whatever the model expects) if the denominator stays 0.
 </details>
 
-<details><summary><strong>Checkpoint 3: Debugging NaNs in Tiled Causal or Document-Masked Attention</strong></summary>
+<details>
+<summary><b>Scenario 3: Memory use jumped after a refactor that changed the model's dtype to FP32 for debugging, even though the code still calls <code>scaled_dot_product_attention</code>. Why?</b></summary>
 
-If specific query rows return `NaN` only under causal or padding masks, inspect whether a query block encountered an all-masked (`-inf`) key/value tile before any unmasked key updated `m`, causing `exp(-inf - (-inf))`. Skip all-masked tiles or clamp `m_new` to `0` when all scores in the tile are `-inf`.
-
-</details>
-
-### Checkpoint Quiz
-
-1. In standard attention, which two intermediate tensors have $N \times N$ entries, and where do they live?
-2. Why can't you tile the softmax by simply applying it to each tile separately?
-3. In the online softmax, what two quantities are carried per row, and what is the rescale factor when a larger maximum shows up?
-4. Name two things FlashAttention does not change.
-5. What does FlashAttention store for the backward pass instead of `P`?
-
-<details><summary>Answers</summary>
-
-1. The score matrix `S` and the probability matrix `P`; in the standard implementation both are written to and read from HBM.
-2. Softmax normalizes over the whole row. A tile sees only part of it, so its local max and sum are wrong for the full row; the online update fixes this by rescaling earlier partial results to the new maximum.
-3. The running maximum `m` and the running sum of exponentials `l`. When the maximum grows from `m` to `m_new`, the old sum (and the partially built output) is multiplied by `e^(m - m_new)`.
-4. The result (it is exact, up to float rounding), the matmul FLOP count (`4N^2d` forward), and the quadratic growth of compute and HBM traffic with `N`.
-5. The output `O` and per-row softmax statistics (a single log-sum-exp `L = m + log l` per row is enough), from which tiles of `P` are recomputed on chip.
-
-</details>
-
-> [!TIP]
-> **Self-Verification Checklist**
-> - [ ] I can compute the size of the $N \times N$ score matrix for a given $N$, head count, and dtype.
-> - [ ] I can explain, in two sentences, why softmax makes attention memory-bound.
-> - [ ] I can write the online-softmax update from memory and say why the rescale term is needed.
-> - [ ] I can state what FlashAttention changes (memory, HBM traffic) and what it leaves alone (FLOPs, quadratic growth).
-> - [ ] I can explain why recomputation in the backward pass makes the kernel faster despite more FLOPs.
-
-### Interview Practice Questions
-
-> **Question 1:** Attention does the same number of FLOPs in a FlashAttention kernel as in a naive implementation, yet FlashAttention is several times faster. How?
-
-<details><summary>What a strong answer covers</summary>
-
-- Standard attention is memory-bound: softmax and the $N \times N$ intermediates cost HBM reads/writes, not arithmetic.
-- FlashAttention is IO-aware: it tiles $Q, K, V$ so `S` and `P` live only in on-chip SRAM, and fuses matmul-softmax-matmul into one kernel; HBM accesses drop from $\Theta(Nd + N^2)$ to $\Theta(N^2 d^2 / M)$.
-- Matmul FLOPs are unchanged in the forward pass; the backward pass even adds some by recomputing, and it is still faster because traffic dominates.
-- Mentions the caveat: traffic and compute are still $\mathcal{O}(N^2)$; only memory becomes $\mathcal{O}(N)$.
-
-</details>
-
-> **Question 2:** Walk me through the online softmax. Why does it need to rescale?
-
-<details><summary>What a strong answer covers</summary>
-
-- Softmax needs the row max (stability) and the row sum, which a streaming algorithm does not have up front.
-- Keep running `m` and `l`; on a new chunk, `m_new = max(m, chunk max)` and `l_new = l * e^(m - m_new) + sum(e^(chunk - m_new))`; the partially built output gets the same factor.
-- Without the factor, old terms are on the wrong scale whenever the max changes (the module measured an error of `0.27` on a 12-element row).
-- Final division by `l` gives the exact result; exactness holds up to float rounding, not bit-for-bit.
-- Bonus: fully-masked rows produce `-inf - (-inf) = NaN` and need a guard.
-
-</details>
-
-> **Question 3:** What does FlashAttention store for the backward pass, and what is the trade-off?
-
-<details><summary>What a strong answer covers</summary>
-
-- It stores the output and per-row softmax statistics (one number per row suffices: `L = m + log l`), not the $N \times N$ probability matrix.
-- The backward pass recomputes `S` and `P` tile by tile in SRAM: selective gradient checkpointing for one operator.
-- Costs extra FLOPs (about one more `QK^T`-sized matmul), saves $\mathcal{O}(N^2)$ memory and a large amount of HBM traffic; net faster because the kernel is memory-bound.
-
+**Analysis:** The fused backends accept a limited set of dtypes, masks and head sizes. On this machine the table above shows `fp32` refused by the cuDNN backend and `head dim 256` refused too, and the FlashAttention backend refused every call. A call that no fused backend accepts falls through to the MATH backend, which materialises $S$ and $P$, so the memory behaves as in the textbook column. **Check to run:** the backend table from `torch_sdpa_which.py` for your exact call, and a memory measurement for the two dtypes. **Fix:** keep attention in FP16 or BF16 (Module 07's autocast does this) or choose shapes the fused kernel supports.
 </details>
 
 ---
 
-## 9. Further Reading & Sources
+## Key takeaways
 
-- [FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness](https://arxiv.org/abs/2205.14135) — the paper behind this module: Algorithm 1, the IO-complexity theorem, and the A100 measurements quoted above.
-- [FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning](https://arxiv.org/abs/2307.08691) — the follow-up that changes work partitioning to approach matmul-level throughput; cited for the loop-swapped variant in the project.
-- [Online normalizer calculation for softmax](https://arxiv.org/abs/1805.02867) — the streaming softmax with fewer memory accesses that the tiled algorithm builds on.
-- [Self-attention Does Not Need O(n^2) Memory](https://arxiv.org/abs/2112.05682) — shows the memory saving is possible with chunked attention while compute stays quadratic; context for the pitfall box.
-- [NVIDIA A100 Tensor Core GPU datasheet](https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf) — source of the 312 TFLOPS BF16 (dense) and 2,039 GB/s figures used for the balance-point calculation (checked Oct 2026).
-- [torch.nn.functional.scaled_dot_product_attention](https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html) — official PyTorch documentation of the framework entry point and its FlashAttention / memory-efficient backends.
+- **What makes standard attention slow and large?** It writes the N x N score matrix S and probability matrix P to HBM and reads them back, about 4N^2 element accesses and 2N^2 stored numbers, and its three steps do 62, 1.2 and 62 FLOPs per byte against the A100's break-even of 153, so memory traffic is the limit.
+- **What does FlashAttention change?** It computes tiles of S in on-chip SRAM and combines them with an online softmax, so S and P are never written to HBM: extra memory falls from 2N^2 to 2N numbers (65,536 against 2,147,483,648 at N = 32,768) with identical output.
+- **What is the online softmax update?** Keep a running maximum m and running sum d; for a new chunk set m_new = max(m, chunk max) and d = d * exp(m - m_new) + the chunk's sum of exp(x - m_new); without the rescale factor the answer is silently wrong (sum 6.5702 instead of 2.2628 in Program 1).
+- **What does FlashAttention not change?** The result (exact to rounding), the matmul FLOPs (4N^2 d, 43,808 in both versions for N = 37) and the quadratic growth: its HBM traffic is still about 4x larger per doubling of N, while its extra memory is linear.
+- **How much traffic does it save?** Theorem 2 gives a factor of about M / d^2; counted for the forward pass the tiled version moved 0.26x as many elements as the textbook one at M = 50,000, broke even at about M = 12,500 and fell to 0.14x at M = 100,000.
+- **Why recompute S and P in the backward pass?** Storing P would bring back the N^2 memory, so FlashAttention keeps O and the row statistics and recomputes tiles on chip; the paper reports 75.2 GFLOPs against 66.6 but 4.4 GB of HBM traffic against 40.3 GB and 7.3 ms against 41.7 ms in its Figure 2 case.
+- **How do you check that a fused kernel really ran?** Profile the call and read the kernel names, and try each `sdpa_kernel` backend: on this machine the FlashAttention backend printed `No available kernel` and the memory-efficient kernel ran, using 8 MiB at N = 8,192 against 2,056 MiB for the textbook code.
+- **What is the failure of a fully masked row?** A row of minus infinity gives 0/0 in a textbook softmax and exp of NaN in an online softmax; the update needs a guard that skips chunks with m_new equal to minus infinity.
+
+## Glossary: terms in one line
+
+- **HBM**: the large off-chip GPU memory (the VRAM) where weights, the KV cache and any N x N matrix live.
+- **SRAM (on-chip memory)**: the small fast memory (registers, shared memory) a kernel can work in; about 20 MB in total on an A100 according to the paper.
+- **memory-bound**: limited by the speed of moving data rather than by arithmetic; a step with fewer FLOPs per byte than the machine's ratio is memory-bound.
+- **arithmetic intensity**: FLOPs performed per byte moved to or from memory.
+- **tiling**: splitting a computation into blocks small enough to fit in fast memory and processing them one at a time.
+- **online softmax**: a softmax computed in one pass with a running maximum and sum, rescaled when the maximum rises.
+- **kernel fusion**: running several operations in one GPU kernel so intermediates are never written to HBM.
+- **recomputation**: recalculating an intermediate from stored inputs in the backward pass instead of storing it.
+- **log-sum-exp**: L = m + log(l), the one number per row from which a tile of the probabilities can be rebuilt as exp(S - L).
+- **SDPA backend**: one of the implementations behind `scaled_dot_product_attention` (FlashAttention, memory-efficient, cuDNN, math) chosen by dtype, mask and shape.
+
+---
+
+## Further Reading & Sources
+
+All of these were opened on 2026-12-24 for this lesson.
+
+- [FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness (Dao, Fu, Ermon, Rudra, Re, 2022)](https://arxiv.org/abs/2205.14135): Algorithm 0 and Algorithm 1, Theorems 1 and 2, Proposition 3, Figure 1 (memory hierarchy), Figure 2 (HBM accesses and runtime), Tables 1 to 4.
+- [FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning (Dao, 2023)](https://arxiv.org/abs/2307.08691): the abstract's three changes, Section 3.1 on non-matmul FLOPs, Table 1 (GPT-style training speed).
+- [Online normalizer calculation for softmax (Milakov, Gimelshein, 2018)](https://arxiv.org/abs/1805.02867): the one-pass normalizer, memory accesses per element (4 to 3), up to 1.3x for softmax.
+- [NVIDIA A100 Tensor Core GPU data sheet (Jun 2021)](https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf): 312 TFLOPS FP16/BF16 Tensor Core (dense) and 2,039 GB/s for the 80 GB SXM part.
+- [Mistral-7B-v0.1](https://huggingface.co/mistralai/Mistral-7B-v0.1) and [Qwen2.5-7B](https://huggingface.co/Qwen/Qwen2.5-7B) on the Hugging Face Hub: `config.json` files read on 2026-12-24.
+- [PyTorch: `torch.nn.functional.scaled_dot_product_attention` (version 2.16)](https://docs.pytorch.org/docs/2.16/generated/torch.nn.functional.scaled_dot_product_attention.html): the implementations behind the function, automatic selection, and the `sdpa_kernel()` override used in the CLI programs.
 
 ## Next
 
