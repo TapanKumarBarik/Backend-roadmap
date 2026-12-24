@@ -1,0 +1,542 @@
+{
+  "title": "GenAI Training 01: Pretraining data collection and cleaning",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/01-pretraining-data-collection-and-cleaning/README.md",
+  "description": "Common Crawl filtering and its byte reductions, the C4 and Gopher page rules, MinHash with LSH banding built from scratch, what dedup finds as the pool grows, repeated lines, FineWeb's global-against-per-crawl result, memorisation, mixtures and contamination.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How much of GPT-3's raw Common Crawl text survived filtering, according to its paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 570 GB left of 45 TB of compressed plaintext, roughly 1.3%"
+        },
+        {
+          "id": "b",
+          "text": "About 745 GB left of 6.1 TB of plaintext, roughly 12% of the bytes"
+        },
+        {
+          "id": "c",
+          "text": "About 300 GB left of 1 TB of plaintext, roughly 30% of the bytes"
+        },
+        {
+          "id": "d",
+          "text": "About 410 GB left of 570 GB of plaintext, roughly 72% of the bytes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Section 2.2 of the GPT-3 paper gives 45 TB of compressed plaintext before filtering and 570 GB after. The 745 GB of 6.1 TB is C4 in the T5 paper."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the T5 paper's comparison of pretraining on C4 and on unfiltered C4, which statement is supported?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Unfiltered C4 won on GLUE and SQuAD because it had eight times more text"
+        },
+        {
+          "id": "b",
+          "text": "The two scored identically on every task because the underlying crawl was the same"
+        },
+        {
+          "id": "c",
+          "text": "Filtered C4 won on the translation scores only and lost on question answering"
+        },
+        {
+          "id": "d",
+          "text": "Filtered C4 was ahead on all seven scores, though only by 0.1 on CNN/DM"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Table 8 lists GLUE 83.28 against 81.46, SQuAD 80.88 against 78.78, SuperGLUE 71.36 against 68.04 and three translation scores, all higher for C4, and CNN/DM 19.24 against 19.14."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For one MinHash function, what is the probability that two pages get the same minimum value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One divided by the number of shingles in the longer page"
+        },
+        {
+          "id": "b",
+          "text": "The fraction of characters the two pages have in common"
+        },
+        {
+          "id": "c",
+          "text": "Their cosine similarity measured on the word-count vectors"
+        },
+        {
+          "id": "d",
+          "text": "Exactly the Jaccard similarity of their two shingle sets"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That equality is why the fraction of matching positions in two signatures estimates the Jaccard similarity; in Program 1 the estimate tracked the truth to within about 0.004."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With 112 hashes cut into 14 bands of 8, when does a pair of pages become a candidate near-duplicate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When more than half of all 112 signature values are identical in both pages"
+        },
+        {
+          "id": "b",
+          "text": "When at least one whole band of 8 values is identical in both"
+        },
+        {
+          "id": "c",
+          "text": "When every one of the 14 bands matches in both of the signatures"
+        },
+        {
+          "id": "d",
+          "text": "When the two pages are byte-identical after lowercasing and trimming them"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Banding makes a pair a candidate if any band matches exactly, which gives the chance 1 - (1 - J^8)^14, an S-shaped curve in the similarity J."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "At a true Jaccard similarity of 0.75, what chance does the 14 x 8 banding give a pair of becoming candidates?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly 75%, the same as the similarity itself"
+        },
+        {
+          "id": "b",
+          "text": "About 99.9%, because 0.75 is above the rule-of-thumb threshold"
+        },
+        {
+          "id": "c",
+          "text": "About 77%, from 1 - (1 - 0.75^8)^14"
+        },
+        {
+          "id": "d",
+          "text": "About 5%, because only one band of 14 needs to match"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "0.75^8 = 0.100, so 1 - (1 - 0.100)^14 = 0.77. The threshold (1/14)^(1/8) = 0.719 is where the curve rises steeply, not a cut-off."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A 100-word page has 96 five-word shingles. If one word in the middle is changed in a copy, how many shingles differ, and what is J?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All 96 shingles change and J = 0, since the text differs"
+        },
+        {
+          "id": "b",
+          "text": "Five shingles change and J = 91/101 = 0.901, since a word is in five windows"
+        },
+        {
+          "id": "c",
+          "text": "Ten shingles change and J = 86/106 = 0.811, since each word is in two windows"
+        },
+        {
+          "id": "d",
+          "text": "One shingle changes and J = 95/97 = 0.979, since one word was edited"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A word sits inside five different five-word windows, so five shingles become new. The pair shares 91 and has 101 distinct shingles in total."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the worked example, how many changed words (spread apart) pushed a 100-word page below the 0.75 target?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Eight: J falls to 0.412 and the flag chance to 1%, so none earlier"
+        },
+        {
+          "id": "b",
+          "text": "Three: J falls to 0.730 and the chance of being flagged to 69%"
+        },
+        {
+          "id": "c",
+          "text": "One: J falls to 0.730 and the flag chance to 69%, then it stays flat"
+        },
+        {
+          "id": "d",
+          "text": "None: the banding is exact and flags only byte-identical pages"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each changed word costs about five shingles. With three, J = 0.730 and the probability is 0.6907; with five, J = 0.587 and 18%; with eight, 1%."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lab, 112 hashes were regrouped as 28 bands of 4 instead of 14 bands of 8. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The threshold rose to 0.9, so fewer pairs were flagged than with 14 bands of 8"
+        },
+        {
+          "id": "b",
+          "text": "Nothing changed in the flagging, because the same 112 signature values were used"
+        },
+        {
+          "id": "c",
+          "text": "The MinHash estimates of J changed, because they are computed from the bands"
+        },
+        {
+          "id": "d",
+          "text": "Pairs near J = 0.44 were flagged 67% of the time instead of 13% before"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Fewer rows per band make a match easier, so the net is looser. The MinHash column (the estimate of J) was identical because the signatures did not change."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which of these page rules comes from the C4 recipe and not from the Gopher list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep only lines that end in terminal punctuation"
+        },
+        {
+          "id": "b",
+          "text": "Drop documents whose mean word length is outside 3 to 10"
+        },
+        {
+          "id": "c",
+          "text": "Require that at least 80% of words contain a letter"
+        },
+        {
+          "id": "d",
+          "text": "Keep only documents with at least two of eight stop words"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Terminal punctuation, the five-word line minimum, lorem ipsum, curly brackets and the policy strings are in the T5 paper. The stop-word, word-length and 80% letter rules are in the Gopher paper."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "On the raw 5,000-page sample, C4-style rules dropped 32% of the pages but kept only 30.1% of the characters. Why the gap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lines without terminal punctuation are removed inside the pages that stay"
+        },
+        {
+          "id": "b",
+          "text": "The rules delete the longest pages first, so characters fall much faster than pages"
+        },
+        {
+          "id": "c",
+          "text": "The kept pages were cut to their first three sentences before counting"
+        },
+        {
+          "id": "d",
+          "text": "Characters are counted after the text has been converted to tokens and padded"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The line rules act inside every kept page. 68% of the pages stayed (3,399 of 5,000), but most of the characters on those pages were menus and fragments."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The curly-bracket rule dropped 400 of 5,000 raw pages. What does that tell you about using it on a mixed corpus?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It removes only pages that are exact duplicates of other pages in the shard"
+        },
+        {
+          "id": "b",
+          "text": "It would delete most source code, so code needs its own filters"
+        },
+        {
+          "id": "c",
+          "text": "It should be applied after tokenization, never before the text is split"
+        },
+        {
+          "id": "d",
+          "text": "It is harmless, because braces appear only in broken HTML and templates"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The T5 authors used it because braces appear in code and almost never in prose. For a code corpus it would delete the target; Llama 3 builds separate code and maths pipelines."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the 5,000-page raw sample, the near-duplicate share rose from 0% at 500 pages to 0.78% at 5,000. What is the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The percentage is constant at 0.78% and the earlier rows are typing errors"
+        },
+        {
+          "id": "b",
+          "text": "Near-duplicates are created by the crawler once it passes 1,000 pages"
+        },
+        {
+          "id": "c",
+          "text": "MinHash becomes less accurate as the number of pages grows, so counts rise"
+        },
+        {
+          "id": "d",
+          "text": "Dedup finds more as the pool grows, because pages can copy earlier ones"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Removed pages were 0, 2, 7, 23 and 39 for pools of 500, 1,000, 2,000, 3,500 and 5,000, growing faster than the pool."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "'Home' appeared in 2,208 of the 5,000 raw pages. Which step finds and removes this kind of repetition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Line-level dedup, which counts how many documents contain each line"
+        },
+        {
+          "id": "b",
+          "text": "Exact URL deduplication, because the pages come from a shared domain"
+        },
+        {
+          "id": "c",
+          "text": "Language identification, because menu words belong to no single language"
+        },
+        {
+          "id": "d",
+          "text": "Document-level MinHash, because the pages share many five-word shingles"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The pages around a menu line differ, so document-level MinHash does not group them. In the sample, 29.2% of (page, line) pairs were lines found in two or more pages."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does Llama 3's line-level deduplication remove, and what do its authors say about the side effect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lines seen more than 6 times in the whole corpus; the authors found it never removes useful text"
+        },
+        {
+          "id": "b",
+          "text": "Lines longer than 6 words; the authors say it removed only navigation menus and nothing else"
+        },
+        {
+          "id": "c",
+          "text": "Lines seen over 6 times per 30M-document bucket; it can cost good text, yet scores rose"
+        },
+        {
+          "id": "d",
+          "text": "Lines seen exactly once; the authors dropped the step because it hurt evaluations"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper says manual analysis showed it removes boilerplate and also frequent high-quality text, while empirical evaluation showed strong improvements."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did FineWeb find when it ran MinHash deduplication globally across all 96 crawls?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It did worse, because the data kept from an old crawl was worse than the data removed"
+        },
+        {
+          "id": "b",
+          "text": "It did better, because each document then appeared exactly once across all 96 crawls"
+        },
+        {
+          "id": "c",
+          "text": "Nothing could be measured, because MinHash cannot be run on more than one crawl at a time"
+        },
+        {
+          "id": "d",
+          "text": "The model memorised more text, because global dedup hides the near-copies from the loss"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Training on the 10% kept from the 2013-48 crawl was worse than training on the removed 90%, individually deduplicated. FineWeb therefore deduplicates each crawl separately."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which settings does the FineWeb paper report for its MinHash deduplication?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10-grams, 256 hash functions in 16 buckets of 16, aimed at pairs about 99% similar"
+        },
+        {
+          "id": "b",
+          "text": "Single words, 64 hash functions in 64 buckets of 1, aimed at pairs about 50% similar"
+        },
+        {
+          "id": "c",
+          "text": "5-grams, 112 hashes in 14 buckets of 8, aimed at pairs 75% similar"
+        },
+        {
+          "id": "d",
+          "text": "3-grams, 128 hash functions in 8 buckets of 16, aimed at pairs about 95% similar"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Section 3.4 of the FineWeb paper gives these numbers, which are the ones used in Program 1."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What did Lee et al. find about duplicates in training data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Duplicates helped models memorise less, because repeated text averaged out in training"
+        },
+        {
+          "id": "b",
+          "text": "Over 40% of the output was copied from training data before any dedup was applied"
+        },
+        {
+          "id": "c",
+          "text": "Dedup improved training speed only and left memorisation and overlap unchanged"
+        },
+        {
+          "id": "d",
+          "text": "Over 1% of output was copied from training data, cut tenfold by dedup"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper reports over 1% of unprompted output memorised for models on standard datasets, a tenfold reduction after deduplication, and train-validation overlap over 4% of validation sets."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In GPT-3's mix, filtered Common Crawl had a 60% weight but 0.44 epochs. What does 0.44 epochs mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model read that source twice, with 44% of its words masked each time"
+        },
+        {
+          "id": "b",
+          "text": "Less than one pass over that source, while Wikipedia was read about 3.4 times"
+        },
+        {
+          "id": "c",
+          "text": "The source was drawn in 0.44 of the training steps, a count of steps and not of tokens"
+        },
+        {
+          "id": "d",
+          "text": "Forty-four per cent of the source was found to be duplicated and was removed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Epochs are tokens drawn divided by the source's size. 300B tokens drawn at the source's share from a 410B-token pool gives 0.44; Wikipedia was small and trusted, so it was repeated."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: in the lesson's FineWeb sample, MinHash found several clusters of near-duplicate pages.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It found none and no identical pages either, as expected after FineWeb's own per-crawl MinHash. The raw C4 sample had 15 identical pages and 20 near-duplicate clusters."
+    },
+    {
+      "id": "q20",
+      "type": "multiple",
+      "text": "Which statements about checking for benchmark contamination are supported by what the lesson read? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "MinHash at 0.75 guarantees that no test example is in the training set"
+        },
+        {
+          "id": "b",
+          "text": "GPT-3's own overlap removal failed on long documents because of a bug"
+        },
+        {
+          "id": "c",
+          "text": "GPT-3 flagged examples with a 13-gram overlap with its training data"
+        },
+        {
+          "id": "d",
+          "text": "Lee et al. found no train-validation overlap in standard datasets"
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "The GPT-3 paper describes both. Lee et al. found overlap affecting over 4% of validation sets, and document-level MinHash does not guarantee test examples are absent."
+    }
+  ]
+}
