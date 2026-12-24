@@ -1,0 +1,514 @@
+{
+  "title": "GenAI Hardware 03: Memory Hierarchy and Bandwidth",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/05-gpus-and-genai-hardware/03-memory-hierarchy-and-bandwidth/README.md",
+  "description": "The GPU memory hierarchy, arithmetic intensity, the roofline and ridge point, why decode is memory-bound and batching is nearly free, and measurements on a laptop GPU: the L2 knee, a batch sweep against the roofline, and a launch-bound decode loop.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the roofline model say about the speed an operation can attain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The larger of peak FLOP/s and (arithmetic intensity x memory bandwidth) for any operation"
+        },
+        {
+          "id": "b",
+          "text": "The sum of peak FLOP/s and memory bandwidth divided by the number of SMs in use"
+        },
+        {
+          "id": "c",
+          "text": "The smaller of peak FLOP/s and (arithmetic intensity x memory bandwidth)"
+        },
+        {
+          "id": "d",
+          "text": "Peak FLOP/s multiplied by the occupancy of the SMs that run the operation"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Attainable = min(peak, bandwidth x intensity). Below the ridge point the second term is smaller (memory-bound); above it the first is (compute-bound)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How is the ridge point of a GPU defined?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Peak FLOP/s divided by memory bandwidth, in FLOP per byte"
+        },
+        {
+          "id": "b",
+          "text": "Memory bandwidth divided by peak FLOP/s, in bytes per FLOP"
+        },
+        {
+          "id": "c",
+          "text": "The batch size at which every SM has at least one resident block"
+        },
+        {
+          "id": "d",
+          "text": "The buffer size at which the L2 cache stops holding the working set"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It is the intensity at which the two roofs meet. The lesson's values: 153 FLOP/B for an A100, 295 for an H100 and 96 for this laptop's GPU (22.4 TFLOP/s over 234 GB/s)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the arithmetic intensity of adding two fp16 vectors, with each operand read once and the result written once?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.5 FLOP/B: one operation for 2 bytes moved"
+        },
+        {
+          "id": "b",
+          "text": "About 1.0 FLOP/B: one operation for each element moved"
+        },
+        {
+          "id": "c",
+          "text": "About 6.0 FLOP/B: six operations for each byte of output"
+        },
+        {
+          "id": "d",
+          "text": "About 0.17 FLOP/B: one operation for 6 bytes moved"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each element needs two 2-byte reads and one 2-byte write, 6 bytes for 1 FLOP, so 1/6 = 0.17. The measured add moved data at the memory rate and did 0.04 TFLOP/s."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lesson, why does a batch-1 matrix-vector product have an intensity of about 1 FLOP/B?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each weight is read twice, once for each of the two FLOPs it takes part in"
+        },
+        {
+          "id": "b",
+          "text": "Each 2-byte weight is read once and used for one multiply and one add"
+        },
+        {
+          "id": "c",
+          "text": "The activations are 2 bytes each and dominate the traffic of the layer"
+        },
+        {
+          "id": "d",
+          "text": "The result vector has to be written back once for every weight in the matrix"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "2 FLOPs per 2 bytes of weight is 1 FLOP/B, far below any ridge point, so the product runs at about bandwidth x 1 FLOP/B. The matrix dwarfs the vectors."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "NVIDIA's table lists a linear layer (4,096 outputs, 1,024 inputs) at batch size 512 and at batch size 1. What do the entries say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 FLOPS/B and math-limited at batch 512; 315 FLOPS/B and memory-limited at batch 1"
+        },
+        {
+          "id": "b",
+          "text": "315 FLOPS/B and math-limited at batch 512; 1 FLOPS/B and memory-limited at batch 1"
+        },
+        {
+          "id": "c",
+          "text": "315 FLOPS/B at both batch sizes, but memory-limited only at batch size 1"
+        },
+        {
+          "id": "d",
+          "text": "0.25 FLOPS/B at batch 512 and 315 FLOPS/B at batch 1, both math-limited"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The program reproduces 315.1 and 1.0 from the intensity formula. Batching raises the reuse of every weight, which raises intensity; 0.25 FLOPS/B is the entry for a ReLU."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For an H100 SXM and a 7B model in 16 bits (14 GB), why was the decode step 4.18 ms for every batch size from 1 to 256?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tensor cores ran at a fixed clock, so every batch took the same math time"
+        },
+        {
+          "id": "b",
+          "text": "The KV cache grew with the batch and exactly cancelled the extra arithmetic"
+        },
+        {
+          "id": "c",
+          "text": "The scheduler padded every batch up to 256 tokens before running the step"
+        },
+        {
+          "id": "d",
+          "text": "Weight-read time was the larger term until the math time caught up"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Step time = max(14e9 / 3.35e12, 2 x 7e9 x B / 989.5e12). The first term is 4.18 ms for any B, and the second only exceeds it near B = 295. Throughput rises linearly with B until then."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does halving the bytes per weight speed up batch-1 decode, while doubling the FLOP/s does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Step time is weight bytes over bandwidth: fewer bytes help, more FLOP/s do not"
+        },
+        {
+          "id": "b",
+          "text": "The step time is operations divided by FLOP/s, so only a higher precision helps"
+        },
+        {
+          "id": "c",
+          "text": "Quantised weights run on separate hardware that has its own bandwidth"
+        },
+        {
+          "id": "d",
+          "text": "Doubling FLOP/s doubles the clock, which makes the memory slower in proportion"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At about 1 FLOP/B the operation sits far left of the ridge point, so speed = bandwidth x intensity. Halving the bytes doubles the intensity and the bound; extra arithmetic capacity is not used."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "From A100 to H100 the dense tensor peak rose 3.2x and bandwidth 1.6x. What happened to the ridge point?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It halved, from 295 to 153 FLOP/B, so memory-bound jobs improved the most"
+        },
+        {
+          "id": "b",
+          "text": "It stayed near 153 FLOP/B, since both numbers grew with the process node"
+        },
+        {
+          "id": "c",
+          "text": "It roughly doubled, from 153 to 295 FLOP/B: more reuse per byte is needed"
+        },
+        {
+          "id": "d",
+          "text": "It rose 3.2x to about 490 FLOP/B, in line with the peak throughput"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Ridge = peak / bandwidth: 312e12 / 2,039e9 = 153 and 989.5e12 / 3,350e9 = 295. Batch-1 decode follows the bandwidth ratio (1.64x), not the FLOP/s ratio."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does Little's law say about hiding memory latency?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bandwidth equals latency divided by the number of bytes requested per cycle by every thread"
+        },
+        {
+          "id": "b",
+          "text": "Latency falls in proportion to the number of SMs that issue loads together"
+        },
+        {
+          "id": "c",
+          "text": "Bytes in flight must equal bandwidth x latency to keep memory busy"
+        },
+        {
+          "id": "d",
+          "text": "The L2 cache hit rate must equal the ratio of bandwidth to latency"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For the V100 at 750 GiB/s and a 272 ns latency that is about 214 KiB in flight across 80 SMs. This is why many resident warps (occupancy) matter."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "On the V100 in Jia et al.'s measurements, roughly how do global memory and L1 compare in latency?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Global memory took about 28 cycles against 375 cycles for an L1 hit"
+        },
+        {
+          "id": "b",
+          "text": "Global: about 375 cycles on an L2 miss; L1 hit: 28"
+        },
+        {
+          "id": "c",
+          "text": "Both took about 193 cycles, since the caches are shared by all SMs"
+        },
+        {
+          "id": "d",
+          "text": "Global memory took about 19 cycles, the same as shared memory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper's table lists 28 cycles for an L1 hit, about 193 for an L2 hit, and 375 for an L2 miss with a TLB hit; shared memory without conflicts took 19."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The V100 measured 750 GiB/s of a theoretical 900 GiB/s. What fraction is that, and what does it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "120%: benchmarks can exceed the theoretical figure through caching"
+        },
+        {
+          "id": "b",
+          "text": "92.5%: the theoretical figure includes the L2 cache's bandwidth"
+        },
+        {
+          "id": "c",
+          "text": "75%: GDDR5 and HBM2 differ by a quarter in efficiency"
+        },
+        {
+          "id": "d",
+          "text": "83.3%: real benchmarks reach a fraction of the theoretical peak"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "750 / 900 = 83.3%. The lesson measured about 91 to 92% of the 96-bit peak for this laptop's GDDR7 under its assumptions, so no GPU delivers 100% of the box figure."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "By how much do GB/s and GiB/s differ, and why does it matter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 7.4%: 750 GiB/s is 805.3 GB/s, enough to break a tight budget"
+        },
+        {
+          "id": "b",
+          "text": "About 0.1%; the units differ only by a factor of 1,024 in the last digit"
+        },
+        {
+          "id": "c",
+          "text": "About 12%; GiB counts bits and GB counts bytes"
+        },
+        {
+          "id": "d",
+          "text": "Not at all; datasheets and papers use the same unit by convention"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "1 GiB = 2^30 = 1.0737e9 bytes, so a figure in GiB/s is 7.4% larger when written in GB/s. Datasheets use GB/s, microbenchmark papers often GiB/s."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The copy test peaked at 705 GB/s for 8 MiB buffers and fell to about 200 GB/s for buffers over 32 MiB. What explains it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The small working set fit in the 24 MiB L2 cache and never reached DRAM"
+        },
+        {
+          "id": "b",
+          "text": "The GPU raised its memory clock for small copies and lowered it for large ones"
+        },
+        {
+          "id": "c",
+          "text": "Large copies need an extra pass over the PCIe link, which halves the rate"
+        },
+        {
+          "id": "d",
+          "text": "Small buffers are compressed by the memory controller before the copy"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two 8 MiB buffers total 16 MiB, inside the 24 MiB L2, so repeated copies were served on chip. Beyond L2 the plateau (196 to 241 GB/s) is the DRAM rate that governs model weights."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The 1 MiB copy reported only 88 GB/s although larger copies reached hundreds. What is the right reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The memory is slower for the first mebibyte of any buffer"
+        },
+        {
+          "id": "b",
+          "text": "The GPU throttles on small transfers to save power in its caches"
+        },
+        {
+          "id": "c",
+          "text": "Launch-bound: about 24 microseconds, near the launch floor"
+        },
+        {
+          "id": "d",
+          "text": "The copy was split across the PCIe link and the SMs at the same time"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "2 MiB moved in about 24 microseconds is the per-launch floor of 11 to 21 microseconds measured in Lesson 01 plus a little work. It is not a property of the DRAM."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The driver read a 9,001 MHz memory clock during the copy, and 12,001 MHz is the maximum. With 96 bits and two transfers per clock, what peak does the lesson compute, and what fraction did 196 GB/s reach?",
+      "options": [
+        {
+          "id": "a",
+          "text": "288 GB/s, so 196 GB/s was about 68% of the peak at that clock"
+        },
+        {
+          "id": "b",
+          "text": "216 GB/s, so 196 GB/s was about 91% of the peak at that clock"
+        },
+        {
+          "id": "c",
+          "text": "108 GB/s, so 196 GB/s exceeded the peak by 80%"
+        },
+        {
+          "id": "d",
+          "text": "336 GB/s, so 196 GB/s was about 58% of the peak at that clock"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "12 bytes x 2 x 9.001 GHz = 216 GB/s. At 12,001 MHz the same rule gives NVIDIA's printed 288. The result assumes the 96-bit figure; a 112-bit bus would make it 78%."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the measured batch sweep, the single-token product x[1, 8192] @ W[8192, 8192] ran at 0.22 TFLOP/s against a 22.4 TFLOP/s peak. What is the best summary?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 10% of peak, because only one row of the matrix was in use"
+        },
+        {
+          "id": "b",
+          "text": "About 50% of peak, because float16 halves the work of a matmul"
+        },
+        {
+          "id": "c",
+          "text": "About 100% of peak, because the matrix was larger than the L2 cache"
+        },
+        {
+          "id": "d",
+          "text": "About 1% of peak arithmetic; weights read at copy bandwidth"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "219 GB/s of weight traffic at 1 FLOP/B is 0.22 TFLOP/s, 1% of the peak. The measured to roof ratio was 0.93: the operation was memory-bound and sat close to its roof."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "From B = 1 to B = 128 the step time stayed between 0.56 and 0.70 ms while total tokens/s rose from 1,628 to 181,802. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The GPU ran 128 tokens in parallel with the tensor cores at 100% occupancy throughout"
+        },
+        {
+          "id": "b",
+          "text": "The result was cached, so repeated batches did no new work on the later runs"
+        },
+        {
+          "id": "c",
+          "text": "Memory bandwidth grew 112x as the batch grew, so every token got its own channel"
+        },
+        {
+          "id": "d",
+          "text": "Weights are read once per step whatever B, so extra tokens were nearly free"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The 128 MiB of weights were read once for all rows. After B = 128 the layer turned compute-bound and the step time doubled with each doubling of B; throughput stopped near 170,000 tokens/s."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "SmolLM2-135M decoded at 16.9 tokens/s per user against a bandwidth ceiling of 870. The profiler showed 1,322 kernels and about 5.78 ms of GPU work per step. What is the diagnosis?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Launch-bound: the GPU was busy under a tenth of each step"
+        },
+        {
+          "id": "b",
+          "text": "Bandwidth-bound: the weights were read twice from DRAM in every step"
+        },
+        {
+          "id": "c",
+          "text": "Compute-bound: the tensor cores were saturated by the 135M parameters"
+        },
+        {
+          "id": "d",
+          "text": "Capacity-bound: the model did not fit in VRAM and was being paged in"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "5.78 ms of kernels in a step of 59 to 73 ms; the rest is the host issuing about a thousand small kernels from Python, on a loaded CPU. Batching raised throughput almost in proportion because step time barely changed."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: a roofline tells you the speed a kernel will achieve.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It is an upper bound. Launch overhead (the 1,322-kernel decode loop ran at 2% of the bandwidth ceiling), poor reuse and misaligned shapes all land real programs below it."
+    }
+  ]
+}
