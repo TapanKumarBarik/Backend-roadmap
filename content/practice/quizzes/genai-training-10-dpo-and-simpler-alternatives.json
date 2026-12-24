@@ -1,0 +1,514 @@
+{
+  "title": "GenAI Training 10: DPO and Simpler Alternatives",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/04-training-fine-tuning-and-alignment/10-dpo-and-simpler-alternatives/README.md",
+  "description": "The four-step derivation of the DPO loss from the RLHF objective, the implicit reward and gradient weight, a tabular DPO that reaches the closed-form optimum, IPO, SimPO, ORPO and KTO compared, ties and length in preference data, and a real DPO run on GPT-2.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which step of the DPO derivation makes the partition function Z(x) disappear?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bradley-Terry uses only reward differences, so the log Z terms cancel"
+        },
+        {
+          "id": "b",
+          "text": "Z(x) is estimated by sampling answers from the policy and then subtracted"
+        },
+        {
+          "id": "c",
+          "text": "Z(x) equals 1 whenever the reference policy is itself a softmax"
+        },
+        {
+          "id": "d",
+          "text": "The whole loss is divided by Z(x) before the gradient is taken"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "From the optimum r = beta log(pi/pi_ref) + beta log Z, the Bradley-Terry probability depends on r(y_w) - r(y_l), and the same beta log Z appears in both, so it cancels (Rafailov et al., Section 4)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The closed-form optimum of the KL-regularised RLHF objective is proportional to:",
+      "options": [
+        {
+          "id": "a",
+          "text": "exp(r(y)) divided by beta"
+        },
+        {
+          "id": "b",
+          "text": "pi_ref(y) plus beta times r(y)"
+        },
+        {
+          "id": "c",
+          "text": "r(y) divided by pi_ref(y)"
+        },
+        {
+          "id": "d",
+          "text": "pi_ref(y) times exp(r(y) / beta)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Equation 4 of the DPO paper. Higher-reward answers are up-weighted by exp(r/beta) relative to the reference."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "At the start of DPO training, policy and reference are identical. What are the loss and the gradient weight?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loss log 2 = 0.6931, weight sigma(0) = 0.5"
+        },
+        {
+          "id": "b",
+          "text": "Loss 0, because the policy equals the reference; weight 1"
+        },
+        {
+          "id": "c",
+          "text": "Loss 1.0, with weight 0.5 on every pair in the batch"
+        },
+        {
+          "id": "d",
+          "text": "Loss 0.6931, but weight 0 because the margin is zero"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both implicit rewards are 0, so the margin h is 0, the loss is -log sigmoid(0) = log 2, and the weight sigma(r_l - r_w) is sigma(0) = 0.5."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the DPO gradient weight sigma(r_hat_l - r_hat_w) measure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How long the chosen answer is compared with the rejected one"
+        },
+        {
+          "id": "b",
+          "text": "How confident the frozen reference model is about the pair"
+        },
+        {
+          "id": "c",
+          "text": "How wrongly the implicit reward now orders the pair"
+        },
+        {
+          "id": "d",
+          "text": "How many leading tokens the two answers of the pair share"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The weight is large when the implicit reward rates the rejected answer above the chosen one. The paper warns that removing the weighting can make the model degenerate."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the tabular example with beta = 0.5, DPO was trained on every ordered pair of four answers. What did the policy converge to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The closed-form optimum (0.0074, 0.0411, 0.2027, 0.7488)"
+        },
+        {
+          "id": "b",
+          "text": "A uniform policy over the four answers, (0.25, 0.25, 0.25, 0.25)"
+        },
+        {
+          "id": "c",
+          "text": "The reference policy itself, (0.40, 0.30, 0.20, 0.10)"
+        },
+        {
+          "id": "d",
+          "text": "All of the probability on the single best answer, (0, 0, 0, 1)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "After 2,000 steps the maximum difference from pi* was 0.0000. DPO never saw the reward, only which answer won each comparison."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the tabular example the minimum DPO loss was 0.4447, not 0. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The learning rate was too small to ever reach a loss of 0"
+        },
+        {
+          "id": "b",
+          "text": "The labels are noisy, so even the optimal policy cannot be sure"
+        },
+        {
+          "id": "c",
+          "text": "The reference policy was badly chosen for this set of answers"
+        },
+        {
+          "id": "d",
+          "text": "The loss includes a KL penalty term that has a positive floor"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A Bradley-Terry labeler prefers the higher-reward answer only with probability sigmoid(delta r), so the loss floor is the cross-entropy of those labels. It was also 0.4447 at beta = 2.0: beta moves the optimum, not the floor."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "With beta = 2.0 instead of 0.5, how does the optimum change in the tabular example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is unchanged from the beta = 0.5 optimum in every digit"
+        },
+        {
+          "id": "b",
+          "text": "It stays near the reference: (0.212, 0.262, 0.288, 0.238)"
+        },
+        {
+          "id": "c",
+          "text": "It moves much further: 0.9999 of the mass on the best answer"
+        },
+        {
+          "id": "d",
+          "text": "It becomes exactly uniform, (0.25, 0.25, 0.25, 0.25)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A larger beta shrinks r/beta so the exponential reweighting is mild: KL to the reference is 0.141 instead of 1.399. Beta = 0.1 gives 0.9999 on the best answer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Rejected answers get longer (10, 40, 80, 160 tokens) at fixed per-token probabilities. What happens to the DPO loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It falls from 0.6118 to 0.3354 as the summed log-ratio grows"
+        },
+        {
+          "id": "b",
+          "text": "It stays constant at 0.5459, as for the 40-token answer"
+        },
+        {
+          "id": "c",
+          "text": "It rises, because longer answers are always less likely"
+        },
+        {
+          "id": "d",
+          "text": "It becomes undefined once the answer is over 100 tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "DPO sums log-ratios over tokens, so a longer rejected answer gives a bigger margin at identical per-token probabilities. SimPO and ORPO use per-token averages and stayed at 1.3873 and 0.7615."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which of these methods does NOT use a reference model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "DPO"
+        },
+        {
+          "id": "b",
+          "text": "KTO"
+        },
+        {
+          "id": "c",
+          "text": "SimPO"
+        },
+        {
+          "id": "d",
+          "text": "IPO"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "SimPO uses the length-normalised log-probability of the policy as the reward. ORPO also needs none. DPO, IPO and KTO all use log-ratios to a reference."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is IPO's main change relative to DPO?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Training on single answers that carry thumbs up and thumbs down"
+        },
+        {
+          "id": "b",
+          "text": "A much larger beta applied to the same logistic loss"
+        },
+        {
+          "id": "c",
+          "text": "Removing the sigmoid and the reference model altogether"
+        },
+        {
+          "id": "d",
+          "text": "A squared loss toward a finite target margin 1/(2 tau)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The IPO loss is (h - 1/(2 tau))^2 (Equation 17), designed so that deterministic preferences do not push the margin to infinity."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What kind of feedback does KTO need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ranked lists of four answers for every prompt in the set"
+        },
+        {
+          "id": "b",
+          "text": "Pairs of answers together with a numeric margin value"
+        },
+        {
+          "id": "c",
+          "text": "A reward-model score attached to every sampled answer"
+        },
+        {
+          "id": "d",
+          "text": "A binary desirable or undesirable label on single answers"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "KTO's abstract describes learning from 'a binary signal of whether an output is desirable'. Pairs are not required."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is ORPO's training objective?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A KL penalty to the reference model and nothing else at all"
+        },
+        {
+          "id": "b",
+          "text": "A reward-model loss followed by a PPO stage in a second phase"
+        },
+        {
+          "id": "c",
+          "text": "An SFT loss on the chosen answer plus a weighted odds-ratio term"
+        },
+        {
+          "id": "d",
+          "text": "A squared loss on the log-ratio margin toward a fixed target"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "L_ORPO = L_SFT + lambda * L_OR (Equation 6), with L_OR = -log sigmoid(log odds ratio of chosen over rejected). It is monolithic: one stage, no reference model."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the first 300 rows of the binarised UltraFeedback split, 45 rows had equal scores for the chosen and rejected answers. What should a DPO practitioner do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Double their weight so that the model sees them more often"
+        },
+        {
+          "id": "b",
+          "text": "Filter ties, since the loss would separate answers rated equal"
+        },
+        {
+          "id": "c",
+          "text": "Keep them, because tied pairs add robustness to the preference set"
+        },
+        {
+          "id": "d",
+          "text": "Treat them as the strongest preferences in the whole dataset"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The Zephyr-style construction picks a random lower-scored answer as rejected, so ties can occur. Filtering on score_chosen > score_rejected removed 15% of this sample."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the lesson's check of two real checkpoints (instruct as policy, base as reference), the implicit reward ranked the chosen answer higher in how many of 4 pairs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 of 4"
+        },
+        {
+          "id": "b",
+          "text": "3 of 4"
+        },
+        {
+          "id": "c",
+          "text": "1 of 4"
+        },
+        {
+          "id": "d",
+          "text": "2 of 4"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Margins were 2.25, -14.06, 1.45 and 6.46. Pair 2 failed: the short, blunt rejected answer became much more plausible relative to the base than the helpful one."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "'The implicit reward of a pair of checkpoints measures how good each answer is.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. It is a log-ratio of two models: as much a statement about the reference as about the answers, summed over tokens, and sensitive to details such as the end-of-turn token, which the base model rarely emits."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What did the Zephyr report say about overfitting in DPO?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One epoch of DPO was always the best number of epochs"
+        },
+        {
+          "id": "b",
+          "text": "Overfitting always caused large regressions on MT-Bench"
+        },
+        {
+          "id": "c",
+          "text": "DPO never overfits when beta is as large as 0.1"
+        },
+        {
+          "id": "d",
+          "text": "Perfect training accuracy did not hurt the benchmark scores"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "After one epoch the model strongly overfit (perfect training accuracy) yet MT-Bench and AlpacaEval did not suffer; the best model used one epoch of SFT followed by three of DPO. If SFT ran for more than one epoch, DPO caused a regression."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Your DPO loss stays near 0.69 for the whole run. What do you check first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether the GPU is running too hot to train at full speed"
+        },
+        {
+          "id": "b",
+          "text": "Whether the loss has been multiplied by the partition function"
+        },
+        {
+          "id": "c",
+          "text": "Whether policy and reference start identical, plus template, beta and rate"
+        },
+        {
+          "id": "d",
+          "text": "Whether the dataset has more than one thousand rows in it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A loss stuck at log 2 means margins are not moving. Check that the first-step margin is exactly 0, that the same chat template is applied to both models, and that beta and the learning rate suit the model size."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "DPO's paper reported a TL;DR win rate of about 61% at temperature 0. What should you remember about that number?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is for GPT-J-scale models on one task, against PPO's 57%"
+        },
+        {
+          "id": "b",
+          "text": "It compares DPO with summaries written by expert humans"
+        },
+        {
+          "id": "c",
+          "text": "It shows that DPO always beats PPO on any task you choose"
+        },
+        {
+          "id": "d",
+          "text": "It holds for every model size from 1B to 70B parameters"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Section 6.2 reports about 61% for DPO against 57% for PPO at its optimal temperature on summarisation with a GPT-J SFT model, and the authors did not tune beta meaningfully. It is one paper on models up to 6B."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "You only have thumbs-up and thumbs-down on single answers, no pairs. Which approach fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "IPO with the margin parameter tau set to exactly zero"
+        },
+        {
+          "id": "b",
+          "text": "KTO, or pairs from prompts that have both a good and a bad answer"
+        },
+        {
+          "id": "c",
+          "text": "Standard DPO applied to the labels exactly as they are"
+        },
+        {
+          "id": "d",
+          "text": "Chain-of-thought labelling by a model prompted with a principle"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "DPO needs a chosen and a rejected answer for the same prompt. KTO is designed for an unpaired binary signal; alternatively count prompts with both labels and form pairs from those."
+    }
+  ]
+}
