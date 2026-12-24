@@ -68,6 +68,8 @@ For a whole head the contrast with added positions is clear. With one random que
 
 The added-vector version is the cross-term effect of Lesson 10, without projections, on raw $q$ and $k$. RoPE's score is the same to every printed digit at every position. This shows the property of the formula, not that RoPE gives a better model; the evidence for that is in the papers.
 
+<!-- play: genai-rope -->
+
 ---
 
 ## 3. Runnable Python Example: Rotation, Offsets, Layouts and Angles

@@ -356,6 +356,8 @@ for kv in (32, 8, 4, 1):
 
 Going from 32 key/value heads to 8 removes 25,165,824 of the 67,108,864 attention parameters in a block (37.5%) and cuts the cache from 524,288 to 131,072 bytes per token, so an 8,192-token sequence needs 1.0 GiB instead of 4.0 GiB. Multi-query attention would be 0.125 GiB.
 
+<!-- play: genai-kv-heads -->
+
 **What these numbers do not say.** They give the size of the cache. How much faster decoding gets also depends on the weights that must be read at every step, on batch size and on the hardware, so a "4x smaller cache" is not "4x faster decoding"; the papers measure the speed on their own setups.
 
 **One honest limit.** The head count is a design choice with a trade-off between expressiveness and cost, and the paper's own table shows that more is not better after a point. Whether the heads of a given trained model each do something distinct is an empirical question; the pruning study suggests that many do not.

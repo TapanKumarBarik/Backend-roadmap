@@ -68,6 +68,8 @@ $$PE(3) \cdot PE(8) = PE(500) \cdot PE(505) = 23.503971$$
 
 because the dot product of two rotated pairs depends only on the angle between them, which is $k\omega_i$ for each pair, so $PE(p) \cdot PE(q) = \sum_i \cos((q-p)\omega_i)$.
 
+<!-- play: genai-sinusoid -->
+
 **What it does not give.** Attention does not see the position vectors alone; it sees the sum with a token embedding. Lab step 2 adds the same word vector $x$ to both positions of each pair:
 
 | positions | $(x + PE_p) \cdot (x + PE_q)$ | $x \cdot x$ | cross terms | $PE_p \cdot PE_q$ |

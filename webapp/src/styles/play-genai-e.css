@@ -1,0 +1,69 @@
+/* The GenAI transformer-track pieces, set E (group "genaie": lib/play/widgets/genaiKvHeads.js, genaiSinusoid.js, genaiRope.js). The frame, buttons, number boxes and the step bar
+   are in play.css and play-pieces.css; this file does not use the rules of the other genai sheets, because a piece loads only its own group. */
+
+#content .lec-play {
+  --ge-a: #1d4ed8; --ge-b: #a8400a;
+}
+html[data-theme="dark"] #content .lec-play { --ge-a: #7aa2ff; --ge-b: #f0a35e; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --ge-a: #7aa2ff; --ge-b: #f0a35e; }
+}
+
+#content .lec-play .ge__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .ge__toy b { color: var(--fg); }
+#content .lec-play .ge__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .ge__hint[hidden] { display: none; }
+#content .lec-play .ge__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; font-variant-ligatures: none; }
+#content .lec-play .ge__h { margin: 22px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lec-field, #content .lec-play .lec-seg { max-width: 100%; min-width: 0; }
+#content .lec-play .ge__row { display: flex; flex-wrap: wrap; gap: 6px; }
+#content .lec-play .ge__row .ui-btn, #content .lec-play .ui-btn.ge__wrapbtn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .ge__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; margin: 8px 0; }
+#content .lec-play .ge__field { display: grid; gap: 4px; min-width: 0; }
+#content .lec-play .ge__field > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .ge__select { width: 100%; max-width: 100%; }
+#content .lec-play .ge__number { width: 100%; max-width: 160px; }
+#content .lec-play .ge__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .ge__slide { display: grid; gap: 4px; min-width: 0; }
+#content .lec-play .ge__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .ge__slide > small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); }
+#content .lec-play .ge__slide b { color: var(--fg); }
+#content .lec-play .ge__slide input[type="range"] { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .ge__check { display: inline-flex; align-items: center; gap: 6px; margin: 0 14px 6px 0; font: 700 12.5px var(--mono); color: var(--fg); }
+#content .lec-play .ge__check input { width: 18px; height: 18px; margin: 0; accent-color: var(--area); }
+
+/* facts: a label, a number and how it was made */
+#content .lec-play .ge__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .ge__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--area); min-width: 0; }
+#content .lec-play .ge__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .ge__fact b { font-size: 18px; color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .ge__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+/* tables */
+#content .lec-play .ge__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; }
+#content .lec-play .ge__table { display: table; width: 100%; margin: 0; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; font-variant-ligatures: none; }
+#content .lec-play .ge__table th, #content .lec-play .ge__table td { padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; white-space: nowrap; }
+#content .lec-play .ge__table thead th { font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; white-space: normal; }
+#content .lec-play .ge__table thead th:first-child, #content .lec-play .ge__table tbody th, #content .lec-play .ge__table td.ge__left { text-align: left; }
+#content .lec-play .ge__table tbody th { font-weight: 700; }
+#content .lec-play .ge__table tr.is-now th, #content .lec-play .ge__table tr.is-now td { background: var(--area-tint); }
+#content .lec-play .ge__tag { font: 700 10.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .ge__meter { display: inline-block; width: 52px; height: 10px; vertical-align: middle; background: var(--bg-sunken); border: 1px solid var(--border-strong); }
+#content .lec-play .ge__meter i { display: block; height: 100%; background: var(--ge-a); }
+
+/* the heat map of the sinusoidal table */
+#content .lec-play .ge__canvas { display: block; width: 100%; max-width: 100%; height: auto; margin: 6px 0; border: 1px solid var(--border-strong); image-rendering: pixelated; cursor: crosshair; }
+#content .lec-play .ge__canvas:focus-visible { outline: 3px solid var(--area); outline-offset: 2px; }
+#content .lec-play .ge__scale { display: flex; align-items: center; gap: 6px; margin: 4px 0; font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .ge__scale i { flex: 1 1 0; max-width: 140px; height: 10px; border: 1px solid var(--border-strong); background: linear-gradient(90deg, rgb(35, 100, 190), rgb(244, 244, 244)); }
+#content .lec-play .ge__scale i.is-flip { background: linear-gradient(90deg, rgb(244, 244, 244), rgb(200, 82, 20)); }
+
+/* the 2D picture of the rotated query and key */
+#content .lec-play .ge__plot { display: block; width: min(100%, 300px); height: auto; margin: 6px auto; background: var(--bg-sunken); border: 1px solid var(--border-strong); }
+#content .lec-play .ge__plot .ge__unit { fill: none; stroke: var(--border-strong); stroke-width: 0.012; }
+#content .lec-play .ge__plot .ge__axis { stroke: var(--border-strong); stroke-width: 0.01; }
+#content .lec-play .ge__plot .ge__arrow { stroke: var(--ge-a); stroke-width: 0.035; stroke-linecap: round; }
+#content .lec-play .ge__plot .ge__arrow.is-dashed { stroke: var(--ge-b); stroke-dasharray: 0.09 0.06; }
+#content .lec-play .ge__plot .ge__tip { fill: var(--ge-a); stroke: var(--ge-a); stroke-width: 0.03; }
+#content .lec-play .ge__plot .ge__tip.is-hollow { fill: var(--bg-sunken); stroke: var(--ge-b); }
+#content .lec-play .ge__plot .ge__plottext { font: 700 0.14px var(--mono); fill: var(--fg); }
