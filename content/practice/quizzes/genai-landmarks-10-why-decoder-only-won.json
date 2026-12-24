@@ -1,0 +1,543 @@
+{
+  "title": "GenAI Landmarks 10: Why Decoder-Only Won",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/10-why-decoder-only-won/README.md",
+  "description": "The evidence behind the shift to decoder-only models: supervision counts, two controlled comparisons that disagree by setting, BERT forced to generate, and the key-value cache on real weights.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "For a text of 512 tokens, how many positions get a training loss under causal language modeling, and under BERT's masked language modeling at 15%?",
+      "options": [
+        {
+          "id": "a",
+          "text": "511 for causal, 77 for masked"
+        },
+        {
+          "id": "b",
+          "text": "512 for both kinds of model, since every token is read"
+        },
+        {
+          "id": "c",
+          "text": "77 for causal, 511 for masked, since BERT sees more context"
+        },
+        {
+          "id": "d",
+          "text": "256 for causal, 256 for masked, since half the text is hidden"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A causal LM has a target at every position but the last. BERT picks 15% of positions, round(0.15 x 512) = 77. Masked modeling reads about 6.6 times as much text per supervised position."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does a prefix language model supervise about half the text when the split point is random?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Half the tokens are masked at random in every single batch"
+        },
+        {
+          "id": "b",
+          "text": "It only predicts every second token of the whole text"
+        },
+        {
+          "id": "c",
+          "text": "Prefix tokens can see their targets, so their loss is ignored"
+        },
+        {
+          "id": "d",
+          "text": "It skips the tokens that are repeated in the sequence"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Wang et al. ignore the loss on the prefix. With a random split the target part averaged 255.3 of 512 positions, 49.9%, in the lab."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "BERT's authors note that the masked LM makes predictions on 15% of tokens per batch. What do they say follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model cannot be fine-tuned on later tasks at all"
+        },
+        {
+          "id": "b",
+          "text": "More pre-training steps may be required"
+        },
+        {
+          "id": "c",
+          "text": "The model cannot use bidirectional context in training"
+        },
+        {
+          "id": "d",
+          "text": "Pretraining needs fewer steps than an ordinary LM does"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Appendix A.1 says that, compared with standard language model training, the masked LM 'suggests that more pre-training steps may be required'."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Wang et al.'s zero-shot comparison right after pretraining, which model was best and which results were excluded?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The encoder-decoder was best, and the causal decoder was left out"
+        },
+        {
+          "id": "b",
+          "text": "The non-causal decoder was best by a large margin over all the others"
+        },
+        {
+          "id": "c",
+          "text": "All models tied exactly, and none was left out of the table"
+        },
+        {
+          "id": "d",
+          "text": "Causal decoder best, with masked-LM models left out as unfit for zero-shot use"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "EAI-Eval: 44.2 for the causal decoder, 43.5 non-causal, 39.9 encoder-decoder. The paper says masked language modeling 'does not yield a model appropriate for zero-shot prompted evaluation on its own'."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "On the other benchmark of that comparison, T0-Eval, how far apart were the three models and the random baseline?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 10 points apart from each other in every single case"
+        },
+        {
+          "id": "b",
+          "text": "The causal decoder was about 20 points above the random baseline"
+        },
+        {
+          "id": "c",
+          "text": "The encoder-decoder was about 5 points below the random baseline"
+        },
+        {
+          "id": "d",
+          "text": "All within 0.7 points of each other and of the random baseline"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "T0-Eval scores were 42.4, 41.8 and 41.7 against a random baseline of 41.7, so only EAI-Eval separates the models."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did Wang et al. find after multitask fine-tuning?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The causal decoder was best here, just as it was before"
+        },
+        {
+          "id": "b",
+          "text": "No model improved after the multitask fine-tuning step at all"
+        },
+        {
+          "id": "c",
+          "text": "Encoder-decoder with masked language modeling was best"
+        },
+        {
+          "id": "d",
+          "text": "Only the non-causal decoder improved after that step was done"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Finding 2: the best performance after multitask fine-tuning came from the encoder-decoder with masked language modeling, which reverses the zero-shot ordering."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "At matched compute in T5's comparison, which GLUE scores are reported for the encoder-decoder with denoising, and for a plain causal language model with the LM objective?",
+      "options": [
+        {
+          "id": "a",
+          "text": "83.28 and 73.78"
+        },
+        {
+          "id": "b",
+          "text": "73.78 and 83.28"
+        },
+        {
+          "id": "c",
+          "text": "83.28 and 82.81"
+        },
+        {
+          "id": "d",
+          "text": "50.0 and 50.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "On SQuAD the numbers are 80.88 and 53.81. The shared-parameter encoder-decoder, with the same number of parameters as the language model, scored 82.81 on GLUE."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In T5's table, where did a denoising objective NOT beat the language-modeling objective for the plain language model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GLUE: 74.70 with denoising against 73.78 with the LM objective"
+        },
+        {
+          "id": "b",
+          "text": "SuperGLUE: 55.02 with denoising against 56.51 with the LM objective"
+        },
+        {
+          "id": "c",
+          "text": "SQuAD: 61.14 with denoising against 53.81 with the LM objective"
+        },
+        {
+          "id": "d",
+          "text": "Nowhere in the table, as the authors state"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The T5 authors say denoising 'always' gave better downstream performance, but their own table has this one exception."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "T5 counts an encoder-decoder with L layers in each stack as roughly equal to what single-stack language model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One with L layers in parameters and 2L layers in compute"
+        },
+        {
+          "id": "b",
+          "text": "One with 4L layers in both parameters and compute"
+        },
+        {
+          "id": "c",
+          "text": "One with L layers in both parameters and compute"
+        },
+        {
+          "id": "d",
+          "text": "One with 2L layers in parameters and L layers in compute"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The encoder only processes the input and the decoder only the output, so compute is about that of L layers, while parameters are about 2L layers' worth."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the lesson's BERT generation loop (append a [MASK], take its top guess, repeat) produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A fluent paragraph that continues the history of the field"
+        },
+        {
+          "id": "b",
+          "text": "An error, because BERT cannot take a [MASK] at the very end"
+        },
+        {
+          "id": "c",
+          "text": "A few words and then a growing string of punctuation dots"
+        },
+        {
+          "id": "d",
+          "text": "A repeated copy of the prompt, over and over again"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "After 'began' the guesses were '.', then a quote mark, then dots, ending in a string of 14 dots after 16 steps. The model was trained to fill in masked tokens with text on both sides."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is BERT's failure in that loop NOT a bug in the code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was never trained to continue text, and nothing is right of the mask"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer used by the loop was the wrong one for this model"
+        },
+        {
+          "id": "c",
+          "text": "BERT base has far too few layers to generate any text at all"
+        },
+        {
+          "id": "d",
+          "text": "The loop ran for too few steps to show a useful continuation"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The model does what it was trained for: fill a masked position given context on both sides. A masked model is not a general generator."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the lab, what did GPT-2's key-value cache store for a 6-token prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One vector of 768 numbers that summarises the whole prompt together"
+        },
+        {
+          "id": "b",
+          "text": "Keys of shape (1, 12, 6, 64) in each of 12 layers, with matching values"
+        },
+        {
+          "id": "c",
+          "text": "The 50,257-way output scores for each of the tokens of the prompt"
+        },
+        {
+          "id": "d",
+          "text": "The weights of the model, copied again for each new token"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One key and one value per layer per token: 2 x 12 x 768 x 4 bytes = 73,728 bytes per token in 32-bit numbers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With the cache on, generating 30 tokens after a 6-token prompt fed the network 35 positions. How many did it feed with the cache off?",
+      "options": [
+        {
+          "id": "a",
+          "text": "35"
+        },
+        {
+          "id": "b",
+          "text": "615"
+        },
+        {
+          "id": "c",
+          "text": "180"
+        },
+        {
+          "id": "d",
+          "text": "36"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without the cache, step t re-reads 6 + t positions: 6 + 7 + ... + 35 = 615. The ratio was 17.6, rising to 47.8 at 90 and 77.9 at 150 new tokens."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why did the lesson replace timing the cached and uncached runs with counting positions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Counting is much faster to run than timing a long generation"
+        },
+        {
+          "id": "b",
+          "text": "Timing is not possible in PyTorch when it runs on a CPU only"
+        },
+        {
+          "id": "c",
+          "text": "Timings varied tenfold between repeats on a shared CPU, counts do not"
+        },
+        {
+          "id": "d",
+          "text": "The counts were larger, so that they were more convincing"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An earlier version timed them and saw 83 seconds in one repeat and 61 in another. Positions fed to the network are deterministic."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do the T5 comparison and Wang et al.'s zero-shot comparison relate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Different settings, and so different best architectures"
+        },
+        {
+          "id": "b",
+          "text": "The same setting, and they contradict each other directly"
+        },
+        {
+          "id": "c",
+          "text": "They agree that the encoder-decoder is always the worse one"
+        },
+        {
+          "id": "d",
+          "text": "They agree that the causal decoder is always the best one"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "T5 fine-tuned each model and found the encoder-decoder best at matched compute. Wang et al. measured zero-shot right after pretraining and found the causal decoder best, and encoder-decoder best after multitask fine-tuning."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which statement about closed frontier models does the lesson avoid, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That GPT-3 is decoder-only, which its own paper describes in full"
+        },
+        {
+          "id": "b",
+          "text": "That Llama 3 is a dense Transformer, which its own paper clearly states"
+        },
+        {
+          "id": "c",
+          "text": "That BERT is an encoder-only model, which its own paper plainly shows"
+        },
+        {
+          "id": "d",
+          "text": "That every one of them is decoder-only, as the GPT-4 report says only 'Transformer-style'"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "GPT-3 and Llama are documented. For models whose architecture is not disclosed the statement cannot be verified."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The GPT-3 paper names a cost of its decoder-only design. Which?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That it cannot generate text of any length whatsoever to a reader"
+        },
+        {
+          "id": "b",
+          "text": "That it cannot use a context window of any size at all in practice"
+        },
+        {
+          "id": "c",
+          "text": "Weaker few-shot results on tasks comparing two passages (WIC, ANLI)"
+        },
+        {
+          "id": "d",
+          "text": "That it requires fine-tuning for every one of its tasks to work"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper conjectures that a bidirectional model would do better on tasks that compare or re-read passages, particularly after fine-tuning."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by the sources used in the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wang et al. found the causal decoder best zero-shot right after pretraining at 5B to 11B parameters"
+        },
+        {
+          "id": "b",
+          "text": "The causal LM objective supervises 511 of 512 positions of a text"
+        },
+        {
+          "id": "c",
+          "text": "T5 found the encoder-decoder best at matched compute after fine-tuning"
+        },
+        {
+          "id": "d",
+          "text": "Encoder-only models are obsolete"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The first three are in the papers or follow from counting. No source used says encoder-only models are obsolete, and they remain the usual choice for embeddings and classification."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: in the lesson's cache experiment, turning the cache off changed the generated tokens.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The 'same tokens' column printed True for 30, 90 and 150 new tokens: the cache changes how much work is done, not the answer."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "In the lesson's CLI workflow, which tensors in t5-small's weight file mark it as an encoder-decoder, and does gpt2 have them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25 tensors with EncDecAttention in their names, and gpt2 has none"
+        },
+        {
+          "id": "b",
+          "text": "No special tensors, since all models share one layout"
+        },
+        {
+          "id": "c",
+          "text": "A separate output matrix, which gpt2 does not have"
+        },
+        {
+          "id": "d",
+          "text": "Position tables, which gpt2 does not have in its file"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "T5-small's 6 decoder blocks each have query, key, value and output matrices for cross-attention (24) plus one relative-position bias table. GPT-2 has no cross-attention tensors."
+    }
+  ]
+}

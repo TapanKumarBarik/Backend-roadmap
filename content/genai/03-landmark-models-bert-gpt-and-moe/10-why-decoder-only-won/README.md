@@ -441,6 +441,29 @@ Every piece of the decoder-only case can be checked, and none of them says "best
 
 ---
 
+## Key takeaways
+
+- **What is the training-signal argument?** A causal LM has a loss at n-1 of n positions (99.8% for 512 tokens), a prefix LM about half (49.9%) and BERT's masked LM 15%, so one pass supervises about 6.6 times more positions causally than at BERT's rate.
+- **What did Wang et al. find right after pretraining?** The causal decoder was best zero-shot (44.2 on EAI-Eval against 43.5 and 39.9), with masked models excluded because they are not usable zero-shot on their own and T0-Eval within 0.7 of random.
+- **What did the same study find after multitask fine-tuning?** Encoder-decoder models pretrained with masked language modeling were best, which reverses the ordering.
+- **What did T5 find at matched compute after fine-tuning?** The encoder-decoder with denoising reached 83.28 on GLUE, the shared version 82.81, against 73.78 for a plain causal LM (SQuAD 80.63 against 53.81).
+- **What happens when BERT is forced to generate?** The lab's loop produced a string of dots after a few words, because masked training never asked for a continuation.
+- **What does the key-value cache hold, and what does it save?** One key and one value per layer per token (73,728 bytes per token for GPT-2 small in 32-bit numbers), with identical output, while the positions fed to the network without it were 17.6, 47.8 and 77.9 times as many at 30, 90 and 150 new tokens.
+- **What can you not claim?** That decoder-only is best at everything, that every frontier model is decoder-only (GPT-4's architecture is not disclosed), or that encoder-only models are obsolete.
+
+## Glossary: terms in one line
+
+- **decoder-only**: a stack with a causal mask and no encoder, trained to predict the next token.
+- **encoder-decoder**: two stacks joined by cross-attention, mapping a source text to a target text.
+- **masked language modeling**: hiding a share of tokens (15% in BERT) and training the model to fill them in from both sides.
+- **prefix language modeling**: language modeling where a visible prefix gets full attention and the loss is on the rest.
+- **zero-shot generalization**: doing a task from a prompt with no examples and no training on that task.
+- **multitask fine-tuning**: training on a mixture of prompted tasks after pretraining so that unseen tasks work from a prompt.
+- **key-value cache**: stored keys and values of tokens already read, reused at every generation step.
+- **cross-attention**: attention in which a decoder's positions read the encoder's output.
+
+---
+
 ## Further Reading & Sources
 
 - [What Language Model Architecture and Pretraining Objective Work Best for Zero-Shot Generalization? (Wang et al., 2022)](https://arxiv.org/abs/2204.05832) - Sections 2 and 4, Table 3, Findings 1 and 2.
