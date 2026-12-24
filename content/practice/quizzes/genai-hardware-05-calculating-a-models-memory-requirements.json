@@ -1,0 +1,514 @@
+{
+  "title": "GenAI Hardware 05: Calculating a Model's Memory Requirements",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/05-gpus-and-genai-hardware/05-calculating-a-models-memory-requirements/README.md",
+  "description": "Counting parameters from config.json against real weight files, the KV-cache formula and grouped-query attention, the 16 bytes per parameter of Adam training, LoRA and activation estimates, mixture-of-experts memory, and a capacity prediction tested against an out-of-memory boundary.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which config.json fields does the KV-cache formula use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Layers, query heads and hidden size, plus bytes, tokens and sequences"
+        },
+        {
+          "id": "b",
+          "text": "Hidden size and vocabulary size only, since the cache stores one vector per token"
+        },
+        {
+          "id": "c",
+          "text": "Layers, key/value heads, head dimension, plus bytes, tokens and sequences"
+        },
+        {
+          "id": "d",
+          "text": "Intermediate size and layers, since the cache stores the MLP outputs of each token"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "KV bytes = 2 x L x g x d_h x s x B x b. The factor 2 is the key and the value; g is num_key_value_heads, which is absent (meaning g = a) for plain multi-head attention."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Mistral-7B has 32 layers, 8 key/value heads and head dimension 128. What is its KV cache per token in 16 bits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "131,072 bytes (128 KiB)"
+        },
+        {
+          "id": "b",
+          "text": "524,288 bytes (512 KiB)"
+        },
+        {
+          "id": "c",
+          "text": "32,768 bytes (32 KiB)"
+        },
+        {
+          "id": "d",
+          "text": "1,048,576 bytes (1 MiB)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "2 x 32 x 8 x 128 x 2 = 131,072. With 32 key/value heads (plain multi-head attention) it would be 512 KiB, 4 times larger."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does grouped-query attention change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses fewer query heads, which shrinks the weights by that same ratio, a/g"
+        },
+        {
+          "id": "b",
+          "text": "It lowers the precision of the cached keys and values, halving the cache"
+        },
+        {
+          "id": "c",
+          "text": "It shares the cache between different users, dividing it by the batch size"
+        },
+        {
+          "id": "d",
+          "text": "It uses fewer key/value heads, shrinking the KV cache by a/g"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The GQA paper describes 'an intermediate (more than one, less than number of query heads) number of key-value heads'. Llama-3-70B uses 8 key/value heads for 64 query heads: 320 KiB per token instead of 2,560."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The formula count for Llama-3-8B (untied output, vocabulary 128,256) was 8,030,261,248. What did the repository's weight files say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14,959,000,000 bytes in bf16, about 7% less because of compression"
+        },
+        {
+          "id": "b",
+          "text": "16,060,522,496 bytes in bf16, exactly twice that"
+        },
+        {
+          "id": "c",
+          "text": "16,060,522,496 bytes, which is twice the formula only if the output layer is tied"
+        },
+        {
+          "id": "d",
+          "text": "8,030,261,248 bytes, because safetensors stores one byte per parameter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "metadata.total_size of the safetensors index is 16,060,522,496, which is 2 x 8,030,261,248. Nine of the ten models in the lesson matched their files exactly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Llama-2-7B's files were 4,096 parameters (8,192 bytes) larger than the formula. What explained it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model has 4,096 extra bias terms in the attention projections of each layer"
+        },
+        {
+          "id": "b",
+          "text": "32 stored 'inv_freq' tensors of 64 rotary constants each"
+        },
+        {
+          "id": "c",
+          "text": "The output layer is untied, so the 4,096 final norm weights are stored twice over"
+        },
+        {
+          "id": "d",
+          "text": "Safetensors pads every shard to a multiple of 4,096 bytes using zero values"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "32 tensors x 64 values x 4 bytes = 8,192 bytes. They are not trainable parameters. The model has no bias terms (a bias-free Llama-style block)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Without its attention biases the count for Qwen2.5-7B was 129,024 parameters short. What is 129,024?",
+      "options": [
+        {
+          "id": "a",
+          "text": "28 layers x 4,608 x 4: the four attention projections' bias vectors per layer"
+        },
+        {
+          "id": "b",
+          "text": "3,584 x 36: one hidden-size vector for each of 36 norm layers"
+        },
+        {
+          "id": "c",
+          "text": "152,064 x 0.85: the share of the embedding matrix that is tied"
+        },
+        {
+          "id": "d",
+          "text": "28 layers x (3,584 + 512 + 512): the q, k and v bias vectors per layer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Qwen2 has biases on the q, k and v projections: 3,584 for q and 512 each for k and v (4 key/value heads of 128). 4,608 x 28 = 129,024. With biases the count was exact."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Llama-3.2-1B has tie_word_embeddings true. How do you count its parameters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Count the embedding matrix once, because the output layer reuses it"
+        },
+        {
+          "id": "b",
+          "text": "Count it twice, because input and output are separate operations"
+        },
+        {
+          "id": "c",
+          "text": "Count it once for the input and again as a quantised copy for the output"
+        },
+        {
+          "id": "d",
+          "text": "Leave it out entirely, because embeddings are not trainable parameters"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The tied count, 1,235,814,400, matched the file header. Counting it twice gives 1,498,482,688, a difference of 262,668,288 (128,256 x 2,048)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where does '16 bytes per parameter' come from in mixed-precision Adam?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 (weights) + 2 (gradients) + 4 (activations) + 4 (cache) + 4 (overhead)"
+        },
+        {
+          "id": "b",
+          "text": "4 (weights) + 4 (gradients) + 4 (activations) + 4 (KV cache)"
+        },
+        {
+          "id": "c",
+          "text": "2 (weights) + 2 (gradients) + 4 (master copy) + 4 + 4 (the two moments)"
+        },
+        {
+          "id": "d",
+          "text": "2 (weights) + 2 (gradients) + 12 (three copies of the activations)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The ZeRO paper writes 2 + 2 + K with K = 12 for mixed-precision Adam. Plain float32 Adam is also 4 + 4 + 4 + 4 = 16, which is why mixed precision does not shrink model states."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the measured training step, float32 AdamW held 17.11 bytes per parameter and bf16 autocast 16.91. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Autocast halves weights and gradients, so about 8 bytes was expected"
+        },
+        {
+          "id": "b",
+          "text": "Autocast moves the optimizer states to the CPU, so they stop being counted at all"
+        },
+        {
+          "id": "c",
+          "text": "Autocast keeps float32 weights and states: still about 16 bytes"
+        },
+        {
+          "id": "d",
+          "text": "Autocast raised the cost by one byte per parameter because of its extra casts and copies"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Autocast casts inside the forward pass only. The saving is in activations and time. The extra 1.1 bytes (143 MiB) were not traced; 16.91 against 17.11 shows autocast is not the cause."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A model held in bf16 and trained with AdamW held 8.81 bytes per parameter. Which recipe is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mixed precision with a float32 master copy, whose figure is 8 bytes per parameter"
+        },
+        {
+          "id": "b",
+          "text": "Pure bf16: weights 2, gradients 2, moments 2 + 2, no master copy"
+        },
+        {
+          "id": "c",
+          "text": "LoRA with rank 8 on every layer, whose figure is also about 8 bytes per parameter"
+        },
+        {
+          "id": "d",
+          "text": "Float32 training with gradient checkpointing, which halves the model states"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "2 + 2 + 2 + 2 = 8 bytes. It halves memory but the optimizer then updates in bf16, which has consequences for numerical stability (Lesson 07)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "LoRA at rank 8 on q, k, v and o trained 921,600 parameters of SmolLM2-135M. Why does the formula r x (d_in + d_out) give that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each adapted matrix is replaced by a rank-8 copy, and the sum is 8 x 30 layers x 3,840"
+        },
+        {
+          "id": "b",
+          "text": "Each adapted matrix is multiplied by 8, and 576 x 4 x 30 gives the total"
+        },
+        {
+          "id": "c",
+          "text": "Only the attention biases are trained, 8 per head per layer"
+        },
+        {
+          "id": "d",
+          "text": "Each adapted matrix gets two small matrices; k and v have only 192 output columns here"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Per layer: q 8 x (576 + 576), k 8 x (576 + 192), v 8 x (576 + 192), o 8 x (576 + 576) = 30,720; times 30 layers = 921,600. Peft printed the same number."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "LoRA training held 598 MiB after a step against 2,195 MiB for the full fine-tune of the same float32 model. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The frozen base has no gradients or states; only the adapter does"
+        },
+        {
+          "id": "b",
+          "text": "The base model was quantised to 4 bits before training"
+        },
+        {
+          "id": "c",
+          "text": "LoRA avoids storing weights by recomputing them from the adapters"
+        },
+        {
+          "id": "d",
+          "text": "The adapters replace the base model, so the base weights are freed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The base weights (513 MiB) are still held, and activations are still needed to backpropagate through frozen layers (the peak was 2,099 MiB), but gradients and optimizer states cover only 921,600 parameters."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Mixtral-8x7B has 46.70B total and 12.88B active parameters. Which number sizes the GPU memory for the weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The total: every expert must be resident, since routing varies"
+        },
+        {
+          "id": "b",
+          "text": "The active count, because inactive experts can be loaded on demand cheaply from RAM"
+        },
+        {
+          "id": "c",
+          "text": "The average of both, because half the experts are used at any time"
+        },
+        {
+          "id": "d",
+          "text": "Neither: the weights of a mixture of experts live in system memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Different tokens and batch members choose different experts, so all must be in VRAM: 87.0 GiB in 16 bits. Active parameters set the arithmetic per token, not the memory."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "accelerate estimate-memory printed 13.98 GB for Llama 3 8B in float16 while the files hold 14.96 GiB. What was the cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It measured the model in 4 bits and then reported the result as if it were float16"
+        },
+        {
+          "id": "b",
+          "text": "It subtracted the KV cache of a typical context window from the weight total"
+        },
+        {
+          "id": "c",
+          "text": "It measured the bare LlamaModel, without the 525M-parameter output layer"
+        },
+        {
+          "id": "d",
+          "text": "It counted decimal gigabytes while the files are binary, which accounts for 7% of the gap"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "7,504,924,672 parameters against 8,030,261,248: the difference is vocab x hidden = 128,256 x 4,096 exactly. The units were consistent. The lesson's point: check an estimator against files you can read."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The capacity test under a 1,521 MiB cap predicted 10 sequences from weights plus cache and 8 with the 20% rule. What was the real limit, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10: the formula was exact because the KV cache dominates all other terms"
+        },
+        {
+          "id": "b",
+          "text": "5: the prefill's working buffers roughly doubled the per-sequence cost"
+        },
+        {
+          "id": "c",
+          "text": "8: the 20% rule absorbed the weights' overhead and nothing else was needed"
+        },
+        {
+          "id": "d",
+          "text": "2: the weights were loaded twice, once for each attention head group"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One sequence's measured peak above the weights was 158.6 MiB (cache 80 MiB plus about 79 MiB of buffers). (1,521 - 704) / 158.6 = 5, and 6 sequences raised OutOfMemoryError."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which method gave the correct capacity (5 sequences) in the test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Free memory divided by the formula's cache per sequence, with no margin"
+        },
+        {
+          "id": "b",
+          "text": "Free memory divided by the cache per sequence times 1.2, as a safety margin"
+        },
+        {
+          "id": "c",
+          "text": "The weights divided by the cache per sequence, ignoring the card's size entirely"
+        },
+        {
+          "id": "d",
+          "text": "Free memory divided by the measured peak of one sequence"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The formulas identify the terms; a measured peak of one unit of work captures all the terms, including the ones the formulas omit. A serving system that prefills in chunks would behave differently."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The measured activation memory on SmolLM2-135M with fused (sdpa) attention doubled when the sequence doubled. What does that tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Quadratic in s, as the formula's 5as/h term predicts for every kernel in use"
+        },
+        {
+          "id": "b",
+          "text": "Independent of s, since fused kernels store nothing at all for backward"
+        },
+        {
+          "id": "c",
+          "text": "Cubic in s, because both the batch and the heads grow along with it"
+        },
+        {
+          "id": "d",
+          "text": "Linear in s: fused attention has no quadratic 5as/h term"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "935 / 469 = 2.0 for sdpa, while eager attention grew 2.4x (748 to 1,801 MiB) because it stores the score matrices. The sdpa figure stayed at 1.22 times the formula's linear part."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The activation formula sbh(34 + 5as/h) was off by 20 to 35% for SmolLM2. What is the likely reason?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It assumes a GPT-style block (GeLU MLP, dropout); SmolLM2 has a gated MLP"
+        },
+        {
+          "id": "b",
+          "text": "It was derived for 32-bit activations, and SmolLM2 was measured in 16 bits instead"
+        },
+        {
+          "id": "c",
+          "text": "It counts the gradients as well, and they are not part of the activations proper"
+        },
+        {
+          "id": "d",
+          "text": "It assumes a context of exactly 2,048 tokens and the tests used shorter sequences"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper's scope is a standard GPT-style layer in 16 bits. The shape (linear or quadratic in s) transferred, the constant did not. Use the formula for scaling and magnitude, then measure."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: if the formulas matched the weight files exactly for ten models, they will also predict peak activation memory exactly.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The weight and KV formulas are pure bookkeeping of tensors with known shapes. Activations depend on the block design, the attention kernel and what the framework saves for backward: the measured constants were 20 to 35% off."
+    }
+  ]
+}
