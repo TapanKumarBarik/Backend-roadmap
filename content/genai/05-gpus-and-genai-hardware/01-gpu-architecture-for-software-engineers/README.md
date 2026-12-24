@@ -107,13 +107,43 @@ The shape is the same and the scale is not: this GPU is a 14-SM machine, an H100
 ## 3. Worked Example: Choosing a Block Size for a Million-Element Add
 
 > [!NOTE]
-> **A constructed planning exercise, not a real incident.** The kernel (a vector add, one element per thread, 32 registers per thread, no shared memory) is an assumption chosen to be typical of a simple elementwise kernel. The limits are this laptop's. The program in Section 4 prints the table.
+> **A constructed planning exercise, not a real incident.** The kernel (a vector add, one element per thread, 32 registers per thread, no shared memory) is an assumption chosen to be typical of a simple elementwise kernel. The limits are this laptop's. The program below prints the table.
 
 **Setup.** You must add two arrays of 1,000,000 floats on this GPU and have to pick `threads_per_block`. Each choice fixes: how many blocks the grid has (ceiling division), how many lanes sit idle in each block's last warp, how many blocks fit on an SM, the resulting occupancy, and the number of waves.
 
 **Work through one case by hand.** 256 threads per block is 8 warps. The warp limit is 48 / 8 = 6 blocks per SM; registers allow 65,536 / (32 x 256) = 8; the block-slot limit is 24. The smallest is **6 blocks per SM**, which is 48 warps, **100% occupancy**. The grid needs $\lceil 1{,}000{,}000 / 256 \rceil = 3{,}907$ blocks. With 14 SMs the machine holds $14 \times 6 = 84$ blocks at once, so there are $\lceil 3{,}907 / 84 \rceil = 47$ waves, and the last one is almost full (99.0% of all slots used over the whole launch).
 
-**What the program shows for the other choices:**
+**The program** (standard library only, so it also has a Run button) tries five block sizes and, at the end, a register-hungry version:
+
+```python
+from math import ceil
+
+# This laptop's per-SM limits: threads, registers and shared memory as the driver reported them (lesson 00's probe);
+# the hardware hands out whole warps (32 threads), so a 100-thread block takes 4 warps' worth of slots and registers.
+# 24 resident blocks per SM is the compute-capability-12.x entry of the CUDA guide's table.
+SMS, MAX_THREADS, MAX_BLOCKS, REGS, SMEM = 14, 1536, 24, 65536, 100 * 1024
+N = 1_000_000                                     # elements of a vector add, y = a + b
+REGS_PER_THREAD, SMEM_PER_BLOCK = 32, 0           # assumptions for a simple elementwise kernel
+
+print(f"vector add of {N:,} elements on {SMS} SMs, {REGS_PER_THREAD} registers per thread, no shared memory")
+print(f"{'threads/block':>13}{'blocks':>8}{'idle lanes':>12}{'blocks/SM':>11}{'occupancy':>11}{'waves':>7}{'slots used':>12}")
+for tpb in (100, 128, 256, 512, 1024):
+    blocks = ceil(N / tpb)
+    idle = ceil(tpb / 32) * 32 - tpb                          # idle lanes in each block's last warp
+    caps = [(MAX_THREADS // 32) // ceil(tpb / 32), MAX_BLOCKS, REGS // (REGS_PER_THREAD * ceil(tpb / 32) * 32)]
+    per_sm = min(caps)
+    occ = per_sm * ceil(tpb / 32) / (MAX_THREADS // 32)
+    slots = SMS * per_sm
+    waves = ceil(blocks / slots)
+    print(f"{tpb:>13}{blocks:>8,}{idle:>12}{per_sm:>11}{occ:>11.1%}{waves:>7,}{blocks / (waves * slots):>12.1%}")
+
+print("\nThe same kernel with 96 registers per thread (a register-hungry version):")
+for tpb in (128, 256):
+    per_sm = min((MAX_THREADS // 32) // ceil(tpb / 32), MAX_BLOCKS, REGS // (96 * tpb))
+    print(f"  {tpb} threads/block -> {per_sm} blocks/SM, occupancy {per_sm * ceil(tpb / 32) / (MAX_THREADS // 32):.1%}")
+```
+
+**Output:**
 
 ```text
 vector add of 1,000,000 elements on 14 SMs, 32 registers per thread, no shared memory
@@ -128,6 +158,8 @@ The same kernel with 96 registers per thread (a register-hungry version):
   128 threads/block -> 5 blocks/SM, occupancy 41.7%
   256 threads/block -> 2 blocks/SM, occupancy 33.3%
 ```
+
+**What it shows for the other choices:**
 
 - **100 threads per block looks natural and is wasteful in the part that is not occupancy.** The SM hands out whole warps, so a 100-thread block takes 4 warps of slots and leaves 28 lanes of the last warp idle: 28 of 128 lane-slots, 22% of the lanes, for the whole kernel. Occupancy reads 100% because occupancy counts warps, not live threads, which is a good reason not to treat it as an efficiency score.
 - **128, 256 and 512 are equivalent here.** Each reaches 100% occupancy and about 99% slot use over 47 waves; with a million elements and 14 SMs nothing is quantised badly.
