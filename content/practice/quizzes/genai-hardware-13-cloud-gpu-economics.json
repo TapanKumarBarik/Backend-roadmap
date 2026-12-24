@@ -1,0 +1,533 @@
+{
+  "title": "GenAI Hardware 13: Cloud GPU economics",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/05-gpus-and-genai-hardware/13-cloud-gpu-economics/README.md",
+  "description": "Dollars per million tokens from price, throughput and utilisation, how batching and idle time dominate the bill, renting against owning against an API, and whether interruptible spot machines pay.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A $1.00 per hour GPU generates 1,000 tokens per second. What does a million tokens cost at 100 percent utilisation and at 10 percent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About $0.28 and $2.78"
+        },
+        {
+          "id": "b",
+          "text": "About $1.00 and $10.00"
+        },
+        {
+          "id": "c",
+          "text": "About $0.03 and $0.28"
+        },
+        {
+          "id": "d",
+          "text": "About $2.78 and $27.80"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "$1.00 / (1,000 x 3,600) x 1e6 = $0.278 at full use, and dividing by a utilisation of 0.1 multiplies it by 10 to $2.78."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program A (Llama 3 8B in bf16, 2,048-token contexts), what happens to the cost per million tokens from 1 to 32 sequences on a card that holds both?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It falls by about 2 times, following the price per hour"
+        },
+        {
+          "id": "b",
+          "text": "It stays the same, because the card price is fixed"
+        },
+        {
+          "id": "c",
+          "text": "It rises, because 32 caches must be read each step"
+        },
+        {
+          "id": "d",
+          "text": "It falls by about 21 times, for every card in the table"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "At the memory-bound bound the weights are read once per step whatever the batch, so tokens per step grow almost 32 times while the step time grows a little: $3.52 to $0.17 on an RTX 5090, about 21 times."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does the RTX 4090 print 'does not fit' for 32 sequences in Program A?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its memory bandwidth is too low to serve 32 sequences at the same moment"
+        },
+        {
+          "id": "b",
+          "text": "16.06 GB of weights plus 32 caches and overhead exceeds its 24 GB"
+        },
+        {
+          "id": "c",
+          "text": "Its pods are billed by the hour and not by the second as the others are"
+        },
+        {
+          "id": "d",
+          "text": "The model needs NVLink between the cards, which the 4090 does not have"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "(16.06 + 32 x 0.268) x 1.10 = 27.2 GB, which is more than 24 - 1 GB. It is a capacity failure (gate 1 of lesson 12), and no price changes it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At one sequence the cost per million tokens in Program A runs from $3.52 to $6.81 while the hourly prices run from $0.89 to $5.29. What does that tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cheapest card per hour is always the cheapest card per generated token as well"
+        },
+        {
+          "id": "b",
+          "text": "The hourly price is a weak predictor: bandwidth per dollar varies less than price"
+        },
+        {
+          "id": "c",
+          "text": "The most expensive card per hour is always the cheapest card per token served"
+        },
+        {
+          "id": "d",
+          "text": "The cost per token does not depend on which hardware is used to serve the model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Prices differ by almost 6 times but the cost per token by under 2 times, because the faster, dearer cards also have more bandwidth to stream the weights. The ranking comes from bandwidth per dollar."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the constructed day of traffic, the always-on GPU was how busy, and how did its cost per million tokens compare with starting on demand (per second)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "50 percent busy, $0.66 against $0.33 per million tokens, a factor of two"
+        },
+        {
+          "id": "b",
+          "text": "81 percent busy, $0.41 against $0.33 per million tokens, a small gap"
+        },
+        {
+          "id": "c",
+          "text": "5 percent busy, $6.63 against $0.33 per million tokens, a factor of 20"
+        },
+        {
+          "id": "d",
+          "text": "21.7 percent busy, $1.53 against $0.33 per million tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "21.82 million tokens against a capacity of 24 x 4.19 million is 21.7 percent. Always-on costs $33.36 per day, or $1.53 per million; starting on demand costs $7.25 or $0.33. The on-demand figure is an optimistic bound."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is the on-demand line of the worked example called an optimistic bound?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It assumes perfect batching, nobody waiting during the load and one wake-up"
+        },
+        {
+          "id": "b",
+          "text": "It assumes the provider also gives the machine a deep spot discount all day"
+        },
+        {
+          "id": "c",
+          "text": "It ignores the price of the GPU per hour when it adds up the day's cost"
+        },
+        {
+          "id": "d",
+          "text": "It uses a card that is faster than the datasheet bandwidth says it is"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Real traffic has bursts, needs warm capacity for the first request, and wakes up more often. The lesson asks you to take the direction and size of the effect from it, not the dollar figure."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the cost per token of an always-on GPU at 5 percent utilisation compare with the same GPU at 100 percent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is 5 times as high"
+        },
+        {
+          "id": "b",
+          "text": "It is 95 percent higher"
+        },
+        {
+          "id": "c",
+          "text": "It is 20 times as high"
+        },
+        {
+          "id": "d",
+          "text": "It is the same, because the price per hour is fixed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Cost per token is proportional to 1 / utilisation, and 1 / 0.05 = 20 (the sensitivity table: $0.33 to $6.63)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The L40S page prints 362.05 TFLOPS dense BF16 and 864 GB/s. About what batch size is the ridge where decode stops being memory-bound, for bf16 weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 32 sequences"
+        },
+        {
+          "id": "b",
+          "text": "About 2,000 sequences"
+        },
+        {
+          "id": "c",
+          "text": "About 419 sequences"
+        },
+        {
+          "id": "d",
+          "text": "About 4 sequences"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With bf16 weights each parameter read supports about n operations per byte at batch n, so the ridge is peak FLOPs / bandwidth = 362.05e12 / 864e9 = 419."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Program B: a card costs a hypothetical $3,000, rent is $0.89 per hour and electricity $0.0675 per hour. How many hours of use until owning breaks even, and what does it ignore?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3,647 hours; it ignores the host, cooling, space, failures and resale"
+        },
+        {
+          "id": "b",
+          "text": "About 3,371 hours; it already includes the host machine and the cooling"
+        },
+        {
+          "id": "c",
+          "text": "About 20 hours; it ignores nothing at all about the cost of owning a card"
+        },
+        {
+          "id": "d",
+          "text": "About 33,000 hours; it ignores the rent that you would otherwise be paying"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "3,000 / (0.89 - 0.0675) = 3,647 hours: 5 months at 730 hours a month, 20 months at a 25 percent duty. The formula leaves out everything but the card price, rent and electricity."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In spot.py the best checkpoint interval is given by Young's rule. Which statement is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "T* = c x lam, so the interval grows with the interruption rate of the machine"
+        },
+        {
+          "id": "b",
+          "text": "T* = 1 / lam, so you checkpoint once per expected interruption of the machine"
+        },
+        {
+          "id": "c",
+          "text": "T* = sqrt(2c / lam), so checkpoint more often as interruptions grow"
+        },
+        {
+          "id": "d",
+          "text": "T* = c / 2, so the interval does not depend on the interruption rate at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Overhead per hour is c/T + lam x T/2 (+ lam x R); the minimum is at sqrt(2c / lam). The program found 66.9 minutes by formula and 67.0 by search at 0.05 interruptions per hour, for a 112 s checkpoint."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the lesson say about the Spot interruption notice on AWS and on Google (documentation read 2026-12-24)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "AWS: thirty seconds guaranteed. Google: two minutes, also guaranteed in writing"
+        },
+        {
+          "id": "b",
+          "text": "AWS: two minutes, best effort. Google: up to 30 s, default notice 0 s"
+        },
+        {
+          "id": "c",
+          "text": "Both give a guaranteed ten minutes to stop and save the state of the job"
+        },
+        {
+          "id": "d",
+          "text": "Neither provider gives any notice at all before taking the machine back"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The AWS page says the notice is issued two minutes before the stop or termination and is emitted on a best-effort basis. The Google page gives a best-effort shutdown of up to 30 seconds and a default notice of 0 seconds (120 s if you configure it)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A 7B model's training state with mixed-precision Adam is 112 GB. At an assumed 1 GB/s write speed, can a checkpoint be written inside each provider's notice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes inside both notices, since a quarter of a terabyte is quick to write"
+        },
+        {
+          "id": "b",
+          "text": "Yes inside AWS's two minutes (112 s), no inside Google's 30 seconds"
+        },
+        {
+          "id": "c",
+          "text": "No inside either notice, because the state is always too large to save"
+        },
+        {
+          "id": "d",
+          "text": "Yes inside Google's 30 seconds, no inside AWS's two minutes of notice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "112 s < 120 s but > 30 s. At the 0.19 to 0.38 GB/s this laptop's disk reached, the write would take 295 to 590 seconds and fit neither."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Under the lesson's assumptions (an always-on RTX 5090 pod at $1.39 per hour, 1,164 tokens per second, API at $0.50 per million output tokens), at what utilisation does renting match the API price?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 6.6 percent of the GPU's capacity"
+        },
+        {
+          "id": "b",
+          "text": "About 133 percent of the GPU's capacity"
+        },
+        {
+          "id": "c",
+          "text": "At any utilisation, because the rental is cheaper"
+        },
+        {
+          "id": "d",
+          "text": "About 66 percent of the GPU's capacity"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "$1,014.70 per month / $0.50 per million = 2,029 million tokens, against a capacity of 3,059 million: 66 percent. Against the half-price batch rate it is 133 percent, so the rental cannot win on price alone. The comparison is of prices, not of model quality."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did the cold-start measurement on this laptop (three runs of the staged script) show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 2.5 s for 988 MB in three runs (2.5 to 2.7 s per GB); direct-to-GPU varied more"
+        },
+        {
+          "id": "b",
+          "text": "About 0.01 seconds, because the whole file was already sitting in memory at the time"
+        },
+        {
+          "id": "c",
+          "text": "About 60 seconds, almost all of which was spent in the copy over to the GPU"
+        },
+        {
+          "id": "d",
+          "text": "A steady 10 GB/s at every stage of the path from the disk to the card, in each run"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The staged script took 2.50, 2.43 and 2.63 seconds. An earlier version that loaded straight to the GPU took 2.8, 9.7 and 22.1 seconds, so the lesson shows the steady one and warns against treating either as a cloud number."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does the lesson use RunPod's prices rather than the Lambda page's for the programs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RunPod's text was a clean table; Lambda's did not label prices by instance size"
+        },
+        {
+          "id": "b",
+          "text": "Lambda's prices were higher than RunPod's in every single row of its pricing table"
+        },
+        {
+          "id": "c",
+          "text": "NVIDIA requires that RunPod's pricing pages be used in its own documentation"
+        },
+        {
+          "id": "d",
+          "text": "Lambda does not list any H100 prices on its pricing page in any of its tables"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The Lambda text listed the 80 GB H100 SXM at $4.69, $4.79 and $4.89 in different rows without readable instance-size labels, so one 'card' had three prices. RunPod printed one price per GPU."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: the AWS on-demand pricing page and the Google Compute Engine pricing page, as read for this lesson, gave hourly GPU prices that the lesson uses.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Neither page's text contained GPU hourly prices (the Google page says it does not cover GPU pricing), so the lesson uses no AWS or Google GPU price."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: the 90 and 91 percent figures on the AWS and Google spot pages are typical discounts you should expect.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The pages say 'up to' 90 and 91 percent: ceilings. The lesson's own example uses a hypothetical 60 percent and shows the useful cost at 42 to 52 percent of on demand."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the 'change one thing' exercise the provider rounds every started hour up and demand is non-zero in 15 hours. What does the on-demand line cost per day?",
+      "options": [
+        {
+          "id": "a",
+          "text": "$7.25, which is $0.33 per million tokens"
+        },
+        {
+          "id": "b",
+          "text": "$33.36, the same as always on"
+        },
+        {
+          "id": "c",
+          "text": "$12.00, which is $0.55 per million tokens"
+        },
+        {
+          "id": "d",
+          "text": "$20.85, which is $0.96 per million tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "15 x $1.39 = $20.85 and 20.85 / 21.82 = $0.96: cheaper than always on, but 2.9 times the per-second figure. Billing granularity matters as much as the hourly rate."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "At 8,192-token contexts each sequence's KV cache for the 8B model is 1.07 GB. What happens to the batch you can serve on a 32 GB RTX 5090 compared with 2,048-token contexts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing changes at all, because the caches are stored inside the weights' memory"
+        },
+        {
+          "id": "b",
+          "text": "32 sequences no longer fit (about 34 GB of caches), so the batch shrinks"
+        },
+        {
+          "id": "c",
+          "text": "The batch grows larger, because longer contexts compress much better in memory"
+        },
+        {
+          "id": "d",
+          "text": "Only the price per hour changes with the context length, never the batch size"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "32 x 1.07 GB = 34 GB of cache, more than the card's 32 GB before the 16 GB of weights. Longer contexts cut the batch that fits, and the batch sets the cost per token."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "With the efficiency factor e halved from 1.0 to 0.5, what happens to the dollars-per-million-tokens table of Program A?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every cost stays the same and only the ranking of the cards changes"
+        },
+        {
+          "id": "b",
+          "text": "Every cost doubles and the ranking of the cards is unchanged"
+        },
+        {
+          "id": "c",
+          "text": "The costs halve and the ranking of the cards is reversed completely"
+        },
+        {
+          "id": "d",
+          "text": "The costs double and the cheapest card turns into the most expensive one"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Cost is inversely proportional to throughput, so halving e doubles every entry and leaves the order unchanged: the ranking reflects bandwidth per dollar, the level reflects your engine."
+    }
+  ]
+}
