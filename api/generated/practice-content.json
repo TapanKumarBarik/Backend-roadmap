@@ -203453,7 +203453,7 @@
     {
      "id": "q15",
      "type": "single",
-     "text": "BERT-base was pretrained on 16 TPU chips for 4 days. The paper says most fine-tuning results can be replicated in at most one hour on a single Cloud TPU. What does this show about the two phases?",
+     "text": "BERT-base was pretrained on 16 TPU chips for 4 days. The paper says all of its fine-tuning results can be replicated in at most one hour on a single Cloud TPU. What does this show about the two phases?",
      "options": [
       {
        "id": "a",
@@ -203506,6 +203506,87 @@
     },
     {
      "id": "q17",
+     "type": "single",
+     "text": "A 38-word paragraph tokenizes to 45 GPT-2 tokens. How many next-token training pairs does it give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "37"
+      },
+      {
+       "id": "b",
+       "text": "45"
+      },
+      {
+       "id": "c",
+       "text": "38"
+      },
+      {
+       "id": "d",
+       "text": "44"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "n tokens give n - 1 pairs, and the count is in tokens, not words: 45 - 1 = 44. The word count of 38 would give 37, an undercount for a real tokenizer."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "In lab step 3, GPT-2 was trained 30 steps on three sentences with and without the label shift. Which number separated the sound run from the broken one?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The training loss at step 30 (0.083 against 0.241)"
+      },
+      {
+       "id": "b",
+       "text": "The held-out loss afterwards (5.425 against 15.072)"
+      },
+      {
+       "id": "c",
+       "text": "The number of parameters"
+      },
+      {
+       "id": "d",
+       "text": "The training loss at step 20"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Both training losses fell to near zero because a large model memorises a short text. Only the held-out loss showed the damage: 5.425 for the shifted run and 15.072 for the unshifted one, worse than a blind guess of 10.825."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "What did GPT-1's fine-tuning do with the language-modelling loss?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Kept it as an auxiliary term with weight 0.5, which helped generalisation and convergence"
+      },
+      {
+       "id": "b",
+       "text": "Dropped it completely"
+      },
+      {
+       "id": "c",
+       "text": "Replaced it with next-sentence prediction"
+      },
+      {
+       "id": "d",
+       "text": "Used it as the only loss"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The GPT-1 paper reports that adding language modelling as an auxiliary objective during fine-tuning improved generalisation and sped up convergence, with its weight set to 0.5."
+    },
+    {
+     "id": "q20",
      "type": "truefalse",
      "text": "True or false: self-supervised pretraining removes the need for labelled data for every downstream task.",
      "options": [
@@ -203993,6 +204074,60 @@
     },
     {
      "id": "q18",
+     "type": "single",
+     "text": "In the lesson's measurement on 872 corrupted SST-2 sentences, what top-1 accuracy did bert-base-uncased reach at the three kinds of chosen positions?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[MASK] 0.520, random word 0.400, unchanged word 0.967"
+      },
+      {
+       "id": "b",
+       "text": "[MASK] 0.967, random word 0.520, unchanged word 0.400"
+      },
+      {
+       "id": "c",
+       "text": "All three about 0.50"
+      },
+      {
+       "id": "d",
+       "text": "[MASK] 0.0, random 0.0, unchanged 1.0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The model recovers a masked word half the time, notices and repairs a random word 40% of the time and returns a visible unchanged word 96.7% of the time. Because it cannot know which case it faces, it treats every position as possibly corrupted."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "In bert-base-uncased's vocab.txt, how does a piece's id relate to the file, and what is id 103?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The id is the line number counted from 1, and 103 is [SEP]"
+      },
+      {
+       "id": "b",
+       "text": "Ids are assigned alphabetically, and 103 is a word"
+      },
+      {
+       "id": "c",
+       "text": "The id is the zero-based line number, and 103 is [MASK]"
+      },
+      {
+       "id": "d",
+       "text": "The id is a hash of the piece, and 103 is [CLS]"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The file has 30,522 lines, id 0 is [PAD], 100 is [UNK], 101 is [CLS], 102 is [SEP] and 103 is [MASK]. 994 slots are [unused] placeholders."
+    },
+    {
+     "id": "q20",
      "type": "truefalse",
      "text": "True or false: BERT's masked-language-model objective is supervised because the model is told the right answer for each [MASK].",
      "options": [
@@ -204215,19 +204350,19 @@
      "options": [
       {
        "id": "a",
-       "text": "All zeros, because the model ignores segments"
+       "text": "All zeros, because the model ignores any segments"
       },
       {
        "id": "b",
-       "text": "1 for [CLS] and 0 for everything else"
+       "text": "1 for [CLS] and 0 for every other token present"
       },
       {
        "id": "c",
-       "text": "0 for the first sentence with its [SEP], 1 for the second sentence and last [SEP]"
+       "text": "0 for sentence one with its [SEP], 1 for sentence two"
       },
       {
        "id": "d",
-       "text": "0 for ordinary words and 1 for special tokens"
+       "text": "0 for ordinary words and 1 for the special tokens"
       }
      ],
      "answer": [
@@ -204250,11 +204385,11 @@
       },
       {
        "id": "c",
-       "text": "They become 1 for every token in the sequence"
+       "text": "They become 1 for every token in the whole sequence"
       },
       {
        "id": "d",
-       "text": "All 0, because only a paired tokenizer call assigns segment 1"
+       "text": "All 0, since only a paired call assigns segment 1"
       }
      ],
      "answer": [
@@ -204304,11 +204439,11 @@
       },
       {
        "id": "c",
-       "text": "Nothing raises an error: the model returns confident but uninformative outputs"
+       "text": "No error is raised: outputs are confident but uninformative"
       },
       {
        "id": "d",
-       "text": "It always crashes after a few batches of inputs"
+       "text": "It always crashes after a few batches of input data"
       }
      ],
      "answer": [
@@ -204323,7 +204458,7 @@
      "options": [
       {
        "id": "a",
-       "text": "A shape error, because the position table has only 512 rows"
+       "text": "A shape error: the position table has 512 rows only"
       },
       {
        "id": "b",
@@ -204480,6 +204615,60 @@
     },
     {
      "id": "q18",
+     "type": "single",
+     "text": "The lesson reads the header of bert-base-uncased's model.safetensors: 206 tensors, 110,106,428 numbers, all F32. Why is that count larger than the encoder's 109,482,240?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It stores every one of the layers twice over in the file"
+      },
+      {
+       "id": "b",
+       "text": "The file also holds the masked-word and next-sentence heads"
+      },
+      {
+       "id": "c",
+       "text": "It stores the optimiser state kept during the pretraining"
+      },
+      {
+       "id": "d",
+       "text": "It stores the tokenizer vocabulary as extra tensors"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "109,482,240 + 622,650 + 1,538 = 110,106,428. AutoModel loads only the encoder and pooler; the heads are used by BertForMaskedLM and BertForNextSentencePrediction."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "In the lab's timing of one BERT-base forward pass on a shared CPU, 16 times the tokens (32 to 512) took about how much longer, and why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 256 times, because attention is quadratic in length"
+      },
+      {
+       "id": "b",
+       "text": "About 2 times, because BERT processes tokens in parallel"
+      },
+      {
+       "id": "c",
+       "text": "About 10.5 times: linear-in-length work dominates at these lengths"
+      },
+      {
+       "id": "d",
+       "text": "No longer at all, because the cost does not depend on length"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The measured times were 31.5 ms and 332.0 ms. The number of attention scores grows 256-fold between those lengths, but at 512 tokens the score computation is a small part of the work."
+    },
+    {
+     "id": "q20",
      "type": "truefalse",
      "text": "True or false: BERT's pooler_output is the average of the last layer's token vectors.",
      "options": [
@@ -208261,6 +208450,1092 @@
       "c"
      ],
      "explanation": "The cache is a fixed number of bytes per token, linear in N. A causal score matrix has about N^2/2 entries per head. The lesson does not claim these are GPT-4's numbers."
+    }
+   ]
+  },
+  "genai-landmarks-10-why-decoder-only-won": {
+   "title": "GenAI Landmarks 10: Why Decoder-Only Won",
+   "topic": "genai",
+   "difficulty": "advanced",
+   "module": "genai/03-landmark-models-bert-gpt-and-moe/10-why-decoder-only-won/README.md",
+   "description": "The evidence behind the shift to decoder-only models: supervision counts, two controlled comparisons that disagree by setting, BERT forced to generate, and the key-value cache on real weights.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "For a text of 512 tokens, how many positions get a training loss under causal language modeling, and under BERT's masked language modeling at 15%?",
+     "options": [
+      {
+       "id": "a",
+       "text": "511 for causal, 77 for masked"
+      },
+      {
+       "id": "b",
+       "text": "512 for both kinds of model, since every token is read"
+      },
+      {
+       "id": "c",
+       "text": "77 for causal, 511 for masked, since BERT sees more context"
+      },
+      {
+       "id": "d",
+       "text": "256 for causal, 256 for masked, since half the text is hidden"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A causal LM has a target at every position but the last. BERT picks 15% of positions, round(0.15 x 512) = 77. Masked modeling reads about 6.6 times as much text per supervised position."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why does a prefix language model supervise about half the text when the split point is random?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Half the tokens are masked at random in every single batch"
+      },
+      {
+       "id": "b",
+       "text": "It only predicts every second token of the whole text"
+      },
+      {
+       "id": "c",
+       "text": "Prefix tokens can see their targets, so their loss is ignored"
+      },
+      {
+       "id": "d",
+       "text": "It skips the tokens that are repeated in the sequence"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Wang et al. ignore the loss on the prefix. With a random split the target part averaged 255.3 of 512 positions, 49.9%, in the lab."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "BERT's authors note that the masked LM makes predictions on 15% of tokens per batch. What do they say follows?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The model cannot be fine-tuned on later tasks at all"
+      },
+      {
+       "id": "b",
+       "text": "More pre-training steps may be required"
+      },
+      {
+       "id": "c",
+       "text": "The model cannot use bidirectional context in training"
+      },
+      {
+       "id": "d",
+       "text": "Pretraining needs fewer steps than an ordinary LM does"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Appendix A.1 says that, compared with standard language model training, the masked LM 'suggests that more pre-training steps may be required'."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In Wang et al.'s zero-shot comparison right after pretraining, which model was best and which results were excluded?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The encoder-decoder was best, and the causal decoder was left out"
+      },
+      {
+       "id": "b",
+       "text": "The non-causal decoder was best by a large margin over all the others"
+      },
+      {
+       "id": "c",
+       "text": "All models tied exactly, and none was left out of the table"
+      },
+      {
+       "id": "d",
+       "text": "Causal decoder best, with masked-LM models left out as unfit for zero-shot use"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "EAI-Eval: 44.2 for the causal decoder, 43.5 non-causal, 39.9 encoder-decoder. The paper says masked language modeling 'does not yield a model appropriate for zero-shot prompted evaluation on its own'."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "On the other benchmark of that comparison, T0-Eval, how far apart were the three models and the random baseline?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 10 points apart from each other in every single case"
+      },
+      {
+       "id": "b",
+       "text": "The causal decoder was about 20 points above the random baseline"
+      },
+      {
+       "id": "c",
+       "text": "The encoder-decoder was about 5 points below the random baseline"
+      },
+      {
+       "id": "d",
+       "text": "All within 0.7 points of each other and of the random baseline"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "T0-Eval scores were 42.4, 41.8 and 41.7 against a random baseline of 41.7, so only EAI-Eval separates the models."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What did Wang et al. find after multitask fine-tuning?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The causal decoder was best here, just as it was before"
+      },
+      {
+       "id": "b",
+       "text": "No model improved after the multitask fine-tuning step at all"
+      },
+      {
+       "id": "c",
+       "text": "Encoder-decoder with masked language modeling was best"
+      },
+      {
+       "id": "d",
+       "text": "Only the non-causal decoder improved after that step was done"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Finding 2: the best performance after multitask fine-tuning came from the encoder-decoder with masked language modeling, which reverses the zero-shot ordering."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "At matched compute in T5's comparison, which GLUE scores are reported for the encoder-decoder with denoising, and for a plain causal language model with the LM objective?",
+     "options": [
+      {
+       "id": "a",
+       "text": "83.28 and 73.78"
+      },
+      {
+       "id": "b",
+       "text": "73.78 and 83.28"
+      },
+      {
+       "id": "c",
+       "text": "83.28 and 82.81"
+      },
+      {
+       "id": "d",
+       "text": "50.0 and 50.0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "On SQuAD the numbers are 80.88 and 53.81. The shared-parameter encoder-decoder, with the same number of parameters as the language model, scored 82.81 on GLUE."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "In T5's table, where did a denoising objective NOT beat the language-modeling objective for the plain language model?",
+     "options": [
+      {
+       "id": "a",
+       "text": "GLUE: 74.70 with denoising against 73.78 with the LM objective"
+      },
+      {
+       "id": "b",
+       "text": "SuperGLUE: 55.02 with denoising against 56.51 with the LM objective"
+      },
+      {
+       "id": "c",
+       "text": "SQuAD: 61.14 with denoising against 53.81 with the LM objective"
+      },
+      {
+       "id": "d",
+       "text": "Nowhere in the table, as the authors state"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The T5 authors say denoising 'always' gave better downstream performance, but their own table has this one exception."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "T5 counts an encoder-decoder with L layers in each stack as roughly equal to what single-stack language model?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One with L layers in parameters and 2L layers in compute"
+      },
+      {
+       "id": "b",
+       "text": "One with 4L layers in both parameters and compute"
+      },
+      {
+       "id": "c",
+       "text": "One with L layers in both parameters and compute"
+      },
+      {
+       "id": "d",
+       "text": "One with 2L layers in parameters and L layers in compute"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The encoder only processes the input and the decoder only the output, so compute is about that of L layers, while parameters are about 2L layers' worth."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does the lesson's BERT generation loop (append a [MASK], take its top guess, repeat) produce?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A fluent paragraph that continues the history of the field"
+      },
+      {
+       "id": "b",
+       "text": "An error, because BERT cannot take a [MASK] at the very end"
+      },
+      {
+       "id": "c",
+       "text": "A few words and then a growing string of punctuation dots"
+      },
+      {
+       "id": "d",
+       "text": "A repeated copy of the prompt, over and over again"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "After 'began' the guesses were '.', then a quote mark, then dots, ending in a string of 14 dots after 16 steps. The model was trained to fill in masked tokens with text on both sides."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why is BERT's failure in that loop NOT a bug in the code?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It was never trained to continue text, and nothing is right of the mask"
+      },
+      {
+       "id": "b",
+       "text": "The tokenizer used by the loop was the wrong one for this model"
+      },
+      {
+       "id": "c",
+       "text": "BERT base has far too few layers to generate any text at all"
+      },
+      {
+       "id": "d",
+       "text": "The loop ran for too few steps to show a useful continuation"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The model does what it was trained for: fill a masked position given context on both sides. A masked model is not a general generator."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "In the lab, what did GPT-2's key-value cache store for a 6-token prompt?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One vector of 768 numbers that summarises the whole prompt together"
+      },
+      {
+       "id": "b",
+       "text": "Keys of shape (1, 12, 6, 64) in each of 12 layers, with matching values"
+      },
+      {
+       "id": "c",
+       "text": "The 50,257-way output scores for each of the tokens of the prompt"
+      },
+      {
+       "id": "d",
+       "text": "The weights of the model, copied again for each new token"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One key and one value per layer per token: 2 x 12 x 768 x 4 bytes = 73,728 bytes per token in 32-bit numbers."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "With the cache on, generating 30 tokens after a 6-token prompt fed the network 35 positions. How many did it feed with the cache off?",
+     "options": [
+      {
+       "id": "a",
+       "text": "35"
+      },
+      {
+       "id": "b",
+       "text": "615"
+      },
+      {
+       "id": "c",
+       "text": "180"
+      },
+      {
+       "id": "d",
+       "text": "36"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Without the cache, step t re-reads 6 + t positions: 6 + 7 + ... + 35 = 615. The ratio was 17.6, rising to 47.8 at 90 and 77.9 at 150 new tokens."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Why did the lesson replace timing the cached and uncached runs with counting positions?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Counting is much faster to run than timing a long generation"
+      },
+      {
+       "id": "b",
+       "text": "Timing is not possible in PyTorch when it runs on a CPU only"
+      },
+      {
+       "id": "c",
+       "text": "Timings varied tenfold between repeats on a shared CPU, counts do not"
+      },
+      {
+       "id": "d",
+       "text": "The counts were larger, so that they were more convincing"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "An earlier version timed them and saw 83 seconds in one repeat and 61 in another. Positions fed to the network are deterministic."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How do the T5 comparison and Wang et al.'s zero-shot comparison relate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Different settings, and so different best architectures"
+      },
+      {
+       "id": "b",
+       "text": "The same setting, and they contradict each other directly"
+      },
+      {
+       "id": "c",
+       "text": "They agree that the encoder-decoder is always the worse one"
+      },
+      {
+       "id": "d",
+       "text": "They agree that the causal decoder is always the best one"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "T5 fine-tuned each model and found the encoder-decoder best at matched compute. Wang et al. measured zero-shot right after pretraining and found the causal decoder best, and encoder-decoder best after multitask fine-tuning."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which statement about closed frontier models does the lesson avoid, and why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "That GPT-3 is decoder-only, which its own paper describes in full"
+      },
+      {
+       "id": "b",
+       "text": "That Llama 3 is a dense Transformer, which its own paper clearly states"
+      },
+      {
+       "id": "c",
+       "text": "That BERT is an encoder-only model, which its own paper plainly shows"
+      },
+      {
+       "id": "d",
+       "text": "That every one of them is decoder-only, as the GPT-4 report says only 'Transformer-style'"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "GPT-3 and Llama are documented. For models whose architecture is not disclosed the statement cannot be verified."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "The GPT-3 paper names a cost of its decoder-only design. Which?",
+     "options": [
+      {
+       "id": "a",
+       "text": "That it cannot generate text of any length whatsoever to a reader"
+      },
+      {
+       "id": "b",
+       "text": "That it cannot use a context window of any size at all in practice"
+      },
+      {
+       "id": "c",
+       "text": "Weaker few-shot results on tasks comparing two passages (WIC, ANLI)"
+      },
+      {
+       "id": "d",
+       "text": "That it requires fine-tuning for every one of its tasks to work"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The paper conjectures that a bidirectional model would do better on tasks that compare or re-read passages, particularly after fine-tuning."
+    },
+    {
+     "id": "q18",
+     "type": "multiple",
+     "text": "Which statements are supported by the sources used in the lesson? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "Wang et al. found the causal decoder best zero-shot right after pretraining at 5B to 11B parameters"
+      },
+      {
+       "id": "b",
+       "text": "The causal LM objective supervises 511 of 512 positions of a text"
+      },
+      {
+       "id": "c",
+       "text": "T5 found the encoder-decoder best at matched compute after fine-tuning"
+      },
+      {
+       "id": "d",
+       "text": "Encoder-only models are obsolete"
+      }
+     ],
+     "answer": [
+      "a",
+      "b",
+      "c"
+     ],
+     "explanation": "The first three are in the papers or follow from counting. No source used says encoder-only models are obsolete, and they remain the usual choice for embeddings and classification."
+    },
+    {
+     "id": "q19",
+     "type": "truefalse",
+     "text": "True or false: in the lesson's cache experiment, turning the cache off changed the generated tokens.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "The 'same tokens' column printed True for 30, 90 and 150 new tokens: the cache changes how much work is done, not the answer."
+    },
+    {
+     "id": "q20",
+     "type": "single",
+     "text": "In the lesson's CLI workflow, which tensors in t5-small's weight file mark it as an encoder-decoder, and does gpt2 have them?",
+     "options": [
+      {
+       "id": "a",
+       "text": "25 tensors with EncDecAttention in their names, and gpt2 has none"
+      },
+      {
+       "id": "b",
+       "text": "No special tensors, since all models share one layout"
+      },
+      {
+       "id": "c",
+       "text": "A separate output matrix, which gpt2 does not have"
+      },
+      {
+       "id": "d",
+       "text": "Position tables, which gpt2 does not have in its file"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "T5-small's 6 decoder blocks each have query, key, value and output matrices for cross-attention (24) plus one relative-position bias table. GPT-2 has no cross-attention tensors."
+    }
+   ]
+  },
+  "genai-landmarks-11-llama-and-the-open-weight-lineage": {
+   "title": "GenAI Landmarks 11: Llama and the Open-Weight Lineage",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/03-landmark-models-bert-gpt-and-moe/11-llama-and-the-open-weight-lineage/README.md",
+   "description": "What the Llama architecture changed, five checkpoints counted to the last parameter, grouped-query cache savings, the training budgets of GPT-3 and three Llama generations, and what the licence texts say.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which set lists the components Llama uses in place of GPT-2's?",
+     "options": [
+      {
+       "id": "a",
+       "text": "LayerNorm, a GELU MLP, learned positions, full multi-head attention"
+      },
+      {
+       "id": "b",
+       "text": "RMSNorm, a ReLU MLP, sinusoidal positions, and no attention at all"
+      },
+      {
+       "id": "c",
+       "text": "RMSNorm, a SwiGLU MLP with no biases, rotary positions, grouped-query attention"
+      },
+      {
+       "id": "d",
+       "text": "LayerNorm, SwiGLU, learned positions, and cross-attention in each layer"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The first Llama paper credits pre-normalisation to GPT-3, SwiGLU to PaLM and rotary embeddings to GPT-Neo. Grouped-query attention came in with Llama 2's larger models."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "On the lab's vector with mean 1.25, what are the output means of LayerNorm and RMSNorm?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 0 for both, since both normalise their input"
+      },
+      {
+       "id": "b",
+       "text": "About 0 for LayerNorm and +0.5976 for RMSNorm"
+      },
+      {
+       "id": "c",
+       "text": "+0.5976 for LayerNorm and 0 for RMSNorm, the other way round"
+      },
+      {
+       "id": "d",
+       "text": "1.25 for both, since the mean of the input is kept"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "LayerNorm subtracts the mean, so its output is centred. RMSNorm only divides by the root mean square, so its output keeps a positive mean."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In the rotary check, the score was +1.115306 for a query at 2 and a key at 0. What was it for 100,002 and 100,000 with base 10,000?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Smaller, because the positions are so much larger now"
+      },
+      {
+       "id": "b",
+       "text": "Zero, since far-apart rotations cancel out entirely"
+      },
+      {
+       "id": "c",
+       "text": "Unrelated, because the rotation angles are random"
+      },
+      {
+       "id": "d",
+       "text": "The same, +1.115306, since only the distance counts"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Rotating queries and keys by position-proportional angles makes the dot product depend on the difference of positions only."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "With a head width of 128, how many positions does the slowest rotating pair need for one full turn at base 10,000 and at base 500,000?",
+     "options": [
+      {
+       "id": "a",
+       "text": "54,410 and 2,559,196"
+      },
+      {
+       "id": "b",
+       "text": "128 and 128, one for each of the numbers in a head"
+      },
+      {
+       "id": "c",
+       "text": "10,000 and 500,000, the values of the two bases"
+      },
+      {
+       "id": "d",
+       "text": "1,024 and 4,096, the context sizes of two releases"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The slowest pair's wavelength is 2 pi times base to the power 126/128. A larger base stretches it, which is the geometry behind raising the base for longer contexts."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "The formula N = L(2d^2 + 2 d d_kv + 3 d d_ff + 2d) + 2Vd + d was applied to Llama 3 8B. What did it give compared with the weight files?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8,030,261,248, exactly the total of the weight files"
+      },
+      {
+       "id": "b",
+       "text": "8,030,261,248 plus 4,096 for the rotary buffers in each"
+      },
+      {
+       "id": "c",
+       "text": "7,500,000,000, about 7% below the files' total"
+      },
+      {
+       "id": "d",
+       "text": "About 8 billion, with no way to compare with the files"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Llama 3 8B and 70B matched to the last number (70,553,706,496 for the 70B)."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "For the Llama 2 checkpoints, the files' total exceeds the formula by 128 per layer. What fits that difference?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A bias vector in every one of the attention layers of each block"
+      },
+      {
+       "id": "b",
+       "text": "A second copy of the token embedding matrix kept for the output"
+      },
+      {
+       "id": "c",
+       "text": "One stored inv_freq buffer per layer, absent from Llama 3 files"
+      },
+      {
+       "id": "d",
+       "text": "A tied output layer that gets counted a second time in the files"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The Llama 2 weight index lists one inv_freq entry per layer. 128 sixteen-bit slots are 64 float32 numbers, half of the head width of 128. The lesson says this fits and did not read the dtype."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "The Llama 1 paper uses a SwiGLU width of 2/3 of 4d. For d = 4096, what is the file's width and what is it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "16,384, which is 4d, the classic width for a GELU MLP in older models"
+      },
+      {
+       "id": "b",
+       "text": "11,008, which is 43 x 256, the next multiple of 256 above 10,922.67"
+      },
+      {
+       "id": "c",
+       "text": "10,922, which is 2/3 of 4d rounded down to a whole number of units"
+      },
+      {
+       "id": "d",
+       "text": "14,336, which is 3.5 times d, the width found in Llama 3 8B"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Three matrices of width 11,008 cost 135,266,304 parameters against 134,217,728 for the classic two of width 4d. 14,336 is Llama 3 8B's width."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How many key-value heads does Llama 2 70B have, and what is its cache per token in 16-bit numbers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "64 heads, 2,621,440 bytes"
+      },
+      {
+       "id": "b",
+       "text": "8 heads, 2,621,440 bytes"
+      },
+      {
+       "id": "c",
+       "text": "64 heads, 327,680 bytes"
+      },
+      {
+       "id": "d",
+       "text": "8 heads, 327,680 bytes"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "2 x 80 layers x 8 heads x 128 x 2 bytes = 327,680. With 64 key-value heads it would be 8 times that, 20 GiB for 8,192 tokens."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why is Llama 2 70B's cache per token smaller than Llama 2 7B's?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The 70B stores its cache in 8-bit numbers while the 7B uses 16-bit"
+      },
+      {
+       "id": "b",
+       "text": "Grouped-query attention: 8 key-value heads in the 70B, 32 in the 7B"
+      },
+      {
+       "id": "c",
+       "text": "The 70B has fewer layers than the 7B model has in its stack"
+      },
+      {
+       "id": "d",
+       "text": "The 70B has a much shorter context than the 7B model supports"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The 7B needs 524,288 bytes per token, the 70B 327,680. The 70B has more layers and a wider model but far fewer key-value heads."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Roughly how many tokens per parameter did GPT-3 175B, Llama 1 7B and Llama 3 8B see?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 17, 14 and 19, all within one band"
+      },
+      {
+       "id": "b",
+       "text": "About 1.7, 1.7 and 1.7, all the same"
+      },
+      {
+       "id": "c",
+       "text": "About 300, 1,000 and 15,000, the token counts"
+      },
+      {
+       "id": "d",
+       "text": "About 1.7, 149 and 1,875"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "300B/175B, 1.0T/6.7B and 15T/8B. The Llama project aimed at the best performance for a given inference budget, so it trained smaller models for longer."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "The Llama 1 paper recommends comparing with Hoffmann et al.'s rule of 10B parameters on 200B tokens. What ratio is that?",
+     "options": [
+      {
+       "id": "a",
+       "text": "20 tokens per parameter"
+      },
+      {
+       "id": "b",
+       "text": "200 tokens per parameter"
+      },
+      {
+       "id": "c",
+       "text": "2 tokens per parameter"
+      },
+      {
+       "id": "d",
+       "text": "0.05 tokens per parameter"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "200B divided by 10B is 20. Llama 1 65B, at 21.5, is near that line, and the 7B model far above it."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "The lesson computes 1.4T tokens at 380 tokens/s/GPU on 2,048 GPUs. What does it get and what does the paper say?",
+     "options": [
+      {
+       "id": "a",
+       "text": "208 days, against 'approximately 21 days'"
+      },
+      {
+       "id": "b",
+       "text": "2.1 days, against 'approximately 21 days'"
+      },
+      {
+       "id": "c",
+       "text": "20.8 days, against 'approximately 21 days'"
+      },
+      {
+       "id": "d",
+       "text": "21 hours, against 'about three weeks'"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "1.4e12 / (380 x 2,048) seconds is about 20.8 days, which agrees with the paper."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does 6 x parameters x tokens give for Llama 3 405B on 15.6T tokens, and how does it compare with the paper?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3.8e23 operations, a hundred times lower than the paper"
+      },
+      {
+       "id": "b",
+       "text": "3.79e25 operations, matching the paper's 3.8e25"
+      },
+      {
+       "id": "c",
+       "text": "3.8e27 operations, a hundred times higher than the paper"
+      },
+      {
+       "id": "d",
+       "text": "It cannot be computed from the figures in the paper"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "6 x 4.05e11 x 1.56e13 = 3.79e25. The same rule gave GPT-3's 3.14e23."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does the Llama 2 paper say about its 34B model?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It was released together with the 7B, 13B and 70B models then"
+      },
+      {
+       "id": "b",
+       "text": "It was never trained, and the paper only plans such a model"
+      },
+      {
+       "id": "c",
+       "text": "Trained, but its release was delayed for lack of time to red team it"
+      },
+      {
+       "id": "d",
+       "text": "It was released for research use only, under a separate licence"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Llama 2 was released in 7B, 13B and 70B sizes. The 34B appears in the paper's tables but is described as not released."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does the monthly-active-users clause of the Llama 2 and Llama 3 licences say?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Above 700 million monthly active users on the release date, ask Meta, which decides at its sole discretion"
+      },
+      {
+       "id": "b",
+       "text": "Products with fewer than 700 million users must pay Meta a fee"
+      },
+      {
+       "id": "c",
+       "text": "The model may not be used by any company that has users at all"
+      },
+      {
+       "id": "d",
+       "text": "Above 700 million parameters a separate licence is needed here"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The clause is evaluated on the monthly active users of your products on the version's release date."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which sentence do both licence files contain about outputs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All outputs belong to Meta and must be handed over to it later"
+      },
+      {
+       "id": "b",
+       "text": "Outputs must be labelled as AI generated in every kind of use"
+      },
+      {
+       "id": "c",
+       "text": "Outputs may not be stored on any server of the licensee after use"
+      },
+      {
+       "id": "d",
+       "text": "Do not use the materials or any output to improve another LLM (except Llama)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Each excludes its own family and derivatives. Whether and how this applies to a product is for counsel."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "What does the Llama 1 model card give as its licence?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Apache 2.0"
+      },
+      {
+       "id": "b",
+       "text": "Non-commercial bespoke license"
+      },
+      {
+       "id": "c",
+       "text": "MIT"
+      },
+      {
+       "id": "d",
+       "text": "The Llama 2 Community License"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The line was read from the model card in the llama_v1 branch of the repository. The Llama 1 paper itself says the models are released to the research community."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "The Llama 3 paper's Table 3 lists a vocabulary of 128,000 while the mirror's config has 128,256 rows. How does the lesson treat that?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both are right about different things, the extra 256 unexplained in the text"
+      },
+      {
+       "id": "b",
+       "text": "An error in the config that has to be corrected by the user"
+      },
+      {
+       "id": "c",
+       "text": "Proof that two different models were used for the two files"
+      },
+      {
+       "id": "d",
+       "text": "Not mentioned at all anywhere in the lesson's own text"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The lesson reports both and does not explain the difference beyond what the paper says. It also notes that the Llama 3 paper gives 1.8T tokens for Llama 2 while the Llama 2 paper says 2T."
+    },
+    {
+     "id": "q19",
+     "type": "multiple",
+     "text": "Which statements are supported by what the lesson read? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "The config and weight index of an open-weight checkpoint let you recount its parameters"
+      },
+      {
+       "id": "b",
+       "text": "The licence and the config are separate documents that both need reading"
+      },
+      {
+       "id": "c",
+       "text": "Llama 3 8B has 8 key-value heads in the config of the mirror read"
+      },
+      {
+       "id": "d",
+       "text": "Llama 2's config on the mirrors lists a rope_theta of 500,000"
+      }
+     ],
+     "answer": [
+      "a",
+      "b",
+      "c"
+     ],
+     "explanation": "Llama 2's configs have no rope_theta in the file (Llama 3's is 500,000). The other three are shown in the lab."
+    },
+    {
+     "id": "q20",
+     "type": "truefalse",
+     "text": "True or false: in the lab, the formula's parameter count for a tiny Llama built from scratch equalled the count PyTorch reported, and no parameter had a bias.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Both were 260,544, `biases anywhere` printed False, and the key projection had 16 rows (2 key-value heads of 8 numbers)."
     }
    ]
   },
