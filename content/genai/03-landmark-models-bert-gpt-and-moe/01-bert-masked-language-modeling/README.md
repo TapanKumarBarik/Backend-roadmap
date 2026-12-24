@@ -165,6 +165,103 @@ In the second input position 3 shows `river` where the sentence has `of`: a rand
 
 ---
 
+## 5. Practical CLI Workflows: Read the Vocabulary, Ask the Pipeline, Score the Masked Loss
+
+**The vocabulary file is the tokenizer's ground truth.** `bert-base-uncased` ships a plain text file with one word piece per line, and a piece's id is its line number counting from zero. Reading a few lines answers most "what is token 103" questions without any library:
+
+```bash
+curl -sL https://huggingface.co/bert-base-uncased/resolve/main/vocab.txt -o vocab.txt
+awk 'NR==1 || NR==2 || NR==101 || NR==102 || NR==103 || NR==104 || NR==105 || NR==1997 {print NR-1, $0}' vocab.txt
+wc -l vocab.txt
+grep -c '^##' vocab.txt
+grep -c '^\[unused' vocab.txt
+```
+
+```text
+0 [PAD]
+1 [unused0]
+100 [UNK]
+101 [CLS]
+102 [SEP]
+103 [MASK]
+104 [unused99]
+1996 the
+30522 vocab.txt
+5828
+994
+```
+
+(`awk` counts lines from 1, so the script prints `NR-1`, the id. The `100 [UNK]` line is the 101st line.) The file has 30,522 lines, which matches the config's `vocab_size`. Id 0 is padding, 101 to 103 are `[CLS]`, `[SEP]` and `[MASK]`, 5,828 pieces start with `##` (continuation pieces), and 994 slots are `[unused...]` placeholders reserved so that users can add tokens without resizing the table. `[MASK]` is the token id 103 that the masking code of Section 4 inserts.
+
+**Ask the library's fill-mask pipeline** (a one-line way to test a checkpoint before writing any code):
+
+```python
+from transformers import pipeline
+
+p = pipeline("fill-mask", model="bert-base-uncased", top_k=3)
+for r in p("The capital of France is [MASK]."):
+    print(r["token_str"], round(r["score"], 3), r["token"])
+```
+
+```text
+paris 0.417 3000
+lille 0.071 22479
+lyon 0.063 10241
+```
+
+The scores are the softmax probabilities of Step 2 (0.417, 0.071, 0.063) and the last column is the vocabulary id of each piece. If a pipeline and your hand-written code disagree, the pipeline is the reference to debug against.
+
+**Measure how well the model recovers each kind of corrupted position.** The 80/10/10 rule creates three situations, and the model's behaviour in each is measurable. The script below corrupts the 872 sentences of the SST-2 validation set (a movie-review sentiment set, used here only as text) with the lesson's rule at 15% and records, for every chosen position, whether the model's top guess is the original word and what its loss is. The random replacement draws from ids 1,000 and up so that it never lands on a special or unused piece.
+
+```python
+import random, torch
+from datasets import load_dataset
+from transformers import AutoTokenizer, AutoModelForMaskedLM
+tok = AutoTokenizer.from_pretrained("bert-base-uncased")
+model = AutoModelForMaskedLM.from_pretrained("bert-base-uncased").eval()
+dev = load_dataset("nyu-mll/glue", "sst2")["validation"]["sentence"]
+rng = random.Random(0)
+special = set(tok.all_special_ids)
+stats = {"mask": [0, 0], "random": [0, 0], "unchanged": [0, 0]}
+nll = {"mask": 0.0, "random": 0.0, "unchanged": 0.0}
+chosen_total = tokens_total = 0
+for i in range(0, len(dev), 32):
+    enc = tok(dev[i:i + 32], padding=True, truncation=True, max_length=64, return_tensors="pt")
+    ids = enc["input_ids"].clone(); orig = ids.clone(); kind = {}
+    for b in range(ids.shape[0]):
+        for j in range(ids.shape[1]):
+            if enc["attention_mask"][b, j] == 0 or orig[b, j].item() in special:
+                continue
+            tokens_total += 1
+            if rng.random() < 0.15:
+                chosen_total += 1
+                d = rng.random()
+                if d < 0.8: ids[b, j] = tok.mask_token_id; kind[(b, j)] = "mask"
+                elif d < 0.9: ids[b, j] = rng.randrange(1000, tok.vocab_size); kind[(b, j)] = "random"
+                else: kind[(b, j)] = "unchanged"
+    with torch.no_grad():
+        logits = model(input_ids=ids, attention_mask=enc["attention_mask"]).logits
+    lp = torch.log_softmax(logits, -1)
+    for (b, j), k in kind.items():
+        stats[k][1] += 1
+        stats[k][0] += int(lp[b, j].argmax().item() == orig[b, j].item())
+        nll[k] += -lp[b, j, orig[b, j]].item()
+print("sentences", len(dev), "tokens", tokens_total, "chosen", chosen_total, f"= {100*chosen_total/tokens_total:.1f}%")
+for k, (r, n) in stats.items():
+    print(f"{k:<10} n={n:<5} top-1 accuracy {r/n:.3f}   mean loss {nll[k]/n:.3f}")
+```
+
+```text
+sentences 872 tokens 20199 chosen 2990 = 14.8%
+mask       n=2401  top-1 accuracy 0.520   mean loss 2.885
+random     n=290   top-1 accuracy 0.400   mean loss 4.172
+unchanged  n=299   top-1 accuracy 0.967   mean loss 0.184
+```
+
+Read the three rows against the rule. About 14.8% of the 20,199 real tokens were chosen (the target is 15%) and the split of the 2,990 chosen is 2,401 `[MASK]`, 290 random and 299 unchanged, close to 80/10/10. At `[MASK]` positions the pretrained model recovers the exact word 52.0% of the time with a mean loss of 2.885 (a perplexity of about 18, over a 30,522-piece vocabulary). At positions where a *random* word was substituted it still recovers the original 40.0% of the time, which means the model can notice a word that does not fit and replace it; its loss there is 4.172. At *unchanged* positions it returns the visible word 96.7% of the time, with a loss of 0.184: it has learnt that a plausible visible word is usually right, and not to rewrite it. That is the purpose of the 10% branches: the model cannot tell in advance which of the three it faces, so it must treat every position as possibly corrupted (the paper's "distributional contextual representation of every input token"). The numbers are for this text and this sample (one seed, a movie-review set that is not in BERT's pretraining corpus); a different sample would shift them by a few points.
+
+---
+
 ## Going deeper: the head, the ablations, and one-piece blanks
 
 **The output head, shape by shape.** For the nine tokens of `The capital of France is [MASK].` (`[CLS]`, seven words and punctuation pieces, `[SEP]`), `BertForMaskedLM` returns logits of shape (1, 9, 30522): a score for every vocabulary entry at every position, and the loss reads only the chosen ones. The head is a 768 x 768 dense layer with GELU and LayerNorm, followed by a projection to the vocabulary that is **tied** to the input embedding matrix (the lab checks it: the two tensors are the same object) plus a bias of 30,522 numbers. The head adds 622,650 parameters that are not in the body: 589,824 + 768 for the dense layer, 1,536 for LayerNorm and 30,522 for the bias. A model with a masked-LM head and no pooler has 109,514,298 parameters, against 109,482,240 for the plain encoder with its pooler (Module 02).
@@ -312,7 +409,7 @@ The masked model fills one blank very well and fills a run of blanks badly. A fi
 
 ---
 
-## 5. Operational Validation Checkpoints
+## 6. Operational Validation Checkpoints
 
 <details>
 <summary><b>Checkpoint 1: A refactor changed an encoder's attention to causal by accident. Write a fast test that would catch it.</b></summary>
@@ -341,6 +438,7 @@ It can fill one blank given real words on both sides, but a run of blanks has no
 - **How can you prove a model is bidirectional?** Change only the words after a blank: BERT's top fill moved from `room` to `bank`, and its earlier hidden states changed by 0.63 to 1.2, while GPT-2's earlier logits changed by exactly 0.0.
 - **How much does the 80/10/10 rule matter?** Less than often said: in the paper's Table 8, fine-tuning on MNLI scored 84.3 with 100% `[MASK]` against 84.2 for 80/10/10, and the gap appeared in the feature-based NER setting (94.0 against 94.9).
 - **What does masking cost?** About 77 scored positions per 512-token sequence against about 511 for a causal model, so the masked model converges slightly slower, but its accuracy was higher almost from the start in the paper's comparison.
+- **How does the model behave at the three kinds of chosen position?** On 872 corrupted sentences it recovered the original word 52.0% of the time at `[MASK]`, 40.0% where a random word had been put in, and 96.7% where the word was left unchanged, so it must treat every visible word as possibly corrupted.
 - **Why is greedy `[MASK]` generation poor?** The right-hand side is all `[MASK]`, unlike pretraining, so the fills were `kids ! !` and `a new york city restaurant .`, and every new word needs a full pass.
 
 ## Glossary: terms in one line

@@ -466,6 +466,60 @@
     },
     {
       "id": "q18",
+      "type": "single",
+      "text": "In the lesson's measurement on 872 corrupted SST-2 sentences, what top-1 accuracy did bert-base-uncased reach at the three kinds of chosen positions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[MASK] 0.520, random word 0.400, unchanged word 0.967"
+        },
+        {
+          "id": "b",
+          "text": "[MASK] 0.967, random word 0.520, unchanged word 0.400"
+        },
+        {
+          "id": "c",
+          "text": "All three about 0.50"
+        },
+        {
+          "id": "d",
+          "text": "[MASK] 0.0, random 0.0, unchanged 1.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The model recovers a masked word half the time, notices and repairs a random word 40% of the time and returns a visible unchanged word 96.7% of the time. Because it cannot know which case it faces, it treats every position as possibly corrupted."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In bert-base-uncased's vocab.txt, how does a piece's id relate to the file, and what is id 103?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The id is the line number counted from 1, and 103 is [SEP]"
+        },
+        {
+          "id": "b",
+          "text": "Ids are assigned alphabetically, and 103 is a word"
+        },
+        {
+          "id": "c",
+          "text": "The id is the zero-based line number, and 103 is [MASK]"
+        },
+        {
+          "id": "d",
+          "text": "The id is a hash of the piece, and 103 is [CLS]"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The file has 30,522 lines, id 0 is [PAD], 100 is [UNK], 101 is [CLS], 102 is [SEP] and 103 is [MASK]. 994 slots are [unused] placeholders."
+    },
+    {
+      "id": "q20",
       "type": "truefalse",
       "text": "True or false: BERT's masked-language-model objective is supervised because the model is told the right answer for each [MASK].",
       "options": [
