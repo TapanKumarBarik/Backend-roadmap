@@ -1,778 +1,608 @@
-# Module 03: Memory Hierarchy and Bandwidth
+# Memory Hierarchy and Bandwidth
 
-> **Prerequisites:** Modules 00–02 ([Module 00](../00-why-gpus-not-cpus/README.md), [Module 01](../01-gpu-architecture-for-software-engineers/README.md), [Module 02: CUDA Cores vs. Tensor Cores](../02-cuda-cores-vs-tensor-cores/README.md): FLOP/s, SMs and warps, tensor cores and peak-throughput tables).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** AI Systems Engineers, Inference Serving Architects (vLLM/TRT-LLM), Kernel Developers
+> **Difficulty**: Intermediate | **Estimated Time**: 65m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of GPU Memory & Roofline Tuning:** Never buy faster FLOP/s to accelerate a **memory-bound** kernel—if an operation's **arithmetic intensity** (`FLOPs / bytes moved`) sits below the GPU's **ridge point** (`peak FLOP/s / bandwidth`, ~295 FLOP/byte on an H100 SXM5), wall-clock speed is capped strictly by HBM bandwidth. To go faster below the ridge, you must **move fewer bytes** (quantization, operator fusion, FlashAttention) or **reuse every weight byte across more tokens** (continuous batching).
+> **The Golden Rule of GPU Memory and the Roofline:** Every number a GPU computes on travels from big, slow memory to small, fast memory first. An operation's **arithmetic intensity** (FLOPs per byte moved) tells you which side limits it: below the chip's **ridge point** (peak FLOP/s divided by bandwidth) it is **memory-bound** and runs at intensity x bandwidth; above it, **compute-bound** and runs at peak. Generating text one token at a time for one user does about 1 FLOP per byte of weights, far below any ridge point, so it is memory-bound: buying more FLOP/s will not speed it up. What helps is **moving fewer bytes** (quantisation, fusion) or **reusing each byte more** (batching).
 
 ---
 
-## Roadmap & Why This Matters
+## 1. The question this lesson answers
 
-[Module 02](../02-cuda-cores-vs-tensor-cores/README.md) ended with a warning: tensor cores are so fast that feeding them becomes the problem. This module is about that problem. It is the third and final "hardware mechanics" module in this track before capacity sizing begins ([Module 04](../04-vram-the-real-constraint/README.md) onwards).
+[Lesson 02](../02-cuda-cores-vs-tensor-cores/README.md) ended with a warning: tensor cores are so fast that feeding them becomes the problem. This lesson is about that problem. The question is: **for a given operation on a given GPU, is the time set by the arithmetic or by the memory, and what do I change when it is the memory?**
 
-**After this module** you can:
-- name the levels of the GPU memory hierarchy and say how capacity, bandwidth, and latency trade off between them;
-- compute the **arithmetic intensity** of an operation (FLOPs per byte moved) and the **ridge point** of a GPU;
-- use the **roofline model** to decide whether an operation is memory-bound or compute-bound, in a few lines of NumPy;
-- explain, with numbers, why generating text token by token (decode) is memory-bound and why batching helps.
+After this lesson you will be able to:
 
-This is the foundational idea behind most LLM inference engineering: quantization, batching, KV caches, FlashAttention ([Module 08](../08-flashattention-and-memory-efficient-kernels/README.md)), and the serving systems of [Track 14](../../14-inference-and-serving-vllm/README.md) are all ways of moving fewer bytes or reusing the ones already moved. What this module leaves out: how much memory a whole model needs (Modules 04–05).
+- name the levels of the GPU memory hierarchy and say how capacity, bandwidth and latency trade off between them;
+- compute the arithmetic intensity of an operation and the ridge point of a GPU, and use the roofline to classify the operation as memory-bound or compute-bound;
+- measure both roofs on your own GPU and check a roofline prediction against real timings;
+- explain, with a measured batch sweep, why generating text one token at a time is memory-bound and why batching raises throughput almost for free until it stops;
+- explain why a real model's decode speed can be far below the bandwidth ceiling, and find out why with a kernel count.
+
+This is the foundation of most LLM inference engineering: quantisation, batching, KV caches, FlashAttention (Lesson 08) and the serving systems of later tracks are all ways of moving fewer bytes or reusing bytes already moved. Left for the next two lessons: how much memory a whole model needs (Lessons 04 and 05).
+
+**What was measured.** Specifications from NVIDIA datasheets and product pages and measurements from the literature were read on 2026-12-24 (named where used; the V100 microbenchmark numbers come from the paper's tables, which were read in full). Timings ran on one shared laptop (Intel Core Ultra 7 255H, **NVIDIA RTX PRO 500 Blackwell Generation Laptop GPU**, 6 GB GDDR7, driver 621.47, PyTorch 2.14.1 with CUDA 13.0, transformers 5.27.1, Windows). Other jobs were using the GPU in some runs (each program prints the load it saw), so numbers move: the *shape* of each curve is the result.
 
 ---
 
-## 1. Visual Mental Models: Memory Pyramid & Roofline Regimes
+## 2. Visual Mental Models: The Pyramid and the Roofline
 
-> [!IMPORTANT]
-> **Core Concept:** Every number a GPU computes on has to travel from big, slow memory to small, fast memory. An operation's arithmetic intensity (FLOPs per byte moved) decides which side limits it: below the GPU's ridge point it is memory-bound, above it compute-bound. LLM token generation does about 1 FLOP per byte of weights, far below the ridge, so it is memory-bound.
+A GPU has several kinds of memory that trade capacity against bandwidth and latency. The CUDA Programming Guide describes them like this: the register file "stores thread local variables", shared memory "is accessible by all threads within a thread block", each SM "has an L1 cache which is part of the unified data cache", "a larger L2 cache is shared by all SMs within a GPU", and the DRAM attached to the GPU "is called global memory, because it is accessible to all SMs".
 
 ```mermaid
 flowchart TD
-    HBM["HBM3 (80 GB, 3,352 GB/s, ~375 cyc V100)"] --> L2["L2 Cache (50 MB H100, ~193 cyc)"]
-    L2 --> SMEM["SMEM & L1 / SM (228 KB, ~19-28 cyc)"]
-    SMEM --> Regs["Register File (256 KB / SM)"]
-    Regs --> Compute["Tensor Cores & CUDA Cores"]
-    Compute -.->|"Write-back on spill or end"| HBM
+    G["Global memory (HBM or GDDR): the whole GPU, gigabytes, hundreds of cycles away"] --> L2["L2 cache: shared by all SMs, tens of MB"]
+    L2 --> S["Shared memory and L1 per SM: ~100 to 228 KB, tens of cycles"]
+    S --> R["Registers per SM: 256 KB, the math units' own operands"]
 ```
+
+```text
+            +----------------------+
+            |      registers       |   private to one thread; 256 KiB per SM on this laptop and on an H100
+         +--+----------------------+--+
+         |     shared memory / L1     |   per block / per SM; up to 100 KiB (laptop), 228 KB (H100) of shared memory
+     +---+----------------------------+---+
+     |              L2 cache              |   shared by all SMs; 24 MiB (laptop), 50 MB (H100)
++----+------------------------------------+----+
+|             global memory (DRAM)              |   6 GB GDDR7 (laptop), 80 GB HBM3 (H100 SXM)
++-----------------------------------------------+
+ smaller, faster, closer to the math units  ^        v  bigger, slower, shared by everything
+```
+
+How much slower? The best published measurement of the numbers is a microbenchmark study of the NVIDIA V100 (Jia et al., 2018, whose tables were read for this lesson). On that chip, a shared-memory access with no bank conflicts took 19 cycles, an L1 hit 28, an L2 hit about 193, and a global-memory access that missed L2 (but hit the address-translation cache) about 375 cycles. Bandwidth falls the same way: 12,080 GiB/s measured for shared memory across the whole V100 against 750 GiB/s measured for global memory (of a theoretical 900, which is 83.3%). A GDDR5 card in the same study (the Pascal P4) reached 162 of 192 GiB/s. These are older chips, so use them as *ratios*: reaching the bottom level costs more than ten times the cycles of the top, and delivers a fraction of the bandwidth.
+
+Two consequences matter for the rest of the track:
+
+- **Latency is hidden, bandwidth is not.** The hundreds of cycles to reach global memory are covered by keeping many warps in flight (Lesson 01). Little's law gives the amount: bytes in flight = bandwidth x latency. Bandwidth itself is a hard ceiling that no amount of concurrency lifts, and real benchmarks reach a fraction of the theoretical figure (83.3% for the V100 above).
+- **Reuse is the only way past the ceiling.** If a number comes from DRAM once and is used many times from registers, shared memory or L2, the DRAM bandwidth stops limiting. That is what tiling in a matmul and fusion in FlashAttention do.
+
+### Arithmetic intensity and the roofline
+
+Define the **arithmetic intensity** of an operation as the operations it performs divided by the bytes it moves to and from memory. Assuming each input is read once and the output written once (a lower bound on traffic), for 16-bit data of 2 bytes:
+
+| Operation | FLOPs | Bytes moved | Intensity |
+| :--- | :--- | :--- | :--- |
+| Elementwise add of $n$ values | $n$ | $3 \times 2n$ (two reads, one write) | 0.17 FLOP/B |
+| Matrix ($m \times k$) times vector | $2mk$ | about $2mk$ (the matrix dominates) | about 1 FLOP/B |
+| Matmul $(m \times k)(k \times n)$ | $2mkn$ | $2(mk + kn + mn)$ | grows with size: $n/3$ for square $n \times n$ |
+
+The **roofline model** (Williams, Waterman and Patterson) bounds what an operation can reach by two ceilings: "Attainable GFlops/sec = Min(Peak Floating Point Performance, Peak Memory Bandwidth x Operational Intensity)". The **ridge point**, where the two lines meet, is peak FLOP/s divided by bandwidth; the paper notes that if it "is far to the right, then only kernels with very high operational intensity can achieve the maximum performance". NVIDIA's performance guide calls the same ratio the *ops:byte ratio* and tabulates intensities for common layers: a linear layer with 4,096 outputs and 1,024 inputs is 315 FLOPS/B at batch size 512 (math-limited) and 1 FLOPS/B at batch size 1 (memory-limited); a ReLU is 0.25 FLOPS/B. The program in Section 4 reproduces those three numbers from the formulas.
+
+```text
+attainable
+FLOP/s          /  rising line: memory-bound, speed = intensity x bandwidth
+   peak  - - - -/--------------------  flat line: compute-bound, speed = peak
+               /
+              /
+             /
+            /
+           +---------------------------------------> arithmetic intensity (FLOP/byte, log scale)
+                  ridge point = peak / bandwidth
+   add (0.17) and matrix-vector (1) sit far left; large matmuls sit to the right
+```
+
+### Prefill, decode and batching
+
+A language model's two phases have very different intensities. A **prompt** (prefill) multiplies each weight by many tokens at once, so intensity is high and the work is compute-bound. **Generation** (decode) produces one new token per user per step: at batch size 1 every weight matrix does a matrix-vector product, so each 2-byte weight is read from memory for 2 FLOPs, about 1 FLOP per byte. Time per step is then at least *weight bytes / bandwidth*, whatever the FLOP/s. Serving many users together reads the weights once and applies them to B tokens, so intensity grows with B:
+
+```mermaid
+flowchart TD
+    D1["Decode, batch 1: each weight read for one multiply-add"] --> M["Intensity about 1 FLOP/B: memory-bound, tensor cores nearly idle"]
+    DB["Decode, batch B: each weight read once, used B times"] --> R["Intensity about B FLOP/B: rises until it crosses the ridge point"]
+    P["Prefill, long prompt: thousands of tokens per weight read"] --> C["Compute-bound: limited by the tensor cores"]
+```
+
+---
+
+## 3. Worked Example: Where Does One Decode Step Go?
 
 > [!NOTE]
-> **Analogy — The Workshop:** Registers are the tools in your hands, shared memory/L1 is the bench in front of you, L2 is the shelves in the room, and global memory (HBM) is the warehouse across the road. You can only work at the speed the warehouse trucks deliver, unless you reuse what is already on the bench. Most of GPU performance engineering is arranging to touch the warehouse as rarely as possible.
+> **A constructed planning exercise, not a real incident.** The 7-billion-parameter model is a hypothetical round number. The H100 inputs are datasheet figures (989.5 TFLOPS dense, 3.35 TB/s), the laptop inputs are this lesson's measurements (22.4 TFLOP/s and 234 GB/s, one run). The program in Section 4 prints the numbers. The key-value cache and all overheads are left out on purpose, so each figure is a ceiling.
 
-### Roofline Regime Split: Prefill vs. Unbatched Decode vs. Batched Decode
+**Setup.** Take a 7B-parameter model with 16-bit weights, 14 GB. One decode step reads every weight once. On an H100 SXM the memory time is $14 \times 10^9 / 3.35 \times 10^{12} = 4.18$ ms. The arithmetic time for $B$ tokens is $2 \times 7 \times 10^9 \times B / 989.5 \times 10^{12}$, which is 0.014 ms for $B = 1$ and exceeds 4.18 ms only when $B \approx 295$ (the ridge point, since both terms are the same ratio). So:
 
-```mermaid
-flowchart LR
-    Workload["Transformer Forward Step"] --> Prefill["Prompt Prefill (Many Tokens at Once -> AI > 295 FLOP/B -> Compute-Bound)"]
-    Workload --> Decode1["Token Decode Batch=1 (Matrix-Vector -> AI ~ 1 FLOP/B -> 0.3% H100 Peak)"]
-    Workload --> DecodeB["Batched Decode B=256+ (Weights Reused B Times -> Approaches Compute Roof)"]
-```
+| Batch B | Step time | Tokens/s, one user | Tokens/s, all users | Bound |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | 4.18 ms | 239 | 239 | memory |
+| 8 | 4.18 ms | 239 | 1,914 | memory |
+| 64 | 4.18 ms | 239 | 15,314 | memory |
+| 256 | 4.18 ms | 239 | 61,257 | memory |
+| 1,024 | 14.49 ms | 69 | 70,679 | compute |
 
-### Original Diagrams: Hierarchy, Log-Log Roofline & Batching Streaming
+Three things to read off. **First**, the step time is *flat* while the batch grows from 1 to 256: the extra tokens' arithmetic fits in the idle time of the tensor cores. Total throughput grows linearly with users for free. **Second**, the free ride ends at the ridge point: at $B = 1{,}024$ the step lengthens and each user slows down. **Third**, the per-user speed (239 tokens/s) never exceeded the bandwidth ceiling, which is why quantising the weights to half the bytes would double it and doubling the FLOP/s would not move it.
 
-The hierarchy:
-
-```text
-            ┌──────────────────────┐
-            │      registers       │   private to one thread; 256 KB per SM (H100)
-         ┌──┴──────────────────────┴──┐
-         │     shared memory / L1     │   shared by one block; up to 228 KB per SM (H100)
-     ┌───┴────────────────────────────┴───┐
-     │              L2 cache              │   shared by all SMs; 50 MB (H100)
-┌────┴────────────────────────────────────┴────┐
-│             global memory (HBM)              │   whole GPU; 80 GB at 3.35 TB/s (H100 SXM5)
-└──────────────────────────────────────────────┘
- smaller, faster, closer to the math units  ▲                      ▼  bigger, slower, shared by everything
-```
-
-The roofline for an H100 SXM5 (dense 16-bit; schematic from Experiment 1's numbers, log-log):
-
-```text
- 1000 │                                          ╱╱d───────────e───────
-      │                                       ╱╱╱                      
-      │                                   ╱╱c╱                         
-      │                                ╱╱╱                             
-  100 │                            ╱╱╱╱                                
-      │                        ╱╱╱╱                                    
-      │                     ╱╱╱                                        
-   10 │                 ╱╱╱╱                                           
-      │              ╱╱╱                                               
-      │          ╱╱╱b                                                  
-    1 │      ╱╱╱╱                                                      
-      │   a╱╱                                                          
-      │╱╱╱                                                             
-      │                                                                
-  0.1 │                                                                
-      └────────────────────────────────────────────────────────────────►
-       0.1          1           10           100         1000         10000
-                                        arithmetic intensity, FLOP/byte (log scale)
-
- a = elementwise add (0.17)      b = matrix-vector / decode at batch 1 (1.0)    c = 256^3 matmul (85)
- d = ridge point (295)           e = 8192^3 matmul (2,731)
- ╱ rising line = memory-bound: speed = intensity x bandwidth        ─ flat line = compute-bound: speed = peak
-```
-
-Decode step, batch 1 versus batch 256 (H100 numbers from Experiment 1):
-
-```text
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ batch size 1: 4.18 ms per step, waiting for bytes                            │
-│                                                                              │
-│ HBM ═══ 14 GB of weights ═══►  tensor cores  ░░░░░░░░░░░░░░ almost idle      │
-└──────────────────────────────────────────────────────────────────────────────┘
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ batch size 256: still 4.18 ms per step, same bytes, 256x the work            │
-│                                                                              │
-│ HBM ═══ the SAME 14 GB ═══►  tensor cores  ▓▓▓▓▓▓▓▓▓▓▓▓ (256 tokens of math) │
-└──────────────────────────────────────────────────────────────────────────────┘
-```
+**The same exercise on this laptop**, with a small real model, SmolLM2-135M (269,030,016 bytes in bf16): memory time at 234 GB/s is 1.15 ms, so the ceiling is 870 tokens/s for one user, and the step turns compute-bound between $B = 64$ and $B = 256$ (the program prints 55,667 tokens/s at 64 and 83,262 at 256). Section 5 measures what the model really does. It is far from 870, and the reason is the point of that section.
 
 ---
 
-## 2. Systematic Hardware Hierarchy & Roofline Matrices
+## 4. Runnable Python Example: Intensity, Ridge Points and Decode Steps
 
-### GPU Memory Hierarchy (Capacity, Visibility, Latency & Bandwidth)
-
-A GPU has several kinds of memory, trading **capacity** against **bandwidth** (bytes per second) and **latency** (time to the first byte). Each SM has its own register file and shared memory; an L1 cache shares a unified data array with shared memory; an L2 cache is shared by all SMs; and **global memory** (DRAM/HBM) is accessible across the entire GPU.
-
-| Level | Who Can See It | Size on H100 SXM5 (Hopper whitepaper v1.04) | Measured on V100 (Jia et al., 2018) |
-| :--- | :--- | :--- | :--- |
-| **Registers** | One thread | 256 KB register file per SM | Not a memory access |
-| **Shared memory** | One thread block (or cluster) | Up to 228 KB per SM (in 256 KB array shared with L1) | 19 cycles (no bank conflicts); 12,080 GiB/s chip-wide |
-| **L1 data cache** | One SM | Remainder of that 256 KB array | 28-cycle hit |
-| **L2 cache** | All SMs | 50 MB | 193-cycle hit |
-| **Global memory (HBM)** | Whole GPU | 80 GB, 3,352 GB/s | 375 cycles (L2 miss, TLB hit); 750 GiB/s measured of 900 GiB/s peak |
-
-Read this as orders of magnitude, not a universal spec sheet: the V100 column is an older chip measured by micro-benchmarks, so the *ratios* transfer. Global memory took ~13x more cycles to reach than L1 (375 vs. 28 cycles) and delivered ~16x less bandwidth than shared memory (750 vs. 12,080 GiB/s). Datacenter GPUs like the A100 and H100 use **HBM** (high-bandwidth memory) packaged beside the die, whereas consumer/edge cards use **GDDR** (graphics DRAM; in Jia et al., a GDDR5 P4 delivered 162 GiB/s vs. V100's 750 GiB/s—see [Module 12](../12-choosing-gpus-consumer-vs-datacenter/README.md)).
-
-### Latency Is Hidden, Bandwidth Is Not
-
-- **Latency** (hundreds of cycles to reach global memory) is hidden by keeping many warps in flight (Module 01). By **Little's law** ($\text{bytes in flight} = \text{bandwidth} \times \text{latency}$), Experiment 1 computes that a V100 required ~214 KiB of memory requests in flight across 80 SMs (~2.7 KiB/SM) to saturate HBM.
-- **Bandwidth** is a hard physical ceiling that no amount of warp concurrency can bypass. Even well-tuned benchmarks reach a fraction of datasheet theoretical bandwidth (Jia et al. measured 83% on V100 and 70% on P100).
-
-### Arithmetic Intensity & the Roofline Model
-
-Define **arithmetic intensity** (also called operational intensity):
-
-$$\text{arithmetic intensity} = \frac{\text{FLOPs performed}}{\text{bytes moved to and from memory}}$$
-
-Assuming each input is read once and the output written once (a **lower bound** on memory traffic), for 16-bit data (`2` bytes per value):
-
-| Operation | FLOPs | Bytes Moved (16-bit) | Arithmetic Intensity |
-| :--- | :--- | :--- | :--- |
-| **Elementwise add of `n` values** | `n` | `3 * 2n` (2 reads, 1 write) | **0.17 FLOP/B** |
-| **Matrix (`m x k`) x vector** | `2mk` | ~`2mk` (matrix dominates) | **~1 FLOP/B** |
-| **Matmul `(m x k)(k x n)`** | `2mkn` | `2(mk + kn + mn)` | Grows with size (`n/3` for square `n x n`) |
-
-Williams, Waterman, and Patterson's **roofline model** bounds attainable speed by two ceilings:
-
-$$\text{attainable FLOP/s} = \min(\text{peak FLOP/s},\; \text{arithmetic intensity} \times \text{peak memory bandwidth})$$
-
-The **ridge point** is $\text{peak FLOP/s} / \text{bandwidth}$ (in FLOP/byte; NVIDIA calls this the *ops:byte ratio*):
-- **H100 SXM5** (dense 16-bit 989.4 TFLOPS / 3,352 GB/s): ridge point $\approx \mathbf{295\text{ FLOP/B}}$.
-- **A100 80GB SXM** (dense 16-bit 312 TFLOPS / 2,039 GB/s): ridge point $\approx \mathbf{153\text{ FLOP/B}}$.
-
-Notice that between A100 and H100, peak tensor-core FLOP/s grew ~3.2x (`989.4 / 312`) while bandwidth grew ~1.6x (`3,352 / 2,039`), pushing the ridge point up nearly 2x: modern chips demand higher arithmetic intensity per byte moved.
-
-> [!WARNING]
-> **Two Critical Roofline & Unit Pitfalls:**
-> 1. **A roofline is an upper bound, not a prediction.** Launch overhead, poor data reuse, non-aligned tile shapes, and shared-memory bank conflicts push real kernels below the roofline (Experiment 2 shows an 8-column skinny matmul hitting only ~0.3 of its CPU roofline).
-> 2. **Mixing `GB/s` vs. `GiB/s` or bits vs. bytes.** Datasheets quote **GB/s** ($10^9$ bytes/s), while micro-benchmark papers often quote **GiB/s** ($2^{30}$ bytes/s), and interface specs sometimes use bits. A silent 7% GB-vs-GiB error breaks tight capacity budgets.
-
-### Why Decode Is Memory-Bound (and How Inference Systems Fix It)
-
-Generating text produces one token per forward pass ([Track 00, Module 08](../../00-genai-foundations/08-how-llms-actually-generate-text/README.md)). At **batch size 1**, every weight matrix executes a matrix-vector product: each 2-byte weight is read from HBM once for 2 FLOPs (`~1 FLOP/B`, reaching just **0.3%** of H100 SXM5 peak!). Thus:
-
-$$\text{time per token} \ge \frac{\text{bytes of weights read}}{\text{memory bandwidth}}$$
-
-For an illustrative 14 GB 16-bit weight footprint, the H100 HBM floor is `4.18 ms/token` (~239 tokens/s ceiling for one user).
-
-| LLM Workload Phase / Op | Typical Arithmetic Intensity | Regime on H100 (Ridge 295) | Primary Optimization Lever |
-| :--- | :--- | :--- | :--- |
-| **LayerNorm / Softmax / ReLU** | `0.25 – <10` FLOP/B | **Memory-bound** | Operator fusion (keep intermediates in registers/SMEM) |
-| **Attention (`Q*K^T` intermediate)** | Low if materialized to HBM | **Memory-bound** (naive) | FlashAttention ([Module 08](../08-flashattention-and-memory-efficient-kernels/README.md)) avoids HBM round-trips |
-| **Autoregressive Decode (`B = 1`)** | `~1` FLOP/B | **Memory-bound** (0.3% peak) | Weight quantization ([Track 04, Module 15](../../04-training-fine-tuning-and-alignment/15-quantization-int8-int4-gguf/README.md)) + KV-cache reduction (MQA/GQA) |
-| **Batched Decode (`B = 256–512`)** | `228 – 410` FLOP/B | Crosses ridge at `B = 345` (`4096x4096`) | Continuous batching ([Track 14](../../14-inference-and-serving-vllm/README.md)) amortizes weight reads |
-| **Long Prompt Prefill** | `> 300` FLOP/B | **Compute-bound** | Tensor cores, FP8/BF16 mixed precision |
-
-Note that the simple weight-only decode model leaves out the **KV cache** (stored keys and values of prior tokens), whose traffic scales with context length—the exact reason Shazeer (2019) introduced Multi-Query Attention.
-
----
-
-## 3. Production War Story Post-Mortem: Unbatched Decode & HBM Activation Round-Trips
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Inference Throughput Collapse & HBM3 Saturation) |
-| **Detection / Resolution Time** | Detected in 12 minutes via TPOT P99 alert / Resolved in 40 minutes |
-| **Impact** | Custom 8x H100 serving fleet stalled at 38 tokens/s per user (12% Tensor Core utilization, 91% HBM3 bandwidth saturation), forcing `\$9,500` emergency node scale-out |
-
-### What Happened
-
-An AI serving team rolled out a custom PyTorch attention post-processing hook alongside a batching scheduler refactor. Two bugs landed simultaneously: (1) a queue-timeout regression caused the continuous batcher to flush every request immediately at **`batch_size = 1`** instead of accumulating concurrent decode steps; (2) an unfused residual-dropout-layernorm block materialized `[B, S, D]` intermediate tensors back to HBM3 global memory three times per transformer layer instead of holding them in SM shared memory/registers. Despite NVIDIA's Tensor Cores sitting nearly idle (~12% FLOP utilization), Nsight Systems showed HBM3 memory bandwidth pinned at 91%, cutting cluster throughput by 6x.
-
-```mermaid
-sequenceDiagram
-    participant Router as Batch Scheduler
-    participant HBM as GPU HBM3 Global Memory (3,352 GB/s)
-    participant SM as H100 Tensor Cores (989.4 TFLOPS)
-
-    Router->>HBM: Flushes decode at B=1 (AI ~ 1 FLOP/B instead of batching B=128)
-    HBM->>SM: Streams entire model weights for 1 single token (4.18+ ms floor)
-    SM->>HBM: Unfused LayerNorm + Residual writes full intermediate tensor to HBM
-    HBM->>SM: Re-reads intermediate tensor from HBM (0.17 FLOP/B round-trip)
-    Note over SM: Tensor cores wait starved behind HBM3 bus at 91% bandwidth saturation
-```
-
-### Root Cause Analysis
-
-1. **Batch-size-1 decode pinned the workload in the memory-bound regime:** Streaming full model weights once per generated token gave `~1 FLOP/B` intensity, capping Tensor Core utilization under 1% on dense projections.
-2. **Unfused elementwise ops tripled global HBM traffic:** Writing and re-reading intermediate activations (`0.17–1.0 FLOP/B`) consumed scarce HBM3 bandwidth needed for weights and KV cache.
-
-### The Fix & Architectural Hardening
-
-- **Restored Continuous Batching (`B = 64–256`):** Raised decode arithmetic intensity across the memory-bandwidth flat floor, scaling total tokens/s nearly linearly without hurting per-step weight read latency.
-- **Kernel Fusion (`torch.compile` / Triton) + Quantization:** Fused RMSNorm + residual add + activation into single-pass SRAM/register kernels and quantized weights from FP16 to FP8, cutting HBM bytes transferred per decode step by >50%.
-
----
-
-## 4. Multi-Language Production Implementation: Roofline & Decode Simulators
-
-These four implementations compute arithmetic intensity, GPU ridge points (`peak / bandwidth`), memory-vs-compute bounds, Little's Law concurrency requirements, and include a live PyTorch CUDA/NumPy roofline microbenchmark comparing elementwise, matrix-vector, and batched GEMM operations.
-
-````carousel
-```go
-package main
-
-import (
-	"fmt"
-	"math"
-)
-
-type GPURoofline struct {
-	Name        string
-	PeakTFLOPS  float64 // Dense 16-bit Tensor Core peak
-	BandwidthGB float64 // HBM bandwidth in GB/s (10^9 B/s)
-}
-
-func (g GPURoofline) RidgePoint() float64 {
-	return (g.PeakTFLOPS * 1e12) / (g.BandwidthGB * 1e9)
-}
-
-func MatmulIntensity(m, k, n, bytesPerElem int) float64 {
-	flops := 2.0 * float64(m) * float64(k) * float64(n)
-	bytes := float64(bytesPerElem) * float64(m*k+k*n+m*n)
-	return flops / bytes
-}
-
-func main() {
-	h100 := GPURoofline{Name: "H100 SXM5", PeakTFLOPS: 989.4, BandwidthGB: 3352.0}
-	fmt.Printf("%s | Ridge Point = %.0f FLOP/byte\n", h100.Name, h100.RidgePoint())
-
-	for _, batch := range []int{1, 32, 256, 345, 512} {
-		ai := MatmulIntensity(batch, 4096, 4096, 2)
-		attainable := math.Min(h100.PeakTFLOPS, (ai*h100.BandwidthGB)/1e3) // TFLOPS
-		bound := "memory"
-		if ai >= h100.RidgePoint() {
-			bound = "compute"
-		}
-		fmt.Printf("Batch=%3d | AI=%6.1f FLOP/B | Roof=%6.1f TFLOPS (%5.1f%% peak) | %s\n",
-			batch, ai, attainable, (attainable/h100.PeakTFLOPS)*100, bound)
-	}
-
-	// Little's Law: bytes in flight = bandwidth * latency (V100 example)
-	latencySec := 375.0 / 1380e6
-	inFlightKiB := (750.0 * math.Pow(2, 30) * latencySec) / 1024.0
-	fmt.Printf("V100 Little's Law in-flight demand: ~%.0f KiB across 80 SMs\n", inFlightKiB)
-}
-```
-<!-- slide -->
-```typescript
-export interface DecodeSimulation {
-  batchSize: number;
-  weightBytesGB: number;
-  kvCacheBytesGB: number;
-  stepTimeMs: number;
-  totalTokensPerSec: number;
-  perUserTokensPerSec: number;
-  regime: "memory-bound" | "compute-bound";
-}
-
-export function simulateDecodeStep(
-  weightGB: number,
-  paramsCount: number,
-  kvBytesPerToken: number,
-  batchSize: number,
-  peakTflops: number = 989.4,
-  bandwidthGBs: number = 3352.0
-): DecodeSimulation {
-  const totalWeightBytes = weightGB * 1e9;
-  const totalKvBytes = kvBytesPerToken * batchSize;
-  const memTimeSec = (totalWeightBytes + totalKvBytes) / (bandwidthGBs * 1e9);
-  const mathTimeSec = (2 * paramsCount * batchSize) / (peakTflops * 1e12);
-  const stepSec = Math.max(memTimeSec, mathTimeSec);
-
-  return {
-    batchSize,
-    weightBytesGB: Number(weightGB.toFixed(2)),
-    kvCacheBytesGB: Number((totalKvBytes / 1e9).toFixed(4)),
-    stepTimeMs: Number((stepSec * 1e3).toFixed(2)),
-    totalTokensPerSec: Math.round(batchSize / stepSec),
-    perUserTokensPerSec: Math.round(1 / stepSec),
-    regime: mathTimeSec >= memTimeSec ? "compute-bound" : "memory-bound",
-  };
-}
-
-// Compare 7B model (14 GB FP16 vs 7 GB INT8) on H100 SXM5 across batch sizes
-console.table([
-  simulateDecodeStep(14.0, 7e9, 512 * 1024, 1),
-  simulateDecodeStep(14.0, 7e9, 512 * 1024, 64),
-  simulateDecodeStep(14.0, 7e9, 512 * 1024, 512),
-  simulateDecodeStep(7.0, 7e9, 256 * 1024, 1),
-]);
-```
-<!-- slide -->
-```python
-"""
-roofline_microbench.py
-Profiles elementwise add (memory-bound), matrix-vector (decode B=1), and large matmul
-(compute-bound) on CUDA PyTorch when available, reporting achieved GB/s and TFLOPS.
-"""
-import time
-
-
-def benchmark_roofline() -> None:
-    try:
-        import torch
-    except ImportError:
-        print("PyTorch not installed.")
-        return
-
-    if not torch.cuda.is_available():
-        print("No CUDA GPU detected; run Experiment 2 in Section 5 for CPU roofline validation.")
-        return
-
-    device = torch.device("cuda")
-    m = 32 * 1024 * 1024
-    x = torch.ones(m, dtype=torch.float16, device=device)
-    y = torch.ones(m, dtype=torch.float16, device=device)
-    out = torch.empty_like(x)
-
-    def time_op(fn, repeats: int = 20) -> float:
-        fn()
-        torch.cuda.synchronize()
-        t0 = time.perf_counter()
-        for _ in range(repeats):
-            fn()
-        torch.cuda.synchronize()
-        return (time.perf_counter() - t0) / repeats
-
-    t_add = time_op(lambda: torch.add(x, y, out=out))
-    print(f"Elementwise add (AI=0.17) : {3 * m * 2 / t_add / 1e9:7.1f} GB/s | {m / t_add / 1e12:6.3f} TFLOPS")
-
-    w = torch.randn(4096, 4096, dtype=torch.float16, device=device)
-    for b in (1, 16, 256, 512):
-        inp = torch.randn(b, 4096, dtype=torch.float16, device=device)
-        t_mm = time_op(lambda: inp @ w)
-        flops = 2 * b * 4096 * 4096
-        nbytes = 2 * (b * 4096 + 4096 * 4096 + b * 4096)
-        print(f"Linear 4096x4096 (B={b:>3}, AI={flops/nbytes:5.1f}): {nbytes/t_mm/1e9:7.1f} GB/s | {flops/t_mm/1e12:6.2f} TFLOPS")
-
-
-if __name__ == "__main__":
-    benchmark_roofline()
-```
-<!-- slide -->
-```csharp
-using System;
-
-public static class RooflineClassifier
-{
-    public sealed record DeviceSpec(string Name, double PeakTflops, double BandwidthGBs)
-    {
-        public double RidgeFlopPerByte => (PeakTflops * 1e12) / (BandwidthGBs * 1e9);
-    }
-
-    public static void Evaluate(DeviceSpec dev, string opName, double flops, double bytesMoved)
-    {
-        double ai = flops / bytesMoved;
-        double memCapTflops = (ai * dev.BandwidthGBs * 1e9) / 1e12;
-        double attainable = Math.Min(dev.PeakTflops, memCapTflops);
-        string bound = ai >= dev.RidgeFlopPerByte ? "Compute-Bound" : "Memory-Bound";
-
-        Console.WriteLine(
-            $"{dev.Name,-14} | {opName,-22} | AI={ai,7:F2} FLOP/B | " +
-            $"Ceiling={attainable,6:F2} TFLOPS ({attainable / dev.PeakTflops,5:P1}) | {bound}");
-    }
-
-    public static void Main()
-    {
-        var a100 = new DeviceSpec("A100 80GB SXM", 312.0, 2039.0);
-        var h100 = new DeviceSpec("H100 SXM5", 989.4, 3352.0);
-        // Unit conversion check: 750 GiB/s == ~805.3 GB/s (7.4% difference!)
-        Console.WriteLine($"Unit guard: 750 GiB/s = {750.0 * Math.Pow(1024, 3) / 1e9:F1} GB/s\n");
-
-        foreach (var gpu in new[] { a100, h100 })
-        {
-            Evaluate(gpu, "Elementwise Add", 1.0, 6.0);
-            Evaluate(gpu, "MatVec 4096^2 (B=1)", 2.0 * 4096 * 4096, 2.0 * (4096 * 4096 + 8192));
-            Evaluate(gpu, "Matmul 1024^3", 2.0 * Math.Pow(1024, 3), 2.0 * 3 * Math.Pow(1024, 2));
-        }
-    }
-}
-```
-````
-
----
-
-## 5. Practical Hands-On Verification Workflows & Experiments
-
-Everything uses NumPy only (Python 3.13, NumPy 2.4.6). Experiment 1 is arithmetic on datasheet values and is deterministic. Experiment 2 measures **your CPU** and will give different numbers on every machine and run.
-
-### Experiment 1: Arithmetic Intensity, GPU Rooflines, Decode Batch Sweep & Little's Law
+This program uses only the standard library, so the Run button runs it in your browser. It checks the intensity formulas against NVIDIA's published table, computes the ridge point and the bound for five operations on three devices, finds the batch size where a 4,096-wide layer turns compute-bound, tabulates decode steps, and applies Little's law to the V100 numbers. The laptop's two roofs are this lesson's measurements (one run, labelled); the others are datasheet values.
 
 ```python
-import numpy as np
+# Arithmetic intensity (FLOPs per byte moved) and the roofline: attainable FLOP/s = min(peak, intensity x bandwidth).
+def ai_matmul(m, k, n, b):   return 2 * m * k * n / (b * (m * k + k * n + m * n))   # each operand read once, result written once
+def ai_elementwise(b):       return 1 / (3 * b)                                      # c = a + b: 1 FLOP, 3 values moved
 
-# --- Arithmetic intensity = FLOPs / bytes moved. Assume every operand is read once and the result written once. ---
-def ai_elementwise(n, b):        return n / (3 * n * b)                       # c = a + b : 1 FLOP, 3 values moved
-def ai_matmul(m, k, n, b):       return 2 * m * k * n / (b * (m * k + k * n + m * n))
-def ai_matvec(m, k, b):          return ai_matmul(m, k, 1, b)
-
-# Check against NVIDIA's table (FP16, b=2 bytes): linear layers 315 and 1 FLOP/B, ReLU 0.25 FLOP/B.
-print("NVIDIA table check (FP16):  batch 512 ->", round(ai_matmul(512, 1024, 4096, 2), 1),
+# Check the formulas against NVIDIA's own table (Deep Learning Performance guide): 315, 1 and 0.25 FLOPS/B.
+print("NVIDIA table check (FP16, 2 bytes):  linear layer batch 512 ->", round(ai_matmul(512, 1024, 4096, 2), 1),
       "| batch 1 ->", round(ai_matmul(1, 1024, 4096, 2), 2), "| ReLU ->", 1 / (2 * 2))
 
-# --- Roofline: attainable FLOP/s = min(peak, intensity x bandwidth).  Dense BF16/FP16 tensor-core peaks. ---
-# H100 SXM5: 989.4 TFLOPS (Hopper whitepaper v1.04, Table 1), 3352 GB/s (same, Table 3; product page: 3.35 TB/s)
-# A100 80GB SXM: 312 TFLOPS, 2039 GB/s (A100 datasheet, Jun21).   Checked Oct 2026.
-GPUS = {"H100 SXM5": (989.4e12, 3352e9), "A100 80GB SXM": (312e12, 2039e9)}
-ops = {"elementwise add":            ai_elementwise(1, 2),
-       "matrix-vector (4096x4096)":  ai_matvec(4096, 4096, 2),
-       "matmul 256^3":               ai_matmul(256, 256, 256, 2),
-       "matmul 1024^3":              ai_matmul(1024, 1024, 1024, 2),
-       "matmul 8192^3":              ai_matmul(8192, 8192, 8192, 2)}
-for gpu, (peak, bw) in GPUS.items():
-    print(f"\n{gpu}: peak {peak/1e12:.1f} TFLOPS, bandwidth {bw/1e9:,.0f} GB/s, ridge point = {peak/bw:.0f} FLOP/byte")
-    print(f"  {'operation (16-bit data)':<28}{'FLOP/byte':>10}{'attainable TFLOPS':>19}{'% of peak':>11}  bound")
-    for name, ai in ops.items():
+# dense 16-bit tensor peak (FLOP/s), memory bandwidth (bytes/s)
+DEVICES = {
+    "A100 80GB SXM (datasheet)": (312e12, 2039e9),            # A100 datasheet, Jun21
+    "H100 SXM (product page)":   (989.5e12, 3350e9),          # 1,979 with sparsity / 2; 3.35 TB/s
+    "this laptop GPU, measured": (22.4e12, 234e9),            # lesson 03 run: float16 matmul and copy, one run
+}
+OPS = {"elementwise add (fp16)": ai_elementwise(2), "matrix-vector 8192^2": ai_matmul(8192, 8192, 1, 2),
+       "matmul 256^3": ai_matmul(256, 256, 256, 2), "matmul 1024^3": ai_matmul(1024, 1024, 1024, 2), "matmul 8192^3": ai_matmul(8192, 8192, 8192, 2)}
+for name, (peak, bw) in DEVICES.items():
+    print(f"\n{name}: peak {peak / 1e12:,.1f} TFLOP/s, bandwidth {bw / 1e9:,.0f} GB/s, ridge point {peak / bw:.0f} FLOP/byte")
+    print(f"  {'operation':<24}{'FLOP/byte':>10}{'attainable':>12}{'% of peak':>11}  bound")
+    for op, ai in OPS.items():
         att = min(peak, ai * bw)
-        print(f"  {name:<28}{ai:>10.2f}{att/1e12:>19.2f}{att/peak:>11.1%}  {'compute' if ai * bw >= peak else 'memory'}")
+        print(f"  {op:<24}{ai:>10.2f}{att / 1e12:>11.2f}T{att / peak:>11.1%}  {'compute' if ai * bw >= peak else 'memory'}")
 
-# --- Decode: one weight matrix (4096 x 4096), B tokens processed together, 16-bit weights. ---
-peak, bw = GPUS["H100 SXM5"]
-print("\nH100 SXM5, one 4096x4096 layer, B tokens per step:")
-print(f"  {'B':>5}{'FLOP/byte':>11}{'% of peak':>11}  bound")
-for B in (1, 2, 8, 32, 128, 256, 512, 1024):
-    ai = ai_matmul(B, 4096, 4096, 2)
-    print(f"  {B:>5}{ai:>11.1f}{min(peak, ai * bw) / peak:>11.1%}  {'compute' if ai * bw >= peak else 'memory'}")
-first = next(B for B in range(1, 5000) if ai_matmul(B, 4096, 4096, 2) * bw >= peak)
-print(f"  -> first batch size that is compute-bound: {first}")
+print("\nDecode: first batch size at which one 4096 x 4096 layer (16-bit) becomes compute-bound")
+for name, (peak, bw) in DEVICES.items():
+    first = next(B for B in range(1, 5000) if ai_matmul(B, 4096, 4096, 2) * bw >= peak)
+    print(f"  {name:<28} B = {first}")
 
-# --- A weights-dominated decode step: 14 GB of weights (7e9 parameters x 2 bytes), KV cache and activations ignored. ---
-W, N = 14e9, 7e9
-print(f"\nStep time = max(weights / bandwidth, 2*N*B / peak) on the H100:  memory floor {W / bw * 1e3:.2f} ms")
-for B in (1, 8, 64, 256, 512):
-    step = max(W / bw, 2 * N * B / peak)
-    print(f"  B={B:>3}: step {step*1e3:6.2f} ms -> {B / step:8.0f} tokens/s total, {1 / step:6.0f} tokens/s per user")
+print("\nOne decode step = read every weight once: step time = max(weight bytes / bandwidth, 2 x params x B / peak)")
+for name, (peak, bw), params, wbytes in (("H100 SXM, 7B model in 16 bits (14 GB)", DEVICES["H100 SXM (product page)"], 7e9, 14e9),
+                                           ("this laptop, SmolLM2-135M in bf16 (0.27 GB)", DEVICES["this laptop GPU, measured"], 134_515_008, 269_030_016)):
+    print(f"  {name}")
+    for B in (1, 8, 64, 256, 1024):
+        t = max(wbytes / bw, 2 * params * B / peak)
+        kind = "memory" if wbytes / bw >= 2 * params * B / peak else "compute"
+        print(f"    B={B:>5}: step {t * 1e3:7.3f} ms -> {B / t:>12,.0f} tokens/s total, {1 / t:>8,.0f} per user  ({kind}-bound)")
 
-# --- Latency hiding by Little's law: bytes in flight = bandwidth x latency (Volta V100 numbers, Jia et al. 2018) ---
-lat_s = 375 / 1380e6                       # 375-cycle global-memory latency at the 1380 MHz max clock
-in_flight = 750 * 2**30 * lat_s            # 750 GiB/s measured global bandwidth
-print(f"\nV100: to keep 750 GiB/s flowing with a {lat_s*1e9:.0f} ns latency, ~{in_flight/1024:.0f} KiB must be in flight "
-      f"(~{in_flight/80/1024:.1f} KiB per SM across 80 SMs)")
+# Latency hiding by Little's law: bytes in flight = bandwidth x latency. V100 numbers from Jia et al. (2018).
+lat = 375 / 1380e6                                          # 375-cycle global-memory latency at the 1,380 MHz max graphics clock
+inflight = 750 * 2**30 * lat                                # 750 GiB/s measured bandwidth
+print(f"\nV100: to keep 750 GiB/s flowing with a {lat * 1e9:.0f} ns latency, about {inflight / 1024:.0f} KiB must be in flight "
+      f"(about {inflight / 80 / 1024:.1f} KiB per SM across 80 SMs)")
+print(f"GB against GiB: 750 GiB/s = {750 * 2**30 / 1e9:.1f} GB/s, a {(2**30 / 1e9 - 1) * 100:.1f}% difference")
 ```
 
-**Expected Output** (deterministic):
+**Output:**
 
 ```text
-NVIDIA table check (FP16):  batch 512 -> 315.1 | batch 1 -> 1.0 | ReLU -> 0.25
+NVIDIA table check (FP16, 2 bytes):  linear layer batch 512 -> 315.1 | batch 1 -> 1.0 | ReLU -> 0.25
 
-H100 SXM5: peak 989.4 TFLOPS, bandwidth 3,352 GB/s, ridge point = 295 FLOP/byte
-  operation (16-bit data)      FLOP/byte  attainable TFLOPS  % of peak  bound
-  elementwise add                   0.17               0.56       0.1%  memory
-  matrix-vector (4096x4096)         1.00               3.35       0.3%  memory
-  matmul 256^3                     85.33             286.04      28.9%  memory
-  matmul 1024^3                   341.33             989.40     100.0%  compute
-  matmul 8192^3                  2730.67             989.40     100.0%  compute
+A100 80GB SXM (datasheet): peak 312.0 TFLOP/s, bandwidth 2,039 GB/s, ridge point 153 FLOP/byte
+  operation                FLOP/byte  attainable  % of peak  bound
+  elementwise add (fp16)        0.17       0.34T       0.1%  memory
+  matrix-vector 8192^2          1.00       2.04T       0.7%  memory
+  matmul 256^3                 85.33     173.99T      55.8%  memory
+  matmul 1024^3               341.33     312.00T     100.0%  compute
+  matmul 8192^3              2730.67     312.00T     100.0%  compute
 
-A100 80GB SXM: peak 312.0 TFLOPS, bandwidth 2,039 GB/s, ridge point = 153 FLOP/byte
-  operation (16-bit data)      FLOP/byte  attainable TFLOPS  % of peak  bound
-  elementwise add                   0.17               0.34       0.1%  memory
-  matrix-vector (4096x4096)         1.00               2.04       0.7%  memory
-  matmul 256^3                     85.33             173.99      55.8%  memory
-  matmul 1024^3                   341.33             312.00     100.0%  compute
-  matmul 8192^3                  2730.67             312.00     100.0%  compute
+H100 SXM (product page): peak 989.5 TFLOP/s, bandwidth 3,350 GB/s, ridge point 295 FLOP/byte
+  operation                FLOP/byte  attainable  % of peak  bound
+  elementwise add (fp16)        0.17       0.56T       0.1%  memory
+  matrix-vector 8192^2          1.00       3.35T       0.3%  memory
+  matmul 256^3                 85.33     285.87T      28.9%  memory
+  matmul 1024^3               341.33     989.50T     100.0%  compute
+  matmul 8192^3              2730.67     989.50T     100.0%  compute
 
-H100 SXM5, one 4096x4096 layer, B tokens per step:
-      B  FLOP/byte  % of peak  bound
-      1        1.0       0.3%  memory
-      2        2.0       0.7%  memory
-      8        8.0       2.7%  memory
-     32       31.5      10.7%  memory
-    128      120.5      40.8%  memory
-    256      227.6      77.1%  memory
-    512      409.6     100.0%  compute
-   1024      682.7     100.0%  compute
-  -> first batch size that is compute-bound: 345
+this laptop GPU, measured: peak 22.4 TFLOP/s, bandwidth 234 GB/s, ridge point 96 FLOP/byte
+  operation                FLOP/byte  attainable  % of peak  bound
+  elementwise add (fp16)        0.17       0.04T       0.2%  memory
+  matrix-vector 8192^2          1.00       0.23T       1.0%  memory
+  matmul 256^3                 85.33      19.97T      89.1%  memory
+  matmul 1024^3               341.33      22.40T     100.0%  compute
+  matmul 8192^3              2730.67      22.40T     100.0%  compute
 
-Step time = max(weights / bandwidth, 2*N*B / peak) on the H100:  memory floor 4.18 ms
-  B=  1: step   4.18 ms ->      239 tokens/s total,    239 tokens/s per user
-  B=  8: step   4.18 ms ->     1915 tokens/s total,    239 tokens/s per user
-  B= 64: step   4.18 ms ->    15323 tokens/s total,    239 tokens/s per user
-  B=256: step   4.18 ms ->    61294 tokens/s total,    239 tokens/s per user
-  B=512: step   7.24 ms ->    70671 tokens/s total,    138 tokens/s per user
+Decode: first batch size at which one 4096 x 4096 layer (16-bit) becomes compute-bound
+  A100 80GB SXM (datasheet)    B = 166
+  H100 SXM (product page)      B = 346
+  this laptop GPU, measured    B = 101
 
-V100: to keep 750 GiB/s flowing with a 272 ns latency, ~214 KiB must be in flight (~2.7 KiB per SM across 80 SMs)
+One decode step = read every weight once: step time = max(weight bytes / bandwidth, 2 x params x B / peak)
+  H100 SXM, 7B model in 16 bits (14 GB)
+    B=    1: step   4.179 ms ->          239 tokens/s total,      239 per user  (memory-bound)
+    B=    8: step   4.179 ms ->        1,914 tokens/s total,      239 per user  (memory-bound)
+    B=   64: step   4.179 ms ->       15,314 tokens/s total,      239 per user  (memory-bound)
+    B=  256: step   4.179 ms ->       61,257 tokens/s total,      239 per user  (memory-bound)
+    B= 1024: step  14.488 ms ->       70,679 tokens/s total,       69 per user  (compute-bound)
+  this laptop, SmolLM2-135M in bf16 (0.27 GB)
+    B=    1: step   1.150 ms ->          870 tokens/s total,      870 per user  (memory-bound)
+    B=    8: step   1.150 ms ->        6,958 tokens/s total,      870 per user  (memory-bound)
+    B=   64: step   1.150 ms ->       55,667 tokens/s total,      870 per user  (memory-bound)
+    B=  256: step   3.075 ms ->       83,262 tokens/s total,      325 per user  (compute-bound)
+    B= 1024: step  12.299 ms ->       83,262 tokens/s total,       81 per user  (compute-bound)
+
+V100: to keep 750 GiB/s flowing with a 272 ns latency, about 214 KiB must be in flight (about 2.7 KiB per SM across 80 SMs)
+GB against GiB: 750 GiB/s = 805.3 GB/s, a 7.4% difference
 ```
 
 What to notice:
-- The first line reproduces NVIDIA's published intensities (`315`, `1`, `0.25`), so the formulas are right.
-- On the H100, the element-wise add and the matrix-vector product reach `0.1%` and `0.3%` of the dense 16-bit peak: memory-bound by two to three orders of magnitude. Even the `256^3` matmul is below the ridge (`85` versus `295` FLOP/B), so its roofline is only `29%` of peak; the large matmuls sit on the flat roof.
-- The batch sweep shows intensity climbing with `B`; the `4096 x 4096` layer first becomes compute-bound at `B = 345` on the H100.
-- In the decode table, step time is flat at `4.18 ms` for `B` up to `256`, which means total throughput scales linearly with users for free, then flattens once the math takes over (`B = 512`). This ignores the KV cache, so real systems saturate sooner.
-- Little's law: about `214 KiB` must be in flight on a V100 to keep its HBM busy, which is why Module 01's occupancy matters.
+
+- **The first line reproduces NVIDIA's table** (315, 1 and 0.25), so the formulas are right.
+- **Ridge points differ by a factor of three between chips**: 153 FLOP/B on the A100, 295 on the H100 and 96 on this laptop. The A100 to H100 change is the reason the same decode workload gains less from an upgrade than the FLOP/s numbers suggest: peak went up 3.2x (312 to 989.5 TFLOPS) and bandwidth only 1.6x (2,039 to 3,350 GB/s), so more reuse per byte is needed to use the new math units.
+- **Large matmuls are on the flat roof; the add and the matrix-vector product reach 0.1% and 0.3% of the H100's peak** and are memory-bound by two to three orders of magnitude. Even a $256^3$ matmul (intensity 85) is below the H100's ridge and can reach only 28.9% of peak.
+- **The decode table shows the flat step time** and the cliff after the ridge. The break-even batch for a 4,096-wide layer is 166 on the A100, 346 on the H100 and 101 on this laptop.
+- **Little's law**: the V100's measured 750 GiB/s at a 272 ns latency needs about 214 KiB of loads in flight across 80 SMs, which is why Lesson 01's occupancy matters.
+- **GB against GiB is a 7.4% trap**: 750 GiB/s is 805.3 GB/s. Datasheets quote GB/s, microbenchmark papers often GiB/s.
 
 ---
 
-### Experiment 2: Test the Roofline on Real Local Hardware (Single-Core CPU)
+## 5. Practical CLI Workflows: Measure the Hierarchy and the Roofline
 
-One CPU core (BLAS limited to one thread), roofs measured with operations that are *not* among those tested, then the predicted ceiling compared with the measured rate for six operations.
+### How bandwidth depends on how much data you touch
+
+The first measurement copies a buffer onto another of the same size, repeated many times, and reports bytes moved per second for buffer sizes from 1 MiB to 1 GiB. This GPU's L2 cache is 24 MiB. The program also reads the memory clock the driver reports during the copy.
 
 ```python
-import os
-os.environ["OPENBLAS_NUM_THREADS"] = "1"       # must be set before importing numpy: one core keeps this simple
-import time
-import numpy as np
+import subprocess, threading, torch
+from common import load_report, warm_up_gpu
 
-def best_of(fn, repeats):
-    best = float("inf")
-    for _ in range(repeats):
-        t0 = time.perf_counter(); fn(); best = min(best, time.perf_counter() - t0)
+def copy_gbs(mib, reps):
+    n = mib * 2**20 // 4
+    a, b = torch.ones(n, device="cuda"), torch.empty(n, device="cuda")
+    for _ in range(3): b.copy_(a)
+    torch.cuda.synchronize(); best = 1e9
+    s, e = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+    for _ in range(5):
+        s.record()
+        for _ in range(reps): b.copy_(a)
+        e.record(); torch.cuda.synchronize(); best = min(best, s.elapsed_time(e) / 1e3 / reps)
+    return 2 * n * 4 / best / 1e9                      # bytes read + bytes written
+
+print(f"torch {torch.__version__} | {load_report()}")
+warm_up_gpu()
+print("copy a buffer of the given size onto a second buffer of the same size (the GPU's L2 cache is 24 MiB):")
+print(f"{'buffer MiB':>11}{'GB/s':>9}")
+for mib in (1, 2, 4, 8, 16, 32, 64, 128, 512, 1024):
+    print(f"{mib:>11}{copy_gbs(mib, max(3, 2000 // mib)):9.0f}")
+
+# What the driver says the memory clock is while the copy runs
+q = "clocks.mem,clocks.sm,power.draw"
+out = []
+def sample():
+    import time; time.sleep(1.5)
+    out.append(subprocess.run(["nvidia-smi", f"--query-gpu={q}", "--format=csv,noheader"], capture_output=True, text=True).stdout.strip())
+t = threading.Thread(target=sample); t.start()
+copy_gbs(1024, 400); t.join()
+print(f"\nnvidia-smi --query-gpu={q}, read during a 1 GiB copy loop: {out[0]}")
+```
+
+```text
+torch 2.14.1+cu130 | background load before the run: CPU 78% busy, GPU 22% busy with 2696 MiB of VRAM already in use
+copy a buffer of the given size onto a second buffer of the same size (the GPU's L2 cache is 24 MiB):
+ buffer MiB     GB/s
+          1       88
+          2      178
+          4      372
+          8      705
+         16      298
+         32      213
+         64      216
+        128      241
+        512      219
+       1024      196
+
+nvidia-smi --query-gpu=clocks.mem,clocks.sm,power.draw, read during a 1 GiB copy loop: 9001 MHz, 2805 MHz, 24.62 W
+```
+
+The curve has the shape of the hierarchy:
+
+- **Below about 4 MiB it is launch-bound.** A 1 MiB copy moves 2 MiB in about 24 microseconds at 88 GB/s: that is the per-launch floor of Lesson 01 (11 to 21 microseconds), not a bandwidth.
+- **It peaks at 8 MiB, 705 GB/s.** Two 8 MiB buffers (16 MiB) fit in the 24 MiB L2, so after the first pass the data never leaves the chip. That is about three times what DRAM delivers here.
+- **It falls to 298 GB/s at 16 MiB and to 196 to 241 GB/s from 32 MiB up.** The working set (two buffers, 32 MiB and more) no longer fits in L2 and the traffic goes to DRAM. That plateau is the number that matters for model weights, which are far larger than any cache.
+- **The memory clock moved between runs.** This run read 9,001 MHz during the copy and an earlier run of the same program read 11,001 MHz (the maximum the driver lists is 12,001 MHz). NVIDIA's comparison table gives 288 GB/s peak for this part on a 96-bit interface; $96 / 8 = 12$ bytes per transfer, and at the maximum 12,001 MHz with two transfers per clock that is exactly 288 GB/s. If the same rule applies at the other clocks, the peak at 9,001 MHz is 216 GB/s and the measured 196 is 91% of it, and at 11,001 MHz it is 264 GB/s against the earlier run's 243 (92%). That reading assumes the 96-bit figure and two transfers per clock; the driver itself reports a 112-bit bus (Lesson 00), with which the same measurements would be 78% and 79% of peak. The measurements cannot tell the two apart. Either way, **the usable bandwidth of a laptop GPU is a moving target, because the memory clock follows load and power**.
+
+### Test the roofline on this GPU
+
+This program measures both roofs with operations that are *not* among the ones tested (a 4096-cubed float16 matmul for the peak, a 256 MiB copy for the bandwidth), then times an elementwise add and a sweep of `x[B, 8192] @ W[8192, 8192]` in float16 (the weight matrix is 128 MiB, much larger than L2), and compares each with its roofline.
+
+```python
+import subprocess, threading, time, torch
+from common import load_report, warm_up_gpu
+
+def gpu_s(f, reps=30):
+    f(); torch.cuda.synchronize(); best = 1e9
+    s, e = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+    for _ in range(reps):
+        s.record(); f(); e.record(); torch.cuda.synchronize(); best = min(best, s.elapsed_time(e) / 1e3)
     return best
 
-rng = np.random.default_rng(0)
+print(f"torch {torch.__version__} | {load_report()}")
+warm_up_gpu()
 
 # The two roofs, each measured with an operation that is NOT one of the operations tested below.
-m = 32 * 1024 * 1024                                                       # 128 MiB per float32 array
-src, dst = np.ones(m, np.float32), np.empty(m, np.float32)
-bw = 2 * m * 4 / best_of(lambda: np.copyto(dst, src), 7)                   # bytes/s: read + write
-big = rng.standard_normal((1536, 1536), dtype=np.float32)
-peak = 2 * 1536**3 / best_of(lambda: big @ big, 5)                         # FLOP/s
-print(f"roofs: peak {peak/1e9:.0f} GFLOP/s, bandwidth {bw/1e9:.1f} GB/s, ridge point {peak/bw:.1f} FLOP/byte\n")
+big = torch.randn(4096, 4096, device="cuda", dtype=torch.half)
+peak = 2 * 4096**3 / gpu_s(lambda: big @ big)                                 # FLOP/s, float16 tensor-core matmul
+n = 256 * 2**20 // 4
+src, dst = torch.ones(n, device="cuda"), torch.empty(n, device="cuda")
+bw = 2 * n * 4 / gpu_s(lambda: dst.copy_(src))                                # bytes/s, read + write
+del big, src, dst
+print(f"roofs measured on this GPU: peak {peak / 1e12:.1f} TFLOP/s (float16 matmul), bandwidth {bw / 1e9:.0f} GB/s (copy), ridge point {peak / bw:.0f} FLOP/byte\n")
 
-print(f"{'operation':<24}{'FLOP/byte':>10}{'roof GFLOP/s':>14}{'measured':>10}{'measured/roof':>15}")
-def run(name, flops, nbytes, fn, repeats=5):
-    t = best_of(fn, repeats)
-    ai = flops / nbytes                                                    # bytes assume each operand moves once
+def row(name, flops, nbytes, t):
+    ai = flops / nbytes
     roof = min(peak, ai * bw)
-    print(f"{name:<24}{ai:>10.3f}{roof/1e9:>14.1f}{flops/t/1e9:>10.1f}{flops/t/roof:>15.2f}")
+    print(f"{name:<34}{ai:>9.2f}{roof / 1e12:>10.2f}{flops / t / 1e12:>10.2f}{flops / t / roof:>8.2f}  {'compute' if ai * bw >= peak else 'memory'}")
 
-x, y, out = np.ones(m, np.float32), np.ones(m, np.float32), np.empty(m, np.float32)
-run("elementwise add 32M", m, 3 * m * 4, lambda: np.add(x, y, out=out))
-n = 6144
-A = rng.standard_normal((n, n), dtype=np.float32)
-v = rng.standard_normal(n, dtype=np.float32)
-run("matrix-vector 6144^2", 2 * n * n, 4 * (n * n + 2 * n), lambda: A @ v)
-for cols in (8, 64):
-    Bm = rng.standard_normal((n, cols), dtype=np.float32)
-    run(f"matrix @ {cols} columns", 2 * n * n * cols, 4 * (n * n + 2 * n * cols), lambda: A @ Bm)
-for k in (128, 512, 2048):
-    a = rng.standard_normal((k, k), dtype=np.float32)
-    run(f"matmul {k}^3", 2 * k**3, 4 * 3 * k * k, lambda: a @ a, repeats=7 if k < 1024 else 5)
+print(f"{'operation (float16 data)':<34}{'FLOP/byte':>9}{'roof':>10}{'measured':>10}{'ratio':>8}  bound   (rates in TFLOP/s)")
+m = 64 * 2**20
+x, y = torch.randn(m, device="cuda", dtype=torch.half), torch.randn(m, device="cuda", dtype=torch.half)
+row("add of two 64M-element vectors", m, 3 * m * 2, gpu_s(lambda: x + y))
+del x, y
+D = 8192                                                                        # one 8192 x 8192 weight matrix = 128 MiB, much larger than the 24 MiB L2
+w = torch.randn(D, D, device="cuda", dtype=torch.half)
+steps = []
+for B in (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048):
+    inp = torch.randn(B, D, device="cuda", dtype=torch.half)
+    t = gpu_s(lambda: inp @ w)
+    steps.append((B, t))
+    row(f"x[{B}, {D}] @ W[{D}, {D}]", 2 * B * D * D, 2 * (B * D + D * D + B * D), t)
+
+print(f"\nthe same sweep as a decode step: time to apply one {D}x{D} layer to B tokens (weights = {D * D * 2 / 2**20:.0f} MiB)")
+print(f"{'B':>6}{'ms':>9}{'tokens/s total':>16}{'tokens/s per user':>19}{'weight bytes / measured time':>31}")
+for B, t in steps:
+    print(f"{B:>6}{t * 1e3:>9.3f}{B / t:>16,.0f}{1 / t:>19,.0f}{D * D * 2 / t / 1e9:>28.0f} GB/s")
 ```
-
-**Expected Output** (from one run; your numbers will differ; a second run on the same machine moved individual ratios by up to about 0.2):
 
 ```text
-roofs: peak 128 GFLOP/s, bandwidth 25.1 GB/s, ridge point 5.1 FLOP/byte
+torch 2.14.1+cu130 | background load before the run: CPU 81% busy, GPU 22% busy with 2622 MiB of VRAM already in use
+roofs measured on this GPU: peak 22.4 TFLOP/s (float16 matmul), bandwidth 234 GB/s (copy), ridge point 96 FLOP/byte
 
-operation                FLOP/byte  roof GFLOP/s  measured  measured/roof
-elementwise add 32M          0.083           2.1       1.7           0.82
-matrix-vector 6144^2         0.500          12.5      11.5           0.92
-matrix @ 8 columns           3.990         100.0      32.0           0.32
-matrix @ 64 columns         31.347         127.9      98.9           0.77
-matmul 128^3                21.333         127.9     112.4           0.88
-matmul 512^3                85.333         127.9     133.4           1.04
-matmul 2048^3              341.333         127.9     131.1           1.02
+operation (float16 data)          FLOP/byte      roof  measured   ratio  bound   (rates in TFLOP/s)
+add of two 64M-element vectors         0.17      0.04      0.04    1.11  memory
+x[1, 8192] @ W[8192, 8192]             1.00      0.23      0.22    0.93  memory
+x[2, 8192] @ W[8192, 8192]             2.00      0.47      0.42    0.89  memory
+x[4, 8192] @ W[8192, 8192]             4.00      0.94      0.83    0.89  memory
+x[8, 8192] @ W[8192, 8192]             7.98      1.87      1.59    0.85  memory
+x[16, 8192] @ W[8192, 8192]           15.94      3.74      3.09    0.83  memory
+x[32, 8192] @ W[8192, 8192]           31.75      7.45      7.68    1.03  memory
+x[64, 8192] @ W[8192, 8192]           63.02     14.78     15.33    1.04  memory
+x[128, 8192] @ W[8192, 8192]         124.12     22.42     24.40    1.09  compute
+x[256, 8192] @ W[8192, 8192]         240.94     22.42     23.21    1.03  compute
+x[512, 8192] @ W[8192, 8192]         455.11     22.42     22.95    1.02  compute
+x[1024, 8192] @ W[8192, 8192]        819.20     22.42     22.87    1.02  compute
+x[2048, 8192] @ W[8192, 8192]       1365.33     22.42     22.83    1.02  compute
+
+the same sweep as a decode step: time to apply one 8192x8192 layer to B tokens (weights = 128 MiB)
+     B       ms  tokens/s total  tokens/s per user   weight bytes / measured time
+     1    0.614           1,628              1,628                         219 GB/s
+     2    0.643           3,110              1,555                         209 GB/s
+     4    0.644           6,214              1,554                         209 GB/s
+     8    0.675          11,848              1,481                         199 GB/s
+    16    0.695          23,008              1,438                         193 GB/s
+    32    0.559          57,215              1,788                         240 GB/s
+    64    0.560         114,247              1,785                         240 GB/s
+   128    0.704         181,802              1,420                         191 GB/s
+   256    1.481         172,902                675                          91 GB/s
+   512    2.994         171,021                334                          45 GB/s
+  1024    6.010         170,376                166                          22 GB/s
+  2048   12.040         170,106                 83                          11 GB/s
 ```
 
-The low-intensity operations (add, matrix-vector) sit at roughly `0.7` to `0.9` of their bandwidth-set ceiling across runs, and the large matmuls sit on the compute roof, as the model says. The `measured/roof` ratio exceeds 1 slightly for the large matmuls because the roof itself is a noisy measurement of the same kind of operation. The skinny `matrix @ 8 columns` case reaches only about `0.3`: the roofline says it *could* run near 100 GFLOP/s, and this BLAS call does not. An upper bound promises no more than that (this module did not investigate why).
+Reading the roofline table:
 
----
+1. **The model predicts the measurements.** For the add and for batches up to 16 the measured rate was 0.83 to 1.11 of the memory roof, and for batches of 128 and up it was 1.02 to 1.09 of the compute roof. The ratio exceeds 1 in places because the roofs were measured with a different operation at a different moment, on a shared GPU; treat 1.0 as "on the roof".
+2. **Batch 1 uses 1% of the arithmetic.** The single-token product ran at 0.22 TFLOP/s against a 22.4 TFLOP/s peak while reading weights at 219 GB/s, the bandwidth of the copy test.
+3. **The crossover is at about the predicted batch.** The ridge point is 96 FLOP/B and intensity at $B = 64$ is 63 (memory-bound, ratio 1.04) while at $B = 128$ it is 124 (compute-bound).
 
-### CLI Verification Workflows: Memory Clocks & GB-vs-GiB Guard
+### The decode step as a time
 
-#### CLI Check 1: Inspect GPU Memory Clocks & Utilization with `nvidia-smi`
+The second table in the same output is the same sweep as a decode step. The time per step stayed between 0.56 and 0.70 ms for batches from 1 to 128, then doubled with each doubling of $B$ (1.48, 2.99, 6.01, 12.04 ms). Total throughput rose from 1,628 tokens/s at $B = 1$ to 181,802 at $B = 128$, a 112x gain for a 1.15x longer step, and then stopped at about 170,000 tokens/s, which is the compute ceiling: $22.4 \times 10^{12} / (2 \times 8192^2) = 167{,}000$. That is the free-ride curve of the worked example, measured.
+
+### A real model is not on the roof: kernel launches
+
+The ceiling for the small model SmolLM2-135M at batch size 1 is 870 tokens/s (269 MB of weights at 234 GB/s). The next program asks the Hugging Face `generate` loop what it actually achieves, for several batch sizes, with exactly 64 new tokens each. It needs `torch` and `transformers` and the model files (about 270 MB).
+
+```python
+import time, torch, transformers
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from common import load_report, warm_up_gpu
+
+name = "HuggingFaceTB/SmolLM2-135M"
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.bfloat16).cuda().eval()
+weights = sum(p.numel() * p.element_size() for p in model.parameters())
+print(f"transformers {transformers.__version__}, torch {torch.__version__} | {load_report()}")
+print(f"{name}: weights {weights:,} bytes in bf16 -> bandwidth ceiling at 234 GB/s: {234e9 / weights:,.0f} tokens/s per user at batch size 1")
+warm_up_gpu()
+prompt = "The history of the graphics processing unit begins with"
+NEW = 64
+print(f"\ngenerating exactly {NEW} new tokens (greedy), best of 3 runs; prompt of {len(tok(prompt).input_ids)} tokens, repeated B times")
+print(f"{'B':>4}{'seconds':>9}{'ms per step':>13}{'tokens/s per user':>19}{'tokens/s total':>16}")
+for B in (1, 4, 16, 64):
+    ids = tok([prompt] * B, return_tensors="pt").to("cuda")
+    gen = lambda: model.generate(**ids, max_new_tokens=NEW, min_new_tokens=NEW, do_sample=False, pad_token_id=tok.eos_token_id)
+    gen(); torch.cuda.synchronize(); best = 1e9
+    for _ in range(3):
+        t0 = time.perf_counter(); gen(); torch.cuda.synchronize(); best = min(best, time.perf_counter() - t0)
+    print(f"{B:>4}{best:>9.2f}{best / NEW * 1e3:>13.1f}{NEW / best:>19.1f}{B * NEW / best:>16.0f}")
+```
+
+```text
+transformers 5.27.1, torch 2.14.1+cu130 | background load before the run: CPU 77% busy, GPU 75% busy with 4477 MiB of VRAM already in use
+HuggingFaceTB/SmolLM2-135M: weights 269,030,016 bytes in bf16 -> bandwidth ceiling at 234 GB/s: 870 tokens/s per user at batch size 1
+
+generating exactly 64 new tokens (greedy), best of 3 runs; prompt of 9 tokens, repeated B times
+   B  seconds  ms per step  tokens/s per user  tokens/s total
+   1     3.79         59.2               16.9              17
+   4     4.69         73.2               13.7              55
+  16     4.56         71.2               14.0             225
+  64     4.46         69.7               14.4             919
+```
+
+**The measured speed at batch 1 is 16.9 tokens/s: 2% of the bandwidth ceiling.** And the step time hardly changed with the batch, 59 to 73 ms for 1 to 64 sequences, so total throughput grew nearly in proportion to the batch (17 to 919 tokens/s). The memory roof is not what limits this loop. Counting what the GPU actually does in one step shows what does:
+
+```python
+import torch, transformers
+from torch.profiler import profile, ProfilerActivity
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+name = "HuggingFaceTB/SmolLM2-135M"
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.bfloat16).cuda().eval()
+ids = tok(["The history of the graphics processing unit begins with"], return_tensors="pt").to("cuda")
+def gen(n): return model.generate(**ids, max_new_tokens=n, min_new_tokens=n, do_sample=False, pad_token_id=tok.eos_token_id)
+gen(8); torch.cuda.synchronize()
+counts = {}
+for n in (8, 16):
+    with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA]) as prof:
+        gen(n); torch.cuda.synchronize()
+    kernels = [e for e in prof.events() if e.device_type == torch.autograd.DeviceType.CUDA]
+    counts[n] = (len(kernels), sum(e.device_time for e in kernels) / 1e3)      # microseconds -> milliseconds
+per_step = (counts[16][0] - counts[8][0]) / 8
+gpu_ms = (counts[16][1] - counts[8][1]) / 8
+print(f"{name}, batch 1: GPU kernels launched per decoding step: {per_step:.0f}")
+print(f"GPU time actually spent inside kernels per decoding step: {gpu_ms:.2f} ms")
+print(f"average kernel length: {gpu_ms * 1e3 / per_step:.1f} microseconds")
+```
+
+```text
+HuggingFaceTB/SmolLM2-135M, batch 1: GPU kernels launched per decoding step: 1322
+GPU time actually spent inside kernels per decoding step: 5.78 ms
+average kernel length: 4.4 microseconds
+```
+
+One decoding step launches **1,322 GPU kernels** with an average length of 4.4 microseconds, about 5.78 ms of GPU work in a step that took 59 to 73 ms. The GPU was busy for under a tenth of each step; the rest is the host launching a thousand small kernels from Python (at the 11 to 21 microseconds per launch measured in Lesson 01, 1,322 launches are 15 to 28 ms by themselves, and the loop does more than launch) while the machine was also running other jobs. So a small model on a fast loop is *launch-bound*, not bandwidth-bound: three different limits stack up here, a bandwidth floor of 1.15 ms, the actual kernel time of about 5 ms, and the wall time of about 60 ms. Larger models close the gap, because their kernels are longer and their weights larger; serving engines close it with fused kernels and CUDA graphs (Lesson 01 measured a 20x launch saving).
+
+### Read the memory clocks from the command line
 
 ```bash
-nvidia-smi --query-gpu=name,clocks.current.memory,clocks.max.memory,utilization.memory,memory.used,memory.total --format=csv
+nvidia-smi --query-gpu=name,memory.total,clocks.max.memory,clocks.mem --format=csv
 ```
-
-**Expected Output** (on a datacenter GPU host):
 
 ```text
-name, clocks.current.memory [MHz], clocks.max.memory [MHz], utilization.memory [%], memory.used [MiB], memory.total [MiB]
-NVIDIA H100 80GB HBM3, 2619 MHz, 2619 MHz, 0 %, 412 MiB, 81559 MiB
+name, memory.total [MiB], clocks.max.memory [MHz], clocks.current.memory [MHz]
+NVIDIA RTX PRO 500 Blackwell Generation Laptop GPU, 6113 MiB, 12001 MHz, 11001 MHz
 ```
 
-#### CLI Check 2: Verify GB vs. GiB Drift & Decode Bandwidth Floor
-
-```bash
-python -c "
-bw_gb = 3352e9
-weights_14gb = 14e9
-weights_14gib = 14 * (1024**3)
-print(f'14 GB  / 3352 GB/s = {weights_14gb / bw_gb * 1e3:.2f} ms ({bw_gb / weights_14gb:.1f} tok/s)')
-print(f'14 GiB / 3352 GB/s = {weights_14gib / bw_gb * 1e3:.2f} ms ({bw_gb / weights_14gib:.1f} tok/s)')
-print(f'Unit mismatch error: {(weights_14gib / weights_14gb - 1)*100:.2f}%')
-"
-```
-
-**Expected Output:**
-
-```text
-14 GB  / 3352 GB/s = 4.18 ms (239.4 tok/s)
-14 GiB / 3352 GB/s = 4.49 ms (222.9 tok/s)
-Unit mismatch error: 7.37%
-```
+`clocks.mem` is the memory clock at the moment of the query; `clocks.max.memory` is its ceiling. Query it during a workload (as the first program does) to know which peak you are comparing against.
 
 ---
 
-### Practice Exercises
+## Going deeper: bytes, units and what the roofline leaves out
 
-#### 1. Compute intensities by hand
+**What a roofline is not.** It is an upper bound, not a prediction. Launch overhead (the last experiment), poor reuse, unaligned tiles (Lesson 02: a vocabulary of 50,257 ran at about a third of the rate of 50,304) and bank conflicts all push real kernels below it. The measured ratios above sit at 0.83 to 1.1 only because the operations were single, large, well-formed library calls. A profiler tells you where a *particular* kernel sits.
 
-(a) What is the arithmetic intensity of adding two `float32` vectors? (b) What is it for an FP16 matmul of two `3072 x 3072` matrices? (c) Which one is memory-bound on an H100 (ridge about 295)?
+**The KV cache is part of the decode bytes.** The model above counted only weights. A real decode step also reads every cached key and value of every earlier token, which grows with context length and batch (Lesson 05 derives the formula). That is why Shazeer's multi-query attention paper argues that incremental decoding is slow because of the memory bandwidth needed to repeatedly load the large "keys" and "values" tensors, and why grouped-query attention (Lesson 05) shrinks the cache.
 
-<details><summary>Answer</summary>
+**Units.** Datasheets use GB/s ($10^9$ bytes). Microbenchmark papers often use GiB/s ($2^{30}$ bytes). The 7.4% between them is enough to invalidate a tight capacity budget. For the V100 above, 750 GiB/s is 805 GB/s.
 
-(a) 1 FLOP per element over 3 values of 4 bytes: `1 / 12`, about `0.083` FLOP/B.  
-(b) `2n^3 / (2 * 3n^2) = n / 3`, so `3072 / 3 = 1024` FLOP/B (the code gives exactly `1024.0`).  
-(c) The add is memory-bound by a huge margin; the matmul, at `1024` FLOP/B, is above the `295` ridge and compute-bound.
+**Why batching has a limit in serving.** The flat-step-time region is bounded by the ridge point (about 295 for an H100, and above it each user slows down) and by memory capacity: every additional sequence adds KV cache that must also fit in VRAM (Lessons 04 and 05). In practice the usable batch is set by whichever of the two limits arrives first.
 
-</details>
+**What FlashAttention is, in this lesson's terms.** Standard attention writes the large score matrix to global memory and reads it back; it does little arithmetic per byte moved. A fused kernel tiles the computation so that the intermediate stays in shared memory and registers and only the output goes to global memory: the same FLOPs with fewer bytes, which raises intensity. Lesson 08 builds the argument.
 
-#### 2. Where does the batch cross the ridge on an A100?
-
-Using `ai_matmul` from Experiment 1 and the A100 80GB SXM numbers (312 TFLOPS dense, 2,039 GB/s), find the smallest batch size `B` for which the `4096 x 4096` layer is compute-bound. Why is it smaller than on the H100?
-
-<details><summary>Answer</summary>
-
-Searching `B` upward with `ai_matmul(B, 4096, 4096, 2) * bw >= peak` gives **B = 166** (versus `345` on the H100). The A100's ridge point is lower (`153` versus `295` FLOP/B) because its peak is lower relative to its bandwidth, so less reuse per byte is needed to saturate its math units.
-
-</details>
-
-#### 3. Bound the tokens per second
-
-A model has 14 GB of weights in 16-bit. What is the best-case single-user tokens per second on an A100 80GB SXM (2,039 GB/s)? What does halving the weight bytes (8-bit quantization) do to the bound?
-
-<details><summary>Answer</summary>
-
-`14e9 / 2039e9 = 6.87 ms` per token, about **146 tokens/s**. Halving the bytes to 7 GB halves the memory time to about `3.43 ms`, doubling the bound to about `291 tokens/s`. The bound ignores the KV cache and overheads, so real systems land below it.
-
-</details>
-
-### Independent Project
-
-**Build a roofline calculator and plot for any device.** Write a script, NumPy only, that:
-1. takes a device description (peak FLOP/s, memory bandwidth) as input, with presets for the A100 and H100 numbers in this module and a "measure my machine" mode;
-2. takes a list of operations (elementwise, matrix-vector, matmul with arbitrary shapes and data types) and prints intensity, attainable FLOP/s, percent of peak, and the bound for each;
-3. draws a text roofline (like the one above) with your operations marked on it;
-4. includes a decode simulator: given weight bytes, parameter count, and batch size, print step time, per-user and total tokens per second, and the batch at which the step becomes compute-bound.
-
-Validate against the NVIDIA numbers from Experiment 1 and against at least one measurement you make yourself. No solution is provided. Add a paragraph on one thing your model ignores and how it would change the answer (the KV cache is a good candidate).
+**What this lesson did not measure.** The latency of each level on this GPU was not measured (the numbers in the hierarchy paragraph are from the V100 paper), the shared-memory bandwidth was not measured, and the effect of the CPU-GPU link on offloaded weights was only measured as a bandwidth in Lesson 00. The roofline here uses float16 matmuls from PyTorch (cuBLAS) and a plain device copy for the two roofs; a different library or format would move them.
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Hands-on lab: Build the Roofline of Your Own GPU
 
-- **Quoting sparse or low-precision peaks against full-precision data.** The ridge point must use the peak for the precision and path (dense, tensor core) you actually run. Using the sparse figure doubles the ridge and misclassifies operations.
-- **Forgetting write traffic.** A result written back counts as bytes moved (`3n` values for an add, not `2n`).
-- **Mixing GB and GiB, or bits and bytes** (see the pitfall above).
-- **Measured ratio above 1.** Your roof was measured with a different, noisier operation; repeat, take the best of several runs, and check the byte count.
-- **Reading a decode bound as a prediction.** Tokens per second from `bytes / bandwidth` is a ceiling; the KV cache, overheads, and imperfect bandwidth all push real numbers lower.
+**Goal.** By the end you will have measured your GPU's two roofs, drawn which of your own operations sit under which roof, and found the batch size where a decode-shaped layer turns compute-bound.
+
+**Setup.** Step 1 is standard-library Python. Steps 2 to 4 need `torch` with a CUDA GPU (this lesson: 2.14.1+cu130); Step 4 also needs `transformers` and a small model.
+
+### Step 1: Your device in the calculator
+
+In `l03_calc.py` replace the "this laptop" entry with your GPU's datasheet peak (dense, for the precision you will use) and bandwidth, and list the ridge point. Note the batch size at which a 4,096-wide layer turns compute-bound.
+
+### Step 2: Measure the roofs
+
+Run `l03_roofline.py` on your GPU. Compare its measured peak and bandwidth with your datasheet numbers as percentages. If the percentages are far from 100% say what you would check (the clock, a precision setting, other processes) before believing either number.
+
+### Step 3: Find the L2 knee
+
+Run `l03_working_set.py` and find the buffer size where bandwidth drops. Compare twice that size with your GPU's L2 size from `torch.cuda.get_device_properties(0).L2_cache_size`.
+
+### Step 4: Count kernels
+
+Run `l03_decode.py` and `l03_kernels.py` on a small model. Compute the GPU's busy fraction of a decode step (kernel time divided by step time) and say whether your loop is launch-bound.
+
+### Change one thing and predict
+
+In `l03_roofline.py` change `D = 8192` to `D = 2048`, so the weight matrix is 8 MiB and fits in the 24 MiB L2 cache. **Before you run it**, predict what happens to the measured rate at batch sizes 1 to 8 relative to the memory roof computed from the 234 GB/s copy bandwidth.
+
+<details>
+<summary>Answer</summary>
+
+The matrix now fits in L2, so after the first pass the weights come from cache, and the rate at small batches should exceed the DRAM-bandwidth roof (ratios above 1), as the 8 MiB point in the working-set table (705 GB/s against about 200 for DRAM) shows. Also, a $2048 \times 2048$ product is small enough that the launch floor (11 to 21 microseconds) can matter: at 8 MiB of weights the DRAM time would be only 8.4 MiB / 234 GB/s = 36 microseconds, so the result will be a mixture of cache effect and launch cost. Run it and look at both the ratio and the milliseconds; I did not run this variant, so no output is given for it.
+</details>
+
+### Stretch
+
+Work out, for your GPU, the largest model (in parameters, 16-bit) whose batch-1 decode ceiling is still above 100 tokens/s, using your measured bandwidth. Then say which term the answer ignores and by what factor it could change it. No solution is given.
+
+### What you should have noticed
+
+Three different limits can sit on the same decode step, and the one a datasheet tells you about (bandwidth) is the *best case*: a bandwidth floor of 1.15 ms, kernels that took about 5 ms, and a loop that took about 60 ms. The roofline is excellent at telling you whether a big library call is limited by arithmetic or by bytes (it predicted the whole batch sweep) and useless on its own for a loop that launches a thousand tiny kernels. And a laptop GPU's "bandwidth" depended on its memory clock, which changed between runs.
 
 ---
 
-## 7. Operational Validation Checkpoints, Quiz & Interview Prep
+## 6. Operational Validation Checkpoints
 
-### Operational Validation Checkpoints
+<details>
+<summary><b>Checkpoint 1: An upgrade from an A100 to an H100 speeds up batch-1 decode by far less than the FLOP/s ratio suggests. Why?</b></summary>
 
-<details><summary><strong>Checkpoint 1: Upgrading from A100 to H100 barely speeds up batch-size-1 decode</strong></summary>
+**Scenario.** The new GPU has 3.2x the dense tensor FLOP/s, but a single user sees only about a 1.6x gain.
 
-Even though an H100 SXM5 delivers `3.17x` more dense BF16 compute than an A100 (`989.4` vs. `312` TFLOPS), its HBM bandwidth only grew `1.64x` (`3,352` vs. `2,039` GB/s). At `batch_size = 1`, autoregressive decode sits at ~1 FLOP/byte—deep inside the memory-bound slope—so speedup tracks the `1.64x` bandwidth increase rather than the `3.17x` FLOP increase.
-
+**Answer.** Batch-1 decode sits at about 1 FLOP/B, deep in the memory-bound region, so its speed follows the *bandwidth* ratio: 3,350 / 2,039 = 1.64. The FLOP/s ratio (989.5 / 312 = 3.17) only matters above the ridge point, which rose from 153 to 295 FLOP/B. **Check to run:** the calculator's table with both devices; the step time at $B = 1$ scales with the bandwidth ratio and not with the peak ratio.
 </details>
 
-<details><summary><strong>Checkpoint 2: Explaining why FlashAttention speeds up attention without changing FLOPs</strong></summary>
+<details>
+<summary><b>Checkpoint 2: A profiler shows a kernel at 2% of peak FLOP/s and 88% of peak memory bandwidth. Is the GPU underused?</b></summary>
 
-Standard attention writes the huge $N \times N$ score matrix out to HBM global memory and re-reads it for softmax and value mixing (`O(N^2)` HBM round-trips at very low arithmetic intensity). FlashAttention tiles $Q$, $K$, and $V$ inside fast SM shared memory/SRAM (~228 KB/SM, >12 TB/s chip-wide equivalent) and runs online softmax before writing only the final output back to HBM—dramatically raising effective arithmetic intensity without cutting mathematical FLOPs.
+**Scenario.** A decode kernel is flagged as "low utilisation".
 
+**Answer.** No: it is memory-bound and close to the bandwidth roof, so the GPU is nearly as fast as this kernel can be at its intensity. A GPU with more FLOP/s and the same bandwidth would change nothing. The levers are fewer bytes (lower-precision weights, fusing kernels so intermediates stay on chip) or more reuse per byte (larger batches). **Check to run:** compute the kernel's intensity and compare it with the ridge point, then compare its achieved bytes/s with the measured copy bandwidth.
 </details>
 
-<details><summary><strong>Checkpoint 3: Diagnosing a GPU profiler trace showing 2% TFLOPS and 88% HBM bandwidth</strong></summary>
+<details>
+<summary><b>Checkpoint 3: Decode on a small model is 50 times slower than the bandwidth ceiling and the GPU shows low utilisation. What do you check?</b></summary>
 
-That kernel is **not** "broken" or idle—it is pinned against its memory-bandwidth roof (`88%` of theoretical HBM ceiling is healthy utilization). Buying a GPU with higher compute TFLOPS at identical HBM bandwidth will produce zero improvement; you must lower bytes transferred (FP8/INT4 quantization, kernel fusion) or increase batch size to reuse weights.
+**Scenario.** A 135M-parameter model generates 17 tokens/s at batch 1 against an 870 tokens/s ceiling.
 
-</details>
-
-### Checkpoint Quiz
-
-1. What does the roofline formula `min(peak, intensity x bandwidth)` say, and what is the ridge point?
-2. Why is a matrix-vector product memory-bound regardless of how many tensor cores the GPU has?
-3. Why does batching tokens barely change the step time of a decode step until the batch is large?
-4. Name two reasons a measured kernel can sit below its roofline.
-5. Why is processing a prompt compute-bound while generating tokens is memory-bound?
-
-<details><summary>Answers</summary>
-
-1. Attainable speed is the smaller of the compute ceiling and the memory ceiling (intensity times bandwidth). The ridge point is the intensity where the two are equal, `peak / bandwidth`; above it an operation is compute-bound, below it memory-bound.
-2. Each matrix element is read once and used for one multiply-add, so intensity is about 1 FLOP/B, far below any ridge; speed is set by how fast the matrix streams in, not by the math units.
-3. The weights are read once per step whatever the batch size, so memory time is constant, while the extra tokens' math is small compared with the available compute until the intensity reaches the ridge.
-4. For example launch overhead, poor data reuse, bank conflicts, tile shapes that do not fit the problem, latency not hidden by enough parallelism.
-5. A prompt contains many tokens processed in one pass, so each weight is reused many times (high intensity); generation handles one new token per pass per user, reusing each weight only once.
-
-</details>
-
-### Self-Check
-
-- I can name the four levels from registers to global memory and say which are per-thread, per-block, and per-GPU.
-- I can compute arithmetic intensity for an add, a matrix-vector product, and a matmul.
-- I can compute a ridge point from a datasheet and classify an operation as memory- or compute-bound.
-- I can explain why decode at batch size 1 uses a tiny fraction of peak FLOP/s.
-- I can state what a roofline does and does not tell me.
-
-### Interview Questions
-
-#### Why is LLM token generation memory-bound? What would you change to make it faster?
-
-<details><summary>What a strong answer covers</summary>
-
-- At batch size 1 each weight is used for one multiply-add per token, so arithmetic intensity is about 1 FLOP/B, far under the GPU's ridge point (hundreds of FLOP/B).
-- Time per token is bounded below by weight bytes divided by memory bandwidth; extra FLOP/s does not help.
-- Levers: quantize weights (fewer bytes), batch requests (reuse each weight read), use hardware with more bandwidth, reduce KV-cache traffic.
-- Bonus: prefill is compute-bound; the two phases need different treatment.
-
-</details>
-
-#### Explain arithmetic intensity and the roofline model. How do you use them to decide where to optimize?
-
-<details><summary>What a strong answer covers</summary>
-
-- Intensity = FLOPs per byte moved; ridge point = peak FLOP/s divided by bandwidth.
-- Attainable speed is `min(peak, intensity x bandwidth)`; classify each operation as memory- or compute-bound.
-- Memory-bound: move fewer bytes (fuse kernels, quantize, tile for reuse). Compute-bound: better tensor-core use, lower precision.
-- Caveat: it is an upper bound; confirm with a profiler.
-
-</details>
-
-#### A profiler shows your decode kernels reaching 2% of the GPU's peak FLOP/s but 85% of its peak memory bandwidth. Is the GPU underused, and what would you do?
-
-<details><summary>What a strong answer covers</summary>
-
-- No: the kernels are memory-bound and close to the bandwidth roof, so the GPU is nearly as fast as this workload allows at this intensity.
-- Adding FLOP/s (a "faster" chip with the same bandwidth) would not help; reducing bytes per token (quantization), reusing each weight read (bigger batches), or buying more bandwidth would.
-- Use the roofline to confirm: intensity far below the ridge point and achieved bytes/s near the bandwidth ceiling.
-- Mention the KV cache and prefill/decode difference as refinements.
-
+**Answer.** Count kernels and compare their total time with the step time. Here 1,322 kernels averaged 4.4 microseconds and added up to 5.78 ms in a step of about 60 ms: launch-bound, not bandwidth-bound. Cures: fuse operations, capture the step in a CUDA graph (Lesson 01 measured a 20x saving for tiny kernels), reduce Python overhead, or batch more sequences (step time barely changed from 1 to 64 sequences, so throughput scaled). **Check to run:** the profiler count in `l03_kernels.py`, then the decode table at different batch sizes.
 </details>
 
 ---
 
-## 8. Further Reading & Sources
+## Key takeaways
 
-- [Roofline: An Insightful Visual Performance Model for Floating-Point Programs and Multicore Architectures (Williams, Waterman, Patterson)](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/EECS-2008-134.html) - the original roofline report; source of the `min(peak, bandwidth x intensity)` formula and the ridge point.
-- [NVIDIA Deep Learning Performance: GPU Performance Background](https://docs.nvidia.com/deeplearning/performance/dl-performance-gpu-background/index.html) - NVIDIA's version (arithmetic intensity, ops:byte ratio) and the table of intensities checked in Experiment 1; states that batch-size-1 fully connected layers are memory-limited.
-- [NVIDIA H100 Tensor Core GPU Architecture whitepaper (Hopper, v1.04)](https://resources.nvidia.com/en-us-hopper-architecture/nvidia-h100-tensor-c) - source of the H100 SXM5 peak, memory bandwidth, L2 size, shared memory and register file sizes used here.
-- [NVIDIA A100 Tensor Core GPU datasheet](https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf) - source of the A100 80GB SXM peak (312 TFLOPS dense) and 2,039 GB/s bandwidth.
-- [Dissecting the NVIDIA Volta GPU Architecture via Microbenchmarking (Jia et al., 2018)](https://arxiv.org/abs/1804.06826) - measured latencies and bandwidths of each memory level on a V100, the source of the hierarchy table's right-hand column.
-- [CUDA Programming Guide, 1.2 Programming Model](https://docs.nvidia.com/cuda/cuda-programming-guide/01-introduction/programming-model.html) - the official description of registers, shared memory, L1/L2 caches and global memory (section 1.2.3).
-- [Fast Transformer Decoding: One Write-Head is All You Need (Shazeer, 2019)](https://arxiv.org/abs/1911.02150) - states that incremental decoding is slow because of the memory-bandwidth cost of repeatedly loading keys and values; the KV-cache traffic this module's decode model leaves out.
+- **What does the roofline say?** Attainable FLOP/s is the smaller of the peak and intensity x bandwidth; the ridge point, peak divided by bandwidth, is where an operation changes from memory-bound to compute-bound.
+- **How different are the ridge points?** 153 FLOP/B on an A100, 295 on an H100 and 96 on this laptop's GPU (measured 22.4 TFLOP/s over 234 GB/s).
+- **Why is batch-1 decode memory-bound?** Each weight is read once for about one multiply-add: 1 FLOP/B, so the 8192-wide layer ran at 0.22 TFLOP/s of a 22.4 peak (1%).
+- **Why does batching help almost for free?** The weights are read once per step whatever the batch: measured step time stayed at 0.56 to 0.70 ms from $B = 1$ to 128 while tokens/s rose 112x, until the layer turned compute-bound near the ridge point.
+- **What does the working-set curve show?** 705 GB/s for an 8 MiB buffer that fits the 24 MiB L2 cache against 196 to 241 GB/s from DRAM, with a floor of about 24 microseconds per copy below 4 MiB.
+- **Is a roofline a prediction?** It is an upper bound: SmolLM2-135M decoded at 16.9 tokens/s against an 870 tokens/s bandwidth ceiling because 1,322 short kernels per step made the loop launch-bound.
+- **Which unit trap matters?** GB/s against GiB/s differ by 7.4% (750 GiB/s is 805.3 GB/s), and a laptop GPU's memory clock, and so its bandwidth, changes with load.
+
+## Glossary: terms in one line
+
+- **arithmetic intensity**: floating-point operations performed per byte moved to or from memory.
+- **ridge point**: peak FLOP/s divided by memory bandwidth, the intensity where the roofline turns flat.
+- **roofline model**: attainable speed = min(peak, intensity x bandwidth).
+- **memory-bound / compute-bound**: limited by bytes per second versus by operations per second.
+- **L2 cache**: the on-chip cache shared by all SMs (24 MiB on this laptop's GPU, 50 MB on an H100).
+- **global memory (HBM/GDDR)**: the GPU's main DRAM, visible to every SM.
+- **prefill / decode**: processing the prompt in one pass versus generating one token per step.
+- **Little's law**: bytes in flight = bandwidth x latency; how much concurrency hides memory latency.
+
+---
+
+## Further Reading & Sources
+
+- [Roofline: An Insightful Visual Performance Model for Floating-Point Programs and Multicore Architectures (Williams, Waterman, Patterson; UC Berkeley EECS-2008-134)](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/EECS-2008-134.html) (read 2026-12-24) - the attainable-performance formula and the ridge point.
+- [NVIDIA Deep Learning Performance: GPU Performance Background](https://docs.nvidia.com/deeplearning/performance/dl-performance-gpu-background/index.html) (read 2026-12-24) - arithmetic intensity, the ops:byte ratio, and the table of 315, 1 and 0.25 FLOPS/B.
+- [Dissecting the NVIDIA Volta GPU Architecture via Microbenchmarking (Jia et al., 2018)](https://arxiv.org/abs/1804.06826) (tables 3.1 and the shared-memory table read in the PDF, 2026-12-24) - V100 latencies and bandwidths of each memory level.
+- [CUDA Programming Guide, 1.2 Programming Model](https://docs.nvidia.com/cuda/cuda-programming-guide/01-introduction/programming-model.html) (v13.5, read 2026-12-24) - the description of registers, shared memory, L1, L2 and global memory.
+- [NVIDIA A100 Tensor Core GPU datasheet (Jun21)](https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf) (read 2026-12-24) - 312 TFLOPS dense FP16 and 2,039 GB/s for the A100 80GB SXM.
+- [NVIDIA H100 Tensor Core GPU page](https://www.nvidia.com/en-us/data-center/h100/) (read 2026-12-24) - H100 SXM 3.35 TB/s and the with-sparsity tensor figures.
+- [NVIDIA RTX PRO laptop GPU comparison](https://www.nvidia.com/en-eu/products/workstations/professional-laptops/compare.md) (read 2026-12-24) - RTX PRO 500 Blackwell: 6 GB GDDR7, 96-bit interface, 288 (GB/s) peak memory bandwidth.
+- [Fast Transformer Decoding: One Write-Head is All You Need (Shazeer, 2019)](https://arxiv.org/abs/1911.02150) (read 2026-12-24) - incremental decoding is limited by the memory bandwidth needed to reload the keys and values.
+- [PyTorch notes: CUDA semantics](https://docs.pytorch.org/docs/2.16/notes/cuda.html) (read 2026-12-24) - asynchronous execution, so every timing above synchronises before reading the clock.
 
 ---
 
 ## Next
 
-[Module 04: VRAM: The Real Constraint](../04-vram-the-real-constraint/README.md)
+Continue to **[04-vram-the-real-constraint](../04-vram-the-real-constraint/README.md)** to move from how fast the memory is to how much of it there is, and why running out of it is a failure and not a slowdown.
