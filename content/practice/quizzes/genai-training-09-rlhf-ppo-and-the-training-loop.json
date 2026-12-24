@@ -1,0 +1,514 @@
+{
+  "title": "GenAI Training 09: RLHF PPO and the Training Loop",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/04-training-fine-tuning-and-alignment/09-rlhf-ppo-and-the-training-loop/README.md",
+  "description": "The PPO clipped objective and its gradient, the per-token KL-shaped reward, generalised advantage estimation, InstructGPT's RL settings, a toy PPO against a flawed reward at several KL coefficients, noisy KL estimates and the memory cost of the four-model loop.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the PPO clipped objective with epsilon = 0.2, a token has advantage +1 and its probability ratio is 1.3. What are its term and gradient?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Term 0.80 and gradient 0, because the ratio is clipped from below"
+        },
+        {
+          "id": "b",
+          "text": "Term 1.30 and gradient 1, so the unclipped value is used"
+        },
+        {
+          "id": "c",
+          "text": "Term 1.30 and gradient 0, because the ratio is above 1.2 now"
+        },
+        {
+          "id": "d",
+          "text": "Term 1.20 and gradient 0, so the push stops"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "min(1.3 x 1, clip(1.3, 0.8, 1.2) x 1) = 1.2, and since the clipped branch is the minimum the gradient with respect to the ratio is 0. The policy has already made this good action 20% more likely."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A token has advantage -1 and its ratio has fallen to 0.5. What does the clipped objective do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Term -0.50 and gradient -1, so it keeps pushing the ratio down"
+        },
+        {
+          "id": "b",
+          "text": "Term -0.80 and gradient 0, so the push stops"
+        },
+        {
+          "id": "c",
+          "text": "Term -1.00 and gradient -1, so the clip is not reached at all"
+        },
+        {
+          "id": "d",
+          "text": "Term 0.80 and gradient 0, because the sign flips at the clip"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "min(0.5 x -1, 0.8 x -1) = min(-0.5, -0.8) = -0.8, the clipped branch, so the gradient is 0. For a bad action the clip stops once its probability has been cut by 20%."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does taking the minimum of the unclipped and clipped terms achieve?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A pessimistic bound that ignores only improving ratio changes"
+        },
+        {
+          "id": "b",
+          "text": "A rule that always selects the clipped term for every token"
+        },
+        {
+          "id": "c",
+          "text": "A constraint that forces the new ratio to equal exactly 1"
+        },
+        {
+          "id": "d",
+          "text": "An average of the two terms, which reduces the variance a lot"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The PPO paper says the final objective is a lower bound on the unclipped one: it ignores the change in ratio when the change would make the objective better and includes it when it would make it worse."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the shaped reward of the lesson, what does token t receive (before the last token's extra reward)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The reward-model score divided equally by the number of tokens"
+        },
+        {
+          "id": "b",
+          "text": "Plus beta times the entropy of the policy at that position"
+        },
+        {
+          "id": "c",
+          "text": "Minus beta times the log of the policy-to-reference ratio there"
+        },
+        {
+          "id": "d",
+          "text": "Zero, because the whole reward arrives only after the last token"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "InstructGPT adds a per-token KL penalty from the SFT model; the reward-model score is added at the last token. The first token's reward in the example was -0.1 x 0.30 = -0.030."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the worked example the sum of log-ratios was -0.30, so the KL 'estimate' for that response is negative. Why is that allowed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is a bug in the arithmetic, since KL is never negative"
+        },
+        {
+          "id": "b",
+          "text": "A one-sample log-ratio is unbiased for KL but can be negative"
+        },
+        {
+          "id": "c",
+          "text": "It means the policy is closer to the reference than is possible"
+        },
+        {
+          "id": "d",
+          "text": "KL divergence itself can be negative when the policy moves"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The true KL is non-negative, but a single sampled log-ratio can be negative. In the lesson's toy, 28.7% of single-sample estimates were below zero while their mean matched the true KL of 0.1038."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the lesson's KL-estimator toy, the true KL is 0.1038. What is the standard deviation of a one-sample estimate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.10, equal to the KL that is being estimated"
+        },
+        {
+          "id": "b",
+          "text": "About 0.425, four times the KL being estimated"
+        },
+        {
+          "id": "c",
+          "text": "About 0.054, about half of the KL being estimated"
+        },
+        {
+          "id": "d",
+          "text": "About 0.006, small enough to ignore completely"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "n = 1 gives std 0.4250; n = 8 gives 0.1514, n = 64 gives 0.0536 and n = 4096 gives 0.0064. Per-token KL penalties are such noisy single-sample values."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does lambda control in generalised advantage estimation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The discount that is applied to the reward-model score"
+        },
+        {
+          "id": "b",
+          "text": "The bias-variance trade between TD errors and full returns"
+        },
+        {
+          "id": "c",
+          "text": "The width of the interval that the ratio is clipped to"
+        },
+        {
+          "id": "d",
+          "text": "How many epochs are run over each batch of rollouts"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With gamma = 1 the lesson's advantages were [0.07, 0.08, 0.19, 0.59] at lambda 0 and [0.93, 0.86, 0.78, 0.59] at lambda 1, which equals returns-to-go minus V."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which settings did InstructGPT report for its RL stage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No KL penalty at all, clip 0.2, batch 512 in 64s, two inner epochs"
+        },
+        {
+          "id": "b",
+          "text": "KL coefficient 0.5, clip 0.1, batch 64 in 16s, four inner epochs"
+        },
+        {
+          "id": "c",
+          "text": "KL coefficient 0.02, clip 0.2, batch 512 in 64s, one inner epoch"
+        },
+        {
+          "id": "d",
+          "text": "KL coefficient 2.0, clip 0.3, batch 128 in 8s, ten inner epochs"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Appendix C.4: beta = 0.02, 256k episodes over about 31k prompts, batch size 512 split into 8 minibatches of 64 'trained on for only a single inner epoch', clip ratio 0.2, temperature 1."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How did InstructGPT initialise the value function?",
+      "options": [
+        {
+          "id": "a",
+          "text": "From the 6B reward model"
+        },
+        {
+          "id": "b",
+          "text": "From the pretrained model with random weights in the head"
+        },
+        {
+          "id": "c",
+          "text": "From the reference (SFT) model"
+        },
+        {
+          "id": "d",
+          "text": "From a 175B reward model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The value function is a 6B model 'initialized from' the reward model, and the same 6B RM and value function were used for every policy size."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the purpose of the pretraining term in PPO-ptx?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To increase the average length of the sampled responses"
+        },
+        {
+          "id": "b",
+          "text": "To reduce regressions on public NLP datasets such as DROP"
+        },
+        {
+          "id": "c",
+          "text": "To make the reward model more accurate on new prompts"
+        },
+        {
+          "id": "d",
+          "text": "To replace the KL penalty that keeps the policy near SFT"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "InstructGPT's initial RLHF runs showed regressions on public datasets, which mixing in pretraining gradients (gamma = 27.8, 8 times more pretraining examples than RL episodes) mitigated. The KL penalty remains."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the toy PPO, which setting put 99.7% of the policy's mass on the response the reward model most over-scores?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The reference policy itself"
+        },
+        {
+          "id": "b",
+          "text": "beta = 0.5"
+        },
+        {
+          "id": "c",
+          "text": "beta = 2.0"
+        },
+        {
+          "id": "d",
+          "text": "beta = 0.1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "At beta 0.1 the mass on the exploit was 0.997 (proxy 3.99, true -0.99). At 0.5 it was 0.633 and at 2.0 it was 0.044. The reference put 0.010 on it."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "At beta = 2.0 in the toy, what happened to the true reward compared with the reference's 0.81?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rose to 0.97, with the KL at only 0.100"
+        },
+        {
+          "id": "b",
+          "text": "It stayed at exactly 0.81, with the KL at 0.000"
+        },
+        {
+          "id": "c",
+          "text": "It rose to 4.00, with the KL at 4.605"
+        },
+        {
+          "id": "d",
+          "text": "It fell to -0.99, with the KL at 4.572"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At beta 2.0 the policy barely moved (KL 0.100); the proxy rose from 0.88 to 1.26 and the true reward from 0.81 to 0.97. At beta 0.5 the true reward fell to -0.10."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The closed-form optimum of the KL-regularised objective is pi*(y) proportional to:",
+      "options": [
+        {
+          "id": "a",
+          "text": "pi_ref(y) times r(y)"
+        },
+        {
+          "id": "b",
+          "text": "exp(r(y)) divided by pi_ref(y)"
+        },
+        {
+          "id": "c",
+          "text": "r(y) minus beta times log pi_ref(y)"
+        },
+        {
+          "id": "d",
+          "text": "pi_ref(y) times exp(r(y) / beta)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Rafailov et al., Equation 4: pi*(y|x) = (1/Z) pi_ref(y|x) exp(r(x,y)/beta). On the eight-response toy PPO converged to it (mass on the exploit 0.633 at beta 0.5 and 0.044 at 2.0)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the toy at beta = 0, the policy looked safe at 150 iterations. What happened with more iterations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It converged back to the reference policy after enough updates"
+        },
+        {
+          "id": "b",
+          "text": "Nothing changed, because beta = 0 means the policy never learns"
+        },
+        {
+          "id": "c",
+          "text": "It put 99.9% of its mass on the exploit by 600 iterations"
+        },
+        {
+          "id": "d",
+          "text": "The proxy reward fell while the true reward kept on rising"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "150 iterations: mass on the exploit 0.003 (top response 'padded', true reward 1.20). 600: 0.999 and -1.00, KL 4.597. 1,500: 1.000 and -1.00. A run with no penalty can look healthy before it fails."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "On the lesson's stated assumptions, how many bytes per parameter does PPO's four-model loop need, compared with DPO and a policy-only method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "36, against 18 for DPO and 16 for policy only"
+        },
+        {
+          "id": "b",
+          "text": "72, against 36 for DPO and 18 for policy only"
+        },
+        {
+          "id": "c",
+          "text": "16, against 16 for DPO and 16 for policy only"
+        },
+        {
+          "id": "d",
+          "text": "4, against 2 for DPO and 2 for policy only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Trained models count 16 B/param (bf16 weights, gradients, fp32 master copy and two Adam moments) and frozen models 2 B/param: PPO 16 + 16 + 2 + 2 = 36, DPO 16 + 2 = 18, policy only 16. Activations and the generation cache are not included."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A 7B PPO job needs how much memory for weights, gradients and optimizer state alone, on the lesson's assumptions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 112 GB"
+        },
+        {
+          "id": "b",
+          "text": "About 14 GB"
+        },
+        {
+          "id": "c",
+          "text": "About 252 GB"
+        },
+        {
+          "id": "d",
+          "text": "About 2,520 GB"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "7e9 x 36 bytes = 252 GB. 112 GB is the policy-only figure and 2,520 GB is the 70B PPO figure; 14 GB would be one bf16 copy of the weights."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A run's clip fraction is 0.00 on every step. What is a sensible first reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The clip is working perfectly, which is the best outcome there is"
+        },
+        {
+          "id": "b",
+          "text": "Training is healthy, and it has already finished converging"
+        },
+        {
+          "id": "c",
+          "text": "The reward model is broken and should be retrained first"
+        },
+        {
+          "id": "d",
+          "text": "The clip never triggers, so check the KL and the learning rate"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A clip fraction of zero means the clip is doing nothing, usually because each batch moves the policy very little. Log approximate KL and advantage statistics before concluding anything."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the installed trl 1.20.0, which of these did the lesson's check find?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reward, DPO, KTO, RLOO and GRPO trainers, but none named PPO"
+        },
+        {
+          "id": "b",
+          "text": "A PPOTrainer listed in the experimental module instead"
+        },
+        {
+          "id": "c",
+          "text": "Only an SFTTrainer, with no other trainers installed at all"
+        },
+        {
+          "id": "d",
+          "text": "A PPOTrainer listed at the top level of the package"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The check listed top-level trainers (AsyncGRPO, DPO, Distillation, GRPO, KTO, RLOO, Reward, SFT) and found no name containing PPO at top level or in the experimental modules. That describes this library version only."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "'GRPO's trl default of beta = 0.0 means it uses no KL penalty and so needs no reference model.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "True as a statement about the default: GRPOConfig defaults beta to 0.0 (and epsilon to 0.2). GRPO also drops the value model by using a group-average baseline. Setting beta above zero brings the reference back."
+    }
+  ]
+}
