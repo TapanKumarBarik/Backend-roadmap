@@ -1,11 +1,7 @@
 # 35 · In-Memory File System (`mkdir`, `ls`, `cd`, `cat`)
 
-> **Prerequisites:** [07 · Structural Patterns (Composite)](../07-structural-patterns/README.md), [08 · Behavioral I (Command)](../08-behavioral-patterns-i/README.md)  
-> **Reading time:** ~30 minutes  
-> **Audience:** Senior/Staff LLD machine-coding rounds
-
-> [!NOTE]
-> **In one line:** Model `File` and `Directory` under one **`Node`** abstraction (**Composite pattern**), resolve `/a/b/c` paths cleanly, and isolate operations as **Commands** if undo or permissions are requested.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 35 · 30 minutes** · Prerequisites: [07 · Structural Patterns (Composite)](../07-structural-patterns/README.md), [08 · Behavioral I (Command)](../08-behavioral-patterns-i/README.md)
 
 > [!sixty]
 > 1. `File` and `Directory` share one `Node` idea (the **Composite** pattern), so a directory's size is just the sum of its children.
@@ -13,6 +9,9 @@
 > 3. Absolute paths start at the root; relative paths start at the current directory.
 > 4. A missing name raises `FileNotFoundError`; walking into a file raises too.
 > 5. `cd` must refuse a file; `ls` should return names in a stable order.
+
+> [!TIP]
+> **Study pack** · [Case 35 · A file in the middle of a path · PDF](/notes/lld-study-pack/lld-machine-coding-extensions.pdf)
 
 ---
 

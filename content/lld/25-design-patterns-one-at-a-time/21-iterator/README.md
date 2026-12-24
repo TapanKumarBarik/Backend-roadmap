@@ -12,6 +12,9 @@
 > 4. An exhausted iterator stays empty; do not reuse it.
 > 5. Do not modify a collection while iterating it.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 21 · PDF](/notes/lld-study-pack/pattern-21-iterator.pdf)
+
 ## Roadmap
 
 Iterator gives sequential access to a collection without exposing its internals. In Python that is `__iter__` and `__next__` or a generator, in C# it is `IEnumerable` and `yield`. The interview points are laziness and modification during iteration.

@@ -12,6 +12,9 @@
 > 4. Python checks `Protocol` by shape and `ABC` by inheritance; an ABC with a missing method cannot be instantiated.
 > 5. Do not answer with keywords: C# 8 added default interface methods, so say coupling and evolution.
 
+> [!TIP]
+> **Study pack** · [Case 24.03 · A narrow interface for storage · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 "Abstract class or interface?" sounds like a keyword question, but the interviewer wants a design reason. An interface says what something **can do**; an abstract class says what something **is** and shares real code. This lecture gives you a decision rule, the Python version (`Protocol` against `ABC`) and the C# version.

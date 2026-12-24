@@ -12,6 +12,9 @@
 > 4. A task scheduled in the past runs on the next pass.
 > 5. Use a monotonic clock, not wall time, so a clock jump does not fire everything.
 
+> [!TIP]
+> **Study pack** · [Case 37.02 · Equal deadlines in a scheduler · PDF](/notes/lld-study-pack/lld-machine-coding-extensions.pdf)
+
 ## Roadmap
 
 A scheduler runs a job later, or again and again. The core is small, a **min-heap keyed by run time**, but the interview follow-ups are not: two jobs at the same time, a job in the past, cancelling one, and a clock that jumps. This lecture builds the heap and the dispatcher.

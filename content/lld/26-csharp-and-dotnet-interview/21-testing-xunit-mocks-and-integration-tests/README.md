@@ -1,16 +1,67 @@
-# Lesson 21: Testing: xUnit, Mocks and Integration Tests
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 21 of 22**
 
-> **Prerequisites:** [EF Core Interview Questions](../20-ef-core-interview-questions/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.21 · Testing: xUnit, Mocks and Integration Tests
 
-> [!NOTE]
-> **In one line:** Unit tests isolate logic using **fakes/mocks** behind interfaces; **integration tests** run the real pipeline with `WebApplicationFactory` and a test database (in-memory SQLite or Testcontainers).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.21 · 18 minutes** · Prerequisites: [EF Core Interview Questions](../20-ef-core-interview-questions/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. A stub supplies a known dependency response.
+> 2. A spy lets a test inspect externally relevant interactions.
+> 3. A fixed time removes waiting and scheduling variability.
+> 4. A test host exercises the configured request pipeline.
+> 5. A theory runs the same test logic over supplied data.
 
 > [!TIP]
-> **The One Rule of Backend Testing:** Unit test domain rules and business calculations with lightweight test doubles (favoring stubs and fakes over brittle interaction mocks); and test the HTTP pipeline, authorization, and data persistence using `WebApplicationFactory` paired with real database containers via **Testcontainers**—never mock `DbContext` or query providers.
+> **Study pack** · [ASP.NET Core and data access · PDF](/notes/lld-study-pack/dotnet-backend-interviews.pdf) · Case 21 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A discount expires at minute sixty. The team wants to prove the sender is never invoked once the discount has expired. How do you test the exact boundary?
+
+> [!key] A stub supplies a known dependency response. A fixed time removes waiting and scheduling variability.
+
+## A puzzle · A test that never sleeps
+
+![Clock → Expiry rule → Send count](images/interview-trace.svg)
+
+```csharp
+var clock = new FixedClock(60);
+var calls = new List<int>();
+if (clock.Now < 60) calls.Add(7);
+Console.WriteLine(calls.Count);
+
+record FixedClock(int Now);
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+0
+```
+
+The fixed clock supplies exactly sixty and the strict comparison fails. The list is a spy that records the IDs sent. This exercise isolates the decision before testing a full HTTP endpoint.
+
+</details>
+
+### Change one thing
+
+Set the clock to minute 59. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+1
+```
+
+The order qualifies just before expiry and the spy records one call.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 21` from the project directory with the .NET 10 SDK. Compare `Lab21A.cs` and `Lab21B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] Why does checking only the response text miss a defect?
+> A handler might return the correct message while still issuing a send. Verify the externally important side effect too.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -569,6 +620,23 @@ Time/Random/IO behind interfaces (TimeProvider)
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab21 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Testability: A Fake Clock and a TTL Cache That Uses It](/practice/code/test41-fake-clock-ttl/) — Write a FakeClock that tests can move by hand and a cache that asks an injected clock for the time, so expiry is tested without sleeping.
+- [Testability: Write a Spy Test Double](/practice/code/test41-spy-double/) — Build a small test double that records every call, plays scripted answers and failures, and can check what it was called with.
+- [Testability: Retry With Backoff, Tested Without Waiting](/practice/code/test41-retry-injected-sleep/) — Write a retry helper that gets its sleep function as an argument, so a test can check the delays without waiting for them.
+
+## Quiz
+
+[Take the eight-question quiz · A test that never sleeps](/practice/quiz/lld-dotnet-21/)
+
+> [!check]
+> - What does a stub usually provide?
+> - Which test covers routing and middleware together?
+> - Why does checking only the response text miss a defect?
 
 ## 8. Sources & Further Reading
 

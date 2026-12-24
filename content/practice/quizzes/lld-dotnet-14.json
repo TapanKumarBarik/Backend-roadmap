@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 14 · The health check that skipped a log",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/14-middleware-pipeline-use-run-map/README.md",
+  "description": "A request logger prints an entry and an exit around an endpoint. Why can the health path produce only the entry?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which operation can continue the pipeline?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calling the next delegate"
+        },
+        {
+          "id": "b",
+          "text": "Returning immediately"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A middleware component controls whether downstream work runs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do successful nested calls unwind?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In registration order again"
+        },
+        {
+          "id": "b",
+          "text": "In reverse order"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Code following await next runs as each inner call completes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is terminal middleware?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A component required to call next twice"
+        },
+        {
+          "id": "b",
+          "text": "A delegate with no next stage"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A terminal handler ends the downstream chain."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is Map useful for in a middleware pipeline?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Registering a singleton"
+        },
+        {
+          "id": "b",
+          "text": "Branching by path"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A matching path can be dispatched to a dedicated branch."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why place exception handling early?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To rebuild the service provider"
+        },
+        {
+          "id": "b",
+          "text": "To surround later stages"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An outer handler can observe failures in components it invokes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How can you prove the health branch skipped the terminal handler?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Check only the outer entry log"
+        },
+        {
+          "id": "b",
+          "text": "Record the number of terminal calls"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use a counting terminal delegate. Assert one call for the orders path and zero for the health path, alongside the expected trace."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Middleware prints in, awaits a terminal delegate that prints handler, then prints out. Trace an ordinary request. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "in → handler → out"
+        },
+        {
+          "id": "b",
+          "text": "in"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The orders path reaches the terminal delegate. Its completed task returns control to the component that called next. The outer code then prints out."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Middleware prints in and returns early for a health request before calling the handler or printing out. Trace the health request. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "in → handler → out"
+        },
+        {
+          "id": "b",
+          "text": "in"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The early return exits the outer component before either the endpoint or the final log. The lab traces control flow without serving a network request."
+    }
+  ]
+}

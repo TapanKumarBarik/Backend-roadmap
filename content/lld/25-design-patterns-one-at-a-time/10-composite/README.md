@@ -12,6 +12,9 @@
 > 4. An empty group must still answer correctly (`0`).
 > 5. Use it for trees: file systems, menus, org charts, expression trees.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 10 · PDF](/notes/lld-study-pack/pattern-10-composite.pdf)
+
 ## Roadmap
 
 Composite lets a client treat a single item and a group the same way: a file or a folder, a menu or a submenu. The client never asks "leaf or group?".

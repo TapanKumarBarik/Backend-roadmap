@@ -12,6 +12,9 @@
 > 4. Class diagrams show structure; sequence diagrams show behaviour over time.
 > 5. Mermaid text can be generated from a simple model, so the diagram stays honest.
 
+> [!TIP]
+> **Study pack** · [UML relationships · shared guide · PDF](/notes/lld-study-pack/oop-05-uml-class-diagram-relationships.pdf)
+
 ## Roadmap
 
 In an interview you rarely get a diagram; you get a paragraph. The noun-and-verb method turns it into classes and relationships in a few minutes, and a **sequence diagram** then shows one scenario over time.

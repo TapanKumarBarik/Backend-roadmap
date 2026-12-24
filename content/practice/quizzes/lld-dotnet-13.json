@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 13 · Two rates and one provider",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/13-aspnet-core-startup-program-cs/README.md",
+  "description": "A developer builds a service provider before registering an updated price. Does the earlier provider see the later registration?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where are services usually registered in minimal hosting?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After the first request"
+        },
+        {
+          "id": "b",
+          "text": "On the builder before Build"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The builder collects registrations for the application service provider."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which call builds the application?",
+      "options": [
+        {
+          "id": "a",
+          "text": "app.MapGet()"
+        },
+        {
+          "id": "b",
+          "text": "builder.Build()"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Build creates the application and its provider."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does mapping a route do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Immediately perform an HTTP request"
+        },
+        {
+          "id": "b",
+          "text": "Register an endpoint"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mapping supplies rules and a handler for later requests."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which step normally starts serving traffic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adding an options object"
+        },
+        {
+          "id": "b",
+          "text": "Run or RunAsync on the host"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The host manages server startup and shutdown."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why avoid building a second provider during registration?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It disables type checking"
+        },
+        {
+          "id": "b",
+          "text": "It can duplicate singleton instances"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Separate root containers have separate lifetime caches."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How could a singleton implementation be constructed twice at startup?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two callers requested it from one normal singleton registration"
+        },
+        {
+          "id": "b",
+          "text": "Two independent providers were built"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two independent root providers can each create their own instance from an implementation registration. Inspect how many providers were built."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Build the default provider after registering Rate 10. Then add Rate 20 to the original service collection. Resolve one Rate from the first provider. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The provider was built from the registrations available at construction. Adding another Rate to the collection afterward leaves that provider unchanged. The lab isolates the container step of application startup."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Register Rate 10 followed by Rate 20, build the default provider and resolve one Rate. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Resolving a single Rate returns the last registration in the built-in container. Resolving the full sequence would expose both."
+    }
+  ]
+}

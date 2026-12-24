@@ -12,6 +12,9 @@
 > 4. Illegal actions are answered by the state (a message or an error), not by the caller.
 > 5. Skip it for two states and one transition; an enum is enough.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 19 · PDF](/notes/lld-study-pack/pattern-19-state.pdf)
+
 ## Roadmap
 
 State replaces giant `if status == ...` blocks. The object delegates to a **state object**, so each state is a class and each knows the legal moves.

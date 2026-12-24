@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 21 · A test that never sleeps",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/21-testing-xunit-mocks-and-integration-tests/README.md",
+  "description": "A discount expires at minute sixty. The team wants to prove the sender is never invoked once the discount has expired. How do you test the exact boundary?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a stub usually provide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An entire production deployment"
+        },
+        {
+          "id": "b",
+          "text": "A controlled answer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A stub supplies a known dependency response."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a spy record?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calls and arguments"
+        },
+        {
+          "id": "b",
+          "text": "The compiler version only"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A spy lets a test inspect externally relevant interactions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why inject a clock?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To test boundaries deterministically"
+        },
+        {
+          "id": "b",
+          "text": "To make time advance faster"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A fixed time removes waiting and scheduling variability."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which test covers routing and middleware together?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A direct call to a pure function"
+        },
+        {
+          "id": "b",
+          "text": "An integration test using a test host"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A test host exercises the configured request pipeline."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does an xUnit Theory support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Several input cases for one test"
+        },
+        {
+          "id": "b",
+          "text": "Only a test without parameters"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A theory runs the same test logic over supplied data."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What catches a duplicate email when the response text is unchanged?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Verify the sender’s calls"
+        },
+        {
+          "id": "b",
+          "text": "Check only the response text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A handler might return the correct message while still issuing a send. Verify the externally important side effect too."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A sender runs once only when the minute is below 60. Count sends at minute 60. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The fixed clock supplies exactly sixty and the strict comparison fails. The list is a spy that records the IDs sent. This exercise isolates the decision before testing a full HTTP endpoint."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A sender runs once only when the minute is below 60. Count sends at minute 59. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The order qualifies just before expiry and the spy records one call."
+    }
+  ]
+}

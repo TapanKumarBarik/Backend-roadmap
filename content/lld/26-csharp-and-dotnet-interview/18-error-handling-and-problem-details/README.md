@@ -1,16 +1,67 @@
-# Lesson 18: Error Handling and ProblemDetails
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 18 of 22**
 
-> **Prerequisites:** [Configuration, Logging and Environments](../17-configuration-logging-and-environments/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.18 · Error Handling and ProblemDetails
 
-> [!NOTE]
-> **In one line:** Handle errors once, centrally: exception-handling middleware (or `IExceptionHandler`) converts failures into **RFC 9457 `ProblemDetails`** with the right status code, hiding stack traces in production.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.18 · 18 minutes** · Prerequisites: [Configuration, Logging and Environments](../17-configuration-logging-and-environments/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. Clients can process errors using documented fields.
+> 2. The transport status and error document should tell the same story.
+> 3. Keep diagnostic internals in restricted logs.
+> 4. An unexpected failure should not look like a successful request.
+> 5. An error handler must account for responses that have already started.
 
 > [!TIP]
-> **The One Rule of Error Handling:** Exceptions are reserved for exceptional failures, not expected business control flow; handle them centrally at the top of the HTTP pipeline using modern .NET 8+ `IExceptionHandler` and `app.UseExceptionHandler()`, emitting standardized RFC 9457 `ProblemDetails` with unique trace IDs and sanitized machine-readable error codes—never leaking internal stack traces or database schemas to public API consumers.
+> **Study pack** · [ASP.NET Core and data access · PDF](/notes/lld-study-pack/dotnet-backend-interviews.pdf) · Case 18 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A client needs to distinguish an order that does not exist from a server failure. Should the response expose the exception message?
+
+> [!key] Clients can process errors using documented fields. Keep diagnostic internals in restricted logs.
+
+## A puzzle · A missing order and a broken server
+
+![Failure → Classify → Public error](images/interview-trace.svg)
+
+```csharp
+using Microsoft.AspNetCore.Mvc;
+Exception failure = new KeyNotFoundException();
+var problem = failure is KeyNotFoundException
+    ? new ProblemDetails { Status = 404, Title = "Order missing" }
+    : new ProblemDetails { Status = 500, Title = "Unexpected error" };
+Console.WriteLine($"{problem.Status} {problem.Title}");
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+404 Order missing
+```
+
+The lab maps a known missing-order failure to a public title and status. It constructs a ProblemDetails object in memory. A host must still set the matching HTTP status and serialize the body.
+
+</details>
+
+### Change one thing
+
+Replace the known missing-key error with an unexpected operation error. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+500 Unexpected error
+```
+
+The generic branch chooses a safe title and a server error status. No internal exception text is disclosed.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 18` from the project directory with the .NET 10 SDK. Compare `Lab18A.cs` and `Lab18B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] Why test the actual HTTP response as well as the mapper?
+> A mapper can produce status 404 inside the body while a misconfigured endpoint sends HTTP 200. Verify both in an integration test.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -570,6 +621,23 @@ Don't catch-all in controllers; let the handler log once
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab18 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Chain: Loggers That May Stop the Message](/practice/code/chain-log-levels/) — Offer each message to loggers in order; a logger handles it if the level is high enough, and a stopping logger ends the chain.
+- [Make the Retry Client Testable](/practice/code/lld-testable-retry-client/) — Refactor an API client that sleeps, rolls random jitter and calls the network itself so its transport, sleep and randomness can be injected.
+- [Idempotency With In-Flight Duplicates](/practice/code/lld-idempotency-store/) — Make a request safe to retry: replay finished results, report in-progress duplicates, reject key reuse and let failures be retried.
+
+## Quiz
+
+[Take the eight-question quiz · A missing order and a broken server](/practice/quiz/lld-dotnet-18/)
+
+> [!check]
+> - What is the purpose of ProblemDetails?
+> - Which response typically fits an unexpected server failure?
+> - Why test the actual HTTP response as well as the mapper?
 
 ## 8. Sources & Further Reading
 

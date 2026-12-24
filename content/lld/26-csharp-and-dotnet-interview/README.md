@@ -15,6 +15,14 @@
 
 ---
 
+## Study packs and runnable labs
+
+- [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Cases 01–12. Trace object copies, deferred queries, disposal and async completion.
+- [ASP.NET Core and data access · PDF](/notes/lld-study-pack/dotnet-backend-interviews.pdf) · Cases 13–22. Compare service lifetimes, request paths, identity and persistence.
+- [Download the 22 C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) · Extract the project and run `dotnet run -- 14` with the .NET 10 SDK to compare the two middleware paths. Omit the number to run every example.
+
+Each lesson includes a prediction exercise, a second version with one change, a scored quiz and related design problems in the Python editor.
+
 ## 1. The smell: how .NET interviews are structured
 
 Most .NET loops have three blocks:

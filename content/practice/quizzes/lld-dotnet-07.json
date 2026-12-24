@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 07 · One filter and two totals",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/07-collections-linq-and-deferred-execution/README.md",
+  "description": "An orders dashboard computes a total twice. The filter variable is unchanged. Why does its total fall?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When does a LINQ-to-Objects Where predicate typically run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "During enumeration"
+        },
+        {
+          "id": "b",
+          "text": "When the variable is declared"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Deferred operations keep the source and a recipe until consumed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which operation materialises results?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ToList"
+        },
+        {
+          "id": "b",
+          "text": "Where"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Materialisation captures the current sequence into a new collection."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a second Sum on a deferred projection do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return a guaranteed cached total"
+        },
+        {
+          "id": "b",
+          "text": "Enumerate again"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Repeated terminal operations can repeat work and side effects."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which interface can describe queries to a provider?",
+      "options": [
+        {
+          "id": "a",
+          "text": "IQueryable"
+        },
+        {
+          "id": "b",
+          "text": "IDisposable"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A query provider may translate expression trees to a database query."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Does ToList deep-copy every referenced object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Yes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It snapshots membership while retaining references to the same elements."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A caller needs only the first matching item. What avoids reading unnecessary later rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Short-circuit after the match"
+        },
+        {
+          "id": "b",
+          "text": "Buffer every matching item first"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If a caller needs only the first qualifying row, buffering a large sequence wastes work. A short-circuiting operation can stop sooner."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Filter 4 and 10 for values at least 10 using deferred Where. Add 20, sum, remove 10 and sum again. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "30 → 20"
+        },
+        {
+          "id": "b",
+          "text": "10 → 10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Where stores a recipe over the original list. The first Sum sees both qualifying orders. The second sees the list after ten was removed. Neither enumeration includes four."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Filter 4 and 10 for values at least 10 and call ToList. Add 20 to the source, sum the snapshot, remove 10 from the source and sum the snapshot again. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10 → 10"
+        },
+        {
+          "id": "b",
+          "text": "30 → 20"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The snapshot contains just ten. Both sums now read the same membership."
+    }
+  ]
+}

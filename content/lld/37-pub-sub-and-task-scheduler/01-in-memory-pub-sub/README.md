@@ -12,6 +12,9 @@
 > 4. Publishing to a topic with no subscribers is not an error.
 > 5. For slow handlers, give each subscriber its own queue so one cannot hold up the rest.
 
+> [!TIP]
+> **Study pack** · [Case 37.01 · Unsubscribe during delivery · PDF](/notes/lld-study-pack/lld-machine-coding-extensions.pdf)
+
 ## Roadmap
 
 Pub-sub decouples the code that says something happened from the code that reacts. The interview risk is not the happy path, it is **one slow or failing subscriber**. This lecture builds topics and delivery, then isolates consumers so one bad handler cannot hurt the rest.

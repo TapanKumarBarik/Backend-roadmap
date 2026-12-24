@@ -12,6 +12,9 @@
 > 4. Define your own exception classes for your domain.
 > 5. Do not use exceptions for ordinary control flow in hot paths; check first or use `dict.get`.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 Raise **specific** exceptions at the point of failure, catch only what you can **handle**, translate low-level errors into domain errors with `raise NewError(...) from err` (so the cause is kept), and let everything else propagate to one boundary that logs and responds.

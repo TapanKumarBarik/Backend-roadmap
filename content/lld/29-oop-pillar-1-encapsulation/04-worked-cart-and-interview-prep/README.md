@@ -12,6 +12,9 @@
 > 4. Return copies of internal data so editing the result cannot change the cart.
 > 5. Explain it in order: invariants, the methods that guard them, what is exposed.
 
+> [!TIP]
+> **Study pack** · [Encapsulation · shared guide · PDF](/notes/lld-study-pack/oop-01-encapsulation.pdf)
+
 ## Roadmap
 
 This is the lecture where the whole pillar comes together. You build a shopping cart that guards its own rules, meet the edge cases interviewers push on, list the anti-patterns, and finish with a wallet mini-project and the interview answers.

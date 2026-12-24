@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 11 · Two attempts at the last seat",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/11-threading-locks-and-thread-safety/README.md",
+  "description": "Two requests try to claim the last seat. How can each request tell whether it won using only the result of one atomic operation?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can a shared increment lose updates?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It combines a read and a write"
+        },
+        {
+          "id": "b",
+          "text": "Integers have no representation for one"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two workers may read the same old value before either writes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which primitive supports an atomic conditional replacement?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Interlocked.CompareExchange"
+        },
+        {
+          "id": "b",
+          "text": "Thread.Sleep"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "CompareExchange compares and conditionally replaces in one operation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does CompareExchange return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The previous value"
+        },
+        {
+          "id": "b",
+          "text": "Always the new value"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Success is determined by comparing the returned value with the expected value."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How can two locks avoid a circular wait?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sleep between acquisitions"
+        },
+        {
+          "id": "b",
+          "text": "Use one acquisition order"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A common order removes the reversed acquisition pattern."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "May a normal C# lock body contain await?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Yes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For asynchronous exclusion consider a semaphore with WaitAsync and release in finally."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A seat count ends at zero. What identifies the successful claim?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each attempt’s returned previous value"
+        },
+        {
+          "id": "b",
+          "text": "The final count alone"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No. Both callers can observe zero after the winning update. Use the previous value returned by each attempt."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "One seat is available. Two calls each replace 1 with 0 if possible. Print both previous values and the final count. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 0 0"
+        },
+        {
+          "id": "b",
+          "text": "0 0 0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each operation tries to replace one with zero. The first sees one and succeeds. The second sees zero, so it leaves the value alone. The printed values are both old values followed by the final state."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "No seats are available. Two calls each replace 1 with 0 if possible. Print both previous values and the final count. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 0 0"
+        },
+        {
+          "id": "b",
+          "text": "1 0 0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both comparisons fail and neither caller should issue a ticket."
+    }
+  ]
+}

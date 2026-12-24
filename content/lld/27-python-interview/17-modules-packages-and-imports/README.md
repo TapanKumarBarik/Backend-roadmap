@@ -12,6 +12,9 @@
 > 4. Circular imports happen when two modules import each other at the top; fix with a late import or by restructuring.
 > 5. Imports are searched in `sys.path` order.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 `import x` finds a module (via `sys.modules` cache, then `sys.path` finders), **executes its file once**, binds the resulting module object to a name, and caches it — so module-level code runs once per process and a module is effectively a singleton.

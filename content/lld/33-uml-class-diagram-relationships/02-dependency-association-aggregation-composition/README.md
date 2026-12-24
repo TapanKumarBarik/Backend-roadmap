@@ -12,6 +12,9 @@
 > 4. **Composition** (filled diamond): the whole **owns** the parts; they die with it.
 > 5. Test with one question: if the whole is deleted, do the parts still exist?
 
+> [!TIP]
+> **Study pack** · [UML relationships · shared guide · PDF](/notes/lld-study-pack/oop-05-uml-class-diagram-relationships.pdf)
+
 ## Roadmap
 
 Four of the six UML relationships are about **who knows whom and who owns whom**. They look alike on paper and are easy to mix up, so this lecture gives you one question to ask for each and the code each one produces.

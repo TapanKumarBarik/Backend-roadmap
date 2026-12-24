@@ -1,16 +1,75 @@
-# Lesson 05: Delegates, Events and Lambdas
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 5 of 22**
 
-> **Prerequisites:** [Parameters: ref, out, in and params](../04-parameters-ref-out-in-and-params/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.5 · Delegates, Events and Lambdas
 
-> [!NOTE]
-> **In one line:** A **delegate** is a type-safe function pointer, an **event** is a delegate that outsiders can only subscribe to (not invoke or overwrite), and a **lambda** closure captures the *variable*, not its value.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.5 · 18 minutes** · Prerequisites: [Parameters: ref, out, in and params](../04-parameters-ref-out-in-and-params/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. A delegate specifies the arguments and return type a callback accepts.
+> 2. Subscribers can add or remove handlers through the public event.
+> 3. A lambda can observe changes made to a captured local.
+> 4. Each subscription adds an entry to the invocation list.
+> 5. A long-lived publisher can keep subscriber objects reachable.
 
 > [!TIP]
-> **The One Rule of Callbacks in C#:** A `delegate` is a type-safe object-oriented function pointer (`_target` + `_methodPtr`); an `event` is a compiler-enforced access encapsulation restricting multicast delegate invocation strictly to the declaring class, preventing external callers from clearing subscribers (`= null`) or falsely raising the notification; a closure lifts captured local variables into fields of a compiler-generated heap class.
+> **Study pack** · [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Case 05 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A receipt service subscribes on every reconnect. Why does it still send mail after one unsubscribe?
+
+> [!key] A delegate specifies the arguments and return type a callback accepts. A lambda can observe changes made to a captured local.
+
+## A puzzle · The email that survived removal
+
+![Subscribe twice → Remove once → Publish](images/interview-trace.svg)
+
+```csharp
+var feed = new Feed();
+int sent = 0;
+Action email = () => sent++;
+feed.Paid += email;
+feed.Paid += email;
+feed.Paid -= email;
+feed.Publish();
+Console.WriteLine(sent);
+
+class Feed
+{
+    public event Action? Paid;
+    public void Publish() => Paid?.Invoke();
+}
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+1
+```
+
+The same delegate is added twice. Removal takes out one matching entry. The remaining callback increments the captured counter when the event is raised.
+
+</details>
+
+### Change one thing
+
+Remove the same handler a second time before publishing. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+0
+```
+
+Both registrations are gone. The null-conditional invocation does nothing when there are no subscribers.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 5` from the project directory with the .NET 10 SDK. Compare `Lab05A.cs` and `Lab05B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] Why might a newly typed lambda fail to unregister the listener?
+> A new lambda expression can produce a different delegate. Retain the original delegate and use it for both operations.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -475,6 +534,23 @@ Observer pattern in the language
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab05 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Event Bus](/practice/code/event-bus/) — A small publish/subscribe bus: ordered subscribers, unsubscribe handles, and errors collected, not thrown.
+- [Stock Ticker Observers](/practice/code/lld-stock-ticker/) — Build a price feed with observers that can unsubscribe, subscribe to all symbols, fail on their own and change the list while it is being notified.
+- [Notifications: The Second Request With the Same Key Sends Nothing](/practice/code/notify-idempotent-sender/) — Wrap a send function so a repeated idempotency key returns the first result without sending again, and so a failed send leaves the key free to retry.
+
+## Quiz
+
+[Take the eight-question quiz · The email that survived removal](/practice/quiz/lld-dotnet-05/)
+
+> [!check]
+> - What fixes the valid signature of a callback?
+> - Can one handler be registered twice?
+> - Why might a newly typed lambda fail to unregister the listener?
 
 ## 8. Sources & Further Reading
 

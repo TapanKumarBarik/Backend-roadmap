@@ -1,16 +1,65 @@
-# Lesson 04: Parameters: ref, out, in and params
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 4 of 22**
 
-> **Prerequisites:** [Strings, Constants and Immutability](../03-strings-constants-and-immutability/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.4 · Parameters: ref, out, in and params
 
-> [!NOTE]
-> **In one line:** Arguments are **passed by value** by default (references are copied, not the object); `ref` passes a variable by reference, `out` requires the callee to assign it, and `in` is a read-only reference.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.4 · 18 minutes** · Prerequisites: [Strings, Constants and Immutability](../03-strings-constants-and-immutability/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. For a class the value being passed is a reference.
+> 2. A ref parameter aliases an existing assigned variable.
+> 3. The method supplies the result through the output argument.
+> 4. A readonly reference does not freeze an object graph.
+> 5. A params parameter comes last in the parameter list.
 
 > [!TIP]
-> **The One Rule of Method Parameters:** In C#, all arguments are passed by value by default—passing a reference type passes a *copy of the reference pointer*; using `ref`, `out`, or `in` passes a managed reference (pointer-to-storage-location) directly to the caller's variable on the stack, enabling caller variable reassignment or zero-copy readonly performance.
+> **Study pack** · [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Case 04 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A stock reservation decrements an integer inside a helper. Why does the next check still allow four units?
+
+> [!key] For a class the value being passed is a reference. The method supplies the result through the output argument.
+
+## A puzzle · Who owns the remaining stock?
+
+![Stock 4 → Call Reserve → Read stock](images/interview-trace.svg)
+
+```csharp
+int stock = 4;
+Reserve(stock);
+Console.WriteLine(stock);
+static void Reserve(int units) => units--;
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+4
+```
+
+The default parameter is a copy. The decrement changes a local value which disappears on return. Passing an object by value would copy its reference and could still permit mutation of its contents.
+
+</details>
+
+### Change one thing
+
+Mark both the argument and the parameter with ref. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+3
+```
+
+The decrement now writes to the caller’s storage. Both call site and method declaration advertise the alias.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 4` from the project directory with the .NET 10 SDK. Compare `Lab04A.cs` and `Lab04B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] How should a caller handle an out value when TryReserve returns false?
+> Follow the documented failure contract. Assignment on the failure path does not mean a valid reservation was created.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -484,6 +533,23 @@ Python: everything passed by object reference; rebinding never affects caller
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab04 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Bind Arguments to Parameters (the Rules Behind *args and **kwargs)](/practice/code/py-bind-arguments/) — Write the binder that decides which argument goes to which parameter, collects the extras, and rejects the calls Python rejects.
+- [Inventory with Reservations](/practice/code/lld-inventory-reservations/) — Model stock, holds and commits so that nothing is ever oversold and a failed multi-item reservation changes nothing.
+- [Bank Account With Overdraft and Freeze](/practice/code/lld-bank-account/) — Model an account with deposits, withdrawals, an overdraft limit, a freeze switch, an audit history and an all-or-nothing transfer.
+
+## Quiz
+
+[Take the eight-question quiz · Who owns the remaining stock?](/practice/quiz/lld-dotnet-04/)
+
+> [!check]
+> - What is the default parameter mode?
+> - What does an in parameter restrict?
+> - How should a caller handle an out value when TryReserve returns false?
 
 ## 8. Sources & Further Reading
 

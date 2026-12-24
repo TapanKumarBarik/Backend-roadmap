@@ -12,6 +12,9 @@
 > 4. Performance comes first from the right data structure: `x in set` is fast, `x in list` is a scan.
 > 5. Measure with `timeit` or a profiler before optimising.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 CPython frees most objects the instant their **reference count** hits zero, and a separate **cycle collector** (`gc`) reclaims groups of objects that only reference each other; performance work means **measuring first** (`timeit`, `cProfile`, `tracemalloc`) and then fixing algorithms, data structures and I/O before touching micro-optimisations.

@@ -12,6 +12,9 @@
 > 4. Cooperative inheritance needs every class to forward unknown keyword arguments.
 > 5. Prefer composition; use multiple inheritance for small mixins.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 Python allows multiple inheritance and orders the base classes with the **C3 linearisation (MRO)**; `super()` doesn't mean "my parent" — it means "the **next class after this one in the MRO of the instance's type**", which is what makes cooperative multiple inheritance work.

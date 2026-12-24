@@ -12,6 +12,9 @@
 > 4. A class that builds its own dependency (`SmtpMailer()` inside) cannot be tested without the network.
 > 5. Answer each letter with a violation, the fix, and the trade-off.
 
+> [!TIP]
+> **Study pack** · [Case 24.09 · Cohesion in an invoice service · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 SOLID is easy to recite and hard to answer well. The version interviewers like is **smell, fix, trade-off** for each letter, with coupling and cohesion as the goal behind all five. This lecture gives you one small answer per letter, built around the same example so you can say it in a minute.

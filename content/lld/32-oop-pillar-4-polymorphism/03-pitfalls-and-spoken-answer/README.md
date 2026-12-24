@@ -12,6 +12,9 @@
 > 4. Do not rely on the runtime type of an argument to branch behaviour unless necessary.
 > 5. Spoken answer: define it, give one example, name the benefit, name one pitfall.
 
+> [!TIP]
+> **Study pack** · [Polymorphism · shared guide · PDF](/notes/lld-study-pack/oop-04-polymorphism.pdf)
+
 ## Roadmap
 
 Polymorphism fails quietly. A ladder that has not heard of a new subclass returns `?`; an override that accepts less than its parent breaks only when a caller uses the parent's full interface. This lecture lists the pitfalls and ends with the answer you can say out loud.

@@ -12,6 +12,9 @@
 > 4. Shuffle with an injectable random generator so a seed makes it repeatable.
 > 5. Dealing removes cards from the deck, so no card can appear twice.
 
+> [!TIP]
+> **Study pack** · [Case 39.02 · Deal the last hand safely · PDF](/notes/lld-study-pack/lld-machine-coding-extensions.pdf)
+
 ## Roadmap
 
 A deck of cards looks trivial until the follow-ups arrive: "is your shuffle fair?", "how do you make Blackjack and Poker share the deck?", "is an ace high or low?". This lecture makes the card an **immutable value**, shuffles with Fisher-Yates and an injected random source, and moves the scoring rules into a swappable evaluator.

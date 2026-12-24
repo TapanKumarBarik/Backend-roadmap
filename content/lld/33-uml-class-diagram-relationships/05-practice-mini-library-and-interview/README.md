@@ -12,6 +12,9 @@
 > 4. `give_back` frees the book and removes it from the member's loans.
 > 5. Explain it from the diagram: classes, relationships, one scenario.
 
+> [!TIP]
+> **Study pack** · [UML relationships · shared guide · PDF](/notes/lld-study-pack/oop-05-uml-class-diagram-relationships.pdf)
+
 ## Roadmap
 
 This lecture finishes the track with the classic exercise: a small library. You model it before coding, then lend and return books with a loan limit, and report the reason when a lend is refused.

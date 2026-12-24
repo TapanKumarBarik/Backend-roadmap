@@ -12,6 +12,9 @@
 > 4. Empty containers, `0`, `0.0`, `None` are falsy; a string with a space is truthy.
 > 5. Slicing never raises for out-of-range ends: `x[5:]` is `[]`.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 Rapid-fire rounds reward a **short, correct, one-sentence answer plus one example or caveat** — this lesson condenses the whole track into ~80 such answers, plus the "what does this print?" traps interviewers love.

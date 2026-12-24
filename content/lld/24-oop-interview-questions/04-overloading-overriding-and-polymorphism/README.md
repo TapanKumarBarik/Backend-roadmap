@@ -12,6 +12,9 @@
 > 4. In C#, `virtual`/`override` is polymorphic; `new` hides the method and breaks substitution.
 > 5. Say it as: overloading chooses by argument types, overriding chooses by the object.
 
+> [!TIP]
+> **Study pack** · [Case 24.04 · Which method runs? · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 The question "what is the difference between overloading and overriding?" separates people who memorized words from people who know when each choice is made. Overloading is picked from the **argument types**, usually at compile time. Overriding is picked from the **real object**, at run time. Python has no overloading at all, which is a favourite follow-up.

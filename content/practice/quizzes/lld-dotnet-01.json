@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 01 · From source to a price",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/01-how-dotnet-runs-your-code/README.md",
+  "description": "A checkout team sees a slow first quote after deployment. Can the method contain IL even after it has executed?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What normally turns C# into IL?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The C# compiler"
+        },
+        {
+          "id": "b",
+          "text": "The garbage collector"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The compiler emits intermediate language and metadata for an ordinary managed build."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which component manages execution?",
+      "options": [
+        {
+          "id": "a",
+          "text": "CLR"
+        },
+        {
+          "id": "b",
+          "text": "NuGet"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The CLR provides services such as exception handling and garbage collection."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When can the JIT compile a method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only while editing"
+        },
+        {
+          "id": "b",
+          "text": "During execution"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A method can gain native code as the program runs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can warm calls cost less?",
+      "options": [
+        {
+          "id": "a",
+          "text": "IL vanishes from disk"
+        },
+        {
+          "id": "b",
+          "text": "Compiled code can be reused"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Tiered compilation can also optimise frequently used methods."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does Native AOT move earlier?",
+      "options": [
+        {
+          "id": "a",
+          "text": "User input"
+        },
+        {
+          "id": "b",
+          "text": "Native compilation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Native AOT generates native code at publish time."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A quote stays slow after many calls. Which investigation helps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Time database and CPU work separately"
+        },
+        {
+          "id": "b",
+          "text": "Blame the first compilation alone"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Time the database call and the CPU work separately. A consistently slow dependency cannot be explained by a one-time method compilation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A managed method named Total multiplies 3 by 5. Print its name, whether IL bytes are present in this ordinary build, and the result. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Total → True → 18"
+        },
+        {
+          "id": "b",
+          "text": "Total → True → 15"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The reflection call reads the method body in this ordinary managed build. The Boolean confirms there are IL bytes. The final line calls the method with three units. Inspecting IL alone cannot tell you whether this particular call was compiled, inlined or precompiled."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The same managed Total method now multiplies 3 by 6. Print its name, whether IL bytes are present, then the result. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Total → True → 18"
+        },
+        {
+          "id": "b",
+          "text": "Total → True → 15"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The arithmetic changes. The method name and presence of a body stay the same."
+    }
+  ]
+}

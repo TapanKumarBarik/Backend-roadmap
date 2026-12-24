@@ -12,6 +12,9 @@
 > 4. The bus runs each handler on its own, so one failing handler cannot stop the others or roll back the payment.
 > 5. For a side effect that must not be lost, store the event in the same transaction (an outbox) instead of relying on an in-process bus.
 
+> [!TIP]
+> **Study pack** · [Case 41.02 · An event after a successful change · PDF](/notes/lld-study-pack/lld-machine-coding-extensions.pdf)
+
 ## Roadmap
 
 When `OrderService.pay()` also sends the email, awards points and writes the audit log, one slow or failing side effect can break a payment. This lecture splits the work: the order **changes state and records an event**, a small bus tells whoever is interested, and a mediator sends commands to exactly one handler. **The lecture shows C# and Python; the judged problems run in Python.**

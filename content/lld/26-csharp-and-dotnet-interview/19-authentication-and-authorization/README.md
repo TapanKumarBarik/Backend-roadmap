@@ -1,16 +1,70 @@
-# Lesson 19: Authentication and Authorization in ASP.NET Core
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 19 of 22**
 
-> **Prerequisites:** [Error Handling and ProblemDetails](../18-error-handling-and-problem-details/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.19 · Authentication and Authorization in ASP.NET Core
 
-> [!NOTE]
-> **In one line:** **Authentication** proves who you are (JWT, cookies); **authorization** decides what you may do (roles, claims, policies) — 401 means *unauthenticated*, 403 means *forbidden*.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.19 · 18 minutes** · Prerequisites: [Error Handling and ProblemDetails](../18-error-handling-and-problem-details/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. The authentication scheme establishes a principal using validated credentials.
+> 2. A policy evaluates whether a particular action is allowed.
+> 3. A challenge asks for authentication appropriate to the scheme.
+> 4. A forbidden response means the caller lacks permission.
+> 5. A resource-based check evaluates the caller against the loaded resource.
 
 > [!TIP]
-> **The One Rule of Auth:** Authentication establishes **who you are** by cryptographically verifying credentials and populating `HttpContext.User` with a `ClaimsPrincipal`; Authorization determines **what you are allowed to do** by evaluating policies against claims and resource state. In the middleware pipeline, `app.UseAuthentication()` must strictly precede `app.UseAuthorization()`, or every authorization check will evaluate against an anonymous user.
+> **Study pack** · [ASP.NET Core and data access · PDF](/notes/lld-study-pack/dotnet-backend-interviews.pdf) · Case 19 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A test principal has a finance claim. Does finding it prove the identity is authenticated or allowed to read a particular invoice?
+
+> [!key] The authentication scheme establishes a principal using validated credentials. A challenge asks for authentication appropriate to the scheme.
+
+## A puzzle · A claim without an authenticated identity
+
+![Identity → Claim → Policy](images/interview-trace.svg)
+
+```csharp
+using System.Security.Claims;
+var identity = new ClaimsIdentity(new[] {
+    new Claim("department", "finance")
+}, "demo");
+var user = new ClaimsPrincipal(identity);
+Console.WriteLine(user.Identity!.IsAuthenticated);
+Console.WriteLine(user.HasClaim("department", "finance"));
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+True
+True
+```
+
+The synthetic identity has a nonempty authentication type, so its authentication flag is true. HasClaim independently finds the department. This in-memory example validates no credentials and grants no access.
+
+</details>
+
+### Change one thing
+
+Construct the same identity without an authentication type. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+False
+True
+```
+
+The claim remains present even though the authentication flag is false. A claim check by itself cannot establish trust.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 19` from the project directory with the .NET 10 SDK. Compare `Lab19A.cs` and `Lab19B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] Why test an authenticated employee from another department?
+> An anonymous-only test misses a policy that authenticates everyone but fails to enforce the resource boundary.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -502,6 +556,25 @@ Never put secrets in JWT payload (it's only signed) | short expiry + refresh tok
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab19 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Access: A Guard in Front of an Object](/practice/code/access-guard-proxy/) — Python only has naming conventions, so write a guard object that really allows some names to be read, some to be written and refuses everything else.
+- [Chain: Approvals That Escalate Until the Limit Fits](/practice/code/chain-approval-limits/) — Build a chain of approvers with rising limits, reject a badly built chain at once, and report who was asked.
+- [Make the Token Service Testable](/practice/code/lld-testable-token-service/) — Refactor a working token service that calls time and uuid directly so its clock and ids can be injected.
+
+## Quiz
+
+[Take the eight-question quiz · A claim without an authenticated identity](/practice/quiz/lld-dotnet-19/)
+
+> [!check]
+> - Which step establishes the caller’s identity?
+> - Which result normally represents a forbidden action for an authenticated bearer client?
+> - Why test an authenticated employee from another department?
+
+The lab constructs synthetic identities for comparison. For a real application, follow the [ASP.NET Core authentication guidance](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/) and [resource-based authorization example](https://learn.microsoft.com/en-us/aspnet/core/security/authorization/resourcebased).
 
 ## 8. Sources & Further Reading
 

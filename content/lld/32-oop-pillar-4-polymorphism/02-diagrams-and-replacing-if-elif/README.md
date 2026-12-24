@@ -12,6 +12,9 @@
 > 4. Always decide what happens for an unknown key; make it a clear error.
 > 5. A UML class diagram shows the shared method on the parent and each override in a child.
 
+> [!TIP]
+> **Study pack** · [Polymorphism · shared guide · PDF](/notes/lld-study-pack/oop-04-polymorphism.pdf)
+
 ## Roadmap
 
 The most common real use of polymorphism is deleting a ladder. If you edit the same `if/elif` every time a new case appears, the case belongs in a **class** or a **table row**. This lecture shows both replacements and the UML picture that goes with them.

@@ -12,6 +12,9 @@
 > 4. Snapshots cost memory: bound the history.
 > 5. Command-based undo stores actions; Memento stores states.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 23 · PDF](/notes/lld-study-pack/pattern-23-memento.pdf)
+
 ## Roadmap
 
 Memento captures an object's internal state in an opaque snapshot so it can be restored later, for undo or checkpoints, without breaking encapsulation.

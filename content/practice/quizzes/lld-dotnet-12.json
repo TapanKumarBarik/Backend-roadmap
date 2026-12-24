@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 12 · Which reports become exports?",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/12-extension-methods-attributes-and-reflection/README.md",
+  "description": "A reporting service exposes only methods marked with Export. Is declaring a public Audit method enough to include it?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which method wins when a matching instance method exists?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The extension method"
+        },
+        {
+          "id": "b",
+          "text": "The applicable instance method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Extensions are considered when normal instance lookup finds no applicable method."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does an attribute contribute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Automatic execution of business logic"
+        },
+        {
+          "id": "b",
+          "text": "Metadata"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A consumer must interpret the annotation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many types do matching partial declarations define?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One per file"
+        },
+        {
+          "id": "b",
+          "text": "One"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The compiler combines matching partial declarations into one type."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What can reflection inspect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only source comments"
+        },
+        {
+          "id": "b",
+          "text": "Members and metadata"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Reflection exposes runtime type information."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why cache repeated member discovery?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make private data public"
+        },
+        {
+          "id": "b",
+          "text": "To avoid repeated lookup work"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Repeated reflection can add overhead on a hot path."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A discovered method has an unexpected parameter. What should a registry check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the presence of an attribute"
+        },
+        {
+          "id": "b",
+          "text": "The complete callable signature"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Validate the method signature during registration. A marker alone cannot guarantee that an invocation will succeed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Sales and Audit are public. Only Sales is tagged Export. Print sorted names selected by the tag. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sales"
+        },
+        {
+          "id": "b",
+          "text": "Audit, Sales"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The method scan checks for the attribute and then orders the names. Public visibility allows discovery. The marker determines selection. Nothing invokes either report."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Sales and Audit are both tagged Export. Print selected names in ascending alphabetical order. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Audit, Sales"
+        },
+        {
+          "id": "b",
+          "text": "Sales"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The scan now selects both reports. Sorting puts Audit before Sales regardless of discovery order."
+    }
+  ]
+}

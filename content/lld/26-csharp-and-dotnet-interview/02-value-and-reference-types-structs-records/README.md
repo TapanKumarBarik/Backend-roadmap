@@ -1,16 +1,67 @@
-# Lesson 02: Value and Reference Types, Structs and Records
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 2 of 22**
 
-> **Prerequisites:** [How .NET Runs Your Code: CLR, IL and JIT](../01-how-dotnet-runs-your-code/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.2 · Value and Reference Types, Structs and Records
 
-> [!NOTE]
-> **In one line:** **Value types** (struct, enum) are copied on assignment; **reference types** (class, record) share one object — `record` gives value *equality* while remaining a reference type, and `?` means nullable.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.2 · 18 minutes** · Prerequisites: [How .NET Runs Your Code: CLR, IL and JIT](../01-how-dotnet-runs-your-code/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. Two variables can name the same object.
+> 2. A reference stored inside a struct is itself a copied value.
+> 3. Generated equality uses the equality behaviour of each participating member.
+> 4. A shallow copy can share mutable children.
+> 5. Value semantics describe copying, independently of physical placement.
 
 > [!TIP]
-> **The One Rule of Types in .NET:** Value types (`struct`) model *values* (identity is their content, copied on assignment, allocated inline wherever declared); reference types (`class`) model *entities with identity and mutable lifecycle* (allocated on the managed heap, copied by 64-bit reference pointer); records (`record class`, `record struct`) synthesize compiler-generated value semantics, immutability (`init`), and nondestructive mutation (`with`).
+> **Study pack** · [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Case 02 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A shopper edits a copy of a saved cart. Why does rice appear on the original order even though its count stays at two?
+
+> [!key] Two variables can name the same object. Generated equality uses the equality behaviour of each participating member.
+
+## A puzzle · Two carts and one shared list
+
+![Cart A → Copy outer → Edit items](images/interview-trace.svg)
+
+```csharp
+var a = new Cart(2, new List<string> { "tea" });
+var b = a with { Count = 3 };
+b.Items.Add("rice");
+Console.WriteLine($"{a.Count} {a.Items.Count} {b.Count}");
+
+record Cart(int Count, List<string> Items);
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+2 2 3
+```
+
+The record copy gives the second cart its own Count value. The two Items properties initially point to one list. Adding rice through the second reference changes what both carts see.
+
+</details>
+
+### Change one thing
+
+Copy the item list while creating the second cart. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+2 1 3
+```
+
+Each list now owns its membership. The original contains only tea. The new cart still has its own count.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 2` from the project directory with the .NET 10 SDK. Compare `Lab02A.cs` and `Lab02B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] Which test exposes a shallow copy of nested objects?
+> Change the price on one item after copying. Assert that an archived quotation retains its agreed value.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -447,6 +498,23 @@ default(T): 0/false/null
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab02 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Prototype Registry](/practice/code/lld-prototype-document/) — Create new documents by cloning registered templates, with deep copies so that no two documents share mutable state.
+- [Repository: A User Collection That Hands Out Copies](/practice/code/repo-user-collection-copies/) — Write an in-memory repository with add, get, update, remove and a lookup by e-mail, where stored data cannot be changed from outside.
+- [Money as a Value Object](/practice/code/lld-money-value-object/) — Build an immutable Money class with equality, hashing, arithmetic, ordering and a fair way to split an amount.
+
+## Quiz
+
+[Take the eight-question quiz · Two carts and one shared list](/practice/quiz/lld-dotnet-02/)
+
+> [!check]
+> - What does class assignment copy?
+> - What does a normal record class with-expression copy?
+> - Which test exposes a shallow copy of nested objects?
 
 ## 8. Sources & Further Reading
 

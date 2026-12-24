@@ -12,6 +12,9 @@
 > 4. Many objects share one class; each has its own attribute values.
 > 5. A diagram shows structure, not every line of code.
 
+> [!TIP]
+> **Study pack** · [UML relationships · shared guide · PDF](/notes/lld-study-pack/oop-05-uml-class-diagram-relationships.pdf)
+
 ## Roadmap
 
 A UML class diagram is a map of the classes in a design and how they connect. Before the lines, you need the box: **name, attributes, methods**, with a mark for visibility. You also need the difference between a class (the blueprint) and an object (one instance with real values).

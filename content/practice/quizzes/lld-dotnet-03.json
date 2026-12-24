@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 03 · An invisible validation bug",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/03-strings-constants-and-immutability/README.md",
+  "description": "A produce importer trims spaces before checking a four-character label. Why does the validation still see eight characters?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Can Trim edit a string in place?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "No"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "String operations return a value that the caller must use."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does string Length count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "UTF-16 code units"
+        },
+        {
+          "id": "b",
+          "text": "Visible symbols"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One displayed symbol may use several code units."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens to a public const used by another assembly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is always queried on every call"
+        },
+        {
+          "id": "b",
+          "text": "Its value can be embedded in the caller"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Changing a published constant can require rebuilding consumers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When can a static readonly field be assigned after declaration?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside the static constructor"
+        },
+        {
+          "id": "b",
+          "text": "Inside any method"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A readonly reference can still point to a mutable object."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What suits many incremental text appends?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Repeated copying of the entire prefix"
+        },
+        {
+          "id": "b",
+          "text": "StringBuilder"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A mutable buffer can reduce intermediate allocations."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which unit matters for a UI limit expressed in visible symbols?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Text elements"
+        },
+        {
+          "id": "b",
+          "text": "Raw UTF-16 length alone"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A visible character may contain several UTF-16 units. Choose a limit in bytes, code units or text elements according to the actual storage or display requirement."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A four-letter word has two spaces on each side. Ignore the result of Trim. Read current and original lengths. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 8"
+        },
+        {
+          "id": "b",
+          "text": "8 8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Trim returns the cleaned string. Ignoring that value leaves both variables referring to the original text. Its two leading and two trailing spaces are part of its length."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A four-letter word has two spaces on each side. Assign the Trim result back. Read current and original lengths. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 8"
+        },
+        {
+          "id": "b",
+          "text": "8 8"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The reassignment changes one binding. The saved variable still refers to the original eight-character value."
+    }
+  ]
+}

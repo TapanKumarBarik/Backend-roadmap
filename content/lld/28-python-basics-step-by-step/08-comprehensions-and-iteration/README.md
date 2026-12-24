@@ -12,6 +12,9 @@
 > 4. The loop variable of a comprehension does not leak into the surrounding scope.
 > 5. If a comprehension needs three levels or side effects, write a loop.
 
+> [!TIP]
+> **Study pack** · [Case 28.08 · Reading a stream once · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 You already know how to write `for item in my_list:`. This lecture shows why that line works for a list, a string, a file and a dict, and how to build a new list, set or dict from an old one in a single readable line, or to hand out values one at a time without storing them all.

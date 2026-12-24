@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 04 · Who owns the remaining stock?",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/04-parameters-ref-out-in-and-params/README.md",
+  "description": "A stock reservation decrements an integer inside a helper. Why does the next check still allow four units?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the default parameter mode?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pass a value"
+        },
+        {
+          "id": "b",
+          "text": "Alias the caller’s variable"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For a class the value being passed is a reference."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Who must initialise a ref argument?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the callee"
+        },
+        {
+          "id": "b",
+          "text": "The caller"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A ref parameter aliases an existing assigned variable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When must an out parameter be assigned?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Before returning normally"
+        },
+        {
+          "id": "b",
+          "text": "Only before throwing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The method supplies the result through the output argument."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does an in parameter restrict?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reassignment through the parameter"
+        },
+        {
+          "id": "b",
+          "text": "Every mutation of nested objects"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A readonly reference does not freeze an object graph."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does params allow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A variable number of arguments"
+        },
+        {
+          "id": "b",
+          "text": "An arbitrary return type"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A params parameter comes last in the parameter list."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A TryReserve call returns false and assigns an out value. What determines its meaning?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The fact that it was assigned"
+        },
+        {
+          "id": "b",
+          "text": "The documented failure contract"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Follow the documented failure contract. Assignment on the failure path does not mean a valid reservation was created."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Pass stock 4 by value to a method that decrements its integer parameter. Read the caller’s stock. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The default parameter is a copy. The decrement changes a local value which disappears on return. Passing an object by value would copy its reference and could still permit mutation of its contents."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Pass stock 4 by ref to a method that decrements its parameter once. Read the caller’s stock. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The decrement now writes to the caller’s storage. Both call site and method declaration advertise the alias."
+    }
+  ]
+}

@@ -12,6 +12,9 @@
 > 4. `yield from` delegates to another iterable; generator expressions use `( ... )`.
 > 5. Use them to stream large data without building a list.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 An **iterable** produces an **iterator** via `__iter__`; an iterator yields values via `__next__` until `StopIteration`; a **generator** is the easy way to write one — a function with `yield` whose state is frozen between values — and it is lazy and single-use.

@@ -1,16 +1,71 @@
-# Lesson 22: Rapid Fire: the C# and .NET Revision Sheet
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 22 of 22**
 
-> **Prerequisites:** [Testing: xUnit, Mocks and Integration Tests](../21-testing-xunit-mocks-and-integration-tests/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.22 · Rapid Fire: the C# and .NET Revision Sheet
 
-> [!NOTE]
-> **In one line:** A **rapid-fire revision sheet** for C# and .NET: ~80 questions grouped by area — answer each in one or two sentences out loud the night before.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.22 · 20 minutes** · Prerequisites: [Testing: xUnit, Mocks and Integration Tests](../21-testing-xunit-mocks-and-integration-tests/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. A concrete outcome gives the interviewer something to test.
+> 2. A materialised array no longer follows additions to the original collection.
+> 3. A stable operation ID can make duplicate delivery detectable.
+> 4. A scope ties state and cleanup to one operation.
+> 5. Compare the same inputs and report the relevant metric.
 
 > [!TIP]
-> **The One Rule of Rapid-Fire .NET Interviews:** Never answer a conceptual question with vague theory when you can state the **underlying CLR mechanism, the runtime consequence, and the single keyword or pattern that solves it** in two punchy sentences. Deliver the punchline first, then offer to dive into the IL or memory internals.
+> **Study pack** · [ASP.NET Core and data access · PDF](/notes/lld-study-pack/dotnet-backend-interviews.pdf) · Case 22 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+Two orders total seven. A receipt projection runs twice and both sums are correct. How can the customer still get four emails?
+
+> [!key] A concrete outcome gives the interviewer something to test. A stable operation ID can make duplicate delivery detectable.
+
+## A puzzle · A receipt sent four times
+
+![Orders → Enumerate → Side effects](images/interview-trace.svg)
+
+```csharp
+var log = new List<string>();
+var orders = new List<int> { 2, 5 };
+var receipts = orders.Select(x => { log.Add("send"); return x; });
+Console.WriteLine(receipts.Sum());
+Console.WriteLine(receipts.Sum());
+Console.WriteLine(log.Count);
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+7
+7
+4
+```
+
+Select defers the callback. Each Sum enumerates two entries, adding two log records. The totals reveal nothing about the repeated work.
+
+</details>
+
+### Change one thing
+
+Materialise the projection once before either sum. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+7
+7
+2
+```
+
+The projection runs once per order during ToList. The two sums read the stored values without sending again.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 22` from the project directory with the .NET 10 SDK. Compare `Lab22A.cs` and `Lab22B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] What would you assert in a follow-up interview test?
+> Count effects per order ID after enumerating twice and after replaying the request. A correct aggregate alone cannot establish one delivery per order.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -665,7 +720,24 @@ The C# `lock` statement translates to `Monitor.Enter` and `Monitor.Exit`, which 
 
 ---
 
-### 8. Entity Framework Core & Data Access
+### Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab22 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Notifications: The Second Request With the Same Key Sends Nothing](/practice/code/notify-idempotent-sender/) — Wrap a send function so a repeated idempotency key returns the first result without sending again, and so a failed send leaves the key free to retry.
+- [Transactional Outbox](/practice/code/transactional-outbox/) — Save an order and its event in one transaction, then relay the event at least once.
+- [Make the Order Service Testable](/practice/code/lld-testable-order-service/) — Refactor an order service that builds its own database, payment gateway and mailer so each can be replaced by a fake that records what happened.
+
+## Quiz
+
+[Take the eight-question quiz · A receipt sent four times](/practice/quiz/lld-dotnet-22/)
+
+> [!check]
+> - How should a short interview answer start?
+> - Where should an operation-specific dependency normally live?
+> - What would you assert in a follow-up interview test?
+
+## 8. Entity Framework Core & Data Access
 
 > [!interview]
 > **Question 77: What is `DbContext`, and what lifetime should it have?**  

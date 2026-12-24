@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 06 · A live view of the shelter",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/06-generics-constraints-and-variance/README.md",
+  "description": "A shelter publishes its cats through an animal sequence. Does this conversion freeze the list for a visiting client?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a generic constraint provide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A runtime conversion for every input"
+        },
+        {
+          "id": "b",
+          "text": "Operations guaranteed on the type argument"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A constraint lets the compiler verify operations inside generic code."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which direction describes covariance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Read cats as animals"
+        },
+        {
+          "id": "b",
+          "text": "Write any animal into a cat list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A producer can offer a more specific reference type."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which direction describes contravariance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use a cat-only consumer for all animals"
+        },
+        {
+          "id": "b",
+          "text": "Use an animal consumer for cats"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An input handler accepting every animal can also accept a cat."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is List of Cat invariant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its API both reads and writes"
+        },
+        {
+          "id": "b",
+          "text": "It can never be enumerated"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A writable animal alias could insert an incompatible value."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Does generic interface variance convert a sequence of ints to objects directly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Yes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Generic variance conversions apply to reference type arguments."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How can a shelter freeze a list of names for an export?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Project to strings and materialise now"
+        },
+        {
+          "id": "b",
+          "text": "Expose a live sequence of mutable animals"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Project the names to immutable strings and materialise them before returning. A read interface alone cannot promise a point-in-time snapshot."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "View a list of one cat as an animal sequence, then append another cat to the list. Print the sequence count and whether it is the original object. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 → False"
+        },
+        {
+          "id": "b",
+          "text": "2 → True"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The covariant interface lets the client read each Cat as an Animal. It still exposes the same object through a different static type. Adding another cat changes the number of elements observed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Copy a list of one cat to an array, then add a cat to the list. Print the array length and whether it is the original object. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 → True"
+        },
+        {
+          "id": "b",
+          "text": "1 → False"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The array has independent membership and a different identity. Its first element is still the original cat."
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="452" height="82" viewBox="0 0 452 82" role="img"><title>Methods then Find tag then Sort names</title>
+<rect width="452" height="82" rx="8" fill="#fbfbf9"/><g text-anchor="middle" font-family="Arial,sans-serif" font-weight="bold">
+<path d="M143 41 h13 l-5 -4 m5 4 l-5 4" stroke="#466280" stroke-width="1.5" fill="none"/>
+<rect x="6" y="19" width="137" height="44" rx="6" fill="#e4edfc"/><text x="74" y="46" font-size="14" fill="#233654">Methods</text>
+<path d="M295 41 h13 l-5 -4 m5 4 l-5 4" stroke="#466280" stroke-width="1.5" fill="none"/>
+<rect x="158" y="19" width="137" height="44" rx="6" fill="#f4e5cc"/><text x="226" y="46" font-size="14" fill="#233654">Find tag</text>
+<rect x="310" y="19" width="137" height="44" rx="6" fill="#096959"/><text x="378" y="46" font-size="14" fill="white">Sort names</text>
+</g></svg>

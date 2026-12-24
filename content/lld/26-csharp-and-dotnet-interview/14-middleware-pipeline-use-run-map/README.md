@@ -1,16 +1,78 @@
-# Lesson 14: The Middleware Pipeline: app.Use, app.Run and app.Map
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 14 of 22**
 
-> **Prerequisites:** [ASP.NET Core Startup: Program.cs, the Builder and the Host](../13-aspnet-core-startup-program-cs/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.14 · The Middleware Pipeline: app.Use, app.Run and app.Map
 
-> [!NOTE]
-> **In one line:** Middleware is a chain of `next`-calling components: `Use` can continue, `Run` terminates, `Map` branches — and **order is behaviour** (exception handling first, auth before endpoints).
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.14 · 20 minutes** · Prerequisites: [ASP.NET Core Startup: Program.cs, the Builder and the Host](../13-aspnet-core-startup-program-cs/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. A middleware component controls whether downstream work runs.
+> 2. Code following await next runs as each inner call completes.
+> 3. A terminal handler ends the downstream chain.
+> 4. A matching path can be dispatched to a dedicated branch.
+> 5. An outer handler can observe failures in components it invokes.
 
 > [!TIP]
-> **The One Rule of Middleware:** The ASP.NET Core request pipeline is a bidirectional Russian doll (Chain of Responsibility) composed of `RequestDelegate` delegates: incoming HTTP requests flow forward through components in the exact order of registration, while outgoing HTTP responses unwind backward in reverse order. If you short-circuit without returning, mutate headers after the response body has started streaming (`Response.HasStarted == true`), or place authorization before authentication, your application will fail silently or throw runtime exceptions.
+> **Study pack** · [ASP.NET Core and data access · PDF](/notes/lld-study-pack/dotnet-backend-interviews.pdf) · Case 14 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A request logger prints an entry and an exit around an endpoint. Why can the health path produce only the entry?
+
+> [!key] A middleware component controls whether downstream work runs. A terminal handler ends the downstream chain.
+
+## A puzzle · The health check that skipped a log
+
+![Enter → Endpoint → Unwind](images/interview-trace.svg)
+
+```csharp
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using var services = new ServiceCollection().BuildServiceProvider();
+var app = new ApplicationBuilder(services);
+app.Use(next => async ctx => {
+    Console.WriteLine("in");
+    if (ctx.Request.Path == "/health") return;
+    await next(ctx);
+    Console.WriteLine("out");
+});
+app.Run(_ => { Console.WriteLine("handler"); return Task.CompletedTask; });
+var request = new DefaultHttpContext();
+request.Request.Path = "/orders";
+await app.Build()(request);
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+in
+handler
+out
+```
+
+The orders path reaches the terminal delegate. Its completed task returns control to the component that called next. The outer code then prints out.
+
+</details>
+
+### Change one thing
+
+Send the same request to /health. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+in
+```
+
+The early return exits the outer component before either the endpoint or the final log. The lab traces control flow without serving a network request.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 14` from the project directory with the .NET 10 SDK. Compare `Lab14A.cs` and `Lab14B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] How would you verify the endpoint was actually skipped?
+> Use a counting terminal delegate. Assert one call for the orders path and zero for the health path, alongside the expected trace.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -629,6 +691,23 @@ Middleware = whole pipeline (before routing) | Filters = MVC, know the action/mo
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab14 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Middleware Pipeline](/practice/code/middleware-pipeline/) — Compose Express/Koa-style middleware functions around a handler: order, short-circuiting and errors.
+- [Chain: A Middleware Pipeline With a Guarded next()](/practice/code/chain-onion-pipeline/) — Compose middleware around an endpoint so each one runs before and after the rest, can stop the request, and cannot call next() twice.
+- [Request Middleware Pipeline](/practice/code/lld-request-middleware/) — Build a middleware pipeline where each handler can change the request, stop the chain, retry the rest or change the response (Chain of Responsibility).
+
+## Quiz
+
+[Take the eight-question quiz · The health check that skipped a log](/practice/quiz/lld-dotnet-14/)
+
+> [!check]
+> - Which operation can continue the pipeline?
+> - What is Map useful for in a middleware pipeline?
+> - How would you verify the endpoint was actually skipped?
 
 ## 8. Sources & Further Reading
 

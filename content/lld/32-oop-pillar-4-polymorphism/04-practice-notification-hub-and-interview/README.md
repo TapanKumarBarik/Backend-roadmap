@@ -12,6 +12,9 @@
 > 4. Return both the sent messages and the failures so the caller can react.
 > 5. Adding a channel is adding a class; the hub never changes.
 
+> [!TIP]
+> **Study pack** · [Polymorphism · shared guide · PDF](/notes/lld-study-pack/oop-04-polymorphism.pdf)
+
 ## Roadmap
 
 A notification hub is the polymorphism interview question in miniature: many channels, one `send`, and one channel that may fail. This lecture builds it, then gives the questions interviewers ask about the pillar.

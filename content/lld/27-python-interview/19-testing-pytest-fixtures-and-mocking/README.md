@@ -12,6 +12,9 @@
 > 4. Inject dependencies so tests pass fakes instead of patching.
 > 5. Test behaviour and edge cases, not implementation details.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 `pytest` finds `test_*` functions, runs plain `assert`s with rich failure output, injects **fixtures** by parameter name (with setup/teardown via `yield`), multiplies cases with `@pytest.mark.parametrize`, and isolates collaborators with `Mock`/`monkeypatch` — **inject dependencies first, patch only what you can't inject.**

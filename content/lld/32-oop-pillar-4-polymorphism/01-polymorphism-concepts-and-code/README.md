@@ -12,6 +12,9 @@
 > 4. Built-ins are polymorphic too: `len()` works on strings, lists and dicts.
 > 5. The opposite smell is an `if isinstance` ladder in the caller.
 
+> [!TIP]
+> **Study pack** · [Polymorphism · shared guide · PDF](/notes/lld-study-pack/oop-04-polymorphism.pdf)
+
 ## Roadmap
 
 Polymorphism is one idea: **the caller asks, the object decides**. You write `shape.area()` once and each kind of shape does the right thing. This lecture shows the idea in Python and C#, side by side, including duck typing and the built-ins you already use.

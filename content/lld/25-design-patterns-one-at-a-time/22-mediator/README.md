@@ -12,6 +12,9 @@
 > 4. Risk: the mediator can grow into a god object.
 > 5. Use it for chat rooms, air-traffic control and UI forms; skip it for two objects.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 22 · PDF](/notes/lld-study-pack/pattern-22-mediator.pdf)
+
 ## Roadmap
 
 Mediator centralises how a set of objects talk to each other, so each one knows only the mediator. It turns a tangle of N times N references into N spokes, at the risk of a god object.

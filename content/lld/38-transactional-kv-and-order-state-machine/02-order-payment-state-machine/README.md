@@ -12,6 +12,9 @@
 > 4. An illegal or out-of-order jump is **rejected** with a clear reason, never applied.
 > 5. Keep a history so you can audit how an order got here.
 
+> [!TIP]
+> **Study pack** · [Case 38.02 · A duplicate payment callback · PDF](/notes/lld-study-pack/lld-machine-coding-extensions.pdf)
+
 ## Roadmap
 
 An order that can be paid twice, shipped before it is paid, or refunded twice is a bug that costs money. This lecture puts the legal moves of an order in **one table**, makes a repeated event a harmless no-op, adds a **version number** so two writers cannot both win, and puts early events in order before they reach the machine.

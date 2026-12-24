@@ -1,16 +1,65 @@
-# Lesson 11: Threading, Locks and Thread Safety
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 11 of 22**
 
-> **Prerequisites:** [async/await, Tasks and the Deadlock Trap](../10-async-await-and-tasks/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.11 · Threading, Locks and Thread Safety
 
-> [!NOTE]
-> **In one line:** A **race condition** is two threads reading and writing shared state without coordination; fix with `lock`/`Interlocked`/concurrent collections, or better, avoid shared mutable state.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.11 · 20 minutes** · Prerequisites: [async/await, Tasks and the Deadlock Trap](../10-async-await-and-tasks/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. Two workers may read the same old value before either writes.
+> 2. CompareExchange compares and conditionally replaces in one operation.
+> 3. Success is determined by comparing the returned value with the expected value.
+> 4. A common order removes the reversed acquisition pattern.
+> 5. For asynchronous exclusion consider a semaphore with WaitAsync and release in finally.
 
 > [!TIP]
-> **The One Rule of Thread Safety:** Synchronization mechanisms must match your execution model: use `lock` (`Monitor`) for ultra-fast, non-yielding synchronous critical sections, atomic hardware primitives (`Interlocked`) for single memory locations, and asynchronous primitives (`SemaphoreSlim.WaitAsync`) when critical sections involve asynchronous I/O (`await`). Never attempt to `await` inside a thread-affine lock—because an `await` can resume on a different ThreadPool thread, violating mutual exclusion and crashing the runtime.
+> **Study pack** · [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Case 11 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+Two requests try to claim the last seat. How can each request tell whether it won using only the result of one atomic operation?
+
+> [!key] Two workers may read the same old value before either writes. Success is determined by comparing the returned value with the expected value.
+
+## A puzzle · Two attempts at the last seat
+
+![One seat → Claim A → Claim B](images/interview-trace.svg)
+
+```csharp
+int seats = 1;
+int a = Interlocked.CompareExchange(ref seats, 0, 1);
+int b = Interlocked.CompareExchange(ref seats, 0, 1);
+Console.WriteLine($"{a} {b} {seats}");
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+1 0 0
+```
+
+Each operation tries to replace one with zero. The first sees one and succeeds. The second sees zero, so it leaves the value alone. The printed values are both old values followed by the final state.
+
+</details>
+
+### Change one thing
+
+Start with zero available seats. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+0 0 0
+```
+
+Both comparisons fail and neither caller should issue a ticket.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 11` from the project directory with the .NET 10 SDK. Compare `Lab11A.cs` and `Lab11B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] Would reading the final seat count tell you who won?
+> No. Both callers can observe zero after the winning update. Use the previous value returned by each attempt.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -642,6 +691,23 @@ Immutability + message passing (Channel<T>) avoids locks
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab11 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Optimistic Versioning](/practice/code/lld-optimistic-versioning/) — Use version numbers and compare-and-set to avoid lost updates, with a retrying update helper and a hook that simulates a rival writer.
+- [Movie Tickets With Expiring Holds](/practice/code/lld-movie-ticket-booking/) — Build a theater seat map where seats are held for a few minutes, then confirmed, released or lost when the hold expires.
+- [Ordered Transfer (No Deadlock)](/practice/code/ordered-transfer/) — Write a bank whose transfers lock accounts in one global order, release on every path, and leave balances untouched on failure.
+
+## Quiz
+
+[Take the eight-question quiz · Two attempts at the last seat](/practice/quiz/lld-dotnet-11/)
+
+> [!check]
+> - Why can a shared increment lose updates?
+> - How can two locks avoid a circular wait?
+> - Would reading the final seat count tell you who won?
 
 ## 8. Sources & Further Reading
 

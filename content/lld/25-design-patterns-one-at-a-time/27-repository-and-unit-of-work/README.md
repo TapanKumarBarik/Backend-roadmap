@@ -12,6 +12,9 @@
 > 4. Validate before applying; a failed commit must leave the store untouched.
 > 5. Do not leak query language or ORM types out of the repository.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 27 · PDF](/notes/lld-study-pack/pattern-27-repository-and-unit-of-work.pdf)
+
 ## Roadmap
 
 Repository hides data access behind a collection-like interface for aggregates, and Unit of Work tracks changes and commits them as one transaction. Interviewers use them to test whether your domain code knows about SQL.

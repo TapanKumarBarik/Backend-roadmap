@@ -12,6 +12,9 @@
 > 4. Setting a name on an instance shadows the class value for that instance only.
 > 5. `Child.__mro__` shows the exact lookup order.
 
+> [!TIP]
+> **Study pack** · [Inheritance · shared guide · PDF](/notes/lld-study-pack/oop-03-inheritance.pdf)
+
 ## Roadmap
 
 Inheritance is easy to write and easy to get subtly wrong. This lecture is about the three mechanics that explain almost every surprise: **how Python looks a name up**, **why a child must call the parent constructor**, and **what an override really replaces**.

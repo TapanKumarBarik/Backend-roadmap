@@ -10,6 +10,9 @@
 > 4. **YAGNI: build today's need.** A `PaymentPluginRegistry` for one provider is cost now and benefit never. But if the requirement already names UPI and wallets for next quarter, an interface is foresight, not speculation.
 > 5. **Law of Demeter: talk to friends, not strangers.** `order.get_customer().get_wallet().deduct(50)` couples you to three classes; `customer.pay(50)` couples you to one. Tell, don't ask, and keep the checks next to the data.
 
+> [!TIP]
+> **Study pack** · [Case 05 · Separate a changing rule · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 SOLID (Lecture 04) shapes classes. These four heuristics shape the **everyday decisions between two designs**: should these two helpers become one, should this framework exist yet, should the caller walk through that object? They show up when an interviewer says *"You have three similar payment helpers. Would you extract a base class?"*, *"Why is there a `PluginManager` here? We have one provider."*, or reads your code and asks *"What does `order.getCustomer().getWallet().deduct()` couple you to?"* They want **YAGNI, the Rule of Three, "coincidental vs essential" DRY and Tell-don't-ask**, not a list of patterns. We build each one from a small example and run it.

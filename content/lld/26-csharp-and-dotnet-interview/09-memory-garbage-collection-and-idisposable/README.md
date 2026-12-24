@@ -1,16 +1,78 @@
-# Lesson 09: Memory, Garbage Collection and IDisposable
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 9 of 22**
 
-> **Prerequisites:** [Exceptions Done Right](../08-exceptions-done-right/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 19 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.9 · Memory, Garbage Collection and IDisposable
 
-> [!NOTE]
-> **In one line:** The GC reclaims *managed memory* in generations (0, 1, 2, LOH); **`IDisposable`/`using`** releases *unmanaged resources* (files, sockets, handles) deterministically — and "leaks" in .NET are usually rooted references like event handlers or statics.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.9 · 19 minutes** · Prerequisites: [Exceptions Done Right](../08-exceptions-done-right/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. A reachable object can survive many collections.
+> 2. Dispose releases resources according to the type’s contract.
+> 3. A using statement arranges disposal on exit, including exceptions.
+> 4. Inner scopes end before outer ones.
+> 5. An asynchronous disposal contract returns work that must be awaited.
 
 > [!TIP]
-> **The One Rule of Memory in .NET:** Managed memory is reclaimed automatically by the generational Garbage Collector via mark-and-sweep, but unmanaged resources (OS file handles, database connections, sockets, native memory buffers) are **never** released by the GC—they require deterministic disposal via `IDisposable` and the `using` statement. If an object implements `IDisposable`, failure to dispose it leaks OS resources, not managed RAM.
+> **Study pack** · [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Case 09 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A report writer needs to rename a file after closing it. Does the file close before the line marked return?
+
+> [!key] A reachable object can survive many collections. A using statement arranges disposal on exit, including exceptions.
+
+## A puzzle · The file handle that stayed open
+
+![Acquire → Write → Dispose](images/interview-trace.svg)
+
+```csharp
+using var db = new Lease("db");
+using (var file = new Lease("file"))
+{
+    Console.WriteLine("write");
+}
+Console.WriteLine("return");
+
+class Lease(string name) : IDisposable
+{
+    public void Dispose() => Console.WriteLine(name);
+}
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+write
+file
+return
+db
+```
+
+The file has its own using block and is disposed when that block ends. The database lease lasts to the end of the surrounding method. The word return is a trace message.
+
+</details>
+
+### Change one thing
+
+Replace the inner using statement with a method-scoped using declaration. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+write
+return
+file
+db
+```
+
+The free-standing braces now contain only the write. Both leases close after the return message, in reverse acquisition order.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 9` from the project directory with the .NET 10 SDK. Compare `Lab09A.cs` and `Lab09B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] Does an object becoming unreachable prove its handle was released promptly?
+> No. Collection timing is independent of the business deadline. Dispose the owned resource at a known boundary.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -563,6 +625,23 @@ Span<T>/ArrayPool<T> reduce allocations
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab09 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Object Pool: A Bounded Pool With a Lease](/practice/code/pool-bounded-lease/) — Create items lazily up to a limit, reuse the most recently released one, reject a second release, and give the item back even when the work fails.
+- [Connection Pool With Timeouts](/practice/code/lld-timeout-connection-pool/) — Model a bounded connection pool with a FIFO wait queue, per-request deadlines in virtual time, hand-off on release and time-out reporting.
+- [Object Pool: A Buffer Pool With Size Classes](/practice/code/pool-buffer-size-classes/) — Hand out zeroed bytearrays rounded up to a power of two, reuse them from per-size idle lists, and keep only a few idle per size.
+
+## Quiz
+
+[Take the eight-question quiz · The file handle that stayed open](/practice/quiz/lld-dotnet-09/)
+
+> [!check]
+> - What matters to managed collection?
+> - In what order do nested resources close?
+> - Does an object becoming unreachable prove its handle was released promptly?
 
 ## 8. Sources & Further Reading
 

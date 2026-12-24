@@ -12,6 +12,9 @@
 > 4. Cost: adding a new node type means editing every visitor.
 > 5. Use it for stable structures with many operations (trees, ASTs).
 
+> [!TIP]
+> **Study pack** · [Design patterns · 24 · PDF](/notes/lld-study-pack/pattern-24-visitor.pdf)
+
 ## Roadmap
 
 Visitor adds new operations to a stable class hierarchy without editing it, using **double dispatch**: `node.accept(visitor)` calls `visitor.visit_x(node)`. It is easy to add operations and hard to add new node types.

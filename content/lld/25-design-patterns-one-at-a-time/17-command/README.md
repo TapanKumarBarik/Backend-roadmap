@@ -12,6 +12,9 @@
 > 4. Each command must remember what it needs to reverse itself.
 > 5. Skip it when you only need to call a function once.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 17 · PDF](/notes/lld-study-pack/pattern-17-command.pdf)
+
 ## Roadmap
 
 Command turns a request into an object with `execute` and often `undo`, so you can queue it, log it, retry it or reverse it later. Undo and redo in an editor is the standard example.

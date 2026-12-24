@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 02 · Two carts and one shared list",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/02-value-and-reference-types-structs-records/README.md",
+  "description": "A shopper edits a copy of a saved cart. Why does rice appear on the original order even though its count stays at two?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does class assignment copy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A reference"
+        },
+        {
+          "id": "b",
+          "text": "The entire object graph"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two variables can name the same object."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does ordinary struct assignment copy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A permanent alias to the variable"
+        },
+        {
+          "id": "b",
+          "text": "Field values"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A reference stored inside a struct is itself a copied value."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a record class compare by default?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only by object identity"
+        },
+        {
+          "id": "b",
+          "text": "By its equality components"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Generated equality uses the equality behaviour of each participating member."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a normal record class with-expression copy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All nested collections recursively"
+        },
+        {
+          "id": "b",
+          "text": "The outer record"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A shallow copy can share mutable children."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where can a struct live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside a heap object"
+        },
+        {
+          "id": "b",
+          "text": "Only on a stack"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Value semantics describe copying, independently of physical placement."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which change checks whether a copied invoice shares mutable products?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compare the two list lengths before editing"
+        },
+        {
+          "id": "b",
+          "text": "Edit a product price after copying"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Change the price on one item after copying. Assert that an archived quotation retains its agreed value."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A record has Count 2 and one list item. A shallow copy sets Count to 3 and adds rice. Read original Count, original list size, then copy Count. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 1 3"
+        },
+        {
+          "id": "b",
+          "text": "2 2 3"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The record copy gives the second cart its own Count value. The two Items properties initially point to one list. Adding rice through the second reference changes what both carts see."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Copy a record with Count 2 and one item. Set Count to 3, clone the list, then add rice to the clone. Read original Count, original list size, then copy Count. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 1 3"
+        },
+        {
+          "id": "b",
+          "text": "2 2 3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each list now owns its membership. The original contains only tea. The new cart still has its own count."
+    }
+  ]
+}

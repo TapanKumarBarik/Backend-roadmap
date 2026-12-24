@@ -12,6 +12,9 @@
 > 4. Chaining (`return self`) is style, not the pattern.
 > 5. Skip it for objects with two or three fields; use keyword arguments.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 05 · PDF](/notes/lld-study-pack/pattern-05-builder.pdf)
+
 ## Roadmap
 
 Builder answers "this constructor has eight parameters and half of them are optional". It assembles an object step by step and checks the whole thing in `Build()`, so you never hold a half-made object.

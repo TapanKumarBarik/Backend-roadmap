@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 20 · Two rows for one order",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/20-ef-core-interview-questions/README.md",
+  "description": "A join returns two lines for order seven. Should a consumer expect one row, two objects or two references to the same object?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which component usually tracks entity changes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "DbContext"
+        },
+        {
+          "id": "b",
+          "text": "An HTTP router"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The context tracks entity states for a unit of work."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does identity resolution preserve?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One object per tracked entity key"
+        },
+        {
+          "id": "b",
+          "text": "One result row per database"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Repeated keys can refer to the same instance without removing rows."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which option is often useful for a read-only list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SaveChanges for each row"
+        },
+        {
+          "id": "b",
+          "text": "AsNoTracking"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A read-only query can avoid retaining change-tracking state."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What causes a classic N+1 query pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using a single scalar projection"
+        },
+        {
+          "id": "b",
+          "text": "Loading related data separately for every item"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A list query followed by a separate query per row multiplies round trips."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Can one context safely run parallel queries at the same time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Yes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Await each operation or use separate contexts for independent concurrent work."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How can two equal order records be checked for shared identity?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compare the order IDs alone"
+        },
+        {
+          "id": "b",
+          "text": "ReferenceEquals"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use ReferenceEquals on both result entries, then compare their ID values. Equal IDs alone do not prove shared identity."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Two result rows share a key. The projection reuses instances by key. Print the row count and whether the references are identical. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 → False"
+        },
+        {
+          "id": "b",
+          "text": "2 → True"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The dictionary models identity resolution in a tracking query. The projection emits one position per input row but reuses a single Order instance by key. This is a small model of the behaviour, with no EF Core provider involved."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Two result rows share a key but the projection constructs a new object for each. Print row count and whether the references are identical. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 → False"
+        },
+        {
+          "id": "b",
+          "text": "2 → True"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both result positions still exist. They now refer to different objects, even though record equality would compare their IDs as equal."
+    }
+  ]
+}

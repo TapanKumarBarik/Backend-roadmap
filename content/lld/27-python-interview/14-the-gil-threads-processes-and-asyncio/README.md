@@ -12,6 +12,9 @@
 > 4. `ThreadPoolExecutor.map` keeps results in input order.
 > 5. asyncio is single-threaded cooperative concurrency for many I/O waits.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 The **GIL** lets only one thread run Python bytecode at a time in a CPython process, so threads don't speed up CPU-bound pure-Python code but **do** help I/O-bound code (the GIL is released while waiting); use **processes** for CPU parallelism and **asyncio** (or threads) for many concurrent I/O waits.

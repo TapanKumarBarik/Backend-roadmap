@@ -12,6 +12,9 @@
 > 4. It pays off with a huge number of objects and few distinct values.
 > 5. Skip it when objects are few; the factory is overhead.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 13 · PDF](/notes/lld-study-pack/pattern-13-flyweight.pdf)
+
 ## Roadmap
 
 Flyweight saves memory when a huge number of objects repeat the same data. You share the **intrinsic** state (immutable and repeated) and pass the **extrinsic** state (per use) in from outside.

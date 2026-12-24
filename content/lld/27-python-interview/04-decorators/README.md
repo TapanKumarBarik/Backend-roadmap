@@ -12,6 +12,9 @@
 > 4. A decorator **with arguments** is a function that returns a decorator.
 > 5. Stacked decorators apply bottom-up: the one nearest the function wraps first.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 `@dec` above `def f` means `f = dec(f)`, executed **once at definition time**; the decorator returns a wrapper closure that runs on every call, and `@functools.wraps` keeps the original's name, docstring and signature.

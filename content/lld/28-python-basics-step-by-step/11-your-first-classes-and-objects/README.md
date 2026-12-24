@@ -12,6 +12,9 @@
 > 4. Setting a name on an instance **shadows** the class value for that object only.
 > 5. `__repr__` gives a readable form for debugging.
 
+> [!TIP]
+> **Study pack** · [Case 28.11 · A shared default surprises two users · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 If you keep passing the same three variables to five functions, you probably want a class. This lecture builds your first classes step by step: data and the functions that work on it kept together, what `self` is, what is shared and what belongs to one object, and how several small classes cooperate.

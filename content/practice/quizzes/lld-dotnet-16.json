@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 16 · A route value that looks wrong",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/16-routing-controllers-minimal-apis-and-filters/README.md",
+  "description": "A help desk sees a missing-route response for an order number containing letters. Where can that input be rejected before a handler runs?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a route constraint for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Selecting compatible route candidates"
+        },
+        {
+          "id": "b",
+          "text": "Validating every business rule"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The router uses constraints to decide which endpoint can match."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If no endpoint matches a path, what is the usual response?",
+      "options": [
+        {
+          "id": "a",
+          "text": "404"
+        },
+        {
+          "id": "b",
+          "text": "201"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A missing route normally yields a not-found response."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does model binding produce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Typed handler inputs"
+        },
+        {
+          "id": "b",
+          "text": "The application’s service graph"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Binding obtains values from declared or inferred request sources."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What can an endpoint filter do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inspect arguments and wrap the handler"
+        },
+        {
+          "id": "b",
+          "text": "Change the CLR compiler"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Filters run around endpoint invocation and can short-circuit it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When can a controller be convenient?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only when SQL is absent"
+        },
+        {
+          "id": "b",
+          "text": "When many actions share MVC conventions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Controllers group related actions and support MVC conventions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A numeric route token satisfies its constraint. What remains to check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, the order must exist"
+        },
+        {
+          "id": "b",
+          "text": "Resource existence and permission"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No. A well-formed ID still needs a resource lookup and an access decision."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "An integer route constraint receives 17. A match prints orders and the token. Failure prints no match. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "orders 17"
+        },
+        {
+          "id": "b",
+          "text": "no match"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lab calls the integer route constraint directly on one route value. A successful check means this value satisfies the constraint. It does not load an order or prove that the entire endpoint matches."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "An integer route constraint receives tea. A match prints orders and the token. Failure prints no match. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "no match"
+        },
+        {
+          "id": "b",
+          "text": "orders 17"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The integer constraint rejects the candidate. Another compatible endpoint could still serve the request."
+    }
+  ]
+}

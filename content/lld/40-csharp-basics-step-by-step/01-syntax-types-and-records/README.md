@@ -12,6 +12,9 @@
 > 4. With nullable reference types on, `string?` may be `null` and `string` may not; the compiler warns before a dereference can fail.
 > 5. `?.` means "only if not null" and `??` means "otherwise this"; they are the C# counterparts of `T | None` checks.
 
+> [!TIP]
+> **Study pack** · [Related C# interview cases · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf)
+
 ## Roadmap
 
 This lecture is for readers who know Python and need to read the C# in the rest of the LLD curriculum. It covers the four ideas that cause most first-week bugs: a `record` is compared by value, a copy is made with `with`, money belongs in `decimal`, and nullable reference types make the compiler check for `null`. **The judged problems run in Python**: each is the Python version of one of these ideas.

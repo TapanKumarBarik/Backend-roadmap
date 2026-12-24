@@ -12,6 +12,9 @@
 > 4. A handler that forgets to call `next` silently ends the chain.
 > 5. Keep each handler to one concern.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 20 · PDF](/notes/lld-study-pack/pattern-20-chain-of-responsibility-and-middleware.pdf)
+
 ## Roadmap
 
 Chain of Responsibility passes a request along a line of handlers, each deciding to handle it, change it or forward it. It is exactly how web middleware works, so interviewers often ask it as "how does ASP.NET Core middleware work".

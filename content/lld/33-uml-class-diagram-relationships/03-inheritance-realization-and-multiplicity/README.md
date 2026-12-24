@@ -12,6 +12,9 @@
 > 4. A multiplicity is a rule your code must enforce, for example an order needs at least one line.
 > 5. Read an arrow aloud as a sentence to check it.
 
+> [!TIP]
+> **Study pack** · [UML relationships · shared guide · PDF](/notes/lld-study-pack/oop-05-uml-class-diagram-relationships.pdf)
+
 ## Roadmap
 
 The last two relationships describe **kinds**: a class is a kind of another class (inheritance), or promises what an interface demands (realization). Multiplicity then puts numbers on the lines, and those numbers are rules your code has to enforce.

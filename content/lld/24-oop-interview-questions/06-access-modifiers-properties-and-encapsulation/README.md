@@ -12,6 +12,9 @@
 > 4. A public getter and setter for everything is not encapsulation.
 > 5. Guard invariants; hide the representation so you can change it later.
 
+> [!TIP]
+> **Study pack** · [Case 24.06 · An inventory boundary · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 Interviewers ask about `private` and `protected`, then about properties, and the real question underneath is **"does your object protect its own rules?"** C# enforces access levels; Python only has conventions, so you have to say that honestly. A property lets you add validation later without breaking callers.

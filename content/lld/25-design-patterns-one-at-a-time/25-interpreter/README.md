@@ -12,6 +12,9 @@
 > 4. It suits small, stable languages: rules, queries, calculators.
 > 5. For big grammars use a parser generator instead.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 25 · PDF](/notes/lld-study-pack/pattern-25-interpreter.pdf)
+
 ## Roadmap
 
 Interpreter represents a small language's grammar as a tree of expression objects, each with `interpret(context)`. It is good for tiny rules or filters and wrong for a real language.

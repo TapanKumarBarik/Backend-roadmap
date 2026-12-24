@@ -12,6 +12,9 @@
 > 4. Generics are checked by the compiler: a `List<int>` cannot hold a string, and nothing is boxed.
 > 5. Expose `IReadOnlyList<T>` from a class, not `List<T>`, so callers cannot change your list from outside.
 
+> [!TIP]
+> **Study pack** · [Related C# interview cases · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf)
+
 ## Roadmap
 
 LINQ is the part of C# that Python developers misjudge most, because a LINQ query looks like a list but is a **recipe** that runs again every time you enumerate it. This lecture covers deferred execution, `GroupBy`, generic collections and read-only views. **The judged problems run in Python**: each is the Python version of one of these ideas.

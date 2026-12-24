@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 18 · A missing order and a broken server",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/18-error-handling-and-problem-details/README.md",
+  "description": "A client needs to distinguish an order that does not exist from a server failure. Should the response expose the exception message?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the purpose of ProblemDetails?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A consistent error representation"
+        },
+        {
+          "id": "b",
+          "text": "A database transaction log"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Clients can process errors using documented fields."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What should the status field agree with?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The HTTP response status"
+        },
+        {
+          "id": "b",
+          "text": "The line number of the exception"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The transport status and error document should tell the same story."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is suitable for a production failure response?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A raw stack trace"
+        },
+        {
+          "id": "b",
+          "text": "A safe title and correlation ID"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Keep diagnostic internals in restricted logs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which response typically fits an unexpected server failure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "500"
+        },
+        {
+          "id": "b",
+          "text": "200"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An unexpected failure should not look like a successful request."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What complicates handling after headers are sent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The client has not connected yet"
+        },
+        {
+          "id": "b",
+          "text": "The status can no longer be freely replaced"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An error handler must account for responses that have already started."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should an integration test check for an error response?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the in-memory problem title"
+        },
+        {
+          "id": "b",
+          "text": "HTTP status and response document"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A mapper can produce status 404 inside the body while a misconfigured endpoint sends HTTP 200. Verify both in an integration test."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A mapper returns 404 Order missing for a known missing key and 500 Unexpected error otherwise. It receives a missing-key exception. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "500 Unexpected error"
+        },
+        {
+          "id": "b",
+          "text": "404 Order missing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lab maps a known missing-order failure to a public title and status. It constructs a ProblemDetails object in memory. A host must still set the matching HTTP status and serialize the body."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A mapper returns 404 Order missing only for a missing key and 500 Unexpected error otherwise. It receives an invalid-operation exception. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "404 Order missing"
+        },
+        {
+          "id": "b",
+          "text": "500 Unexpected error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The generic branch chooses a safe title and a server error status. No internal exception text is disclosed."
+    }
+  ]
+}

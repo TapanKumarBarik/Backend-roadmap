@@ -12,6 +12,9 @@
 > 4. Prefer fakes for things that hold state; use a mock only for an outgoing side effect (an email sent once). Mocking internals breaks on every refactor.
 > 5. Make a fresh double in each test, with no shared global state.
 
+> [!TIP]
+> **Study pack** · [Case 41.01 · Expiry without sleeping · PDF](/notes/lld-study-pack/lld-machine-coding-extensions.pdf)
+
 ## Roadmap
 
 A test that sleeps, rolls a real die or calls the network is a test that fails on a busy build machine. This lecture shows how to find those hidden inputs, put each one behind a **small seam** and pass it in, and which kind of test double to use for which job. **The lecture shows C# and Python; the judged problems run in Python.**

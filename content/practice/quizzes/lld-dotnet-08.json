@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 08 · A filter before cleanup",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/08-exceptions-done-right/README.md",
+  "description": "A job fails while holding a resource. The retry classifier and the cleanup routine both write to a trace. Which appears first?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How should a catch rethrow while preserving the original throw site?",
+      "options": [
+        {
+          "id": "a",
+          "text": "throw the caught variable"
+        },
+        {
+          "id": "b",
+          "text": "throw alone"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A bare rethrow preserves the original stack information."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What runs before unwinding to a matching handler?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The handler body"
+        },
+        {
+          "id": "b",
+          "text": "An exception filter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A when filter participates in the search for a handler."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where does cleanup belong on both success and failure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only after a successful call"
+        },
+        {
+          "id": "b",
+          "text": "finally or using"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Cleanup should run when control leaves the protected region."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should an expected invalid integer be handled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Catch every exception"
+        },
+        {
+          "id": "b",
+          "text": "TryParse"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "TryParse models a routine conversion failure explicitly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which information should wrapping preserve?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only a generic message"
+        },
+        {
+          "id": "b",
+          "text": "The underlying exception"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An inner exception keeps the original cause available for diagnosis."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An exception filter throws. What does the handler search normally do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replace the original failure with the filter exception"
+        },
+        {
+          "id": "b",
+          "text": "Continue with the original exception"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The runtime treats the failing filter as a non-match and continues searching for a handler for the original exception."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "An exception filter logs filter and accepts an error. An inner finally logs release. The chosen handler logs retry. Trace the order. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "filter → release → stop"
+        },
+        {
+          "id": "b",
+          "text": "filter → release → retry"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A filter runs while the runtime searches for a handler. After selection, the inner finally runs during unwinding. Only then does control enter the selected catch body."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A filter logs filter but rejects an error. An inner finally logs release and the fallback handler logs stop. Trace the order. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "filter → release → stop"
+        },
+        {
+          "id": "b",
+          "text": "filter → release → retry"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The filter still runs. It rejects this error, so the later catch prints stop after cleanup."
+    }
+  ]
+}

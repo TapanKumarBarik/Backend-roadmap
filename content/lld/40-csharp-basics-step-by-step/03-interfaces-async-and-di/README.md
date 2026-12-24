@@ -12,6 +12,9 @@
 > 4. An `async` method runs until its first `await`, then gives the thread back; never block on `.Result` or `.Wait()`.
 > 5. Pass a `CancellationToken` through every async call and check it at safe points; cancelling is cooperative.
 
+> [!TIP]
+> **Study pack** · [Related dependency injection cases · PDF](/notes/lld-study-pack/dotnet-backend-interviews.pdf)
+
 ## Roadmap
 
 The last lecture of the C# ramp-up covers what a service class is made of: an **interface** it depends on, a **constructor** that receives it, a **container** that builds the whole graph, and `async` code that can be cancelled. **The judged problems run in Python and need no `async`**: each is the Python version of one of these ideas.

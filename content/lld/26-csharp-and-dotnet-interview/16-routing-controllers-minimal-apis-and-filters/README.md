@@ -1,16 +1,69 @@
-# Lesson 16: Routing, Controllers vs Minimal APIs, Model Binding and Filters
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 16 of 22**
 
-> **Prerequisites:** [Dependency Injection Lifetimes: Singleton, Scoped and Transient](../15-dependency-injection-lifetimes/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.16 · Routing, Controllers vs Minimal APIs, Model Binding and Filters
 
-> [!NOTE]
-> **In one line:** Controllers (attribute routing, filters, model binding) and minimal APIs (lambda endpoints) are two ways to map HTTP to code; **filters** wrap MVC actions with knowledge of the action and model, unlike middleware.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.16 · 20 minutes** · Prerequisites: [Dependency Injection Lifetimes: Singleton, Scoped and Transient](../15-dependency-injection-lifetimes/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. The router uses constraints to decide which endpoint can match.
+> 2. A missing route normally yields a not-found response.
+> 3. Binding obtains values from declared or inferred request sources.
+> 4. Filters run around endpoint invocation and can short-circuit it.
+> 5. Controllers group related actions and support MVC conventions.
 
 > [!TIP]
-> **The One Rule of ASP.NET Core Request Processing:** Middleware operates globally on the raw `HttpContext` before routing and MVC contexts are established, whereas Filters and Endpoint Filters execute *inside* the endpoint execution pipeline with rich access to parsed action parameters, `ModelState`, and return results. Choose Minimal APIs with Endpoint Filters for high-performance, low-allocation microservices, and Controllers with Action Filters for complex enterprise applications requiring rich declarative conventions and cross-cutting view/action orchestration.
+> **Study pack** · [ASP.NET Core and data access · PDF](/notes/lld-study-pack/dotnet-backend-interviews.pdf) · Case 16 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A help desk sees a missing-route response for an order number containing letters. Where can that input be rejected before a handler runs?
+
+> [!key] The router uses constraints to decide which endpoint can match. Binding obtains values from declared or inferred request sources.
+
+## A puzzle · A route value that looks wrong
+
+![Path token → Integer test → Candidate](images/interview-trace.svg)
+
+```csharp
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Constraints;
+string raw = "17";
+var values = new RouteValueDictionary { ["id"] = raw };
+var rule = new IntRouteConstraint();
+var matched = rule.Match(null, null, "id", values,
+    RouteDirection.IncomingRequest);
+Console.WriteLine(matched ? $"orders {raw}" : "no match");
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+orders 17
+```
+
+The lab calls the integer route constraint directly on one route value. A successful check means this value satisfies the constraint. It does not load an order or prove that the entire endpoint matches.
+
+</details>
+
+### Change one thing
+
+Replace the numeric token with tea. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+no match
+```
+
+The integer constraint rejects the candidate. Another compatible endpoint could still serve the request.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 16` from the project directory with the .NET 10 SDK. Compare `Lab16A.cs` and `Lab16B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] Does passing the integer test prove the order exists?
+> No. A well-formed ID still needs a resource lookup and an access decision.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -567,6 +620,23 @@ Return: IResult / ActionResult<T> / TypedResults
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab16 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Access: A Guard in Front of an Object](/practice/code/access-guard-proxy/) — Python only has naming conventions, so write a guard object that really allows some names to be read, some to be written and refuses everything else.
+- [Middleware Pipeline](/practice/code/middleware-pipeline/) — Compose Express/Koa-style middleware functions around a handler: order, short-circuiting and errors.
+- [Builder: An HTTP Request That Cannot Change Afterwards](/practice/code/builder-http-request/) — Build a request step by step, validate the whole of it in build(), and return an object that no later builder step can affect.
+
+## Quiz
+
+[Take the eight-question quiz · A route value that looks wrong](/practice/quiz/lld-dotnet-16/)
+
+> [!check]
+> - What is a route constraint for?
+> - What can an endpoint filter do?
+> - Does passing the integer test prove the order exists?
 
 ## 8. Sources & Further Reading
 

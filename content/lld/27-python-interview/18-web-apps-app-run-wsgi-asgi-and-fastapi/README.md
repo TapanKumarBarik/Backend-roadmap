@@ -12,6 +12,9 @@
 > 4. `app.run()` is a development server; use a production server such as gunicorn or uvicorn.
 > 5. Middleware wraps the app, as in the chain-of-responsibility pattern.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 A Python web framework is just a **callable** that follows a protocol — **WSGI** `app(environ, start_response)` (sync) or **ASGI** `async app(scope, receive, send)` (async) — and a **server** (gunicorn, uvicorn) calls it for every request; `app.run()` merely starts a *development* server around that callable.

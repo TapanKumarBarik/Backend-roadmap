@@ -12,6 +12,9 @@
 > 4. Design the abstraction from the **caller's needs**, not from one vendor's API.
 > 5. Do not abstract until there is a second implementation or a test that needs a fake.
 
+> [!TIP]
+> **Study pack** · [Abstraction · shared guide · PDF](/notes/lld-study-pack/oop-02-abstraction.pdf)
+
 ## Roadmap
 
 Knowing what a contract is does not tell you how to design a good one. This lecture gives five habits for a small, stable contract in the caller's language, shows how an abstraction leaks, explains the Dependency Inversion Principle with a fake for tests, and says when not to abstract at all.

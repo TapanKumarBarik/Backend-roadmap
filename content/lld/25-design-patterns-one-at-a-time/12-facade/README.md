@@ -12,6 +12,9 @@
 > 4. Do not turn the facade into a god class with business rules.
 > 5. Use it at a boundary: a module API, a SDK client, a smart-home hub.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 12 · PDF](/notes/lld-study-pack/pattern-12-facade.pdf)
+
 ## Roadmap
 
 Facade gives a complex subsystem one simple entry point: `checkout()` instead of five service calls. It hides complexity but does not forbid direct access.

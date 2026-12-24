@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 22 · A receipt sent four times",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/22-rapid-fire-csharp-and-dotnet/README.md",
+  "description": "Two orders total seven. A receipt projection runs twice and both sums are correct. How can the customer still get four emails?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How should a short interview answer start?",
+      "options": [
+        {
+          "id": "a",
+          "text": "List every namespace"
+        },
+        {
+          "id": "b",
+          "text": "State the observable behaviour"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A concrete outcome gives the interviewer something to test."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which LINQ operation fixes sequence membership at a point in time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select"
+        },
+        {
+          "id": "b",
+          "text": "ToArray"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A materialised array no longer follows additions to the original collection."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What must be clear before adding retries to a write?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How repeated side effects are prevented"
+        },
+        {
+          "id": "b",
+          "text": "The colour of the editor"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A stable operation ID can make duplicate delivery detectable."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Where should an operation-specific dependency normally live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the scope for that operation"
+        },
+        {
+          "id": "b",
+          "text": "In mutable global state"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A scope ties state and cleanup to one operation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What makes a performance claim testable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The length of the implementation"
+        },
+        {
+          "id": "b",
+          "text": "A named workload and measured baseline"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Compare the same inputs and report the relevant metric."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How can a retry test detect repeat delivery hidden by correct totals?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Count effects per order across replays"
+        },
+        {
+          "id": "b",
+          "text": "Compare only aggregate revenue"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Count effects per order ID after enumerating twice and after replaying the request. A correct aggregate alone cannot establish one delivery per order."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A deferred Select logs once for each item and returns the original value. Sum 2 and 5 twice. Print the two sums and total log entries. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7 → 7 → 4"
+        },
+        {
+          "id": "b",
+          "text": "7 → 7 → 2"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Select defers the callback. Each Sum enumerates two entries, adding two log records. The totals reveal nothing about the repeated work."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A Select logs once per item and returns its value. Materialise 2 and 5 once before summing twice. Print the two sums and total log entries. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7 → 7 → 4"
+        },
+        {
+          "id": "b",
+          "text": "7 → 7 → 2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The projection runs once per order during ToList. The two sums read the stored values without sending again."
+    }
+  ]
+}

@@ -12,6 +12,9 @@
 > 4. A mutable default argument is created once and shared across calls.
 > 5. Floats do not add exactly: compare with a tolerance or use integers/decimals.
 
+> [!TIP]
+> **Study pack** · [Case 24.10 · Three rapid design choices · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 This is the sheet for the night before. About sixty short questions, grouped by theme, each meant to be answered out loud in one or two sentences. Use it as a drill: read the question, answer without looking, then check. The puzzle at the top shows why these short facts matter: one shared list or one float can wreck a program.

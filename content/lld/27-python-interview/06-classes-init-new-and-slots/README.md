@@ -12,6 +12,9 @@
 > 4. `__slots__` saves memory and blocks new attributes, but disables `__dict__` unless you include it.
 > 5. Class attributes are shared; instance attributes belong to each object.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 Calling a class runs `__new__` (allocate and return the instance) then `__init__` (initialise it); attributes live in the **instance** `__dict__` or on the **class**, and lookup checks the instance first, then the class chain; `__slots__` removes the per-instance dict to save memory.

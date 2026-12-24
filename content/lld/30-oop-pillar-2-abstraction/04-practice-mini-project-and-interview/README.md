@@ -12,6 +12,9 @@
 > 4. A decorator can register exporters when the module loads.
 > 5. In the interview: contract, registry, error handling, test per exporter.
 
+> [!TIP]
+> **Study pack** · [Abstraction · shared guide · PDF](/notes/lld-study-pack/oop-02-abstraction.pdf)
+
 ## Roadmap
 
 This lecture is the practice session for the whole pillar: six exercises, a pluggable exporter mini project built on a template method, a registry that adds formats without editing the caller, and the interview questions with model answers.

@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 17 · The setting that changed in production",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/17-configuration-logging-and-environments/README.md",
+  "description": "A service defaults to thirty items per page. A deployment adds a second configuration source. Which limit will the application read?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How is a hierarchical key commonly written in configuration APIs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Api:Limit"
+        },
+        {
+          "id": "b",
+          "text": "Api/Limit"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A colon separates configuration sections."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which provider wins for the same key in a typical ordered configuration?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always the first provider"
+        },
+        {
+          "id": "b",
+          "text": "The last provider with a value"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Later providers can override earlier values for individual keys."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What environment variable separator maps to a nested key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Double underscore"
+        },
+        {
+          "id": "b",
+          "text": "Comma"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The environment provider maps double underscores to colons."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why use named placeholders in log messages?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To encrypt field values"
+        },
+        {
+          "id": "b",
+          "text": "To retain searchable fields"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Structured logging can preserve property names and values."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where should credentials come from in deployment?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A committed settings file"
+        },
+        {
+          "id": "b",
+          "text": "An appropriate secret store"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Keep credentials outside source and avoid logging their values."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An explicit numeric setting contains invalid text. What is a useful startup policy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Silently replace every bad value with a default"
+        },
+        {
+          "id": "b",
+          "text": "Identify the invalid setting during validation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fail validation with a message naming the setting. A malformed supplied value deserves a different diagnosis from an absent optional override."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Two configuration providers supply Api:Limit as 30 and then 5. Read Api:Limit. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "30"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both providers define the same hierarchical key. The later value takes precedence for that key. The lab uses in-memory providers to make the order visible."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The first provider sets Api:Limit to 30 and the next sets Api:Timeout to 5. Read Api:Limit. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "30"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The later provider no longer defines Api:Limit. The first provider still supplies thirty."
+    }
+  ]
+}

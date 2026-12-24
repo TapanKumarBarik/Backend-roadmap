@@ -12,6 +12,9 @@
 > 4. Give up after a limit and report it; never loop forever.
 > 5. Channels (email, SMS, push) sit behind one `send` contract.
 
+> [!TIP]
+> **Study pack** · [Case 36.02 · Retry only the failing channel · PDF](/notes/lld-study-pack/lld-machine-coding-extensions.pdf)
+
 ## Roadmap
 
 A notification service looks like three `send` calls until a provider fails halfway and the client retries. The strong answer covers channels behind one contract, **retry with backoff**, an **idempotency key** so the user gets the OTP once, and a preference filter that never blocks a transactional message.

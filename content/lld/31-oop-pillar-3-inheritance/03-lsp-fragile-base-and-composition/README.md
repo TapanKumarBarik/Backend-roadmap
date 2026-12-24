@@ -12,6 +12,9 @@
 > 4. Subclassing `list` and overriding `append` misses `extend`, which does not call `append`.
 > 5. When in doubt, **compose**: hold a list inside, expose only what you want.
 
+> [!TIP]
+> **Study pack** · [Inheritance · shared guide · PDF](/notes/lld-study-pack/oop-03-inheritance.pdf)
+
 ## Roadmap
 
 Subclassing compiles even when it is wrong. Three ideas tell you when to stop: the **Liskov Substitution Principle** (a child must work wherever the parent did), the **fragile base class** (a child that leans on the parent's internals breaks when they change) and **composition** (hold the thing, do not be the thing).

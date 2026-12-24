@@ -12,6 +12,9 @@
 > 4. After cloning, change only what differs from the template.
 > 5. Copying objects that hold open resources (files, sockets) needs care.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 06 · PDF](/notes/lld-study-pack/pattern-06-prototype.pdf)
+
 ## Roadmap
 
 Prototype creates a new object by copying an existing one. The whole interview risk is one word: **shallow versus deep**. A shallow copy shares nested objects, so changing the copy changes the original.

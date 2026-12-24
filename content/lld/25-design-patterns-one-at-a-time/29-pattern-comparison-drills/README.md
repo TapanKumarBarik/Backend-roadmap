@@ -12,6 +12,9 @@
 > 4. **Adapter** changes an interface; **Facade** simplifies many.
 > 5. In an interview say the intent first, then the structure.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 29 · PDF](/notes/lld-study-pack/pattern-29-pattern-comparison-drills.pdf)
+
 ## Roadmap
 
 Look-alike patterns are separated by **intent**, not by their UML. The interview question is "what is the difference between Strategy and State" or "Decorator and Proxy". Ask what changes, who decides, and what the goal is.

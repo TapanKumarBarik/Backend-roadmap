@@ -12,6 +12,9 @@
 > 4. **Type hints** are not enforced at runtime; use mypy or pyright.
 > 5. Pick Protocol for "can do", ABC for shared code and enforcement.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 Python has three ways to say "this must support these methods": **duck typing** (just call it), **ABCs** (*nominal* — you must inherit or register, and abstract methods are enforced at instantiation), and **Protocols** (*structural* — any class with the right methods qualifies, checked by type checkers). Type hints are metadata; Python does **not** enforce them at run time.

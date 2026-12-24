@@ -1,16 +1,65 @@
-# Lesson 03: Strings, Constants and Immutability
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 3 of 22**
 
-> **Prerequisites:** [Value and Reference Types, Structs and Records](../02-value-and-reference-types-structs-records/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.3 · Strings, Constants and Immutability
 
-> [!NOTE]
-> **In one line:** C# `string` is **immutable** (every "change" allocates a new string), so loops need `StringBuilder`; `const` is a compile-time literal while `readonly` is set at run time once.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.3 · 18 minutes** · Prerequisites: [Value and Reference Types, Structs and Records](../02-value-and-reference-types-structs-records/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. String operations return a value that the caller must use.
+> 2. One displayed symbol may use several code units.
+> 3. Changing a published constant can require rebuilding consumers.
+> 4. A readonly reference can still point to a mutable object.
+> 5. A mutable buffer can reduce intermediate allocations.
 
 > [!TIP]
-> **The One Rule of Strings and Constants:** Strings in .NET are immutable reference types with value semantics, managed in an interned process-wide string pool; `const` values are baked directly into referencing call-sites at compile-time across assemblies, whereas `readonly` fields are evaluated dynamically at runtime and fixed for the object or type's lifecycle.
+> **Study pack** · [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Case 03 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A produce importer trims spaces before checking a four-character label. Why does the validation still see eight characters?
+
+> [!key] String operations return a value that the caller must use. Changing a published constant can require rebuilding consumers.
+
+## A puzzle · An invisible validation bug
+
+![Input → Trim result → Saved name](images/interview-trace.svg)
+
+```csharp
+string name = "  pear  ";
+string saved = name;
+name.Trim();
+Console.WriteLine($"{name.Length} {saved.Length}");
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+8 8
+```
+
+Trim returns the cleaned string. Ignoring that value leaves both variables referring to the original text. Its two leading and two trailing spaces are part of its length.
+
+</details>
+
+### Change one thing
+
+Store the result of Trim back into name. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+4 8
+```
+
+The reassignment changes one binding. The saved variable still refers to the original eight-character value.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 3` from the project directory with the .NET 10 SDK. Compare `Lab03A.cs` and `Lab03B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] Why can a two-character limit reject an apparently short name?
+> A visible character may contain several UTF-16 units. Choose a limit in bytes, code units or text elements according to the actual storage or display requirement.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -431,6 +480,23 @@ Culture: use StringComparison.Ordinal / InvariantCulture for keys
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab03 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Format Cents](/practice/code/format-cents/) — Turn a whole number of cents into text like $1,234.50 without ever using a float, so that no cent is lost.
+- [Stackable Text Decorators](/practice/code/lld-text-decorators/) — Wrap a text component in decorators that stack in any order, with a base class new decorators can inherit (Decorator).
+- [Command: Merge Typing Into One Undo Step](/practice/code/command-coalesce-typing/) — Write the pure function that merges adjacent insert and delete commands so one undo removes a whole word, not one letter.
+
+## Quiz
+
+[Take the eight-question quiz · An invisible validation bug](/practice/quiz/lld-dotnet-03/)
+
+> [!check]
+> - Can Trim edit a string in place?
+> - When can a static readonly field be assigned after declaration?
+> - Why can a two-character limit reject an apparently short name?
 
 ## 8. Sources & Further Reading
 

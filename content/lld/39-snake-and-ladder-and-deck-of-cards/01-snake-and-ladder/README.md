@@ -12,6 +12,9 @@
 > 4. Exact finish: a roll that overshoots the last square leaves the player where they are.
 > 5. After a win, further moves return `game over`.
 
+> [!TIP]
+> **Study pack** · [Case 39.01 · A jump on the last turn · PDF](/notes/lld-study-pack/lld-machine-coding-extensions.pdf)
+
 ## Roadmap
 
 Snake and Ladder is the usual warm-up round, and the board is where interviewers poke: "what if two jumps form a loop?", "what if the roll goes past the last square?", "how do you test a game that rolls dice?". This lecture keeps all jumps in **one validated table**, treats the exact finish as a rule you can state, and passes the dice in.

@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 15 · Two requests and three resolutions",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/15-dependency-injection-lifetimes/README.md",
+  "description": "A tenant service resolves a request stamp twice during one request and once in another. Which objects should be identical?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which lifetime normally reuses one instance across a root provider?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Transient"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Singleton state can be shared by simultaneous requests."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which lifetime normally reuses an instance within a request scope?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Scoped"
+        },
+        {
+          "id": "b",
+          "text": "Transient"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A new scope gets its own scoped instance."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a transient registration normally create?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One shared process-wide instance"
+        },
+        {
+          "id": "b",
+          "text": "A fresh instance on resolution"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An ordinary transient implementation is constructed for each request to the container."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why avoid capturing a scoped object in a singleton?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It can outlive its intended scope"
+        },
+        {
+          "id": "b",
+          "text": "It prevents the app from compiling"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A long-lived consumer can retain request-specific state."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should a background worker use a scoped service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Create and dispose a scope per unit of work"
+        },
+        {
+          "id": "b",
+          "text": "Keep the first request’s service forever"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A deliberate scope gives each job a clear cleanup boundary."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Under a singleton registration in one provider, which scopes resolve the same object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the first scope"
+        },
+        {
+          "id": "b",
+          "text": "Both scopes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both would be true for resolutions rooted in this provider. Shared mutable state would then need a concurrency policy."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Resolve a scoped class twice in one scope and once in another. Compare the first reference to each of the next two. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "True False"
+        },
+        {
+          "id": "b",
+          "text": "False False"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first two resolutions use the same scope and share the stamp. The third resolution uses a separate scope with its own cache."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Resolve a transient class twice in one scope and once in another. Compare the first reference to each of the next two. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "False False"
+        },
+        {
+          "id": "b",
+          "text": "True False"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each resolution gets a distinct instance. Both identity comparisons become false."
+    }
+  ]
+}

@@ -12,6 +12,9 @@
 > 4. Prefer creating one object in the composition root and passing it in.
 > 5. Say when you would use it: a config, a pool or a registry that truly must be unique.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 02 · PDF](/notes/lld-study-pack/pattern-02-singleton.pdf)
+
 ## Roadmap
 
 Singleton is the pattern interviewers like to attack: one instance and a global access point. The honest answer is that it is **usually a smell**, because it hides a dependency and shared state. This lecture shows the classic version, why it fails in tests and threads, and the modern replacement.

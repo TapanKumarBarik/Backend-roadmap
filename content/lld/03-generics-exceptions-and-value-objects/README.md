@@ -10,6 +10,9 @@
 > 4. **Use a small error hierarchy, carry data, keep the cause.** Never `raise Exception("error")`. Put `balance` or `entity_id` on the exception, chain with `raise X from e` (C#: `throw;`, never `throw ex;`), and catch broadly only at a boundary.
 > 5. **Generics write one repository for every entity.** `Repository[T]` bound to "has an `id`" removes copy-paste and casts. Python checks it statically and erases it at runtime; C# enforces it at runtime. Do not make everything generic.
 
+> [!TIP]
+> **Study pack** · [Case 03 · Money that cannot mix currencies · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 Lectures 01 and 02 made one class safe and showed how classes fit together. This lecture is about what **crosses the boundaries** between them: the values you pass around, the errors you report, and the containers you reuse. The running example is the one you will be asked: *"Register a customer with an email. What happens on invalid input? Store them in a repository that works for any entity."* We build it one step at a time and run every step.

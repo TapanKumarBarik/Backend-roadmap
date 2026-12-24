@@ -12,6 +12,9 @@
 > 4. Choose it when two dimensions vary independently.
 > 5. It looks like Strategy; the intent is a long-lived split of two hierarchies.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 09 · PDF](/notes/lld-study-pack/pattern-09-bridge.pdf)
+
 ## Roadmap
 
 Bridge answers the class explosion: three shapes times four renderers is twelve classes if you inherit, and seven if you split them. It separates an abstraction from its implementation so each varies independently.

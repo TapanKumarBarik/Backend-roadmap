@@ -1,16 +1,69 @@
-# Lesson 07: Collections, LINQ and Deferred Execution
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 7 of 22**
 
-> **Prerequisites:** [Generics, Constraints and Variance](../06-generics-constraints-and-variance/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.7 · Collections, LINQ and Deferred Execution
 
-> [!NOTE]
-> **In one line:** LINQ queries are **deferred**: building one runs nothing, enumerating it runs it (every time); `IEnumerable` filters in memory, `IQueryable` translates to SQL.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.7 · 18 minutes** · Prerequisites: [Generics, Constraints and Variance](../06-generics-constraints-and-variance/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. Deferred operations keep the source and a recipe until consumed.
+> 2. Materialisation captures the current sequence into a new collection.
+> 3. Repeated terminal operations can repeat work and side effects.
+> 4. A query provider may translate expression trees to a database query.
+> 5. It snapshots membership while retaining references to the same elements.
 
 > [!TIP]
-> **The One Rule of LINQ & Collections:** Choose collection interfaces from weakest contract to strongest (`IEnumerable<T>` for pull-only streaming, `IReadOnlyList<T>` for indexed reads, `IList<T>` for mutable state); remember that LINQ operators never execute on definition—they build iterator pipelines executed lazily on enumeration. If you filter with `IEnumerable` across an ORM boundary, your database downloads entire tables into memory; if you filter with `IQueryable`, your query translates to SQL on the server.
+> **Study pack** · [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Case 07 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+An orders dashboard computes a total twice. The filter variable is unchanged. Why does its total fall?
+
+> [!key] Deferred operations keep the source and a recipe until consumed. Repeated terminal operations can repeat work and side effects.
+
+## A puzzle · One filter and two totals
+
+![Filter → Add 20 → Remove 10](images/interview-trace.svg)
+
+```csharp
+var orders = new List<int> { 4, 10 };
+var selected = orders.Where(x => x >= 10);
+orders.Add(20);
+Console.WriteLine(selected.Sum());
+orders.Remove(10);
+Console.WriteLine(selected.Sum());
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+30
+20
+```
+
+Where stores a recipe over the original list. The first Sum sees both qualifying orders. The second sees the list after ten was removed. Neither enumeration includes four.
+
+</details>
+
+### Change one thing
+
+Call ToList on the filtered sequence before changing the source. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+10
+10
+```
+
+The snapshot contains just ten. Both sums now read the same membership.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 7` from the project directory with the .NET 10 SDK. Compare `Lab07A.cs` and `Lab07B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] When is materialising immediately a poor trade?
+> If a caller needs only the first qualifying row, buffering a large sequence wastes work. A short-circuiting operation can stop sooner.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -481,6 +534,23 @@ Beware: closure captures in queries, modifying source while enumerating
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab07 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Product Filters (Specification)](/practice/code/lld-product-filters/) — Build composable filter rules that combine with &, | and ~, describe themselves in words, short-circuit and accept custom rules.
+- [Merge Sorted Streams Lazily and Stably](/practice/code/py-merge-sorted-streams/) — Merge any number of already-sorted iterables, even endless ones, reading each source only when its next value is needed.
+- [Logging: Build the Message Only If the Line Is Kept](/practice/code/log-lazy-message-gate/) — Write a logger that compares the level first and builds the message only afterwards, so a dropped debug line never runs the expensive function, and a bad message cannot break the caller.
+
+## Quiz
+
+[Take the eight-question quiz · One filter and two totals](/practice/quiz/lld-dotnet-07/)
+
+> [!check]
+> - When does a LINQ-to-Objects Where predicate typically run?
+> - Which interface can describe queries to a provider?
+> - When is materialising immediately a poor trade?
 
 ## 8. Sources & Further Reading
 

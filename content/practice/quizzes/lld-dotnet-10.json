@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 10 · When await keeps going",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/10-async-await-and-tasks/README.md",
+  "description": "A pricing API sometimes has a cached answer. Does calling its async method always hand control back before the calculation finishes?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When does an async method begin executing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When called"
+        },
+        {
+          "id": "b",
+          "text": "Only when its caller awaits"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An async method runs synchronously until it reaches an incomplete await or finishes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Does awaiting a completed task always suspend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "No"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An already available result can be consumed immediately."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Does a Task necessarily reserve a thread?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes"
+        },
+        {
+          "id": "b",
+          "text": "No"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A task represents completion and may describe pending I/O."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What can blocking on Result do on a UI thread?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prevent a captured continuation from running"
+        },
+        {
+          "id": "b",
+          "text": "Guarantee a free UI thread"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Blocking the context needed for completion can deadlock."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How is cancellation normally implemented?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cooperatively"
+        },
+        {
+          "id": "b",
+          "text": "By forcibly killing the worker"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Code must pass and observe a cancellation token."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What gives a test precise control over task completion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An explicit completion source"
+        },
+        {
+          "id": "b",
+          "text": "Sleeping for ten milliseconds"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A delay guesses when the scheduler will run. A completion source makes the exact transition part of the test."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "An async method prints start, awaits an unfinished task and doubles its result. Print IsCompleted before supplying 7, then print the final answer. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "start → True → 10"
+        },
+        {
+          "id": "b",
+          "text": "start → False → 14"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The quote prints start before waiting. The unfinished source leaves the returned task incomplete. Providing seven releases the continuation, which doubles the price."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "An async method prints start, awaits a task already completed with 5 and returns double. Print IsCompleted immediately after calling it, then its result. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "start → False → 14"
+        },
+        {
+          "id": "b",
+          "text": "start → True → 10"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The await sees a finished task and the calculation completes immediately. TrySetResult cannot replace the existing result."
+    }
+  ]
+}

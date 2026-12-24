@@ -12,6 +12,9 @@
 > 4. `a[:]` and `copy.copy` are shallow; `copy.deepcopy` copies nested objects too.
 > 5. A tuple holding a list is only shallowly immutable.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 Python names point at objects; **mutable** objects (`list`, `dict`, `set`) change in place and are therefore *shared* through aliases, **immutable** ones (`int`, `str`, `tuple`, `frozenset`) never change — "changing" them rebinds a name.

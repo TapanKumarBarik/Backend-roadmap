@@ -1,16 +1,71 @@
-# Lesson 17: Configuration, Logging and Environments
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 17 of 22**
 
-> **Prerequisites:** [Routing, Controllers vs Minimal APIs, Model Binding and Filters](../16-routing-controllers-minimal-apis-and-filters/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.17 · Configuration, Logging and Environments
 
-> [!NOTE]
-> **In one line:** Configuration is layered (`appsettings.json` → environment file → user-secrets → env vars → CLI, later wins); logging should be **structured** (`{OrderId}` templates), and secrets never live in the repo.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.17 · 18 minutes** · Prerequisites: [Routing, Controllers vs Minimal APIs, Model Binding and Filters](../16-routing-controllers-minimal-apis-and-filters/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. A colon separates configuration sections.
+> 2. Later providers can override earlier values for individual keys.
+> 3. The environment provider maps double underscores to colons.
+> 4. Structured logging can preserve property names and values.
+> 5. Keep credentials outside source and avoid logging their values.
 
 > [!TIP]
-> **The One Rule of Configuration & Logging:** Configuration in ASP.NET Core is an ordered, cascading dictionary where the **last registered provider wins**, strongly typed and validated at application boot via the Options pattern; while Logging must be strictly **structured and semantic** (never string-interpolated), preserving message templates and property payloads so log aggregators can index, filter, and trace across distributed systems with zero regex parsing overhead.
+> **Study pack** · [ASP.NET Core and data access · PDF](/notes/lld-study-pack/dotnet-backend-interviews.pdf) · Case 17 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A service defaults to thirty items per page. A deployment adds a second configuration source. Which limit will the application read?
+
+> [!key] A colon separates configuration sections. The environment provider maps double underscores to colons.
+
+## A puzzle · The setting that changed in production
+
+![Defaults → Overrides → Effective key](images/interview-trace.svg)
+
+```csharp
+using Microsoft.Extensions.Configuration;
+var sources = new ConfigurationBuilder();
+sources.AddInMemoryCollection(new Dictionary<string, string?> {
+    ["Api:Limit"] = "30"
+});
+sources.AddInMemoryCollection(new Dictionary<string, string?> {
+    ["Api:Limit"] = "5"
+});
+var config = sources.Build();
+Console.WriteLine(config["Api:Limit"]);
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+5
+```
+
+Both providers define the same hierarchical key. The later value takes precedence for that key. The lab uses in-memory providers to make the order visible.
+
+</details>
+
+### Change one thing
+
+Change the second setting to Api:Timeout. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+30
+```
+
+The later provider no longer defines Api:Limit. The first provider still supplies thirty.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 17` from the project directory with the .NET 10 SDK. Compare `Lab17A.cs` and `Lab17B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] What if an override is present but cannot be parsed as an integer?
+> Fail validation with a message naming the setting. A malformed supplied value deserves a different diagnosis from an absent optional override.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -605,6 +660,23 @@ Correlation id + scopes (BeginScope) for tracing a request
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab17 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Server Config Builder](/practice/code/lld-config-builder/) — Build an immutable ServerConfig with a fluent builder that applies defaults, validates once on build and can be reused.
+- [Logging: A Level Filter With Per-Logger Overrides](/practice/code/log-level-filter/) — Decide whether a record is kept from a default level and overrides on dotted logger names, where the most specific override wins.
+- [Logging: Build the Message Only If the Line Is Kept](/practice/code/log-lazy-message-gate/) — Write a logger that compares the level first and builds the message only afterwards, so a dropped debug line never runs the expensive function, and a bad message cannot break the caller.
+
+## Quiz
+
+[Take the eight-question quiz · The setting that changed in production](/practice/quiz/lld-dotnet-17/)
+
+> [!check]
+> - How is a hierarchical key commonly written in configuration APIs?
+> - Why use named placeholders in log messages?
+> - What if an override is present but cannot be parsed as an integer?
 
 ## 8. Sources & Further Reading
 

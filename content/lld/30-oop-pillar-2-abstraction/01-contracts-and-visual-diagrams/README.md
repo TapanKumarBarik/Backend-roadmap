@@ -12,6 +12,9 @@
 > 4. Callers write `store.load(uid)`; they never name `MemoryStorage`.
 > 5. Keep contracts small: a Protocol with one method is easy to satisfy and to fake.
 
+> [!TIP]
+> **Study pack** · [Abstraction · shared guide · PDF](/notes/lld-study-pack/oop-02-abstraction.pdf)
+
 ## Roadmap
 
 Encapsulation protects the inside of an object; abstraction decides what the outside sees. This lecture explains an abstraction as a contract (what callers can ask for, not how it is done), compares abstract classes, interfaces and Protocols in Python and C#, and gives you two diagrams to draw it.

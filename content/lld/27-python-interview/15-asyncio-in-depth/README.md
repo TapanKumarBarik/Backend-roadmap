@@ -12,6 +12,9 @@
 > 4. `asyncio.wait_for` enforces a timeout and raises `TimeoutError`.
 > 5. Use `asyncio.to_thread` or an executor for blocking work.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 `asyncio` runs many **coroutines** on **one thread** with an **event loop**; `await` is a *voluntary yield point* where the loop can run something else, so concurrency comes from overlapping **waits**, and a single blocking call freezes everything.

@@ -12,6 +12,9 @@
 > 4. The **diamond** (D from B and C, both from A) is solved in Python by the C3 MRO; C# avoids it by allowing one base class.
 > 5. Say it as: inherit for identity, compose for behaviour.
 
+> [!TIP]
+> **Study pack** · [Case 24.05 · Replace the inheritance diamond · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 "Composition over inheritance" is advice everybody repeats and few can defend. This lecture gives you the argument: inheritance locks a relationship at compile time and ties the child to every detail of the parent, while composition holds a part and can swap it at run time. It also covers the diamond that Python solves with C3 and C# avoids by allowing one base class.

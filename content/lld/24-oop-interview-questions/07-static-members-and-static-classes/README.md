@@ -12,6 +12,9 @@
 > 4. Assigning through an instance (`a.created = 99`) creates an instance attribute, it does not change the class one.
 > 5. Use static for pure helpers and constants; inject anything with behaviour you want to replace.
 
+> [!TIP]
+> **Study pack** · [Case 24.07 · Static state across requests · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 `static` looks harmless until a test fails because another test changed a counter. The question "when is static a smell?" is about hidden global state. This lecture separates what is good for static (pure helpers, constants, factories) from what is not (shared mutable state you cannot reset or replace).

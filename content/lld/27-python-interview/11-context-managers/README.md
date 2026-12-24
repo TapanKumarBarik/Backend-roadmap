@@ -12,6 +12,9 @@
 > 4. `contextlib.suppress` ignores chosen exceptions.
 > 5. Use it for files, locks, connections and temporary state.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 `with expr as x:` calls `expr.__enter__()` (its return value becomes `x`) and **always** calls `__exit__(exc_type, exc, tb)` when the block ends — normally or by exception — which makes it Python's tool for deterministic cleanup (files, locks, transactions, temporary state).

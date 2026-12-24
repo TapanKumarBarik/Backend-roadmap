@@ -12,6 +12,9 @@
 > 4. Callbacks run synchronously by default: a slow one blocks the rest.
 > 5. Forgotten subscriptions leak memory; always unsubscribe.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 16 · PDF](/notes/lld-study-pack/pattern-16-observer.pdf)
+
 ## Roadmap
 
 Observer lets a subject notify any number of subscribers without knowing who they are. It is the basis of events, UI bindings and pub/sub. The interview traps are a slow or failing subscriber and a subscriber that unsubscribes mid-notify.

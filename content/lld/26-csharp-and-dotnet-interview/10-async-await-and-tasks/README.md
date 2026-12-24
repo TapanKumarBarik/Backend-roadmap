@@ -1,16 +1,76 @@
-# Lesson 10: async/await, Tasks and the Deadlock Trap
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 10 of 22**
 
-> **Prerequisites:** [Memory, Garbage Collection and IDisposable](../09-memory-garbage-collection-and-idisposable/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.10 · async/await, Tasks and the Deadlock Trap
 
-> [!NOTE]
-> **In one line:** `async/await` frees the thread while waiting on I/O and resumes with a continuation; a `Task` is a promise of a result, not a thread — and `.Result`/`.Wait()` on it can deadlock.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.10 · 20 minutes** · Prerequisites: [Memory, Garbage Collection and IDisposable](../09-memory-garbage-collection-and-idisposable/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. An async method runs synchronously until it reaches an incomplete await or finishes.
+> 2. An already available result can be consumed immediately.
+> 3. A task represents completion and may describe pending I/O.
+> 4. Blocking the context needed for completion can deadlock.
+> 5. Code must pass and observe a cancellation token.
 
 > [!TIP]
-> **The One Rule of async/await:** Asynchrony is not multi-threading; it is thread conservation. `await` yields the executing thread during unmanaged I/O by slicing your method into a compiler-generated state machine, resuming on an available ThreadPool thread (or captured `SynchronizationContext`) upon completion. Never block asynchronously scheduled tasks synchronously (`.Result`, `.Wait()`), or you risk immediate deadlock and catastrophic thread pool starvation.
+> **Study pack** · [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Case 10 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A pricing API sometimes has a cached answer. Does calling its async method always hand control back before the calculation finishes?
+
+> [!key] An async method runs synchronously until it reaches an incomplete await or finishes. A task represents completion and may describe pending I/O.
+
+## A puzzle · When await keeps going
+
+![Enter quote → Read task → Complete](images/interview-trace.svg)
+
+```csharp
+var gate = new TaskCompletionSource<int>();
+var job = Quote(gate.Task);
+Console.WriteLine(job.IsCompleted);
+gate.TrySetResult(7);
+Console.WriteLine(await job);
+static async Task<int> Quote(Task<int> source)
+{
+    Console.WriteLine("start");
+    int price = await source;
+    return price * 2;
+}
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+start
+False
+14
+```
+
+The quote prints start before waiting. The unfinished source leaves the returned task incomplete. Providing seven releases the continuation, which doubles the price.
+
+</details>
+
+### Change one thing
+
+Complete the source with five before calling Quote. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+start
+True
+10
+```
+
+The await sees a finished task and the calculation completes immediately. TrySetResult cannot replace the existing result.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 10` from the project directory with the .NET 10 SDK. Compare `Lab10A.cs` and `Lab10B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] Why is a fixed delay a weak way to test this?
+> A delay guesses when the scheduler will run. A completion source makes the exact transition part of the test.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -632,6 +692,23 @@ CancellationToken: pass it down | ValueTask: avoid alloc when often sync
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab10 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Cooperative Event Loop](/practice/code/lld-cooperative-event-loop/) — Build a deterministic single-threaded scheduler for generator tasks with virtual-time sleeps, event waits, signals and error isolation.
+- [Micro-Batcher](/practice/code/lld-micro-batcher/) — Collect items and send them in batches by size or age, keep a failed batch for retry and handle items added while flushing.
+- [Task Dependency Graph](/practice/code/lld-task-dependency-graph/) — Keep tasks and their dependencies, refuse cycles, list a deterministic run order, and find what is ready or affected.
+
+## Quiz
+
+[Take the eight-question quiz · When await keeps going](/practice/quiz/lld-dotnet-10/)
+
+> [!check]
+> - When does an async method begin executing?
+> - What can blocking on Result do on a UI thread?
+> - Why is a fixed delay a weak way to test this?
 
 ## 8. Sources & Further Reading
 

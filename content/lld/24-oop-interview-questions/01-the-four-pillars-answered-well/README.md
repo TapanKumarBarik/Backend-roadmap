@@ -12,6 +12,9 @@
 > 4. **Polymorphism** is one call with many behaviours, so callers never branch on type.
 > 5. Answer in four beats: definition, one example, a trade-off, the likely follow-up.
 
+> [!TIP]
+> **Study pack** · [Case 24.01 · The four pillars in one refund · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 "What are the four pillars of OOP?" is the most common opening question in any OOP round, and the interviewer is not grading the definitions. They are grading whether you can give **one concrete example per pillar** and say what each one protects. This lecture builds one small payment pipeline and answers the question in four beats.

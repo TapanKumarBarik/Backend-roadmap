@@ -12,6 +12,9 @@
 > 4. The original object is untouched; you can still use it alone.
 > 5. Python `@decorator` on functions is the same idea; the pattern is about objects.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 11 · PDF](/notes/lld-study-pack/pattern-11-decorator.pdf)
+
 ## Roadmap
 
 Decorator wraps an object with the same interface to add behaviour such as logging, caching or retries, and wrappers can stack. Interviewers also check that you know it is **not** the same thing as Python's `@decorator` syntax, although the two are related.

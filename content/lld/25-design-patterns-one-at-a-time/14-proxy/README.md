@@ -12,6 +12,9 @@
 > 4. It differs from Decorator by intent: control versus extra behaviour.
 > 5. Keep the rule of the proxy narrow (cache, permission), not business logic.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 14 · PDF](/notes/lld-study-pack/pattern-14-proxy.pdf)
+
 ## Roadmap
 
 Proxy is a stand-in with the same interface that **controls access** to the real object. The interviewer wants the kinds: lazy loading, access checks, remote calls and caching.

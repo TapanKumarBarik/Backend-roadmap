@@ -12,6 +12,9 @@
 > 4. Use integer money (here whole units) to avoid float rounding.
 > 5. Explain: base, what varies, the loop that does not change.
 
+> [!TIP]
+> **Study pack** · [Inheritance · shared guide · PDF](/notes/lld-study-pack/oop-03-inheritance.pdf)
+
 ## Roadmap
 
 This lecture pulls the whole pillar into one worked example, a payroll with three kinds of employee, then drills the edge cases and questions interviewers push on. The goal is a design you can explain in order: **base, what varies, the loop that does not change**.

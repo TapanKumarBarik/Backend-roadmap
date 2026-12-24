@@ -12,6 +12,9 @@
 > 4. The cost: adding a new product type means changing every factory.
 > 5. Use it for themes, databases and platforms; skip it for a single product.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 04 · PDF](/notes/lld-study-pack/pattern-04-abstract-factory.pdf)
+
 ## Roadmap
 
 Abstract Factory is asked when two objects must **match**: a Windows button with a Windows checkbox, never a mixed pair. It creates a whole family behind one interface, so the client cannot combine parts from different families by mistake.

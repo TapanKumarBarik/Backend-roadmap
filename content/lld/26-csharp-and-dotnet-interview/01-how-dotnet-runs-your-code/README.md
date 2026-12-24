@@ -1,16 +1,75 @@
-# Lesson 01: How .NET Runs Your Code: CLR, IL and JIT
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 1 of 22**
 
-> **Prerequisites:** [Track 26 Overview](../README.md) and [Low-Level Design Course Index](../../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.1 · How .NET Runs Your Code: CLR, IL and JIT
 
-> [!NOTE]
-> **In one line:** C# compiles to **IL**, the **CLR** loads it and the **JIT** turns it into machine code at run time; the GC manages memory — knowing those four words answers most "how does .NET run my code?" questions.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.1 · 18 minutes** · Prerequisites: [Track 26 Overview](../README.md) and [Low-Level Design Course Index](../../README.md).
+
+> [!sixty]
+> 1. The compiler emits intermediate language and metadata for an ordinary managed build.
+> 2. The CLR provides services such as exception handling and garbage collection.
+> 3. A method can gain native code as the program runs.
+> 4. Tiered compilation can also optimise frequently used methods.
+> 5. Native AOT generates native code at publish time.
 
 > [!TIP]
-> **The One Rule of the .NET Runtime:** C# compiles to processor-independent Intermediate Language (IL) stored in PE assemblies; at runtime, the CLR's JIT compiler translates IL into optimized native machine code on a method-by-method basis while providing memory safety, garbage collection, and type verification.
+> **Study pack** · [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Case 01 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A checkout team sees a slow first quote after deployment. Can the method contain IL even after it has executed?
+
+> [!key] The compiler emits intermediate language and metadata for an ordinary managed build. A method can gain native code as the program runs.
+
+## A puzzle · From source to a price
+
+![C# source → IL body → Native call](images/interview-trace.svg)
+
+```csharp
+using System.Reflection;
+var method = typeof(Invoice).GetMethod(nameof(Invoice.Total))!;
+Console.WriteLine(method.Name);
+Console.WriteLine(method.GetMethodBody()!.GetILAsByteArray()!.Length > 0);
+Console.WriteLine(Invoice.Total(3));
+
+static class Invoice
+{
+    public static int Total(int count) => count * 5;
+}
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+Total
+True
+15
+```
+
+The reflection call reads the method body in this ordinary managed build. The Boolean confirms there are IL bytes. The final line calls the method with three units. Inspecting IL alone cannot tell you whether this particular call was compiled, inlined or precompiled.
+
+</details>
+
+### Change one thing
+
+Change the unit price from 5 to 6. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+Total
+True
+18
+```
+
+The arithmetic changes. The method name and presence of a body stay the same.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 1` from the project directory with the .NET 10 SDK. Compare `Lab01A.cs` and `Lab01B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] If a warm request is slow too, what do you measure next?
+> Time the database call and the CPU work separately. A consistently slow dependency cannot be explained by a one-time method compilation.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -21,7 +80,7 @@ Candidates often stumble into one of two traps:
 1. **The Native Fallacy:** *"C# compiles to an `.exe` or `.dll` containing native x86/x64 instructions, just like C++ or Go."*
 2. **The Pure Interpreter Fallacy:** *"C# runs inside an interpreter or virtual machine line-by-line, just like standard Python."*
 
-Both answers are wrong. C# utilizes a **two-phase compilation architecture**. 
+Both answers are wrong. A typical managed .NET build uses **two compilation stages**. Native AOT moves native compilation to publish time.
 
 At compile time (`dotnet build`), the Roslyn compiler translates C# source code into **Common Intermediate Language (CIL/IL)** and rich type metadata, packaging them into an ECMA-335 Portable Executable (PE) assembly. 
 
@@ -402,10 +461,27 @@ Managed code: runs under the CLR (GC, bounds checks) | Unmanaged: native, you fr
 .NET (Core) 5+ : cross-platform, open source | .NET Framework: Windows-only legacy
 Tiered JIT: quick code first, hot methods re-optimised | AOT/ReadyToRun: precompiled
 Assembly = deployable unit (.dll/.exe) | Namespace = naming only
-Value types on stack/inline, reference types on heap (GC)
+Value types copy field values. Reference types copy references.
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab01 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Factory Method: A Loader That Lets Subclasses Pick the Parser](/practice/code/factory-method-loader/) — Write a base class whose load() is fixed and whose make_parser() is the factory method that each subclass overrides.
+- [Import System: Run a Module Body Once](/practice/code/py-mini-import-cache/) — Build a small importer that runs each module body once, caches it before the body runs, and forgets a module whose body failed.
+- [Comparable Version Numbers](/practice/code/lld-version-number/) — Build a Version value object that sorts numerically, treats 1.0 and 1.0.0 as equal and bumps without mutating.
+
+## Quiz
+
+[Take the eight-question quiz · From source to a price](/practice/quiz/lld-dotnet-01/)
+
+> [!check]
+> - What normally turns C# into IL?
+> - Why can warm calls cost less?
+> - If a warm request is slow too, what do you measure next?
 
 ## 8. Sources & Further Reading
 

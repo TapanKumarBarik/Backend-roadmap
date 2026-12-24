@@ -12,6 +12,9 @@
 > 4. Callers use the base method and never reorder steps.
 > 5. Avoid deep hierarchies: one level of subclasses is usually enough.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 18 · PDF](/notes/lld-study-pack/pattern-18-template-method.pdf)
+
 ## Roadmap
 
 Template Method fixes the skeleton of an algorithm in a base class and lets subclasses fill in some steps. The base class calls the subclass, which is the Hollywood principle: do not call us, we will call you.

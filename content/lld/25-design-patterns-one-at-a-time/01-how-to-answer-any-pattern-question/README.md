@@ -12,6 +12,9 @@
 > 4. Say **when not to use it**: if there is one case and no change coming, plain code wins.
 > 5. Many patterns are a lookup table or a function in disguise; say so.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 01 · PDF](/notes/lld-study-pack/pattern-01-how-to-answer-any-pattern-question.pdf)
+
 ## Roadmap
 
 Whatever pattern the interviewer names, the shape of a good answer is the same. This lecture gives you that shape once, so every later lecture is a variation: start from the **problem**, name the pattern, draw a tiny structure, say the trade-off and point at a place you have seen it.

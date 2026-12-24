@@ -12,6 +12,9 @@
 > 4. `commit` merges the top layer into the one below (or into the base).
 > 5. A tombstone that reaches the base must remove the key, or a deleted key can come back.
 
+> [!TIP]
+> **Study pack** · [Case 38.01 · Deleting inside a transaction · PDF](/notes/lld-study-pack/lld-machine-coding-extensions.pdf)
+
 ## Roadmap
 
 "Build an in-memory key-value store with `BEGIN`, `COMMIT` and `ROLLBACK`" is a classic Senior LLD question, and the follow-ups are where it is won or lost: nested transactions, a delete inside a transaction, and "how would `COUNT(value)` stay fast?". This lecture builds the store as a **stack of small change layers**, so starting and abandoning a transaction costs almost nothing.

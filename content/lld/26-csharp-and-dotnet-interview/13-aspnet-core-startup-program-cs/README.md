@@ -1,16 +1,69 @@
-# Lesson 13: ASP.NET Core Startup: Program.cs, the Builder and the Host
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 13 of 22**
 
-> **Prerequisites:** [Extension Methods, Partial Classes, Attributes and Reflection](../12-extension-methods-attributes-and-reflection/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.13 · ASP.NET Core Startup: Program.cs, the Builder and the Host
 
-> [!NOTE]
-> **In one line:** `Program.cs` is the **composition root**: `CreateBuilder` sets up config, logging, DI and Kestrel; `builder.Services` registers dependencies; `app` defines the request pipeline and endpoints.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.13 · 18 minutes** · Prerequisites: [Extension Methods, Partial Classes, Attributes and Reflection](../12-extension-methods-attributes-and-reflection/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. The builder collects registrations for the application service provider.
+> 2. Build creates the application and its provider.
+> 3. Mapping supplies rules and a handler for later requests.
+> 4. The host manages server startup and shutdown.
+> 5. Separate root containers have separate lifetime caches.
 
 > [!TIP]
-> **The One Rule of Program.cs and the Host:** `Program.cs` is a strict two-phase architectural lifecycle bifurcated by `builder.Build()`: phase one configures dependencies, configuration, and logging into `builder.Services` (write-only container configuration), and phase two assembles the HTTP execution pipeline on `app` (read-only container, executable pipeline). Never invoke `builder.Services.BuildServiceProvider()` during startup to resolve a dependency—doing so creates a duplicate, unmanaged DI container that leaks memory and fragments service lifecycles.
+> **Study pack** · [ASP.NET Core and data access · PDF](/notes/lld-study-pack/dotnet-backend-interviews.pdf) · Case 13 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A developer builds a service provider before registering an updated price. Does the earlier provider see the later registration?
+
+> [!key] The builder collects registrations for the application service provider. Mapping supplies rules and a handler for later requests.
+
+## A puzzle · Two rates and one provider
+
+![Register → Build → Resolve](images/interview-trace.svg)
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+var services = new ServiceCollection();
+services.AddSingleton(new Rate(10));
+using var provider = services.BuildServiceProvider();
+services.AddSingleton(new Rate(20));
+Console.WriteLine(provider.GetRequiredService<Rate>().Value);
+
+record Rate(int Value);
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+10
+```
+
+The provider was built from the registrations available at construction. Adding another Rate to the collection afterward leaves that provider unchanged. The lab isolates the container step of application startup.
+
+</details>
+
+### Change one thing
+
+Build the provider after registering both rates. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+20
+```
+
+Resolving a single Rate returns the last registration in the built-in container. Resolving the full sequence would expose both.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 13` from the project directory with the .NET 10 SDK. Compare `Lab13A.cs` and `Lab13B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] Why might a singleton constructor run twice during startup?
+> Two independent root providers can each create their own instance from an implementation registration. Inspect how many providers were built.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -543,6 +596,23 @@ Top-level statements: no explicit Main
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab13 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Server Config Builder](/practice/code/lld-config-builder/) — Build an immutable ServerConfig with a fluent builder that applies defaults, validates once on build and can be reused.
+- [DI Container: Singletons, Transients and Cycles](/practice/code/di-container-lifetimes-cycles/) — Write a tiny container that builds objects on demand from factories, caches the singletons and reports a dependency cycle by name.
+- [Order Processor with Injected Parts](/practice/code/order-processor-di/) — Write an OrderProcessor that gets its repository, notifier and tax rule from outside, checks input before touching any of them, and stops when a step fails.
+
+## Quiz
+
+[Take the eight-question quiz · Two rates and one provider](/practice/quiz/lld-dotnet-13/)
+
+> [!check]
+> - Where are services usually registered in minimal hosting?
+> - Which step normally starts serving traffic?
+> - Why might a singleton constructor run twice during startup?
 
 ## 8. Sources & Further Reading
 

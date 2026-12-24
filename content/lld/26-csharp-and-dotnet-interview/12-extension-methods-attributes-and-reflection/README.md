@@ -1,16 +1,73 @@
-# Lesson 12: Extension Methods, Partial Classes, Attributes and Reflection
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 12 of 22**
 
-> **Prerequisites:** [Threading, Locks and Thread Safety](../11-threading-locks-and-thread-safety/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.12 · Extension Methods, Partial Classes, Attributes and Reflection
 
-> [!NOTE]
-> **In one line:** **Extension methods** add instance-like methods to a type without touching it, **attributes** attach metadata, and **reflection** reads that metadata at run time — powerful, but slow and not trim/AOT-friendly.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.12 · 20 minutes** · Prerequisites: [Threading, Locks and Thread Safety](../11-threading-locks-and-thread-safety/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. Extensions are considered when normal instance lookup finds no applicable method.
+> 2. A consumer must interpret the annotation.
+> 3. The compiler combines matching partial declarations into one type.
+> 4. Reflection exposes runtime type information.
+> 5. Repeated reflection can add overhead on a hot path.
 
 > [!TIP]
-> **The One Rule of Metaprogramming and Extensibility:** Extension methods and partial classes provide compile-time syntactic ergonomics and separation of concerns with zero runtime overhead, whereas Reflection inspects metadata at runtime with significant latency, memory, and AOT-trimming penalties. In modern high-throughput .NET, replace runtime Reflection with Roslyn compile-time **Source Generators** and cached expressions (`Expression.Compile`) to shift metadata discovery from request-time to build-time.
+> **Study pack** · [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Case 12 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A reporting service exposes only methods marked with Export. Is declaring a public Audit method enough to include it?
+
+> [!key] Extensions are considered when normal instance lookup finds no applicable method. The compiler combines matching partial declarations into one type.
+
+## A puzzle · Which reports become exports?
+
+![Methods → Find tag → Sort names](images/interview-trace.svg)
+
+```csharp
+using System.Reflection;
+var methods = typeof(Reports).GetMethods()
+    .Where(m => m.IsDefined(typeof(ExportAttribute)))
+    .Select(m => m.Name).OrderBy(x => x);
+Console.WriteLine(string.Join(", ", methods));
+
+class ExportAttribute : Attribute { }
+class Reports
+{
+    [Export] public void Sales() { }
+    public void Audit() { }
+}
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+Sales
+```
+
+The method scan checks for the attribute and then orders the names. Public visibility allows discovery. The marker determines selection. Nothing invokes either report.
+
+</details>
+
+### Change one thing
+
+Apply Export to the Audit method as well. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+Audit, Sales
+```
+
+The scan now selects both reports. Sorting puts Audit before Sales regardless of discovery order.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 12` from the project directory with the .NET 10 SDK. Compare `Lab12A.cs` and `Lab12B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] What if an annotated report requires a parameter?
+> Validate the method signature during registration. A marker alone cannot guarantee that an invocation will succeed.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -535,6 +592,23 @@ Use cases: LINQ, model binding, [ApiController], DI scanning, serializers
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab12 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [A Registry Decorator That Returns the Function Unchanged](/practice/code/py-handler-registry/) — Register functions by name at definition time, with a decorator that works bare, with a name, or with replace=True.
+- [Factory Method: A Loader That Lets Subclasses Pick the Parser](/practice/code/factory-method-loader/) — Write a base class whose load() is fixed and whose make_parser() is the factory method that each subclass overrides.
+- [Notification Channel Factory](/practice/code/lld-notification-factory/) — Build a registry that creates senders by name, so a new channel is registered, not hard-coded (Factory).
+
+## Quiz
+
+[Take the eight-question quiz · Which reports become exports?](/practice/quiz/lld-dotnet-12/)
+
+> [!check]
+> - Which method wins when a matching instance method exists?
+> - What can reflection inspect?
+> - What if an annotated report requires a parameter?
 
 ## 8. Sources & Further Reading
 

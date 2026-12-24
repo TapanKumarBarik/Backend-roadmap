@@ -12,6 +12,9 @@
 > 4. A decorator or subclass may adapt behaviour as long as the contract holds.
 > 5. Anti-patterns: a god interface, a leaky return value, a type check on the implementation.
 
+> [!TIP]
+> **Study pack** · [Abstraction · shared guide · PDF](/notes/lld-study-pack/oop-02-abstraction.pdf)
+
 ## Roadmap
 
 This lecture puts the contract and dependency inversion together in one worked example: an abstract blob store with a template method, real and fake implementations, and a caller that knows only the abstract type. Then it walks through the edge cases interviewers push on and the anti-patterns to avoid.

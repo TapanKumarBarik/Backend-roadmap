@@ -12,6 +12,9 @@
 > 4. Wrapping handlers with decorators is the Python spelling of the same idea.
 > 5. In an interview, map the pattern to the framework feature you have used.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 30 · PDF](/notes/lld-study-pack/pattern-30-patterns-inside-aspnet-core-and-python.pdf)
+
 ## Roadmap
 
 You already use patterns every day. ASP.NET Core is full of Chain (middleware), Builder, Factory, Strategy, Options and DI, and the Python standard library is full of Iterator, Decorator and Context Manager. Naming them is a strong interview move.

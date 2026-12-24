@@ -12,6 +12,9 @@
 > 4. A public field that anyone can write cannot protect an invariant.
 > 5. State the invariant in a sentence before you write the class.
 
+> [!TIP]
+> **Study pack** · [Encapsulation · shared guide · PDF](/notes/lld-study-pack/oop-01-encapsulation.pdf)
+
 ## Roadmap
 
 OOP rests on four pillars, and encapsulation is the first: how do I stop my object from being broken? This lecture defines the rules an object must never break (its invariants), shows who may enforce them, and compares how Python and C# let you close the door.

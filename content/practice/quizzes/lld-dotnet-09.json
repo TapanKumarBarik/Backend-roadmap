@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 09 · The file handle that stayed open",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/09-memory-garbage-collection-and-idisposable/README.md",
+  "description": "A report writer needs to rename a file after closing it. Does the file close before the line marked return?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What matters to managed collection?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Time since last read"
+        },
+        {
+          "id": "b",
+          "text": "Reachability from roots"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A reachable object can survive many collections."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does IDisposable represent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An explicit cleanup contract"
+        },
+        {
+          "id": "b",
+          "text": "A command to reclaim object memory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dispose releases resources according to the type’s contract."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What guarantees cleanup on ordinary scope exit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Waiting for a finalizer"
+        },
+        {
+          "id": "b",
+          "text": "using"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A using statement arranges disposal on exit, including exceptions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In what order do nested resources close?",
+      "options": [
+        {
+          "id": "a",
+          "text": "First acquired first"
+        },
+        {
+          "id": "b",
+          "text": "Last acquired first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Inner scopes end before outer ones."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which construct awaits asynchronous cleanup?",
+      "options": [
+        {
+          "id": "a",
+          "text": "await using"
+        },
+        {
+          "id": "b",
+          "text": "lock"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An asynchronous disposal contract returns work that must be awaited."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What controls prompt release of an owned file handle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wait until the object is unreachable"
+        },
+        {
+          "id": "b",
+          "text": "Dispose at the chosen boundary"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No. Collection timing is independent of the business deadline. Dispose the owned resource at a known boundary."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A method owns a db lease. It prints write inside a nested file using block, then prints return outside that block. Disposal prints each lease name. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "write → return → file → db"
+        },
+        {
+          "id": "b",
+          "text": "write → file → return → db"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The file has its own using block and is disposed when that block ends. The database lease lasts to the end of the surrounding method. The word return is a trace message."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A method declares db then file with method-scoped using declarations. It prints write then return. Disposal prints each lease name. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "write → return → file → db"
+        },
+        {
+          "id": "b",
+          "text": "write → file → return → db"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The free-standing braces now contain only the write. Both leases close after the return message, in reverse acquisition order."
+    }
+  ]
+}

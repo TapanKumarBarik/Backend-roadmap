@@ -12,6 +12,9 @@
 > 4. Never call an overridable method or leak `self` from a constructor; use a factory for I/O.
 > 5. The garbage collector frees memory, not files or sockets: release those with `with` / `using`.
 
+> [!TIP]
+> **Study pack** · [Case 24.02 · Construct a usable reservation · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 Interviewers ask "what is the difference between a class and an object?" and then follow with constructors, `static`, copies and when memory is freed. The traps are all in the details: a list written in the class body is shared by every object, a constructor can leak a half-built object, and the garbage collector frees memory but not files.

@@ -1,16 +1,71 @@
-# Lesson 06: Generics, Constraints and Variance
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 6 of 22**
 
-> **Prerequisites:** [Delegates, Events and Lambdas](../05-delegates-events-and-lambdas/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.6 · Generics, Constraints and Variance
 
-> [!NOTE]
-> **In one line:** **Generics** give type-safe reuse without boxing or casts; **constraints** (`where T : ...`) tell the compiler what T can do; **variance** (`out`/`in`) controls when `IEnumerable<Dog>` can stand in for `IEnumerable<Animal>`.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.6 · 18 minutes** · Prerequisites: [Delegates, Events and Lambdas](../05-delegates-events-and-lambdas/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. A constraint lets the compiler verify operations inside generic code.
+> 2. A producer can offer a more specific reference type.
+> 3. An input handler accepting every animal can also accept a cat.
+> 4. A writable animal alias could insert an incompatible value.
+> 5. Generic variance conversions apply to reference type arguments.
 
 > [!TIP]
-> **The One Rule of Generics and Variance:** Generics in .NET are reified at runtime with specialized machine code for value types and shared code for reference types; variance applies strictly to generic interfaces and delegates: use `out` (covariance) when a type parameter only comes *out* of operations, and `in` (contravariance) when a type parameter only goes *in*.
+> **Study pack** · [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Case 06 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A shelter publishes its cats through an animal sequence. Does this conversion freeze the list for a visiting client?
+
+> [!key] A constraint lets the compiler verify operations inside generic code. An input handler accepting every animal can also accept a cat.
+
+## A puzzle · A live view of the shelter
+
+![Cat list → Animal view → Add a cat](images/interview-trace.svg)
+
+```csharp
+var cats = new List<Cat> { new Cat() };
+IEnumerable<Animal> animals = cats;
+cats.Add(new Cat());
+Console.WriteLine(animals.Count());
+Console.WriteLine(ReferenceEquals(animals, cats));
+
+class Animal { }
+class Cat : Animal { }
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+2
+True
+```
+
+The covariant interface lets the client read each Cat as an Animal. It still exposes the same object through a different static type. Adding another cat changes the number of elements observed.
+
+</details>
+
+### Change one thing
+
+Capture an array with ToArray before adding the next cat. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+1
+False
+```
+
+The array has independent membership and a different identity. Its first element is still the original cat.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 6` from the project directory with the .NET 10 SDK. Compare `Lab06A.cs` and `Lab06B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] What if you need an immutable export of the animals’ names?
+> Project the names to immutable strings and materialise them before returning. A read interface alone cannot promise a point-in-time snapshot.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -484,6 +539,23 @@ Python: typing.Generic / TypeVar (hints only, erased at runtime)
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab06 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Tree Iterator](/practice/code/lld-tree-iterator/) — Build a lazy tree walker with pre-order, post-order and level-order iterators that handle very deep trees without recursion.
+- [A Checker That Reads Type Hints at Run Time](/practice/code/py-check-call-types/) — Hints are only metadata; write the function that reads them with get_type_hints and reports every argument that does not match, including inside lists, dicts and unions.
+- [Product Filters (Specification)](/practice/code/lld-product-filters/) — Build composable filter rules that combine with &, | and ~, describe themselves in words, short-circuit and accept custom rules.
+
+## Quiz
+
+[Take the eight-question quiz · A live view of the shelter](/practice/quiz/lld-dotnet-06/)
+
+> [!check]
+> - What does a generic constraint provide?
+> - Why is List of Cat invariant?
+> - What if you need an immutable export of the animals’ names?
 
 ## 8. Sources & Further Reading
 

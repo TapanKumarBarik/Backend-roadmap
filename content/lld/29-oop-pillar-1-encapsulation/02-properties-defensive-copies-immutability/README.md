@@ -12,6 +12,9 @@
 > 4. A `frozen=True` dataclass cannot be changed after creation.
 > 5. Immutable values are safe to share and to use as dict keys.
 
+> [!TIP]
+> **Study pack** · [Encapsulation · shared guide · PDF](/notes/lld-study-pack/oop-01-encapsulation.pdf)
+
 ## Roadmap
 
 A private field is not enough if a getter hands out the list inside it. This lecture covers the three tools that close those leaks: properties that validate, copies (or read-only views) on the way in and out, and immutable values that cannot change at all.

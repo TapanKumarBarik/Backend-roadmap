@@ -12,6 +12,9 @@
 > 4. Formatters (text, JSON) and appenders (console, file) are separate strategies.
 > 5. Keep a `dropped` counter so loss is visible, not silent.
 
+> [!TIP]
+> **Study pack** · [Case 36.01 · Logging without wasted work · PDF](/notes/lld-study-pack/lld-machine-coding-extensions.pdf)
+
 ## Roadmap
 
 A logger looks trivial until it sits on a hot path. The interview version is "design a logging framework": levels, formatters, appenders, and the question every strong answer reaches, **what happens when the sink is slow**. This lecture builds the pipeline and gates the cost.

@@ -12,6 +12,9 @@
 > 4. C# allows one base class but many interfaces, so no diamond of state.
 > 5. Prefer a mixin or composition over a deep tree.
 
+> [!TIP]
+> **Study pack** · [Inheritance · shared guide · PDF](/notes/lld-study-pack/oop-03-inheritance.pdf)
+
 ## Roadmap
 
 Python lets a class have several parents, which raises one question: when two parents share a grandparent, **who runs first, and how many times**? This lecture answers it with the C3 order, then shows the safe uses (mixins, abstract bases) and how C# avoids the problem.

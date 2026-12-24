@@ -12,6 +12,9 @@
 > 4. The strategy can be injected at construction and replaced at runtime.
 > 5. Use it when behaviour varies; skip it for one fixed rule.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 15 · PDF](/notes/lld-study-pack/pattern-15-strategy.pdf)
+
 ## Roadmap
 
 Strategy is the pattern behind most "remove this if/elif" questions. It puts interchangeable algorithms behind one interface and injects the choice, so adding a rule means adding a class, not another branch.

@@ -12,6 +12,9 @@
 > 4. The **Law of Demeter**: talk to your direct collaborators, not to their internals.
 > 5. Expose behaviour (`pay`) and read-only facts (`balance`), not raw setters.
 
+> [!TIP]
+> **Study pack** · [Encapsulation · shared guide · PDF](/notes/lld-study-pack/oop-01-encapsulation.pdf)
+
 ## Roadmap
 
 A class can have private fields and still be broken by its callers, if they read the fields and make the decisions. This lecture moves rules into the object (tell, do not ask), keeps callers from reaching through objects (the Law of Demeter), explains why getters and setters on every field are not encapsulation, and shows how hiding the representation lets you change storage later.

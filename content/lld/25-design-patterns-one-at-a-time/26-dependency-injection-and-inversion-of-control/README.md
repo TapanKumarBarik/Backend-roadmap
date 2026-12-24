@@ -12,6 +12,9 @@
 > 4. Constructor injection shows dependencies in the signature and makes tests simple.
 > 5. A container is a convenience, not a requirement.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 26 · PDF](/notes/lld-study-pack/pattern-26-dependency-injection-and-inversion-of-control.pdf)
+
 ## Roadmap
 
 Dependency Injection means a class receives its collaborators instead of creating them. DIP is the principle, DI is the technique and an IoC container is the tool that wires it. The payoff is testing and swapping.

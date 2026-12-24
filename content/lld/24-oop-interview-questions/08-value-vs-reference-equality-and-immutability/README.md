@@ -12,6 +12,9 @@
 > 4. A mutable hash key can get lost in a dict or set; make value objects immutable.
 > 5. A frozen dataclass (or C# record) gives you value equality, hashing and immutability.
 
+> [!TIP]
+> **Study pack** · [Case 24.08 · A key that moves · PDF](/notes/lld-study-pack/lld-object-design-interviews.pdf)
+
 ## Roadmap
 
 "Is `a == b` the same as `a is b`?" starts a chain: equality, hashing, dictionary keys and immutability. The failure you are being tested for is a **lost key**: an object changes after it went into a set and the set can no longer find it. The cure is a small immutable value object.

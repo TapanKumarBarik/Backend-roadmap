@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 19 · A claim without an authenticated identity",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/19-authentication-and-authorization/README.md",
+  "description": "A test principal has a finance claim. Does finding it prove the identity is authenticated or allowed to read a particular invoice?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which step establishes the caller’s identity?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Authorization"
+        },
+        {
+          "id": "b",
+          "text": "Authentication"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The authentication scheme establishes a principal using validated credentials."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which step decides whether the caller can act?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Model binding"
+        },
+        {
+          "id": "b",
+          "text": "Authorization"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A policy evaluates whether a particular action is allowed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which result normally challenges an unauthenticated bearer client?",
+      "options": [
+        {
+          "id": "a",
+          "text": "401"
+        },
+        {
+          "id": "b",
+          "text": "403"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A challenge asks for authentication appropriate to the scheme."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which result normally represents a forbidden action for an authenticated bearer client?",
+      "options": [
+        {
+          "id": "a",
+          "text": "201"
+        },
+        {
+          "id": "b",
+          "text": "403"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A forbidden response means the caller lacks permission."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When must an ownership rule see the actual document?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Before granting access to that document"
+        },
+        {
+          "id": "b",
+          "text": "Only after returning the response"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A resource-based check evaluates the caller against the loaded resource."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which case tests a department boundary beyond anonymous access?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A signed-in caller from a different department"
+        },
+        {
+          "id": "b",
+          "text": "A request without any identity"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An anonymous-only test misses a policy that authenticates everyone but fails to enforce the resource boundary."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A synthetic ClaimsIdentity has a finance claim and authentication type demo. Print IsAuthenticated and whether it contains that claim. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "False → True"
+        },
+        {
+          "id": "b",
+          "text": "True → True"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The synthetic identity has a nonempty authentication type, so its authentication flag is true. HasClaim independently finds the department. This in-memory example validates no credentials and grants no access."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A synthetic ClaimsIdentity has a finance claim but no authentication type. Print IsAuthenticated and whether it contains that claim. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "False → True"
+        },
+        {
+          "id": "b",
+          "text": "True → True"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The claim remains present even though the authentication flag is false. A claim check by itself cannot establish trust."
+    }
+  ]
+}

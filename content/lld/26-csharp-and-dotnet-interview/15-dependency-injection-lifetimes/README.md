@@ -1,16 +1,73 @@
-# Lesson 15: Dependency Injection Lifetimes: Singleton, Scoped and Transient
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 15 of 22**
 
-> **Prerequisites:** [The Middleware Pipeline: app.Use, app.Run and app.Map](../14-middleware-pipeline-use-run-map/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.15 · Dependency Injection Lifetimes: Singleton, Scoped and Transient
 
-> [!NOTE]
-> **In one line:** DI lifetimes decide object reuse: **Transient** (new each time), **Scoped** (one per request), **Singleton** (one per app) — and a longer-lived service must never capture a shorter-lived one.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.15 · 18 minutes** · Prerequisites: [The Middleware Pipeline: app.Use, app.Run and app.Map](../14-middleware-pipeline-use-run-map/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. Singleton state can be shared by simultaneous requests.
+> 2. A new scope gets its own scoped instance.
+> 3. An ordinary transient implementation is constructed for each request to the container.
+> 4. A long-lived consumer can retain request-specific state.
+> 5. A deliberate scope gives each job a clear cleanup boundary.
 
 > [!TIP]
-> **The One Rule of DI Lifetimes:** Always align a service's registration lifetime with the lifespan of the state it manages: single instance across the entire application for thread-safe state and caches (**Singleton**), single instance per execution context or HTTP request (**Scoped**), and ephemeral, lightweight, disposable allocators (**Transient**). A longer-lived service must *never* directly capture a shorter-lived service—if a Singleton or background worker requires a Scoped service, it must explicitly create a scope dynamically via `IServiceScopeFactory`.
+> **Study pack** · [ASP.NET Core and data access · PDF](/notes/lld-study-pack/dotnet-backend-interviews.pdf) · Case 15 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A tenant service resolves a request stamp twice during one request and once in another. Which objects should be identical?
+
+> [!key] Singleton state can be shared by simultaneous requests. An ordinary transient implementation is constructed for each request to the container.
+
+## A puzzle · Two requests and three resolutions
+
+![Scope one → Resolve twice → Scope two](images/interview-trace.svg)
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+var services = new ServiceCollection();
+services.AddScoped<Stamp>();
+using var provider = services.BuildServiceProvider();
+using var one = provider.CreateScope();
+using var two = provider.CreateScope();
+var a = one.ServiceProvider.GetRequiredService<Stamp>();
+var b = one.ServiceProvider.GetRequiredService<Stamp>();
+var c = two.ServiceProvider.GetRequiredService<Stamp>();
+Console.WriteLine($"{a == b} {a == c}");
+
+class Stamp { }
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+True False
+```
+
+The first two resolutions use the same scope and share the stamp. The third resolution uses a separate scope with its own cache.
+
+</details>
+
+### Change one thing
+
+Register Stamp as transient. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+False False
+```
+
+Each resolution gets a distinct instance. Both identity comparisons become false.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 15` from the project directory with the .NET 10 SDK. Compare `Lab15A.cs` and `Lab15B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] What would the two comparisons show with a singleton registration?
+> Both would be true for resolutions rooted in this provider. Shared mutable state would then need a concurrency policy.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -664,6 +721,23 @@ Avoid service locator (GetService everywhere)
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab15 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [DI Container: Singletons, Transients and Cycles](/practice/code/di-container-lifetimes-cycles/) — Write a tiny container that builds objects on demand from factories, caches the singletons and reports a dependency cycle by name.
+- [DI: A Rate Limiter You Can Test Without Waiting](/practice/code/di-rate-limiter-injected-clock/) — Write a sliding-window rate limiter that receives its clock as a parameter, so the tests move time by hand.
+- [Order Processor with Injected Parts](/practice/code/order-processor-di/) — Write an OrderProcessor that gets its repository, notifier and tax rule from outside, checks input before touching any of them, and stops when a step fails.
+
+## Quiz
+
+[Take the eight-question quiz · Two requests and three resolutions](/practice/quiz/lld-dotnet-15/)
+
+> [!check]
+> - Which lifetime normally reuses one instance across a root provider?
+> - Why avoid capturing a scoped object in a singleton?
+> - What would the two comparisons show with a singleton registration?
 
 ## 8. Sources & Further Reading
 

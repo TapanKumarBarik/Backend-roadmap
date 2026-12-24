@@ -12,6 +12,9 @@
 > 4. `nonlocal` lets an inner function rebind an enclosing variable; `global` does so for module scope.
 > 5. Names are looked up Local, Enclosing, Global, Built-in (LEGB).
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 Functions are first-class objects; parameters come in five kinds (positional-only, normal, `*args`, keyword-only, `**kwargs`); names resolve by **LEGB** (Local → Enclosing → Global → Built-in); a **closure** is a function that remembers variables from the scope where it was defined.

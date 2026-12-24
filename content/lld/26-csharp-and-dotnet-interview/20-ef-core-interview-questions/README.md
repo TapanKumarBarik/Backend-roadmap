@@ -1,16 +1,74 @@
-# Lesson 20: EF Core Interview Questions
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 20 of 22**
 
-> **Prerequisites:** [Authentication and Authorization in ASP.NET Core](../19-authentication-and-authorization/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 18 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.20 · EF Core Interview Questions
 
-> [!NOTE]
-> **In one line:** EF Core's `DbContext` is a **Unit of Work + change tracker** (scoped, not thread-safe); the usual interview traps are **N+1 queries**, tracking cost, and deferred execution.
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.20 · 18 minutes** · Prerequisites: [Authentication and Authorization in ASP.NET Core](../19-authentication-and-authorization/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. The context tracks entity states for a unit of work.
+> 2. Repeated keys can refer to the same instance without removing rows.
+> 3. A read-only query can avoid retaining change-tracking state.
+> 4. A list query followed by a separate query per row multiplies round trips.
+> 5. Await each operation or use separate contexts for independent concurrent work.
 
 > [!TIP]
-> **The One Rule of EF Core:** Treat `DbContext` as a short-lived, single-threaded **Unit of Work** bound to a single transaction or HTTP request, never as an application-wide data store. For reads, default to `.AsNoTracking()` or explicit projection via `.Select()` to bypass change-tracker snapshots; for relationships, prevent N+1 queries with `.Include()` and eliminate Cartesian product explosions using `.AsSplitQuery()`.
+> **Study pack** · [ASP.NET Core and data access · PDF](/notes/lld-study-pack/dotnet-backend-interviews.pdf) · Case 20 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A join returns two lines for order seven. Should a consumer expect one row, two objects or two references to the same object?
+
+> [!key] The context tracks entity states for a unit of work. A read-only query can avoid retaining change-tracking state.
+
+## A puzzle · Two rows for one order
+
+![Line rows → Identity map → Order object](images/interview-trace.svg)
+
+```csharp
+var lines = new[] { (Id: 7, Amount: 50), (Id: 7, Amount: 30) };
+var identityMap = new Dictionary<int, Order>();
+var orders = lines.Select(row => {
+    if (!identityMap.ContainsKey(row.Id))
+        identityMap[row.Id] = new Order(row.Id);
+    return identityMap[row.Id];
+}).ToList();
+Console.WriteLine(orders.Count);
+Console.WriteLine(ReferenceEquals(orders[0], orders[1]));
+
+record Order(int Id);
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+2
+True
+```
+
+The dictionary models identity resolution in a tracking query. The projection emits one position per input row but reuses a single Order instance by key. This is a small model of the behaviour, with no EF Core provider involved.
+
+</details>
+
+### Change one thing
+
+Return a newly constructed Order on each iteration. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+2
+False
+```
+
+Both result positions still exist. They now refer to different objects, even though record equality would compare their IDs as equal.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 20` from the project directory with the .NET 10 SDK. Compare `Lab20A.cs` and `Lab20B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] Which test distinguishes record equality from identity?
+> Use ReferenceEquals on both result entries, then compare their ID values. Equal IDs alone do not prove shared identity.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -599,6 +657,23 @@ Concurrency: [Timestamp]/rowversion -> DbUpdateConcurrencyException
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab20 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Session: Identity Map and Change Tracking](/practice/code/repo-session-identity-map/) — Write a session that returns the same object for the same id, notices which loaded objects you changed, and writes only those on flush.
+- [Repository: A User Collection That Hands Out Copies](/practice/code/repo-user-collection-copies/) — Write an in-memory repository with add, get, update, remove and a lookup by e-mail, where stored data cannot be changed from outside.
+- [Optimistic Versioning](/practice/code/lld-optimistic-versioning/) — Use version numbers and compare-and-set to avoid lost updates, with a retrying update helper and a hook that simulates a rival writer.
+
+## Quiz
+
+[Take the eight-question quiz · Two rows for one order](/practice/quiz/lld-dotnet-20/)
+
+> [!check]
+> - Which component usually tracks entity changes?
+> - What causes a classic N+1 query pattern?
+> - Which test distinguishes record equality from identity?
 
 ## 8. Sources & Further Reading
 

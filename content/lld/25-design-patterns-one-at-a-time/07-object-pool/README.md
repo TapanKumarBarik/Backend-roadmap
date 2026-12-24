@@ -12,6 +12,9 @@
 > 4. Always release in a `finally` or context manager.
 > 5. Use it for connections and threads; not for cheap objects the GC handles well.
 
+> [!TIP]
+> **Study pack** · [Design patterns · 07 · PDF](/notes/lld-study-pack/pattern-07-object-pool.pdf)
+
 ## Roadmap
 
 Object Pool reuses expensive objects such as connections or buffers instead of creating and destroying them. The price is discipline: you must **reset state and always return** the object, even on error.

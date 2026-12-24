@@ -12,6 +12,9 @@
 > 4. `type(name, bases, dict)` creates a class dynamically.
 > 5. Use these sparingly: prefer decorators, `__init_subclass__` or dataclasses.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 Attribute access is governed by the **descriptor protocol** (`__get__`/`__set__`/`__set_name__`) — `property`, methods, `classmethod`, `staticmethod` and `__slots__` are all descriptors — and a **metaclass** is the class of a class (`type` by default) that customizes how classes get *created*.

@@ -1,0 +1,161 @@
+{
+  "title": "C# and .NET 05 · The email that survived removal",
+  "topic": "object-oriented-design",
+  "difficulty": "intermediate",
+  "module": "lld/26-csharp-and-dotnet-interview/05-delegates-events-and-lambdas/README.md",
+  "description": "A receipt service subscribes on every reconnect. Why does it still send mail after one unsubscribe?",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What fixes the valid signature of a callback?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The event name"
+        },
+        {
+          "id": "b",
+          "text": "The delegate type"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A delegate specifies the arguments and return type a callback accepts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Who can normally raise a field-like event?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its declaring type"
+        },
+        {
+          "id": "b",
+          "text": "Any external subscriber"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Subscribers can add or remove handlers through the public event."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What can a closure capture?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only a constant"
+        },
+        {
+          "id": "b",
+          "text": "A local variable"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A lambda can observe changes made to a captured local."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Can one handler be registered twice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No"
+        },
+        {
+          "id": "b",
+          "text": "Yes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each subscription adds an entry to the invocation list."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why unsubscribe a short-lived listener?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The publisher can retain it"
+        },
+        {
+          "id": "b",
+          "text": "To recompile the event"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A long-lived publisher can keep subscriber objects reachable."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which unsubscribe strategy is reliable for a capturing callback?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reuse the saved delegate"
+        },
+        {
+          "id": "b",
+          "text": "Write a new lambda with similar text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A new lambda expression can produce a different delegate. Retain the original delegate and use it for both operations."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Subscribe one callback twice, unsubscribe it once and raise the event. Count calls. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The same delegate is added twice. Removal takes out one matching entry. The remaining callback increments the captured counter when the event is raised."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Subscribe one callback twice, remove it twice and raise the event. Count calls. Which output is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both registrations are gone. The null-conditional invocation does nothing when there are no subscribers."
+    }
+  ]
+}

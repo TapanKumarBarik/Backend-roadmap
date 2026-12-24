@@ -1,13 +1,80 @@
-# Lesson 08: Exceptions Done Right
+> **Track:** [26 · C# and .NET Interview Questions](../README.md) · **Part 8 of 22**
 
-> **Prerequisites:** [Collections, LINQ and Deferred Execution](../07-collections-linq-and-deferred-execution/README.md) and [Track 26 Overview](../README.md).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Engineers preparing for LLD, OOP, C#, or Python technical screening and architecture rounds.
+# 26.8 · Exceptions Done Right
+
+<!-- hero: lld -->
+**Low-Level Design · Lecture 26.8 · 20 minutes** · Prerequisites: [Collections, LINQ and Deferred Execution](../07-collections-linq-and-deferred-execution/README.md) and [Track 26 Overview](../README.md).
+
+> [!sixty]
+> 1. A bare rethrow preserves the original stack information.
+> 2. A when filter participates in the search for a handler.
+> 3. Cleanup should run when control leaves the protected region.
+> 4. TryParse models a routine conversion failure explicitly.
+> 5. An inner exception keeps the original cause available for diagnosis.
 
 > [!TIP]
-> **The One Rule of Exceptions:** Exceptions represent exceptional, unrecoverable failures that prevent a method from fulfilling its contract—they are never an alternative to control flow. Never catch an exception you cannot meaningfully handle, never swallow exceptions silently, and preserve your stack traces using parameterless `throw;` or explicit inner exceptions (`throw new CustomException("...", ex)`). For expected domain validations, return typed Result objects (`Result<T>`) to avoid the steep runtime cost of OS thread stack walking.
+> **Study pack** · [C# language and runtime · PDF](/notes/lld-study-pack/csharp-language-and-runtime.pdf) · Case 08 · [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip)
 
----
+## Roadmap
+
+A job fails while holding a resource. The retry classifier and the cleanup routine both write to a trace. Which appears first?
+
+> [!key] A bare rethrow preserves the original stack information. Cleanup should run when control leaves the protected region.
+
+## A puzzle · A filter before cleanup
+
+![Find handler → Release → Catch](images/interview-trace.svg)
+
+```csharp
+try
+{
+    try { throw new InvalidOperationException("late"); }
+    finally { Console.WriteLine("release"); }
+}
+catch (InvalidOperationException ex) when (Accept(ex))
+{
+    Console.WriteLine("retry");
+}
+catch (InvalidOperationException) { Console.WriteLine("stop"); }
+static bool Accept(Exception ex)
+{
+    Console.WriteLine("filter");
+    return ex.Message == "late";
+}
+```
+
+<details><summary>Check the output and reasoning</summary>
+
+```text
+filter
+release
+retry
+```
+
+A filter runs while the runtime searches for a handler. After selection, the inner finally runs during unwinding. Only then does control enter the selected catch body.
+
+</details>
+
+### Change one thing
+
+Make the filter accept only the message “invalid”. Predict the new output before running version B.
+
+<details><summary>Check version B</summary>
+
+```text
+filter
+release
+stop
+```
+
+The filter still runs. It rejects this error, so the later catch prints stop after cleanup.
+
+</details>
+
+Extract the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip) and run `dotnet run -- 8` from the project directory with the .NET 10 SDK. Compare `Lab08A.cs` and `Lab08B.cs`. The project uses the shared ASP.NET Core framework and needs no database or external service.
+
+> [!interview] What if an exception filter itself throws?
+> The runtime treats the failing filter as a non-match and continues searching for a handler for the original exception.
 
 ## 1. Why This Matters: The Interview Trap
 
@@ -674,6 +741,23 @@ Global handler: middleware / UseExceptionHandler -> ProblemDetails
 ```
 
 ---
+
+## Problems to solve in the code editor
+
+Apply these ideas in the **Python** editor. For the C# exercise, use the two versions of Lab08 in the [C# labs · ZIP](/downloads/lld/dotnet-interview-labs.zip).
+
+- [Notifications: Retry Only What Can Succeed Later](/practice/code/notify-retry-runner/) — Run a send with a list of waits between attempts: retry a transient failure, stop at once on a permanent one, and give up with an error that says how many tries were made.
+- [Testability: Retry With Backoff, Tested Without Waiting](/practice/code/test41-retry-injected-sleep/) — Write a retry helper that gets its sleep function as an argument, so a test can check the delays without waiting for them.
+- [Job Queue with Retries](/practice/code/lld-job-queue-retries/) — Build a job queue that runs due jobs, retries failures with growing delays and moves jobs that keep failing to a dead-letter list.
+
+## Quiz
+
+[Take the eight-question quiz · A filter before cleanup](/practice/quiz/lld-dotnet-08/)
+
+> [!check]
+> - How should a catch rethrow while preserving the original throw site?
+> - How should an expected invalid integer be handled?
+> - What if an exception filter itself throws?
 
 ## 8. Sources & Further Reading
 

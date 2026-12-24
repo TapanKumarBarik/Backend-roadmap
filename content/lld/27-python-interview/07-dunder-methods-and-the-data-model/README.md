@@ -12,6 +12,9 @@
 > 4. `__lt__` (plus `functools.total_ordering`) makes objects sortable.
 > 5. Return `NotImplemented` from binary operators for types you do not support.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 Python's syntax and built-ins are **protocols**: `len(x)` calls `type(x).__len__`, `a + b` calls `__add__`, `x[i]` calls `__getitem__`, `for` uses `__iter__`. Implement the dunder ("special") methods and your class behaves like a built-in.

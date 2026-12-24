@@ -12,6 +12,9 @@
 > 4. pydantic validates and converts data at runtime; dataclasses do not.
 > 5. Pick by need: plain data, immutable record, fixed choices, validated input.
 
+> [!TIP]
+> **Study pack** · [Python interview guide · PDF](/notes/lld-study-pack/lld-27-python-interview.pdf)
+
 ## Roadmap
 
 Pick the lightest tool that gives the guarantees you need — **`@dataclass`** for mutable/regular data objects, **`frozen=True`** for value objects, **`NamedTuple`** for lightweight immutable records that must behave like tuples, **`Enum`** for a closed set of named values, and **pydantic** when data comes from *outside* and must be validated and coerced.
