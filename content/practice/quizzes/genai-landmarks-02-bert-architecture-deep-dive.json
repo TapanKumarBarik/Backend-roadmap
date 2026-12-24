@@ -201,19 +201,19 @@
       "options": [
         {
           "id": "a",
-          "text": "All zeros, because the model ignores segments"
+          "text": "All zeros, because the model ignores any segments"
         },
         {
           "id": "b",
-          "text": "1 for [CLS] and 0 for everything else"
+          "text": "1 for [CLS] and 0 for every other token present"
         },
         {
           "id": "c",
-          "text": "0 for the first sentence with its [SEP], 1 for the second sentence and last [SEP]"
+          "text": "0 for sentence one with its [SEP], 1 for sentence two"
         },
         {
           "id": "d",
-          "text": "0 for ordinary words and 1 for special tokens"
+          "text": "0 for ordinary words and 1 for the special tokens"
         }
       ],
       "answer": [
@@ -236,11 +236,11 @@
         },
         {
           "id": "c",
-          "text": "They become 1 for every token in the sequence"
+          "text": "They become 1 for every token in the whole sequence"
         },
         {
           "id": "d",
-          "text": "All 0, because only a paired tokenizer call assigns segment 1"
+          "text": "All 0, since only a paired call assigns segment 1"
         }
       ],
       "answer": [
@@ -290,11 +290,11 @@
         },
         {
           "id": "c",
-          "text": "Nothing raises an error: the model returns confident but uninformative outputs"
+          "text": "No error is raised: outputs are confident but uninformative"
         },
         {
           "id": "d",
-          "text": "It always crashes after a few batches of inputs"
+          "text": "It always crashes after a few batches of input data"
         }
       ],
       "answer": [
@@ -309,7 +309,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A shape error, because the position table has only 512 rows"
+          "text": "A shape error: the position table has 512 rows only"
         },
         {
           "id": "b",
@@ -466,6 +466,60 @@
     },
     {
       "id": "q18",
+      "type": "single",
+      "text": "The lesson reads the header of bert-base-uncased's model.safetensors: 206 tensors, 110,106,428 numbers, all F32. Why is that count larger than the encoder's 109,482,240?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stores every one of the layers twice over in the file"
+        },
+        {
+          "id": "b",
+          "text": "The file also holds the masked-word and next-sentence heads"
+        },
+        {
+          "id": "c",
+          "text": "It stores the optimiser state kept during the pretraining"
+        },
+        {
+          "id": "d",
+          "text": "It stores the tokenizer vocabulary as extra tensors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "109,482,240 + 622,650 + 1,538 = 110,106,428. AutoModel loads only the encoder and pooler; the heads are used by BertForMaskedLM and BertForNextSentencePrediction."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the lab's timing of one BERT-base forward pass on a shared CPU, 16 times the tokens (32 to 512) took about how much longer, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 256 times, because attention is quadratic in length"
+        },
+        {
+          "id": "b",
+          "text": "About 2 times, because BERT processes tokens in parallel"
+        },
+        {
+          "id": "c",
+          "text": "About 10.5 times: linear-in-length work dominates at these lengths"
+        },
+        {
+          "id": "d",
+          "text": "No longer at all, because the cost does not depend on length"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The measured times were 31.5 ms and 332.0 ms. The number of attention scores grows 256-fold between those lengths, but at 512 tokens the score computation is a small part of the work."
+    },
+    {
+      "id": "q20",
       "type": "truefalse",
       "text": "True or false: BERT's pooler_output is the average of the last layer's token vectors.",
       "options": [
