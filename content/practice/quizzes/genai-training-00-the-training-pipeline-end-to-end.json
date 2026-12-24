@@ -1,0 +1,534 @@
+{
+  "title": "GenAI Training 00: The training pipeline end to end",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/00-the-training-pipeline-end-to-end/README.md",
+  "description": "The stages from random weights to an assistant, what each costs in InstructGPT and Llama 3, how a base and an instruct checkpoint differ in files and weights, and why a behaviour test in the served prompt format is the check that matters.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the pipeline of this lesson, what is the correct order of the main training stages?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Supervised fine-tuning, pretraining, then preference tuning"
+        },
+        {
+          "id": "b",
+          "text": "Preference tuning, pretraining, then supervised fine-tuning"
+        },
+        {
+          "id": "c",
+          "text": "Pretraining, preference tuning, then supervised fine-tuning"
+        },
+        {
+          "id": "d",
+          "text": "Pretraining, supervised fine-tuning, then preference tuning"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each stage needs what the previous one produced: SFT needs a model that already knows language, and preference tuning needs a model that already gives on-format answers."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What data does supervised fine-tuning (SFT) read, and where is its loss counted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pairs of preferred and rejected answers, with the loss counted on the rejected answer"
+        },
+        {
+          "id": "b",
+          "text": "Raw web pages without labels, with the loss counted on every token of every page"
+        },
+        {
+          "id": "c",
+          "text": "Reward scores from a trained reward model, with the loss counted on the prompt tokens"
+        },
+        {
+          "id": "d",
+          "text": "Instruction-response pairs, with the loss on the response tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "SFT uses the same next-token cross-entropy as pretraining but on written responses. Comparisons of answers belong to the preference stage."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For InstructGPT's 175B model, how did the cost of SFT and PPO-ptx compare with GPT-3's pretraining?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Together 649 petaflop/s-days against 3,640, about 18% of the pretraining compute"
+        },
+        {
+          "id": "b",
+          "text": "Together 6.5 petaflop/s-days against 3,640, about 0.18% of the pretraining compute"
+        },
+        {
+          "id": "c",
+          "text": "Together 3,640 petaflop/s-days, equal to the pretraining compute used for GPT-3"
+        },
+        {
+          "id": "d",
+          "text": "Together 64.9 petaflop/s-days against 3,640, about 1.8% of the pretraining compute"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper reports 4.9 for the SFT run and 60 for PPO-ptx. The program in the lesson printed 1.78% for the sum."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The 6ND rule gave GPT-3 175B (174.6B parameters, 300B tokens) how much pretraining compute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3,637 petaflop/s-days, against the paper's 3,640"
+        },
+        {
+          "id": "b",
+          "text": "About 36 petaflop/s-days, because one day is far longer than a step"
+        },
+        {
+          "id": "c",
+          "text": "About 364,000 petaflop/s-days, because backward passes are counted twice"
+        },
+        {
+          "id": "d",
+          "text": "About 1,820 petaflop/s-days, because only the forward pass is counted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "6 x 174.6e9 x 300e9 = 3.14e23 FLOPs, divided by 8.64e19 FLOPs per petaflop/s-day. The rule matched to about a tenth of a per cent."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many prompts did InstructGPT's SFT, reward-model and PPO data sets contain, in that order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 31,000, 13,000 and 33,000"
+        },
+        {
+          "id": "b",
+          "text": "About 300 billion, 33,000 and 31,000"
+        },
+        {
+          "id": "c",
+          "text": "About 13,000, 33,000 and 31,000"
+        },
+        {
+          "id": "d",
+          "text": "About 130,000, 33,000 and 3,100"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Section 3.2 of the InstructGPT paper gives these figures. The 300 billion is the number of GPT-3's pretraining tokens, a different unit."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did the InstructGPT paper report about human preference for its 1.3B and GPT-3's 175B model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Labelers preferred the 175B GPT-3 model's outputs, which had more parameters"
+        },
+        {
+          "id": "b",
+          "text": "Labelers saw no difference, since both models share the same architecture"
+        },
+        {
+          "id": "c",
+          "text": "Labelers preferred the 1.3B model only on tasks that had a single right answer"
+        },
+        {
+          "id": "d",
+          "text": "Labelers preferred the 1.3B InstructGPT model's outputs to 175B GPT-3's"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper states this as a result on its prompt distribution, with a model more than 100 times smaller; it also reported 85 +/- 3% preference for the 175B InstructGPT over 175B GPT-3."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which post-training recipe does the Llama 3 paper describe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only DPO on the pretrained checkpoint, with no SFT stage at all"
+        },
+        {
+          "id": "b",
+          "text": "Rounds of SFT with rejection sampling, then DPO, six times over"
+        },
+        {
+          "id": "c",
+          "text": "Three rounds of PPO with human-written reward functions only"
+        },
+        {
+          "id": "d",
+          "text": "A single SFT run followed by PPO against a reward model, once"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper says it prefers this simple procedure to more complex reinforcement-learning algorithms, and that it applies it in six rounds."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Llama 3 405B was pretrained on 15.6T tokens with a stated budget of 3.8e25 FLOPs. What does 6ND give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 3.79e28 FLOPs, or roughly 438,750,000 petaflop/s-days"
+        },
+        {
+          "id": "b",
+          "text": "About 3.79e25 FLOPs, or roughly 438,750 petaflop/s-days"
+        },
+        {
+          "id": "c",
+          "text": "About 3.79e22 FLOPs, or roughly 438 petaflop/s-days"
+        },
+        {
+          "id": "d",
+          "text": "About 2.5e25 FLOPs, or roughly 290,000 petaflop/s-days"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "6 x 405e9 x 15.6e12 = 3.79e25, and dividing by 8.64e19 gives 438,750, about 120 times GPT-3's pretraining."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Qwen2.5-0.5B and its Instruct version were compared tensor by tensor. What was found?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Different tensor names, because SFT adds new layers to the instruct version"
+        },
+        {
+          "id": "b",
+          "text": "Different shapes for the embedding matrix, with 4.18% of the values different"
+        },
+        {
+          "id": "c",
+          "text": "Identical names and shapes, 97.9% of values different, 4.18% overall"
+        },
+        {
+          "id": "d",
+          "text": "Identical weights in every tensor except the final layer, which was replaced"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both have 290 tensors with the same names and shapes. The relative size of the change, ||instruct - base|| / ||base||, was 0.0418, and the largest per-tensor change was 11.2% in the embedding."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What differed between the Meta-Llama-3-8B and Instruct config files that were diffed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of layers, the hidden size and the vocabulary size of the model"
+        },
+        {
+          "id": "b",
+          "text": "End-of-sequence settings and a chat template, not the architecture"
+        },
+        {
+          "id": "c",
+          "text": "The attention heads, because the instruct model uses grouped-query attention"
+        },
+        {
+          "id": "d",
+          "text": "The tokenizer vocabulary, which was larger in the instruct repository"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The diff showed the eos token and its id, the generation_config eos list, and the chat_template. Every architecture field was identical."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why did the metadata check call Qwen2.5-0.5B (the base repository) ambiguous?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has more layers than the instruct repository, which confuses the check"
+        },
+        {
+          "id": "b",
+          "text": "It ships a chat template, but its eos token is a document-end token"
+        },
+        {
+          "id": "c",
+          "text": "It ships a turn-end token, but no chat template and no config file"
+        },
+        {
+          "id": "d",
+          "text": "It had no tokenizer file at all, so no signal could be read from it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One signal (template present) said instruct and the other (eos is a turn-end token) said base, so the program asked for a behaviour test instead of guessing."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With a budget of 100 tokens, Qwen2.5-0.5B-Instruct in the plain format ended 0 of 6 answers. What does it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stops reliably only in the chat format it was post-trained on"
+        },
+        {
+          "id": "b",
+          "text": "The instruct model cannot follow instructions in any prompt format"
+        },
+        {
+          "id": "c",
+          "text": "The base model is better than the instruct model at stopping, in all formats"
+        },
+        {
+          "id": "d",
+          "text": "The instruct model is a base model, because it never emitted a stop token"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In its chat template the same weights ended 3 of 6 within 100 tokens and 6 of 6 within 300. The format belongs to the test."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why were the unfinished tasks rerun with a budget of 300 tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first run used the wrong stop tokens, so the answers were truncated"
+        },
+        {
+          "id": "b",
+          "text": "To give the base model more tokens, since the test favours the instruct model"
+        },
+        {
+          "id": "c",
+          "text": "A 100-token cap cannot separate 'still writing' from 'never stops'"
+        },
+        {
+          "id": "d",
+          "text": "A budget of 300 is always required by the generate function of the library"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Emails and paragraphs can exceed 100 tokens. At 300, the instruct model in chat format finished the three remaining tasks at 132, 235 and 212 tokens."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "GPT-2 never produced a stop token in the behaviour test. Which statement is supported?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Within 100 tokens it ended 0 of 6, and two tasks extended to 300 also did not stop"
+        },
+        {
+          "id": "b",
+          "text": "GPT-2 ended 6 of 6 answers, because its pretraining data also contained instructions"
+        },
+        {
+          "id": "c",
+          "text": "GPT-2 ended no answers because the library disables stop tokens for this model"
+        },
+        {
+          "id": "d",
+          "text": "GPT-2 ended 3 of 6 answers, namely the ones with the shortest expected replies"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The six lengths were all exactly 100, and tasks 1 and 4 still had not stopped after 300 new tokens."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The mean loss on a fixed reference email was 2.159 (Qwen base), 2.145 (Instruct, plain) and 2.278 (Instruct, chat). What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The base model is better, because it has the lowest loss of the first two"
+        },
+        {
+          "id": "b",
+          "text": "Perplexities of 8.7 and 8.5 show that the two models are identical"
+        },
+        {
+          "id": "c",
+          "text": "The chat template is harmful, because its loss on the email is the highest"
+        },
+        {
+          "id": "d",
+          "text": "A likelihood on one wording does not measure instruction-following"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The email I wrote is one particular wording; the numbers barely separate the models. The stop-rate test in the served format discriminated far more."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the Qwen2.5 report say that bears on why its base model followed instructions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Qwen2-Instruct models served as quality filters and sources of synthetic data"
+        },
+        {
+          "id": "b",
+          "text": "Its base model was fine-tuned on a million human-written instructions before release"
+        },
+        {
+          "id": "c",
+          "text": "Its base and instruct checkpoints share identical weights and differ only in a prompt"
+        },
+        {
+          "id": "d",
+          "text": "Its pretraining data contained no web text, only conversations written by annotators"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The report does not say this explains the behaviour, and the lesson did not test it. It is a reason why the base model is not a pure web-text continuer."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What did InstructGPT's SFT training show about validation loss and quality?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Validation loss was never measured, since the SFT set was too small to split"
+        },
+        {
+          "id": "b",
+          "text": "Validation loss overfit after one epoch, yet more epochs raised the RM score"
+        },
+        {
+          "id": "c",
+          "text": "Validation loss kept falling for 16 epochs and matched the preference ratings exactly"
+        },
+        {
+          "id": "d",
+          "text": "Training for more than one epoch made the human preference ratings worse"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper trained 16 epochs and chose checkpoints by reward-model score, finding it more predictive of human preference than validation loss."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A loader check, a parameter count and a shape check all pass for both Qwen checkpoints"
+        },
+        {
+          "id": "b",
+          "text": "The Qwen instruct weights differ from the base by about 4% in relative norm"
+        },
+        {
+          "id": "c",
+          "text": "Preference tuning cost more petaflop/s-days than pretraining for InstructGPT 175B"
+        },
+        {
+          "id": "d",
+          "text": "A registry entry naming the model is enough to tell the base from the instruct stage"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "Both checkpoints have 290 identical tensors and 494,032,768 parameters, so those checks cannot tell them apart. Preference tuning cost 60 petaflop/s-days against 3,640."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: in the lesson, the stop test showed that the Qwen2.5-0.5B base model could not follow instructions.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The base model wrote an email on the first try and ended all six plain-format answers within 300 tokens. GPT-2 was the model that failed."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: the 6ND rule is the number of FLOPs for the forward and backward passes of a dense Transformer over D tokens.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Six FLOPs per parameter per token: about two for the forward pass and four for the backward pass. It reproduced GPT-3's 3,640 petaflop/s-days to 0.1%."
+    }
+  ]
+}
