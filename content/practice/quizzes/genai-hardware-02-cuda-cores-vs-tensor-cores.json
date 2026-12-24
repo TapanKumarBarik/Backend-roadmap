@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Hardware 02: CUDA Cores vs. Tensor Cores",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/05-gpus-and-genai-hardware/02-cuda-cores-vs-tensor-cores/README.md",
+  "description": "What CUDA cores and tensor cores each do, how to audit a datasheet for dense versus sparse peaks, why accumulators stay wide, and what precision, shape and clocks did to measured matmul rates on a laptop GPU.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many floating-point operations does one CUDA core perform per clock when it executes a fused multiply-add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One: the multiply and the add are fused into a single operation"
+        },
+        {
+          "id": "b",
+          "text": "Four: one multiply and one add on each of two operands at once"
+        },
+        {
+          "id": "c",
+          "text": "Two: one multiply and one add"
+        },
+        {
+          "id": "d",
+          "text": "Sixteen: a CUDA core works on a 4 by 4 tile of values per clock"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A fused multiply-add is counted as 2 FLOPs, which is why peak FP32 = cores x 2 x clock. The A100 check in Program 1 reproduces the datasheet's 19.5 TFLOPS this way."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a tensor core execute per instruction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A multiply-accumulate on a small matrix tile, D = A x B + C"
+        },
+        {
+          "id": "b",
+          "text": "A single scalar fused multiply-add on 16-bit numbers, only faster"
+        },
+        {
+          "id": "c",
+          "text": "A full large matrix multiplication of the whole weight matrix at once"
+        },
+        {
+          "id": "d",
+          "text": "An elementwise operation such as softmax or layer normalisation on a row"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The tile operation does thousands of multiply-adds per instruction with narrow inputs and a wider accumulator. Elementwise work such as softmax or an add stays on the CUDA cores."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Adding two fp16 tensors of 4096 x 4096 moved 225 GB/s and did 0.038 TFLOP/s. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tensor cores were used but ran at low occupancy because of the small tensors"
+        },
+        {
+          "id": "b",
+          "text": "The GPU ran the add on tensor cores and was throttled by its power cap"
+        },
+        {
+          "id": "c",
+          "text": "Float16 adds are emulated in float32 and so take three times as long"
+        },
+        {
+          "id": "d",
+          "text": "It is limited by memory traffic; tensor cores cannot speed up an add"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each element needs 6 bytes of traffic for one operation, so the bytes set the time. The 225 GB/s is about the same 200-odd GB/s as the copy tests of Lesson 00."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the lesson check the A100's FP32 peak of 19.5 TFLOPS?",
+      "options": [
+        {
+          "id": "a",
+          "text": "108 SMs x 64 cores x 1.41 GHz gives 9.7 TFLOPS, then doubled for sparsity"
+        },
+        {
+          "id": "b",
+          "text": "6,912 cores x 2 FLOPs x 1.41 GHz gives 19.5 TFLOPS"
+        },
+        {
+          "id": "c",
+          "text": "432 tensor cores x 512 FLOPs x 1.41 GHz gives 19.5 TFLOPS"
+        },
+        {
+          "id": "d",
+          "text": "6,912 cores x 1.41 GHz x 4 bytes gives 19.5 TFLOPS of bandwidth"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Peak FP32 = FP32 cores x 2 (for the fused multiply-add) x boost clock = 6,912 x 2 x 1.41e9 = 19.5e12. The 432 tensor cores belong to the tensor-core figures instead."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "From the A100 datasheet, 312 TFLOPS dense FP16 on 432 tensor cores at 1.41 GHz means how many FLOPs per clock per tensor core?",
+      "options": [
+        {
+          "id": "a",
+          "text": "256, since each tensor core executes one 16 by 16 tile per clock"
+        },
+        {
+          "id": "b",
+          "text": "512"
+        },
+        {
+          "id": "c",
+          "text": "1,024, since the A100 and H100 tensor cores are identical per clock"
+        },
+        {
+          "id": "d",
+          "text": "128, since 16-bit values are packed four to a 64-bit lane"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "312e12 / (432 x 1.41e9) = 512. The Hopper white paper says an H100 tensor core delivers twice the A100's matrix math per SM, clock for clock, which is the 1,024 the lesson uses as an assumption for the H100."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An H100 SXM product page lists 'BFLOAT16 Tensor Core: 1,979 teraFLOPS' with an asterisk. What should you plan a dense run with?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,979 TFLOPS, because the asterisk only refers to the boost clock being reached"
+        },
+        {
+          "id": "b",
+          "text": "About 3,958 TFLOPS, because the page quotes BF16 at half its true rate"
+        },
+        {
+          "id": "c",
+          "text": "About 67 TFLOPS, because the page quotes the tensor rate for the whole chip"
+        },
+        {
+          "id": "d",
+          "text": "About 989.5: the asterisk is 'with sparsity' and dense is half"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The A100 datasheet prints dense and with-sparsity values side by side with the sparse one exactly 2x in every row, so the same factor applies to the H100 page. 67 TFLOPS is the FP32 (non-tensor) figure."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the worked example, a 4.2e21-operation job at 40% utilisation takes 122.8 days when planned with the dense peak. How long would the sparse headline suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "61.4 days, which is half the true time"
+        },
+        {
+          "id": "b",
+          "text": "245.6 days, which is twice the true time"
+        },
+        {
+          "id": "c",
+          "text": "30.7 days, because sparse numbers apply four times over"
+        },
+        {
+          "id": "d",
+          "text": "122.8 days, because utilisation absorbs the difference"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Time = operations / (0.4 x peak). Doubling the assumed peak halves the estimated time. A dense model cannot reach the sparse figure, so the real time is the larger one."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "NVIDIA's table prints 294 'AI TOPS' for the RTX PRO 500 laptop GPU with the footnote 'FP4 TOPS with Sparsity'. What is the right way to use it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compare 294 directly with the measured float16 matmul rate in TFLOP/s of the same GPU"
+        },
+        {
+          "id": "b",
+          "text": "Treat 294 as the FP32 CUDA-core peak, because AI TOPS is the CUDA-core rate"
+        },
+        {
+          "id": "c",
+          "text": "Treat it as FP4 sparse: halve it for dense, then scale to 16-bit"
+        },
+        {
+          "id": "d",
+          "text": "Multiply by two, since the footnote means FP4 and FP8 operations are both counted"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "294 / 2 = 147 dense FP4; assuming throughput doubles per halving of width, 16-bit would be about 36.8. The lesson flags that last step as an assumption. The measured 24.7 TFLOP/s was 67% of it."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is PyTorch's default for torch.set_float32_matmul_precision, and what did the measurement show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'high' (TF32); it ran at 11.63 TFLOP/s against 4.66 for 'highest'"
+        },
+        {
+          "id": "b",
+          "text": "'medium' (bfloat16); it ran at 19.14 TFLOP/s against 24.74 for float16"
+        },
+        {
+          "id": "c",
+          "text": "'highest' (true float32); it ran at 4.66 TFLOP/s against 11.63 for 'high'"
+        },
+        {
+          "id": "d",
+          "text": "'highest' (true float32); it ran at 24.74 TFLOP/s against 4.66 for 'high'"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The default computes in float32 on the ordinary lanes. 'high' lets float32 matmuls use TensorFloat32 on tensor cores (2.5x here). Float16 reached 24.74 TFLOP/s and bfloat16 19.14."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many explicit mantissa bits does the PyTorch documentation give for float32, TensorFloat32 and bfloat16?",
+      "options": [
+        {
+          "id": "a",
+          "text": "23, 7 and 10, because bfloat16 keeps more precision than TF32"
+        },
+        {
+          "id": "b",
+          "text": "23, 10 and 7"
+        },
+        {
+          "id": "c",
+          "text": "24, 11 and 8, because the implicit bit is counted as explicit"
+        },
+        {
+          "id": "d",
+          "text": "10, 7 and 23, in the order of the speed of each format"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 'highest' mode is float32 (24 mantissa bits with 23 stored), 'high' is TF32 (10 stored) and 'medium' is bfloat16 (7 stored). Fewer bits is what the extra speed pays for."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With 4,096-term dot products of float16 inputs, the float16 accumulator was off by about 0.28 on results near 54, and the float32 accumulator by 4.9e-05. What is the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep the running sum narrower than the inputs, because the rounding errors cancel out"
+        },
+        {
+          "id": "b",
+          "text": "Use float16 accumulators for long sums, because the error grows only slowly with K"
+        },
+        {
+          "id": "c",
+          "text": "The accumulator width only matters when K is below 64 in float16 matmuls on the GPU"
+        },
+        {
+          "id": "d",
+          "text": "Keep the sum wider than the inputs; the error differs a thousandfold"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each float16 add rounds the partial sum, and the rounding errors accumulate with the length of the sum. Tensor cores multiply narrow inputs and sum in a wider format."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why can the products of two float16 numbers be formed exactly in a float32 accumulator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each float16 significand has 11 bits; a product needs 22, and float32 has 24"
+        },
+        {
+          "id": "b",
+          "text": "Float16 values are always whole numbers, so their products are whole numbers too"
+        },
+        {
+          "id": "c",
+          "text": "Float32 has a larger exponent range, which by itself makes every product exact"
+        },
+        {
+          "id": "d",
+          "text": "The tensor core multiplies in float64 internally and truncates the result afterwards"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only the exponent range and the 24-bit significand matter here: 11 + 11 = 22 bits fit in 24. That is why the narrow part of the pipeline is the sum, not the multiply."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did the allow_fp16_reduced_precision_reduction flag change on the GPU at K = 4096 and 16,384?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Off, the error equalled the rounding floor; the default was about 1.6x the floor"
+        },
+        {
+          "id": "b",
+          "text": "Switching it off raised the error by about 1.6x because it used a narrower accumulator type"
+        },
+        {
+          "id": "c",
+          "text": "Switching it off made no difference at any K, because cuBLAS ignores the flag entirely"
+        },
+        {
+          "id": "d",
+          "text": "Switching it on brought the error to the floor and sped the matmul up by about 1.6x"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Default error was 1.42e-02 at K = 4096 against a floor of 8.89e-03, and 2.91e-02 against 1.80e-02 at K = 16,384; with the flag off it equalled the floor. The speed difference was not measured."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A float16 matmul with K = 4095 ran at 8.74 TFLOP/s and with K = 4096 at 22.30. What explains the gap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "K = 4095 has more multiply-adds than K = 4096, so it takes longer"
+        },
+        {
+          "id": "b",
+          "text": "K = 4096 fits in the L2 cache and K = 4095 spills to main memory"
+        },
+        {
+          "id": "c",
+          "text": "K is not a multiple of 8, so the fast tensor-core kernels fit less well"
+        },
+        {
+          "id": "d",
+          "text": "The matmul with K = 4095 ran on CUDA cores because tensor cores need powers of two"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "NVIDIA's guide says FP16 dimensions should be multiples of 8 for best efficiency. K = 4095 does fewer operations, yet it ran 2.6x slower. K = 4104 (a multiple of 8, not of 64) still ran at 19.91."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Padding GPT-2's 50,257-entry vocabulary to 50,304 changed a float16 output projection from 8.46 to 22.95 TFLOP/s. What does that say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The extra 47 columns hold new tokens that make the model 2.7x more accurate"
+        },
+        {
+          "id": "b",
+          "text": "0.09% more columns gave a 2.7x higher rate, via a shape the kernels prefer"
+        },
+        {
+          "id": "c",
+          "text": "The padded matrix is smaller, so it is 2.7x faster because it moves fewer bytes"
+        },
+        {
+          "id": "d",
+          "text": "The speed-up comes from caching the weights between runs of the same shape"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The padded matrix is slightly larger, not smaller. The rows or columns added must be masked or ignored in the loss. The measurement shows the effect, not the kernel the library chose."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The float32 matmul ran at 4.66 TFLOP/s while NVIDIA's table prints 9.2 TFLOPS. The driver showed the SMs at 1,905 MHz. What is the fair comparison?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4.66 against 9.2 is 51%, and clocks do not matter for FP32 matmuls"
+        },
+        {
+          "id": "b",
+          "text": "1,792 lanes x 1.905 GHz = 3.41 TFLOPS, so the run beat its own peak by a wide margin"
+        },
+        {
+          "id": "c",
+          "text": "9.2 TFLOPS applies only to tensor cores, so an FP32 run should reach 100% of it"
+        },
+        {
+          "id": "d",
+          "text": "1,792 x 2 x 1.905 GHz = 6.83 TFLOPS at that clock; the run reached 68%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The 9.2 is 'based on GPU boost clock'. At the clock the chip actually ran, a fused multiply-add per lane per clock gives 6.83 TFLOPS, and 4.66 is 68% of that."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "During the matmul loops nvidia-smi reported clocks_event_reasons.sw_power_cap as Active. What does that mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The GPU was at a safe temperature and had unlimited power available to it"
+        },
+        {
+          "id": "b",
+          "text": "Software had capped the memory at its maximum clock in order to save power"
+        },
+        {
+          "id": "c",
+          "text": "A hardware fault had forced the GPU into a reduced-clock safe mode until reboot"
+        },
+        {
+          "id": "d",
+          "text": "The driver lowered clocks because the GPU was drawing too much power"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The field's description is 'SW Power Scaling algorithm is reducing the clocks below requested clocks because the GPU is consuming too much power'. Power draw read 44 to 49 W. Peak numbers on a laptop depend on this."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the A100 datasheet the INT8 row is in TOPS, not TFLOPS. Why does the lesson caution about it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "INT8 is integer work, so 'x the FP32 peak' mixes kinds of operation"
+        },
+        {
+          "id": "b",
+          "text": "INT8 tensor cores cannot be used for transformer layers at all, so the row is moot"
+        },
+        {
+          "id": "c",
+          "text": "INT8 values need a 64-bit accumulator, which halves the figure printed in the row"
+        },
+        {
+          "id": "d",
+          "text": "TOPS counts operations per byte of memory moved, and not operations per second"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "TOPS means tera-operations per second of integer arithmetic. The ratio to a floating-point peak is still a useful size comparison, but it is not the same unit."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "What does NVIDIA's guide mean by tile quantization?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lost efficiency when the number of tiles is not a multiple of the number of SMs"
+        },
+        {
+          "id": "b",
+          "text": "Rounding of tile values to fewer bits so that more tiles fit in shared memory"
+        },
+        {
+          "id": "c",
+          "text": "Lost efficiency when matrix dimensions are not divisible by the thread-block tile size"
+        },
+        {
+          "id": "d",
+          "text": "The loss of accuracy when a matrix is split into tiles and summed in a different order"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide defines tile quantization as occurring 'when matrix dimensions are not divisible by the thread block tile size' and wave quantization as 'the total number of tiles is quantized to the number of multiprocessors'."
+    }
+  ]
+}
