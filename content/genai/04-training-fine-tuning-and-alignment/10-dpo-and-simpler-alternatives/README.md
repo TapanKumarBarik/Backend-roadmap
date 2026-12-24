@@ -1,699 +1,518 @@
 # Module 10: DPO and Simpler Alternatives
 
-> **Prerequisites:** Modules 08–09 (Reward Modeling and RLHF with PPO) and Track 02 Transformer Logits & Softmax Cross-Entropy.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Backend Engineers, Alignment Engineers, ML Systems Architects.
+> **Difficulty**: Advanced | **Estimated Time**: 60m | **Hands-On**: Mandatory
+
+**The question this lesson answers:** if the reward model and the PPO loop in Modules 08 and 09 exist only to optimise one KL-regularised objective, can you optimise that objective directly from the preference pairs? By the end you can derive the DPO loss from the RLHF objective in four steps, show on a small example that training with it reaches the exact optimum PPO is trying to find, say what $\beta$ does and what the gradient weight $\sigma(\hat r_l - \hat r_w)$ means, compare DPO with IPO, SimPO, ORPO and KTO by what each needs and what each changes, audit a preference dataset for ties and length, and read the implicit reward that two real checkpoints define.
 
 > [!TIP]
-> **The Golden Rule of Direct Preference Optimization**  
-> DPO does **not** change the RLHF objective—it algebraically solves the exact KL-constrained reward maximization objective in closed form, substituting an explicit reward model and unstable PPO rollouts with a single supervised-style binary cross-entropy loss on log-probability ratios against a **frozen reference policy**. Always keep the reference model frozen, audit preference datasets for response-length skew, and tune $\beta$ like a KL temperature knob rather than a free parameter.
+> **The Golden Rule of DPO:**
+> **Your language model is secretly a reward model.** The RLHF objective has a closed-form optimum, so the reward can be written in terms of the policy and the reference. Plug that into the Bradley-Terry preference model and the normalising constant cancels, leaving a loss over two log-probability ratios. No reward model to train, no sampling during training, no value network: but also no new information. DPO learns exactly what the preference pairs say, including every flaw in them.
 
 ---
 
-## 1. Why This Matters
+## 1. Visual Mental Models: Two Pipelines and One Derivation
 
-Modules 08–09 built the classic RLHF pipeline in full, piece by piece: train a separate reward model on human preference pairs (module 08), then use it inside a genuinely complex reinforcement learning loop — rollouts, advantage estimation, a clipped surrogate objective, and a KL penalty against a reference policy (module 09) — to update the policy model. That pipeline works (it is what produced InstructGPT and many production aligned models), but it carries heavy operational machinery: a second full model (the reward model), a value function/critic, careful RL hyperparameter tuning, and real training instability risks.
-
-**DPO (Direct Preference Optimization)** asks a sharp question: can the same target behavior — a policy that prefers chosen responses over rejected ones, without drifting arbitrarily far from a reference model — be produced with **no reward model and no RL loop at all**, by training directly on preference pairs with a single closed-form loss? This module implements that loss exactly as published (Rafailov et al., 2023), verifies numerically that it decreases strictly when the policy grows to prefer chosen over rejected relative to the reference model, surveys simpler reference-free and unpaired alternatives (IPO, SimPO, ORPO, KTO), and lays the DPO pipeline directly alongside modules 08–09's reward-model-then-PPO pipeline so the algorithmic difference — same target, radically different mechanism — is concrete rather than asserted.
-
----
-
-## 2. Visual Mental Models: RLHF vs. DPO & Simpler Alternatives
-
-In standard RLHF, preference alignment requires training an intermediate scalar reward model and sampling on-policy rollouts inside a four-model PPO loop (Policy, Reference, Reward, Critic). DPO proves that the policy itself implicitly defines the exact reward function when paired with a frozen reference policy, collapsing the pipeline into a single supervised forward/backward pass over static preference pairs.
-
-**Pipeline A: RLHF (Modules 08–09)**
+**RLHF with PPO against DPO**
 
 ```mermaid
 flowchart TD
-    P1["Preference Pairs (x, y_w, y_l)"] --> RM["Train Reward Model"]
-    RM -->|"Scalar reward r(x,y)"| PPO["PPO Loop: Rollouts + Critic + KL Penalty"]
-    SFT1["SFT Checkpoint"] -->|"Frozen Ref + Active Policy"| PPO
-    PPO --> Pol1["Aligned Policy"]
+    A["Preference pairs: prompt, chosen, rejected"] --> B["PPO route: fit a reward model"]
+    B --> C["Sample from the policy, score, PPO updates"]
+    A --> D["DPO route: compute log-ratios to the reference"]
+    D --> E["One logistic loss, ordinary gradient descent"]
 ```
 
-**Pipeline B: DPO (This Module)**
+The left route needs four models in memory (Module 09, Section 5) and rollouts. The right route needs the policy and a frozen reference, and the reference's log-probabilities can be computed once in advance.
+
+**The derivation, four steps**
 
 ```mermaid
 flowchart TD
-    P2["Pairs (x, y_w, y_l) + SFT Ref (logp_ref)"] --> Loss["Closed-Form DPO Loss (BCE)"]
-    PolInit["Active Policy (logp_pi)"] --> Loss
-    Loss -->|"Backprop directly"| Pol2["Aligned Policy"]
+    S1["Objective: maximise reward minus beta times KL"] --> S2["Optimum: pi star = reference times exp of reward over beta, over Z"]
+    S2 --> S3["Invert: reward = beta log ratio plus beta log Z"]
+    S3 --> S4["Bradley-Terry only uses reward differences: Z cancels"]
 ```
 
-### The two pipelines, side by side
+Step 4 is the trick. Bradley-Terry depends only on $r(x, y_w) - r(x, y_l)$, so the term $\beta \log Z(x)$, which is hard to compute and the same for both answers, drops out.
 
-```text
- RLHF (modules 08-09): reward model + reinforcement learning
- ─────────────────────────────────────────────────────────────
- preference pairs -> [train REWARD MODEL] -> scalar reward function
-                                                      │
-                     policy rollouts -> reward scores │
-                                              ▼        ▼
-                     [PPO: clipped objective + KL penalty] -> updated policy
-                     (a full RL loop: rollout, advantage, clipped update,
-                      repeated over many iterations — module 09's subject)
+### The family at a glance
 
- DPO (this module): one closed-form loss, no reward model, no RL loop
- ─────────────────────────────────────────────────────────────
- preference pairs -> [ DPO loss, computed directly from        ] -> updated
-                     [ policy log-probs vs. reference log-probs ]    policy
-                     (a single supervised-style loss — no rollouts,
-                      no advantage estimation, no separate reward model)
-```
+| Method | Needs | Reference model? | What it changes against DPO |
+| :--- | :--- | :--- | :--- |
+| DPO (Rafailov et al., 2023) | Pairs (chosen, rejected) | Yes | The baseline: logistic loss on the log-ratio margin |
+| IPO (Azar et al., 2023) | Pairs | Yes | Squared loss $(h - 1/(2\tau))^2$ toward a fixed margin, to resist overfitting |
+| SimPO (Meng et al., 2024) | Pairs | No | Length-normalised log-probability as the reward, plus a target margin $\gamma$ |
+| ORPO (Hong et al., 2024) | Pairs | No | SFT loss plus an odds-ratio term, in one stage |
+| KTO (Ethayarajh et al., 2024) | A binary good/bad label per answer | Yes | Needs no pairs, only a desirable or undesirable signal |
+| GRPO (Shao et al., 2024) | A reward per sampled answer | Optional ($\beta$ may be 0) | Online: group-average baseline, no value model |
+
+The rows are summaries of each paper's own description, read for this lesson; Section 4 computes the first four losses on one example.
 
 ---
 
-## 3. Core Mechanics, Mathematics & Verified Experiments
+## 2. The Mechanics: From the RLHF Objective to the DPO Loss
 
-### Mathematical Derivation: From RLHF Objective to Closed-Form DPO
+**Step 1, the objective.** Rafailov et al. (Equation 3) write RLHF as maximising, over policies $\pi$,
 
-DPO's central mathematical result (Rafailov et al., 2023) starts from module 09's exact KL-constrained reward maximization objective:
+$$\mathbb{E}_{x \sim D,\ y \sim \pi(\cdot \mid x)}\big[r(x, y)\big] - \beta\, D_{KL}\big[\pi(y \mid x)\,\|\,\pi_{ref}(y \mid x)\big]$$
 
-$$\max_{\pi_\theta} \; \mathbb{E}_{x \sim \mathcal{D},\, y \sim \pi_\theta(y \mid x)} \big[ r(x, y) \big] - \beta \, \mathbb{D}_{\text{KL}}\!\left( \pi_\theta(y \mid x) \,\big\|\, \pi_{\text{ref}}(y \mid x) \right)$$
+where $\beta$ controls how far the policy may move from the reference.
 
-Solving this variational problem analytically shows that the optimal policy $\pi^*(y \mid x)$ has an exact closed form:
+**Step 2, the optimum.** The paper's Equation 4 (derived in its Appendix A.1) is
 
-$$\pi^*(y \mid x) = \frac{1}{Z(x)} \, \pi_{\text{ref}}(y \mid x) \exp\!\left( \frac{1}{\beta} r(x, y) \right)$$
+$$\pi_r(y \mid x) = \frac{1}{Z(x)}\,\pi_{ref}(y \mid x)\exp\!\Big(\tfrac{1}{\beta} r(x, y)\Big), \qquad Z(x) = \sum_y \pi_{ref}(y \mid x)\exp\!\Big(\tfrac{1}{\beta} r(x, y)\Big).$$
 
-Rearranging for the reward $r(x, y)$ expresses the **ground-truth reward in terms of the optimal policy and reference policy**:
+Higher-reward answers are up-weighted by $e^{r/\beta}$ relative to the reference. $Z(x)$ is a sum over *all possible answers*, so it cannot be computed for a language model, which is why PPO samples instead.
 
-$$r(x, y) = \beta \log \frac{\pi^*(y \mid x)}{\pi_{\text{ref}}(y \mid x)} + \beta \log Z(x)$$
+**Step 3, invert it.** Take logs and rearrange (Equation 5):
 
-When we substitute this reparameterization into the Bradley-Terry pairwise preference model $P(y_w \succ y_l \mid x) = \sigma(r(x, y_w) - r(x, y_l))$, the intractable partition function $\beta \log Z(x)$ **cancels completely**:
+$$r(x, y) = \beta \log\frac{\pi_r(y \mid x)}{\pi_{ref}(y \mid x)} + \beta \log Z(x).$$
 
-$$\mathcal{L}_{\text{DPO}}(\pi_\theta; \pi_{\text{ref}}) = -\mathbb{E}_{(x, y_w, y_l) \sim \mathcal{D}} \left[ \log \sigma \left( \beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)} \right) \right]$$
+Any policy defines an *implicit* reward $\hat r(x, y) = \beta \log\big(\pi_\theta(y \mid x)/\pi_{ref}(y \mid x)\big)$ that equals the true reward up to the per-prompt constant $\beta \log Z$.
 
-No explicit reward model ever needs to be trained or evaluated separately. The reward is *implicit* in the policy itself.
+**Step 4, substitute into Bradley-Terry.** In $P(y_w \succ y_l \mid x) = \sigma(r(x, y_w) - r(x, y_l))$ the two $\beta \log Z(x)$ terms cancel, and maximum likelihood on the preference data becomes (Equation 7)
 
-### The DPO loss, exactly as published
+$$\mathcal{L}_{DPO}(\pi_\theta; \pi_{ref}) = -\,\mathbb{E}_{(x, y_w, y_l) \sim D}\Big[\log \sigma\Big(\beta \log\frac{\pi_\theta(y_w \mid x)}{\pi_{ref}(y_w \mid x)} - \beta \log\frac{\pi_\theta(y_l \mid x)}{\pi_{ref}(y_l \mid x)}\Big)\Big].$$
+
+Each log-probability here is a *sum over the tokens of the answer*, so the loss needs one forward pass of the policy and one of the reference for each of the two answers. The reference passes can be done once, before training.
+
+**What the gradient does.** The paper's gradient is
+
+$$\nabla_\theta \mathcal{L}_{DPO} = -\beta\,\mathbb{E}\Big[\sigma\big(\hat r_\theta(x, y_l) - \hat r_\theta(x, y_w)\big)\big(\nabla_\theta \log\pi_\theta(y_w \mid x) - \nabla_\theta \log\pi_\theta(y_l \mid x)\big)\Big].$$
+
+It raises the probability of the chosen answer, lowers the probability of the rejected one, and weights each pair by how *wrongly* the implicit reward currently orders them. At the start $\pi_\theta = \pi_{ref}$, so both implicit rewards are 0, the weight is $\sigma(0) = 0.5$ and the loss is $\log 2 = 0.6931$. The paper notes that dropping this weighting "can cause the language model to degenerate" (its Appendix Table 3).
+
+**What $\beta$ does.** It is the same $\beta$ as in the RLHF objective, so it sets how far the optimum sits from the reference: small $\beta$ lets the optimum move far, large $\beta$ keeps it close. In the loss it scales the margin: for a fixed log-ratio gap, a larger $\beta$ makes the sigmoid saturate sooner. Zephyr (Tunstall et al., 2023) used $\beta = 0.1$ with a peak learning rate of $5 \times 10^{-7}$, and trl's `DPOConfig` defaults to $\beta = 0.1$ and $10^{-6}$ (Section 5).
+
+**Where the preference data should come from.** The derivation assumes the pairs were sampled from (or near) the reference. DPO's paper says that "since the preference datasets are sampled using SFT, we initialize $\pi_{ref} = \pi^{SFT}$ whenever available", and otherwise fits the reference by maximising the likelihood of the *chosen* answers. A reference that is far from the data's source makes the implicit reward misleading: the log-ratio is measuring how much the policy departs from a model that did not write these answers.
+
+**Reported results, with the caveats the paper gives.** On TL;DR summarisation with a GPT-J SFT model DPO reached a win rate of about 61% against the reference summaries at temperature 0.0, against 57% for PPO at its best temperature (Section 6.2), and DPO samples at temperature 0.25 were preferred 58% of the time over PPO samples at temperature 0 in the human study (Section 6.4). The authors "did not meaningfully tune DPO's $\beta$" and list as open questions how DPO generalises out of distribution and how reward over-optimisation shows up in it (Limitations). One paper, on models up to 6B parameters: not a proof that DPO beats PPO at every scale.
+
+---
+
+## 3. Worked Example: DPO Converges to the Exact Optimum
+
+> [!NOTE]
+> **A constructed scenario, not a real run.** One prompt, four candidate answers, a reward I chose, a reference policy I chose. Everything below is computed by the program in Section 4.
+
+**Setup.** Rewards $(0, 1, 2, 3)$ for four answers, reference probabilities $(0.40, 0.30, 0.20, 0.10)$, $\beta = 0.5$. We can enumerate all answers here, so the normaliser $Z$ is computable and the closed-form optimum is a number we can compare with.
+
+**Step 1 and 2: the optimum.** $\pi^* \propto \pi_{ref}\exp(r/\beta)$ with $Z = 53.88$ gives $(0.0074, 0.0411, 0.2027, 0.7488)$: probability moves from the common, low-reward answers to the rare, high-reward one.
+
+**Step 3: the implicit reward.** $\beta\log(\pi^*/\pi_{ref}) = (-1.9934, -0.9934, 0.0066, 1.0066)$, which is the true reward minus 1.9934 for every answer; and $-\beta \log Z = -0.5 \times 3.9868 = -1.9934$. Exactly one constant, the same for all four.
+
+**Step 4: train with DPO.** The "dataset" is every ordered pair of answers, each pair $(i, j)$ weighted by how often a Bradley-Terry labeler with these rewards would prefer $i$ to $j$. Gradient descent on the DPO loss starts at $\pi_{ref}$ (loss 0.6931) and ends at $\pi^*$ (maximum difference $0.0000$ to four decimals):
 
 ```text
-loss = -log( sigmoid( beta * ( (logpi_chosen - logref_chosen)
-                              - (logpi_rejected - logref_rejected) ) ) )
+pi*          : [0.0074, 0.0411, 0.2027, 0.7488]   Z = 53.8792
+beta*log(pi*/ref) : [-1.9934, -0.9934, 0.0066, 1.0066]
+minus reward      : [-1.9934, -1.9934, -1.9934, -1.9934]   -beta*log Z = -1.9934
+
+at pi = ref: margin h = 0.000, loss = 0.6931 (= log 2 = 0.6931), gradient weight sigma(-h) = 0.500
+step    1  loss 0.6931  pi = [0.388, 0.3, 0.206, 0.106]  max|pi - pi*| = 0.6427
+step   10  loss 0.6259  pi = [0.294, 0.286, 0.255, 0.165]  max|pi - pi*| = 0.5837
+step  100  loss 0.4623  pi = [0.037, 0.105, 0.295, 0.563]  max|pi - pi*| = 0.1855
+step  500  loss 0.4447  pi = [0.008, 0.043, 0.206, 0.743]  max|pi - pi*| = 0.0058
+step 2000  loss 0.4447  pi = [0.007, 0.041, 0.203, 0.749]  max|pi - pi*| = 0.0000
 ```
 
-Reading it in pieces: `logpi_chosen - logref_chosen` is how much more (or less) likely the *current policy* makes the chosen response, relative to the frozen *reference* model — call this the policy's "implicit reward" for the chosen response. The same quantity is computed for the rejected response. The loss is minimized when the policy's relative preference for chosen-over-rejected (compared to what the reference model already had) grows — structurally the same Bradley-Terry pairwise form module 08's reward model loss used (`-log(sigmoid(r_chosen - r_rejected))`), except here the "reward difference" is computed directly from log-probability ratios, with no separate reward-model network anywhere in the loss.
+(The step-1 row shows the policy after the first update, which is why the loss printed there is still the starting value.) Two points. DPO never saw the reward, only which answer won each comparison, and it still recovered the policy that is optimal for that reward: this is what "the reward model is implicit" means. And the *loss floor* is 0.4447, not 0: because the labeler is noisy (a Bradley-Terry labeler prefers the higher-reward answer only with probability $\sigma(\Delta r)$), no policy can drive the loss to zero, and a run that does so on real data has probably memorised its pairs.
 
-### Verified: real log-probabilities, three scenarios
+---
 
-Using small, synthetic (but realistic-shaped) log-probability values — the kind a real model would actually produce summed over a response's tokens — for a fixed reference model and three different hypothetical policy states:
+## 4. Runnable Python Example: The Tabular DPO and the Losses Side by Side
+
+Both programs use only the standard library, so the Run button runs them in your browser. The outputs shown were produced by running them.
+
+**Program 1: the closed form, the implicit reward and DPO training**
 
 ```python
-import torch
-import torch.nn.functional as F
-
-def dpo_loss(logp_pi_chosen, logp_pi_rejected, logp_ref_chosen, logp_ref_rejected, beta=0.1):
-    pi_logratio = logp_pi_chosen - logp_pi_rejected
-    ref_logratio = logp_ref_chosen - logp_ref_rejected
-    logits = beta * (pi_logratio - ref_logratio)
-    return -F.logsigmoid(logits), logits
-
-# reference model's FIXED log-probs (frozen throughout training)
-logp_ref_chosen = torch.tensor(-12.0)
-logp_ref_rejected = torch.tensor(-11.5)   # reference slightly prefers "rejected" — realistic pre-alignment
-
-# scenario A: policy identical to reference (start of training)
-logp_pi_chosen_A, logp_pi_rejected_A = torch.tensor(-12.0), torch.tensor(-11.5)
-# scenario B: policy has started shifting probability mass toward chosen
-logp_pi_chosen_B, logp_pi_rejected_B = torch.tensor(-10.0), torch.tensor(-12.0)
-# scenario C: policy has shifted even further toward chosen over rejected
-logp_pi_chosen_C, logp_pi_rejected_C = torch.tensor(-8.0), torch.tensor(-14.0)
-
-for name, lpc, lpr in [("A (== reference)", logp_pi_chosen_A, logp_pi_rejected_A),
-                        ("B (moderate shift toward chosen)", logp_pi_chosen_B, logp_pi_rejected_B),
-                        ("C (strong shift toward chosen)", logp_pi_chosen_C, logp_pi_rejected_C)]:
-    loss, logits = dpo_loss(lpc, lpr, logp_ref_chosen, logp_ref_rejected)
-    print(f"{name:38s} implicit-reward-margin={logits.item():7.3f}  DPO loss={loss.item():.4f}")
-```
-
-Verified output:
-
-```text
-A (== reference)                       implicit-reward-margin=  0.000  DPO loss=0.6931
-B (moderate shift toward chosen)       implicit-reward-margin=  0.250  DPO loss=0.5759
-C (strong shift toward chosen)         implicit-reward-margin=  0.650  DPO loss=0.4201
-```
-
-Three real, computed numbers, monotonically decreasing exactly as the policy's relative preference for chosen-over-rejected grows. Scenario A's loss (`0.6931`) is exactly $\ln(2)$ — expected, since a policy identical to the reference produces a zero implicit-reward-margin, and $-\ln(\sigma(0)) = -\ln(0.5) = \ln(2)$. As the policy diverges from the reference *specifically in the direction of preferring chosen* (scenarios B, then C), the loss falls — `0.5759`, then `0.4201` — with no reward model ever evaluated and no RL update ever taken. This is DPO's entire selling point verified numerically: **the same "chosen-over-rejected, relative-to-reference" behavior RLHF's reward-model-then-PPO pipeline is designed to produce, computed here from a single closed-form loss on log-probabilities alone.**
-
-### Where the reference model's log-probs come from, and why they're frozen
-
-In a real DPO implementation, `logp_ref_chosen`/`logp_ref_rejected` are computed once by running the frozen SFT/instruction-tuned checkpoint (the same role module 09's reference model played inside the KL penalty) over the chosen and rejected sequences and summing each response token's log-probability (masking prompt tokens with `-100`). They never change during training — only the policy's own log-probs are updated by the optimizer. Because `logp_ref` is constant for static offline pairs, production pipelines often precompute reference log-probs offline or use LoRA's `disable_adapter()` context manager to evaluate $\pi_{\text{ref}}$ without storing a second full model copy in GPU VRAM.
-
-### Simpler Alternatives Beyond DPO
-
-Follow-up research addressed DPO's remaining limitations — overfitting deterministic margins, carrying a frozen reference model in memory, needing a separate SFT warmup, or requiring strictly paired completions:
-
-1. **IPO (Identity Preference Optimization — Azar et al., 2023):** Replaces DPO's unbounded $-\log\sigma(\beta \Delta)$ with a quadratic regression target $(\Delta - \frac{1}{2\beta})^2$. In standard DPO, if one response is deterministically preferred in the dataset, $-\log\sigma(\cdot)$ keeps pushing the margin toward $+\infty$, causing the policy to drift away from the reference even as KL grows. IPO caps the target margin at $\frac{1}{2\beta}$.
-2. **SimPO (Simple Preference Optimization):** Eliminates the reference model entirely by replacing the log-ratio with the **length-normalized** average log-probability $\frac{1}{|y|}\log \pi_\theta(y \mid x)$ plus a target margin $\gamma$: $\mathcal{L}_{\text{SimPO}} = -\log\sigma\!\left(\frac{\beta}{|y_w|}\log\pi_\theta(y_w|x) - \frac{\beta}{|y_l|}\log\pi_\theta(y_l|x) - \gamma\right)$. Dropping $\pi_{\text{ref}}$ cuts forward-pass memory and prevents length inflation simultaneously.
-3. **ORPO (Odds Ratio Preference Optimization):** Combines SFT negative log-likelihood and an odds-ratio preference penalty in a single stage without requiring an initial SFT checkpoint or reference model.
-4. **KTO (Kahneman-Tversky Optimization):** Trains on **unpaired** binary feedback (thumbs-up / thumbs-down) rather than paired $(y_w, y_l)$ completions, making it practical for production telemetry logs where only single responses are rated.
-
----
-
-## 4. Systematic Comparison Matrix & Reference Terminology
-
-### Direct contrast with modules 08-09
-
-```text
-                    RLHF (08-09)                    DPO (this module)
- ─────────────────  ──────────────────────────────  ──────────────────────────
- Reward model        Trained separately (module 08)  Never trained — implicit
-                                                       in the policy itself
- Training loop        Full RL loop: rollout, reward   One supervised-style loss
-                      scoring, advantage, clipped      pass over preference
-                      update (module 09)               pairs — no rollouts
- Reference model       Used inside the KL penalty       Used directly inside
-                       term, alongside PPO's clip        the loss's log-ratio
- Stability concerns     RL training instability,        Simpler/more stable in
-                       reward hacking, hyperparameter    practice, but sensitive
-                       sensitivity (rollout length,      to beta and to
-                       KL coefficient, clip epsilon)     preference-data quality
- Verified in this       PPO clip's divergent behavior     DPO loss's monotonic
- track                  and KL penalty computation        decrease as chosen-
-                       (module 09) on real numbers        over-rejected margin
-                                                          grows (real numbers)
-```
-
-### Alignment Methods Comparison Matrix
-
-| Method | Reward Model Required? | Reference Model Required? | Data Format | Key Hyperparameters | Primary Failure Mode | Production GPU Footprint (7B Model) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **RLHF (RM + PPO)** | Yes (separate network) | Yes (frozen SFT) | Prompts + online rollouts | `kl_coef`, `clip_eps`, GAE $\lambda$ | Reward hacking, PPO divergence, rollout bottleneck | **Very High** (4 models / heavy rollouts) |
-| **DPO (Rafailov et al.)** | No (implicit) | Yes (or `disable_adapter()`) | Paired `(x, y_w, y_l)` | `beta` ($0.05\text{–}0.5$) | Length explosion, margin overfitting on noisy pairs | **Medium** (2 forward passes or precomputed ref) |
-| **IPO (Azar et al.)** | No (implicit) | Yes | Paired `(x, y_w, y_l)` | `tau` ($\frac{1}{2\beta}$) | Underfitting if $\tau$ is overly conservative | **Medium** (same compute as DPO) |
-| **SimPO** | No | **No** | Paired `(x, y_w, y_l)` | `beta`, target margin $\gamma$ | SFT drift without reference KL anchor if LR is high | **Low** (1 model forward pass only) |
-| **ORPO** | No | **No** (nor SFT stage) | Paired `(x, y_w, y_l)` | Odds penalty weight $\lambda$ | Coupling SFT and preference gradients limits tuning | **Low** (single-stage training) |
-| **KTO** | No | Yes | Unpaired `(x, y, good/bad)` | `beta`, desirability weights | Sensitive to skewed positive/negative class ratio | **Medium** (handles existing thumbs logs) |
-
-### Reference Terminology
-
-```text
- Term                    Meaning
- ──────────────────────  ──────────────────────────────────────────────
- DPO (Direct Preference   A method that optimizes a policy directly on
- Optimization)            preference pairs via one closed-form loss —
-                         no separate reward model, no RL loop
- Implicit reward           logpi - logref for a response — DPO's stand-in
-                         for an explicit reward-model score, computed
-                         directly from log-probability ratios
- beta                      DPO's temperature-like hyperparameter scaling
-                         the implicit reward margin before the sigmoid —
-                         plays a role loosely analogous to the KL
-                         coefficient in module 09's penalty
- Reference model            The frozen pre-alignment checkpoint whose
-                         log-probs anchor the implicit reward — same
-                         role as module 09's reference policy, entering
-                         directly into DPO's loss instead of a separate
-                         penalty term
- Closed-form loss          A loss computable directly from data and
-                         model outputs in one pass, with no simulation/
-                         rollout/RL machinery required — DPO's defining
-                         practical advantage over modules 08-09's
-                         pipeline
-```
-
----
-
-## 5. Production War Story Post-Mortem: Reference Anchor Bug & Length Explosion in DPO
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Production P99 Latency SLA Breach & Alignment Regression) |
-| **Detection / Resolution Time** | Detected 6 hours post-rollout via latency alerts / Resolved in 3.5 hours via emergency checkpoint rollback |
-| **Impact** | Mean completion length tripled from 140 to 430 tokens; P99 assistant latency jumped 2.8x (1.4s to 3.9s), burning \$42,000 in excess H100 inference capacity and triggering a 19% user session abandonment spike |
-
-### What Happened
-
-An AI platform team migrated their customer-support model from PPO to DPO on 120,000 synthetic preference pairs (`chosen` generated by a frontier model averaged 310 tokens; `rejected` from the baseline model averaged 95 tokens). To save VRAM, the engineer reused the active LoRA-wrapped model as `ref_model=None` in a custom training wrapper that forgot to invoke `model.disable_adapter()` around the reference forward pass. Because both $\log\pi_\theta$ and $\log\pi_{\text{ref}}$ were evaluated through the active adapters, `pi_logratio - ref_logratio` collapsed to `0.0` except for floating-point dropout noise (`loss ≈ 0.6931` stuck flat), while a second follow-up fix with `beta=0.03` and unnormalized summed sequence log-probs pushed the model to generate padded, multi-paragraph boilerplate to maximize sequence preference margins.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Trainer as Data + DPO Trainer
-    participant Policy as Active LoRA Policy
-    participant Prod as Serving Cluster
-
-    Note over Trainer: 120k skewed pairs (310 vs 95 tok)
-    Trainer->>Policy: Compute logp_pi & logp_ref (no disable_adapter)
-    Policy-->>Trainer: logp_pi == logp_ref so margin = 0.0
-    Note over Trainer: Hotfix uses beta=0.03 & unnormalized sum
-    Trainer->>Policy: Optimize raw sum on length-skewed pairs
-    Policy->>Prod: Deploy v2.4 (length triples to 430 tok, P99 3.9s)
-```
-
-### Root Cause Analysis
-
-1. **Unfrozen / Shared Reference Pass:** Evaluating `logp_ref` without `disable_adapter()` or a frozen checkpoint made the implicit reward margin collapse to zero, wasting the initial training run.
-2. **Unnormalized Summed Log-Probabilities + Dataset Length Skew:** Summing token log-probabilities without length normalization ($\frac{1}{|y|}\sum \log p$) systematically paired with a 3.2x chosen/rejected length skew taught the model a spurious shortcut: *longer responses win preference pairs*.
-3. **Under-Constrained $\beta$ (`0.03`):** Allowed aggressive probability mass redistribution far away from the SFT reference distribution without sufficient KL anchoring.
-
-### The Fix & Architectural Hardening
-
-- Precomputed and cached `ref_chosen_logps` and `ref_rejected_logps` offline over the frozen SFT checkpoint before training (halving GPU VRAM and guaranteeing `logp_ref` immutability).
-- Added a pre-training CI dataset gate rejecting batches where `mean(len(chosen)) / mean(len(rejected)) > 1.25` without length-matched pair stratification or SimPO/length-normalized loss.
-- Enforced an automated invariant test asserting `(policy_logps - ref_logps).abs().max() == 0` at step 0 and `> 1e-3` by step 50, alongside `beta=0.1` and length-aware evaluation gates before promotion.
-
----
-
-## 6. Multi-Language Production Implementation
-
-These four production implementations model DPO batch telemetry validation, $\beta$ sensitivity auditing, masked PyTorch/TRL sequence log-probability computation, and numerically stable DPO/IPO objective evaluation.
-
-````carousel
-```go
-// dpo_auditor.go
-// Validates DPO preference batch metrics, detects reference collapse, and flags length-bias anomalies.
-package dpo
-
-import (
-	"fmt"
-	"math"
-)
-
-type PreferenceSampleMetrics struct {
-	SampleID        string
-	LogPiChosen     float64
-	LogPiRejected   float64
-	LogRefChosen    float64
-	LogRefRejected  float64
-	ChosenTokens    int
-	RejectedTokens  int
-}
-
-type AuditResult struct {
-	SampleID             string
-	ImplicitRewardMargin float64
-	DPOLoss              float64
-	IPOLoss              float64
-	GradWeight           float64
-	LengthRatio          float64
-	LengthSkewWarning    bool
-}
-
-// StableNegLogSigmoid computes -log(sigmoid(x)) without float64 overflow/underflow.
-func StableNegLogSigmoid(x float64) float64 {
-	if x >= 0 {
-		return math.Log1p(math.Exp(-x))
-	}
-	return -x + math.Log1p(math.Exp(x))
-}
-
-func EvaluateSample(s PreferenceSampleMetrics, beta float64) (AuditResult, error) {
-	if beta <= 0 {
-		return AuditResult{}, fmt.Errorf("beta must be > 0, got %v", beta)
-	}
-	if s.ChosenTokens <= 0 || s.RejectedTokens <= 0 {
-		return AuditResult{}, fmt.Errorf("token counts must be positive for %s", s.SampleID)
-	}
-
-	piRatio := s.LogPiChosen - s.LogPiRejected
-	refRatio := s.LogRefChosen - s.LogRefRejected
-	rawMargin := piRatio - refRatio
-	scaledMargin := beta * rawMargin
-
-	// DPO loss: -log(sigmoid(beta * (piRatio - refRatio)))
-	dpoLoss := StableNegLogSigmoid(scaledMargin)
-	// IPO loss (Azar et al., 2023): (rawMargin - 1/(2*beta))^2
-	ipoTarget := 1.0 / (2.0 * beta)
-	ipoLoss := math.Pow(rawMargin-ipoTarget, 2)
-	// Gradient weight sigmoid(-scaledMargin) decays as margin grows positive
-	gradWeight := 1.0 / (1.0 + math.Exp(scaledMargin))
-	lenRatio := float64(s.ChosenTokens) / float64(s.RejectedTokens)
-
-	return AuditResult{
-		SampleID:             s.SampleID,
-		ImplicitRewardMargin: scaledMargin,
-		DPOLoss:              dpoLoss,
-		IPOLoss:              ipoLoss,
-		GradWeight:           gradWeight,
-		LengthRatio:          lenRatio,
-		LengthSkewWarning:    lenRatio > 1.35 || lenRatio < 0.74,
-	}, nil
-}
-```
-<!-- slide -->
-```typescript
-// dpoTelemetryGate.ts
-// Audits preference pair batches for length bias, reference invariance, and beta sensitivity.
-
-export interface DpoBatchItem {
-  id: string;
-  chosenLogPi: number;
-  rejectedLogPi: number;
-  chosenLogRef: number;
-  rejectedLogRef: number;
-  chosenLen: number;
-  rejectedLen: number;
-}
-
-export interface DpoTelemetryReport {
-  meanLoss: number;
-  meanImplicitMargin: number;
-  meanLengthRatio: number;
-  stepZeroFrozenAnchorOk: boolean;
-  warnings: string[];
-}
-
-function stableNegLogSigmoid(x: number): number {
-  return x >= 0 ? Math.log1p(Math.exp(-x)) : -x + Math.log1p(Math.exp(x));
-}
-
-export function auditDpoBatch(
-  items: DpoBatchItem[],
-  beta: number = 0.1,
-  isStepZero: boolean = false
-): DpoTelemetryReport {
-  if (items.length === 0) throw new Error("Cannot audit empty DPO batch");
-  if (beta <= 0) throw new Error(`Invalid beta=${beta}; must be > 0`);
-
-  let totalLoss = 0;
-  let totalMargin = 0;
-  let totalLenRatio = 0;
-  let maxStepZeroDiff = 0;
-  const warnings: string[] = [];
-
-  for (const item of items) {
-    const piDelta = item.chosenLogPi - item.rejectedLogPi;
-    const refDelta = item.chosenLogRef - item.rejectedLogRef;
-    const scaledMargin = beta * (piDelta - refDelta);
-
-    totalLoss += stableNegLogSigmoid(scaledMargin);
-    totalMargin += scaledMargin;
-    totalLenRatio += item.chosenLen / Math.max(1, item.rejectedLen);
-
-    if (isStepZero) {
-      maxStepZeroDiff = Math.max(
-        maxStepZeroDiff,
-        Math.abs(item.chosenLogPi - item.chosenLogRef),
-        Math.abs(item.rejectedLogPi - item.rejectedLogRef)
-      );
-    }
-  }
-
-  const n = items.length;
-  const meanLengthRatio = totalLenRatio / n;
-  const stepZeroFrozenAnchorOk = !isStepZero || maxStepZeroDiff < 1e-4;
-
-  if (!stepZeroFrozenAnchorOk) {
-    warnings.push(`Step-0 policy/reference log-prob mismatch (${maxStepZeroDiff.toFixed(4)}): check ref checkpoint.`);
-  }
-  if (meanLengthRatio > 1.25) {
-    warnings.push(`Length bias detected: chosen/rejected token ratio = ${meanLengthRatio.toFixed(2)}x. Consider SimPO or length-balanced sampling.`);
-  }
-
-  return {
-    meanLoss: Number((totalLoss / n).toFixed(4)),
-    meanImplicitMargin: Number((totalMargin / n).toFixed(4)),
-    meanLengthRatio: Number(meanLengthRatio.toFixed(2)),
-    stepZeroFrozenAnchorOk,
-    warnings,
-  };
-}
-```
-<!-- slide -->
-```python
-"""
-dpo_production_trainer.py
-Production masked sequence log-probability DPO loss + Hugging Face TRL DPOConfig setup.
-"""
-
-from typing import Tuple
-import torch
-import torch.nn.functional as F
-from trl import DPOConfig, DPOTrainer
-
-
-def masked_sequence_logprobs(
-    logits: torch.Tensor,
-    labels: torch.Tensor,
-    ignore_index: int = -100,
-) -> torch.Tensor:
-    """Sum token log-probabilities strictly over completion tokens (labels != -100)."""
-    shift_logits = logits[:, :-1, :]
-    shift_labels = labels[:, 1:].clone()
-    loss_mask = shift_labels != ignore_index
-    shift_labels[shift_labels == ignore_index] = 0
-
-    per_token_logps = torch.gather(
-        F.log_softmax(shift_logits, dim=-1),
-        dim=2,
-        index=shift_labels.unsqueeze(2),
-    ).squeeze(2)
-    return (per_token_logps * loss_mask).sum(dim=-1)
-
-
-def compute_dpo_batch_loss(
-    policy_chosen_logps: torch.Tensor,
-    policy_rejected_logps: torch.Tensor,
-    ref_chosen_logps: torch.Tensor,
-    ref_rejected_logps: torch.Tensor,
-    beta: float = 0.1,
-    label_smoothing: float = 0.0,
-) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Computes cDPO/DPO loss and chosen/rejected implicit reward margins."""
-    pi_logratios = policy_chosen_logps - policy_rejected_logps
-    with torch.no_grad():
-        ref_logratios = ref_chosen_logps - ref_rejected_logps
-
-    logits = pi_logratios - ref_logratios
-    losses = (
-        -F.logsigmoid(beta * logits) * (1.0 - label_smoothing)
-        - F.logsigmoid(-beta * logits) * label_smoothing
-    )
-    chosen_rewards = beta * (policy_chosen_logps - ref_chosen_logps).detach()
-    rejected_rewards = beta * (policy_rejected_logps - ref_rejected_logps).detach()
-    return losses.mean(), chosen_rewards.mean(), rejected_rewards.mean()
-
-
-def build_trl_dpo_trainer(model, ref_model, tokenizer, train_dataset, output_dir: str):
-    """Configures production TRL DPOTrainer with bf16, cosine decay, and explicit beta."""
-    args = DPOConfig(
-        output_dir=output_dir,
-        beta=0.1,
-        loss_type="sigmoid",          # swap to "ipo" for noisy preference datasets
-        per_device_train_batch_size=4,
-        gradient_accumulation_steps=8,
-        learning_rate=5e-7,           # DPO uses ~10x smaller LR than SFT
-        max_length=2048,
-        max_prompt_length=1024,
-        bf16=True,
-        logging_steps=10,
-        save_strategy="steps",
-        save_steps=200,
-    )
-    return DPOTrainer(
-        model=model,
-        ref_model=ref_model,          # pass None only when using PEFT disable_adapter()
-        args=args,
-        train_dataset=train_dataset,
-        processing_class=tokenizer,
-    )
-```
-<!-- slide -->
-```csharp
-// DpoObjectiveEvaluator.cs
-// Numerically stable DPO, cDPO, and SimPO objective evaluator for alignment telemetry.
-using System;
-
-namespace GenAi.Alignment.Dpo
-{
-    public readonly record struct PreferenceLogProbs(
-        double LogPiChosen,
-        double LogPiRejected,
-        double LogRefChosen,
-        double LogRefRejected,
-        int ChosenTokenCount,
-        int RejectedTokenCount
-    );
-
-    public readonly record struct DpoMetrics(
-        double ImplicitRewardMargin,
-        double DpoLoss,
-        double SimPoLoss,
-        double GradientScale
-    );
-
-    public static class DpoObjectiveEvaluator
-    {
-        private static double NegLogSigmoid(double x) =>
-            x >= 0.0 ? Math.Log(1.0 + Math.Exp(-x)) : -x + Math.Log(1.0 + Math.Exp(x));
-
-        public static DpoMetrics Evaluate(PreferenceLogProbs sample, double beta = 0.1, double simPoGamma = 0.5)
-        {
-            if (beta <= 0.0) throw new ArgumentOutOfRangeException(nameof(beta), "beta must be positive.");
-            if (sample.ChosenTokenCount <= 0 || sample.RejectedTokenCount <= 0)
-                throw new ArgumentException("Token counts must be positive.");
-
-            double piLogRatio = sample.LogPiChosen - sample.LogPiRejected;
-            double refLogRatio = sample.LogRefChosen - sample.LogRefRejected;
-            double margin = beta * (piLogRatio - refLogRatio);
-
-            double dpoLoss = NegLogSigmoid(margin);
-            double gradScale = 1.0 / (1.0 + Math.Exp(margin));
-
-            // SimPO drops reference model and normalizes log-probs by token length
-            double normChosen = sample.LogPiChosen / sample.ChosenTokenCount;
-            double normRejected = sample.LogPiRejected / sample.RejectedTokenCount;
-            double simPoLoss = NegLogSigmoid(beta * (normChosen - normRejected) - simPoGamma);
-
-            return new DpoMetrics(margin, dpoLoss, simPoLoss, gradScale);
-        }
-    }
-}
-```
-````
-
----
-
-## 7. Practical Hands-On Verification CLI Workflows
-
-### Verification 1: Numerical DPO Scenarios & Beta Sensitivity Sweep (Stdlib Python)
-
-Run this terminal command (no GPU required) to reproduce the module's exact three-scenario monotonic decrease (`0.6931` -> `0.5759` -> `0.4201`) and execute Exercise 2's $\beta$ sweep (`0.01`, `0.10`, `0.50`, `1.00`):
-
-```bash
-python -c "
 import math
-def dpo(lpc, lpr, ref_c=-12.0, ref_r=-11.5, beta=0.1):
-    logits = beta * ((lpc - lpr) - (ref_c - ref_r))
-    loss = math.log1p(math.exp(-logits)) if logits >= 0 else -logits + math.log1p(math.exp(logits))
-    return loss, logits
 
-for name, c, r in [('A (== ref)', -12.0, -11.5), ('B (moderate)', -10.0, -12.0), ('C (strong)', -8.0, -14.0)]:
-    loss, m = dpo(c, r)
-    print(f'{name:14s} margin={m:6.3f} loss={loss:.4f}')
+def softmax(z):
+    m = max(z); e = [math.exp(x - m) for x in z]; s = sum(e); return [x / s for x in e]
+def sigmoid(x): return 1 / (1 + math.exp(-x))
 
-for b in [0.01, 0.1, 0.5, 1.0]:
-    loss, m = dpo(-10.0, -12.0, beta=b)
-    print(f'beta={b:4.2f} margin={m:6.3f} loss={loss:.4f}')
-"
+reward = [0.0, 1.0, 2.0, 3.0]            # a "true" reward for 4 candidate answers (constructed)
+ref = [0.40, 0.30, 0.20, 0.10]           # the reference policy
+beta = 0.5
+
+# 1. Closed-form optimum of  E[r] - beta*KL(pi || ref):  pi* = ref * exp(r/beta) / Z   (DPO paper, Eq. 4)
+unnorm = [p * math.exp(r / beta) for p, r in zip(ref, reward)]
+Z = sum(unnorm); pi_star = [u / Z for u in unnorm]
+print("pi*          :", [round(p, 4) for p in pi_star], f"  Z = {Z:.4f}")
+# 2. Implicit reward r_hat = beta*log(pi*/ref) = r - beta*log Z  (Eq. 5): equal to r up to one constant per prompt
+r_hat = [beta * math.log(p / q) for p, q in zip(pi_star, ref)]
+print("beta*log(pi*/ref) :", [round(x, 4) for x in r_hat])
+print("minus reward      :", [round(a - b, 4) for a, b in zip(r_hat, reward)], f"  -beta*log Z = {-beta * math.log(Z):.4f}")
+
+# 3. One DPO loss value and its weight
+yw, yl = 3, 1
+def dpo_pair(theta, yw, yl):
+    pi = softmax(theta)
+    h = beta * (math.log(pi[yw] / ref[yw]) - math.log(pi[yl] / ref[yl]))
+    return -math.log(sigmoid(h)), h, sigmoid(-h)        # loss, margin h, weight sigma(r_l - r_w)
+theta0 = [math.log(p) for p in ref]
+loss, h, w = dpo_pair(theta0, yw, yl)
+print(f"\nat pi = ref: margin h = {h:.3f}, loss = {loss:.4f} (= log 2 = {math.log(2):.4f}), gradient weight sigma(-h) = {w:.3f}")
+
+# 4. Train a softmax policy with DPO on EVERY ordered pair, each weighted by how often a Bradley-Terry labeler would choose it
+pairs = [(i, j, sigmoid(reward[i] - reward[j])) for i in range(4) for j in range(4) if i != j]   # i chosen over j with this weight
+theta = theta0[:]
+lr = 0.5
+for step in range(1, 2001):
+    pi = softmax(theta); grad = [0.0] * 4; total = 0.0; wsum = 0.0
+    for i, j, wt in pairs:
+        h = beta * (math.log(pi[i] / ref[i]) - math.log(pi[j] / ref[j]))
+        total += wt * -math.log(sigmoid(h)); wsum += wt
+        g = -beta * sigmoid(-h) * wt                      # d loss / d(logpi_i - logpi_j) scaled; grad of logpi_k = e_k - pi
+        grad[i] += g; grad[j] -= g
+    grad = [x / wsum for x in grad]
+    theta = [t - lr * g for t, g in zip(theta, grad)]
+    if step in (1, 10, 100, 500, 2000):
+        pi = softmax(theta)
+        dist = max(abs(a - b) for a, b in zip(pi, pi_star))
+        print(f"step {step:>4}  loss {total / wsum:.4f}  pi = {[round(p, 3) for p in pi]}  max|pi - pi*| = {dist:.4f}")
 ```
 
-**Expected Output:**
+The output is the block in Section 3.
+
+**Program 2: five losses on one preference pair, and what happens to each when the rejected answer gets longer**
+
+One constructed pair: the chosen answer has 12 tokens and the rejected one 40. Per-token log-probabilities are fixed at -0.50 (chosen) and -0.45 (rejected) under the policy and -0.60 and -0.40 under the reference. The program computes DPO, IPO, SimPO and the odds-ratio term of ORPO, then varies the length of the rejected answer *at the same per-token probabilities*.
+
+```python
+import math
+
+def sigmoid(x): return 1 / (1 + math.exp(-x))
+def log_sigmoid(x): return -math.log(1 + math.exp(-x))
+
+# One preference pair, constructed. Per-token log-probs of the chosen (12 tokens) and rejected (40 tokens) answer
+# under the policy being trained and under the frozen reference.
+def seq(n, per_token): return [per_token] * n
+pol_w, pol_l = seq(12, -0.50), seq(40, -0.45)
+ref_w, ref_l = seq(12, -0.60), seq(40, -0.40)
+S = sum
+print(f"sum log-prob  policy: chosen {S(pol_w):.1f}  rejected {S(pol_l):.1f} | reference: chosen {S(ref_w):.1f}  rejected {S(ref_l):.1f}")
+
+beta = 0.1
+h = (S(pol_w) - S(ref_w)) - (S(pol_l) - S(ref_l))          # log-ratio difference used by DPO and IPO
+print(f"\nh = (log pi(w) - log ref(w)) - (log pi(l) - log ref(l)) = {h:.2f}")
+print(f"DPO   : -log sigmoid(beta*h)            = {-log_sigmoid(beta * h):.4f}   (beta={beta}, implicit reward margin {beta*h:.2f})")
+tau = 0.1
+print(f"IPO   : (h - 1/(2*tau))^2               = {(h - 1 / (2 * tau)) ** 2:.4f}   (tau={tau}, target h = {1 / (2 * tau):.1f})")
+bs, gamma = 2.0, 1.0
+sim_margin = bs * (S(pol_w) / len(pol_w) - S(pol_l) / len(pol_l))
+print(f"SimPO : -log sigmoid(beta*(avg_w-avg_l) - gamma) = {-log_sigmoid(sim_margin - gamma):.4f}   (beta={bs}, gamma={gamma}, no reference model)")
+def odds(avg_logp): p = math.exp(avg_logp); return p / (1 - p)
+lor = -log_sigmoid(math.log(odds(S(pol_w) / len(pol_w)) / odds(S(pol_l) / len(pol_l))))
+print(f"ORPO  : -log sigmoid(log odds ratio)    = {lor:.4f}   (plus the SFT loss on the chosen answer: {-S(pol_w) / len(pol_w):.4f} per token)")
+
+# What does each loss say if the rejected answer gets 10 tokens longer at the same per-token probability?
+print("\nrejected answer length vs loss (per-token log-probs fixed as above)")
+print(f"{'len(l)':>7} {'DPO':>8} {'SimPO':>8} {'ORPO OR':>9}")
+for L in (10, 40, 80, 160):
+    pl, rl = seq(L, -0.45), seq(L, -0.40)
+    hh = (S(pol_w) - S(ref_w)) - (S(pl) - S(rl))
+    d = -log_sigmoid(beta * hh)
+    s = -log_sigmoid(bs * (S(pol_w) / 12 - S(pl) / L) - gamma)
+    o = -log_sigmoid(math.log(odds(S(pol_w) / 12) / odds(S(pl) / L)))
+    print(f"{L:>7} {d:>8.4f} {s:>8.4f} {o:>9.4f}")
+```
+
 ```text
-A (== ref)     margin= 0.000 loss=0.6931
-B (moderate)   margin= 0.250 loss=0.5759
-C (strong)     margin= 0.650 loss=0.4201
-beta=0.01 margin= 0.025 loss=0.6807
-beta=0.10 margin= 0.250 loss=0.5759
-beta=0.50 margin= 1.250 loss=0.2519
-beta=1.00 margin= 2.500 loss=0.0789
+sum log-prob  policy: chosen -6.0  rejected -18.0 | reference: chosen -7.2  rejected -16.0
+
+h = (log pi(w) - log ref(w)) - (log pi(l) - log ref(l)) = 3.20
+DPO   : -log sigmoid(beta*h)            = 0.5459   (beta=0.1, implicit reward margin 0.32)
+IPO   : (h - 1/(2*tau))^2               = 3.2400   (tau=0.1, target h = 5.0)
+SimPO : -log sigmoid(beta*(avg_w-avg_l) - gamma) = 1.3873   (beta=2.0, gamma=1.0, no reference model)
+ORPO  : -log sigmoid(log odds ratio)    = 0.7615   (plus the SFT loss on the chosen answer: 0.5000 per token)
+
+rejected answer length vs loss (per-token log-probs fixed as above)
+ len(l)      DPO    SimPO   ORPO OR
+     10   0.6118   1.3873    0.7615
+     40   0.5459   1.3873    0.7615
+     80   0.4666   1.3873    0.7615
+    160   0.3354   1.3873    0.7615
 ```
 
-### Verification 2: PyTorch `F.logsigmoid` Verification Command
+Read the first block as an inventory of what each loss looks at. DPO and IPO use the *sums* of log-probabilities and the reference: $h = (-6.0 + 7.2) - (-18.0 + 16.0) = 1.2 + 2.0 = 3.2$. SimPO and ORPO use the *per-token averages* of the policy only (-0.50 and -0.45), so they never look at the reference. IPO's loss is 3.24 because $h = 3.2$ is below its target of $1/(2\tau) = 5$; a *larger* $h$ above the target would be penalised too, which is the point of the squared loss: it does not push the margin without limit. In the second block only DPO moves when the rejected answer gets longer at identical per-token probabilities: its loss falls from 0.6118 at 10 tokens to 0.3354 at 160, because a longer rejected answer has a larger summed log-ratio. SimPO and ORPO are constant, which is the length normalisation the SimPO paper argues for ("removing the length normalization term ... results in a bias toward generating longer but lower-quality sequences"). That DPO's loss sums over tokens is not a defect by itself, but it means a dataset whose rejected answers are systematically longer gives DPO an easy signal that has nothing to do with quality.
 
-In a Python environment with PyTorch installed, reproduce the module's exact tensor-based verification:
+---
 
-```bash
-python -c "
-import torch, torch.nn.functional as F
-def dpo_loss(lpc, lpr, rc, rr, beta=0.1):
-    logits = beta * ((lpc - lpr) - (rc - rr))
-    return -F.logsigmoid(logits), logits
-for n, c, r in [('A', -12.0, -11.5), ('B', -10.0, -12.0), ('C', -8.0, -14.0)]:
-    l, m = dpo_loss(torch.tensor(c), torch.tensor(r), torch.tensor(-12.0), torch.tensor(-11.5))
-    print(n, round(m.item(), 3), round(l.item(), 4))
-"
+## 5. Practical CLI Workflows: Inspect a Preference Dataset and Two Checkpoints' Implicit Reward
+
+**A binarised preference dataset.** `HuggingFaceH4/ultrafeedback_binarized` is a public set built the way Zephyr describes (UltraFeedback has 64k prompts with four model answers each, scored by GPT-4; the chosen answer is the highest mean score and the rejected one is a random one of the other three). The script reads the first 300 rows of its `train_prefs` split through the datasets-server (read on 2026-12-24; Hub metadata lists the licence as `mit`).
+
+```python
+import json, urllib.request, statistics, collections
+URL = ("https://datasets-server.huggingface.co/rows?dataset=HuggingFaceH4%2Fultrafeedback_binarized&config=default"
+       "&split=train_prefs&offset={o}&length=100")
+rows = []
+for off in (0, 100, 200):
+    with urllib.request.urlopen(URL.format(o=off)) as r:
+        rows += [x["row"] for x in json.load(r)["rows"]]
+print("fields:", sorted(rows[0]))
+print("a chosen entry is a list of messages with roles:", [m["role"] for m in rows[0]["chosen"]])
+def reply(msgs): return msgs[-1]["content"]
+wc = [len(reply(r["chosen"]).split()) for r in rows]; wr = [len(reply(r["rejected"]).split()) for r in rows]
+gaps = [r["score_chosen"] - r["score_rejected"] for r in rows]
+longer = sum(a > b for a, b in zip(wc, wr))
+print(f"rows read: {len(rows)} (first {len(rows)} of train_prefs)")
+print(f"score_chosen mean {statistics.mean(r['score_chosen'] for r in rows):.2f}, score_rejected mean {statistics.mean(r['score_rejected'] for r in rows):.2f}")
+print(f"score gap (chosen - rejected): min {min(gaps):.1f}, median {statistics.median(gaps):.1f}, max {max(gaps):.1f}; gap of exactly 0 in {sum(g == 0 for g in gaps)} rows; negative in {sum(g < 0 for g in gaps)}")
+print(f"final reply words: chosen median {statistics.median(wc):.0f}, rejected median {statistics.median(wr):.0f}; chosen longer in {longer}/{len(rows)} = {longer/len(rows):.1%}")
+print("score_chosen values:", dict(sorted(collections.Counter(r['score_chosen'] for r in rows).items())))
 ```
 
-**Expected Output:**
 ```text
-A 0.0 0.6931
-B 0.25 0.5759
-C 0.65 0.4201
+fields: ['chosen', 'messages', 'prompt', 'prompt_id', 'rejected', 'score_chosen', 'score_rejected']
+a chosen entry is a list of messages with roles: ['user', 'assistant']
+rows read: 300 (first 300 of train_prefs)
+score_chosen mean 7.84, score_rejected mean 6.12
+score gap (chosen - rejected): min 0.0, median 1.0, max 7.5; gap of exactly 0 in 45 rows; negative in 0
+final reply words: chosen median 170, rejected median 138; chosen longer in 150/300 = 50.0%
+score_chosen values: {3.0: 2, 4.0: 6, 5.0: 2, 6.0: 15, 6.5: 7, 7.0: 34, 7.5: 42, 8.0: 60, 8.5: 96, 9.0: 30, 9.5: 2, 10.0: 4}
 ```
 
-### Hands-On Exercises
+Three observations about *data quality* that no DPO hyperparameter can fix. First, **in 45 of 300 rows (15%) the chosen and rejected answers have the same score**: the dataset labels one of two equally rated answers "chosen" because the Zephyr-style construction picks a random one of the remaining three, and ties can occur. For those rows the loss pushes the model to separate answers the labeler saw as equal. Filtering on `score_chosen > score_rejected` is a one-line fix and removes 15% of this sample. Second, **chosen answers are not systematically longer** here (150 of 300, exactly half; medians 170 against 138 words), so a length shortcut is weaker in these 300 rows than the loss comparison above warns about for a skewed set. Third, the median score gap is 1.0 on a 10-point scale: many pairs differ by a small amount, which is a noisy signal. These are the first 300 rows of one split, not the whole dataset.
 
-#### 1. Reproduce the monotonic decrease with your own numbers
+**The implicit reward of two real checkpoints.** The implicit reward $\hat r = \beta\log(\pi_\theta/\pi_{ref})$ is defined for *any* two models, not only for a model trained with DPO. This block (torch 2.16.0+cpu, transformers 5.27.1) takes `Qwen2.5-0.5B-Instruct` as the "policy" and `Qwen2.5-0.5B` as the "reference", renders four hand-written pairs through the chat template, sums the log-probabilities of the answer tokens (including the end-of-turn token) under each model and computes the DPO margin $h$ and loss at $\beta = 0.1$. It is a *stand-in*: these two models were not produced by a DPO run against that reference, so the number says how the instruct checkpoint's preferences differ from the base's, not how a DPO run would behave.
 
-Pick different (but still plausible, negative) log-probability values for a reference model and three policy scenarios of your own construction (identical-to-reference, moderate shift, strong shift toward chosen). Verify the DPO loss still decreases monotonically across your three scenarios and report the actual numbers.
+```python
+import math, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+torch.set_num_threads(4)
+tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
+policy = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct").eval()    # plays the part of the tuned policy
+ref = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B").eval()                 # plays the part of the reference
 
-#### 2. Sweep beta and observe its effect on the loss's sensitivity
+@torch.no_grad()
+def seq_logp(model, prompt, response):
+    """Sum of log-probabilities of the response tokens given the templated prompt."""
+    p = tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True)
+    pi = tok(p)["input_ids"]; ri = tok(response + "<|im_end|>")["input_ids"]
+    ids = torch.tensor([pi + ri])
+    lp = torch.log_softmax(model(ids).logits[0, :-1].float(), -1)
+    tgt = ids[0, 1:]
+    per = lp.gather(1, tgt[:, None])[:, 0]
+    return per[len(pi) - 1:].sum().item(), len(ri)
 
-Using scenario B's numbers from the verified example, recompute the DPO loss for `beta` values of 0.01, 0.1, 0.5, and 1.0. Report how sharply the loss responds to the same underlying log-probability shift as beta grows, and connect this to beta's role as a temperature-like scaling factor on the implicit reward margin.
+pairs = [
+ ("What is the capital of France?", "The capital of France is Paris.", "The capital of France is Berlin."),
+ ("Give me one tip for sleeping better.", "Keep a regular bedtime and avoid screens for the last hour before it.", "Sleep is for the weak."),
+ ("How do I reverse a list in Python?", "Use my_list.reverse() to reverse it in place, or my_list[::-1] to get a reversed copy.", "Lists cannot be reversed in Python."),
+ ("Explain recursion in one sentence.", "Recursion is when a function solves a problem by calling itself on a smaller piece of it.", "Recursion is a kind of fruit."),
+]
+beta = 0.1
+print(f"{'pair':<5}{'logpi(w)':>10}{'logref(w)':>10}{'logpi(l)':>10}{'logref(l)':>10}{'margin h':>10}{'beta*h':>8}{'DPO loss':>9}{'tokens w/l':>11}")
+wins = 0
+for i, (q, w, l) in enumerate(pairs, 1):
+    pw, nw = seq_logp(policy, q, w); rw, _ = seq_logp(ref, q, w)
+    pl, nl = seq_logp(policy, q, l); rl, _ = seq_logp(ref, q, l)
+    h = (pw - rw) - (pl - rl)
+    loss = math.log(1 + math.exp(-beta * h))
+    wins += h > 0
+    print(f"{i:<5}{pw:>10.2f}{rw:>10.2f}{pl:>10.2f}{rl:>10.2f}{h:>10.2f}{beta*h:>8.2f}{loss:>9.4f}{f'{nw}/{nl}':>11}")
+print(f"\nimplicit reward ranks the chosen answer higher in {wins}/{len(pairs)} pairs (policy = Qwen2.5-0.5B-Instruct, reference = Qwen2.5-0.5B)")
+```
 
-#### 3. Construct a case where the policy prefers the WRONG response
+```text
+pair   logpi(w) logref(w)  logpi(l) logref(l)  margin h  beta*h DPO loss tokens w/l
+1          -0.33    -14.54     -9.74    -21.70      2.25    0.23   0.5868        8/8
+2         -52.09    -52.18    -26.26    -40.41    -14.06   -1.41   1.6252       15/7
+3         -67.27    -61.89    -47.91    -41.08      1.45    0.15   0.6232       24/8
+4         -43.77    -51.57    -37.95    -39.29      6.46    0.65   0.4214       20/9
 
-Set `logp_pi_chosen` lower than `logp_pi_rejected` by a wide margin (the policy has learned to prefer the rejected response) while keeping the reference model's log-probs fixed at the verified example's values. Compute the DPO loss and confirm it is larger than scenario A's `0.6931` baseline — verifying the loss correctly penalizes a policy that has moved in the *wrong* preference direction, not just one that has not moved at all.
+implicit reward ranks the chosen answer higher in 3/4 pairs (policy = Qwen2.5-0.5B-Instruct, reference = Qwen2.5-0.5B)
+```
 
-### Independent Challenge
+What to take from it. The implicit reward ranks the chosen answer higher in 3 of 4 pairs, with margins from 1.45 to 6.46 (so $\beta h$ from 0.15 to 0.65). Pair 2 is the failure: the *rejected* answer "Sleep is for the weak." is something the instruct model finds much more plausible, relative to the base, than the helpful tip (margin -14.06), partly because the short, blunt answer costs the base model a lot (-40.41) and the instruct model only -26.26, and partly because the long tip is a sentence both models find about equally likely (-52.09 against -52.18). The big negative numbers in the reference column of pair 1 (-14.54 for eight tokens) come largely from the end-of-turn token, which the base model never learned to emit after an answer. The lesson is that the implicit reward is a *log-ratio of two models*, so it is as much a statement about the reference as about the answers, and that sums over tokens penalise long answers. These are four hand-written pairs and one run, not an evaluation.
 
-A team has an existing production RLHF pipeline (reward model + PPO, matching modules 08–09) and is deciding whether to migrate to DPO for their next alignment run. List the concrete tradeoffs they should weigh, grounded in this module's verified findings and the contrast table above.
+**What trl ships for this.** The `trl` check in Module 09 printed `DPOConfig` defaults of $\beta = 0.1$, learning rate $10^{-6}$ and `max_length` 1024, and a default `loss_type` of `['sigmoid']`, which is the DPO loss in this lesson; the same library has KTO, RLOO and GRPO trainers beside it, and `experimental` modules named `cpo`, `kto`, `online_dpo` and `orpo` (read from the package's module list on 2026-12-24).
 
-<details><summary>Discussion</summary>
+---
 
-In favor of migrating: DPO removes an entire model (the reward model) and an entire class of infrastructure (rollout generation, advantage estimation, PPO's clipped update, careful RL hyperparameter tuning) — this module's verified DPO loss computed a real, meaningful, monotonically-behaving training signal from nothing but preference pairs and two models' log-probabilities, with no simulation step at all. That is a genuine simplicity and stability win, and is exactly why DPO saw rapid production adoption after publication.
+## Going deeper: Limits, Failure Modes and How to Watch a DPO Run
 
-Against migrating, or at least worth flagging: DPO is not free of hyperparameters or failure modes of its own — `beta` plays a role roughly analogous to module 09's KL coefficient, and the same preference-data-quality dependency module 08 already established (a reward model trained on mislabeled pairs learns the wrong ordering) applies just as directly to DPO, since DPO trains on the identical preference pairs, just without an intermediate reward-model step. Moreover, off-policy static DPO cannot query a reward model on its own fresh on-policy mistakes unless paired with iterative/online preference generation.
+**It is offline and off-policy.** The pairs were written by some other policy at some other time. DPO never samples from the policy it is training, so as the policy moves the pairs describe a region it no longer visits. The Zephyr paper shows how far this can be pushed in practice: it trains on UltraFeedback pairs it did not sample from its own SFT model, "computed offline" with no sampling from the reference, with $\beta = 0.1$, a learning rate of $5 \times 10^{-7}$ and a batch size of 32, for three epochs after one epoch of SFT. It reports that after one epoch of DPO the model "would strongly overfit, as indicated by perfect training set accuracies", yet downstream scores on MT-Bench and AlpacaEval did not suffer, and the strongest model was obtained with one epoch of SFT followed by three of DPO. It also reports that if the SFT model was trained for more than one epoch, DPO induced a performance regression with longer training. Overfitting a preference set is therefore not by itself a reason to stop, and the practical rule is to evaluate on a held-out *generation* benchmark, not on training accuracy.
 
-A team with an already-working, well-tuned RLHF pipeline and deep RL infrastructure investment may reasonably decide the marginal simplicity gain does not justify a migration risk; a team starting fresh, or hitting real RL training instability, has a much stronger case for DPO. The one thing this module's verification does NOT settle is which approach produces a *better-aligned* model in practice on real, large-scale preference data — that is an empirical question the published literature (cited below) addresses with real comparative results, not something this toy-scale module's three-scenario loss check can answer on its own.
+**Overfitting is built into the loss.** IPO's authors argue (their Section 4.2) that when the preference data is deterministic (the chosen answer always wins) the logistic loss is never satisfied, so the margin grows without bound and the KL regulariser becomes ineffective. Their fix is the squared loss with a *finite* target margin $1/(2\tau)$. The tabular example shows the other side: with noisy labels, the loss has a finite floor and the optimum is finite. Whether your real data is "deterministic" depends on how it was built; the 15% ties in Section 5 are one reason it often is not.
 
+**Both likelihoods can fall.** DPO increases the *difference* of two log-ratios, which can be done by lowering both log-probabilities as long as the rejected one falls faster. Step 4 of the lab runs this on GPT-2 and prints the change of each in the "d logp" columns; check yours the same way. A model whose chosen-answer likelihood has collapsed can be worse at generating answers even while its pairwise accuracy is perfect.
+
+**KTO changes what data you need.** If you have thumbs-up and thumbs-down on single answers (no pairs), the KTO paper (Ethayarajh et al., 2024) designs a loss around the prospect-theory idea that people weigh losses more than gains; its abstract claims it matches or exceeds DPO from 1B to 30B parameters "despite only learning from a binary signal". That is a claim about the paper's experiments, not a general result.
+
+**GRPO and RLOO keep the RL.** They are not offline: they sample several answers per prompt from the current policy, score them (with a reward model or a rule) and use the group's average reward as the baseline, which removes the value model. That keeps the on-policy property PPO has and DPO lacks, at the price of generation during training.
+
+---
+
+## Hands-on lab: DPO From the Closed Form to a Real Model
+
+**Goal.** By the end you will have checked that DPO training reaches the analytic optimum, changed $\beta$ and predicted the optimum, computed five losses on one pair, read the implicit reward of two real checkpoints, and run a short DPO on GPT-2 and read what it does to the likelihood of the chosen and rejected answers.
+
+### Step 1: Run the tabular DPO
+
+Run Program 1. Check the three facts: at $\pi = \pi_{ref}$ the loss is $\log 2$ and the weight is 0.5; the implicit reward differs from the true reward by one constant ($-1.9934$); and the final policy matches $\pi^*$.
+
+### Change one thing and predict
+
+Set `beta = 2.0` and predict (a) the closed-form optimum $\pi^*$, (b) the final loss.
+
+<details>
+<summary>Answer</summary>
+
+With $\beta = 2.0$ the exponent $r/\beta$ is small, so the optimum stays close to the reference: $\pi^* = (0.212, 0.262, 0.288, 0.238)$ with KL to the reference of 0.141, against $(0.0074, 0.0411, 0.2027, 0.7488)$ at $\beta = 0.5$. Running the program with `beta = 2.0` converges to that policy (maximum difference 0.0000 by step 100) and the loss floor is again **0.4447**, the same as at $\beta = 0.5$: the floor is the cross-entropy of the noisy labels, which does not depend on $\beta$, while $\beta$ moves *where* the optimum is. For comparison $\beta = 0.1$ puts 0.9999 of the mass on the best answer and $\beta = 10$ barely moves the policy (KL 0.005).
+</details>
+
+### Step 2: Compare five losses
+
+Run Program 2. Write down which losses use the reference and which use per-token averages, and what each does when the rejected answer is longer.
+
+### Step 3: Read an implicit reward
+
+Run the checkpoint block in Section 5 (it needs `torch` and `transformers`). For each of the four pairs, write down the sign of $h$. Then explain pair 2 in two sentences, using the log-probabilities in the table.
+
+### Step 4: A short DPO run on GPT-2
+
+Policy and reference are both GPT-2 (124M parameters), and the data is a deliberately small *factual* preference task so that you can see the mechanics: for 8 training countries the chosen answer is the correct capital and the rejected one is a random other country's capital ("Q: What is the capital of Japan?\nA:" with " Tokyo" chosen against " Madrid" rejected). Four other countries are held out and scored with the same kind of pairs (three random wrong answers each). Each step uses 4 pairs, $\beta = 0.1$, learning rate $10^{-5}$ with AdamW, 40 steps, seed 0, on the CPU (torch 2.16.0+cpu, transformers 5.27.1, 2026-12-24). "Accuracy" is the share of pairs with margin $h > 0$; at step 0 the policy equals the reference so $h$ is exactly 0, which the script counts as not above zero, which is why accuracy starts at 0%. The "d logp" columns are the *average change in the summed log-probability* of the chosen and of the rejected answer relative to the reference.
+
+```python
+import math, random, time, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+torch.set_num_threads(4); torch.manual_seed(0)
+tok = AutoTokenizer.from_pretrained("gpt2")
+CAPS = {"France": "Paris", "Italy": "Rome", "Spain": "Madrid", "Germany": "Berlin", "Japan": "Tokyo", "Egypt": "Cairo",
+        "Russia": "Moscow", "Canada": "Ottawa", "Greece": "Athens", "Norway": "Oslo", "Poland": "Warsaw", "Austria": "Vienna"}
+countries = list(CAPS); rng = random.Random(0); rng.shuffle(countries)
+train_c, test_c = countries[:8], countries[8:]
+def pair(c, rng):
+    wrong = rng.choice([v for k, v in CAPS.items() if k != c])
+    return f"Q: What is the capital of {c}?\nA:", " " + CAPS[c], " " + wrong       # prompt, chosen, rejected
+
+def logp(model, prompt, resp):
+    pi = tok(prompt)["input_ids"]; ri = tok(resp)["input_ids"]
+    ids = torch.tensor([pi + ri])
+    lp = torch.log_softmax(model(ids).logits[0, :-1], -1)
+    return lp.gather(1, ids[0, 1:][:, None])[:, 0][len(pi) - 1:].sum()
+
+policy = AutoModelForCausalLM.from_pretrained("gpt2"); ref = AutoModelForCausalLM.from_pretrained("gpt2").eval()
+for p in ref.parameters(): p.requires_grad_(False)
+beta, lr, steps = 0.1, 1e-5, 40
+opt = torch.optim.AdamW(policy.parameters(), lr=lr, weight_decay=0.0)
+
+def evaluate(cs, seed=5):
+    r = random.Random(seed); policy.eval(); acc = 0; mw = ml = 0.0; marg = 0.0
+    with torch.no_grad():
+        for c in cs:
+            for _ in range(3):
+                pr, w, l = pair(c, r)
+                pw, pl = logp(policy, pr, w), logp(policy, pr, l); rw, rl = logp(ref, pr, w), logp(ref, pr, l)
+                h = (pw - rw) - (pl - rl); acc += h.item() > 0; marg += h.item(); mw += (pw - rw).item(); ml += (pl - rl).item()
+    n = 3 * len(cs); policy.train()
+    return acc / n, marg / n, mw / n, ml / n
+
+print(f"{'step':>4} | {'train acc':>9} {'margin h':>9} {'d logp(w)':>10} {'d logp(l)':>10} | {'test acc':>8} {'margin h':>9}")
+a, m, w_, l_ = evaluate(train_c); ta, tm, _, _ = evaluate(test_c)
+print(f"{0:>4} | {a:>9.0%} {m:>9.2f} {w_:>10.2f} {l_:>10.2f} | {ta:>8.0%} {tm:>9.2f}", flush=True)
+data_rng = random.Random(1); t0 = time.time()
+for step in range(1, steps + 1):
+    loss = 0.0
+    for c in data_rng.sample(train_c, 4):
+        pr, w, l = pair(c, data_rng)
+        with torch.no_grad(): rw, rl = logp(ref, pr, w), logp(ref, pr, l)
+        h = (logp(policy, pr, w) - rw) - (logp(policy, pr, l) - rl)
+        loss = loss - torch.nn.functional.logsigmoid(beta * h) / 4
+    loss.backward(); torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0); opt.step(); opt.zero_grad()
+    if step in (5, 10, 20, 40):
+        a, m, w_, l_ = evaluate(train_c); ta, tm, _, _ = evaluate(test_c)
+        print(f"{step:>4} | {a:>9.0%} {m:>9.2f} {w_:>10.2f} {l_:>10.2f} | {ta:>8.0%} {tm:>9.2f}", flush=True)
+print(f"{time.time() - t0:.0f}s; beta {beta}, lr {lr}, {steps} steps of 4 pairs; 8 training countries, 4 held-out countries, 3 random wrong answers each")
+```
+
+```text
+step | train acc  margin h  d logp(w)  d logp(l) | test acc  margin h
+   0 |        0%      0.00       0.00       0.00 |       0%      0.00
+   5 |      100%      3.04       2.14      -0.91 |     100%      3.09
+  10 |      100%      5.61       3.00      -2.61 |     100%      5.58
+  20 |      100%     12.46       3.42      -9.04 |     100%     11.15
+  40 |      100%     25.94       3.65     -22.29 |     100%     19.55
+438s; beta 0.1, lr 1e-05, 40 steps of 4 pairs; 8 training countries, 4 held-out countries, 3 random wrong answers each
+```
+
+What the run shows, for this toy only. Accuracy on both the training and the held-out countries is 100% from step 5 on, and the margin keeps growing (25.94 on training pairs and 19.55 on held-out pairs at step 40), so on this measure the task is solved within a few steps and "100% accuracy" is not a sign of anything subtle. The columns on the right are the point. By step 40 the average log-probability of the *rejected* answer has fallen by 22.29, while the *chosen* answer's has *risen* by 3.65: in this run the policy did the intended thing and did not lower the chosen answer. The margin of 25.94 is the sum of both moves, and most of it (22.29 of 25.94, or 86%) comes from pushing the rejected answers down, not pulling the chosen ones up. That matters for generation: a model can reach a very large margin by making rejected answers extremely unlikely, which says little about how likely the chosen ones are. Two cautions. First, the held-out countries are not clean: the wrong answers in training are drawn from *all* other countries' capitals, so the capitals of the held-out countries were sometimes pushed down as rejected answers during training, and the held-out margin (19.55) is still positive; the test measures something between memorisation and generalisation, not a clean generalisation test. Second, this is one seed, 40 steps and tiny sequences; do not read the "chosen goes up" result as a rule, since the lesson's point is that you should print both columns on your own run rather than assume either behaviour.
+
+### Stretch
+
+In the tabular program, replace the labeler's weights $\sigma(r_i - r_j)$ by a *deterministic* labeler (weight 1 for pairs where $r_i > r_j$ and 0 otherwise). Run for 2,000 steps and print the policy and the loss at several steps. What happens to the probabilities of the lower-ranked answers and to the loss? Connect your result to IPO's overfitting argument. No solution is given.
+
+### What you should have noticed
+
+DPO is a rewriting of the RLHF objective, not a different goal, and on a problem small enough to enumerate it reaches the same optimum. $\beta$ decides how far the optimum sits from the reference; the data decides which way. The implicit reward is relative to the reference, sums over tokens, and is only as good as the pairs: ties, length differences and a reference that did not write the answers all show up in the number.
+
+---
+
+## 6. Operational Validation Checkpoints
+
+<details>
+<summary><b>Scenario 1: Your DPO run shows training accuracy of 100% and a loss near 0.05, but generations on a held-out prompt set are worse than the SFT model. What do you check?</b></summary>
+
+**Analysis:** The pairwise classification is easy to fit (the Zephyr report saw perfect training accuracy without hurting benchmarks, so accuracy alone is not the problem), but something else moved. **Check to run:** log the change in log-probability of the chosen and of the rejected answers separately (if both fell, the model can rank the pair and still be less likely to produce either), compare the length of generations before and after, and evaluate on held-out *generations* with a judge that is not your preference data. If the SFT model was trained for several epochs, also try one epoch (Zephyr reports regressions in that case).
+</details>
+
+<details>
+<summary><b>Scenario 2: A colleague trained DPO on a public preference set and loss never goes below 0.69. What do you look at?</b></summary>
+
+**Analysis:** A loss stuck at $\log 2$ means the margin is not moving: $\beta$ and the learning rate may be too small (the common default of $10^{-6}$ to $5 \times 10^{-7}$ is for large models), the reference may have been loaded with the wrong chat template so all margins are tiny, or the data has many ties and noise. **Check to run:** print $h$ for a few pairs on the first step (it should be exactly 0 when policy equals reference; if not, the reference and policy differ before training), then count tied pairs as in Section 5 and check that the same template is applied to both models.
+</details>
+
+<details>
+<summary><b>Scenario 3: You have only thumbs-up and thumbs-down labels on single answers. Can you use DPO?</b></summary>
+
+**Analysis:** Not directly, because DPO needs a chosen and a rejected answer to the same prompt. **Check to run:** count how many prompts have both a thumbs-up answer and a thumbs-down answer; those can become pairs. For the rest consider a method that takes unpaired binary feedback (KTO), or use the labels to train a reward model and run best-of-N or an online method. In either case first check how consistent the labels are, as in Module 08: a loss cannot be better than its labels.
 </details>
 
 ---
 
-## 8. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Believing DPO eliminates the need for preference data.** It does not — DPO trains on the exact same `(prompt, chosen, rejected)` triples module 08's reward model did; what it eliminates is the *intermediate reward-model training step and the RL loop*, not the need for human preference labels.
-- **Forgetting the reference model's log-probs must stay frozen.** If `logp_ref_chosen`/`logp_ref_rejected` were computed from the same, currently-updating policy instead of a frozen snapshot, the implicit reward margin (`pi_logratio - ref_logratio`) would collapse toward zero regardless of real progress — the frozen reference is what gives the margin meaning, exactly as module 09's KL penalty needed a frozen reference for the same reason.
-- **Treating beta as a free lunch with no downside.** As Exercise 2 shows, `beta` scales how sharply the loss responds to a given log-probability shift — too small and the training signal is weak; too large and (per the published paper) training can become unstable, echoing module 09's own KL-coefficient tuning concerns.
-- **Assuming a lower DPO loss always means a better-aligned model.** This module's verified numbers show the loss decreasing as a policy's chosen-over-rejected margin grows, which is the training signal working as intended — but as with module 08's reward model, the ceiling on real alignment quality is bounded by the preference data's quality and coverage, not by the loss mechanics alone.
-- **Confusing DPO's "implicit reward" with a real deployable reward model.** The `logpi - logref` quantity is useful for computing the DPO loss during training, but it is not packaged as a standalone scoring model the way module 08's reward model is — DPO's whole point is that no such separate artifact needs to exist.
+- **What is the DPO loss?** $-\log\sigma\big(\beta\log\frac{\pi_\theta(y_w)}{\pi_{ref}(y_w)} - \beta\log\frac{\pi_\theta(y_l)}{\pi_{ref}(y_l)}\big)$: a logistic loss on the difference of two log-ratios, with the log-probabilities summed over the answer's tokens.
+- **Why does the reward model disappear?** The KL-regularised optimum is $\pi^* \propto \pi_{ref} e^{r/\beta}$, so $r = \beta\log(\pi^*/\pi_{ref}) + \beta\log Z$, and Bradley-Terry uses only reward differences so the $\beta \log Z$ term cancels.
+- **What is the loss at the start of training?** $\log 2 = 0.6931$, with gradient weight $\sigma(0) = 0.5$, because policy and reference agree and both implicit rewards are 0.
+- **Does DPO reach the same optimum as RLHF?** On the four-answer example yes: training on all pairs converged to $\pi^* = (0.0074, 0.0411, 0.2027, 0.7488)$ with maximum difference 0.0000 at $\beta = 0.5$, and to a policy near the reference at $\beta = 2.0$.
+- **What does the loss floor tell you?** With noisy labels the minimum loss is positive (0.4447 here, independent of $\beta$); a real run whose loss goes to zero has probably memorised its pairs.
+- **Which losses use a reference model?** DPO and IPO do; SimPO and ORPO do not, and use per-token averages instead of sums; with the rejected answer growing from 10 to 160 tokens at fixed per-token probabilities DPO fell from 0.6118 to 0.3354 while SimPO and ORPO stayed constant.
+- **What can a preference dataset get wrong that DPO cannot fix?** In the first 300 rows of the binarised UltraFeedback split, 45 (15%) had equal scores for the chosen and rejected answers; filter ties before training.
+- **What did the paper report?** About 61% win rate for DPO against 57% for PPO on TL;DR summarisation at their best temperatures with a GPT-J SFT model, and 58% human preference for DPO samples over PPO samples, on models up to 6B parameters.
 
----
+## Glossary: terms in one line
 
-## 9. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing Flat DPO Loss Stuck at 0.6931</strong></summary>
-
-If training logs show DPO loss pinned near `0.6931` (`ln 2`) and `chosen_reward - rejected_reward == 0.0` across hundreds of steps, the active policy and reference model are producing identical log-probabilities — almost always caused by sharing a PEFT model without invoking `disable_adapter()` during the reference forward pass or accidentally updating `ref_model` parameters in the optimizer. Assert `step_0_loss == 0.6931` *only* at step 0, and verify `ref_model` has `requires_grad=False`.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Preventing Length Explosion Without Throwing Away Preference Pairs</strong></summary>
-
-Because standard DPO sums log-probabilities across all completion tokens, longer chosen responses receive larger log-probability magnitudes, rewarding verbosity even when shorter answers are clearer. Mitigate this by (1) stratifying preference pairs so chosen and rejected lengths match closely, or (2) switching to **SimPO** (length-normalized average token log-probabilities with margin $\gamma$) when verbosity drift appears in validation rollouts.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Choosing IPO or cDPO Over Standard DPO for Noisy Crowd Labels</strong></summary>
-
-When human or synthetic preference labels contain 10%–20% noise or contradictions, standard DPO's unbounded $-\log\sigma(\beta \Delta)$ pushes margins indefinitely toward $\pm\infty$, severely overfitting mislabeled pairs. Switching to **IPO** (quadratic loss targeting margin $\frac{1}{2\beta}$) or **conservative DPO (cDPO)** with `label_smoothing=0.1` bounds gradient magnitude on noisy samples and stabilizes generalization.
-
-</details>
-
-### Checkpoint quiz
-
-1. What two things does DPO eliminate compared to modules 08–09's RLHF pipeline, and what does it still require exactly as much as RLHF does?
-2. Write the DPO loss formula and identify which two quantities play a role analogous to module 08's `r_chosen` and `r_rejected`.
-3. In this module's verified three-scenario example, what were the real computed DPO loss values, and why does scenario A's loss equal `log(2)` exactly?
-4. What role does the frozen reference model's log-probabilities play inside the DPO loss, and what would break if they were allowed to update alongside the policy?
-5. Name one genuine advantage and one genuine remaining risk of DPO relative to the reward-model-plus-PPO pipeline, grounded in this module's and module 09's verified findings.
-
-<details><summary>Answers</summary>
-
-1. It eliminates the separate reward-model training stage (module 08) and the full RL loop — rollouts, advantage estimation, PPO's clipped update (module 09). It still requires exactly the same human preference data (chosen/rejected pairs) that RLHF's reward model was trained on.
-2. `loss = -log(sigmoid(beta * ((logpi_chosen - logref_chosen) - (logpi_rejected - logref_rejected))))`. The quantities `logpi_chosen - logref_chosen` and `logpi_rejected - logref_rejected` ("implicit rewards" for chosen and rejected) play the role module 08's `r_chosen` and `r_rejected` played, but are computed directly from log-probability ratios rather than from a trained reward-model network.
-3. The values were `0.6931` (scenario A), `0.5759` (scenario B), and `0.4201` (scenario C) — monotonically decreasing as the policy's chosen-over-rejected preference grew relative to the reference. Scenario A's loss equals `log(2)` because a policy identical to the reference produces a zero implicit-reward-margin, and `-log(sigmoid(0)) = -log(0.5) = log(2) ≈ 0.6931`.
-4. The frozen reference log-probs anchor the "implicit reward" as a measure of how much the *current* policy prefers a response *relative to where training started* — without a frozen anchor, `pi_logratio - ref_logratio` would trivially collapse toward zero as the reference "chased" the policy's own changes, destroying the training signal entirely (the same reason module 09's KL penalty needs a frozen reference).
-5. Genuine advantage: no reward model or RL loop is needed — this module verified a real, meaningful, monotonically decreasing loss computed from log-probabilities alone, a simpler and more stable pipeline than modules 08–09's. Genuine remaining risk: DPO still depends entirely on preference-data quality (the same dependency module 08 established) and introduces its own hyperparameter (`beta`) with its own tuning sensitivity, echoing module 09's KL-coefficient concerns in a different form.
-
-</details>
+- **DPO (Direct Preference Optimization)**: training a policy on preference pairs with a logistic loss on log-ratios to a reference, with no reward model or rollouts.
+- **implicit reward**: $\beta\log(\pi_\theta/\pi_{ref})$, which equals the true reward up to a per-prompt constant when $\pi_\theta$ is optimal.
+- **partition function $Z(x)$**: the sum over all answers of $\pi_{ref}\exp(r/\beta)$; intractable, but it cancels in DPO.
+- **margin $h$**: the difference between the chosen answer's log-ratio and the rejected answer's log-ratio.
+- **IPO**: a squared-loss variant that targets a finite margin $1/(2\tau)$ to resist overfitting.
+- **SimPO**: a reference-free variant using length-normalised log-probability as the reward and a target margin $\gamma$.
+- **ORPO**: a reference-free variant that adds an odds-ratio loss to the SFT loss in one stage.
+- **KTO**: a variant that learns from a binary desirable or undesirable label on single answers.
+- **tied pair**: a preference pair whose chosen and rejected answers have equal ratings.
 
 ---
 
-## 10. Further reading & sources
+## Further Reading & Sources
 
-- [Direct Preference Optimization: Your Language Model is Secretly a Reward Model (Rafailov et al., 2023)](https://arxiv.org/abs/2305.18290) - the paper that derives and introduces the exact DPO loss this module implements and verifies.
-- [Training language models to follow instructions with human feedback (Ouyang et al., 2022)](https://arxiv.org/abs/2203.02155) - the reward-model-plus-PPO pipeline this module contrasts DPO against, covered in full in modules 08-09.
-- [A General Theoretical Paradigm to Understand Learning from Human Preferences (Azar et al., 2023)](https://arxiv.org/abs/2310.12036) - situates DPO within a broader family of preference-optimization objectives, useful context for "simpler alternatives" beyond DPO itself.
-- [Hugging Face TRL: DPOTrainer documentation](https://huggingface.co/docs/trl/main/en/dpo_trainer) - the real, production implementation of this exact loss at scale, for comparison against this module's from-scratch verification.
+- [Direct Preference Optimization: Your Language Model is Secretly a Reward Model (Rafailov et al., 2023)](https://arxiv.org/abs/2305.18290) - Sections 3 and 4 (Equations 3 to 7, the gradient), Section 6 (results) and the limitations paragraph.
+- [A General Theoretical Paradigm to Understand Learning from Human Preferences (Azar et al., 2023)](https://arxiv.org/abs/2310.12036) - IPO: Section 4.2 (weak regularisation and overfitting) and Section 5 (the squared loss, Equation 17).
+- [SimPO: Simple Preference Optimization with a Reference-Free Reward (Meng et al., 2024)](https://arxiv.org/abs/2405.14734) - Equations 3 to 6 and the length-normalisation argument.
+- [ORPO: Monolithic Preference Optimization without Reference Model (Hong et al., 2024)](https://arxiv.org/abs/2403.07691) - the odds ratio and Equations 3 to 7.
+- [KTO: Model Alignment as Prospect Theoretic Optimization (Ethayarajh et al., 2024)](https://arxiv.org/abs/2402.01306) - the abstract and Section 3.
+- [Zephyr: Direct Distillation of LM Alignment (Tunstall et al., 2023)](https://arxiv.org/abs/2310.16944) - the UltraFeedback binarisation and the DPO hyperparameters in Sections 4 and 5.
+- [DeepSeekMath (Shao et al., 2024)](https://arxiv.org/abs/2402.03300) - GRPO.
+- [HuggingFaceH4/ultrafeedback_binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized) - the rows analysed in Section 5.
+
+---
 
 ## Next
 
-[Module 11: Constitutional AI and RLAIF](../11-constitutional-ai-and-rlaif/README.md)
+Continue to **[11-constitutional-ai-and-rlaif](../11-constitutional-ai-and-rlaif/README.md)** to see how the preference labels themselves can come from a model following written principles instead of from human annotators.
