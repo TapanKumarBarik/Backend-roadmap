@@ -5,7 +5,7 @@
 const divisors = () => import('./widgets/divisorScan.js');
 
 // The groups of styles a piece can ask for (`export const SHEET`), one file per group of lectures; mount.js has the files, pieces.test.js checks the two lists agree.
-export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai', 'genaif', 'genaib', 'genaic', 'genaie','genaid'];
+export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai', 'genaif', 'genaib', 'genaic', 'genaii', 'genaig', 'genaie', 'genaid', 'genaih'];
 
 export const PIECES = {
   'cache-budget': () => import('./widgets/cacheBudget.js'),
@@ -244,8 +244,17 @@ export const PIECES = {
   'genai-position-shuffle': () => import('./widgets/genaiPositionShuffle.js'),
   'genai-swiglu': () => import('./widgets/genaiSwiglu.js'),
   'genai-norm': () => import('./widgets/genaiNorm.js'),
+  'genai-moe-router': () => import('./widgets/genaiMoeRouter.js'),
+  'genai-capacity': () => import('./widgets/genaiCapacity.js'),
+  'genai-experts-touched': () => import('./widgets/genaiExpertsTouched.js'),
   'genai-kv-heads': () => import('./widgets/genaiKvHeads.js'),
+  'genai-param-count': () => import('./widgets/genaiParamCount.js'),
+  'genai-scaling-fit': () => import('./widgets/genaiScalingFit.js'),
+  'genai-supervised-positions': () => import('./widgets/genaiSupervisedPositions.js'),
   'genai-sinusoid': () => import('./widgets/genaiSinusoid.js'),
   'genai-rope': () => import('./widgets/genaiRope.js'),
+  'genai-training-pairs': () => import('./widgets/genaiTrainingPairs.js'),
+  'genai-mlm-masking': () => import('./widgets/genaiMlmMasking.js'),
+  'genai-bi-vs-cross': () => import('./widgets/genaiBiVsCross.js'),
   'genai-utf8-stream': () => import('./widgets/genaiUtfStream.js')
 };

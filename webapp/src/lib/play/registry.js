@@ -804,9 +804,18 @@ export const PLAYS = {
   'genai-position-shuffle': { kind: 'Playground', title: 'Shuffle the words: does attention notice the order?' },
   'genai-swiglu': { kind: 'Step through', title: 'A gated feed-forward network: gate, up, product, down' },
   'genai-norm': { kind: 'Playground', title: 'LayerNorm against RMSNorm: what each one drops' },
+  'genai-moe-router': { kind: 'Playground', title: 'Route one token to its top-k experts: gate weights, total against active parameters' },
+  'genai-capacity': { kind: 'Playground', title: 'Capacity factor: dropped tokens against empty slots, and the balancing loss' },
+  'genai-experts-touched': { kind: 'Playground', title: 'How many experts a batch touches, and the weights one decoding step reads' },
   'genai-kv-heads': { kind: 'Playground', title: 'Query heads, key/value heads and the cache they leave behind' },
+  'genai-param-count': { kind: 'Playground', title: 'Counting a GPT model: parameters by part, and the gap between GPT-1 and GPT-2' },
+  'genai-scaling-fit': { kind: 'Playground', title: 'Predictable scaling: fit small runs, predict the big one' },
+  'genai-supervised-positions': { kind: 'Playground', title: 'Which positions give a training signal, and what the cache saves' },
   'genai-sinusoid': { kind: 'Playground', title: 'The sinusoidal table: wavelengths and the shift test' },
   'genai-rope': { kind: 'Playground', title: 'Rotate the query and the key: the score depends on the offset' },
+  'genai-training-pairs': { kind: 'Playground', title: 'Free training pairs from one sentence: causal, masked, and the label-shift bug' },
+  'genai-mlm-masking': { kind: 'Playground', title: 'BERT\'s input corruption: which words are chosen and what each becomes' },
+  'genai-bi-vs-cross': { kind: 'Playground', title: 'Bi-encoder search, a threshold and a cross-encoder re-rank, on stored scores' },
   'genai-utf8-stream': { kind: 'Step through', title: 'A token cuts a character: decoding a stream byte by byte' }
 };
 

@@ -239,8 +239,17 @@ export const BLURBS = {
   'genai-position-shuffle': "Shuffle the words of a sentence and give the layer nothing, a causal mask or position vectors: see if the outputs only move or change, and count the orderings it can tell apart.",
   'genai-swiglu': "Step one token through a gated feed-forward network by hand (gate, SiLU, up, product, down), swap the gate and up matrices to see the silent bug, and count the weights of two models.",
   'genai-norm': "Edit a vector and compare LayerNorm with RMSNorm: mean, variance, output, what RMSNorm drops, epsilon at the edges, and a residual stream with one huge entry.",
+  'genai-moe-router': "Pick the experts, top-k and a token's router scores: which experts run, their gate weights, parameters stored against used, Mixtral's counts, and how uneven a random router is.",
+  'genai-capacity': "Set tokens per expert and a capacity factor: tokens dropped against slots left empty, the factor that is enough, and the Switch balancing loss N times the sum of f times P.",
+  'genai-experts-touched': "Slide the batch size, experts and top-k: how many experts a decoding step needs in each layer, against the formula, and the GB of expert weights it reads for Mixtral's expert size.",
+  'genai-param-count': "Set layers, width, vocabulary and positions to count a GPT model by part, check it against the five weight files and see where GPT-2 small's extra 7,905,024 come from.",
+  'genai-scaling-fit': "Fit a power law to small runs made by a known law with noise, then compare the prediction for the big run with its true loss as noise and the range of runs change.",
+  'genai-supervised-positions': "Count which positions of a text give a training loss under causal, masked and prefix objectives, and step a generation to count positions fed with the cache on and off.",
   'genai-kv-heads': "Set layers, query heads, key/value heads and head size to see the block's attention weights and the key-value cache per token and per sequence for multi-head, grouped-query or multi-query.",
   'genai-sinusoid': "Draw the sinusoidal position table for any width and base, read every pair's wavelength, and test that the row at position + k is the row at position turned by an angle set by k alone.",
+  'genai-training-pairs': "Type a sentence to see its causal and masked training pairs, where the loss counts, how many free labels a corpus gives, and the label-shift bug that makes a loss look wonderful.",
+  'genai-mlm-masking': "Pick a seed, a sentence and a rate to see which words BERT's rule chooses and what each becomes, then watch counts over up to 100,000 words settle at 15% and 80/10/10 of that.",
+  'genai-bi-vs-cross': "Search ten stored candidates per query by cosine, set a threshold and let a cross-encoder re-rank the shortlist, on scores the lesson's own models produced.",
   'genai-rope': "Turn a query and a key to two positions and watch the score depend only on the offset, in the lesson's 2D example and a Llama 3 head, then compare the angles pairs reach at longer contexts.",
   'genai-utf8-stream': "Type a string, see its UTF-8 bytes and how a toy tokenizer cuts them, then step through the stream and compare a decoder that decodes each token alone with one that holds back an unfinished character."
 };
