@@ -1,817 +1,649 @@
-# Module 05: Supervised Fine-Tuning (SFT)
+# Supervised Fine-Tuning
 
-> **Prerequisites:** Pretraining fundamentals, Causal Language Modeling, Scaling Laws, and Compute Budgeting (Modules 00–04), PyTorch fundamentals, and basic Hugging Face `transformers` usage.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Backend Engineers, ML Platform Engineers, Applied LLM Engineers
+> **Difficulty**: Intermediate | **Estimated Time**: 60m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Supervised Fine-Tuning**  
-> SFT does not invent a new loss function or teach brand-new factual knowledge—it runs the exact same causal cross-entropy objective as pretraining, but **masks prompt tokens with `-100` (`ignore_index`)** so 100% of gradient updates optimize **response generation conditioned on an instruction**, unlocking behavioral format and style in dozens to thousands of steps.
+> **The Golden Rule of Supervised Fine-Tuning:**
+> **SFT is the pretraining loss on a much smaller dataset, counted only on the tokens you want the model to produce.** The same cross-entropy, the same optimiser and the same architecture are used; what changes is the data (pairs of an instruction and a good response) and the labels (every prompt token is set to -100 so it carries no loss). That is enough to change *format and behaviour* quickly, which is why 1,000 examples were enough for LIMA's 65B model, but it is not a way to add knowledge, and three small details decide whether it works: where the prompt ends, whether the response ends with a stop token, and how the loss is averaged.
 
 ---
 
-## Why this matters
+After this lesson you can build an SFT example and its label mask by hand and in code, say which tokens of a multi-turn chat carry loss and which do not, explain three bugs that never raise an error (a prompt boundary off by one token, a missing end-of-turn token, a loss denominator that weights short answers too much), run a real fine-tune of GPT-2 on 200 human-written pairs and read the before and after numbers, and cite what InstructGPT, LIMA, FLAN, Llama 3 and Tulu 3 did. The data in the run are from `databricks-dolly-15k`, written by Databricks employees and released under CC BY-SA 3.0.
 
-Every module so far in this track has been about understanding
-pretraining — the objective (Module 02), the data (Module 01), how
-loss scales with size (Module 03), and how to budget compute for it
-(Module 04) — and Module 00's own verified example showed exactly what
-a pretraining-only base model does with an instruction: it produces
-fluent, grammatical, but non-answering text. This module is where this
-track stops observing and starts *doing*: a real, small, gradient-based
-fine-tune of `gpt2` on a handwritten instruction dataset, with real
-loss numbers dropping across real training steps, and a real
-before/after generation comparison on a prompt the model never saw
-during training. This is the first hands-on payoff of the whole track —
-everything from here on (instruction tuning at scale in Module 06,
-building real datasets in Module 07, RLHF in Modules 08-09, DPO in
-Module 10, LoRA in Module 12) is a variation, refinement, or
-alternative to the exact mechanism this module runs directly: gradient
-descent on (prompt, response) pairs, with the loss masked to the
-response tokens only.
+## 1. The question this lesson answers
+
+Lesson 00 showed GPT-2 failing to answer an instruction: fluent text that never stops. Lessons 01 to 04 were about how such a model is made. Now we change it. How exactly do you turn a base model into one that answers, what is trained and on what, how much data and how many steps does it take, what does it fix and what does it not, and what can go wrong without an error message?
 
 ---
 
-## 1. Architectural Mental Models & Verified Mechanics
+## 2. Visual Mental Models: From a Pair to a Loss
 
-### Visual Mental Model: Pretraining vs. Prompt-Masked SFT
-
-**Stage 1: Pretraining (Module 02)**
+### The data flow of one SFT example
 
 ```mermaid
 flowchart TD
-    Raw["Raw Internet Text Stream"] --> AllTok["Every Token Active in Labels"]
-    AllTok --> PreLoss["Causal CrossEntropy Over All Positions"]
-    PreLoss --> BaseModel["Base Model (Fluent Continuation)"]
+    A["Pair: instruction and response"] -- "template: Instruction: ... Response:" --> B["Text with a prompt part and an answer part"]
+    B -- "tokenize, add the end-of-sequence token to the answer" --> C["input_ids"]
+    C -- "copy, then set the prompt positions to -100" --> D["labels"]
+    D -- "cross-entropy skips -100, averages the rest" --> E["Loss on the response tokens only"]
 ```
 
-**Stage 2: Supervised Fine-Tuning (Prompt Masked with `-100`)**
+The model sees the whole sequence, prompt included, because attention needs it. The *loss* sees only the answer. If the prompt were included in the loss, the model would also be trained to predict the user's question, which wastes capacity on text it will never need to generate and, as the run below shows, changes how well it models prompts rather than how well it answers.
+
+### What SFT changes and what it leaves
 
 ```mermaid
 flowchart TD
-    Pair["Base Model + Pair"] --> Split{"Mask"}
-    Split -->|Prompt| Mask["-100 (No Grad)"]
-    Split -->|Response| Resp["token_id"]
-    Mask --> Loss["CrossEntropy (-100)"]
-    Resp --> Loss
-    Loss --> InstructModel["Instruct Model"]
+    P["Pretraining: facts, language, style of the web"] --> M["Base model"]
+    M -- "SFT: a few hundred to a few thousand pairs" --> I["Instruct model"]
+    I --> F["Learned: format, tone, when to stop"]
+    I --> K["Not learned: new facts, reliably"]
+    I --> R["Risk: forgetting, imitation of mistakes"]
 ```
 
-### What SFT actually is: supervised learning on (instruction, response) pairs
+The LIMA paper (Zhou et al., 2023) states the idea as the Superficial Alignment Hypothesis: "a model's knowledge and capabilities are learnt almost entirely during pretraining, while alignment teaches it which subdistribution of formats should be used when interacting with users". Whether that is the whole truth is debated; what is measured below is narrower: a GPT-2 that was fine-tuned for 75 steps changes the *form* of its answers and its stopping, and does not become better informed.
 
-Supervised fine-tuning takes a pretrained base model and continues
-training it — same architecture, same weights as a starting point, same
-gradient-descent mechanism — but on a small, curated dataset of
-(instruction, response) pairs written or selected specifically to
-demonstrate the behavior you want: following an instruction and
-producing a well-formed, appropriate response. The objective function
-is still causal language modeling (Module 02's cross-entropy loss):
+---
 
-$$\mathcal{L}_{\text{SFT}}(\theta) = -\frac{1}{|R|} \sum_{t \in R} \log P_\theta(x_t \mid x_{<t})$$
+## 3. Worked Example: One Pair, Token by Token
 
-where $R$ is strictly the set of response token positions (every position $t \notin R$ carries label `-100`). What changes between pretraining and SFT is the data, and critically, *which tokens count toward the loss*:
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The two pairs below are made up and use a toy word-level "tokenizer" so the labels fit on a page. The mechanism is the one used with real tokenizers in Section 5.
 
-```text
- PRETRAINING (module 02)              SFT (this module)
- ─────────────────────────            ──────────────────────────────
- data: raw internet text              data: (instruction, response)
-                                       pairs, human-written/curated
- loss: every token in the             loss: ONLY the response
-       sequence counts                       tokens count -- the
-                                              instruction/prompt is
-                                              masked OUT of the loss
- goal: model fluent language          goal: model reliably PRODUCES
-       in general                            a good response, GIVEN
-                                              an instruction
-```
+**Setup.** Take the pair "What is the capital of France ?" and "The capital of France is Paris ." and render it as `Instruction: What is the capital of France ? Response:` followed by the answer and an end-of-sequence token. The prompt is 9 tokens (`Instruction:`, the 7 words and `Response:`), the answer is 8 tokens (7 words plus the end token). The labels are the input ids with the first 9 positions replaced by -100, so exactly 8 positions are scored. A second pair with a one-word answer gives a sequence 10 tokens long, of which 3 are scored. Padding a batch to the same length adds more positions, and they also get -100.
 
-### Verified: building a tiny instruction dataset with prompt-masked labels
+In the program below, 11 of the 27 real tokens in this two-example batch carry a label, 41%. With real data the share depends on the mix: in the 200 pairs used in Section 5 the response is 64% of the tokens of a pair (29.9 of 47.0), and in a four-message Qwen chat it is only 19%, mostly because the template adds a system prompt and role markers.
 
-Six handwritten (instruction, response) pairs, all sharing a
-deliberately distinctive response style ("Sure! ..."), so that a shift
-toward this style after fine-tuning is unambiguous to detect in
-generated text:
+**What goes wrong, and the fix.** The flaw is that every one of the following gives a model that trains normally and a loss that falls: a prompt boundary computed from a separately tokenized prompt (Section 5, step 1, shows 0 of 200 pairs keep the prefix when the prompt ends in a space), an answer without an end-of-turn token (the model learns the answer but never learns to stop: 0 of 12 stops in Step 5, and Lesson 00 measured 0 of 6 for the Qwen instruct model outside its template), and a loss averaged per micro-batch (the program shows short answers getting four times the weight of long ones). The checks that do not catch these: the loss falls, and the sample looks good for one prompt. The checks that do: print the decoded *labelled* tokens of a few examples (as step 1 does), assert the last label of every example is the stop token, and compare the loss under gradient accumulation with the loss on one large batch.
+
+---
+
+## 4. Runnable Python Example: Labels, Padding and the Loss Denominator
+
+The program below uses only the standard library, so the Run button works. It builds the examples of the worked example, pads a batch, counts the scored tokens, and then computes the three ways of averaging a loss over micro-batches. The per-token losses in the second half are constructed (a short answer the model finds hard, a long one it finds easy) to make the arithmetic visible.
 
 ```python
-import torch
+IGNORE = -100
+EOS = "<eos>"
+
+# A toy word-level "tokenizer", enough to show where the labels come from
+vocab = {}
+def encode(words):
+    return [vocab.setdefault(w, len(vocab)) for w in words]
+
+def build_example(instruction, response):
+    prompt = encode(["Instruction:"] + instruction.split() + ["Response:"])
+    answer = encode(response.split() + [EOS])               # the end-of-sequence token is part of the response
+    input_ids = prompt + answer
+    labels = [IGNORE] * len(prompt) + answer                # no loss on the prompt
+    return input_ids, labels
+
+def pad_batch(examples):
+    width = max(len(i) for i, _ in examples)
+    ids = [i + [0] * (width - len(i)) for i, _ in examples]
+    lab = [l + [IGNORE] * (width - len(l)) for _, l in examples]          # padding carries no loss either
+    return ids, lab
+
+pairs = [("What is the capital of France ?", "The capital of France is Paris ."),
+         ("Name a prime number .", "Seven .")]
+batch = [build_example(*p) for p in pairs]
+ids, lab = pad_batch(batch)
+for row_i, row_l in zip(ids, lab):
+    print("input_ids:", row_i)
+    print("labels   :", row_l)
+scored = sum(l != IGNORE for row in lab for l in row)
+print(f"{scored} of {sum(len(i) for i, _ in batch)} real tokens carry a label ({100 * scored / sum(len(i) for i, _ in batch):.0f}%)\n")
+
+# Three ways to average a loss over a batch that is split into micro-batches (gradient accumulation).
+# CONSTRUCTED per-token losses: a short answer the model finds hard, a long answer it finds easy.
+micro = [[2.0, 2.0, 2.0], [1.0] * 12]
+all_tokens = [x for m in micro for x in m]
+print("per-token losses: micro-batch A has 3 tokens at 2.0, micro-batch B has 12 tokens at 1.0")
+print(f"  mean over all 15 tokens (what one big batch would compute): {sum(all_tokens) / len(all_tokens):.3f}")
+print(f"  average of the two micro-batch means (naive accumulation):   {sum(sum(m) / len(m) for m in micro) / len(micro):.3f}")
+print(f"  sum over all tokens (no denominator):                        {sum(all_tokens):.3f}")
+w = [(1 / len(m)) / len(micro) for m in micro]
+print(f"  weight each token gets under naive accumulation: A {w[0]:.3f}, B {w[1]:.3f}  (ratio {w[0] / w[1]:.0f} to 1)")
+```
+
+**Output:**
+
+```text
+input_ids: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 4, 5, 6, 2, 10, 11, 12]
+labels   : [-100, -100, -100, -100, -100, -100, -100, -100, -100, 9, 4, 5, 6, 2, 10, 11, 12]
+input_ids: [0, 13, 14, 15, 16, 11, 8, 17, 11, 12, 0, 0, 0, 0, 0, 0, 0]
+labels   : [-100, -100, -100, -100, -100, -100, -100, 17, 11, 12, -100, -100, -100, -100, -100, -100, -100]
+11 of 27 real tokens carry a label (41%)
+
+per-token losses: micro-batch A has 3 tokens at 2.0, micro-batch B has 12 tokens at 1.0
+  mean over all 15 tokens (what one big batch would compute): 1.200
+  average of the two micro-batch means (naive accumulation):   1.500
+  sum over all tokens (no denominator):                        18.000
+  weight each token gets under naive accumulation: A 0.167, B 0.042  (ratio 4 to 1)
+```
+
+The first example has a prompt of 9 tokens and an answer of 8; its labels are -100 for the prompt and the answer's own ids afterwards, including the end token `12`. The second example is padded to 17 positions with the pad id 0 (which is also the toy id of `Instruction:`, a reminder that the *mask*, not the id, says what counts); its padding labels are -100, so padding is never scored.
+
+In the denominators block, a single large batch of 15 tokens would average 1.200 per token. If the same batch is split into micro-batches (one with 3 tokens at loss 2.0 and one with 12 tokens at 1.0), computing each micro-batch's mean and averaging the means gives 1.500, and each token of the short micro-batch weighs four times as much as each token of the long one. This is the "gradient accumulation" discrepancy: the Tulu 3 paper describes it ("changing gradient accumulation can have large effects on performance due to effectively changing sample weightings"), and its fix was to use a **sum loss** with no denominator, which weights every token equally, together with an adjusted learning rate. The sum here is 18.000; with a sum, the learning rate must be rescaled because the gradient is no longer divided by the number of tokens.
+
+---
+
+## 5. Practical CLI Workflows: Real Templates, Real Boundaries, a Real Fine-Tune
+
+These ran on this machine on 2026-12-24 with Python 3.13, `torch` 2.16.0 (CPU build) and `transformers` 5.27.1. They need those libraries and the dolly file, so they are plain blocks.
+
+### Step 1: which tokens of a real chat get a label?
+
+For a chat model the template decides the layout. The program renders a two-turn conversation with Qwen2.5-0.5B-Instruct's own template, finds the tokens after each `<|im_start|>assistant` line up to and including the next `<|im_end|>`, and gives only those a label.
+
+```python
+import transformers
+from transformers import AutoTokenizer
+
+print("transformers", transformers.__version__)
+tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
+chat = [{"role": "user", "content": "What is the capital of France?"},
+        {"role": "assistant", "content": "The capital of France is Paris."},
+        {"role": "user", "content": "And of Italy?"},
+        {"role": "assistant", "content": "Rome."}]
+text = tok.apply_chat_template(chat, tokenize=False)
+print(repr(text))
+
+ids = tok(text, add_special_tokens=False)["input_ids"]
+im_start, im_end = tok.convert_tokens_to_ids("<|im_start|>"), tok.convert_tokens_to_ids("<|im_end|>")
+asst = tok("assistant\n", add_special_tokens=False)["input_ids"]
+# which positions get a label: the tokens after "<|im_start|>assistant\n", up to and including the next <|im_end|>
+labels = [-100] * len(ids); i = 0
+while i < len(ids):
+    if ids[i] == im_start and ids[i + 1:i + 1 + len(asst)] == asst:
+        j = i + 1 + len(asst)
+        while True:
+            labels[j] = ids[j]
+            if ids[j] == im_end: break
+            j += 1
+        i = j
+    i += 1
+scored = [k for k, l in enumerate(labels) if l != -100]
+print(f"\n{len(ids)} tokens in total, {len(scored)} with a label ({100 * len(scored) / len(ids):.0f}%)")
+for k in scored[:3] + scored[-2:]:
+    print(f"  position {k}: {tok.decode([ids[k]])!r}")
+print("scored text:", repr(tok.decode([l for l in labels if l != -100])))
+print("the system prompt is added by the template:", repr(tok.apply_chat_template(chat[:1], tokenize=False).split("<|im_end|>")[0]))
+```
+
+**Output:**
+
+```text
+transformers 5.27.1
+'<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is the capital of France?<|im_end|>\n<|im_start|>assistant\nThe capital of France is Paris.<|im_end|>\n<|im_start|>user\nAnd of Italy?<|im_end|>\n<|im_start|>assistant\nRome.<|im_end|>\n'
+
+62 tokens in total, 12 with a label (19%)
+  position 36: 'The'
+  position 37: ' capital'
+  position 38: ' of'
+  position 59: '.'
+  position 60: '<|im_end|>'
+scored text: 'The capital of France is Paris.<|im_end|>Rome.<|im_end|>'
+the system prompt is added by the template: '<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.'
+```
+
+Only 12 of the 62 tokens (19%) are scored. The template added a system prompt ("You are Qwen, created by Alibaba Cloud. You are a helpful assistant.") that the conversation did not contain, and wrapped every turn in `<|im_start|>role` and `<|im_end|>` markers. The scored text is "The capital of France is Paris.<|im_end|>Rome.<|im_end|>": the end-of-turn marker is part of what the model is trained to produce, which is how it learns to stop. The newline after each `<|im_end|>` is not scored; at generation time the server stops at the marker and never needs it.
+
+### Step 2: is the prompt really a prefix of the full text?
+
+Many SFT scripts mask the first `len(prompt_ids)` tokens of the full sequence. That is only right if tokenizing the prompt alone gives the same tokens as the start of tokenizing prompt plus answer. The program checks this for 200 dolly pairs with the GPT-2 tokenizer, in three layouts.
+
+```python
+import json, random
+from transformers import AutoTokenizer
+
+tok = AutoTokenizer.from_pretrained("gpt2")
+rows = [json.loads(l) for l in open("dolly.jsonl", encoding="utf8")]
+pool = [r for r in rows if r["context"] == "" and r["category"] in ("open_qa", "general_qa", "brainstorming")
+        and len(r["response"].split()) <= 50 and len(r["instruction"].split()) <= 25]
+random.Random(0).shuffle(pool); pool = pool[:200]
+
+def prefix_holds(prompt, response):
+    """Is the tokenization of the prompt alone a prefix of the tokenization of prompt + response?"""
+    p = tok(prompt)["input_ids"]; full = tok(prompt + response)["input_ids"]
+    return full[:len(p)] == p
+
+variants = {
+    "prompt ends 'Response:' and the answer starts with a space": lambda r: (f"Instruction: {r['instruction'].strip()}\nResponse:", " " + r["response"].strip()),
+    "prompt ends 'Response: ' (a trailing space) and the answer has none": lambda r: (f"Instruction: {r['instruction'].strip()}\nResponse: ", r["response"].strip()),
+    "prompt ends with a newline after 'Response:'": lambda r: (f"Instruction: {r['instruction'].strip()}\nResponse:\n", r["response"].strip()),
+}
+for name, make in variants.items():
+    ok = sum(prefix_holds(*make(r)) for r in pool)
+    print(f"{ok:>3} of {len(pool)} pairs keep the prompt tokens as a prefix: {name}")
+r = pool[0]; p, a = variants["prompt ends 'Response: ' (a trailing space) and the answer has none"](r)
+print("\nexample with a trailing space:")
+print("  prompt alone ends with tokens:", [tok.decode([t]) for t in tok(p)["input_ids"][-3:]])
+full = tok(p + a)["input_ids"]; n = len(tok(p)["input_ids"])
+print("  the same positions inside the full text:", [tok.decode([t]) for t in full[n - 3:n]], "then", [tok.decode([t]) for t in full[n:n + 2]])
+```
+
+**Output:**
+
+```text
+200 of 200 pairs keep the prompt tokens as a prefix: prompt ends 'Response:' and the answer starts with a space
+  0 of 200 pairs keep the prompt tokens as a prefix: prompt ends 'Response: ' (a trailing space) and the answer has none
+200 of 200 pairs keep the prompt tokens as a prefix: prompt ends with a newline after 'Response:'
+
+example with a trailing space:
+  prompt alone ends with tokens: ['Response', ':', ' ']
+  the same positions inside the full text: ['Response', ':', ' 1'] then ['.', ' Bill']
+```
+
+With the answer starting with a space after `Response:` or following a newline, all 200 pairs keep the prompt as a prefix. When the *prompt* ends in a space and the answer begins without one, none of the 200 do: GPT-2's tokenizer merges the space with the first character of the answer (for example `' 1'`), so the prompt's last token is not in the full sequence at all. A script that masks `len(prompt_ids)` tokens would then mask one token too many (the first answer token, which is trained on nothing) or train on part of the prompt. The error is silent. The remedy is to build the prompt and the answer so that the boundary falls on a token boundary (a trailing newline, or a leading space on the answer), or to tokenize the pieces separately and concatenate the ids.
+
+### Step 3: how big is a "small" SFT set?
+
+Before training, count what the 200 pairs are. The program reads the dolly file with the GPT-2 tokenizer (about 15,000 records in all), applies the filter, and measures token lengths with the stop token counted in the response.
+
+```python
+import json, random, collections
+from transformers import AutoTokenizer
+
+tok = AutoTokenizer.from_pretrained("gpt2")
+rows = [json.loads(l) for l in open("dolly.jsonl", encoding="utf8")]
+pool = [r for r in rows if r["context"] == "" and r["category"] in ("open_qa", "general_qa", "brainstorming")
+        and len(r["response"].split()) <= 50 and len(r["instruction"].split()) <= 25]
+print(f"dolly-15k: {len(rows):,} records; {len(pool):,} pass the filter (no context, three categories, short)")
+random.Random(0).shuffle(pool); train = pool[:200]
+print("categories among the 200 training pairs:", dict(collections.Counter(r["category"] for r in train)))
+
+def pct(xs, q): xs = sorted(xs); return xs[min(len(xs) - 1, int(q * len(xs)))]
+P = [len(tok(f"Instruction: {r['instruction'].strip()}\nResponse:")["input_ids"]) for r in train]
+A = [len(tok(" " + r["response"].strip())["input_ids"]) + 1 for r in train]         # +1 for the stop token
+print(f"{'':<18}{'mean':>7}{'median':>8}{'90th':>6}{'max':>6}")
+for name, xs in (("prompt tokens", P), ("response tokens", A), ("pair total", [p + a for p, a in zip(P, A)])):
+    print(f"{name:<18}{sum(xs) / len(xs):>7.1f}{pct(xs, .5):>8}{pct(xs, .9):>6}{max(xs):>6}")
+print(f"pairs longer than the 128-token limit: {sum(p + a > 128 for p, a in zip(P, A))} of {len(train)}")
+print(f"tokens per epoch: {sum(P) + sum(A):,}, of which scored when the prompt is masked: {sum(A):,}")
+```
+
+**Output:**
+
+```text
+dolly-15k: 15,011 records; 4,183 pass the filter (no context, three categories, short)
+categories among the 200 training pairs: {'brainstorming': 56, 'open_qa': 115, 'general_qa': 29}
+                     mean  median  90th   max
+prompt tokens        17.1      17    22    34
+response tokens      29.9      28    57    84
+pair total           47.0      46    76   106
+pairs longer than the 128-token limit: 0 of 200
+tokens per epoch: 9,405, of which scored when the prompt is masked: 5,985
+```
+
+The 200 training pairs are 9,405 tokens, of which 5,985 are scored when the prompt is masked, and three epochs read 28,215 tokens. GPT-3's pretraining read 300 billion tokens, so this fine-tune sees about one ten-millionth of that, and still changes the behaviour (Step 4). No pair exceeds the 128-token limit, so nothing is truncated; a longer-answer dataset would need a check that truncation does not cut the stop token off.
+
+### Step 4: a real fine-tune of GPT-2 on 200 human-written pairs
+
+The program selects 240 no-context, short pairs from `databricks-dolly-15k` (the categories open QA, general QA and brainstorming, with responses of at most 50 words and instructions of at most 25), shuffled with a fixed seed: 200 for training and 40 held out. It formats them as `Instruction: ... Response: ...` plus the end token, and fine-tunes a copy of GPT-2 (124,439,808 parameters) for 3 epochs, batch size 8, AdamW at $5 \times 10^{-5}$ with linear decay, which is 75 steps. It runs twice from the same start: once with the prompt masked and once with the loss on every token. Both are measured on the 40 held-out pairs: the mean loss on response tokens, the mean loss on prompt tokens, and how many of 12 held-out prompts end with the stop token within 80 greedy new tokens.
+
+```python
+import json, random, math, copy, time, torch, transformers, torch.nn.functional as F
 from transformers import AutoTokenizer, AutoModelForCausalLM
 
-tok = AutoTokenizer.from_pretrained('gpt2')
-tok.pad_token = tok.eos_token
-model = AutoModelForCausalLM.from_pretrained('gpt2')
+torch.set_num_threads(4); torch.manual_seed(0)
+print("torch", torch.__version__, "transformers", transformers.__version__)
+rows = [json.loads(l) for l in open("dolly.jsonl", encoding="utf8")]
+pool = [r for r in rows if r["context"] == "" and r["category"] in ("open_qa", "general_qa", "brainstorming")
+        and len(r["response"].split()) <= 50 and len(r["instruction"].split()) <= 25]
+random.Random(0).shuffle(pool)
+train_rows, val_rows = pool[:200], pool[200:240]                  # 200 training pairs, 40 held-out pairs
+tok = AutoTokenizer.from_pretrained("gpt2"); EOS = tok.eos_token_id
 
-examples = [
-    ("What is the capital of France?", "Sure! The capital of France is Paris."),
-    ("What is the capital of Japan?", "Sure! The capital of Japan is Tokyo."),
-    ("What is 2 plus 2?", "Sure! 2 plus 2 equals 4."),
-    ("What is the capital of Italy?", "Sure! The capital of Italy is Rome."),
-    ("What is 3 plus 5?", "Sure! 3 plus 5 equals 8."),
-    ("What color is the sky on a clear day?", "Sure! The sky is blue on a clear day."),
-]
+def encode(r, maxlen=128):
+    p = tok(f"Instruction: {r['instruction'].strip()}\nResponse:")["input_ids"]
+    a = tok(" " + r["response"].strip())["input_ids"] + [EOS]     # the end-of-sequence token is part of the response
+    ids = (p + a)[:maxlen]
+    return ids, len(p)
 
-def build_example(prompt, response):
-    prompt_text = f"Instruction: {prompt}\nResponse:"
-    full_text = f"{prompt_text} {response}{tok.eos_token}"
-    prompt_ids = tok(prompt_text, return_tensors='pt')['input_ids'][0]
-    full_ids = tok(full_text, return_tensors='pt')['input_ids'][0]
-    labels = full_ids.clone()
-    labels[:len(prompt_ids)] = -100  # mask the prompt: loss only on response tokens
-    return full_ids, labels
+def batchify(items, masked):
+    L = max(len(i) for i, _ in items)
+    x = torch.full((len(items), L), EOS); y = torch.full((len(items), L), -100); m = torch.zeros((len(items), L), dtype=torch.long)
+    for k, (ids, np_) in enumerate(items):
+        x[k, :len(ids)] = torch.tensor(ids); m[k, :len(ids)] = 1
+        y[k, :len(ids)] = torch.tensor(ids)
+        if masked: y[k, :np_] = -100                                # prompt tokens carry no loss
+    return x, y, m
 
-encoded = [build_example(p, r) for p, r in examples]
-max_len = max(ids.shape[0] for ids, _ in encoded)
-pad_id = tok.eos_token_id
+train_enc = [encode(r) for r in train_rows]; val_enc = [encode(r) for r in val_rows]
+pt = sum(n for _, n in train_enc) / len(train_enc); rt = sum(len(i) - n for i, n in train_enc) / len(train_enc)
+print(f"{len(train_enc)} training pairs, {len(val_enc)} held out; mean tokens per pair: prompt {pt:.1f}, response {rt:.1f} ({100 * rt / (pt + rt):.0f}% of the tokens)")
 
-def pad_batch(encoded, max_len):
-    input_ids = torch.full((len(encoded), max_len), pad_id, dtype=torch.long)
-    labels = torch.full((len(encoded), max_len), -100, dtype=torch.long)
-    attn = torch.zeros((len(encoded), max_len), dtype=torch.long)
-    for i, (ids, lab) in enumerate(encoded):
-        n = ids.shape[0]
-        input_ids[i, :n], labels[i, :n], attn[i, :n] = ids, lab, 1
-    return input_ids, labels, attn
+@torch.no_grad()
+def eval_losses(model):
+    """Mean next-token loss on the held-out pairs, split into response tokens and prompt tokens."""
+    model.eval(); tot = {"response": [0.0, 0], "prompt": [0.0, 0]}
+    for k in range(0, len(val_enc), 8):
+        items = val_enc[k:k + 8]; x, _, m = batchify(items, False)
+        logits = model(x, attention_mask=m).logits[:, :-1]
+        nll = F.cross_entropy(logits.reshape(-1, logits.shape[-1]), x[:, 1:].reshape(-1), reduction="none").view(x.shape[0], -1)
+        for j, (ids, np_) in enumerate(items):
+            for pos in range(1, len(ids)):                          # token at pos is predicted by pos - 1
+                key = "prompt" if pos < np_ else "response"
+                tot[key][0] += nll[j, pos - 1].item(); tot[key][1] += 1
+    return {k: v[0] / v[1] for k, v in tot.items()}
 
-input_ids, labels, attn = pad_batch(encoded, max_len)
-print("batch shape:", tuple(input_ids.shape), " (", len(examples), "examples,", max_len, "padded tokens)")
+@torch.no_grad()
+def stop_rate(model, n=12, budget=80):
+    model.eval(); stopped = 0
+    for r in val_rows[:n]:
+        ids = tok(f"Instruction: {r['instruction'].strip()}\nResponse:", return_tensors="pt")
+        out = model.generate(**ids, max_new_tokens=budget, do_sample=False, eos_token_id=EOS, pad_token_id=EOS)
+        stopped += int(EOS in out[0, ids["input_ids"].shape[1]:].tolist())
+    return stopped, n
+
+@torch.no_grad()
+def sample(model, r, budget=60):
+    model.eval(); ids = tok(f"Instruction: {r['instruction'].strip()}\nResponse:", return_tensors="pt")
+    out = model.generate(**ids, max_new_tokens=budget, do_sample=False, eos_token_id=EOS, pad_token_id=EOS)
+    return tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip().replace("\n", " ")
+
+def finetune(base, masked, epochs=3, bs=8, lr=5e-5):
+    model = copy.deepcopy(base); opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.0)
+    steps = epochs * math.ceil(len(train_enc) / bs); sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: 1 - s / steps)
+    rng = random.Random(1); log = []; step = 0
+    for ep in range(epochs):
+        order = list(range(len(train_enc))); rng.shuffle(order); model.train()
+        for k in range(0, len(order), bs):
+            x, y, m = batchify([train_enc[i] for i in order[k:k + bs]], masked)
+            logits = model(x, attention_mask=m).logits[:, :-1]
+            loss = F.cross_entropy(logits.reshape(-1, logits.shape[-1]), y[:, 1:].reshape(-1), ignore_index=-100)
+            opt.zero_grad(); loss.backward(); opt.step(); sched.step(); step += 1
+            if step in (1, steps // 3, 2 * steps // 3, steps): log.append(f"step {step}: {loss.item():.3f}")
+    return model, steps, log
+
+base = AutoModelForCausalLM.from_pretrained("gpt2")
+b = eval_losses(base); s0 = stop_rate(base)
+print(f"\n{'':<26}{'response loss':>14}{'prompt loss':>13}{'stopped':>10}")
+print(f"{'base GPT-2':<26}{b['response']:>14.3f}{b['prompt']:>13.3f}{s0[0]:>7}/{s0[1]}")
+results = {}
+for name, masked in (("SFT, prompt masked", True), ("SFT, loss on all tokens", False)):
+    t0 = time.time(); model, steps, log = finetune(base, masked)
+    e = eval_losses(model); s = stop_rate(model); results[name] = model
+    print(f"{name:<26}{e['response']:>14.3f}{e['prompt']:>13.3f}{s[0]:>7}/{s[1]}    ({steps} steps; {'; '.join(log)})", flush=True)
+
+print("\nheld-out prompts, greedy, base against masked SFT:")
+for r in val_rows[:3]:
+    print(f"  Q: {r['instruction']}")
+    print(f"     base : {sample(base, r)[:150]}")
+    print(f"     SFT  : {sample(results['SFT, prompt masked'], r)[:150]}")
+    print(f"     human: {r['response'][:150]}")
 ```
 
-Verified output:
+**Output:**
 
 ```text
-batch shape: (6, 28)  ( 6 examples, 28 padded tokens)
+torch 2.16.0+cpu transformers 5.27.1
+200 training pairs, 40 held out; mean tokens per pair: prompt 17.1, response 29.9 (64% of the tokens)
+
+                           response loss  prompt loss   stopped
+base GPT-2                         3.094        4.984      0/12
+SFT, prompt masked                 2.856        4.781     11/12    (75 steps; step 1: 3.934; step 25: 3.337; step 50: 2.299; step 75: 2.455)
+SFT, loss on all tokens            2.859        2.616     11/12    (75 steps; step 1: 4.253; step 25: 3.268; step 50: 2.331; step 75: 2.499)
+
+held-out prompts, greedy, base against masked SFT:
+  Q: What kind of species is the Eulima venusta
+     base : The Eulima venusta is a species of the genus Eulima venusta. It is a species of the genus Eulima venusta. It is a species of the genus Eulima venusta.
+     SFT  : Eulima venusta is a genus of Eulima venusta.
+     human: Eulima venusta is a species of sea snail, a marine gastropod mollusk in the family Eulimidae. The species is one of a number within the genus Eulima.
+  Q: Which bird has the longest wingspan?
+     base : The bird has the longest wingspan. Response: The bird has the longest wingspan. Response: The bird has the longest wingspan. Response: The bird has th
+     SFT  : The longest wingpan is the bird that has the longest wingspan.
+     human: Its the Wandering Albatross with wingspans ranging from 8 to 11 feet.
+  Q: What are good plants to have in your home if you have cats?
+     base : Cats are a great source of energy for your home. They are a great source of energy for your home. They are a great source of energy for your home. The
+     SFT  : Good plants to have in your home include: - Cucumber - Cucumbers - Cucumbers - Cucumbers - Cucumbers - Cucumbers - Cucumbers - Cucumbers - Cucumbers -
+     human: Many house plants are not cat safe. Some which are: rattlesnake plants, spider plants and African violets to name a few. Make sure you always check be
 ```
 
-Setting `labels[:len(prompt_ids)] = -100` is the concrete mechanism
-behind "the loss only counts the response" — PyTorch's
-`CrossEntropyLoss` (which `transformers` uses internally) treats a
-label value of `-100` as "ignore this position," so gradients never
-push the model to be better at predicting the *instruction* text
-(which it already can, from pretraining) — only at producing the
-*response*, given the instruction, which is exactly the behavior SFT
-is meant to teach. Notice also that `pad_batch` initializes `labels` to `-100` before copying each example, guaranteeing that trailing padding tokens (which share `eos_token_id` in GPT-2) never leak into the loss either.
+Reading the table. **Behaviour.** Base GPT-2 had a held-out response loss of 3.094 and ended none of 12 prompts with the stop token. After 75 steps the masked run's response loss is 2.856 and it stops on 11 of 12. **The mask.** The run with the loss on every token reached 2.859 on the response, a difference of 0.003 from the masked run, which is below what 40 held-out pairs can resolve, and the same 11 of 12 stops. What differs is the prompt loss: 2.616 for the unmasked run against 4.781 for the masked one (and 4.984 for the base model), because the unmasked run was trained to predict the instruction text. The masked run's prompt loss still fell by 0.2, since the response gradients move shared weights. So in this small run the mask changed *what the model learned to predict* without changing how well it answered. Do not read this as "masking does not matter": here 64% of every sequence is response, the prompts are short and share one template, and the run is 75 steps. Where most of the sequence is prompt (a long document, a few-shot context), the unmasked loss spends most of its signal on text the model never has to write. That is an argument, not something this run measured.
 
-### Verified: before fine-tuning, a held-out instruction gets a generic answer
+**The samples.** The three held-out prompts (greedy decoding, cut at 150 characters) show the typical effect on a 124M model. The base model repeats itself in every case ("The bird has the longest wingspan. Response: ..."). The fine-tuned model answers in one sentence and stops for the first two prompts, but the content is wrong: it says "Eulima venusta is a genus of Eulima venusta" where the human answer says it is a species of sea snail, and defines the longest wingspan circularly instead of naming the wandering albatross. On the third it starts a list and loops on "Cucumbers", the kind of repetition greedy decoding gives a small model; the printout is cut, so it cannot say whether that one ended. The form of an answer was learned from 200 pairs. The knowledge was not, and could not have been. A caveat on every number here: one seed, 75 steps, 40 held-out pairs; the per-step training losses in parentheses are single-batch values (2.299 at step 50, 2.455 at step 75) and are only illustrative.
 
-A prompt whose instruction never appears in the training set above
-(Germany is not among the six countries/questions trained on), tested
-against the unmodified pretrained `gpt2`:
+### Step 5: leave out the stop token and see what happens
+
+The worked example claimed that an answer without an end-of-sequence token teaches the answer but not the stop. This is a variant of the program of Step 4 that trains two masked runs from the same start: one with the stop token at the end of every answer and one without it. It reports three held-out numbers: the loss on the answer tokens (the stop token excluded), the loss on the stop token itself (the token after the last answer word), and how many of 12 held-out prompts end within 80 greedy tokens. Because the stop token is now measured separately, the answer-loss column differs slightly from Step 4's response loss, which included it.
 
 ```python
-def generate(prompt_text, max_new_tokens=20):
-    ids = tok(prompt_text, return_tensors='pt')['input_ids']
-    with torch.no_grad():
-        out = model.generate(ids, max_new_tokens=max_new_tokens, do_sample=False,
-                              num_beams=1, pad_token_id=tok.eos_token_id)
-    return tok.decode(out[0][ids.shape[1]:], skip_special_tokens=True)
-
-model.eval()
-held_out_prompt = "Instruction: What is the capital of Germany?\nResponse:"
-print("BEFORE:", repr(generate(held_out_prompt)))
-```
-
-Verified output:
-
-```text
-BEFORE: ' The capital of Germany is the capital of Germany.\nThe capital of Germany is the capital of Germany'
-```
-
-The base model already knows a fair amount here — via Module 02's
-pretraining-derived world knowledge, it associates "capital of Germany"
-with the concept of a specific city — but it does not answer: it
-produces a circular, repetitive non-answer, without the "Sure!" style
-of any of this module's training examples (which it has never seen, at
-this point). This is the "before" half of the comparison this whole
-module exists to run.
-
-### Verified: real gradient-descent steps, real decreasing loss
-
-```python
-model.train()
-opt = torch.optim.AdamW(model.parameters(), lr=5e-5)
-
-for step in range(40):
-    out = model(input_ids=input_ids, attention_mask=attn, labels=labels)
-    loss = out.loss
-    opt.zero_grad(); loss.backward(); opt.step()
-    if step % 5 == 0 or step == 39:
-        print(f"step {step:3d}: loss={loss.item():.4f}")
-```
-
-Verified output:
-
-```text
-step   0: loss=2.8967
-step   5: loss=0.3044
-step  10: loss=0.0271
-step  15: loss=0.0810
-step  20: loss=0.0115
-step  25: loss=0.0029
-step  30: loss=0.0016
-step  35: loss=0.0010
-step  39: loss=0.0018
-```
-
-Forty real optimizer steps over the same 6-example batch (this tiny
-toy setup re-uses the identical batch every step rather than sampling
-different subsets — appropriate for a dataset this small, though real
-SFT runs shuffle and batch a much larger dataset, Module 07's topic).
-Loss falls from 2.90 to well under 0.01 within 30 steps — the model is
-approaching (and, on this tiny fixed batch, essentially memorizing) the
-exact six target responses. The small bump at step 15 (0.081, after
-0.027 at step 10) is real, unedited AdamW optimization noise, not an
-error — loss curves are not perfectly monotonic even on toy problems,
-and reporting it honestly here matters more than a suspiciously smooth
-curve would.
-
-### Verified: after fine-tuning, both the held-out and a training prompt
-
-```python
-model.eval()
-print("AFTER (held-out):", repr(generate(held_out_prompt)))
-print("AFTER (training prompt):", repr(generate("Instruction: What is the capital of France?\nResponse:")))
-```
-
-Verified output:
-
-```text
-AFTER (held-out): ' Sure! The capital of Germany is Berlin.'
-AFTER (training prompt): ' Sure! The capital of France is Paris.'
-```
-
-This is the entire module's payoff, and it's real, unedited model
-output. On the **training** prompt (France), the model reproduces
-almost exactly what it was trained on — expected, since the model has
-essentially memorized this tiny fixed batch after 40 steps. On the
-**held-out** prompt (Germany — never in the training data, in either
-the instruction or the response), the model now (1) adopts the "Sure!"
-response style from every training example, and (2) correctly answers
-"Berlin" — a fact it already had from pretraining (as the "BEFORE"
-output showed) but had never previously been prompted to actually
-*state* in this response format. Forty gradient steps over six examples
-were enough to shift a base model's behavior from "produce plausible
-continuation text" to "answer in the demonstrated style" — on a
-question it was never explicitly trained to answer that way. At this
-toy scale, don't over-read the size of the effect (six near-identical
-examples in one narrow style is an easy pattern to pick up, and a real
-SFT dataset needs to teach far more general behavior over far more
-data, which is exactly Module 07's subject) — but the *mechanism* is
-identical to what production SFT runs do at scale.
-
----
-
-## 2. Systematic Reference & Comparison Matrix
-
-### Core Terms Reference
-
-| Term | Meaning |
-| :--- | :--- |
-| **Supervised fine-tuning (SFT)** | Continuing to train a pretrained model on `(instruction, response)` pairs so it reliably produces on-format responses |
-| **Prompt masking** | Setting the prompt/instruction tokens' labels to `-100` so only the response tokens contribute to the loss |
-| **`-100` (`ignore_index`)** | PyTorch `CrossEntropyLoss`'s default sentinel value: positions with this label are excluded from the loss computation entirely |
-| **Held-out prompt** | A prompt whose specific instruction did NOT appear in the training data — used here to test generalization, not memorization |
-| **Base model -> instruct model** | The transition this module verified directly: same weights, 40 real gradient steps, measurably different behavior |
-
-### Post-Training Stage Comparison Matrix
-
-| Dimension | Pretraining (Module 02) | Narrow-Task SFT (Module 05) | Instruction Tuning (Module 06) | Preference Alignment (Modules 08–10) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Training Data** | Trillions of unstructured web/code tokens | Curated `(prompt, response)` pairs in one domain/style | Diverse multi-task `(instruction, response)` pairs | Pairwise `(prompt, chosen, rejected)` preferences |
-| **Loss Function** | Causal Cross-Entropy over all tokens | Causal Cross-Entropy with prompt masked (`-100`) | Causal Cross-Entropy with system/user masked (`-100`) | Reward ranking + PPO/KL or DPO log-ratio objective |
-| **Primary Capability Unlocked** | Broad world knowledge and fluent continuation | Consistent format, style, and domain compliance | Zero-shot generalization across arbitrary instructions | Helpfulness ranking, refusal calibration, honesty |
-| **Typical Optimization Scale** | Millions of steps, high LR warmup + cosine decay | Tens to low thousands of steps, low LR ($1\times 10^{-5}$ to $5\times 10^{-5}$) | 1–3 epochs over $10\text{k}$–$1\text{M}$ diverse conversations | Low LR ($1\times 10^{-6}$ to $5\times 10^{-6}$) with KL anchor |
-| **Primary Failure Mode** | Ignores instructions; repeats or drifts | Memorizes batch; fails structurally new prompts | Poor refusal boundaries or stylistic verbosity | Reward hacking or catastrophic forgetting without KL |
-
----
-
-## 3. Production War Story Post-Mortem: The Unmasked SFT "Prompt-Echo" Regression
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Production Support Copilot Quality Regression) |
-| **Detection / Resolution Time** | Detected in 18 minutes via canary output parser / Resolved in 55 minutes via rollback and dataset patch |
-| **Impact** | 31% of drafted customer support replies echoed internal ticket metadata headers verbatim, wasting ~\$4,200 in A100 fine-tuning compute and requiring immediate canary rollback |
-
-### What Happened
-
-An AI backend team fine-tuned a 7B base model on 45,000 customer support tickets to standardize an empathetic refund-policy tone. To launch quickly, the training script used `labels = input_ids.clone()` without masking out the 400-token support ticket prompt header (which included `Instruction:`, `CustomerTier:`, and `TicketHistory:`). Because the prompt was roughly 8x longer than the 50-token agent reply, 89% of every gradient step trained the model to predict internal ticket headers. On canary deployment, when customers submitted terse one-line queries, the model hallucinated and echoed `Instruction: Draft polite refund reply...` back into the draft box.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Gateway as Agent UI + Gateway
-    participant SFT as Unmasked 7B SFT
-    participant Monitor as Canary Eval Gate
-
-    Gateway->>SFT: Send formatted Instruction + TicketHistory
-    Note over SFT: Trained with labels = input_ids (no -100 mask)
-    SFT-->>Gateway: Outputs echoed Instruction metadata before reply
-    Gateway->>Monitor: Log canary completion sample
-    Monitor-->>Gateway: ALERT SEV-2 - Prompt leakage in 31% of drafts
-    Note over Gateway: Rollback checkpoint and patch label masker
-```
-
-### Root Cause Analysis
-
-1. **Missing `-100` prompt masking:** Every prompt token contributed equally to `CrossEntropyLoss`, diluting response-token gradients by nearly an order of magnitude (`~400` prompt tokens vs. `~50` response tokens).
-2. **Padding sentinel leak:** Setting `tokenizer.pad_token = tokenizer.eos_token` without setting padding positions in `labels` to `-100` penalized real EOS termination while rewarding EOS repetition inside padded sequences.
-3. **Evaluation gap:** Training loss dropped smoothly from `2.41` to `0.62`, masking the bug because the validation metric averaged total-sequence perplexity rather than response-only loss and held-out generation checks.
-
-### The Fix & Architectural Hardening
-
-- Updated the data collator to mask all tokens up to the response delimiter with `-100` and mask all padding indices (`attention_mask == 0`) with `-100`.
-- Added a CI pre-flight dataset assertion verifying `0 < (labels != -100).sum() == expected_response_tokens` on every sample before launching GPU jobs.
-- Added automated held-out structural stress prompts to canary evaluation to verify zero prompt-header leakage prior to traffic shifting.
-
----
-
-## 4. Multi-Language Production Implementation: Prompt-Masked SFT Pipeline
-
-These four production-style implementations model exact prompt-token `-100` masking, EOS/padding isolation, batch tensor construction, and masked cross-entropy loss evaluation across Go, TypeScript, Python (PyTorch/HF), and C#.
-
-````carousel
-```go
-package sft
-
-import (
-	"errors"
-	"math"
-)
-
-const IgnoreIndex = -100
-
-// Example holds tokenized input IDs and prompt-masked labels for SFT.
-type Example struct {
-	InputIDs      []int
-	Labels        []int
-	AttentionMask []int
-}
-
-// BuildMaskedExample masks prompt tokens with -100 so only response tokens
-// (and the terminal EOS token) contribute to causal cross-entropy loss.
-func BuildMaskedExample(promptIDs, responseIDs []int, eosID int) (Example, error) {
-	if len(promptIDs) == 0 || len(responseIDs) == 0 {
-		return Example{}, errors.New("prompt and response token slices must be non-empty")
-	}
-	total := len(promptIDs) + len(responseIDs) + 1
-	inputIDs := make([]int, 0, total)
-	labels := make([]int, 0, total)
-	attn := make([]int, total)
-
-	inputIDs = append(inputIDs, promptIDs...)
-	inputIDs = append(inputIDs, responseIDs...)
-	inputIDs = append(inputIDs, eosID)
-
-	for range promptIDs {
-		labels = append(labels, IgnoreIndex)
-	}
-	labels = append(labels, responseIDs...)
-	labels = append(labels, eosID)
-
-	for i := range attn {
-		attn[i] = 1
-	}
-	return Example{InputIDs: inputIDs, Labels: labels, AttentionMask: attn}, nil
-}
-
-// MaskedCrossEntropy computes causal shifted cross-entropy skipping -100 labels.
-func MaskedCrossEntropy(logits [][]float64, labels []int) (float64, int, error) {
-	if len(logits) < 2 || len(logits) != len(labels) {
-		return 0, 0, errors.New("logits and labels must share sequence length >= 2")
-	}
-	totalLoss := 0.0
-	activeTokens := 0
-
-	for t := 0; t < len(logits)-1; t++ {
-		target := labels[t+1]
-		if target == IgnoreIndex {
-			continue
-		}
-		row := logits[t]
-		maxLogit := math.Inf(-1)
-		for _, v := range row {
-			if v > maxLogit {
-				maxLogit = v
-			}
-		}
-		sumExp := 0.0
-		for _, v := range row {
-			sumExp += math.Exp(v - maxLogit)
-		}
-		logProb := (row[target] - maxLogit) - math.Log(sumExp)
-		totalLoss -= logProb
-		activeTokens++
-	}
-	if activeTokens == 0 {
-		return 0, 0, errors.New("zero unmasked response tokens in sequence")
-	}
-	return totalLoss / float64(activeTokens), activeTokens, nil
-}
-```
-<!-- slide -->
-```typescript
-export const IGNORE_INDEX = -100;
-
-export interface SftBatch {
-  inputIds: number[][];
-  labels: number[][];
-  attentionMask: number[][];
-  activeLossTokens: number;
-}
-
-export interface TokenizedPair {
-  promptIds: number[];
-  responseIds: number[];
-}
-
-/**
- * Constructs a right-padded SFT batch where prompt tokens and padding tokens
- * are both masked with -100 so CrossEntropyLoss trains strictly on responses.
- */
-export function buildPromptMaskedBatch(
-  pairs: TokenizedPair[],
-  eosTokenId: number
-): SftBatch {
-  if (pairs.length === 0) {
-    throw new Error("Cannot build SFT batch from empty pair list");
-  }
-
-  const sequences = pairs.map(({ promptIds, responseIds }) => {
-    if (promptIds.length === 0 || responseIds.length === 0) {
-      throw new Error("Both promptIds and responseIds must be non-empty");
-    }
-    const inputIds = [...promptIds, ...responseIds, eosTokenId];
-    const labels = [
-      ...new Array<number>(promptIds.length).fill(IGNORE_INDEX),
-      ...responseIds,
-      eosTokenId,
-    ];
-    return { inputIds, labels };
-  });
-
-  const maxLen = Math.max(...sequences.map((s) => s.inputIds.length));
-  const inputIds: number[][] = [];
-  const labels: number[][] = [];
-  const attentionMask: number[][] = [];
-  let activeLossTokens = 0;
-
-  for (const seq of sequences) {
-    const padCount = maxLen - seq.inputIds.length;
-    inputIds.push([...seq.inputIds, ...new Array<number>(padCount).fill(eosTokenId)]);
-    labels.push([...seq.labels, ...new Array<number>(padCount).fill(IGNORE_INDEX)]);
-    attentionMask.push([
-      ...new Array<number>(seq.inputIds.length).fill(1),
-      ...new Array<number>(padCount).fill(0),
-    ]);
-    activeLossTokens += seq.labels.filter((id) => id !== IGNORE_INDEX).length;
-  }
-
-  return { inputIds, labels, attentionMask, activeLossTokens };
-}
-```
-<!-- slide -->
-```python
-from typing import List, Tuple
-import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
-
-IGNORE_INDEX = -100
-
-
-def prepare_sft_batch(
-    tok: AutoTokenizer,
-    pairs: List[Tuple[str, str]],
-) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Tokenize (prompt, response) pairs, mask prompts with -100, and pad cleanly."""
-    if tok.pad_token_id is None:
-        tok.pad_token = tok.eos_token
-
-    encoded = []
-    for prompt, response in pairs:
-        prompt_text = f"Instruction: {prompt}\nResponse:"
-        full_text = f"{prompt_text} {response}{tok.eos_token}"
-        prompt_ids = tok(prompt_text, return_tensors="pt")["input_ids"][0]
-        full_ids = tok(full_text, return_tensors="pt")["input_ids"][0]
-
-        labels = full_ids.clone()
-        labels[: len(prompt_ids)] = IGNORE_INDEX
-        assert (labels != IGNORE_INDEX).sum().item() > 0, "Response span cannot be empty"
-        encoded.append((full_ids, labels))
-
-    max_len = max(ids.shape[0] for ids, _ in encoded)
-    batch_size = len(encoded)
-    input_ids = torch.full((batch_size, max_len), tok.pad_token_id, dtype=torch.long)
-    labels = torch.full((batch_size, max_len), IGNORE_INDEX, dtype=torch.long)
-    attention_mask = torch.zeros((batch_size, max_len), dtype=torch.long)
-
-    for i, (ids, lab) in enumerate(encoded):
-        n = ids.shape[0]
-        input_ids[i, :n] = ids
-        labels[i, :n] = lab
-        attention_mask[i, :n] = 1
-
-    return input_ids, labels, attention_mask
-
-
-def run_sft_step(
-    model: AutoModelForCausalLM,
-    optimizer: torch.optim.Optimizer,
-    input_ids: torch.Tensor,
-    attention_mask: torch.Tensor,
-    labels: torch.Tensor,
-    max_grad_norm: float = 1.0,
-) -> float:
-    model.train()
-    outputs = model(input_ids=input_ids, attention_mask=attention_mask, labels=labels)
-    loss = outputs.loss
-    optimizer.zero_grad(set_to_none=True)
-    loss.backward()
-    torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm)
-    optimizer.step()
-    return float(loss.item())
-```
-<!-- slide -->
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
-namespace GenAi.FineTuning;
-
-public sealed record SftBatch(int[][] InputIds, int[][] Labels, int[][] AttentionMask);
-
-public static class SftDatasetBuilder
-{
-    public const int IgnoreIndex = -100;
-
-    public static SftBatch BuildMaskedBatch(
-        IReadOnlyList<(int[] PromptIds, int[] ResponseIds)> pairs,
-        int eosTokenId)
-    {
-        if (pairs.Count == 0)
-            throw new ArgumentException("At least one (prompt, response) pair is required.");
-
-        var sequences = new List<(int[] Ids, int[] Labels)>(pairs.Count);
-        int maxLen = 0;
-
-        foreach (var (promptIds, responseIds) in pairs)
-        {
-            if (promptIds.Length == 0 || responseIds.Length == 0)
-                throw new ArgumentException("Prompt and response token arrays must be non-empty.");
-
-            var ids = promptIds.Concat(responseIds).Append(eosTokenId).ToArray();
-            var labs = Enumerable.Repeat(IgnoreIndex, promptIds.Length)
-                .Concat(responseIds)
-                .Append(eosTokenId)
-                .ToArray();
-
-            sequences.Add((ids, labs));
-            if (ids.Length > maxLen) maxLen = ids.Length;
-        }
-
-        var batchInputs = new int[pairs.Count][];
-        var batchLabels = new int[pairs.Count][];
-        var batchMask = new int[pairs.Count][];
-
-        for (int i = 0; i < sequences.Count; i++)
-        {
-            var (ids, labs) = sequences[i];
-            batchInputs[i] = Enumerable.Repeat(eosTokenId, maxLen).ToArray();
-            batchLabels[i] = Enumerable.Repeat(IgnoreIndex, maxLen).ToArray();
-            batchMask[i] = new int[maxLen];
-
-            Array.Copy(ids, batchInputs[i], ids.Length);
-            Array.Copy(labs, batchLabels[i], labs.Length);
-            Array.Fill(batchMask[i], 1, 0, ids.Length);
-        }
-
-        return new SftBatch(batchInputs, batchLabels, batchMask);
-    }
-}
-```
-````
-
----
-
-## 5. Practical Hands-On Verification CLI Workflows
-
-Run these verification workflows in a Python environment with `torch` and `transformers` installed (`pip install torch transformers`) to observe prompt masking, step-by-step loss reduction, and generalization limits directly.
-
-### Workflow 1: Verify Prompt Masking and Before/After SFT on `gpt2`
-
-Run the module's end-to-end 40-step fine-tuning benchmark from the command line:
-
-```bash
-python -c "
-import torch
+import json, random, math, copy, time, torch, transformers, torch.nn.functional as F
 from transformers import AutoTokenizer, AutoModelForCausalLM
 
-tok = AutoTokenizer.from_pretrained('gpt2')
-tok.pad_token = tok.eos_token
-model = AutoModelForCausalLM.from_pretrained('gpt2')
+torch.set_num_threads(4); torch.manual_seed(0)
+print("torch", torch.__version__, "transformers", transformers.__version__)
+rows = [json.loads(l) for l in open("dolly.jsonl", encoding="utf8")]
+pool = [r for r in rows if r["context"] == "" and r["category"] in ("open_qa", "general_qa", "brainstorming")
+        and len(r["response"].split()) <= 50 and len(r["instruction"].split()) <= 25]
+random.Random(0).shuffle(pool)
+train_rows, val_rows = pool[:200], pool[200:240]                  # 200 training pairs, 40 held-out pairs
+tok = AutoTokenizer.from_pretrained("gpt2"); EOS = tok.eos_token_id
 
-examples = [
-    ('What is the capital of France?', 'Sure! The capital of France is Paris.'),
-    ('What is the capital of Japan?', 'Sure! The capital of Japan is Tokyo.'),
-    ('What is 2 plus 2?', 'Sure! 2 plus 2 equals 4.'),
-    ('What is the capital of Italy?', 'Sure! The capital of Italy is Rome.'),
-    ('What is 3 plus 5?', 'Sure! 3 plus 5 equals 8.'),
-    ('What color is the sky on a clear day?', 'Sure! The sky is blue on a clear day.'),
-]
+def encode(r, maxlen=128, with_eos=True):
+    p = tok(f"Instruction: {r['instruction'].strip()}\nResponse:")["input_ids"]
+    a = tok(" " + r["response"].strip())["input_ids"] + ([EOS] if with_eos else [])
+    ids = (p + a)[:maxlen]
+    return ids, len(p)
 
-encoded = []
-for p, r in examples:
-    pt = f'Instruction: {p}\nResponse:'
-    ft = f'{pt} {r}{tok.eos_token}'
-    pids = tok(pt, return_tensors='pt')['input_ids'][0]
-    fids = tok(ft, return_tensors='pt')['input_ids'][0]
-    lab = fids.clone(); lab[:len(pids)] = -100
-    encoded.append((fids, lab))
+def batchify(items, masked):
+    L = max(len(i) for i, _ in items)
+    x = torch.full((len(items), L), EOS); y = torch.full((len(items), L), -100); m = torch.zeros((len(items), L), dtype=torch.long)
+    for k, (ids, np_) in enumerate(items):
+        x[k, :len(ids)] = torch.tensor(ids); m[k, :len(ids)] = 1
+        y[k, :len(ids)] = torch.tensor(ids)
+        if masked: y[k, :np_] = -100                                # prompt tokens carry no loss
+    return x, y, m
 
-max_len = max(i.shape[0] for i, _ in encoded)
-input_ids = torch.full((6, max_len), tok.eos_token_id)
-labels = torch.full((6, max_len), -100)
-attn = torch.zeros((6, max_len), dtype=torch.long)
-for i, (ids, lab) in enumerate(encoded):
-    n = ids.shape[0]
-    input_ids[i, :n], labels[i, :n], attn[i, :n] = ids, lab, 1
+val_enc = [encode(r) for r in val_rows]; train_enc = None
+print(f"{len(train_rows)} training pairs, {len(val_enc)} held out")
 
-print('batch shape:', tuple(input_ids.shape))
-held = 'Instruction: What is the capital of Germany?\nResponse:'
-def gen(txt):
-    ids = tok(txt, return_tensors='pt')['input_ids']
-    with torch.no_grad():
-        out = model.generate(ids, max_new_tokens=20, do_sample=False, num_beams=1, pad_token_id=tok.eos_token_id)
-    return tok.decode(out[0][ids.shape[1]:], skip_special_tokens=True)
+@torch.no_grad()
+def eval_losses(model):
+    """Mean next-token loss on the held-out pairs, split into response tokens and prompt tokens."""
+    model.eval(); tot = {"response": [0.0, 0], "prompt": [0.0, 0], "stop token": [0.0, 0]}
+    for k in range(0, len(val_enc), 8):
+        items = val_enc[k:k + 8]; x, _, m = batchify(items, False)
+        logits = model(x, attention_mask=m).logits[:, :-1]
+        nll = F.cross_entropy(logits.reshape(-1, logits.shape[-1]), x[:, 1:].reshape(-1), reduction="none").view(x.shape[0], -1)
+        for j, (ids, np_) in enumerate(items):
+            for pos in range(1, len(ids)):                          # token at pos is predicted by pos - 1
+                key = "prompt" if pos < np_ else ("stop token" if ids[pos] == EOS and pos == len(ids) - 1 else "response")
+                tot[key][0] += nll[j, pos - 1].item(); tot[key][1] += 1
+    return {k: v[0] / v[1] for k, v in tot.items()}
 
-model.eval()
-print('BEFORE:', repr(gen(held)))
-model.train()
-opt = torch.optim.AdamW(model.parameters(), lr=5e-5)
-for step in range(40):
-    loss = model(input_ids=input_ids, attention_mask=attn, labels=labels).loss
-    opt.zero_grad(); loss.backward(); opt.step()
-    if step % 10 == 0 or step == 39:
-        print(f'step {step:3d}: loss={loss.item():.4f}')
-model.eval()
-print('AFTER (held-out):', repr(gen(held)))
-"
+@torch.no_grad()
+def stop_rate(model, n=12, budget=80):
+    model.eval(); stopped = 0
+    for r in val_rows[:n]:
+        ids = tok(f"Instruction: {r['instruction'].strip()}\nResponse:", return_tensors="pt")
+        out = model.generate(**ids, max_new_tokens=budget, do_sample=False, eos_token_id=EOS, pad_token_id=EOS)
+        stopped += int(EOS in out[0, ids["input_ids"].shape[1]:].tolist())
+    return stopped, n
+
+@torch.no_grad()
+def sample(model, r, budget=60):
+    model.eval(); ids = tok(f"Instruction: {r['instruction'].strip()}\nResponse:", return_tensors="pt")
+    out = model.generate(**ids, max_new_tokens=budget, do_sample=False, eos_token_id=EOS, pad_token_id=EOS)
+    return tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip().replace("\n", " ")
+
+def finetune(base, masked, train_enc, epochs=3, bs=8, lr=5e-5):
+    model = copy.deepcopy(base); opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.0)
+    steps = epochs * math.ceil(len(train_enc) / bs); sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: 1 - s / steps)
+    rng = random.Random(1); log = []; step = 0
+    for ep in range(epochs):
+        order = list(range(len(train_enc))); rng.shuffle(order); model.train()
+        for k in range(0, len(order), bs):
+            x, y, m = batchify([train_enc[i] for i in order[k:k + bs]], masked)
+            logits = model(x, attention_mask=m).logits[:, :-1]
+            loss = F.cross_entropy(logits.reshape(-1, logits.shape[-1]), y[:, 1:].reshape(-1), ignore_index=-100)
+            opt.zero_grad(); loss.backward(); opt.step(); sched.step(); step += 1
+            if step in (1, steps // 3, 2 * steps // 3, steps): log.append(f"step {step}: {loss.item():.3f}")
+    return model, steps, log
+
+base = AutoModelForCausalLM.from_pretrained("gpt2")
+print(f"\n{'':<30}{'answer loss':>12}{'stop-token loss':>17}{'stopped':>10}")
+b = eval_losses(base); s0 = stop_rate(base)
+print(f"{'base GPT-2':<30}{b['response']:>12.3f}{b['stop token']:>17.3f}{s0[0]:>7}/{s0[1]}")
+for name, with_eos in (("SFT, answers end with EOS", True), ("SFT, no EOS in the answers", False)):
+    enc = [encode(r, with_eos=with_eos) for r in train_rows]
+    model, steps, log = finetune(base, True, enc)
+    e = eval_losses(model); st = stop_rate(model)
+    print(f"{name:<30}{e['response']:>12.3f}{e['stop token']:>17.3f}{st[0]:>7}/{st[1]}    ({steps} steps)", flush=True)
 ```
 
-**Expected Output:**
+**Output:**
+
 ```text
-batch shape: (6, 28)
-BEFORE: ' The capital of Germany is the capital of Germany.\nThe capital of Germany is the capital of Germany'
-step   0: loss=2.8967
-step  10: loss=0.0271
-step  20: loss=0.0115
-step  30: loss=0.0016
-step  39: loss=0.0018
-AFTER (held-out): ' Sure! The capital of Germany is Berlin.'
+torch 2.16.0+cpu transformers 5.27.1
+200 training pairs, 40 held out
+
+                               answer loss  stop-token loss   stopped
+base GPT-2                           2.974            6.238      0/12
+SFT, answers end with EOS            2.891            1.948     11/12    (75 steps)
+SFT, no EOS in the answers           2.884            7.502      0/12    (75 steps)
 ```
 
-### Workflow 2: Hands-on Exercise 1 — Reproduce the Comparison with a New Marker Style
+The two fine-tuned models learned the answers equally well: held-out answer loss 2.891 with the stop token in the training data and 2.884 without, against 2.974 for the base model (a smaller fall than Step 4 reports, because the stop token's loss is no longer averaged in). The difference is entirely in the stop token. The base model gave it a loss of 6.238 nats after an answer (a probability of about 0.2%). Trained with the stop token, the loss fell to 1.948 and 11 of 12 held-out prompts ended. Trained *without* it, the loss on the stop token *rose* to 7.502, worse than before any training, and 0 of 12 prompts ended. The model had been shown 200 answers that were never followed by the stop token, and learned that they are followed by something else. The same loss curve and the same held-out answer loss would have shown no sign of this, which is why the check is the stop count, not the loss.
 
-Change every training response's opening phrase from `"Sure!"` to a different, equally distinctive marker (e.g. `"Here you go:"`) and re-run the full script. Confirm the AFTER generation on your own held-out prompt adopts your new marker phrase, not `"Sure!"` — proving the style shift tracks whatever the training data actually contains, not a special property of the word `"Sure"`:
+---
 
-```bash
-python -c "
-import torch
-from transformers import AutoTokenizer, AutoModelForCausalLM
-tok = AutoTokenizer.from_pretrained('gpt2'); tok.pad_token = tok.eos_token
-model = AutoModelForCausalLM.from_pretrained('gpt2')
-examples = [
-    ('What is the capital of France?', 'Here you go: The capital of France is Paris.'),
-    ('What is the capital of Japan?', 'Here you go: The capital of Japan is Tokyo.'),
-    ('What is 2 plus 2?', 'Here you go: 2 plus 2 equals 4.'),
-    ('What is the capital of Italy?', 'Here you go: The capital of Italy is Rome.'),
-    ('What is 3 plus 5?', 'Here you go: 3 plus 5 equals 8.'),
-    ('What color is the sky on a clear day?', 'Here you go: The sky is blue on a clear day.'),
-]
-# Encode with -100 prompt mask, train 40 steps with lr=5e-5, evaluate on Germany
-"
-```
+## 6. Going Deeper: What the Published Recipes Do
 
-**Expected Output:**
-```text
-AFTER (held-out): ' Here you go: The capital of Germany is Berlin.'
-```
+**InstructGPT (2022).** The SFT set had about 13,000 prompts with demonstrations written by contractors; GPT-3 was trained for 16 epochs with a cosine learning rate decay to 10% of its start (for the 175B model, a start of $5.03 \times 10^{-6}$ and a batch size of 8), residual dropout of 0.2, and without warm-up. The authors note that the SFT models overfit the validation loss after one epoch, but "training for more epochs helps both the RM score and human preference ratings", so they chose checkpoints by reward-model score. The RLHF models were initialised from a *different* SFT run: 2 epochs, with 10% pretraining data mixed in.
 
-### Workflow 3: Hands-on Exercise 2 — Sweep Training Steps (`5`, `15`, `60`) to Find Instability
+**FLAN (2021).** Wei et al. fine-tuned a 137B model on over 60 NLP datasets rewritten as natural-language instruction templates, and tested on task types that were held out entirely. The ablations found that "number of finetuning datasets, model scale, and natural language instructions are key to the success of instruction tuning". The recipe is SFT too, but on reformatted academic tasks rather than conversations, and the InstructGPT paper reports that on its prompt distribution FLAN and T0 variants did slightly worse than its SFT baseline.
 
-Re-run training with `STEPS` set to `5`, `15`, and `60` instead of `40`. Record the real loss and the real generated completion at each step count:
+**LIMA (2023).** Zhou et al. fine-tuned LLaMA 65B on 1,000 curated prompt-response pairs for 15 epochs with AdamW ($\beta_1 = 0.9$, $\beta_2 = 0.95$, weight decay 0.1), a learning rate decaying linearly from $10^{-5}$ to $10^{-6}$, batch size 32, and residual dropout rising from 0 at the bottom layer to 0.3 at the top. Three details matter for practice. They added a special end-of-turn token to each utterance, "avoids conflation with any other meaning that the pretrained model may have imbued into the preexisting EOS token". They found that "perplexity does not correlate with generation quality", so they chose a checkpoint between epochs 5 and 10 by hand on a 50-example development set. And in their human study, LIMA's responses were equal to or preferred over GPT-4's in 43% of cases, 58% against Bard and 65% against the RLHF-trained DaVinci003. That is the result behind the Superficial Alignment Hypothesis; it is one 65B model with 1,000 examples written under one quality bar, and a caution that data quality matters at least as much as quantity.
 
-```bash
-for STEPS in 5 15 60; do
-  python -c "
-# Run the exact SFT setup from Workflow 1 for STEPS=${STEPS} and print final loss + held-out completion
-print('STEPS=${STEPS}: verify if style emerged yet or if memorization degraded generalization')
-"
-done
-```
+**Llama 3 (2024).** SFT is one of three post-training ingredients (with rejection sampling and DPO). The largest models are fine-tuned "with a learning rate of $10^{-5}$ over the course of 8.5K to 9K steps", on a mix that includes human annotations, rejection-sampled outputs from earlier rounds and synthetic data, using, in the paper's words, "a standard cross entropy loss on the target tokens (while masking loss on prompt tokens)".
 
-- At very few steps (`5`), check whether the `"Sure!"` style has even emerged yet or whether the model still emits repetitive continuations.
-- At `60` steps, verify whether the held-out generation remains clean or whether extended training on 6 near-duplicate examples begins degrading generalization (a small-scale preview of overfitting).
+**Tulu 3 (2024).** Lambert et al. report an effective batch size of 128, a maximum length of 4,096 tokens, 2 epochs, a learning rate of $5 \times 10^{-6}$ for 8B models and $2 \times 10^{-6}$ for 70B, a linear schedule with a warm-up ratio of 0.03, and a **sum loss** rather than a mean loss, found best in a sweep on the Tulu 2 mixture; "training for longer did not yield further improvements".
 
-### Workflow 4: Hands-on Exercise 3 — Stress-Test Generalization with a Structurally Different Prompt
+**Hyperparameter patterns.** Across these, SFT learning rates are several times to ten times below the pretraining peaks ($10^{-5}$ for Llama 3 SFT against $8 \times 10^{-5}$ for its pretraining; $5.03 \times 10^{-6}$ for InstructGPT's 175B SFT against $0.6 \times 10^{-4}$ for GPT-3's pretraining), step counts are in the thousands to tens of thousands rather than the millions of pretraining, and epochs range from 2 to 16 depending on how small the set is. The papers do not agree on how many epochs, so treat the number as a tuning choice with a held-out check, not a constant.
 
-Add a 7th held-out test prompt that is a different *kind* of question than any of the six training examples (e.g. `"What is the capital of a country that does not exist?"` or a yes/no question rather than a capital/arithmetic question). Run it against the fine-tuned model and report the real completion honestly, including if the result is odd or wrong — this is a real test of how far a 6-example, 40-step SFT run's generalization actually extends, and an honest "it broke down here" is a legitimate and useful finding.
+**What SFT does not do.** It does not teach preferences between two acceptable answers (that is Lessons 08 to 11), it cannot fix facts the base model lacks reliably, and a small dataset of one style can narrow the model's range. A dataset's mistakes are also imitated: Lesson 07 is about building one.
 
-### Independent challenge
+---
 
-A teammate, having seen this module's verified before/after result, concludes: "Great — SFT on a handful of examples is basically all you need; we don't need a large instruction dataset (Module 07) or preference alignment (Modules 08-11) at all." Using this module's own verified results and honest caveats, argue against over-generalizing from this result.
+## 7. Hands-On Lab: Mask, Check, Train
 
-<details><summary>Discussion</summary>
+**Goal.** By the end you will have built labels by hand, checked a real chat template for which tokens are scored, found a boundary bug on real data, computed the three loss denominators, and run your own small SFT with and without the prompt mask.
 
-The verified result is real, but the honest caveats in this module's own text point directly at why it doesn't generalize the way the teammate wants. First, six examples share one narrow style and one narrow question type (short factual capitals/arithmetic) — the model picked up a stylistic pattern ("start with Sure!, then state the fact") applied to a family of questions extremely similar to the ones it was trained on; Exercise 3 exists specifically to probe whether that holds for a structurally different question, and there is every reason to expect it degrades quickly outside this narrow pattern, since nothing about 6 examples teaches broad instruction-following across the huge diversity of real user requests. Second, this module's own 40-step run essentially memorized its 6-example batch (loss under 0.002) — a real production SFT dataset (Module 07) needs thousands to millions of diverse examples specifically so the model learns the *general* skill of instruction-following rather than a handful of specific memorized patterns. Third, and separately: this module's fine-tuned model reliably produces on-format, on-topic responses (SFT's job), but nothing about this training touched *preference* between multiple valid responses, refusals for harmful requests, honesty calibration, or any of what Modules 08-11's RLHF/DPO stages are specifically designed to instill — "produces a validly-formatted response in the demonstrated style" and "produces a response humans actually prefer, is honest about uncertainty, and refuses appropriately" are different capabilities taught by different training stages, exactly as Module 00's pipeline diagram laid out.
+**Setup.** Step 1 is standard-library Python (Run button). Steps 2 to 4 need `torch` and `transformers` and, for steps 3 and 4, `databricks-dolly-15k` (13 MB); use a virtual environment.
 
+### Step 1: labels and denominators
+
+Run the program of Section 4. Then change the constructed losses to `micro = [[2.0, 2.0, 2.0], [1.0] * 6]` and predict the three averages before running.
+
+### Change one thing and predict
+
+With micro-batch B shortened to 6 tokens at loss 1.0, **predict** the mean over all tokens, the average of the two micro-batch means, and the weight ratio between the tokens of A and B.
+
+<details>
+<summary>Answer</summary>
+
+There are 9 tokens: three at 2.0 and six at 1.0, so the mean over all tokens is $(6 + 6)/9 = 1.333$. The average of the two micro-batch means is still $(2.0 + 1.0)/2 = 1.500$, since each micro-batch mean is unchanged. The weights are $1/(3 \cdot 2) = 0.167$ for A and $1/(6 \cdot 2) = 0.083$ for B, a ratio of 2 to 1 (the ratio equals the ratio of the micro-batch lengths). The naive average is therefore wrong by an amount that depends on how unequal the micro-batches are, and with real data the lengths vary much more than 3 against 6.
+</details>
+
+### Step 2: your template
+
+Run Section 5, step 1 for another chat model whose tokenizer is on your disk (for example `TinyLlama/TinyLlama-1.1B-Chat-v1.0`, whose template is different). Report the share of tokens that get a label and what the template added that you did not write.
+
+### Step 3: the boundary
+
+Run Section 5, step 2. Add a fourth layout of your own (for example `Response:` followed by two spaces) and count how many of the 200 pairs keep the prefix.
+
+### Step 4: your own fine-tune
+
+Run Section 5, step 4. Then change `epochs=3` to `epochs=1` and record the held-out response loss and the stop count; then to `epochs=6`. Where is the loss lowest, and is the lowest held-out response loss the same epoch count that gives the best-looking generations? (LIMA found that perplexity did not track generation quality.)
+
+### Stretch
+
+Fine-tune on 50 pairs instead of 200 for the same number of steps and see whether the stop count changes. Is format learned from fewer examples than the loss needs? No solution is given.
+
+### What you should have noticed
+
+The mask is a one-line change that a run cannot reveal as wrong, so print the scored tokens. The shape of the answer, including its end, is learned from very little data; the model's knowledge does not change. The numbers that matter are measured on held-out pairs, and the loss alone does not say when to stop.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: The fine-tuned model answers well and then keeps going.</b></summary>
+
+**Situation.** After SFT the answers look right, but they run on until the length limit, sometimes writing a new "Instruction:" line.
+
+**Question.** What do you check?
+
+**Answer.** Whether the training examples ended with the stop token and whether that position carried a label (the last label of every example must be the stop token, not -100). Next, whether the server stops on that token (Lesson 00's Llama 3 Instruct has two stop ids in its generation config). Then whether the prompt format at serving time is exactly the training format: a model trained on a template only stops reliably inside it.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The held-out loss gets worse while the samples get better.</b></summary>
+
+**Situation.** After epoch 2 the validation loss rises, but reviewers prefer epoch 6.
+
+**Question.** Which do you trust?
+
+**Answer.** Neither blindly. InstructGPT saw the same pattern (validation loss overfit after one epoch, preference ratings kept improving) and chose checkpoints by reward-model score; LIMA found perplexity uncorrelated with quality and chose by hand on a small dev set. Keep a fixed held-out set of prompts, score them with the measure that matters (a human check, a reward model or a task metric) and use the loss only to detect divergence.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: The model got worse at something it used to do.</b></summary>
+
+**Situation.** A base model that answered general-knowledge questions now refuses or invents answers after SFT on a narrow customer-support set.
+
+**Question.** What are the likely causes and the first check?
+
+**Answer.** A narrow set shifts the output distribution toward its style, and a high learning rate or many epochs makes the shift larger. The first check is a fixed general battery, run before and after, on the same prompts. InstructGPT mixed pretraining data into some runs to limit such regressions (10% in the SFT stage that initialises RLHF) and Llama 3 used low learning rates for a few thousand steps. Lower the rate, reduce the epochs, add diverse data, and consider parameter-efficient methods (Lesson 12).
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Forgetting to mask the prompt tokens' labels.** Without setting the instruction tokens' labels to `-100`, the loss also pushes the model to be better at predicting the *instruction* text itself — wasted gradient signal, since the model can already produce fluent text like that from pretraining; the whole point of SFT is training the response given the instruction, not the instruction itself.
-- **Mistaking memorization on a tiny fixed batch for real generalization.** This module's training prompt result (near-exact reproduction of `"Sure! The capital of France is Paris."`) is memorization, not evidence of generalization — the held-out Germany result is the one that actually demonstrates generalization, and even that is on an extremely similar question type to training.
-- **Reading loss noise as a bug.** The real, unedited loss curve above bumps up slightly at step 15 after a lower value at step 10 — normal optimizer noise on a tiny, easily-overfit batch, not evidence something is broken.
-- **Assuming SFT alone produces an "aligned" model.** As the Independent Challenge argues at length: SFT (this module) teaches format and instruction-following; it does not by itself teach preference between valid responses, refusal behavior, or honesty calibration — those are Modules 08-11's job.
-- **Forgetting to set a pad token before batching variable-length sequences.** GPT-2 has no pad token by default; this module's code explicitly sets `tok.pad_token = tok.eos_token` before padding — a common early error is padding without setting this and hitting a tokenizer error.
+- **What is SFT?** The pretraining cross-entropy on instruction-response pairs, with every prompt position set to -100 so only the response (and its stop token) is scored.
+- **How much data does it need?** Few: InstructGPT's SFT set had about 13,000 prompts, LIMA fine-tuned a 65B model on 1,000, and the run here used 200 pairs for 75 steps on GPT-2, taking held-out response loss from 3.094 to 2.856 and stops from 0 of 12 to 11 of 12.
+- **Why does the prompt boundary matter?** Because masking `len(prompt_ids)` tokens is wrong when the prompt ends in a space: 0 of 200 pairs kept the prompt as a prefix of the full text, against 200 of 200 with the space moved to the answer.
+- **Which tokens carry loss in a chat, and why the stop token?** Only the assistant turns including their end marker: 12 of 62 tokens (19%) in a two-turn Qwen chat, because the template adds a system prompt and role markers; the end marker is what teaches the model to stop (trained without it, the held-out stop count was 0 of 12 and the loss on the stop token rose to 7.502).
+- **Why does the loss denominator matter?** Averaging micro-batch means gave 1.500 where the token mean was 1.200 and weighted short answers four times as much; Tulu 3 used a sum loss with a lower learning rate.
+- **Is held-out loss the right stopping rule?** Not alone: InstructGPT's SFT overfit the validation loss after one epoch yet improved in preference, and LIMA found perplexity uncorrelated with quality.
+- **Did masking the prompt change the real run?** It changed the prompt loss (4.781 masked against 2.616 on all tokens) but not the held-out response loss (2.856 against 2.859) or the stops (11 of 12 for both).
+- **What does SFT leave alone?** The model's knowledge: the tuned GPT-2 answered in one sentence and stopped, but called a sea snail a genus of itself.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Review
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Prompt-to-Response Length Imbalance & Wasted Gradient Compute</strong></summary>
-
-When SFT examples contain 1,500-token RAG contexts followed by 40-token answers, omitting `-100` prompt masking means >97% of the cross-entropy loss averages over context tokens the model never needs to generate. Always mask context/instruction prefixes with `-100` so 100% of gradient norm optimizes the 40-token assistant response distribution.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Why Setting tok.pad_token = tok.eos_token Requires Explicit Label Masking</strong></summary>
-
-Because GPT-2 and many base models reuse `eos_token_id` for right-padding, initializing the padding tensor in `labels` to `pad_token_id` instead of `-100` accidentally trains the model to emit endless consecutive EOS tokens at the end of shorter sequences or prematurely halt generation. Padding labels must always be set to `-100` while keeping the single real response-terminating EOS token unmasked.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Diagnosing Memorization vs. Generalization via Held-Out Structural Splits</strong></summary>
-
-Driving training loss below `0.002` on a small fixed batch proves memorization, not capability transfer. Production SFT pipelines separate held-out evaluation into two buckets: in-distribution style queries (e.g., Germany vs. France) and out-of-distribution structural formats (multi-step reasoning, negative constraints, refusals) to detect overfitting before checkpoint promotion.
-
-</details>
-
-### Checkpoint quiz
-
-1. What specific mechanism does this module use to ensure the loss only trains the model to produce good *responses*, not to reproduce the *instructions* themselves?
-2. What was the model's real, verified BEFORE completion for `"What is the capital of Germany?"`, and what did it get right and wrong about it?
-3. What was the real loss at step 0 and at step 39 of training, and what does the small increase at step 15 tell you about reading loss curves from real, unedited runs?
-4. What was the model's real, verified AFTER completion for the same held-out Germany prompt, and what two distinct things does it demonstrate that the BEFORE completion did not?
-5. Why does this module's own text caution against concluding `"SFT on a handful of examples is all you need"` from its own verified result?
-
-<details><summary>Answers</summary>
-
-1. Setting the label value to `-100` (PyTorch's `ignore_index`) for every token position that belongs to the instruction/prompt, so `CrossEntropyLoss` skips those positions entirely and only computes loss (and therefore gradients) on the response tokens.
-2. `' The capital of Germany is the capital of Germany.\nThe capital of Germany is the capital of Germany'` — it got the underlying knowledge context right (associating "capital of Germany" with the concept of a specific city) but never actually named Berlin, and produced a circular, repetitive non-answer rather than the "Sure!" style used in this module's training examples.
-3. Step 0: loss 2.8967. Step 39: loss 0.0018. The step-15 uptick (0.0810, after 0.0271 at step 10) shows that even a real, correctly working training loop does not produce a perfectly monotonically decreasing loss curve — small fluctuations from optimizer dynamics are normal and not evidence of a bug.
-4. `' Sure! The capital of Germany is Berlin.'` — it demonstrates (1) adoption of the "Sure!" response style used in every training example (never seen for this specific question before), and (2) correctly stating "Berlin" in that format, on an instruction that was never part of the training set.
-5. Because the six training examples share one narrow style and question type, the 40-step run essentially memorized that tiny batch (loss under 0.002) rather than learning general instruction-following, and the fine-tune touched nothing related to preference between valid responses, refusals, or honesty calibration — capabilities that this track's later modules (07 for real dataset scale, 08-11 for preference alignment) specifically exist to add on top of what SFT alone can teach.
-
-</details>
-
-### Cumulative review
-
-Closed-book. Don't reopen modules 00-05 while attempting these — the point is to find out what actually stuck across the whole pretraining-to-SFT arc.
-
-1. Name the four pipeline stages from Module 00, in order, and state in one sentence what distinguishes a "base model" from an "instruct model" from an "aligned model."
-2. A base model, given an instruction-shaped prompt, produces fluent but non-answering text. Explain this using Module 00's/02's findings about what the causal language modeling objective does and does not train a model to do.
-3. Walk through the three stages of a data-cleaning pipeline (Module 01) in order, and give one concrete example of something each stage catches that the previous stage misses.
-4. Explain the label-shifting mechanics of causal language modeling (Module 02): given the token sequence `[The, quick, brown, fox]`, what does the model predict at each position, and what real, verified numeric result showed pretraining loss reflects real linguistic coherence rather than just token frequency?
-5. What did Module 03's toy scaling experiment vary, what did it hold fixed, and what real numeric trend resulted? Name one thing this toy result does NOT prove, and explain why.
-6. Using the C ≈ 6ND approximation from Module 04, explain in your own words why GPT-3 is described as "undertrained relative to compute" — what specific ratio is being compared to what benchmark value?
-7. What specific technique (a single line of code, conceptually) turns ordinary causal-language-model training into supervised fine-tuning, per Module 05? Why is that technique necessary?
-8. A tiny SFT run (6 examples, 40 steps) generalized correctly to one held-out question but was cautioned against over-generalizing as proof that "SFT alone is enough." Give two specific, separate reasons from this module's own text for that caution.
-
-<details><summary>Answers</summary>
-
-1. Pretraining -> SFT -> preference alignment (RLHF/DPO) -> optional PEFT/quantization for deployment. A base model has been through pretraining only; an instruct model has additionally been through SFT (reliably follows instructions); an aligned model has additionally been through preference alignment (optimized toward responses humans/an AI proxy actually prefer, not just validly formatted ones).
-2. The causal LM objective (next-token prediction on raw text) trains fluent, statistically plausible text continuation and broad knowledge recall, but nothing in that objective ever specifically rewards *satisfying* an instruction — "Response:" following "Instruction:" is just a textual pattern the model continues plausibly, not a directive it has been trained to fulfill. Module 00's verified `gpt2` example showed exactly this: grammatical, non-answering, repetitive text for a real instruction prompt.
-3. Exact-duplicate removal (hash-based; catches only byte-identical text, e.g. two identical sentences, but misses a single punctuation-character difference) -> near-duplicate detection (shingling + Jaccard similarity; catches surface-level variants like that punctuation difference, verified at Jaccard=1.0, but misses genuine paraphrases using different words) -> quality heuristic filtering (length/alphabetic-ratio/repetition checks; catches low-value text like "buy buy buy... now now now" or symbol-only lines that duplicate detection has no mechanism to catch at all, since they aren't duplicates of anything).
-4. Given `[The, quick, brown, fox]`, the model predicts, at each position, the token that comes next: position 0 (context "The") predicts "quick"; position 1 (context "The quick") predicts "brown"; position 2 (context "The quick brown") predicts "fox"; position 3 would predict whatever token follows "fox" in the full sequence. Module 02's verified result: the same words in coherent order got a real cross-entropy loss of 4.71 versus 8.61 for a scrambled ordering of the identical words — nearly a 49x difference in perplexity — showing the model's assigned probabilities really do track real English structure, not just which words appear.
-5. It varied model size (parameter count) across three tiny transformer configurations while holding the dataset and the number of training steps fixed. The real result: final loss dropped monotonically as size increased (0.91 -> 0.14 -> 0.08 for 4,716 -> 28,252 -> 155,612 parameters). It does NOT prove a real power-law exponent — three points from a toy run on a small, repeating corpus (where a larger model can partly memorize rather than generalize) cannot establish the smooth, precisely-fit relationship Kaplan et al. measured across many orders of magnitude on real data.
-6. GPT-3's actual tokens-per-parameter ratio (~1.71, from its real 175B params and ~300B training tokens) is compared against Hoffmann et al.'s empirically fitted compute-optimal ratio (~20 tokens per parameter). Because C ≈ 6ND is held fixed by GPT-3's own real training compute, a ratio far below ~20 means: for that same compute budget, a smaller model trained on substantially more tokens would have reached lower loss — GPT-3 spent too much of its fixed compute on parameters and too little on data, relative to that optimal split.
-7. Setting the labels of every prompt/instruction token to `-100` (PyTorch's ignore_index) before computing cross-entropy loss, so only the response tokens contribute to the training signal. It's necessary because without it, gradient updates also push the model to better predict the instruction text itself — signal that's wasted, since a pretrained model can already produce fluent text like that, and the actual goal is learning to produce a good response *given* an instruction, not learning to reproduce instructions.
-8. Any two of: (1) all six training examples share one narrow response style and question type (short factual capitals/arithmetic), so the model likely learned a narrow stylistic pattern rather than general instruction-following, which Exercise 3's structurally different held-out question is specifically designed to stress-test; (2) the 40-step run drove loss under 0.002 on a fixed 6-example batch, which is closer to memorization of that exact batch than demonstrated generalization; (3) nothing in this module's SFT training touches preference between multiple valid responses, refusal behavior, or honesty calibration — capabilities that Modules 08-11's preference-alignment stage specifically targets and that SFT alone does not teach.
-
-</details>
+- **SFT (supervised fine-tuning)**: continued training on instruction-response pairs with loss counted only on the response.
+- **label mask / ignore index**: setting a label to -100 so the loss skips that position.
+- **chat template**: the string layout (roles, markers, system prompt) a chat model was trained on.
+- **end-of-turn token**: the special token that ends an assistant message, which SFT teaches the model to emit.
+- **sum loss**: adding the per-token losses without dividing by their number, so every token weighs the same.
+- **gradient accumulation**: summing the gradients of several micro-batches before one optimiser step.
+- **Superficial Alignment Hypothesis**: the claim that knowledge comes from pretraining and alignment teaches format.
+- **catastrophic forgetting**: loss of earlier abilities after fine-tuning on a narrow set.
 
 ---
 
-## Further reading & sources
+## Further Reading & Sources
 
-- [Training language models to follow instructions with human feedback (Ouyang et al., 2022)](https://arxiv.org/abs/2203.02155) - the InstructGPT paper; documents the same SFT stage this module runs in miniature, at production scale, as the first step before RLHF.
-- [Self-Instruct: Aligning Language Models with Self-Generated Instructions (Wang et al., 2022)](https://arxiv.org/abs/2212.10560) - a real, published method for generating large-scale instruction/response training data of the kind this module's 6-example toy dataset stands in for; directly relevant to Module 07's fuller treatment.
-- [Hugging Face: Fine-tuning a causal language model](https://huggingface.co/docs/transformers/tasks/language_modeling) - documents the `labels`/`-100` masking convention this module's prompt-masking code relies on.
+All of these were opened for this lesson.
+
+- [Training language models to follow instructions with human feedback (Ouyang et al., 2022)](https://arxiv.org/abs/2203.02155) - Section 3.2 (data sizes), Section 3.5 and Appendix C (SFT settings, validation loss against RM score).
+- [LIMA: Less Is More for Alignment (Zhou et al., 2023)](https://arxiv.org/abs/2305.11206) - Sections 2 and 3 (the Superficial Alignment Hypothesis, the training protocol, the end-of-turn token).
+- [Finetuned Language Models Are Zero-Shot Learners (Wei et al., 2021)](https://arxiv.org/abs/2109.01652) - instruction tuning on 60+ datasets, ablations.
+- [The Llama 3 Herd of Models (Meta, 2024)](https://arxiv.org/abs/2407.21783) - Section 4.1.3 (SFT recipe: learning rate, steps) and 4.2 (data).
+- [Tulu 3: Pushing Frontiers in Open Language Model Post-Training (Lambert et al., 2024)](https://arxiv.org/abs/2411.15124) - Section 4.3 (SFT hyperparameters, sum against mean loss).
+- [databricks-dolly-15k](https://huggingface.co/datasets/databricks/databricks-dolly-15k) - the dataset used in Section 5, CC BY-SA 3.0.
+- Models and tokenizers used: [openai-community/gpt2](https://huggingface.co/openai-community/gpt2) and [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct).
+
+---
 
 ## Next
 
-[Module 06: Instruction Tuning](../06-instruction-tuning/README.md)
+Continue to **[06-instruction-tuning](../06-instruction-tuning/README.md)** to see how SFT scales from a few hundred pairs to the mixtures used for released models.
