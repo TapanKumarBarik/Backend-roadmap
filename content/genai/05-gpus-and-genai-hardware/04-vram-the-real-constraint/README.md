@@ -331,7 +331,7 @@ peak memory of one forward + backward, sequence length 256, with and without act
 
 Reading it stage by stage:
 
-1. **Weights: 521 MiB.** The parameters are 134,515,008 x 4 bytes = 513 MiB, plus 8 MiB the model holds besides its parameters (I did not trace it; non-parameter buffers are the likely owner).
+1. **Weights: 521 MiB.** The parameters are 134,515,008 x 4 bytes = 513 MiB, plus 8 MiB that I did not trace (the model's own buffers are a few hundred bytes, and a scan of live GPU tensors in Lesson 05 found nothing else).
 2. **After the forward pass: +1,546 MiB of activations**, three times the weights, for only 1,024 tokens. This memory exists for backward to use.
 3. **After backward: activations are gone and gradients arrive**, +621 MiB, which is the 513 MiB of gradients plus about 108 MiB that I did not trace (the size equals this model's shared 28.3M-parameter embedding matrix, 108 MiB). The peak so far, 2,451 MiB, was during backward.
 4. **The first `optimizer.step()` adds 1,053 MiB** (about two copies: AdamW's two moments; two exact copies would be 1,026). Nothing in forward or backward allocated this: **optimizer states are created lazily on the first step**, which is why a job can survive forward and backward and die on `step()`.
@@ -421,7 +421,7 @@ config: 32 layers, 15 query heads, 5 key/value heads, head dim 64 -> formula: 2 
     16    1024 |          640.0 MiB              640.0 MiB       672.6 MiB           1033.0 MiB
 ```
 
-The formula matches the cache's real size to the digit in every row (20.0, 80.0, 160.0, 320.0 and 640.0 MiB), from the model's configuration alone: 32 layers, 5 key/value heads (this model shares them among 15 query heads), head dimension 64, 40,960 bytes per token. The "memory growth" column is the cache plus a constant 32 MiB of other things I did not trace; the peak is higher again (up to 1,033 MiB above the weights at 16 x 1,024 tokens) because the prefill also holds working buffers. The weights themselves held 704 MiB, against 690 MiB from parameters x 2 bytes: the 14 MiB difference is memory the model holds besides its parameters (probably buffers; not traced).
+The formula matches the cache's real size to the digit in every row (20.0, 80.0, 160.0, 320.0 and 640.0 MiB), from the model's configuration alone: 32 layers, 5 key/value heads (this model shares them among 15 query heads), head dimension 64, 40,960 bytes per token. The "memory growth" column is the cache plus a constant 32 MiB of other things I did not trace; the peak is higher again (up to 1,033 MiB above the weights at 16 x 1,024 tokens) because the prefill also holds working buffers. The weights themselves held 704 MiB, against 690 MiB from parameters x 2 bytes: the 14 MiB difference is memory that I did not trace (Lesson 05 repeats this measurement and finds the model's buffers are only 256 bytes).
 
 ### Read the counters from the command line
 
