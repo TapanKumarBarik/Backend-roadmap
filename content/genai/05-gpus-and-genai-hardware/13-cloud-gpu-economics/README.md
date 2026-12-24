@@ -1,788 +1,543 @@
-# Module 13: Cloud GPU Economics
+# Cloud GPU Economics
 
-> **Prerequisites:** [Module 03: Memory Hierarchy and Bandwidth](../03-memory-hierarchy-and-bandwidth/README.md), [Module 05: Model Memory Requirements](../05-calculating-a-models-memory-requirements/README.md), [Module 12: Choosing GPUs: Consumer vs. Datacenter](../12-choosing-gpus-consumer-vs-datacenter/README.md)  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Platform Engineers, FinOps Architects, ML Infrastructure Leads
+> **Difficulty**: Intermediate | **Estimated Time**: 50m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Cloud GPU Economics**  
-> Cost per useful unit of work equals hourly instance price divided by useful work per hour. Both **utilization** (fraction of paid hours doing real inference or training) and **throughput** (tokens per second via batching) sit in the denominator—moving either one usually changes your bill far more than negotiating a lower sticker rate per hour.
-
-> [!WARNING]
-> **Illustrative Inputs Notice**  
-> Every price, throughput, and rate in this module's calculators is **ILLUSTRATIVE**. None is a real provider quote or measured hardware benchmark; they are round numbers chosen so you can verify every line of arithmetic by hand. Only the *structural* provider facts (how billing states, termination notices, and egress tiers work) are cited from provider pages fetched in Oct 2026. Replace every input with your own measured throughput and dated provider quotes.
+> **The Golden Rule of GPU Economics:**
+> You do not buy a GPU-hour, you buy tokens. The price of a useful token is `price per hour / (tokens per second x 3600 x utilisation)`, and the three terms under the line move by factors of 5 to 20 where the price per hour moves by factors of 2 to 5. Batch size and utilisation decide the bill before the card's name does.
 
 ---
 
-## 1. Visual Mental Models & Unit Economics Formulas
+## The question this lesson answers
 
-**Where this sits.** [Module 12](../12-choosing-gpus-consumer-vs-datacenter/README.md) gave you a shortlist of cards that pass the six technical gates. This module prices running one, and the answer is a cost *model*, not a price list. It builds on memory sizing ([Module 05](../05-calculating-a-models-memory-requirements/README.md), how much batch fits) and memory bandwidth ([Module 03](../03-memory-hierarchy-and-bandwidth/README.md), why batching raises throughput). [Module 14](../14-running-models-on-cpu-and-apple-silicon/README.md) examines the alternative of avoiding GPU rentals entirely.
+A cloud pricing page gives you a number per GPU-hour. Your question is "what does a million tokens cost me, and should I rent, buy, use a discounted interruptible machine, or call an API?". After this lesson you can turn an hourly price into dollars per million tokens, see how batching and utilisation change it by an order of magnitude, compute the break-even point of renting against owning and of renting against a per-token API, decide whether a spot instance pays given a checkpoint cost and an interruption rate, and name the costs that do not appear on the hourly line.
 
-**After this module you can** convert an hourly instance rate and measured throughput into cost per million tokens, explain why idle utilization dominates sticker price, compute a rent-versus-buy break-even point, evaluate when preemptible spot capacity pays off, and audit non-GPU bill lines (storage, egress, and cold-start pulls).
+**A rule for this lesson.** Prices change. Every price below was read from a vendor page on **2026-12-24** and is labelled with its page. Where I could not read a price I give the formula and a clearly marked hypothetical number, never a figure presented as real. Every throughput figure is either an upper bound computed from datasheet bandwidth (lesson 12) or a measurement on this machine, labelled as such. Treat all dollar figures as a worked illustration of the method.
 
-**Why it matters.** A cloud GPU bills while allocated, not while producing tokens. Most of the gap between a cheap and an expensive deployment of the exact same model comes from idle time and batch concurrency, not hourly hardware rates.
+---
 
-**Step 1: Where Paid GPU Hours Go**
+## 1. Visual Mental Models
 
-```mermaid
-flowchart LR
-    Hour["One Paid<br/>GPU Hour"] --> Busy["Busy: Generating<br/>Tokens (Earns Output)"]
-    Hour --> Idle["Idle: Zero Traffic /<br/>Warm Replica (Billed)"]
-    Hour --> Startup["Startup: Cold Start /<br/>Spot Restarts (Billed)"]
-```
-
-**Step 2: Useful-Token Denominator & Cost Formula**
+The bill is a chain. Each link multiplies or divides the one before it:
 
 ```mermaid
-flowchart LR
-    Denom1["Throughput x Batch<br/>(Quant & Paged KV)"] --> Formula["Cost / 1M Tokens =<br/>Hourly Price /<br/>(tok/s x 3600 x busy x f) x 1e6"]
-    Denom2["Busy Fraction<br/>(Scale-to-Zero / Share)"] --> Formula
-    Denom3["Spot Useful f<br/>(Checkpoints & Local)"] --> Formula
+flowchart TD
+    P["Price per GPU-hour (what the page prints)"] --> T["Tokens per second the card really sustains (batch, bandwidth, engine)"]
+    T --> U["Utilisation: the share of the paid hours that generate tokens"]
+    U --> C["Dollars per useful million tokens"]
 ```
 
-### The Core Bridge Formula
+The first link is the one every comparison table shows. The second is set by the memory bandwidth and by how many sequences you serve at once. The third is set by your traffic. A change of the second or third link by 5 times moves the result as much as swapping an H100 for an RTX 4090.
 
-A rented GPU is billed by allocation time, whereas your product unit is cost per million generated tokens (or per completed training run):
+### The core formula
 
-$$\text{tokens\_per\_hour} = \text{tokens\_per\_second} \times 3600 \times \text{busy\_fraction} \times f_{\text{useful}}$$
+```text
+dollars per million tokens  =  price per hour / (tokens per second x 3600 x utilisation) x 1,000,000
+```
 
-$$\text{cost\_per\_1M\_tokens} = \frac{\text{price\_per\_hour}}{\text{tokens\_per\_hour}} \times 10^6$$
+At 100 percent utilisation and 1,000 tokens per second, a $1.00 per hour card costs $0.28 per million tokens. At 10 percent utilisation the same card costs $2.78. Nothing about the card changed.
 
-Where $\text{busy\_fraction}$ is the share of paid hours actively serving requests, and $f_{\text{useful}}$ captures interruption loss if running on spot capacity. Every lever in cloud FinOps targets one of these terms: **price** (purchase commitment), **throughput** (batching, hardware, quantization), or **busy/useful fraction** (autoscaling, checkpoint cadence, image caching).
+### Why batching moves the denominator
+
+Decoding one token for one sequence reads every weight once (lesson 12). Decoding one token for each of `n` sequences also reads every weight once, plus the `n` KV caches. The weights are the big part, so the cost of a step grows slowly with `n` while the tokens produced grow linearly. The step time of the memory-bound regime is `(W + n x KV) / bandwidth`, and the aggregate rate is `n / step time`. The limit is where the arithmetic, not the memory, becomes the bottleneck: the ridge of the roofline sits at `peak FLOPs / bandwidth` operations per byte. With bf16 weights each parameter read gives `2n` operations per 2 bytes, so the ridge in batch size is about `peak FLOPs / bandwidth`. The L40S page prints 362.05 TFLOPS dense BF16 and 864 GB/s, so its ridge is at about 419 sequences. The H100 SXM page prints 1,979 TFLOPS marked "with sparsity" and 3.35 TB/s: if the dense figure is half the printed one (the L40S page shows that relationship for its own rows, and I am assuming it for the H100), the ridge is about 295. Both are far above the batch sizes of the examples, which is why this lesson uses the memory-bound bound.
+
+### What the spot machine asks of you
+
+A discounted, interruptible machine is cheaper per hour and loses work when it is taken away. You pay for it in checkpoints and restarts:
+
+```mermaid
+flowchart TD
+    W["Work runs and a checkpoint is written every T hours (costs c hours each)"] --> I["Provider reclaims the machine (notice: 2 min on AWS, up to 30 s on Google)"]
+    I --> L["Lose on average T/2 of work since the last checkpoint"]
+    L --> R["Restart: reload the state (R hours) and carry on"]
+    R --> W
+```
+
+### The rest of the bill
+
+Egress (data leaving a provider), storage that keeps billing while the GPU is stopped, idle time between jobs, the host's CPU and memory, and the cold start of loading weights all sit outside the hourly price. Section 3 puts a number on the cold start from a measurement. For egress and storage I did not read a price list in this session, so I give no price; the formula is `GB moved x price per GB` and the way to find the price is to read your provider's page today.
+
+---
+
+## 2. Worked Example: One Constructed Day of Traffic
 
 > [!NOTE]
-> **The Chartered Bus Analogy**  
-> A rented GPU is a chartered bus: the hourly fare is identical whether it carries one passenger or forty. Cost per passenger falls when you fill the seats (batching), keep the bus on active routes (utilization), and book a contract charter when demand is predictable (commitments). Buying a cheaper bus with 10% fewer seats rarely beats filling the bus you already pay for.
+> **A constructed scenario, not a real incident.** The traffic below is made up to show a shape: quiet at night, a morning ramp, a midday peak and an evening tail. The card price is the RunPod page's price for an RTX 5090 (read 2026-12-24). The throughput is the memory-bound bound for 32 sequences of an 8B model at an efficiency of 0.5, an assumption (the one GPU copy test in lesson 12 reached 68 percent of the printed peak on a laptop part, so 0.5 is a rounder, more cautious number, and nothing more than that). The loading time (2.5 seconds per GB) uses this laptop's disk, not a cloud disk.
 
-### Utilization Is the Dominant Variable
-
-Because allocation drives billing, idle time costs exactly as much as peak compute. A development GPU box used 40 hours out of a 168-hour week has a busy fraction of $40 / 168 = 0.238$; its effective hourly cost per useful compute hour is $1 / 0.238 \approx 4.2\times$ the sticker price. Stopping an instance helps, yet AWS explicitly notes that *"Some AWS resources, such as Amazon EBS volumes and Elastic IP addresses, incur charges regardless of the instance's state"* ([instance lifecycle docs](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html)), meaning disk snapshots holding model weights continue billing 24/7.
-
-Startup weight pulls count as paid idle time too: downloading 140 GB across a 0.5 GB/s link before serving token one wastes 4.7 minutes of GPU billing on every cold start or spot preemption.
-
-### Throughput: Batching Moves the Denominator
-
-Generating one token for a single request reads all model weights from VRAM. Generating one token each across 32 concurrent requests reads those weights *once*, raising step latency modestly while multiplying emitted tokens by $32\times$. As the vLLM paper opens: *"High throughput serving of large language models (LLMs) requires batching sufficiently many requests at a time"*, constrained directly by per-request KV-cache capacity ([Kwon et al., 2023](https://arxiv.org/abs/2309.06180)).
-
-Our simplified memory-bound decode estimate models step time as:
-
-$$t_{\text{step}} = \frac{W_{\text{bytes}} + B \cdot \text{KV}_{\text{bytes}}}{\text{Bandwidth}}$$
-
-Real engines add scheduler, kernel-launch, and attention overheads, so measure your actual batch-latency curve in staging. Crucially, batching and utilization are two views of the same traffic problem: a lightly loaded endpoint neither stays busy nor fills batches.
-
-### Rent Versus Buy Break-Even
-
-Owning hardware trades hourly variable expense for monthly fixed depreciation plus marginal electricity:
-
-$$F = \frac{\text{purchase\_price} - \text{resale\_value}}{\text{life\_months}} + \text{hosting\_per\_month}$$
-
-$$m = \text{power\_kW} \times \text{electricity\_tariff} \times \text{cooling\_overhead}$$
-
-Setting $\text{rent} = r \cdot H$ equal to $\text{own} = F + m \cdot H$ gives the break-even utilization threshold $H^*$ hours/month:
-
-$$H^* = \frac{F}{r - m}$$
-
-Below $H^*$ hours per month, renting is cheaper; above $H^*$, owning wins on raw cash flow. Remember that $H^*$ is an optimistic boundary: it omits engineering ops time, spare parts for failures, inter-node networking, hardware obsolescence, and driver licence constraints ([Module 12](../12-choosing-gpus-consumer-vs-datacenter/README.md)).
-
-### Spot Capacity Under Interruptions
-
-Each preemption wastes half a checkpoint interval $T/2$ of un-saved work on average, plus restart/reload time $R$. At interruption rate $\lambda$ interruptions/hour, the first-order useful fraction is:
-
-$$f = \frac{1}{1 + \lambda \cdot \left(\frac{T}{2} + R\right)}$$
-
-Spot beats on-demand whenever $\text{spot\_price} / f < \text{on\_demand\_price}$ (equivalently $f > \text{spot\_price} / \text{on\_demand\_price}$). Once $\lambda \cdot T$ approaches or exceeds $1$, jobs risk starving between checkpoints and the approximation breaks down.
-
-### Egress, Storage, and the Rest of the Bill
-
-- **Egress:** Cloud networks charge for data leaving their network while leaving ingress free. Google Cloud's VPC Standard Tier page states: *"Data transfer out pricing is per GiB delivered ... Ingress pricing is still free"* ([Google Cloud VPC network pricing](https://cloud.google.com/vpc/network-pricing)). AWS's [EC2 On-Demand pricing page](https://aws.amazon.com/ec2/pricing/on-demand/) follows the identical pattern with separate IN/OUT sections. Generated API tokens are tiny, whereas pulling multi-terabyte checkpoints, fine-tuning datasets, or media assets out to another region or cloud creates steep egress fees.
-- **Persistent Storage:** Block volumes and object buckets charge continuously whether GPU instances are running or stopped.
-
----
-
-## 2. Systematic Comparison Matrix: Cloud Purchase Options
-
-Provider structural options fetched in Oct 2026 ([AWS pricing](https://aws.amazon.com/ec2/pricing/) and Google Compute Engine docs):
-
-| Purchase Option | What You Give Up | What You Gain | Documented Provider Mechanics (Oct 2026) |
-| :--- | :--- | :--- | :--- |
-| **On-Demand** | Lowest hourly price | Start/stop anytime, per-hour or per-second billing, zero lock-in | [AWS pricing](https://aws.amazon.com/ec2/pricing/): *"No upfront payment or long-term commitment"* (Capacity Reservations / Capacity Blocks address availability) |
-| **Committed (Savings Plans / Reserved)** | Flexibility: billed for full commitment term | Discounted hourly rate (AWS advertises up to 72% ceiling across eligible types) | AWS Reserved Instances *"applied to terminated instances are billed until the end of their term"* ([instance lifecycle](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html)) |
-| **Spot / Preemptible** | Guarantee of retaining the VM | Deep spare-capacity discount (AWS up to 90%, GCP up to 91% ceilings) | AWS gives a *"two minutes before"* notice ([interruption notices](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-instance-termination-notices.html)); GCP *"can preempt Spot VMs at any time"*, up to 30 s shutdown period, default notice 0 s ([Spot VMs](https://docs.cloud.google.com/compute/docs/instances/spot)) |
-
-> [!CAUTION]
-> **Commitments Are a Bet on Utilization**  
-> A Savings Plan or Reserved Instance cuts the hourly rate while turning idle hours into fixed sunk cost. If an instance is busy only 20% of the week, an annual commitment bills the other 80% whether requests arrive or not. Treat "up to 72%/91%" marketing banners as ceilings on select CPU/TPU/GPU families, never your guaranteed GPU discount.
-
----
-
-## 3. Production War Story: Incident Post-Mortem
-
-### Spot Preemption Death Spiral & Orphaned Checkpoint Egress Bill Shock
-
-- **Severity:** SEV-1 (Runaway Cloud Spend & Zero Training Progress Over 72 Hours)
-- **Time to Detect:** 72 hours (discovered during Monday FinOps cost anomaly alert)
-- **Time to Resolve:** 6 hours (migrated to regional object storage + frequent async checkpoints + On-Demand fallback)
-- **Impact:** A fine-tuning job running across 8x Spot GPUs burned **\$6,400** in compute and cross-cloud egress fees over a weekend while advancing zero optimizer epochs, leaving 12 TB of orphaned EBS volumes billing **\$1,200/month** post-cancellation.
-
-#### What Happened
-
-An ML team launched a 70B LoRA fine-tuning run on GCP Spot VMs in `us-central1`, configured to checkpoint every 24 hours (`T = 24 h`) directly to an external S3 bucket in `us-east-1` over the public internet. Because weekend spot demand spiked in `us-central1`, VMs were preempted every ~4.5 hours ($\lambda \approx 0.22\text{ /hr}$) with a 30-second shutdown window.
-
-With a 24-hour checkpoint interval, every single preemption wiped out 100% of progress since job start, then restarted from step 0—re-downloading the 140 GB base weights across the internet and burning GPU allocation during weight pulls before dying 4 hours later. Meanwhile, engineers testing fallback configurations manually deleted Pods/VMs without deleting detached block volumes, leaving 12 TB of orphaned persistent disks silently billing.
-
-#### The Failure Sequence Diagram
-
-**Part 1: Preemption Loop Without Checkpoints**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Job as Orchestrator
-    participant Spot as 8x Spot Pool (T=24h)
-    participant S3 as Remote Bucket
-
-    Job->>Spot: Provision 8x Spot GPUs (T=24h ckpt)
-    loop Every ~4.5 Hours
-        Spot->>S3: Pull 140 GB model over egress (5+ min idle)
-        Spot->>Spot: Train steps 1..1800 (< 24h ckpt)
-        Spot-->>Job: Preemption -> progress lost, restart step 0
-    end
-```
-
-**Part 2: Orphaned Disks & FinOps Alert**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Spot as Terminated Spot VMs
-    participant Disk as Detached Block Disks
-    participant FinOps as Billing Alerting
-
-    Note over Spot: Repeated restarts leave VMs killed
-    Spot->>Disk: Leaves 12 TB detached EBS/PD billing 24/7
-    FinOps-->>Disk: SEV-1 Alert: USD 6,400 spent, 0 ckpts saved
-```
-
-#### Root Cause Analysis
-
-1. **Violated Spot Stability Condition ($\lambda \cdot T \ll 1$):** Setting checkpoint interval $T = 24\text{ h}$ when $\lambda = 0.22\text{/h}$ yielded $\lambda \cdot T = 5.28 \gg 1$, guaranteeing near-zero useful progress ($f$ collapsed while restarts billed continuously).
-2. **Cross-Region / Cross-Cloud Egress:** Pulling and pushing multi-hundred-gigabyte checkpoints across providers converted free ingress into continuous egress charges.
-3. **Orphaned Storage Lifecycle:** Ephemeral compute terminations did not carry `DeleteOnTermination` volume policies, leaving idle block disks billing long after compute stopped.
-
-#### The Fix & Architectural Hardening
-
-1. **Enforce Frequent Asynchronous Checkpointing:** Lowered $T$ to 0.25 hours (15 minutes) with asynchronous background upload on SIGTERM/preemption signals, bringing $\lambda \cdot T$ down to $0.055$.
-2. **Co-Locate Weights in Same-Region Object Storage:** Staged base weights and checkpoints inside the exact same cloud region (`us-central1`) to eliminate cross-cloud/internet egress and reduce cold weight load latency from 4.7 minutes to under 35 seconds.
-3. **Hard Stop Policy & Volume Garbage Collection:** Implemented automated termination hooks (`DeleteOnTermination=true`) plus a daily FinOps reaper flagging unattached storage volumes older than 24 hours and Spot interruption ratios where $f \le \text{spot\_price} / \text{on\_demand\_price}$.
-
----
-
-## 4. Multi-Language Production Implementations
-
-The carousel below implements the core cloud GPU economics models—cost per 1M tokens under utilization, batching step throughput curve, rent-versus-buy break-even $H^*$, and spot useful fraction $f$—in Go, TypeScript, Python, and C#.
-
-````carousel
-
-### Go: Cloud GPU Unit Economics Calculator
-
-```go
-package main
-
-import (
-	"fmt"
-	"math"
-)
-
-func CostPerMillionTokens(pricePerHour, tokensPerSec, busyFraction, usefulFraction float64) float64 {
-	tokensPerHour := tokensPerSec * 3600.0 * busyFraction * usefulFraction
-	return (pricePerHour / tokensPerHour) * 1e6
-}
-
-func BreakEvenHoursPerMonth(capex, resale, lifeYears, hostingPerMo, watts, tariffPerKwh, rentPerHour float64) float64 {
-	fixedMonthly := (capex-resale)/(lifeYears*12.0) + hostingPerMo
-	marginalHour := (watts / 1000.0) * tariffPerKwh
-	if rentPerHour <= marginalHour {
-		return math.Inf(1)
-	}
-	return fixedMonthly / (rentPerHour - marginalHour)
-}
-
-func SpotUsefulFraction(interruptionsPerHr, checkpointIntervalHr, restartHr float64) float64 {
-	return 1.0 / (1.0 + interruptionsPerHr*(checkpointIntervalHr/2.0+restartHr))
-}
-
-func main() {
-	// ILLUSTRATIVE placeholder inputs only
-	price, tps := 2.00, 1000.0
-	for _, busy := range []float64{1.00, 0.60, 0.30, 0.10} {
-		fmt.Printf("busy=%4.0f%% -> $%.3f / 1M tokens\n", busy*100, CostPerMillionTokens(price, tps, busy, 1.0))
-	}
-
-	hStar := BreakEvenHoursPerMonth(8000, 2000, 3, 0, 450, 0.15, 1.50)
-	fmt.Printf("Rent vs Buy break-even H* = %.1f h/mo (%.1f%% of 730h)\n", hStar, (hStar/730.0)*100)
-
-	f := SpotUsefulFraction(0.20, 0.5, 0.10)
-	fmt.Printf("Spot f=%.3f -> effective spot rate $%.3f/useful h (on $0.80/h spot)\n", f, 0.80/f)
-}
-```
-
-<!-- slide -->
-
-### TypeScript: Cloud GPU Unit Economics Calculator
-
-```typescript
-export function costPerMillionTokens(
-  pricePerHour: number,
-  tokensPerSecond: number,
-  busyFraction: number = 1.0,
-  usefulFraction: number = 1.0
-): number {
-  const tokensPerHour = tokensPerSecond * 3600 * busyFraction * usefulFraction;
-  return (pricePerHour / tokensPerHour) * 1e6;
-}
-
-export function breakEvenHours(
-  capex: number,
-  resale: number,
-  lifeYears: number,
-  watts: number,
-  tariffPerKwh: number,
-  rentPerHour: number,
-  hostingPerMonth: number = 0
-): number {
-  const fixedMonthly = (capex - resale) / (lifeYears * 12) + hostingPerMonth;
-  const marginalPerHour = (watts / 1000) * tariffPerKwh;
-  if (rentPerHour <= marginalPerHour) return Infinity;
-  return fixedMonthly / (rentPerHour - marginalPerHour);
-}
-
-export function spotUsefulFraction(
-  interruptionsPerHour: number,
-  checkpointIntervalH: number,
-  restartH: number
-): number {
-  return 1 / (1 + interruptionsPerHour * (checkpointIntervalH / 2 + restartH));
-}
-
-// ILLUSTRATIVE placeholder inputs only
-for (const busy of [1.0, 0.6, 0.3, 0.1]) {
-  const cost = costPerMillionTokens(2.0, 1000, busy);
-  console.log(`busy=${(busy * 100).toFixed(0)}% -> $${cost.toFixed(3)} / 1M tokens`);
-}
-
-const hStar = breakEvenHours(8000, 2000, 3, 450, 0.15, 1.5);
-console.log(`Break-even H* = ${hStar.toFixed(1)} h/month (${((hStar / 730) * 100).toFixed(1)}%)`);
-
-const f = spotUsefulFraction(0.2, 0.5, 0.1);
-console.log(`Spot f=${f.toFixed(3)}, effective $/useful hr = $${(0.8 / f).toFixed(3)}`);
-```
-
-<!-- slide -->
-
-### Python: Cloud GPU Unit Economics Calculator
+**Setup.** One RTX 5090 can generate about 1,164 tokens per second under these assumptions, which is 4.19 million tokens per hour. The constructed demand over 24 hours totals 21.8 million tokens with a busiest hour of 3.4 million (81 percent of one GPU's capacity). You have two ways to buy: keep the GPU on all day, or start it only when there is demand and stop it when the demand ends.
 
 ```python
-# ILLUSTRATIVE placeholder inputs only.
+# utilization.py - the same GPU, the same price per hour, a constructed day of traffic.
+# Card: RTX 5090 at $1.39/h (RunPod page, 2026-12-24). Throughput: the lesson's bound for 32 sequences at e = 0.5 (1,164 tok/s).
+PRICE, TPS = 1.39, 1164
+COLD_START_S = 16.06 * 2.5          # seconds: 16.06 GB of weights at 2.5 s per GB (the rate measured on THIS laptop's disk, section 4)
+# CONSTRUCTED demand: thousands of tokens requested in each hour of one day (night, a morning ramp, a midday peak, an evening tail)
+demand_k = [0, 0, 0, 0, 0, 0, 40, 300, 900, 1500, 2200, 2800, 3400, 3000, 2600, 2000, 1500, 900, 400, 200, 80, 0, 0, 0]
+cap_k = TPS * 3600 / 1000           # thousand tokens one GPU can generate per hour
 
-def cost_per_million_tokens(price_per_hour: float, tokens_per_second: float,
-                            busy_fraction: float = 1.0, useful_fraction: float = 1.0) -> float:
-    tokens_per_hour = tokens_per_second * 3600 * busy_fraction * useful_fraction
-    return (price_per_hour / tokens_per_hour) * 1e6
+total = sum(demand_k)
+print(f"capacity of one GPU: {cap_k:,.0f}k tokens/hour; demand over the day: {total:,}k tokens; peak hour {max(demand_k):,}k ({max(demand_k) / cap_k:.0%} of capacity)")
+assert max(demand_k) <= cap_k, "one GPU is not enough for the peak"
 
-def break_even_hours(capex: float, resale: float, life_years: int,
-                     watts: float, tariff_per_kwh: float, rent_per_hour: float,
-                     hosting_per_month: float = 0.0) -> float:
-    fixed = (capex - resale) / (life_years * 12) + hosting_per_month
-    marginal = (watts / 1000.0) * tariff_per_kwh
-    return float("inf") if rent_per_hour <= marginal else fixed / (rent_per_hour - marginal)
+always_on = 24 * PRICE
+print(f"\n(a) always on:           ${always_on:6.2f}/day, utilisation {total / (24 * cap_k):5.1%}, ${always_on / total * 1000:6.2f} per million tokens")
 
-def spot_useful_fraction(lam: float, ckpt_h: float, restart_h: float) -> float:
-    return 1.0 / (1.0 + lam * (ckpt_h / 2.0 + restart_h))
+busy_s = sum(d / cap_k * 3600 for d in demand_k)                   # seconds of full-speed work, billed per second
+wakes = sum(1 for i, d in enumerate(demand_k) if d > 0 and (i == 0 or demand_k[i - 1] == 0))
+scale = (busy_s + wakes * COLD_START_S) * PRICE / 3600
+print(f"(b) start on demand:     ${scale:6.2f}/day, {wakes} wake-up(s) x {COLD_START_S:.0f} s of loading billed, ${scale / total * 1000:6.2f} per million tokens")
+
+print("\nsensitivity: cost per million tokens of an always-on GPU as utilisation falls")
+for u in (1.0, 0.5, 0.25, 0.10, 0.05):
+    print(f"  utilisation {u:>5.0%}: ${PRICE / (TPS * 3600 * u) * 1e6:7.2f} per million tokens")
+```
+
+```text
+capacity of one GPU: 4,190k tokens/hour; demand over the day: 21,820k tokens; peak hour 3,400k (81% of capacity)
+
+(a) always on:           $ 33.36/day, utilisation 21.7%, $  1.53 per million tokens
+(b) start on demand:     $  7.25/day, 1 wake-up(s) x 40 s of loading billed, $  0.33 per million tokens
+
+sensitivity: cost per million tokens of an always-on GPU as utilisation falls
+  utilisation  100%: $   0.33 per million tokens
+  utilisation   50%: $   0.66 per million tokens
+  utilisation   25%: $   1.33 per million tokens
+  utilisation   10%: $   3.32 per million tokens
+  utilisation    5%: $   6.63 per million tokens
+```
+
+**Reading it.** Always on, the GPU costs $33.36 per day and is busy 21.7 percent of the time, so each million tokens costs $1.53. Starting it on demand and paying per second, the same tokens cost $7.25 per day, or $0.33 per million tokens: 4.6 times less, which is the inverse of the utilisation. The sensitivity table at the bottom is the general statement: cost per token is proportional to `1 / utilisation`, so a card at 5 percent utilisation costs 20 times as much per token as one at 100 percent.
+
+**What this example does not show.** The on-demand line is an optimistic bound. It assumes the work is batched perfectly within each hour, that nobody waits while the 40-second load happens, and that there is one wake-up in the whole day; real traffic has bursts and needs warm capacity to answer the first request quickly. The honest conclusion is the direction and the size of the effect, not the $7.25.
+
+---
+
+## 3. Runnable Python Example
+
+Four standard-library programs, each a short model with its assumptions in the header. They are small on purpose: the point of each is a formula you can change.
+
+### Program A: dollars per million tokens, by card and batch size (`cost_model.py`)
+
+Prices are the RunPod page's, bandwidths are the vendor pages' from lesson 12, and the throughput is the memory-bound bound multiplied by an efficiency `e` that you choose. The fit rule is lesson 12's (10 percent overhead and a 1 GB reserve), so a card that cannot hold 32 sequences prints "does not fit".
+
+```python
+# cost_model.py - dollars per million generated tokens = price per hour / (tokens per second x 3600) x 1e6.
+# Prices: RunPod pricing page, read 2026-12-24 (USD per GPU-hour as printed; Secure Cloud was the only tier listed).
+# Bandwidths: the vendor pages read the same day (lesson 12). Throughput is an UPPER BOUND, not a benchmark:
+#   one decode step reads every weight byte once and every sequence's KV cache once, so with n sequences
+#   tokens/s = n / ((W + n * KV) / bandwidth), then multiplied by an efficiency factor e that you choose.
+W_GB = 16.06                      # Llama 3 8B in bf16 (lesson 12)
+KV_GB = 0.268                     # KV cache of one 2048-token sequence (128 KiB per token)
+OVERHEAD, RESERVE = 0.10, 1.0     # same fit rule as lesson 12
+
+CARDS = {                         # name: (price $/h, memory GB, bandwidth GB/s)
+    "RTX 4090":    (0.89,  24, 1008),
+    "RTX 5090":    (1.39,  32, 1792),
+    "RTX PRO 6000": (2.69, 96, 1792),
+    "L40S":        (1.09,  48,  864),
+    "A100 PCIe":   (2.09,  80, 1935),
+    "A100 SXM":    (2.19,  80, 2039),
+    "H100 NVL":    (3.19,  94, 3900),
+    "H100 SXM":    (4.39,  80, 3350),
+    "H200":        (5.29, 141, 4800),
+}
+
+
+def tokens_per_second(bw, n, e):
+    return e * n / ((W_GB + n * KV_GB) / bw)
+
+
+def fits(mem, n):
+    return (W_GB + n * KV_GB) * (1 + OVERHEAD) <= mem - RESERVE
+
+
+def usd_per_million(price, tps):
+    return price / (tps * 3600) * 1e6
+
 
 if __name__ == "__main__":
-    for busy in (1.0, 0.6, 0.3, 0.1):
-        print(f"busy={busy:4.0%} -> ${cost_per_million_tokens(2.00, 1000, busy):.3f} / 1M tokens")
-    h_star = break_even_hours(8000, 2000, 3, 450, 0.15, 1.50)
-    print(f"Break-even H* = {h_star:.1f} h/month ({h_star / 730:.1%})")
-    f = spot_useful_fraction(0.20, 0.5, 0.10)
-    print(f"Spot f={f:.3f}, effective rate=${0.80 / f:.3f}/useful h")
+    for e in (1.0, 0.5):
+        print(f"\nefficiency e = {e}: dollars per million generated tokens (Llama 3 8B bf16, 2048-token contexts)")
+        print(f"  {'card':<13}{'$/h':>6} | {'n=1':>8}{'tok/s':>8} | {'n=32':>8}{'tok/s':>8}")
+        for name, (price, mem, bw) in CARDS.items():
+            cells = []
+            for n in (1, 32):
+                if fits(mem, n):
+                    tps = tokens_per_second(bw, n, e)
+                    cells.append(f"{usd_per_million(price, tps):>8.2f}{tps:>8.0f}")
+                else:
+                    cells.append(f"{'does not fit':>16}")
+            print(f"  {name:<13}{price:>6.2f} | {cells[0]} | {cells[1]}")
 ```
-
-<!-- slide -->
-
-### C#: Cloud GPU Unit Economics Calculator
-
-```csharp
-using System;
-
-public static class CloudGpuEconomics
-{
-    public static double CostPerMillionTokens(
-        double pricePerHour, double tokensPerSec, double busyFraction = 1.0, double usefulFraction = 1.0)
-    {
-        double tokensPerHour = tokensPerSec * 3600.0 * busyFraction * usefulFraction;
-        return (pricePerHour / tokensPerHour) * 1e6;
-    }
-
-    public static double BreakEvenHours(
-        double capex, double resale, int lifeYears, double watts,
-        double tariffPerKwh, double rentPerHour, double hostingPerMonth = 0.0)
-    {
-        double fixedMonthly = (capex - resale) / (lifeYears * 12.0) + hostingPerMonth;
-        double marginalHour = (watts / 1000.0) * tariffPerKwh;
-        return rentPerHour <= marginalHour ? double.PositiveInfinity : fixedMonthly / (rentPerHour - marginalHour);
-    }
-
-    public static double SpotUsefulFraction(double lamPerHr, double ckptH, double restartH)
-        => 1.0 / (1.0 + lamPerHr * (ckptH / 2.0 + restartH));
-
-    public static void Main()
-    {
-        // ILLUSTRATIVE placeholder inputs only
-        foreach (var busy in new[] { 1.0, 0.6, 0.3, 0.1 })
-            Console.WriteLine($"busy={busy:P0} -> ${CostPerMillionTokens(2.00, 1000, busy):F3} / 1M tokens");
-
-        double hStar = BreakEvenHours(8000, 2000, 3, 450, 0.15, 1.50);
-        Console.WriteLine($"Break-even H* = {hStar:F1} h/month ({hStar / 730.0:P1})");
-
-        double f = SpotUsefulFraction(0.20, 0.5, 0.10);
-        Console.WriteLine($"Spot f={f:F3}, effective rate=${0.80 / f:F3}/useful h");
-    }
-}
-```
-
-````
-
-### Verified Reference Calculations (Python 3.13)
-
-All five blocks use standard-library Python 3.13 with placeholder inputs so every number can be checked by hand.
-
-#### 1. Cost per Million Tokens vs. Utilization
-
-```python
-# ILLUSTRATIVE inputs only. None of these are real provider prices or measured throughputs.
-
-def cost_per_million_tokens(price_per_hour, tokens_per_second, busy_fraction=1.0):
-    """$ per 1M generated tokens = price_per_hour / tokens_per_hour * 1e6,
-    where tokens_per_hour counts only the hours you actually pay for AND keep busy."""
-    tokens_per_hour = tokens_per_second * 3600 * busy_fraction
-    return price_per_hour / tokens_per_hour * 1e6
-
-PRICE = 2.00      # ILLUSTRATIVE $/hour for one GPU
-TPS = 1000        # ILLUSTRATIVE tokens/second at your serving batch size
-
-print(f"price ${PRICE:.2f}/h, throughput {TPS} tok/s")
-for busy in (1.00, 0.60, 0.30, 0.10):
-    c = cost_per_million_tokens(PRICE, TPS, busy)
-    print(f"  busy {busy:>4.0%}  ->  ${c:7.3f} per 1M tokens")
-```
-
-**Expected Output:**
 
 ```text
-price $2.00/h, throughput 1000 tok/s
-  busy 100%  ->  $  0.556 per 1M tokens
-  busy  60%  ->  $  0.926 per 1M tokens
-  busy  30%  ->  $  1.852 per 1M tokens
-  busy  10%  ->  $  5.556 per 1M tokens
+
+efficiency e = 1.0: dollars per million generated tokens (Llama 3 8B bf16, 2048-token contexts)
+  card            $/h |      n=1   tok/s |     n=32   tok/s
+  RTX 4090       0.89 |     4.00      62 |     does not fit
+  RTX 5090       1.39 |     3.52     110 |     0.17    2328
+  RTX PRO 6000   2.69 |     6.81     110 |     0.32    2328
+  L40S           1.09 |     5.72      53 |     0.27    1122
+  A100 PCIe      2.09 |     4.90     119 |     0.23    2513
+  A100 SXM       2.19 |     4.87     125 |     0.23    2648
+  H100 NVL       3.19 |     3.71     239 |     0.17    5066
+  H100 SXM       4.39 |     5.94     205 |     0.28    4351
+  H200           5.29 |     5.00     294 |     0.24    6235
+
+efficiency e = 0.5: dollars per million generated tokens (Llama 3 8B bf16, 2048-token contexts)
+  card            $/h |      n=1   tok/s |     n=32   tok/s
+  RTX 4090       0.89 |     8.01      31 |     does not fit
+  RTX 5090       1.39 |     7.04      55 |     0.33    1164
+  RTX PRO 6000   2.69 |    13.62      55 |     0.64    1164
+  L40S           1.09 |    11.44      26 |     0.54     561
+  A100 PCIe      2.09 |     9.80      59 |     0.46    1257
+  A100 SXM       2.19 |     9.74      62 |     0.46    1324
+  H100 NVL       3.19 |     7.42     119 |     0.35    2533
+  H100 SXM       4.39 |    11.89     103 |     0.56    2176
+  H200           5.29 |    10.00     147 |     0.47    3117
 ```
 
-> [!NOTE]
-> **Check It by Hand**  
-> At 100% busy, $1{,}000\text{ tok/s} \times 3{,}600 = 3{,}600{,}000\text{ tokens/hour}$, so $\$2.00$ divided by $3.6 \times 10^6$ times $10^6$ equals **\$0.5556** per million tokens (`0.556`). At 30% busy, tokens/hour drops to $1{,}080{,}000$ and cost jumps to **\$1.8519** per million tokens—the identical GPU at the identical sticker rate costs $3.33\times$ more per token because 70% of paid hours sat idle.
+**What the output shows.** At one sequence the cost is $3.52 to $6.81 per million tokens at the bound, from the cheapest to the dearest card, a spread of less than 2 times across cards whose hourly prices differ by almost 6 times ($0.89 for the RTX 4090 to $5.29 for the H200). At 32 sequences every card that fits costs $0.17 to $0.32: a drop of about 21 times for every one of them, from batching alone. The hourly price decided much less than the batch size. Two cards stand out for the reason that the price tracks the bandwidth: the RTX 5090 and the H100 NVL both reach $0.17 per million tokens at the bound, one with 1,792 GB/s at $1.39 and one with 3,900 GB/s at $3.19. The RTX 4090 does not appear at 32 sequences because its 24 GB cannot hold 16.06 GB of weights plus 32 caches of 0.27 GB with the overhead: a Gate 1 failure that no price can fix. With `e = 0.5` every figure doubles and the ranking does not change, which is a useful property: the ranking is a statement about bandwidth per dollar, the level is a statement about your engine.
 
-#### 2. Batching: Throughput and Cost as Batch Size Grows (Estimate)
+### Program B: renting against owning (`rent_vs_buy.py`)
 
 ```python
-# ESTIMATE with ILLUSTRATIVE inputs: a memory-bound decode model of throughput vs batch size.
-W_GB = 14.0        # weights read once per decode step (7B params x 2 bytes)
-KV_GB = 1.0        # KV cache per sequence at the context length you serve (assumption)
-BW_GBS = 1000.0    # memory bandwidth (assumption)
-COMPUTE_CAP = 5000 # tokens/s the arithmetic units could sustain (assumption)
-VRAM_GB = 80.0     # card memory; 90% treated as usable
-PRICE = 2.00       # $/hour (assumption)
-
-max_batch = int((0.9 * VRAM_GB - W_GB) // KV_GB)
-print(f"max batch that fits in memory: {max_batch}")
-print(f"{'batch':>5} {'step ms':>8} {'tok/s':>8} {'$/1M tok':>9}")
-for b in (1, 2, 4, 8, 16, 32, max_batch):
-    step_s = (W_GB + b * KV_GB) / BW_GBS          # bytes moved per step / bandwidth
-    tps = min(b / step_s, COMPUTE_CAP)            # b tokens per step, capped by compute
-    cost = PRICE / (tps * 3600) * 1e6
-    print(f"{b:>5} {step_s*1000:>8.1f} {tps:>8.0f} {cost:>9.2f}")
+# rent_vs_buy.py - when does owning beat renting? The PURCHASE PRICES below are hypothetical and are not any product's price.
+RENT = 0.89                         # $/h, RTX 4090 pod on the RunPod page read 2026-12-24
+WATTS, KWH_PRICE = 450, 0.15        # board power from the NVIDIA page; the electricity price is a HYPOTHETICAL placeholder
+power_per_hour = WATTS / 1000 * KWH_PRICE
+saving = RENT - power_per_hour      # what each hour of use on your own card saves, ignoring cooling, space, host and failures
+print(f"renting costs ${RENT:.2f}/h; electricity at the card's full board power costs ${power_per_hour:.4f}/h; saving per hour of use ${saving:.4f}")
+print(f"\n{'purchase price (hypothetical)':>30}{'break-even hours':>18}{'months at 730 h':>17}{'months at 25% duty':>20}")
+for p in (1500, 3000, 6000):
+    h = p / saving
+    print(f"{'$' + format(p, ','):>30}{h:>18,.0f}{h / 730:>17.1f}{h / (730 * 0.25):>20.1f}")
+print("\nbreak-even hours = purchase price / (rent per hour - electricity per hour); it ignores the host machine, cooling, space, failures, resale value and your time")
 ```
-
-**Expected Output:**
 
 ```text
-max batch that fits in memory: 58
-batch  step ms    tok/s  $/1M tok
-    1     15.0       67      8.33
-    2     16.0      125      4.44
-    4     18.0      222      2.50
-    8     22.0      364      1.53
-   16     30.0      533      1.04
-   32     46.0      696      0.80
-   58     72.0      806      0.69
+renting costs $0.89/h; electricity at the card's full board power costs $0.0675/h; saving per hour of use $0.8225
+
+ purchase price (hypothetical)  break-even hours  months at 730 h  months at 25% duty
+                        $1,500             1,824              2.5                10.0
+                        $3,000             3,647              5.0                20.0
+                        $6,000             7,295             10.0                40.0
+
+break-even hours = purchase price / (rent per hour - electricity per hour); it ignores the host machine, cooling, space, failures, resale value and your time
 ```
 
-> [!NOTE]
-> **Check It by Hand**  
-> At batch 1: step $= (14 + 1)\text{ GB} / 1000\text{ GB/s} = 15.0\text{ ms}$, giving $66.7\text{ tok/s} = 240{,}000\text{ tokens/hour}$, so **\$2.00** / $240{,}000 \times 10^6$ = **\$8.33**. At batch 32: step $= (14 + 32) / 1000 = 46.0\text{ ms}$, yielding $695.7\text{ tok/s} = 2{,}504{,}348\text{ tokens/hour}$ and **\$0.80** per million tokens. Step time grew $3.1\times$ while emitted tokens grew $32\times$. Memory capacity (`batch = 58`) caps the curve before the compute ceiling is ever reached.
+The rent is the RunPod RTX 4090 price ($0.89 per hour) and the electricity uses the card's 450 W total graphics power from the NVIDIA page and a placeholder price per kWh. The purchase prices are hypothetical: I did not read a retail price in this session. The structure is what matters. The break-even is a number of hours of use, `price / (rent - electricity)`, and the number of months depends on how many hours per month you really use the card: at 25 percent duty a $3,000 purchase takes 20 months to break even where full-time use takes 5. Break-even also ignores the computer around the card, cooling, space, failures, resale value and the licence question of lesson 12, which says a GeForce card should not be placed in a datacenter.
 
-#### 3. Rent Versus Buy
+### Program C: when does an interruptible machine pay? (`spot.py`)
+
+Every input marked `(H)` is hypothetical. The model is a standard one: checkpoint every `T` hours at a cost of `c` hours, lose half an interval of work per interruption on average, pay `R` hours to restart. The useful fraction of the paid time is `f(T) = 1 / (1 + c/T + lam x (T/2 + R))`, and the best `T` is `sqrt(2c / lam)`. The program checks that formula against a brute-force search.
 
 ```python
-# ILLUSTRATIVE inputs only.
-HOURS_PER_MONTH = 730          # 8760 / 12
+# spot.py - is a discounted, interruptible GPU cheaper per USEFUL hour? Every input marked (H) is HYPOTHETICAL.
+#
+# Model: you checkpoint every T hours at a cost of c hours; interruptions arrive at rate lam per hour (H);
+# after one, you lose on average T/2 of work and pay R hours to restart. Useful fraction of paid time:
+#   f(T) = 1 / (1 + c/T + lam * (T/2 + R))          overhead per hour = c/T + lam*T/2 + lam*R
+# The T that minimises it is T* = sqrt(2c/lam) (Young's rule of thumb); the code checks that numerically.
+import math
 
-def own_monthly_fixed(capex, resale, life_years, hosting_per_month=0.0):
-    """Cost of owning that does not depend on how much you use the card."""
-    return (capex - resale) / (life_years * 12) + hosting_per_month
+STATE_GB = 16 * 7                                   # model state of a 7B model with mixed-precision Adam: 16 bytes/parameter
+WRITE_GBS = 1.0                                     # (H) checkpoint write speed
+c = STATE_GB / WRITE_GBS / 3600                     # hours to write one checkpoint
+R = (STATE_GB / WRITE_GBS + 60) / 3600              # (H) restart: read the state back at the same speed + 60 s of start-up
+ON_DEMAND = 4.39                                    # $/h, H100 SXM, RunPod page read 2026-12-24
+DISCOUNT = 0.60                                     # (H) the pages only give ceilings: AWS "up to 90%", Google "up to 91%"
+print(f"checkpoint = {STATE_GB} GB -> {c * 3600:.0f} s to write at {WRITE_GBS} GB/s; restart {R * 3600:.0f} s")
+print(f"AWS gives a 2-minute warning, Google a best-effort 30 s: a notice-time checkpoint fits only if {c * 3600:.0f} s < 120 s (AWS) -> {c * 3600 < 120}; "
+      f"< 30 s (Google) -> {c * 3600 < 30}")
 
-def own_marginal_per_hour(watts, tariff_per_kwh, overhead=1.0):
-    """Electricity for an hour of actual use. overhead=1.0 means no cooling/PSU loss."""
-    return watts / 1000 * tariff_per_kwh * overhead
 
-def break_even_hours(fixed_per_month, own_per_hour, rent_per_hour):
-    """Rent costs r*H, own costs F + m*H  =>  H* = F / (r - m)."""
-    if rent_per_hour <= own_per_hour:
-        return float("inf")
-    return fixed_per_month / (rent_per_hour - own_per_hour)
+def f(T, lam):
+    return 1 / (1 + c / T + lam * (T / 2 + R))
 
-CAPEX, RESALE, LIFE = 8000.0, 2000.0, 3     # ILLUSTRATIVE: card + share of the machine
-F = own_monthly_fixed(CAPEX, RESALE, LIFE)
-M = own_marginal_per_hour(450, 0.15)        # ILLUSTRATIVE: 450 W at $0.15/kWh
-R = 1.50                                    # ILLUSTRATIVE rental $/hour for a comparable GPU
 
-h = break_even_hours(F, M, R)
-print(f"fixed ownership cost   F = (({CAPEX:.0f} - {RESALE:.0f}) / ({LIFE} x 12)) = ${F:.2f}/month")
-print(f"marginal power cost    m = 0.450 kW x $0.15 = ${M:.4f}/hour")
-print(f"rental                 r = ${R:.2f}/hour")
-print(f"break-even             H* = F / (r - m) = {h:.1f} hours/month = {h/HOURS_PER_MONTH:.1%} of the month")
-for hours in (50, 100, h, 200, 400, 730):
-    rent = R * hours
-    own = F + M * hours
-    print(f"  use {hours:>6.1f} h/month: rent ${rent:8.2f}  own ${own:8.2f}  cheaper: {'rent' if rent < own - 0.005 else ('own' if own < rent - 0.005 else 'tie')}")
+print(f"\n{'interrupts/h (H)':>16}{'T* (Young)':>12}{'T* (search)':>13}{'useful fraction':>17}{'$ per useful hour':>19}{'vs on-demand':>14}")
+for lam in (0.05, 0.2, 0.5, 1.0):
+    t_young = math.sqrt(2 * c / lam)
+    t_best = max((k / 1000 for k in range(1, 20000)), key=lambda T: f(T, lam))
+    frac = f(t_best, lam)
+    cost = ON_DEMAND * (1 - DISCOUNT) / frac
+    print(f"{lam:>16.2f}{t_young * 60:>10.1f} m{t_best * 60:>11.1f} m{frac:>17.3f}{cost:>19.2f}{cost / ON_DEMAND:>13.0%}")
+print(f"\nspot price at a {DISCOUNT:.0%} discount = ${ON_DEMAND * (1 - DISCOUNT):.2f}/h; spot only wins while (1 - discount) / useful fraction < 1")
 ```
-
-**Expected Output:**
 
 ```text
-fixed ownership cost   F = ((8000 - 2000) / (3 x 12)) = $166.67/month
-marginal power cost    m = 0.450 kW x $0.15 = $0.0675/hour
-rental                 r = $1.50/hour
-break-even             H* = F / (r - m) = 116.3 hours/month = 15.9% of the month
-  use   50.0 h/month: rent $   75.00  own $  170.04  cheaper: rent
-  use  100.0 h/month: rent $  150.00  own $  173.42  cheaper: rent
-  use  116.3 h/month: rent $  174.52  own $  174.52  cheaper: tie
-  use  200.0 h/month: rent $  300.00  own $  180.17  cheaper: own
-  use  400.0 h/month: rent $  600.00  own $  193.67  cheaper: own
-  use  730.0 h/month: rent $ 1095.00  own $  215.94  cheaper: own
+checkpoint = 112 GB -> 112 s to write at 1.0 GB/s; restart 172 s
+AWS gives a 2-minute warning, Google a best-effort 30 s: a notice-time checkpoint fits only if 112 s < 120 s (AWS) -> True; < 30 s (Google) -> False
+
+interrupts/h (H)  T* (Young)  T* (search)  useful fraction  $ per useful hour  vs on-demand
+            0.05      66.9 m       67.0 m            0.945               1.86          42%
+            0.20      33.5 m       33.5 m            0.892               1.97          45%
+            0.50      21.2 m       21.2 m            0.833               2.11          48%
+            1.00      15.0 m       14.9 m            0.771               2.28          52%
+
+spot price at a 60% discount = $1.76/h; spot only wins while (1 - discount) / useful fraction < 1
 ```
 
-> [!NOTE]
-> **Check Break-Even by Hand**  
-> Fixed cost $F = (8000 - 2000) / 36 =$ **\$166.67/month**. Marginal power $m = 0.450\text{ kW} \times$ **\$0.15** = **\$0.0675/hour**. Thus $H^* = 166.67 / (1.50 - 0.0675) = 116.35\text{ hours}$ ($15.9\%$ of a 730-hour month). At 200 hours/month: renting costs $200 \times$ **\$1.50** = **\$300.00**, while owning costs **\$166.67** + $200 \times$ **\$0.0675** = **\$180.17**.
+**What the output shows.** The formula and the search agree to the minute (66.9 and 67.0 minutes at 0.05 interruptions per hour, 14.9 and 15.0 minutes at one per hour). A 60 percent discount (hypothetical; the AWS and Google pages I read give ceilings of "up to 90%" and "up to 91%", not typical values) gives $1.76 per hour against $4.39 on demand, and after the lost work and restarts the cost per useful hour is $1.86 to $2.28, or 42 to 52 percent of on demand. The discount survives, but it shrinks as the interruption rate rises, and it would vanish for a job that cannot checkpoint. The first two lines of the output are the practical point: a 112 GB state (16 bytes per parameter for a 7B model with mixed-precision Adam) written at an assumed 1 GB/s takes 112 seconds, which fits inside AWS's two-minute notice and not inside Google's 30-second best-effort shutdown. Write it at the 0.19 to 0.38 GB/s this laptop's disk reached in the cold-start runs of section 4 and it takes 295 to 590 seconds: it would not fit either, which is why spot training writes checkpoints on a schedule and treats the notice as a bonus.
 
-#### 4. Spot Capacity with Interruptions, Idle Time, and Weight Load Time
+### Program D: renting against a per-token API (`api_vs_rent.py`)
 
 ```python
-# ILLUSTRATIVE inputs only.
-
-def spot_useful_fraction(interruptions_per_hour, checkpoint_every_h, restart_h):
-    """First-order model: each interruption wastes half a checkpoint interval of work plus a restart.
-    f = 1 / (1 + lam * (T/2 + R)).  Only trustworthy while lam * T is well below 1."""
-    return 1 / (1 + interruptions_per_hour * (checkpoint_every_h / 2 + restart_h))
-
-ON_DEMAND = 2.00   # ILLUSTRATIVE $/h
-SPOT = 0.80        # ILLUSTRATIVE $/h
-
-print(f"on-demand ${ON_DEMAND:.2f}/h, spot ${SPOT:.2f}/h  ->  spot wins when spot / f < on-demand,"
-      f" i.e. when f > {SPOT/ON_DEMAND:.2f}")
-print(f"{'lam /h':>7} {'ckpt h':>7} {'restart h':>10} {'lam*T':>6} {'f':>6} {'spot $/useful h':>16}  winner")
-for lam, ckpt, restart in ((0.05, 0.5, 0.10), (0.20, 0.5, 0.10), (0.20, 2.0, 0.25), (0.20, 24.0, 0.25)):
-    f = spot_useful_fraction(lam, ckpt, restart)
-    eff = SPOT / f
-    print(f"{lam:>7.2f} {ckpt:>7.1f} {restart:>10.2f} {lam*ckpt:>6.2f} {f:>6.3f} {eff:>16.3f}  "
-          f"{'spot' if eff < ON_DEMAND else 'on-demand'}")
-
-busy = (8 * 5) / (24 * 7)
-print(f"\nalways-on dev box, 8 h/day x 5 days/week: busy = 40/168 = {busy:.3f}; "
-      f"${ON_DEMAND:.2f}/h costs ${ON_DEMAND / busy:.2f} per useful hour")
-
-print("\nGPU time spent loading weights before the first token (cost at on-demand price):")
-for gb, gbps in ((16, 0.5), (140, 0.5), (140, 2.0)):
-    secs = gb / gbps
-    print(f"  {gb:>4} GB at {gbps:.1f} GB/s: {secs/60:5.1f} min = ${ON_DEMAND * secs / 3600:.3f}")
+# api_vs_rent.py - the break-even utilisation of a rented GPU against a per-token API price.
+# This compares PRICES only. The two products are different models with different quality; that comparison is not made here.
+# API price: Anthropic pricing page read 2026-12-24, Claude Haiku 5.5 (prompts up to 100,000 tokens): $0.50 per million output tokens,
+#            $0.25 with the Batch API (the page says 50 percent off). Input tokens are ignored here.
+# GPU: RTX 5090 pod at $1.39/h (RunPod page, 2026-12-24); throughput 1,164 tok/s = lesson bound for 32 sequences at e = 0.5.
+HOURS_PER_MONTH = 730                     # a convention (8,760 h / 12)
+PRICE_H, TPS = 1.39, 1164
+monthly = PRICE_H * HOURS_PER_MONTH
+capacity_mtok = TPS * 3600 * HOURS_PER_MONTH / 1e6
+print(f"always-on rental: ${monthly:,.2f}/month; capacity at 100% busy: {capacity_mtok:,.0f} million tokens/month")
+for name, api in (("API standard $0.50/MTok", 0.50), ("API batch $0.25/MTok", 0.25)):
+    breakeven = monthly / api                                   # million tokens per month at which the API bill equals the rental
+    print(f"  vs {name}: break-even at {breakeven:,.0f} MTok/month = {breakeven / capacity_mtok:.0%} of the GPU's capacity "
+          f"({breakeven * 1e6 / (HOURS_PER_MONTH * 3600):,.0f} tok/s on average)")
+print("below that utilisation the API is cheaper per token at these prices; above it the rented GPU is, if it really sustains the assumed throughput")
 ```
-
-**Expected Output:**
 
 ```text
-on-demand $2.00/h, spot $0.80/h  ->  spot wins when spot / f < on-demand, i.e. when f > 0.40
- lam /h  ckpt h  restart h  lam*T      f  spot $/useful h  winner
-   0.05     0.5       0.10   0.03  0.983            0.814  spot
-   0.20     0.5       0.10   0.10  0.935            0.856  spot
-   0.20     2.0       0.25   0.40  0.800            1.000  spot
-   0.20    24.0       0.25   4.80  0.290            2.760  on-demand
-
-always-on dev box, 8 h/day x 5 days/week: busy = 40/168 = 0.238; $2.00/h costs $8.40 per useful hour
-
-GPU time spent loading weights before the first token (cost at on-demand price):
-    16 GB at 0.5 GB/s:   0.5 min = $0.018
-   140 GB at 0.5 GB/s:   4.7 min = $0.156
-   140 GB at 2.0 GB/s:   1.2 min = $0.039
+always-on rental: $1,014.70/month; capacity at 100% busy: 3,059 million tokens/month
+  vs API standard $0.50/MTok: break-even at 2,029 MTok/month = 66% of the GPU's capacity (772 tok/s on average)
+  vs API batch $0.25/MTok: break-even at 4,059 MTok/month = 133% of the GPU's capacity (1,544 tok/s on average)
+below that utilisation the API is cheaper per token at these prices; above it the rented GPU is, if it really sustains the assumed throughput
 ```
 
-#### 5. Egress and Storage in the Monthly Bill
-
-```python
-# ILLUSTRATIVE inputs only: round placeholder rates, NOT any provider's prices.
-GPU_RATE = 2.00          # $/GPU-hour
-STORAGE_RATE = 0.10      # $/GB-month for block/object storage (placeholder)
-EGRESS_RATE = 0.10       # $/GB sent out to the internet (placeholder)
-
-def monthly_bill(gpu_hours, stored_gb, egress_gb):
-    compute = gpu_hours * GPU_RATE
-    storage = stored_gb * STORAGE_RATE      # billed every hour of the month, even with the GPU stopped
-    egress = egress_gb * EGRESS_RATE
-    return compute, storage, egress
-
-scenarios = {
-    "occasional experiments": dict(gpu_hours=40,  stored_gb=600, egress_gb=20),
-    "daily batch job":        dict(gpu_hours=200, stored_gb=600, egress_gb=500),
-    "always-on endpoint":     dict(gpu_hours=730, stored_gb=600, egress_gb=3000),
-}
-print(f"{'scenario':<24}{'compute':>9}{'storage':>9}{'egress':>9}{'total':>9}  non-compute share")
-for name, kw in scenarios.items():
-    c, s, e = monthly_bill(**kw)
-    total = c + s + e
-    print(f"{name:<24}{c:>9.2f}{s:>9.2f}{e:>9.2f}{total:>9.2f}  {(s + e) / total:>7.1%}")
-```
-
-**Expected Output:**
-
-```text
-scenario                  compute  storage   egress    total  non-compute share
-occasional experiments      80.00    60.00     2.00   142.00    43.7%
-daily batch job            400.00    60.00    50.00   510.00    21.6%
-always-on endpoint        1460.00    60.00   300.00  1820.00    19.8%
-```
-
-At low GPU usage (`40 h/month`), persistent storage alone causes non-compute lines to consume nearly 44% of the invoice because disk capacity never shrinks when GPUs power down.
+The API price is the Anthropic pricing page's for Claude Haiku 5.5 on prompts up to 100,000 tokens, $0.50 per million output tokens, and half that with the Batch API, read on 2026-12-24. This compares prices and nothing else: an 8B open model and a hosted frontier-family model are different products, and the program does not claim they are interchangeable. Under these assumptions an always-on RTX 5090 pod at $1,014.70 per month matches the standard API price when it generates 2,029 million output tokens a month, 66 percent of its assumed capacity; against the batch price the break-even is above 100 percent of the capacity, so the rental cannot win on price alone. Input tokens, quality, engineering time and your own utilisation are all outside this arithmetic, and each of them can move the answer more than the dollar figures.
 
 ---
 
-## 5. Practical Hands-On Verification & CLI Workflows
+## 4. Practical CLI Workflows
 
-### Verification 1: Sensitivity Check on Utilization & Break-Even
+### Workflow 1: price the cold start on a machine you can touch
 
-Run this Python CLI verification locally to observe how utilization from 30% to 80% drives cost per million tokens down by 62.5%:
+Every time a serverless or scaled-to-zero GPU wakes up it pays for loading weights. This program times the pieces on a real checkpoint, the Qwen2.5-0.5B-Instruct `model.safetensors` (988 MB, bf16) from the local Hugging Face cache: writing 1 GiB to disk with a sync, reading the file, turning the bytes into CPU tensors and copying them to the GPU. It needs PyTorch with CUDA and `safetensors`, so it is a plain block. The three runs below are **this machine, a laptop SSD and the RTX PRO 500 laptop GPU, 2026-12-24**, run one after another; another program held some of the GPU's memory during the runs.
+
+```python
+# coldstart.py - the pieces of a cold start on this machine, timed one by one:
+#   1) writing 1 GiB to disk with fsync, 2) reading a real checkpoint file (Qwen2.5-0.5B-Instruct, bf16 safetensors),
+#   3) turning it into tensors in CPU memory, 4) copying the tensors to the GPU.
+import glob, os, tempfile, time
+import torch
+from safetensors.torch import load
+
+path = glob.glob(os.path.expanduser("~/.cache/huggingface/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/*/model.safetensors"))[0]
+size = os.path.getsize(path)
+torch.zeros(1, device="cuda"); torch.cuda.synchronize()              # pay the CUDA start-up before any timing
+
+
+def gbs(nbytes, seconds):
+    return f"{seconds:6.2f} s = {nbytes / seconds / 1e9:5.2f} GB/s"
+
+
+block = os.urandom(64 * 2**20)
+with tempfile.NamedTemporaryFile(delete=True) as f:
+    t = time.perf_counter()
+    for _ in range(16):
+        f.write(block)
+    f.flush(); os.fsync(f.fileno())
+    print("write 1 GiB + fsync     :", gbs(2**30, time.perf_counter() - t))
+
+t = time.perf_counter(); raw = open(path, "rb").read(); t_read = time.perf_counter() - t
+print(f"read the {size / 1e6:.0f} MB file     :", gbs(size, t_read))
+t = time.perf_counter(); tensors = load(raw); t_cpu = time.perf_counter() - t
+print("bytes -> CPU tensors    :", gbs(size, t_cpu))
+t = time.perf_counter()
+on_gpu = {k: v.to("cuda") for k, v in tensors.items()}
+torch.cuda.synchronize(); t_gpu = time.perf_counter() - t
+print(f"CPU -> GPU, {len(on_gpu)} tensors:", gbs(size, t_gpu))
+print(f"total {t_read + t_cpu + t_gpu:.2f} s for {size / 1e6:.0f} MB; on the card: {torch.cuda.memory_allocated() / 1e6:.0f} MB")
+```
+
+```text
+write 1 GiB + fsync     :   5.52 s =  0.19 GB/s
+read the 988 MB file     :   0.99 s =  1.00 GB/s
+bytes -> CPU tensors    :   0.91 s =  1.09 GB/s
+CPU -> GPU, 290 tensors:   0.60 s =  1.64 GB/s
+total 2.50 s for 988 MB; on the card: 996 MB
+
+write 1 GiB + fsync     :   3.13 s =  0.34 GB/s
+read the 988 MB file     :   1.05 s =  0.94 GB/s
+bytes -> CPU tensors    :   0.97 s =  1.02 GB/s
+CPU -> GPU, 290 tensors:   0.41 s =  2.42 GB/s
+total 2.43 s for 988 MB; on the card: 996 MB
+
+write 1 GiB + fsync     :   2.81 s =  0.38 GB/s
+read the 988 MB file     :   1.36 s =  0.72 GB/s
+bytes -> CPU tensors    :   0.87 s =  1.13 GB/s
+CPU -> GPU, 290 tensors:   0.39 s =  2.54 GB/s
+total 2.63 s for 988 MB; on the card: 996 MB
+```
+
+The whole path from disk to GPU took 2.4 to 2.6 seconds for 988 MB in these three runs: about 2.5 to 2.7 seconds per GB, which is where the 40 seconds for 16.06 GB in `utilization.py` come from (16.06 x 2.5). Two honest limits. First, an earlier version of this script that let `safetensors` load straight to the GPU took 2.8, 9.7 and 22.1 seconds in three runs, so this kind of number varies a lot between runs on a busy laptop; I show the version that separates the stages and was steady, and I do not claim either is typical of a cloud machine. Second, a cloud disk and a datacenter network have different rates. Measure your own, then use the per-GB figure in `utilization.py`.
+
+### Workflow 2: read an interruption notice on a spot machine
+
+The AWS documentation for Spot Instance interruption notices (read 2026-12-24) says the notice is issued two minutes before the stop or termination, is "best effort", and recommends checking every 5 seconds. On the instance it is a metadata item, and the documentation gives this command for IMDSv2. It is not run here, because I did not rent a spot machine for this lesson:
 
 ```bash
-python3 - << 'EOF'
-def metrics(price, tps, busy, capex, resale, months, kw, kwh):
-    cost_1m = price / (tps * 3600 * busy) * 1e6
-    F = (capex - resale) / months
-    m = kw * kwh
-    H_star = F / (price - m)
-    print(f"price=${price:.2f}/h busy={busy:.0%} -> ${cost_1m:.3f}/1M tok | break-even={H_star:.1f}h/mo ({H_star/730:.1%})")
-metrics(2.00, 1000, 0.30, 8000, 2000, 36, 0.45, 0.15)
-metrics(2.00, 1000, 0.80, 8000, 2000, 36, 0.45, 0.15)
-EOF
+TOKEN=`curl -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600"` \
+    && curl -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/spot/instance-action
 ```
 
-**Expected Output:**
+A 404 means no interruption is scheduled. On Google the Spot VM page (read the same day) says Compute Engine "might preempt Spot VMs at any time", gives a best-effort shutdown period of up to 30 seconds, a default preemption notice of 0 seconds, up to 120 seconds if you set it for workloads that need more than 30 seconds, and "up to 91%" discounts. Your job must treat both as deadlines it may miss.
+
+### Workflow 3: what the pricing pages actually print
+
+I tried four price sources. The RunPod page printed a clean table (secure cloud, "billed per second"). The Lambda page printed per-GPU-hour prices, but its text did not label which table belongs to which GPU count: it lists the 80 GB H100 SXM at $4.69, $4.79 and $4.89 and an HGX H100 80 GB at $4.59, so the price of one provider's "same" card depends on the instance size, and I use only RunPod's cleaner numbers in the programs. The AWS on-demand page and the Google Compute Engine pricing page, as I read them, did not contain GPU hourly prices in their text (the Google page says it does not cover pricing for GPUs and points to a separate page). The lesson is a practical one: when you build a cost model, record the page, the date and the instance size next to every price, because that is what you will need when the number changes.
+
+---
+
+## Going deeper
+
+**Three levers, three orders of magnitude.** From the outputs: batching moved the cost per million tokens by about 21 times (Program A), utilisation moved it by up to 20 times from 100 percent to 5 percent (worked example), and the price per hour across the nine rented cards moved it by less than 2 times at one sequence. If a plan is stuck on choosing between two cards, the better question is usually how to fill the one you pick.
+
+**The KV cache decides how far batching goes.** The bound at 32 sequences assumes each has a 2,048-token context, a 0.27 GB cache. At 8,192 tokens each cache is 1.07 GB and 32 of them are 34 GB, which is more than the RTX 5090's memory and a quarter of an H200's. Longer contexts reduce the batch that fits, and the batch decides the cost. This is the quiet reason why long-context serving costs more per token than short-context serving on the same card.
+
+**Efficiency is the number you must measure.** The lesson used `e = 1.0` and `e = 0.5`. A serving engine's real efficiency depends on kernels, scheduling and the mix of prompt and decode work; this laptop's simple copy kernel reached 68 percent of the printed bandwidth, so an engine that reaches `e = 0.5` of the memory-bound bound is plausible and `e = 1.0` is not. Do not publish a cost per token until you have measured the tokens per second of your own engine on your own prompts.
+
+**Committed capacity and discounts are other points on the same curve.** The AWS spot page and the Google Spot page give ceilings (90 and 91 percent), and the Anthropic page gives the Batch API at 50 percent and cache reads at a tenth of the base input price or less. In every case the discount buys you the same thing: a lower price in return for a commitment, a deadline or a constraint on timing. Put the commitment into the formula as a utilisation or a restart cost and compare in dollars per useful token.
+
+**Per-second billing changes the shape of the problem.** The RunPod page says its pods are "billed per second" and the cold-start cost then matters in seconds, not in rounded hours. Where a provider rounds up to an hour, a 40-second wake-up is billed as an hour and scaling to zero loses most of its advantage. Read the billing granularity line first.
+
+---
+
+## Hands-on lab: price your own deployment
+
+**Goal.** Compute dollars per million tokens for a deployment of your choice, find the utilisation at which it stops being worth it, and test whether a spot instance would pay.
+
+**Setup.** Save the four programs in one folder (`cost_model.py` is also imported by step 1). Steps 1 to 3 use only the standard library. Outputs below were produced on this machine with Python 3.13.
+
+### Step 1: put your own card and batch into `cost_model.py`
+
+Change `W_GB` to the weight size of your model, `KV_GB` to your context length times the KV bytes per token (lesson 12 shows how to compute that from `config.json`), and the prices to the ones you read today. For the Llama 3 70B in 8-bit weights (70.6 GB, 2.68 GB of cache per 8,192-token sequence), one sequence on an H200, with `e = 0.5`:
+
+```python
+from cost_model import tokens_per_second, usd_per_million
+import cost_model as cm
+
+cm.W_GB, cm.KV_GB = 70.6, 2.68                  # Llama 3 70B in an idealised 8-bit format; one 8,192-token sequence = 2.68 GB of cache
+name, (price, mem, bw) = "H200", cm.CARDS["H200"]
+for n in (1, 8):
+    ok = cm.fits(mem, n)
+    tps = tokens_per_second(bw, n, 0.5)
+    print(f"{name}, {n} sequence(s): fits={ok}, {tps:.0f} tok/s at e=0.5, ${usd_per_million(price, tps):.2f} per million tokens")
+```
 
 ```text
-price=$2.00/h busy=30% -> $1.852/1M tok | break-even=86.2h/mo (11.8%)
-price=$2.00/h busy=80% -> $0.694/1M tok | break-even=86.2h/mo (11.8%)
+H200, 1 sequence(s): fits=True, 33 tok/s at e=0.5, $44.87 per million tokens
+H200, 8 sequence(s): fits=True, 209 tok/s at e=0.5, $7.04 per million tokens
 ```
 
-### Verification 2: Auditing Orphaned Cloud Volumes & Unattached IPs (Cloud CLI)
+At the bound with `e = 0.5` the H200 generates 33 tokens per second for one sequence and 209 for eight, and the cost falls from $44.87 to $7.04 per million tokens, 6.4 times. The 70B model at one sequence is 4.5 times as expensive per token as the 8B model at one sequence on the same card ($10.00 in Program A at `e = 0.5`), which is the ratio of the weight bytes (70.6 / 16.06 = 4.4) plus the larger cache. Even with 8 sequences in flight, $7.04 is far above the $0.47 of the 8B model at 32: for a big model you need many more sequences in flight, and the memory for their caches, before the cost per token looks like a small model's.
 
-Before stopping GPU fleets for the weekend, inspect unattached storage volumes and static IPs that continue accruing charges:
+### Step 2: find your break-even utilisation
 
-```bash
-# AWS: Find unattached EBS volumes still billing while GPU instances are stopped
-aws ec2 describe-volumes --filters Name=status,Values=available --query "Volumes[*].[VolumeId,Size,VolumeType]" --output table
+Take the cost per million tokens at `e = 0.5` and a batch you can really sustain, compute `rent per month / (API price per million)` as in `api_vs_rent.py` and divide by the capacity. Write down the utilisation at which the two lines cross. If your expected traffic is below it, the rental loses on price.
 
-# GCP: Find unattached persistent disks not mounted to any running VM
-gcloud compute disks list --filter="-users:*" --format="table(name,zone,sizeGb,type)"
-```
+### Step 3: ask whether spot would pay
 
-### Practice Exercises
+Measure how long your checkpoint takes to write on your storage (Workflow 1 gives you the method), put that into `spot.py` as `WRITE_GBS` and your own state size as `STATE_GB`, and read the useful fraction at the interruption rate you can tolerate. If `(1 - discount) / useful fraction` is above 1, spot does not pay.
 
-#### 1. Utilization
-A GPU costs \$3.50 per hour (placeholder) and serves 800 tokens/s when busy. What is the cost per million tokens at 50% busy? What busy fraction brings it to \$1.50?
+### Change one thing and predict
 
-<details><summary>Answer</summary>
-
-At 100% busy the cost is 3.50 / (800 x 3600) x 1e6 = 3.50 / 2,880,000 x 1e6 = \$1.2153; cost scales as 1 / busy. At 50%: \$1.2153 / 0.5 = \$2.4306 per million tokens (check: tokens/hour = 1,440,000 and 3.50 / 1.44e6 x 1e6 = 2.4306). For \$1.50: busy = 1.2153 / 1.50 = 0.810, so about 81% of paid hours must be busy.
-
-</details>
-
-#### 2. Break-Even with New Inputs
-Purchase \$3,000, resale \$800, life 2 years, 350 W at \$0.20 per kWh, rental \$1.00 per hour. Find the break-even hours per month and the share of a 730-hour month.
-
-<details><summary>Answer</summary>
-
-F = (3000 - 800) / 24 = \$91.67. m = 0.350 x 0.20 = \$0.07 per hour. H* = 91.67 / (1.00 - 0.07) = 91.67 / 0.93 = 98.57 hours per month, 98.57 / 730 = 13.5% of the month. Below about 99 hours a month, renting wins on these inputs.
-
-</details>
-
-#### 3. How Long Can the Checkpoint Interval Be?
-On-demand is \$2.00 per hour, spot is \$1.60, interruptions arrive 0.2 per hour, restart takes 0.1 hour. What is the longest checkpoint interval at which spot still beats on-demand?
-
-<details><summary>Answer</summary>
-
-Spot wins when `f > 1.60 / 2.00 = 0.80`. With `f = 1 / (1 + lam (T/2 + R))` that means `lam (T/2 + R) < 0.25`, so `T/2 + 0.1 < 1.25`, so `T < 2.3` hours. Check at `T = 2.3`: lost per interruption = 1.15 + 0.10 = 1.25, times 0.2 = 0.25, `f = 1 / 1.25 = 0.80`, a tie. Here `lam x T` = 0.46, inside the model's comfort zone.
-
-</details>
-
-#### 4. The Bill That Is Not Compute
-A team keeps 2 TB of checkpoints in storage for a month at a placeholder \$0.10 per GB-month, copies 500 GB out at a placeholder \$0.10 per GB, and uses 50 GPU-hours at \$2.00. What share of the bill is not compute?
-
-<details><summary>Answer</summary>
-
-Storage: 2000 GB x \$0.10 = \$200. Egress: 500 x \$0.10 = \$50. Compute: 50 x \$2.00 = \$100. Total \$350; non-compute is \$250, which is 71.4%. Compute was the smallest line.
-
-</details>
-
-### Checkpoint Quiz
-
-1. State the cost-per-million-tokens formula and the three inputs that move it.
-2. Why can a stopped instance still cost money?
-3. Why does batching cut cost per token, and what caps the batch?
-4. State the rent-versus-buy break-even and one thing it leaves out.
-5. When does spot beat on-demand, in terms of `f`?
-
-<details><summary>Answers</summary>
-
-1. `price_per_hour / (tokens_per_second * 3600 * busy_fraction) * 1e6`; price, throughput, busy fraction.
-2. Volumes and addresses charge regardless of instance state (AWS instance-state docs); commitments bill to the end of their term.
-3. Weights are read once per step whatever the batch, so more requests per step give more tokens for a small step-time increase. Memory (weights plus a KV cache per request) and the number of simultaneous requests cap it.
-4. `H* = F / (r - m)`. It leaves out operations effort, failures, networking, obsolescence and licence limits.
-5. When `f > spot_price / on_demand_price`.
-
-</details>
-
-> [!NOTE]
-> **Self-Check Mastery List**  
-> - I can compute cost per million tokens and trace how each term moves the output.  
-> - I can explain why an idle allocated GPU costs identically to a saturated one.  
-> - I can derive a rent-versus-buy break-even and state what it omits.  
-> - I can calculate when spot capacity beats on-demand and when preemption destroys progress.  
-> - I can audit non-compute cloud invoice lines (storage, egress, weight pull time).
-
-### Mini-Project: Full Deployment Cost Model & Sensitivity Report
-
-Build a cost model for a stated scenario, with no code or solution provided here.
-
-1. Pick a scenario, for example *"serve an open-weights chat model to a product with 200,000 requests per day, average 300 generated tokens each, with a daily peak of 20 times the average rate"*.
-2. Build a calculator that compares at least four deployments: always-on on-demand, always-on with a commitment, scale-to-zero with a cold-start penalty, and spot for the batch part of the work. Include storage, egress and model-load time.
-3. Every price is an input with a source URL and the date you read it, or an explicitly labelled placeholder; every throughput is measured by you or labelled an estimate with its formula.
-4. Run a sensitivity analysis on the two inputs you trust least (utilization and throughput are likely) and show how the winning deployment changes.
-5. Write a one-paragraph recommendation that states the condition under which you would reverse it.
-
-Success looks like: the arithmetic of two cases checked by hand in your write-up, no unlabelled number, and a result that names its most fragile assumption.
-
----
-
-## 6. Operational Validation Checkpoints
-
-### Scenario 1: Hourly Rate Discount vs. Batching & Utilization
+In `utilization.py`, the on-demand line pays for one 40-second wake-up. Suppose the provider rounds every started hour up to a whole hour (a billing rule, hypothetical for this exercise). The constructed demand is non-zero in the 15 hours from 06:00 to 20:00. What happens to the daily cost of the on-demand line compared with the $7.25 and with the $33.36 always-on?
 
 <details>
-<summary><strong>Question:</strong> Provider A offers an older GPU at &#36;1.00/hour (illustrative) that sustains 180 tokens/s at your target batch, while Provider B offers a higher-bandwidth GPU at &#36;2.00/hour sustaining 720 tokens/s. Both run at 50% busy fraction. Which is cheaper per million generated tokens, and by what factor?</summary>
+<summary>Answer</summary>
 
-**Answer:**
-Provider B is twice as cheap per million tokens despite costing twice as much per hour. Provider A emits $180 \times 3600 \times 0.50 = 324{,}000$ tokens/hour, costing **\$1.00** / $0.324 =$ **\$3.086** per 1M tokens. Provider B emits $720 \times 3600 \times 0.50 = 1{,}296{,}000$ tokens/hour, costing **\$2.00** / $1.296 =$ **\$1.543** per 1M tokens—a 50% unit cost reduction.
+Fifteen billed hours at $1.39 is $20.85: cheaper than always on ($33.36) but 2.9 times the per-second figure ($7.25). Per million tokens that is `20.85 / 21.82 = $0.96`. The saving is real and much smaller, which is why the billing granularity line on the pricing page matters as much as the hourly rate.
 
 </details>
 
-### Scenario 2: Commitment Lock-In vs. Diurnal Traffic
+### Stretch
+
+Extend `spot.py` to include the cost of the notice-time checkpoint: if the state can be written inside the notice, the lost work per interruption is not `T/2` but zero. Find the write speed at which a 112 GB state turns that corner for the AWS notice and for Google's, and decide how it changes the best `T`. No solution is given.
+
+### What you should have noticed
+
+The hourly price is the least movable-looking and the least decisive number in the chain. Tokens per second depends on batch and bandwidth, utilisation is a property of your traffic and billing granularity, and spot, rent, buy and API are the same formula with different commitments. Every figure in this lesson comes with an assumption, and the assumption that is easiest to forget is the efficiency of your engine.
+
+---
+
+## Operational Validation Checkpoints
 
 <details>
-<summary><strong>Question:</strong> Your internal coding assistant receives heavy traffic 9 hours per weekday (45 hours/week) and sits nearly idle evenings and weekends. Finance suggests a 1-year reserved instance offering a 40% hourly discount over on-demand (&#36;1.20/hr vs. &#36;2.00/hr). Should you buy the 1-year commitment instead of auto-scaling on-demand?</summary>
+<summary><b>Checkpoint 1: The cheaper card per hour is not cheaper per token</b></summary>
 
-**Answer:**
-No—auto-scaling on-demand wins heavily. A 1-year reservation bills all 168 hours per week ($168 \times$ **\$1.20** = **\$201.60/week**), whereas running on-demand only for the 45 active hours bills $45 \times$ **\$2.00** = **\$90.00/week** (plus minor EBS snapshot storage), cutting weekly compute spend by more than half.
+**Situation.** Two candidate pods: one at $0.89 per hour and one at $3.19 per hour, both able to hold your model.
+
+**Question.** How do you decide, and what do you measure?
+
+**Answer.** Compute dollars per million tokens for each with the same assumptions about batch and efficiency, as Program A does, and measure the tokens per second of your own engine on both. Program A at 32 sequences put the $1.39 RTX 5090 and the $3.19 H100 NVL at the same $0.17 per million at the bound, because the more expensive card has 2.2 times the bandwidth. The check is: if the throughput ratio between the two is smaller than the price ratio, the cheaper card wins on cost per token and loses on latency.
 
 </details>
-
-### Scenario 3: Spot Preemption Threshold Check
 
 <details>
-<summary><strong>Question:</strong> A batch offline summarization job runs on Spot GPUs priced at &#36;0.75/hr versus &#36;2.50/hr On-Demand. Interruptions arrive at $\lambda = 0.40\text{/hr}$, checkpoints run every $T = 1.0\text{ h}$, and restart + model load takes $R = 0.25\text{ h}$. Does Spot beat On-Demand?</summary>
+<summary><b>Checkpoint 2: The GPU bill is high and the GPUs look idle</b></summary>
 
-**Answer:**
-Spot requires $f > 0.75 / 2.50 = 0.30$. Computing $f = 1 / (1 + 0.40 \times (0.50 + 0.25)) = 1 / 1.30 = 0.769$, giving an effective spot cost of **\$0.75** / $0.769 =$ **\$0.975** per useful hour—still well below the **\$2.50** on-demand rate (with $\lambda \cdot T = 0.40$, inside the first-order model's safe zone).
+**Situation.** An always-on GPU shows 20 percent average utilisation in your monitoring.
+
+**Question.** What does the formula say, and what are the choices?
+
+**Answer.** Cost per token is proportional to `1 / utilisation`: 20 percent costs 5 times what 100 percent costs. The choices are to add traffic to the same card (a second model, a batch job in the quiet hours), to scale to zero or to a smaller card (accepting the cold start, which is a few seconds per gigabyte on this machine and has to be measured on yours), or to move the work to a per-token API if the break-even utilisation of `api_vs_rent.py` is above yours. Measure the daily shape of the demand before choosing; an average hides the peak that sets the size.
+
+</details>
+
+<details>
+<summary><b>Checkpoint 3: A spot instance was interrupted and the run restarted from the beginning</b></summary>
+
+**Situation.** A training job on spot machines lost hours of work at an interruption.
+
+**Question.** What do you check?
+
+**Answer.** Whether checkpoints were written at all, how often (`spot.py` gives the interval `sqrt(2c / lam)` as a first guess for your write time and interruption rate), and whether the job reads the interruption notice (two minutes on AWS, "best effort"; up to 30 seconds on Google by default) and can finish a checkpoint inside it. Then check where the checkpoint was written: storage that disappears with the machine does not survive the interruption. Measure the restart time too, because it is paid on every interruption.
 
 </details>
 
 ---
 
-## 7. Interview Questions
+## Key takeaways
 
-> [!interview]
-> Our GPU bill doubled but traffic grew by 20%. Where do you look first?
+- **What does a million tokens cost?** `price per hour / (tokens per second x 3600 x utilisation) x 1e6`: at the memory bound with 32 sequences the cards in Program A cost $0.17 to $0.32 per million tokens, and about $3.52 to $6.81 with one sequence.
+- **What moves the cost most?** Batch size and utilisation, not the card's price per hour: batching cut the cost about 21 times, and a utilisation drop from 100 to 5 percent multiplies it by 20.
+- **Why does the hourly price mislead?** The nine rented cards differ by about 6 times in hourly price ($0.89 to $5.29 on the page) and by less than 2 times in cost per token at one sequence.
+- **Is on-demand always cheaper than always-on?** Only when your traffic leaves the GPU idle: in the constructed day always-on was 21.7 percent utilised and cost 4.6 times as much per token as starting on demand, ignoring bursts and warm-up latency.
+- **How do you decide rent against buy?** Break-even hours are `purchase price / (rent per hour - electricity per hour)`: for a hypothetical $3,000 card and $0.89 rent that is 3,647 hours, 20 months at a 25 percent duty.
+- **When does spot pay?** When `(1 - discount) / useful fraction` is below 1: with a hypothetical 60 percent discount and 0.05 to 1 interruptions per hour the cost per useful hour was 42 to 52 percent of on demand.
+- **How often should a spot job checkpoint?** About every `sqrt(2c / lam)` hours, where `c` is the checkpoint time and `lam` the interruption rate: 67 minutes at 0.05 per hour and 15 minutes at one per hour for a 112 s checkpoint.
+- **What is not on the hourly line?** Cold start (about 2.5 to 2.7 s per GB on this laptop, three runs), billing granularity, egress, storage and idle time.
 
-<details><summary>What a strong answer covers</summary>
+## Glossary: terms in one line
 
-- Utilization and idle time first: allocated-but-idle instances, warm replicas, no scale-down.
-- Throughput: batch size, whether the engine batches, whether the GPU is memory-bound.
-- Non-GPU lines (storage left behind, egress) and purchase-option mismatches (commitments sized for peak).
-- Ask for measured busy fraction and tokens/s before proposing changes.
-
-</details>
-
-> [!interview]
-> When is buying GPUs cheaper than renting them?
-
-<details><summary>What a strong answer covers</summary>
-
-- The break-even `H* = F / (r - m)`: a utilization threshold, not a date.
-- Stable high utilization over the hardware's life, plus power and cooling.
-- Costs outside the formula: operations, failures, networking, obsolescence, and the licence limits on consumer cards in a datacenter (Module 12). Renting keeps the option to change generation.
-
-</details>
-
-> [!interview]
-> When would you refuse to put a workload on spot capacity?
-
-<details><summary>What a strong answer covers</summary>
-
-- A latency-sensitive endpoint with no redundancy: notices are short (AWS two minutes; Google a shutdown period of up to 30 seconds, notice defaulting to 0 seconds).
-- Long jobs without checkpoints, where `lam x T` is large and the useful fraction collapses; and capacity risk, since there may be no replacement GPU to restart on.
-- It is good for retryable or checkpointed work where `f > spot / on-demand`.
-
-</details>
+- **on-demand**: a machine you start and stop at will, billed at the listed rate with no commitment (RunPod's page says per second).
+- **spot / preemptible**: spare capacity sold at a discount that the provider can reclaim, with a short notice (AWS: two minutes, best effort; Google: up to 30 seconds of shutdown).
+- **utilisation**: the share of the hours you pay for in which the GPU generates tokens you needed.
+- **cold start**: the time to start a machine and load the weights before the first token, billed even though no tokens are produced.
+- **break-even**: the amount of use at which two ways of buying cost the same.
+- **checkpoint**: a saved copy of the model state (for training, parameters, gradients and optimizer state) from which a job can restart.
+- **egress**: data leaving a provider's network, which is billed separately from compute; I did not read a price for it in this session.
+- **MTok**: a million tokens, the unit of per-token API prices.
 
 ---
 
-## 8. Common Mistakes & Troubleshooting
+## Further Reading & Sources
 
-- **Comparing hourly prices across GPUs without throughput.** A card at twice the price doing three times the work is cheaper per token. Compare cost per unit of work with measured throughput.
-- **Using peak throughput as sustained.** A full-batch benchmark is the best case; your traffic may never fill the batch. Use your own load profile.
-- **A stopped instance that still bills.** Check volumes, snapshots and addresses after stopping.
-- **Quoting an "up to X%" discount as the expected one, or baking prices into code.** Keep prices as dated inputs, as this module's calculators do.
+All were opened on 2026-12-24 while writing the lesson.
 
----
-
-## 9. Further Reading & Sources
-
-- [Amazon EC2 pricing](https://aws.amazon.com/ec2/pricing/) - AWS's own description of On-Demand, Savings Plans, Spot and capacity-reservation purchase options (fetched Oct 2026); cited for the structure of the options, not for any price.
-- [Spot Instance interruption notices (AWS)](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-instance-termination-notices.html) - the documented two-minute warning that the spot model assumes you can act on.
-- [Spot VMs (Google Compute Engine)](https://docs.cloud.google.com/compute/docs/instances/spot) - preemption at any time, the best-effort 30-second shutdown period and the notice-duration setting.
-- [Amazon EC2 instance state changes](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html) - which states bill, that EBS volumes and addresses charge regardless, and that reserved capacity bills to the end of its term.
-- [Amazon EC2 On-Demand pricing: Data Transfer](https://aws.amazon.com/ec2/pricing/on-demand/) - AWS's IN/OUT data-transfer structure (fetched Oct 2026), cited for the shape of egress billing, not for any rate.
-- [Google Cloud VPC network pricing](https://cloud.google.com/vpc/network-pricing) - the *"ingress is free, data transfer out is billed per GiB"* structure behind the egress discussion.
-- [Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180) - the vLLM paper, cited for batching as the route to high serving throughput and KV-cache memory as the limit.
-
----
+- [RunPod pricing](https://www.runpod.io/pricing) - the per-hour GPU prices of Program A and the "billed per second" statement.
+- [Lambda pricing](https://lambda.com/pricing) - on-demand GPU-hour prices (the instance-size labels were not readable in the text I got) and its note about reserved capacity.
+- [Anthropic API pricing](https://platform.claude.com/docs/en/about-claude/pricing) - per-million-token prices for Claude Haiku 5.5, the 50 percent Batch API discount and the prompt-cache read prices.
+- [AWS Spot Instance interruption notices](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-instance-termination-notices.html) - the two-minute notice, best effort, and the metadata item.
+- [Google Compute Engine Spot VMs](https://docs.cloud.google.com/compute/docs/instances/spot) - preemption at any time, the 30-second shutdown, "up to 91%" discounts.
+- [AWS EC2 on-demand pricing](https://aws.amazon.com/ec2/pricing/on-demand/) and [Google Compute Engine GPU pricing](https://cloud.google.com/compute/gpus-pricing) - opened, but their text had no GPU hourly prices, so none are used.
+- NVIDIA product pages for the bandwidths and power figures: see the source list of lesson 12.
 
 ## Next
 
-[Module 14: Running Models on CPU and Apple Silicon](../14-running-models-on-cpu-and-apple-silicon/README.md)
+Continue to **[14-running-models-on-cpu-and-apple-silicon](../14-running-models-on-cpu-and-apple-silicon/README.md)** to see what hardware you already own can do.
