@@ -386,7 +386,7 @@
     {
       "id": "q15",
       "type": "single",
-      "text": "BERT-base was pretrained on 16 TPU chips for 4 days. The paper says most fine-tuning results can be replicated in at most one hour on a single Cloud TPU. What does this show about the two phases?",
+      "text": "BERT-base was pretrained on 16 TPU chips for 4 days. The paper says all of its fine-tuning results can be replicated in at most one hour on a single Cloud TPU. What does this show about the two phases?",
       "options": [
         {
           "id": "a",
@@ -439,6 +439,87 @@
     },
     {
       "id": "q17",
+      "type": "single",
+      "text": "A 38-word paragraph tokenizes to 45 GPT-2 tokens. How many next-token training pairs does it give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "37"
+        },
+        {
+          "id": "b",
+          "text": "45"
+        },
+        {
+          "id": "c",
+          "text": "38"
+        },
+        {
+          "id": "d",
+          "text": "44"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "n tokens give n - 1 pairs, and the count is in tokens, not words: 45 - 1 = 44. The word count of 38 would give 37, an undercount for a real tokenizer."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In lab step 3, GPT-2 was trained 30 steps on three sentences with and without the label shift. Which number separated the sound run from the broken one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The training loss at step 30 (0.083 against 0.241)"
+        },
+        {
+          "id": "b",
+          "text": "The held-out loss afterwards (5.425 against 15.072)"
+        },
+        {
+          "id": "c",
+          "text": "The number of parameters"
+        },
+        {
+          "id": "d",
+          "text": "The training loss at step 20"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both training losses fell to near zero because a large model memorises a short text. Only the held-out loss showed the damage: 5.425 for the shifted run and 15.072 for the unshifted one, worse than a blind guess of 10.825."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "What did GPT-1's fine-tuning do with the language-modelling loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Kept it as an auxiliary term with weight 0.5, which helped generalisation and convergence"
+        },
+        {
+          "id": "b",
+          "text": "Dropped it completely"
+        },
+        {
+          "id": "c",
+          "text": "Replaced it with next-sentence prediction"
+        },
+        {
+          "id": "d",
+          "text": "Used it as the only loss"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The GPT-1 paper reports that adding language modelling as an auxiliary objective during fine-tuning improved generalisation and sped up convergence, with its weight set to 0.5."
+    },
+    {
+      "id": "q20",
       "type": "truefalse",
       "text": "True or false: self-supervised pretraining removes the need for labelled data for every downstream task.",
       "options": [
