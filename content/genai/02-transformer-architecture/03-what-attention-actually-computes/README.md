@@ -27,6 +27,8 @@ In **self-attention** the queries, keys and values all come from the same sequen
 
 **Why "soft" matters.** A hard lookup is not differentiable in the key: either the key matches or it does not, and a small change to the key changes nothing until it suddenly changes everything. A soft lookup returns a smooth function of the query and the keys, so a training signal can say "move this key a little closer to the query" and be heard. That is what lets the keys and queries be learned (Lesson 04) instead of being fixed by hand. The price is that the output is always a blend: even a well-matched query returns a little of every value, a fact the numbers of the next section make concrete.
 
+<!-- play: genai-attention-map -->
+
 A second picture shows the two ways order can get into the computation, which the lab of this lesson measures. Order is not in the dot products, so it has to be added to what goes in, or to which positions are allowed to see which:
 
 ```mermaid

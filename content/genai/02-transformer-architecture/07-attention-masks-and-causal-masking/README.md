@@ -49,6 +49,8 @@ Take a $4 \times 4$ score matrix and forbid the right of the diagonal in two way
 
 With zeros, three forbidden keys each count as a score of 0, which is $e^0 = 1$ against $e^{2.4} = 11.02$ for the real key. The same table for every row is printed by the program in Section 4.
 
+<!-- play: genai-mask-grid -->
+
 ---
 
 ## 3. Worked Example: A Decoder With a Zero Mask

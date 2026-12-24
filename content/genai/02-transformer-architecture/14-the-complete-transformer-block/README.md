@@ -69,6 +69,8 @@ Three things to read from it. Every row has shape [4, 8]. Each norm outputs vect
 
 The weight count is $4 \cdot 8^2 = 256$ for the four attention matrices plus $3 \cdot 8 \cdot 16 = 384$ for the three FFN matrices, 640 in all, plus 16 numbers in the two norms.
 
+<!-- play: genai-block-steps -->
+
 ### Worked Example, continued: counting a real block by hand
 
 The program's 640 weights come from the formula $4d^2 + 3 \cdot d \cdot d_{ff}$. Real blocks can be counted the same way, from the shapes in their files (Section 4 prints them). Two cases:

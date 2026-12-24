@@ -102,6 +102,8 @@ With $w = 0.9$ every hop shrinks the signal, so after 1,023 hops it is about $10
 
 Two things to read off. The path is always one hop, so a high enough score reaches position 0 at any length. And the weight dilutes as $n$ grows: a score of 5 that dominates at $n = 8$ is nearly lost at $n = 4,096$, so a trained model has to learn to score what matters high enough. That is a different problem from vanishing signals, and an easier one to optimise.
 
+<!-- play: genai-dilution -->
+
 **Gated memory.** The best-known answer to the vanishing signal is the gate. Take the simplest cell with a forget gate $f$ between 0 and 1: $c_t = f \, c_{t-1} + x_t$. The effect of the first input on the last memory is then exactly $f^{n-1}$, because each hop multiplies by $f$. This is a simplified cell with constant gates, not a full LSTM (a real one computes its gates from the input), but it shows the arithmetic every gated design has to live with:
 
 | $n$ | $f = 0.90$ | $f = 0.99$ | $f = 0.999$ |

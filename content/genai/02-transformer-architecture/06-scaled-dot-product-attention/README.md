@@ -186,6 +186,8 @@ Reading the tables:
 - **Table 3.** The row of Section 3.
 - **Table 4.** Dividing by $d_k$ squeezes the scores to a spread of 0.088, which makes the softmax nearly uniform. Dividing by $\sqrt{d_{model}}$ (the wrong width) gives 0.177, also too small.
 
+<!-- play: genai-dk-scale -->
+
 ## 5. Practical CLI Workflows: Read the Scale off Real Configs and Measure a Real Head
 
 Everything so far used random vectors. A practitioner usually meets a model somebody else trained, and the questions are concrete: which divisor does it use, and do its real scores look like the textbook picture? Both can be answered from public files without downloading a whole model.

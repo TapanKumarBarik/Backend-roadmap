@@ -1,0 +1,113 @@
+/* The GenAI transformer-track pieces, set D (group "genaid": lib/play/widgets/genaiDilution.js, genaiDkScale.js, genaiMaskGrid.js). The frame, buttons, number boxes and the step bar
+   are in play.css and play-pieces.css; this file does not use the rules of the other genai sheets, because a piece loads only its own group. */
+
+#content .lec-play {
+  --gd-a: #1d4ed8; --gd-b: #a8400a; --gd-bad: #b3261e; --gd-good: #1a7f37; --gd-warn: #946200;
+}
+html[data-theme="dark"] #content .lec-play { --gd-a: #7aa2ff; --gd-b: #f0a35e; --gd-bad: #ff8a80; --gd-good: #5fd47f; --gd-warn: #e8bd55; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gd-a: #7aa2ff; --gd-b: #f0a35e; --gd-bad: #ff8a80; --gd-good: #5fd47f; --gd-warn: #e8bd55; }
+}
+
+#content .lec-play .gd__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gd__toy b { color: var(--fg); }
+#content .lec-play .gd__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gd__hint.is-alert { color: var(--fg); padding: 6px 10px; border-left: 4px solid var(--gd-bad); background: color-mix(in srgb, var(--gd-bad) 12%, transparent); }
+#content .lec-play .gd__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gd__formula { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gd__h { margin: 22px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .gd__cap { margin: 10px 0 4px; font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .lec-field, #content .lec-play .lec-seg { max-width: 100%; min-width: 0; }
+#content .lec-play .lec-seg .ui-btn, #content .lec-play .gd__row .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .gd__row { display: flex; flex-wrap: wrap; gap: 6px; }
+#content .lec-play .gd__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .gd__sliders > [hidden] { display: none; }
+#content .lec-play .gd__slide { display: grid; gap: 4px; }
+#content .lec-play .gd__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gd__slide b { color: var(--fg); }
+#content .lec-play .gd__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .lec-field[hidden] { display: none; }
+
+/* the split of one softmax row */
+#content .lec-play .gd__split { display: flex; height: 30px; margin: 6px 0 4px; border: 1px solid var(--border-strong); background: var(--bg-sunken); overflow: hidden; }
+#content .lec-play .gd__split i { display: block; height: 100%; min-width: 3px; overflow: hidden; white-space: nowrap; padding: 0 6px; font: 700 12px/30px var(--mono); font-style: normal; color: #fff; }
+#content .lec-play .gd__one { background: var(--gd-a); }
+#content .lec-play .gd__rest { background: repeating-linear-gradient(135deg, var(--gd-b) 0 5px, color-mix(in srgb, var(--gd-b) 55%, #000) 5px 9px); }
+html[data-theme="dark"] #content .lec-play .gd__split i { color: #111; }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] #content .lec-play .gd__split i { color: #111; } }
+#content .lec-play .gd__legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; padding: 0; list-style: none; font: 700 12px var(--mono); color: var(--fg); }
+#content .lec-play .gd__chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+#content .lec-play .gd__chip i { display: inline-block; width: 12px; height: 12px; }
+#content .lec-play .gd__chip--one i { background: var(--gd-a); }
+#content .lec-play .gd__chip--rest i { background: repeating-linear-gradient(135deg, var(--gd-b) 0 3px, color-mix(in srgb, var(--gd-b) 55%, #000) 3px 6px); }
+
+/* facts: a label, a number and how it was made */
+#content .lec-play .gd__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .gd__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--area); min-width: 0; }
+#content .lec-play .gd__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gd__fact b { font-size: 18px; color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gd__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+/* tables */
+#content .lec-play .gd__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; }
+#content .lec-play .gd__table { display: table; width: 100%; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gd__table th, #content .lec-play .gd__table td { white-space: normal; padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; }
+#content .lec-play .gd__table thead th:first-child { text-align: left; }
+#content .lec-play .gd__table thead th { font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; }
+#content .lec-play .gd__table tbody th { text-align: left; font-weight: 700; }
+#content .lec-play .gd__table th small { font: 600 11px var(--sans); color: var(--fg-muted); }
+#content .lec-play .gd__table thead th.is-col { background: var(--area-tint); }
+#content .lec-play .gd__table tr.is-now th, #content .lec-play .gd__table tr.is-now td { background: var(--area-tint); }
+#content .lec-play .gd__table tr.is-runner th { color: var(--gd-b); }
+#content .lec-play .gd__table tr.is-empty th, #content .lec-play .gd__table tr.is-empty td { background: color-mix(in srgb, var(--gd-warn) 16%, transparent); }
+#content .lec-play .gd__table td.is-hit { background: color-mix(in srgb, var(--gd-a) 26%, transparent); font-weight: 800; outline: 2px solid var(--gd-a); outline-offset: -2px; }
+#content .lec-play .gd__table td.is-bad { background: color-mix(in srgb, var(--gd-bad) 14%, transparent); font-weight: 800; }
+#content .lec-play .gd__table td.is-good { background: color-mix(in srgb, var(--gd-good) 16%, transparent); font-weight: 800; }
+#content .lec-play .is-stale { opacity: .45; }
+
+/* a measure with and without the divider, side by side */
+#content .lec-play .gd__metrics { display: grid; gap: 12px; margin: 10px 0; }
+#content .lec-play .gd__metriclabel { margin: 0 0 4px; font: 700 12.5px/1.4 var(--sans); color: var(--fg); }
+#content .lec-play .gd__metriclabel small { font: 500 12px var(--sans); color: var(--fg-muted); }
+#content .lec-play .gd__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#content .lec-play .gd__cell { display: grid; gap: 2px; margin: 0; padding: 8px 10px; min-width: 0; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--area); }
+#content .lec-play .gd__cell.is-bad { border-left-color: var(--gd-bad); background: color-mix(in srgb, var(--gd-bad) 10%, transparent); }
+#content .lec-play .gd__cell span { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gd__cell b { font: 800 16px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+
+/* bars (share of saturated rows) */
+#content .lec-play .gd__bars { display: grid; gap: 6px; margin: 6px 0 8px; }
+#content .lec-play .gd__bar { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2.2fr) 56px; gap: 4px 12px; align-items: center; margin: 0; font-size: 13px; }
+#content .lec-play .gd__barlabel { font: 700 12.5px var(--sans); color: var(--fg); }
+#content .lec-play .gd__track { display: block; height: 16px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .gd__track i { display: block; height: 100%; }
+#content .lec-play .gd__bar--bad .gd__track i { background: var(--gd-bad); }
+#content .lec-play .gd__bar--good .gd__track i { background: var(--gd-good); }
+#content .lec-play .gd__barvalue { font: 800 13px var(--mono); text-align: right; color: var(--fg); }
+
+/* the mask grid */
+#content .lec-play .gm__grid { display: grid; grid-template-columns: minmax(34px, auto) repeat(var(--gm-n, 4), minmax(0, 1fr)); gap: 3px; width: 100%; max-width: 480px; margin: 6px 0; }
+#content .lec-play .gm__colhead, #content .lec-play .gm__rowhead { display: grid; place-items: center; align-content: center; min-width: 0; font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gm__colhead small { font: 700 9.5px var(--mono); color: var(--gd-warn); }
+#content .lec-play .gm__colhead.is-pad { color: var(--gd-warn); }
+#content .lec-play .gm__cell { display: grid; place-items: center; min-width: 0; height: 38px; padding: 0 2px; font: 700 12.5px var(--mono); font-variant-numeric: tabular-nums; color: var(--fg); overflow: hidden; }
+#content .lec-play .gm__cell.is-yes { background: color-mix(in srgb, var(--gd-a) 20%, transparent); border: 2px solid var(--gd-a); }
+#content .lec-play .gm__cell.is-no { color: var(--fg-muted); border: 2px dashed var(--fg-subtle); background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--fg-subtle) 25%, transparent) 5px 7px); }
+#content .lec-play .gm__cell.is-padcol { box-shadow: inset 0 -3px 0 var(--gd-warn); }
+#content .lec-play .gm__rows[hidden], #content .lec-play .gm__leak[hidden] { display: none; }
+
+#content .lec-play .gd__hint, #content .lec-play .gd__fact, #content .lec-play .gd__table, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gd__bar { grid-template-columns: minmax(0, 1fr) auto; }
+  #content .lec-play .gd__track { grid-column: 1 / -1; grid-row: 2; }
+  #content .lec-play .gd__table { font-size: 11.5px; }
+  #content .lec-play .gd__table th, #content .lec-play .gd__table td { padding: 4px 3px; }
+  #content .lec-play .gd__table thead th { font-size: 10px; }
+  #content .lec-play .gm__cell { height: 34px; font-size: 11.5px; }
+  #content .lec-play .gm__colhead, #content .lec-play .gm__rowhead { font-size: 10.5px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #content .lec-play .gd__split i { transition: width .2s ease; }
+}

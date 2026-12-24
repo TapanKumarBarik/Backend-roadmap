@@ -370,6 +370,8 @@ For GPT-2 small one head at the full context builds a $1024 \times 1024$ table a
 
 **Output width.** Here $Y$ is $n \times d_v$, with $d_v = 2$ and $d_{model} = 3$. A full layer has several heads; each produces its own $n \times d_v$ table, the tables are joined side by side, and one more matrix $W^O$ ($h d_v \times d_{model}$ in the paper's notation) brings the width back to $d_{model}$ so that the output can be added to the input (Lesson 08 and Lesson 13).
 
+<!-- play: genai-block-steps -->
+
 **In a real model.** For Llama 3 8B (configuration of the public mirror `NousResearch/Meta-Llama-3-8B`) the head width is $4096 / 32 = 128$, so for $n$ tokens each head does a $n \times 128$ times $128 \times n$ product for the scores and an $n \times n$ times $n \times 128$ product for the blend, and there are 32 query heads per layer. For $n = 3$ the score table of one head holds 9 numbers; at $n = 4{,}096$ it holds 16,777,216, which is the $n^2$ of Lesson 00.
 
 **What the softmax does when scores are all equal.** If every score in a row is the same, every weight is $1/n$ and the output is the plain average of the value rows. For this example's $V$ that average is $[1.3333, 2.6667]$. A row of weights close to $1/n$ is a token that has not found anything to attend to; the output then carries little about that token's context.

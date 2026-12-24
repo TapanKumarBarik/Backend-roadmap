@@ -534,6 +534,8 @@ Lower temperature raises the share of grammatical sentences (62.3% at 1.0, 99.0%
 
 </details>
 
+<!-- play: genai-next-token -->
+
 ### Step 4: Break it on purpose
 
 Train for 150 steps with the target equal to the input (`shift=0`). Save this as `mini_shift.py` next to `mini.py`:
