@@ -1,0 +1,542 @@
+{
+  "title": "GenAI Training 05: Supervised fine-tuning",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/05-supervised-fine-tuning/README.md",
+  "description": "SFT as the pretraining loss on instruction-response pairs with the prompt masked, label masks by hand and from a real chat template, the prompt-boundary and stop-token bugs, loss denominators, a real GPT-2 fine-tune on 200 dolly pairs, and the InstructGPT, LIMA, FLAN, Llama 3 and Tulu 3 recipes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does supervised fine-tuning (SFT) change relative to pretraining?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokenizer, since SFT needs a new vocabulary of instruction words"
+        },
+        {
+          "id": "b",
+          "text": "The data and the labels: prompt tokens are set to -100"
+        },
+        {
+          "id": "c",
+          "text": "The architecture, since SFT adds a new output head for each instruction type"
+        },
+        {
+          "id": "d",
+          "text": "The loss function, which becomes a reward score in place of cross-entropy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "SFT uses the same next-token cross-entropy, optimiser and architecture. The prompt positions carry no loss, so only the response (and its stop token) is scored."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the worked example, the first pair has a 9-token prompt and an 8-token answer. How many positions are scored?",
+      "options": [
+        {
+          "id": "a",
+          "text": "17, the whole sequence, since attention reads all of it"
+        },
+        {
+          "id": "b",
+          "text": "8, the answer including its end-of-sequence token"
+        },
+        {
+          "id": "c",
+          "text": "7, the answer words only, with the end token excluded from the loss"
+        },
+        {
+          "id": "d",
+          "text": "9, the prompt, because the model must learn to read the question"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Labels are the input ids with the first 9 positions replaced by -100. In the two-example batch, 11 of 27 real tokens (41%) carry a label."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the stop-token experiment, one GPT-2 run was fine-tuned on answers with no end-of-sequence token. What did it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Much worse answer loss, but 12 of 12 stops, as the model learned to stop on its own"
+        },
+        {
+          "id": "b",
+          "text": "Equal answer loss and equal stops, because stopping is learned during pretraining"
+        },
+        {
+          "id": "c",
+          "text": "Equal answer loss (2.884 vs 2.891), but 0 of 12 stops and a stop-token loss of 7.502"
+        },
+        {
+          "id": "d",
+          "text": "A stop-token loss near zero, since no training example punished the missing token"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With the stop token in the data, its loss fell from 6.238 to 1.948 and 11 of 12 prompts ended. Without it, the stop-token loss rose above the untrained base model's, which the answer loss could not reveal."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "For Qwen2.5-0.5B-Instruct's template on a two-turn chat, how many of the 62 tokens got a label, and why so few?",
+      "options": [
+        {
+          "id": "a",
+          "text": "31 (50%), because the user and assistant turns have equal lengths"
+        },
+        {
+          "id": "b",
+          "text": "62 (100%), because the whole chat is the model's own text to learn from"
+        },
+        {
+          "id": "c",
+          "text": "4 (6%), because only the final word of each answer is ever scored"
+        },
+        {
+          "id": "d",
+          "text": "12 (19%): the template adds a system prompt and role markers"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Only the text after '<|im_start|>assistant' up to and including '<|im_end|>' is scored. The scored text was 'The capital of France is Paris.<|im_end|>Rome.<|im_end|>'."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is the end-of-turn marker included among the scored tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the loss lower, because it is very easy for the model to predict"
+        },
+        {
+          "id": "b",
+          "text": "It is the only token that the tokenizer is able to predict from the prompt"
+        },
+        {
+          "id": "c",
+          "text": "It tells attention which tokens belong to the user instead of the assistant"
+        },
+        {
+          "id": "d",
+          "text": "It is part of what the model must produce, which is how it learns to stop"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Without it, the model learns the answer but not when to stop; Lesson 00 measured the Qwen instruct model failing to stop outside its template."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With 200 dolly pairs and the GPT-2 tokenizer, how many pairs kept the prompt as a prefix when the prompt ended in a space?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 of 200, as the space merged with the answer's first character"
+        },
+        {
+          "id": "b",
+          "text": "100 of 200, because half of the answers began with a capital letter"
+        },
+        {
+          "id": "c",
+          "text": "190 of 200, because only the answers that start with a digit failed"
+        },
+        {
+          "id": "d",
+          "text": "200 of 200, because tokenizing is always prefix-stable in GPT-2"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With the space on the answer, or a newline after 'Response:', all 200 kept it. With a trailing space on the prompt, the space and the answer's first character were one token, e.g. ' 1'."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What goes wrong when a script masks the first len(prompt_ids) tokens of the full sequence and the boundary is not prefix-stable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stops the model from ever emitting any end-of-sequence token again"
+        },
+        {
+          "id": "b",
+          "text": "It masks or trains on the wrong tokens, with no error"
+        },
+        {
+          "id": "c",
+          "text": "It raises a shape error, so the bug is found at once on the first batch"
+        },
+        {
+          "id": "d",
+          "text": "It makes the loss NaN on the first step of the run, which shows the bug"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The off-by-one changes which tokens are scored, not the tensor shapes. The remedy is to build the layout so the boundary falls on a token boundary, or to tokenize the pieces separately."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Two micro-batches have 3 tokens at loss 2.0 and 12 tokens at loss 1.0. What are the token mean and the average of the micro-batch means?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.200 and 1.200: averaging is associative, so the two agree"
+        },
+        {
+          "id": "b",
+          "text": "18.000 and 1.500: the token mean is the sum of the losses"
+        },
+        {
+          "id": "c",
+          "text": "1.200 and 1.500: each short-batch token weighs four times as much"
+        },
+        {
+          "id": "d",
+          "text": "1.500 and 1.200: each long-batch token weighs four times as much"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "(6 + 12)/15 = 1.2, while (2.0 + 1.0)/2 = 1.5. The weights per token are 0.167 and 0.042. The sum is 18.000."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How did Tulu 3 handle the gradient-accumulation weighting problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A sum loss with no denominator, and an adjusted learning rate"
+        },
+        {
+          "id": "b",
+          "text": "It banned gradient accumulation and trained with a batch size of 1"
+        },
+        {
+          "id": "c",
+          "text": "It padded every micro-batch to the same length with unscored tokens"
+        },
+        {
+          "id": "d",
+          "text": "A mean loss per micro-batch, with a larger learning rate than before"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A sum weights every token equally. Its sweep on the Tulu 2 mixture found a sum loss with learning rate 5e-6 best, with 2 epochs and an effective batch size of 128."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lesson's GPT-2 fine-tune (200 pairs, 75 steps), what happened to the held-out response loss and the stop count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loss rose 2.856 to 3.094 and stops fell from 11 of 12 down to 0 of 12"
+        },
+        {
+          "id": "b",
+          "text": "Loss fell 3.094 to 2.856 and stops rose from 0 of 12 to 11 of 12"
+        },
+        {
+          "id": "c",
+          "text": "Loss fell 3.094 to 0.5 and stops rose from 0 of 12 up to 12 of 12"
+        },
+        {
+          "id": "d",
+          "text": "Loss stayed at 3.094 and stops rose from 0 of 12 up to 11 of 12"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Base GPT-2 had response loss 3.094 and ended none of 12 prompts with the stop token. The masked SFT run reached 2.856 and 11 of 12."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How did masking the prompt change the real run, compared with the loss on all tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Masking lowered the response loss from 2.859 to 2.616 and doubled the number of stops"
+        },
+        {
+          "id": "b",
+          "text": "Masking made no difference to any of the three held-out numbers at all"
+        },
+        {
+          "id": "c",
+          "text": "Prompt loss differed (4.781 vs 2.616), response loss did not (2.856 vs 2.859)"
+        },
+        {
+          "id": "d",
+          "text": "Masking raised the response loss from 2.856 to 4.781 but kept the same stops"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The unmasked run also learned to predict the instruction text. The lesson warns against reading this as 'masking does not matter': only 36% of each sequence was prompt, and the run was 75 steps."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did the fine-tuned GPT-2 do on the held-out prompt about the Eulima venusta?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One sentence and a stop, but the content was wrong"
+        },
+        {
+          "id": "b",
+          "text": "It repeated its answer until the length limit, exactly as the base model did"
+        },
+        {
+          "id": "c",
+          "text": "It refused to answer, since the species was not in its tiny training set"
+        },
+        {
+          "id": "d",
+          "text": "It gave the right answer: a marine gastropod mollusk of the family Eulimidae"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It said 'Eulima venusta is a genus of Eulima venusta.' where the human answer calls it a species of sea snail: format learned, knowledge not."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did InstructGPT's SFT training show about validation loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rose after epoch 1, and so training was stopped after only one epoch"
+        },
+        {
+          "id": "b",
+          "text": "It was not measured, since the demonstration set had only 13,000 prompts"
+        },
+        {
+          "id": "c",
+          "text": "It fell for all 16 epochs and tracked human preference quite exactly"
+        },
+        {
+          "id": "d",
+          "text": "It overfit after one epoch while RM score and preference kept improving"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper says more epochs helped RM score and preference ratings despite overfitting validation loss, and selected the final SFT model by RM score."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did LIMA fine-tune, and what did it add for the stop signal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GPT-3 175B on 13,000 pairs, with a stop token mixed in at random places"
+        },
+        {
+          "id": "b",
+          "text": "LLaMA 7B on 52,000 pairs, with the usual EOS token reused as it is"
+        },
+        {
+          "id": "c",
+          "text": "LLaMA 65B on 1,000 pairs, with no stop token and a length limit instead"
+        },
+        {
+          "id": "d",
+          "text": "LLaMA 65B on 1,000 pairs, with an end-of-turn token distinct from EOS"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper says the EOT token avoids conflation with any meaning the pretrained model had given the existing EOS token. It trained 15 epochs, choosing a checkpoint between epochs 5 and 10 by hand."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the Superficial Alignment Hypothesis, as LIMA states it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Alignment adds most of a model's knowledge, so it needs large datasets"
+        },
+        {
+          "id": "b",
+          "text": "Format and style are learnt in pretraining and knowledge during alignment"
+        },
+        {
+          "id": "c",
+          "text": "Alignment only works when it is applied to the smallest base models"
+        },
+        {
+          "id": "d",
+          "text": "Knowledge comes almost entirely from pretraining; alignment teaches the format"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Their evidence was LIMA's strong human-preference results from 1,000 examples. The lesson notes it is one 65B model under one quality bar, not a proof."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which SFT recipe matches the Llama 3 paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Learning rate 1e-4 over 16 epochs, with residual dropout of 0.2 throughout"
+        },
+        {
+          "id": "b",
+          "text": "Learning rate 5e-6 over 2 epochs with a sum loss and a batch size of 128"
+        },
+        {
+          "id": "c",
+          "text": "Learning rate 1e-5, 8.5K to 9K steps, prompt tokens masked"
+        },
+        {
+          "id": "d",
+          "text": "Learning rate 8e-5 over 1.2M steps, with the loss counted on every token seen"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The second option is Tulu 3's 8B recipe and the fourth is closer to InstructGPT's setup. The first is Llama 3's pretraining schedule."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What did FLAN (Wei et al.) fine-tune, and how did it test the result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 65B model on 1,000 curated chat examples, tested by human preference only"
+        },
+        {
+          "id": "b",
+          "text": "A 7B model on 52,000 chat transcripts, tested on the same tasks it had seen"
+        },
+        {
+          "id": "c",
+          "text": "A 137B model on 60+ NLP datasets as templates, tested on held-out task types"
+        },
+        {
+          "id": "d",
+          "text": "A 175B model on human demonstrations, tested by reward-model scores alone"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The ablations found the number of datasets, model scale and natural-language instructions key to the success of instruction tuning. The 65B and 1,000-example entry is LIMA."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "How did LIMA's authors pick a checkpoint, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By a trained reward model, because human raters were too costly to use"
+        },
+        {
+          "id": "b",
+          "text": "By hand, epochs 5 to 10 on 50 dev examples, as perplexity did not track quality"
+        },
+        {
+          "id": "c",
+          "text": "By the last epoch, because 15 epochs always beat any earlier checkpoint"
+        },
+        {
+          "id": "d",
+          "text": "By lowest validation perplexity, because it tracked generation quality closely"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper says perplexity does not correlate with generation quality. This echoes InstructGPT, whose validation loss overfit after one epoch while RM score and preference kept improving."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loss on a held-out set alone does not tell you when SFT has produced the best model"
+        },
+        {
+          "id": "b",
+          "text": "SFT learning rates in the published recipes are several times below the pretraining peaks"
+        },
+        {
+          "id": "c",
+          "text": "A falling training loss proves that the prompt boundary was masked correctly"
+        },
+        {
+          "id": "d",
+          "text": "SFT is a reliable way to add new facts that the base model never saw"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "InstructGPT and LIMA both found validation loss or perplexity a poor guide to quality. The lesson's tuned GPT-2 got facts wrong, and none of the boundary bugs raised an error."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: the 200 training pairs in the lesson's fine-tune were a few hundred thousand tokens, comparable to a small pretraining run.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "They were 9,405 tokens per epoch (28,215 over three epochs), about a ten-millionth of GPT-3's 300 billion pretraining tokens."
+    }
+  ]
+}
