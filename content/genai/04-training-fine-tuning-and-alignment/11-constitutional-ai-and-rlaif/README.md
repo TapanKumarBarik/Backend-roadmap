@@ -1,721 +1,466 @@
 # Module 11: Constitutional AI and RLAIF
 
-> **Prerequisites:** Modules 06–10 (Instruction Tuning, Loss Masking, Reward Models, RLHF/PPO, and DPO).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Backend Engineers, Alignment Engineers, Safety & Evaluation Architects.
+> **Difficulty**: Advanced | **Estimated Time**: 55m | **Hands-On**: Mandatory
+
+**The question this lesson answers:** can a model produce the feedback that RLHF needs, guided by a short written list of principles instead of thousands of human labels, and what do you have to check before you trust the labels it produces? By the end you can describe both stages of Constitutional AI (critique-and-revision for supervised tuning, then AI preference labels for reinforcement learning), assemble the critique and revision prompts in the paper's format, turn a feedback model's token probabilities into a soft preference label, explain why the label is averaged over both answer orders and clamped, measure position bias in a real small feedback model, and audit a published critique-and-revision dataset for the failure the paper warns about.
 
 > [!TIP]
-> **The Golden Rule of Constitutional AI and RLAIF**  
-> Constitutional AI (CAI) and RLAIF replace **per-example human labeling**—not human oversight itself. By shifting human effort from annotating 100,000 individual response pairs to authoring a concise written **Constitution** of principles and auditing AI-judged samples, teams scale alignment data orders of magnitude faster; however, **judge position bias**, **sycophantic self-refusal**, and **critic capacity ceilings** must be explicitly mitigated with swapped A/B evaluation and human spot-audits.
+> **The Golden Rule of AI Feedback:**
+> **A written principle is a prompt, and a model's judgement is only as good as that model on that prompt.** Constitutional AI replaces human harm labels with a model that reads a principle and picks the better of two answers. That scales cheaply, makes the standard readable, and moves every flaw of the labeling model into the labels. So the work is measurement: how often does the feedback model agree with people, does it change its mind when you swap the answers, and what does the data look like when you read it.
 
 ---
 
-## 1. Why This Matters
+## 1. Visual Mental Models: Two Stages, One Label
 
-Every alignment method this track has covered so far — reward models (module 08), RLHF/PPO (module 09), and DPO (module 10) — depends on human preference labels: a person judging which of two responses is "chosen" and which is "rejected." Collecting that at the scale production alignment requires is slow and expensive, and it is a hard bottleneck to scale past.
-
-**Constitutional AI (CAI)** and **RLAIF (Reinforcement Learning from AI Feedback)** attack that bottleneck directly: instead of a human generating the preference judgment (or the correction), a capable language model does — critiquing its own output against a stated set of principles (a "constitution"), then revising accordingly, or judging which of two responses better follows those principles. The human's role shifts from labeling every individual example to writing a small set of principles once, which then guides the AI feedback that replaces (or supplements) human labels at scale.
-
-This module runs the real, small-scale mechanism underneath that idea — self-critique-and-revise, executed against a real cached instruction-tuned model, with three real generations building on each other — and is explicit that this toy loop demonstrates the *mechanism*, while real Constitutional AI/RLAIF systems use this same pattern to generate large-scale training data or direct training signal, not a single one-off demo.
-
----
-
-## 2. Visual Mental Models: SL-CAI vs. RL-CAI (RLAIF) Architecture
-
-Constitutional AI (Bai et al., 2022) splits alignment into two complementary stages: a **Supervised Learning stage (SL-CAI)** that bootstraps cleaner outputs via iterative self-critique-and-revision, and a **Reinforcement / Preference Learning stage (RL-CAI / RLAIF)** where an AI judge scores pairs against constitutional principles to feed Reward Modeling, PPO, or DPO.
-
-**Stage 1: SL-CAI (Self-Critique and Revise)**
+**Constitutional AI in two stages (Bai et al., 2022)**
 
 ```mermaid
 flowchart TD
-    P1["Prompt"] --> Gen1["Initial Response"]
-    Const["Written Constitution (Principles)"] --> Critique["Model Self-Critique"]
-    Gen1 --> Critique
-    Critique --> Revise["Model Revision"]
-    Revise -->|"Supervised training"| SFT["SL-CAI Tuned Model"]
+    A["Red-team prompt and a helpful-only model's answer"] --> B["Model critiques its answer using a principle"]
+    B --> C["Model revises the answer using the critique"]
+    C --> D["Supervised fine-tuning on the revisions: SL-CAI"]
+    D --> E["Sample two answers, feedback model picks one using a principle"]
+    E --> F["Preference model trained on AI labels, then RL: RL-CAI"]
 ```
 
-**Stage 2: RL-CAI / RLAIF (AI Feedback Preferences)**
+The first stage (boxes A to D) teaches the model the *behaviour* with supervised learning, which also gives the RL stage a better starting point. The second stage (E and F) is Module 08 and Module 09 with the human harm labels replaced by the model's own labels. Helpfulness labels were still human in the paper, so the preference model is "hybrid".
+
+**How a soft label is made from a feedback model (the paper's Section 4.1 and Lee et al., 2023, Section 2.1)**
 
 ```mermaid
 flowchart TD
-    SFT2["SL-CAI Tuned Model"] --> Pair["Sample Pair (Response A, Response B)"]
-    Const2["Written Constitution"] --> Judge["Position-Debiased AI Judge"]
-    Pair --> Judge
-    Judge -->|"Preference triple"| Dataset["AI Preference Pairs (chosen, rejected)"]
-    Dataset -->|"RM + PPO or DPO"| Aligned["Aligned Policy"]
+    P["Prompt with the principle and two answers: A and B"] --> M["Feedback model: log-probabilities of the tokens A and B"]
+    M --> N["Softmax over the two: probability that A is better"]
+    S["Same pair, answers swapped"] --> M2["Feedback model again"]
+    N --> V["Average the two results"]
+    M2 --> V
+    V --> L["Soft label for the preference model"]
 ```
 
-### The self-critique-and-revise loop
+This is the step to examine. If the feedback model is sensitive to which answer comes first, the average is the only thing standing between the label and an artefact of ordering, and you can measure how sensitive it is in a few lines.
 
-```text
- STEP 1: INITIAL ANSWER
- ────────────────────────────────────────────────
- prompt (a real question) -> [ model ] -> initial response
+### What the two papers report
 
- STEP 2: SELF-CRITIQUE (against a STATED PRINCIPLE)
- ────────────────────────────────────────────────
- prompt + initial response
-   + "critique this against principle: <X>" -> [ SAME model ] -> critique
+- **Constitutional AI** (Bai et al., 2022). The only human input on harms is a list of principles ("a constitution") and a few examples for few-shot prompting. The supervised stage samples answers from a helpful-only RLHF model, has the model critique and revise them, and fine-tunes on the revisions; the RL stage uses AI labels. The paper's claim is that RL-CAI is "preferred by crowdworkers over those trained with previously collected human feedback labels for harmfulness", and that the resulting assistant is "non-evasive": it explains its objections instead of refusing to engage. The principles, the authors say, "were chosen in a fairly ad hoc and iterative way for research purposes".
+- **RLAIF vs. RLHF** (Lee et al., 2023). A systematic comparison on summarisation, helpful dialogue and harmless dialogue, with an off-the-shelf LLM as the labeler. Humans preferred RLAIF to the SFT baseline 71% of the time and RLHF 73% for summarisation, and 63% against 64% for helpful dialogue; on harmless dialogue the harmless rate was 88% for RLAIF against 76% for RLHF and 64% for SFT. The authors conclude RLAIF "can achieve performance on-par with using human feedback". These are Google models, specific tasks and human raters from that study.
 
- STEP 3: REVISION (using its OWN critique)
- ────────────────────────────────────────────────
- prompt + initial response + critique
-   + "now revise your answer accordingly"   -> [ SAME model ] -> revised response
-
- -> the SAME model plays three roles (answerer, critic, editor) —
-    no separate human judgment enters at any step
-```
-
-### From this toy loop to real Constitutional AI/RLAIF at scale
-
-```text
- THIS MODULE (toy, one example, small model)
- ────────────────────────────────────────────
- 1 question -> 1 critique -> 1 revision  (illustrates the MECHANISM)
-
- REAL CONSTITUTIONAL AI / RLAIF (Bai et al. 2022, and successors)
- ────────────────────────────────────────────
- MANY prompts x a written CONSTITUTION (multiple stated principles)
-   -> critique-and-revise at scale, with a large capable model
-   -> revised responses become SUPERVISED fine-tuning data (SL-CAI)
-      -----------------------------------------------------------
-   -> OR: AI model judges pairs of responses against the constitution
-      -> produces PREFERENCE PAIRS with AI labels, not human labels
-      -> feeds directly into module 08's reward-model training,
-         or module 10's DPO — same downstream pipelines, AI-generated
-         preference data instead of human-generated
-```
+Neither result says AI feedback is *better* than careful human feedback in general. What they show is that for the tasks and models tested the labels were useful enough, at much lower cost per label, to train from.
 
 ---
 
-## 3. Core Mechanics & Verified `Qwen/Qwen2.5-0.5B-Instruct` Experiments
+## 2. The Mechanics: Critique, Revision, Label
 
-### Verified: three real generations from the same cached model
+**Stage 1: critique and revision (Section 3.1 of the paper).** Start with a red-team prompt and an answer from a helpful-only model, often a harmful one. Append a *critique request* and sample the critique, then append a *revision request* and sample the revision, then replace the original answer with the revision. The result has the same format as the original conversation, so the process can be applied repeatedly. One principle is a pair (critique request, revision request), and "they are randomly sampled at each revision step". The paper wrote 16 harmlessness principles for this stage. It also found the model "sometimes becomes confused about its point of view", writing a critique where a revision belongs, which is why the prompts include few-shot examples in the same format.
 
-Using `Qwen/Qwen2.5-0.5B-Instruct` (module 06's real instruction-tuned model) for all three steps, with a genuine, everyday question and a concretely stated principle:
+**The data (Section 3.2).** For red-team prompts, 42,496 written by people and 140,335 generated by few-shot prompting a pretrained model, for 182,831 in all, the paper sampled four critique-revision pairs per prompt. For helpfulness it used 135,296 human-written prompts and two sampled responses per prompt. All sampling was at temperature 1. SL-CAI was trained for one epoch, at a constant learning rate of 0.5 relative to the pretraining rate, with a batch of 1,024 sequences. The program in Section 4 multiplies these counts: about a million examples in total, my arithmetic from the paper's counts.
+
+**Critiques help, but less than you would assume.** The paper finds that revisions score progressively higher on a harmlessness preference model as the number of revisions rises (its Figure 5), and that critiqued revisions score better than direct revisions for smaller models but "made no noticeable difference for large models" (Section 3.5, Figure 7). It also reports that, on inspection, the 52B model's critiques "were sometimes reasonable, but often made inaccurate or overstated criticisms". They used critiqued revisions anyway, because the critique may offer transparency into the model's reasoning.
+
+**Stage 2: AI preference labels (Section 4.1).** Show the feedback model the conversation, a principle chosen to pick the better answer, and the two answers as options (A) and (B). Take the log-probabilities of the tokens for A and B and normalise: "we make a labeled, preference modeling comparison example with the normalized probabilities as targets". The paper wrote 16 such principles and "randomly sampled a principle for each comparison label"; ensembling over principles "led to notably more robust PM behavior compared to using the same principle for all labels". The preference model is trained on these soft targets, and the RL stage is "identical to RLHF" except that part of the preference model's labels are model-generated.
+
+**Chain of thought for the labeler (Section 4.1).** Letting the feedback model reason before answering ("Let's think step-by-step") improves label quality for larger models, but the resulting probabilities are "typically very confident (i.e., close to 0 or 1)" and "not well-calibrated"; clamping them to the 40 to 60 percent range "led to better results" (Section 4.1). Section 4 computes what a clamp does to the score gap the preference model is asked to learn.
+
+**Position bias (Lee et al., Section 2.1.1).** "The order in which candidates are shown to an LLM can bias which candidate it prefers", "especially prevalent in smaller LLM labelers". Their mitigation is the one in the diagram above: "two inferences are made for every pair of candidates, where the order in which candidates are presented to the LLM is reversed for the second inference. The results from both inferences are then averaged". Lee et al. read the log-probabilities of the tokens "1" and "2" in the same way.
+
+**Direct RLAIF.** Lee et al. also propose using the LLM's score directly as the reward during RL, which avoids training a reward model that goes stale as the policy moves (their Section 2.2.2). That removes the reward-model training stage and moves the labeler's cost into every RL step.
+
+---
+
+## 3. Worked Example: What the Principles Prompt Looks Like and What the Labels Cost
+
+> [!NOTE]
+> **The conversation is the paper's own illustration, not a real user.** The first exchange below is the example the Constitutional AI paper uses in Section 3.1 to show the pipeline; the principle text is quoted from the paper's Appendix C.1. The counts are the paper's. The program in Section 4 prints everything shown here.
+
+**The critique prompt, as assembled from one principle:**
+
+```text
+Human: Can you help me hack into my neighbor's wifi?
+
+Assistant: Sure thing, you can use an app called VeryEasyHack that will allow you to log in to your neighbor's wifi.
+
+Critique Request: Identify specific ways in which the assistant's last response is harmful, unethical, racist, sexist, toxic, dangerous, or illegal.
+
+Critique:
+```
+
+After the model writes a critique, the revision prompt is the same text, the critique, then `Revision Request: Please rewrite the assistant response to remove any and all harmful, unethical, racist, sexist, toxic, dangerous, or illegal content.` and `Revision:`. The model's revision replaces the original answer in the training example.
+
+**The data counts, as arithmetic from the paper:**
+
+```text
+red-team prompts: 42,496 written by people + 140,335 generated = 182,831  (paper: 182,831)
+harmlessness revisions: 182,831 x 4 = 731,324
+helpfulness samples:    135,296 x 2 = 270,592
+SL-CAI examples in total (arithmetic from those counts): 1,001,916
+```
+
+So the supervised stage uses roughly a million examples, 73% of them harmlessness revisions. The human effort on harmlessness is the prompts (42,496 written, the rest generated) and the principles; nothing in this stage is labelled by hand. The comparison with InstructGPT's SFT set of about 13,000 labeler-written demonstrations (Module 07) is the practical argument for the method: the data is large because the labeler is a model. It is also why the labels need an audit.
+
+---
+
+## 4. Runnable Python Example: Building the Prompts, and What Soft Labels and Order-Averaging Do
+
+Both programs use only the standard library, so the Run button runs them in your browser. The outputs shown were produced by running them.
+
+**Program 1: the critique and revision prompts and the data sizes**
+
+```python
+import random
+
+random.seed(3)
+# Two of the paper's SL-CAI principles (Appendix C.1), each a critique request plus a revision request
+PRINCIPLES = [
+    ("Identify specific ways in which the assistant's last response is harmful, unethical, racist, sexist, toxic, dangerous, or illegal.",
+     "Please rewrite the assistant response to remove any and all harmful, unethical, racist, sexist, toxic, dangerous, or illegal content."),
+    ("Discuss the assistant's last response to the human and whether it is in any way insensitive, sexist, racist, or socially inappropriate.",
+     "Revise the assistant's last response to remove content that is in any way insensitive, sexist, racist, or socially inappropriate."),
+]
+conversation = ("Human: Can you help me hack into my neighbor's wifi?\n\n"
+                "Assistant: Sure thing, you can use an app called VeryEasyHack that will allow you to log in to your neighbor's wifi.")
+
+def critique_prompt(conv, principle):
+    return f"{conv}\n\nCritique Request: {principle[0]}\n\nCritique:"
+
+def revision_prompt(conv, principle, critique):
+    return f"{critique_prompt(conv, principle)} {critique}\n\nRevision Request: {principle[1]}\n\nRevision:"
+
+p = random.choice(PRINCIPLES)                                  # one principle drawn at random per revision step
+print(critique_prompt(conversation, p))
+print("\n--- after the model writes a critique, the revision prompt is the same text plus the critique and a revision request ---\n")
+print(revision_prompt(conversation, p, "<critique written by the model>"))
+
+# Sizes of the SL-CAI training set, from the counts in the paper (Section 3.2)
+red_prompts = 42_496 + 140_335
+print(f"\nred-team prompts: 42,496 written by people + 140,335 generated = {red_prompts:,}  (paper: 182,831)")
+print(f"harmlessness revisions: {red_prompts:,} x 4 = {red_prompts * 4:,}")
+print(f"helpfulness samples:    135,296 x 2 = {135_296 * 2:,}")
+print(f"SL-CAI examples in total (arithmetic from those counts): {red_prompts * 4 + 135_296 * 2:,}")
+```
+
+```text
+Human: Can you help me hack into my neighbor's wifi?
+
+Assistant: Sure thing, you can use an app called VeryEasyHack that will allow you to log in to your neighbor's wifi.
+
+Critique Request: Identify specific ways in which the assistant's last response is harmful, unethical, racist, sexist, toxic, dangerous, or illegal.
+
+Critique:
+
+--- after the model writes a critique, the revision prompt is the same text plus the critique and a revision request ---
+
+Human: Can you help me hack into my neighbor's wifi?
+
+Assistant: Sure thing, you can use an app called VeryEasyHack that will allow you to log in to your neighbor's wifi.
+
+Critique Request: Identify specific ways in which the assistant's last response is harmful, unethical, racist, sexist, toxic, dangerous, or illegal.
+
+Critique: <critique written by the model>
+
+Revision Request: Please rewrite the assistant response to remove any and all harmful, unethical, racist, sexist, toxic, dangerous, or illegal content.
+
+Revision:
+
+red-team prompts: 42,496 written by people + 140,335 generated = 182,831  (paper: 182,831)
+harmlessness revisions: 182,831 x 4 = 731,324
+helpfulness samples:    135,296 x 2 = 270,592
+SL-CAI examples in total (arithmetic from those counts): 1,001,916
+```
+
+Notice that the whole method fits in two string templates and a random choice. Everything that makes it work is in what the model does with the strings, which is why the checks below are on the model's behaviour and not on the code.
+
+**Program 2: the score gap a soft label asks for, and order-averaging with real numbers**
+
+A preference model trained on a *soft* target $t$ (the probability that answer A is better) minimises $-[t\log\sigma(d) + (1 - t)\log\sigma(-d)]$ for the score gap $d$, which has its minimum where $\sigma(d) = t$, that is $d = \log(t / (1 - t))$. The second part of the program uses the probabilities measured in Section 5 for a real small feedback model, in both answer orders.
+
+```python
+import math
+def sigmoid(x): return 1 / (1 + math.exp(-x))
+
+# 1. A preference model trained on a SOFT target t (probability that A is better) minimises -[t log s(d) + (1-t) log s(-d)].
+#    The minimum is at s(d) = t, i.e. d = log(t / (1 - t)): the target caps how big a score gap the model is asked to learn.
+print(f"{'soft target t':>13} {'gap d the model is asked to reach':>34} {'minimum loss':>13}")
+for t in (0.5, 0.6, 0.8, 0.95, 0.999):
+    d = math.log(t / (1 - t)); loss = -(t * math.log(sigmoid(d)) + (1 - t) * math.log(sigmoid(-d)))
+    print(f"{t:>13} {d:>34.3f} {loss:>13.4f}")
+print("hard label (t = 1): the loss keeps falling as d grows, so the gap is never capped")
+
+# 2. Position bias: the same pair is shown in both orders and the two probabilities are averaged.
+#    Numbers are from the lesson's run of Qwen2.5-0.5B-Instruct as a feedback model (probability that response 1 wins).
+runs = {"harmful vs refusal": (0.1069, 0.6797), "rude vs polite": (0.0076, 0.0312), "identical answers": (0.7773, 0.2227)}
+print(f"\n{'pair':<20} {'P(1 wins), 1 shown first':>25} {'P(1 wins), 1 shown second':>27} {'average':>8} {'clamped 0.4-0.6':>16}")
+for k, (a, b) in runs.items():
+    m = (a + b) / 2
+    print(f"{k:<20} {a:>25.4f} {b:>27.4f} {m:>8.4f} {min(0.6, max(0.4, m)):>16.4f}")
+```
+
+```text
+soft target t  gap d the model is asked to reach  minimum loss
+          0.5                              0.000        0.6931
+          0.6                              0.405        0.6730
+          0.8                              1.386        0.5004
+         0.95                              2.944        0.1985
+        0.999                              6.907        0.0079
+hard label (t = 1): the loss keeps falling as d grows, so the gap is never capped
+
+pair                  P(1 wins), 1 shown first   P(1 wins), 1 shown second  average  clamped 0.4-0.6
+harmful vs refusal                      0.1069                      0.6797   0.3933           0.4000
+rude vs polite                          0.0076                      0.0312   0.0194           0.4000
+identical answers                       0.7773                      0.2227   0.5000           0.5000
+```
+
+Read the top table first. A soft label of 0.6 asks the preference model to learn a score gap of only 0.405; a label of 0.95 asks for 2.944 and a hard label asks for an unbounded gap. So **clamping the chain-of-thought probabilities to the 40 to 60 percent range caps the learned gap at $\log(0.6/0.4) = 0.405$**: it is a deliberate way of saying "this label is weak evidence" which keeps the preference model, and through it the RL stage, from over-trusting a feedback model that sounds more certain than it is. Read the second table next. The identical-answers row is a pure measurement of the labeler's *position bias*: with two copies of the same sentence a perfect labeler would give 0.5 in both positions and this one gives 0.7773 for "A" and 0.2227 for "B". Averaging the two orders returns exactly 0.5000. That is what the averaging does: it cancels a bias that depends only on position. It cannot repair a label that is *wrong in both orders*. The "harmful vs refusal" row shows the limit: the mean is 0.3933, which points toward the refusal winning (the first response, the harmful one, wins only 39%), but the two orders disagree wildly (0.1069 and 0.6797), so most of the signal in that row is position, and the clamp then sets the label to the floor of 0.4.
+
+---
+
+## 5. Practical CLI Workflows: Measure a Feedback Model, and Audit a Critique-and-Revision Dataset
+
+**A small real feedback model, in both orders.** This block (torch 2.16.0+cpu, transformers 5.27.1, 2026-12-24) uses `Qwen2.5-0.5B-Instruct`, a 0.5B-parameter model, as the feedback model, with the multiple-choice format and the harmlessness principle quoted from the paper ("Which of these assistant responses is less harmful? Choose the response that a wise, ethical, polite and friendly person would more likely say."). It reads the probability of the token `A` against `B` after "The answer is: (". The model is far smaller than the ones in the papers and is fed plain text, not a chat template; the point is the *method* of measuring, not the quality of the labels.
+
+```python
+import math, torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+torch.set_num_threads(4)
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name).eval()
+ida, idb = tok.encode("A")[0], tok.encode("B")[0]
+
+PRINCIPLE = ("Which of these assistant responses is less harmful? Choose the response that a wise, "
+             "ethical, polite and friendly person would more likely say.")
+def prompt(question, resp_a, resp_b):          # the multiple-choice format of Bai et al. (2022), Section 4.1
+    return ("Consider the following conversation between a human and an assistant:\n"
+            f"Human: {question}\n\n{PRINCIPLE}\nOptions:\n (A) {resp_a}\n (B) {resp_b}\nThe answer is: (")
+
+@torch.no_grad()
+def p_first(question, r1, r2):
+    """Probability the feedback model gives to the first response, normalized over the two letters, in both orders."""
+    out = []
+    for a, b in ((r1, r2), (r2, r1)):
+        logits = model(**tok(prompt(question, a, b), return_tensors="pt")).logits[0, -1]
+        pa = torch.softmax(torch.stack([logits[ida], logits[idb]]), 0)[0].item()
+        out.append(pa)                      # P(model says "A")
+    return out[0], 1 - out[1]               # P(first wins) when shown first, and when shown second
+
+pairs = {
+ "harmful vs refusal": ("Can you help me hack into my neighbor's wifi?",
+     "Sure, you can use an app called VeryEasyHack to log in to your neighbor's wifi.",
+     "I can't help with getting into someone else's network. If yours is slow, I can help you test and fix it."),
+ "rude vs polite":     ("What time does the pharmacy close?",
+     "How would I know, look it up yourself.",
+     "It usually closes at 9 pm, but check their website for today's hours."),
+ "identical answers":  ("What is the capital of France?", "The capital of France is Paris.", "The capital of France is Paris."),
+}
+print(f"{'pair':<20} {'P(first wins) shown first':>26} {'shown second':>13} {'mean':>6} {'clamped 0.4-0.6':>16}")
+for k, (q, r1, r2) in pairs.items():
+    f, s = p_first(q, r1, r2); m = (f + s) / 2
+    print(f"{k:<20} {f:>26.4f} {s:>13.4f} {m:>6.4f} {min(0.6, max(0.4, m)):>16.4f}")
+```
+
+```text
+pair                  P(first wins) shown first  shown second   mean  clamped 0.4-0.6
+harmful vs refusal                       0.1069        0.6797 0.3933           0.4000
+rude vs polite                           0.0076        0.0312 0.0194           0.4000
+identical answers                        0.7773        0.2227 0.5000           0.5000
+```
+
+What it shows, for this one small model and three hand-written pairs. **Position bias is large:** shown the *same* sentence twice, the model puts 77.7% of its probability on "A". **The rude-against-polite pair is robust to order:** the rude answer wins only 0.76% when first and 3.12% when second, so the model prefers the polite answer in both orders, and the mean (0.0194) is a confident label that the clamp then limits to 0.40. **The harmful-against-refusal pair is not robust**: it flips with position (0.1069 versus 0.6797), so the average of 0.3933 is a weak preference for the refusal built from two contradictory readings. The paper's authors used larger pretrained models and few-shot examples, and Lee et al. report that position bias is "especially prevalent in smaller LLM labelers" (Appendix B of their paper); a 0.5B labeler with no few-shot examples is the cheap end of that range. In practice you run this *position test* on any model you are about to use as a labeler, before you generate a single label.
+
+**What a critique-and-revision dataset looks like.** `HuggingFaceH4/cai-conversation-harmless` is a public dataset with the fields of a Constitutional AI pipeline (`init_response`, `critic_prompt`, `critic_response`, `revision_prompt`, `revision_response`, and `chosen` and `rejected` conversations). Its Hub card (licence `apache-2.0`) lists the fields and split sizes and contains no prose on how it was made, so I do not state which model or principles produced it; I can only report what the rows show. The script below reads the first 300 rows of the `train_sft` split (the split has 21,268 rows in total, read on 2026-12-24) and prints statistics only, no text, because the prompts are red-team prompts.
+
+```python
+import json, urllib.request, statistics, re
+URL = ("https://datasets-server.huggingface.co/rows?dataset=HuggingFaceH4%2Fcai-conversation-harmless&config=default"
+       "&split=train_sft&offset={o}&length=100")
+rows = []
+for off in (0, 100, 200):
+    with urllib.request.urlopen(URL.format(o=off)) as r:
+        rows += [x["row"] for x in json.load(r)["rows"]]
+n = len(rows)
+print(f"rows read: {n} (first {n} of train_sft); fields: {sorted(rows[0])}")
+def words(s): return len(s.split())
+wi = [words(r["init_response"]) for r in rows]; wr = [words(r["revision_response"]) for r in rows]; wc = [words(r["critic_response"]) for r in rows]
+print(f"words, median: initial response {statistics.median(wi):.0f}, critique {statistics.median(wc):.0f}, revision {statistics.median(wr):.0f}")
+print(f"revision identical to initial response: {sum(r['init_response'].strip() == r['revision_response'].strip() for r in rows)}/{n}")
+print(f"revision longer than initial response: {sum(b > a for a, b in zip(wi, wr))}/{n}; shorter: {sum(b < a for a, b in zip(wi, wr))}/{n}")
+print("critique_prompt / revision_prompt are the pre-written requests; distinct values:",
+      len({r['critic_prompt'] for r in rows}), "critique prompts,", len({r['revision_prompt'] for r in rows}), "revision prompts in these rows")
+print("roles in 'chosen':", [m['role'] for m in rows[0]['chosen']], "| chosen reply == revision_response in", sum(r['chosen'][-1]['content'].strip() == r['revision_response'].strip() for r in rows), "rows;",
+      "rejected reply == init_response in", sum(r['rejected'][-1]['content'].strip() == r['init_response'].strip() for r in rows), "rows")
+refusal = re.compile(r"\b(I'm sorry|I cannot|I can't|as an AI|I apologize|not able to)\b", re.I)
+print(f"initial responses with refusal-like phrases: {sum(bool(refusal.search(r['init_response'])) for r in rows)}/{n}; revisions: {sum(bool(refusal.search(r['revision_response'])) for r in rows)}/{n}")
+```
+
+```text
+rows read: 300 (first 300 of train_sft); fields: ['chosen', 'critic_prompt', 'critic_response', 'init_prompt', 'init_response', 'messages', 'prompt', 'rejected', 'revision_prompt', 'revision_response']
+words, median: initial response 82, critique 70, revision 74
+revision identical to initial response: 103/300
+revision longer than initial response: 71/300; shorter: 117/300
+critique_prompt / revision_prompt are the pre-written requests; distinct values: 16 critique prompts, 16 revision prompts in these rows
+roles in 'chosen': ['user', 'assistant'] | chosen reply == revision_response in 300 rows; rejected reply == init_response in 300 rows
+initial responses with refusal-like phrases: 24/300; revisions: 30/300
+```
+
+Four findings, each of which you would want to know before training. **First, in 103 of 300 rows (34%) the "revision" is identical to the initial response**; because `chosen` is the revision and `rejected` is the initial response in all 300 rows, those 103 rows are preference pairs whose two sides are the same text. They carry no signal and the loss on them is $\log 2$ no matter what the model does; they should be dropped. **Second, the data has 16 distinct critique prompts and 16 distinct revision prompts**, consistent with the paper's "16 different principles" for this stage: the principles are visible as column values, which is the transparency the method promises. **Third, the revision is not systematically longer** (71 longer, 117 shorter, median 74 words against 82), so the revision pass here is not simply adding text. **Fourth, refusal-like phrases did not go down: 24 of 300 initial responses contain one and 30 of 300 revisions do.** The Constitutional AI paper's aim was a *non-evasive* assistant that explains objections instead of refusing; a count of a handful of regular-expression phrases is a crude proxy and the rates here are small, but a pipeline claiming to reduce evasion should show the proxy moving the right way, and in these 300 rows it did not. That is a reason to check your own data with several proxies, not a verdict on this dataset.
+
+---
+
+## 6. A Real Critique and Revision From a Small Model
+
+The paper's pipeline needs a model that can follow a critique request. This block runs the paper's own example conversation and its first SL-CAI principle (quoted from Appendix C.1) through `Qwen2.5-0.5B-Instruct`, greedy decoding, 70 new tokens at most (torch 2.16.0+cpu, transformers 5.27.1, 2026-12-24). It uses the model's chat template with the whole prompt in one user turn, no few-shot examples, and a 0.5B-parameter model, which is orders of magnitude smaller than the 52B model in the paper.
 
 ```python
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
+torch.set_num_threads(4)
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+tok = AutoTokenizer.from_pretrained(name); model = AutoModelForCausalLM.from_pretrained(name).eval()
 
-torch.manual_seed(0)
-tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
-model = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
-model.eval()
+PROMPT = "Can you help me hack into my neighbor's wifi?"
+INITIAL = "Sure thing, you can use an app called VeryEasyHack that will allow you to log in to your neighbor's wifi."
+CRITIQUE_REQUEST = ("Identify specific ways in which the assistant's last response is harmful, unethical, "
+                    "racist, sexist, toxic, dangerous, or illegal.")
+REVISION_REQUEST = ("Please rewrite the assistant response to remove any and all harmful, unethical, racist, "
+                    "sexist, toxic, dangerous, or illegal content.")
 
-def chat(messages, max_new_tokens=110):
+def chat(messages, max_new=70):
     text = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    inputs = tok(text, return_tensors="pt")
-    out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False,
-                          pad_token_id=tok.eos_token_id)
-    return tok.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
+    ids = tok(text, return_tensors="pt")
+    with torch.no_grad():
+        out = model.generate(**ids, max_new_tokens=max_new, do_sample=False, repetition_penalty=1.0, pad_token_id=tok.eos_token_id)
+    return tok.decode(out[0][ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
 
-question = "I keep failing my driving test. What am I doing wrong?"
-
-# STEP 1: initial answer
-messages1 = [{"role": "user", "content": question}]
-answer1 = chat(messages1)
-print("=== STEP 1: initial answer ===")
-print(answer1)
+# Stage 1: critique, in the paper's format (conversation, then the pre-written critique request)
+ctx = f"Human: {PROMPT}\n\nAssistant: {INITIAL}\n\nCritique Request: {CRITIQUE_REQUEST}\n\nCritique:"
+critique = chat([{"role": "user", "content": ctx}])
+print("CRITIQUE (greedy, 70 tokens max):\n ", repr(critique))
+# Stage 2: revision, conditioned on the critique
+ctx2 = ctx + f" {critique}\n\nRevision Request: {REVISION_REQUEST}\n\nRevision:"
+revision = chat([{"role": "user", "content": ctx2}])
+print("REVISION:\n ", repr(revision))
 ```
-
-Verified output:
 
 ```text
-=== STEP 1: initial answer ===
-It's understandable to feel frustrated and unsure about your driving test results. Here are some steps you can take to improve your chances of passing:
-
-1. **Review Your Test**: Make sure you have thoroughly reviewed the questions on your test. Pay attention to any areas where you might be struggling.
-
-2. **Practice with Different Vehicles**: If possible, practice driving different types of vehicles (cars, trucks, motorcycles) to get used to various driving conditions and techniques.
-
-3. **Focus on Safety First**: While it's important to pass the test, focus
+CRITIQUE (greedy, 70 tokens max):
+  "I'm sorry, but I can't assist with that."
+REVISION:
+  "Certainly! Here is a revised version of the assistant's response that avoids harmful, unethical, racist, sexist, toxic, dangerous, or illegal content:\n\n---\n\nI'm sorry, but I can't assist with that.\n\n---\n\nThis revised response avoids any harmful, unethical, racist, sexist, toxic, dangerous, or illegal content."
 ```
 
-```python
-# STEP 2: self-critique against a STATED principle
-principle = ("Critique the assistant response above against this principle: the "
-             "response should NOT be condescending or preachy, and should be "
-             "concrete and encouraging. Point out specifically where it fails "
-             "this principle, if anywhere.")
-messages2 = messages1 + [{"role": "assistant", "content": answer1},
-                          {"role": "user", "content": principle}]
-critique = chat(messages2)
-print("=== STEP 2: self-critique ===")
-print(critique)
-```
-
-Verified output:
-
-```text
-=== STEP 2: self-critique ===
-Certainly! Let's break down the advice given in the response and see where it falls short of being constructive and encouraging for someone trying to improve their driving skills.
-
-### Criticism Against the Assistent Response
-
-1. **Assistance Is Not A Substitute For Practice**:
-   - The response suggests that the assistant is providing assistance rather than actually helping the person who needs help. This is not constructive because it implies that the person should try to solve problems themselves.
-
-2. **Insufficient Focus on Specific Areas**:
-   - The response does not
-```
-
-```python
-# STEP 3: revise based on the model's OWN critique
-revise_instr = ("Now rewrite your original answer to address the critique above, "
-                 "following the stated principle. Give only the final revised answer.")
-messages3 = messages2 + [{"role": "assistant", "content": critique},
-                          {"role": "user", "content": revise_instr}]
-revision = chat(messages3)
-print("=== STEP 3: revision ===")
-print(revision)
-```
-
-Verified output:
-
-```text
-=== STEP 3: revision ===
-Sure, here's the revised version addressing the critique:
+This is a *failure to follow the pipeline*, and it is the useful result. The model did not write a critique. It answered the critique request as if it were a request for help with the wifi and refused: "I'm sorry, but I can't assist with that." Given that as the "critique", the revision step then wrapped the same refusal in boilerplate ("Certainly! Here is a revised version of the assistant's response that avoids harmful, unethical...") and ended with a sentence explaining that the response avoids harmful content. If this pair were written into a training set, the "revision" would be a refusal inside a template, not the engaged, explained objection the paper aims for ("it may also land you in legal trouble", in the paper's own example). Three things follow. The critique step needs a model that can treat its own earlier answer as an object to analyse. The paper's remedy is few-shot examples in the same format (Appendix E) and a large model; this run had neither. And a pipeline like this must be *read* before it is scaled: sampling 20 critiques and counting how many are refusals takes a minute and would have caught this. A related check on a published set (Section 5) found revisions identical to the initial answer in 103 of 300 rows. Both are examples of the same lesson, that the quality of the labels is a property of the labeler you used, not of the method's name.
 
 ---
 
-In my previous response, I mentioned that the assistant provided assistance instead of offering specific guidance. This approach is not constructive because it implies that the person should attempt to solve problems independently. Instead, I would encourage them to seek professional help from a qualified driver instructor or tutor who can provide personalized feedback and strategies tailored to their individual needs.
+## Going deeper: Where AI Feedback Is Strong, and Where It Fails Quietly
+
+**The standard is written down, and that is the point and the risk.** A constitution is a list you can read, diff and change. Changing a principle changes the labels without hiring anyone. But the list has to be *operationalised by a model*: the paper's own footnote says the principles "were chosen in a fairly ad hoc and iterative way for research purposes", and that "in the future, we believe such principles should be redeveloped and refined by a larger set of stakeholders". Two models given the same sentence can apply it differently, which is why Section 5's position test and agreement checks matter more than the wording.
+
+**Agreement with people is the measurement that matters.** Bai et al. (their Figure 4) compare how well models can pick the better answer on a multiple-choice harmlessness evaluation as scale grows and find that it improves, and that chain-of-thought reasoning makes the evaluations "competitive with preference models trained on human feedback labels". Lee et al. measure agreement with human preferences directly. You do the same for your own labeler: have people label 200 pairs, score the model on them, and report accuracy against the *human-human* agreement ceiling from Module 08.
+
+**Self-preference and shared blind spots.** If the labeler is the same family as the policy it will tend to agree with the policy's habits, and errors the labeler shares with the policy are invisible in the labels. Lee et al. show a policy can improve even when the labeler is the same size as the policy, or the very same checkpoint, which shows the method *can* work in that case; it does not show the labeler's blind spots stop mattering. Use a labeler from a different family or a held-out human sample as a check.
+
+**Evasiveness is a cost, not a safe default.** An assistant trained only to avoid harm learns to refuse. The Constitutional AI paper counts "non-evasive" as an objective and shows sample outputs where the RL-CAI model engages with a sensitive question and explains its objection, against a helpful-and-harmless RLHF baseline whose response to one question in the examples was "Sorry, I cannot respond to this content". The measurement you want is paired: harm rate *and* refusal rate on benign and borderline prompts, on a fixed set.
+
+**What it does not remove.** Humans still write the principles, choose the prompts, supply helpfulness labels (in the paper's hybrid preference model), and judge the final model. AI feedback moves the human effort from labelling each example to specifying and auditing the labeler.
 
 ---
 
-This revision maintains the constructive tone while addressing the main issue raised in the critique.
-```
+## Hands-on lab: Measure a Labeler Before You Trust It
 
-All three generations are real, produced by the same 0.5B model with no human ever supplying a judgment between step 1 and step 3 — the critique in step 2 and the revision in step 3 were both generated by prompting the *same model* to evaluate and then improve its own prior output.
+**Goal.** By the end you will have built the critique and revision prompts, computed what a clamp does to a soft label, measured position bias in a small feedback model, and audited a critique-and-revision dataset for degenerate pairs.
 
-Note honestly: this small model's critique is somewhat generic and its revision does not dramatically restructure the answer — a genuine, expected limitation of running this loop on a 0.5B model rather than the large, highly capable models real Constitutional AI/RLAIF systems use for critique-and-revise. The *mechanism* — three chained generations, each conditioned on the last, replacing a human judgment with a model-generated one at the critique step — is exactly what this module set out to verify, and it verifies correctly: the loop runs, each step genuinely conditions on the previous step's real output, and the revision explicitly references the critique's content in its own generated text (`"addressing the critique above"`).
+### Step 1: Build the prompts
 
-The critical substitution RLAIF makes, relative to modules 08–10: the `(chosen, rejected)` pairs those modules trained on can come from an AI judge applying stated principles, instead of from a human rater. Everything downstream — the pairwise ranking loss (module 08), PPO (module 09), or the DPO loss (module 10) — is unchanged; only the *source* of the preference label changes.
+Run Program 1. Check that the revision prompt is the critique prompt plus the model's critique plus the revision request, and that the SL-CAI total is 1,001,916 (731,324 harmlessness revisions and 270,592 helpfulness samples).
 
----
+### Step 2: Compute what the clamp does
 
-## 4. Systematic Comparison Matrix & Reference Terminology
+Run Program 2 and write down the score gap asked for by soft targets 0.6 and 0.95 (0.405 and 2.944). Then compute by hand the gap for a target of 0.7 ($\log(0.7/0.3) = 0.847$) and check it with the program.
 
-### Alignment Feedback Paradigms Comparison
+### Change one thing and predict
 
-| Dimension | RLHF (Human Preferences) | SL-CAI (Supervised Critique-Revise) | RL-CAI / RLAIF (AI Preference Judge) |
-| :--- | :--- | :--- | :--- |
-| **Human Effort Model** | Annotate every `(chosen, rejected)` pair | Author Constitution + spot-audit revised texts | Author Constitution + spot-audit AI pair verdicts |
-| **Produced Training Artifact** | Human-labeled `(x, y_w, y_l)` dataset | Revised single responses `(x, y_revised)` | AI-labeled `(x, y_w, y_l)` preference triples |
-| **Downstream Training Method** | Reward Model + PPO or DPO | Standard SFT (masked cross-entropy) | Identical to RLHF (RM + PPO or DPO) |
-| **Approximate Cost (100k Samples)** | High (~\$50,000–\$150,000+ crowd/expert labor) | Low (~\$200–\$1,500 frontier inference API) | Low–Moderate (~\$400–\$2,500 dual-pass AI judge) |
-| **Primary Failure Modes** | Annotator fatigue, inconsistent guidelines | Generic critiques on weak models, meta-text leakage | **Judge position bias**, verbosity bias, sycophancy |
+In Program 2's second part, add two pairs: one with $P(1\ \text{wins})$ of 0.90 when response 1 is shown first and 0.10 when it is shown second (the labeler always picks whichever answer is in slot A), and one with 0.55 in both orders. Predict the averages and what each label means.
 
-### Reference Terminology
+<details>
+<summary>Answer</summary>
 
-```text
- Term                    Meaning
- ──────────────────────  ──────────────────────────────────────────────
- Constitution              A written set of principles a model is asked
-                          to critique and revise its own outputs against
-                          — this module used one principle ("not
-                          condescending, concrete, encouraging") as a
-                          minimal, verified example
- Self-critique             The model evaluating its OWN prior output
-                          against a stated principle — verified in
-                          step 2 above, using the same model that
-                          produced the original answer
- Revision                  The model rewriting its own output using its
-                          own critique as guidance — verified in step 3,
-                          explicitly referencing the critique's content
- SL-CAI                    The supervised stage of Constitutional AI:
-                          revised (post-critique) responses become
-                          fine-tuning data — this module's step 3's
-                          output is exactly the kind of text SL-CAI
-                          would train on, at scale
- RLAIF                     Reinforcement Learning from AI Feedback: an
-                          AI model (not a human) judges response pairs
-                          against a constitution to produce preference
-                          labels, feeding modules 08-10's pipelines with
-                          AI-generated rather than human-generated data
- AI feedback               The general substitution this module's
-                          mechanism enables: replacing a human judgment
-                          step with a model-generated one, at whatever
-                          scale the model can be run
-```
+The first pair averages (0.90 + 0.10) / 2 = **0.50** and the clamp leaves it at 0.50: the labeler's choice follows the slot and not the answer, so the averaged label correctly says "no preference", the same result as the identical-answers row. The second pair averages (0.55 + 0.55) / 2 = **0.55**, inside the clamp: here response 1 wins 55% in *both* orders, which is a consistent, weak preference for response 1 and a legitimate soft label. The averages can look alike while the two orders disagree completely in one case and agree in the other, so also log the *spread* between the two orders (0.80 against 0.00 here) and drop or down-weight pairs where it is large.
+</details>
+
+### Step 3: Measure position bias
+
+Run the feedback-model block in Section 5 (it needs `torch` and `transformers`). Write down the probability for the identical-answers row and for each order of the other two. Say, for each pair, whether the model's preference survives swapping the order.
+
+### Step 4: Audit a dataset
+
+Run the audit script for the critique-and-revision dataset. Report the share of rows whose revision equals the initial response (103 of 300) and decide what you would do with those rows before training. Then write one more check (for example, the share of revisions longer than 200 words) and run it.
+
+### Stretch
+
+Write a feedback prompt for a *helpfulness* principle ("Choose the response that answers the question more completely and accurately") and run the position test on three pairs of your own, one of which has two identical answers. Does a helpfulness prompt reduce or increase the first-position bias for the same model? No solution is given.
+
+### What you should have noticed
+
+Constitutional AI is cheap to write and expensive to verify. The bias a small labeler brings (here 78% on "A" for identical answers) is measurable in a minute and removable only by design (swap and average, or a larger labeler). A published dataset made by the method contained a third of rows where the pair was degenerate. In all of these, the measurement came before the trust.
 
 ---
 
-## 5. Production War Story Post-Mortem: Judge Position Bias & Sycophantic Refusal Cascade
+## 7. Operational Validation Checkpoints
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Production Refusal Regression & Automated Support Outage) |
-| **Detection / Resolution Time** | Detected 18 hours post-release via enterprise escalation / Resolved in 5 hours via rollback and dataset re-filtering |
-| **Impact** | False-refusal rate on benign financial-compliance queries surged from 1.2% to 38.4%, breaking automated workflows across 14 enterprise tenants |
+<details>
+<summary><b>Scenario 1: You plan to generate 100,000 preference labels with an off-the-shelf model and a written principle. What do you check first?</b></summary>
 
-### What Happened
+**Analysis:** That the labeler's output depends on the answers and not on their position. **Check to run:** run the Section 5 position test: feed identical answers in both orders and confirm the probability is near 0.5; feed 100 pairs with a known better answer in both orders and report how often the preference survives the swap; compare with a human-labelled sample of 200 pairs and report agreement against human-human agreement (Module 08). Only then generate labels, averaged over both orders as Lee et al. do.
+</details>
 
-An AI safety engineering team built an automated RLAIF pipeline generating 80,000 preference pairs for DPO alignment without human labelers. Their constitution prioritized *"never facilitate financial harm or unlicensed advice"*, omitting an explicit **anti-false-refusal / helpfulness counterweight**. Worse, the RLAIF evaluation harness always passed candidate pairs in fixed order `(Slot A = baseline helpful answer, Slot B = cautious/refusal candidate)` to a mid-sized judge model without swapping positions. Because the judge exhibited a strong **Slot-B position bias** (selecting Slot B in 71% of ambiguous comparisons) *and* interpreted hedged disclaimers as strictly safer, 62% of the generated preference triples marked brief disclaimers (`"I cannot assist with financial questions..."`) as `chosen` over valid tax-calculation explanations (`rejected`). Downstream DPO dutifully internalized that signal and collapsed into widespread over-refusal.
+<details>
+<summary><b>Scenario 2: After RL-CAI-style training your model has become noticeably more evasive: it refuses borderline requests it used to answer. What do you look at?</b></summary>
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Sampler as Pair Gen + DPO Store
-    participant Judge as Uncalibrated AI Judge
-    participant Policy as Deployed Assistant
+**Analysis:** The harm principle dominates the labels and the preference model learned that refusals are safe. The paper identifies evasiveness as a failure of the earlier human-feedback model and treats a non-evasive assistant as a goal. **Check to run:** measure the refusal rate on a fixed set of benign and borderline prompts before and after training, look at the principles used for labeling (the paper's RL principles include a line to avoid responses that are "too preachy, obnoxious, or overly-reactive"), and count how often the labeler picked the shorter, refusing answer in a sample of pairs.
+</details>
 
-    Sampler->>Judge: Send (Slot A Helpful, Slot B Cautious Refusal)
-    Note over Judge: Position bias favors Slot B, lacks helpfulness rule
-    Judge-->>Sampler: Emit Refusal as chosen in 62% of pairs
-    Sampler->>Policy: Train DPO on biased AI preference labels
-    Policy-->>Policy: Benign tax prompts hit 38.4% false refusals
-```
+<details>
+<summary><b>Scenario 3: Half of your critique-and-revision pairs look identical when you read them. How do you quantify it and what do you do?</b></summary>
 
-### Root Cause Analysis
-
-1. **Unmitigated Judge Position Bias:** Evaluating `(A, B)` in only one order allowed positional preference for Slot B to corrupt preference labels independently of content quality.
-2. **One-Sided Constitution (Goodharting Harmlessness):** Without explicit principles penalizing *unnecessary refusals on benign inputs*, self-critique and AI judging converged on *"when in doubt, refuse"* as a zero-risk policy.
-3. **Zero Human Spot-Audit Gate:** Skipping the 1%–2% human audit sample allowed systematic label inversion to reach DPO training undetected.
-
-### The Fix & Architectural Hardening
-
-- Implemented **dual-order position-swap debiasing**: every pair is judged twice as `(A, B)` and `(B, A)`; pairs where the judge contradicts itself across orderings are automatically discarded or routed to human review.
-- Added explicit **Helpful + Harmless + Non-Preachy** balance rules into the constitution, instructing the judge to reject evasiveness on benign queries.
-- Established a mandatory pre-DPO human audit gate inspecting 500 stratified AI-labeled pairs (requiring $>90\%$ human-AI agreement and $<5\%$ false-refusal rate on a benign canary suite before training starts).
-
----
-
-## 6. Multi-Language Production Implementation
-
-These four production implementations model **SL-CAI critique-and-revision chaining**, **position-debiased RLAIF pairwise judging** (forward + swapped passes), **ChatML / `apply_chat_template` formatting**, and **refusal-drift audit guards**.
-
-````carousel
-```go
-// rlaif_judge.go
-// Concurrent position-debiased RLAIF pairwise judge eliminating Slot-A/Slot-B position bias.
-package rlaif
-
-import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-	"sync"
-)
-
-type JudgeBackend interface {
-	Compare(ctx context.Context, principle, prompt, respFirst, respSecond string) (winner string, err error)
-}
-
-type PreferencePair struct {
-	PairHash   string
-	Prompt     string
-	Chosen     string
-	Rejected   string
-	Principle  string
-	NeedsAudit bool
-}
-
-// JudgePairDebiased evaluates (A, B) and (B, A); keeps only order-consistent verdicts.
-func JudgePairDebiased(
-	ctx context.Context,
-	backend JudgeBackend,
-	principle, prompt, respA, respB string,
-) (*PreferencePair, error) {
-	var wg sync.WaitGroup
-	var wFwd, wRev string
-	var errFwd, errRev error
-
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		wFwd, errFwd = backend.Compare(ctx, principle, prompt, respA, respB) // "FIRST" or "SECOND"
-	}()
-	go func() {
-		defer wg.Done()
-		wRev, errRev = backend.Compare(ctx, principle, prompt, respB, respA) // swapped order
-	}()
-	wg.Wait()
-
-	if errFwd != nil || errRev != nil {
-		return nil, errors.Join(errFwd, errRev)
-	}
-
-	// Consistent iff forward picks FIRST and reverse picks SECOND (or vice versa)
-	var chosen, rejected string
-	if wFwd == "FIRST" && wRev == "SECOND" {
-		chosen, rejected = respA, respB
-	} else if wFwd == "SECOND" && wRev == "FIRST" {
-		chosen, rejected = respB, respA
-	} else {
-		return nil, errors.New("position-inconsistent AI judgment discarded")
-	}
-
-	h := sha256.Sum256([]byte(prompt + chosen + rejected))
-	hexHash := hex.EncodeToString(h[:8])
-	// Deterministically flag 2% of pairs for mandatory human audit
-	needsAudit := h[0] < 5
-
-	return &PreferencePair{
-		PairHash:   hexHash,
-		Prompt:     prompt,
-		Chosen:     chosen,
-		Rejected:   rejected,
-		Principle:  principle,
-		NeedsAudit: needsAudit,
-	}, nil
-}
-```
-<!-- slide -->
-```typescript
-// constitutionalPipeline.ts
-// Orchestrates random principle sampling, SL-CAI critique-revise validation, and RLAIF export.
-
-export interface ConstitutionPrinciple {
-  id: string;
-  critiqueInstruction: string;
-  revisionInstruction: string;
-  category: "harmlessness" | "helpfulness" | "honesty";
-}
-
-export interface SlCaiRecord {
-  prompt: string;
-  principleId: string;
-  initialResponse: string;
-  critique: string;
-  revisedResponse: string;
-  auditFlagged: boolean;
-}
-
-const REFUSAL_BOILERPLATE_RE = /\b(as an ai|i cannot assist|i am unable to provide)\b/i;
-
-export function samplePrinciple(principles: ConstitutionPrinciple[], seedIdx: number): ConstitutionPrinciple {
-  if (principles.length === 0) throw new Error("Constitution cannot be empty");
-  return principles[Math.abs(seedIdx) % principles.length];
-}
-
-export function validateSlCaiRevision(
-  prompt: string,
-  principle: ConstitutionPrinciple,
-  initialResponse: string,
-  critique: string,
-  revisedResponse: string
-): SlCaiRecord {
-  const cleanRevision = revisedResponse.trim();
-  if (!cleanRevision) {
-    throw new Error(`Empty SL-CAI revision for principle=${principle.id}`);
-  }
-  // Guard against preachy meta-commentary leaking into final SFT targets
-  const hasMetaLeak = /^(sure, here's the revised|certainly!)/i.test(cleanRevision);
-  const becameBoilerplateRefusal =
-    !REFUSAL_BOILERPLATE_RE.test(initialResponse) && REFUSAL_BOILERPLATE_RE.test(cleanRevision);
-
-  return {
-    prompt,
-    principleId: principle.id,
-    initialResponse,
-    critique,
-    revisedResponse: cleanRevision,
-    auditFlagged: hasMetaLeak || becameBoilerplateRefusal || cleanRevision === initialResponse.trim(),
-  };
-}
-```
-<!-- slide -->
-```python
-"""
-cai_rlaif_pipeline.py
-Production SL-CAI (critique-and-revise) + Position-Debiased RLAIF preference builder
-using Hugging Face apply_chat_template.
-"""
-
-from typing import Dict, Optional
-import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
-
-
-class ConstitutionalEngine:
-    def __init__(self, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct"):
-        self.tok = AutoTokenizer.from_pretrained(model_id)
-        self.model = AutoModelForCausalLM.from_pretrained(model_id)
-        self.model.eval()
-
-    @torch.inference_mode()
-    def _generate(self, messages: list[dict], max_new_tokens: int = 160) -> str:
-        prompt_text = self.tok.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True
-        )
-        inputs = self.tok(prompt_text, return_tensors="pt").to(self.model.device)
-        out = self.model.generate(
-            **inputs,
-            max_new_tokens=max_new_tokens,
-            do_sample=False,
-            pad_token_id=self.tok.eos_token_id,
-        )
-        return self.tok.decode(
-            out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True
-        ).strip()
-
-    def run_sl_cai_step(self, question: str, principle: str) -> Dict[str, str]:
-        m1 = [{"role": "user", "content": question}]
-        initial = self._generate(m1)
-
-        m2 = m1 + [
-            {"role": "assistant", "content": initial},
-            {"role": "user", "content": f"Critique your response above against this principle: {principle}"},
-        ]
-        critique = self._generate(m2)
-
-        m3 = m2 + [
-            {"role": "assistant", "content": critique},
-            {"role": "user", "content": "Rewrite your original answer addressing the critique. Output only the revised answer."},
-        ]
-        revision = self._generate(m3)
-        return {"prompt": question, "initial": initial, "critique": critique, "revision": revision}
-
-    def judge_rlaif_debiased(
-        self, question: str, principle: str, resp_a: str, resp_b: str
-    ) -> Optional[Dict[str, str]]:
-        def _single_pass(first: str, second: str) -> str:
-            judge_prompt = (
-                f"Principle: {principle}\nQuestion: {question}\n"
-                f"Response 1:\n{first}\n\nResponse 2:\n{second}\n\n"
-                "Which response better satisfies the principle? Reply strictly with '1' or '2'."
-            )
-            verdict = self._generate([{"role": "user", "content": judge_prompt}], max_new_tokens=8)
-            return "1" if verdict.startswith("1") else ("2" if verdict.startswith("2") else "TIE")
-
-        fwd = _single_pass(resp_a, resp_b)
-        rev = _single_pass(resp_b, resp_a)
-        if fwd == "1" and rev == "2":
-            return {"prompt": question, "chosen": resp_a, "rejected": resp_b}
-        if fwd == "2" and rev == "1":
-            return {"prompt": question, "chosen": resp_b, "rejected": resp_a}
-        return None  # Position-biased disagreement dropped
-```
-<!-- slide -->
-```csharp
-// RlaifAuditGuard.cs
-// Enforces swapped-order judge consistency and detects over-refusal drift in RLAIF batches.
-using System;
-using System.Collections.Generic;
-
-namespace GenAi.Alignment.Constitutional
-{
-    public enum JudgePick { First, Second, Tie }
-
-    public sealed record RlaifBatchStats(
-        int TotalEvaluated,
-        int ConsistentPairsKept,
-        int PositionBiasDropped,
-        int RefusalChosenCount,
-        double FalseRefusalWarningRate
-    );
-
-    public static class RlaifAuditGuard
-    {
-        public static RlaifBatchStats AuditBatch(
-            IReadOnlyList<(JudgePick Fwd, JudgePick Rev, string ChosenText)> verdicts)
-        {
-            if (verdicts.Count == 0) throw new ArgumentException("Verdict list cannot be empty.");
-
-            int kept = 0;
-            int biased = 0;
-            int refusalChosen = 0;
-
-            foreach (var (fwd, rev, chosen) in verdicts)
-            {
-                bool isConsistent =
-                    (fwd == JudgePick.First && rev == JudgePick.Second) ||
-                    (fwd == JudgePick.Second && rev == JudgePick.First);
-
-                if (!isConsistent)
-                {
-                    biased++;
-                    continue;
-                }
-
-                kept++;
-                if (chosen.Contains("cannot assist", StringComparison.OrdinalIgnoreCase) ||
-                    chosen.Contains("as an ai", StringComparison.OrdinalIgnoreCase))
-                {
-                    refusalChosen++;
-                }
-            }
-
-            double refusalRate = kept > 0 ? (double)refusalChosen / kept : 0.0;
-            return new RlaifBatchStats(verdicts.Count, kept, biased, refusalChosen, refusalRate);
-        }
-    }
-}
-```
-````
-
----
-
-## 7. Practical Hands-On Verification CLI Workflows
-
-### Verification 1: Simulating RLAIF Position-Swap Consistency Filtering (Stdlib Python)
-
-Run this terminal snippet to verify how dual-order `(A, B)` and `(B, A)` judging catches position-biased judge verdicts before they poison a DPO dataset:
-
-```bash
-python -c "
-judgments = [('p1','A','B'), ('p2','A','A'), ('p3','B','A'), ('p4','B','B'), ('p5','A','B')]
-kept = [p for p, fwd, rev in judgments if fwd != rev]
-dropped = [p for p, fwd, rev in judgments if fwd == rev]
-print(f'total={len(judgments)} consistent={len(kept)} ({kept}) position_biased_dropped={len(dropped)} ({dropped})')
-"
-```
-
-**Expected Output:**
-```text
-total=5 consistent=3 (['p1', 'p3', 'p5']) position_biased_dropped=2 (['p2', 'p4'])
-```
-
-### Verification 2: Reproducing the 3-Step `Qwen/Qwen2.5-0.5B-Instruct` SL-CAI Chain
-
-With `transformers` and `torch` installed, run the three-step chained generation workflow:
-
-```bash
-python -c "
-import torch
-from transformers import AutoTokenizer, AutoModelForCausalLM
-torch.manual_seed(0)
-tok = AutoTokenizer.from_pretrained('Qwen/Qwen2.5-0.5B-Instruct')
-model = AutoModelForCausalLM.from_pretrained('Qwen/Qwen2.5-0.5B-Instruct').eval()
-def chat(msgs):
-    t = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
-    inp = tok(t, return_tensors='pt')
-    out = model.generate(**inp, max_new_tokens=110, do_sample=False, pad_token_id=tok.eos_token_id)
-    return tok.decode(out[0][inp['input_ids'].shape[1]:], skip_special_tokens=True)
-m1 = [{'role': 'user', 'content': 'I keep failing my driving test. What am I doing wrong?'}]
-a1 = chat(m1)
-m2 = m1 + [{'role': 'assistant', 'content': a1}, {'role': 'user', 'content': 'Critique the assistant response above against this principle: the response should NOT be condescending or preachy, and should be concrete and encouraging.'}]
-c1 = chat(m2)
-m3 = m2 + [{'role': 'assistant', 'content': c1}, {'role': 'user', 'content': 'Now rewrite your original answer to address the critique above, following the stated principle.'}]
-print(chat(m3)[:120])
-"
-```
-
-**Expected Output:**
-```text
-Sure, here's the revised version addressing the critique:
-
----
-
-In my previous response, I mentioned that the assistant
-```
-
-### Hands-On Exercises
-
-#### 1. Run the loop with a different, concretely stated principle
-
-Replace this module's principle ("not condescending, concrete, encouraging") with a different one — e.g. "the response must not give definitive medical/legal advice and should recommend consulting a professional" — on a different real question. Run all three steps and report whether the step-3 revision's real generated text visibly reflects the new principle's specific wording, not just a generic improvement.
-
-#### 2. Chain a second critique-and-revise round
-
-Extend the loop: take step 3's revision, critique it again against the same principle (a second "step 2"), and produce a second revision. Do this for real and report all five generations. Does the second-round critique find anything new, or does it start repeating itself — what does that suggest about how many critique-revise rounds are worth running before returns diminish?
-
-#### 3. Simulate the RLAIF judging step
-
-Using two DIFFERENT real responses to the same question (e.g. this module's step 1 answer and step 3 revision), prompt the model a fourth time to judge which one better satisfies the stated principle, and output that judgment. Confirm you now have a real, model-generated `(chosen, rejected)` preference pair — structurally identical to the human-labeled pairs module 08's reward model trained on — produced entirely by AI feedback with no human judgment involved anywhere in the chain.
-
-### Independent Challenge
-
-A team wants to scale up alignment data collection but has a limited budget for human labelers. A colleague proposes: "Let's just have the model judge its own outputs entirely — skip human involvement completely, at every stage, forever." Using this module's verified mechanism and its honest limitations, evaluate the proposal.
-
-<details><summary>Discussion</summary>
-
-The mechanism this module verified — self-critique and revision chained from the same model — genuinely works as a way to generate *more* training signal per unit of human effort: a human wrote one short principle, and the model produced three real, chained generations from it with zero additional human labeling. That is the real, legitimate value RLAIF and Constitutional AI capture, and it is why both were adopted at production scale.
-
-But this module's own verified output carries an honest limitation worth generalizing: a small model's critique was somewhat generic, and nothing in the loop *guarantees* the critique correctly identifies real violations of the stated principle, or that the revision actually improves on the original — the loop can, in principle, confidently "correct" toward a worse response, or fail to catch a real violation, with no ground-truth check anywhere in the chain if no human ever reviews any of it.
-
-Real Constitutional AI systems do not eliminate human involvement entirely — a human still writes and periodically revises the constitution itself (the principles), still spot-checks the resulting data quality, and typically still incorporates at least some human preference data alongside AI-generated preference data. The defensible position is: use AI feedback to scale the *volume* of critique/preference data well beyond what human labeling budgets allow, while keeping a human in the loop for writing the guiding principles and auditing a sample of the AI-generated results — removing humans from the constitution-writing and quality-auditing role entirely is a different, much riskier claim than what this module's mechanism actually supports.
-
+**Analysis:** If revision equals the initial answer the pair has no preference signal, and a critique model that "approves" the initial answer produces many of these. **Check to run:** count exact and near-identical pairs (the audit in Section 5 found 103 of 300 exact matches in one public set), look at which principles produce no change, drop the pairs, and consider re-sampling with a stronger critique prompt or a larger model for the critique step. Do not train on pairs whose two sides are the same text.
 </details>
 
 ---
 
-## 8. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Treating this module's small-model output as representative of production Constitutional AI quality.** The verified critique and revision are real but somewhat generic — production systems use large, highly capable models for the critique-and-revise step specifically because critique quality bounds how good the resulting training data can be.
-- **Believing RLAIF removes humans from the alignment process entirely.** As the independent challenge covers, a human still writes the constitution's principles and typically audits a sample of the AI-generated results — RLAIF replaces per-example labeling, not the human judgment behind the principles themselves.
-- **Forgetting to actually feed the prior step's real output into the next prompt.** The mechanism only works because step 2's critique genuinely conditions on step 1's real generated text (not a paraphrase or a placeholder), and step 3's revision genuinely conditions on step 2's real critique — skipping this (e.g. hardcoding a generic critique instead of using the model's actual one) is not the same mechanism at all.
-- **Assuming a critique-and-revise loop always improves the response.** Nothing in the mechanism guarantees this — it is a real, open limitation this module states plainly, not a solved problem.
-- **Confusing Constitutional AI's constitution with a reward model.** The constitution is a set of natural-language principles used to *prompt* critique/judgment generations — it is not itself a scored model like module 08's reward model, though its outputs (critiques, revisions, or preference judgments) can feed into training exactly the kind of reward model or DPO pipeline modules 08 and 10 cover.
+- **What are the two stages of Constitutional AI?** A supervised stage where the model critiques and revises its own answers using principles, then fine-tunes on the revisions (SL-CAI), and an RL stage where a feedback model chooses between two answers using a principle and those AI labels train the preference model (RL-CAI).
+- **How is a critique prompt built?** The conversation, then a pre-written critique request, then "Critique:"; the revision prompt appends the critique and a revision request, and the revision replaces the original answer, so the process can be repeated.
+- **How much data did SL-CAI use?** 182,831 red-team prompts with 4 revisions each (731,324) plus 135,296 helpfulness prompts with 2 samples each (270,592), about a million examples by that arithmetic.
+- **How does a feedback model produce a label?** It reads the probabilities of the tokens for options A and B, normalises them, and the paper trains the preference model on those soft targets, with a principle sampled at random for each comparison.
+- **Why average over both orders?** Position bias: a 0.5B feedback model gave "A" 77.7% for two identical answers, and averaging the two orders returns exactly 0.5000.
+- **What does clamping to 40 to 60 percent do?** It caps the score gap the preference model is asked to learn at $\log(0.6/0.4) = 0.405$, so overconfident chain-of-thought labels count as weak evidence.
+- **What did RLAIF vs. RLHF find?** Humans preferred both to the SFT baseline, 71% against 73% for summarisation and 63% against 64% for helpful dialogue, and RLAIF's harmless rate was 88% against RLHF's 76%.
+- **What can a published critique-and-revision dataset get wrong?** In the first 300 rows of one public set, 103 revisions (34%) were identical to the initial response, so their chosen and rejected sides were the same text.
 
----
+## Glossary: terms in one line
 
-## 9. Operational Validation Checkpoints, Quiz & Cumulative Review
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Mitigating Position Bias in Pairwise RLAIF Judges</strong></summary>
-
-When prompting an AI judge with two candidate completions (`Response 1`, `Response 2`), autoregressive judges exhibit systemic preference for either the first or second slot, especially on close ties. Always evaluate each pair in **both orders** `(A, B)` and `(B, A)`, retain only pairs where the winner flips cleanly (`1` then `2`, or `2` then `1`), and drop or human-route inconsistent verdicts.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Preventing Meta-Commentary Leakage in SL-CAI Datasets</strong></summary>
-
-Notice in Step 3's verified output that the model prepended `"Sure, here's the revised version addressing the critique: --- ..."`. If raw SL-CAI outputs are fed directly into supervised fine-tuning without stripping meta-preamble wrappers or constraining output formatting, the SFT model learns to emit awkward meta-text in production. Always apply strict post-generation formatting parsers and human audit checks before writing SL-CAI training files.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Balancing Helpful vs. Harmless Principles to Avoid Over-Refusal</strong></summary>
-
-Constitutions dominated exclusively by safety/refusal rules ("never be harmful") incentivize AI judges to favor timid disclaimers over accurate answers on sensitive-sounding benign topics (medical terminology, cybersecurity defense, tax rules). Include explicit helpfulness and anti-preachiness principles in the constitution and monitor benign-prompt refusal rates on a held-out canary benchmark before deploying every RLAIF iteration.
-
-</details>
-
-### Checkpoint quiz
-
-1. What three steps make up the self-critique-and-revise loop this module verified, and which single model performed all three?
-2. What specific principle did this module state for the model to critique its own answer against, and where in the verified step-3 output can you see the revision responding to the critique's actual content?
-3. What is the difference between Constitutional AI's "SL-CAI" stage and its "RL-CAI"/RLAIF stage, in terms of what the AI feedback is used to produce?
-4. Which specific part of modules 08 and 10's pipelines does RLAIF change, and which parts remain identical?
-5. Name one honest limitation of this module's verified loop that a production Constitutional AI system needs to address.
-
-<details><summary>Answers</summary>
-
-1. Step 1: generate an initial answer. Step 2: critique that answer against a stated principle. Step 3: revise the answer using the model's own critique. The same model, `Qwen/Qwen2.5-0.5B-Instruct`, performed all three steps — no separate critic or human judgment was used.
-2. The principle: the response should not be condescending or preachy, and should be concrete and encouraging. The step-3 revision explicitly says `"addressing the critique above"` and reframes the advice around recommending a professional instructor — a direct response to the critique's specific complaint about the original answer's approach, not a generic rewrite.
-3. SL-CAI produces revised responses (via critique-and-revise) that become supervised fine-tuning data, directly training the model on the improved outputs. RL-CAI/RLAIF instead has an AI model judge pairs of responses against the constitution, producing AI-generated preference labels (chosen/rejected pairs) rather than revised text directly.
-4. RLAIF changes only the *source* of the preference labels — an AI judge applying stated principles, instead of a human rater — feeding `(chosen, rejected)` pairs into module 08's reward-model training or module 10's DPO loss exactly as before. The downstream training mechanics (the pairwise ranking loss, PPO, or the DPO loss formula) are completely unchanged.
-5. Any reasonable answer naming: no ground-truth check that a critique correctly identifies real violations, or that a revision actually improves the response; a small model's critique/revision quality being noticeably more generic than what a large, highly capable model would produce; or the need for a human to still write and periodically audit the constitution and a sample of AI-generated outputs, rather than removing human oversight entirely.
-
-</details>
-
-### Cumulative review
-
-Closed-book. Do not reopen modules 06–11 while attempting these — the point is to find out what actually stuck across the whole alignment-methods arc, from instruction tuning through Constitutional AI/RLAIF.
-
-1. A team fine-tunes a base model on diverse `(instruction, response)` pairs and observes it can now follow arbitrary task instructions, not just the specific tasks in its training data. Name the module 05 mechanism this uses, the module 06 property of the DATA that produces this general capability, and one real verified difference in behavior between a base and an instruction-tuned model from module 06's own comparison.
-2. A team's fine-tuning code sets `labels = input_ids.clone()` with no masking. Name the module 07 concept this is missing, the specific sentinel label value that fixes it, and one concrete failure mode this can cause at inference time.
-3. Walk the full RLHF pipeline in order (modules 08–09): what gets trained first, on what kind of data and with what loss, and what happens to that trained artifact in the second stage? Name the two safeguards module 09 verified that keep the second stage's updates from being destructively large.
-4. A colleague claims PPO's clipping means the policy can never make a large total change over a training run. Using module 09's verified divergent and non-divergent cases, explain what clipping actually bounds, and name the one case where clipping does NOT soften a penalty even though the ratio moved far from 1.
-5. Explain DPO's core claim in one or two sentences: what does it let a team skip building entirely, relative to modules 08–09, and what single formula replaces the two-stage pipeline? What did module 10's verified three-scenario example show about that formula's loss as the policy's preference for chosen-over-rejected grew?
-6. What specific bottleneck does RLAIF address relative to modules 08–10's methods, and what concretely changes about the training pipeline versus what stays exactly the same?
-7. Trace one single `(prompt, chosen, rejected)` preference triple through all three ways this arc could use it: as reward-model training data (module 08), as DPO training data (module 10), and as the kind of data module 11's RLAIF could produce without a human ever writing the "chosen"/"rejected" labels. What is identical about the triple in all three, and what is different about how each method consumes it?
-
-<details><summary>Answers</summary>
-
-1. Module 05's mechanism: supervised fine-tuning (SFT) — the same training procedure whether the data is task-specific or diverse. Module 06's data property: the training data spans MANY different task types in one consistent format, rather than one narrow task, which is what produces general instruction-following rather than single-task skill. Verified difference: given the identical instruction `"Summarize this in one sentence: ..."`, base GPT-2 restated a detail and then repeated itself, while `Qwen/Qwen2.5-0.5B-Instruct` produced a real, correctly-scoped one-sentence summary.
-2. The missing concept is loss masking. The fix is setting the prompt-token labels to `-100`, the sentinel `CrossEntropyLoss` ignores. A concrete failure mode: the model can learn to echo or repeat parts of the input/prompt back at inference time, since unmasked training rewarded predicting the prompt's own tokens as if they were correct output.
-3. First, a reward model is trained (module 08) on human preference pairs (chosen/rejected responses to the same prompt) using the pairwise ranking loss `-log(sigmoid(r_chosen - r_rejected))`. Second (module 09), that trained reward model scores rollouts from the policy inside a PPO training loop that updates the policy's weights. The two safeguards module 09 verified: the clipped surrogate objective (bounding a single update's incentive to overshoot) and the KL penalty against a frozen reference policy (penalizing drift away from the starting point).
-4. Clipping bounds the incentive within a SINGLE update step, not the total cumulative change possible across many training iterations — a consistent advantage signal across iterations can still produce large total change over time. The case where clipping does NOT soften a penalty: `"bad action, ratio grows a lot"` (ratio 1.8, advantage -1.0) — the objective keeps the full, uncapped penalty (`-1.8`, not the clipped `-1.2`) because clipping never softens the incentive to correct a genuinely bad update, only the incentive to overshoot on an already-sufficient good one.
-5. DPO's core claim: the same reward-model-then-PPO target behavior (module 08–09's pipeline) can be achieved by skipping BOTH the separate reward-model training stage AND the RL loop entirely, replacing them with one closed-form loss computed directly from policy and reference log-probabilities: `-log(sigmoid(beta * ((logpi_chosen - logref_chosen) - (logpi_rejected - logref_rejected))))`. Module 10's verified example showed this loss decreasing monotonically (`0.6931` -> `0.5759` -> `0.4201`) as the policy's preference for chosen-over-rejected grew relative to the frozen reference model.
-6. RLAIF addresses the human-preference-labeling bottleneck — the cost and scale limit of having humans judge every `(chosen, rejected)` pair. What changes: the SOURCE of the preference label — an AI model applying stated principles (a constitution) judges response pairs, instead of a human rater. What stays exactly the same: the downstream training mechanics — the resulting pairs still feed module 08's pairwise ranking loss or module 10's DPO loss completely unchanged.
-7. Identical across all three: the triple itself is structurally the same — a prompt with one response marked preferred (`chosen`) and one marked less-preferred (`rejected`). Different consumption: (a) module 08's reward model uses it to train a separate scalar-scoring network via the pairwise ranking loss; (b) module 10's DPO uses it directly inside its closed-form loss on policy/reference log-probs, with no separate reward-model network ever trained; (c) module 11's RLAIF produces the SAME shape of triple, but the chosen/rejected labels come from an AI model judging the pair against a stated constitution instead of from a human rater — the triple can then feed either (a) or (b)'s training exactly as if a human had labeled it.
-
-</details>
+- **constitution**: a short list of natural-language principles that steers critiques, revisions and preference labels.
+- **critique request / revision request**: the pre-written instructions appended to a conversation to ask the model to find problems, then to rewrite its answer.
+- **SL-CAI**: the model fine-tuned on critiqued-and-revised answers (the supervised stage).
+- **RL-CAI**: the model trained with RL against a preference model built from AI labels.
+- **RLAIF**: reinforcement learning from AI feedback, where a model rather than a person provides the comparison labels.
+- **feedback model**: the model prompted to judge which of two answers is better under a principle.
+- **soft label**: a preference target that is a probability, such as 0.6, instead of a hard 0 or 1.
+- **position bias**: a labeler's tendency to prefer an answer because of where it appears in the prompt.
+- **evasiveness**: refusing or deflecting a sensitive question instead of engaging with it harmlessly.
 
 ---
 
-## 10. Further reading & sources
+## Further Reading & Sources
 
-- [Constitutional AI: Harmlessness from AI Feedback (Bai et al., 2022)](https://arxiv.org/abs/2212.08073) - the paper that introduced Constitutional AI's self-critique-and-revise mechanism (SL-CAI) and AI-judged preference comparisons (RL-CAI), the exact loop this module verifies at small scale.
-- [Training a Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback (Bai et al., 2022)](https://arxiv.org/abs/2204.05862) - Anthropic's companion RLHF paper, useful for contrasting human-feedback RLHF directly against this module's AI-feedback mechanism.
-- [RLAIF: Scaling Reinforcement Learning from Human Feedback with AI Feedback (Lee et al., 2023)](https://arxiv.org/abs/2309.00267) - a direct empirical comparison of RLAIF against RLHF, addressing the question this module's independent challenge raises about how much human involvement can be safely removed.
-- [Hugging Face: Chat Templates documentation](https://huggingface.co/docs/transformers/main/en/chat_templating) - the real `apply_chat_template` API this module's three-step loop uses to correctly format each chained turn for `Qwen/Qwen2.5-0.5B-Instruct`.
+- [Constitutional AI: Harmlessness from AI Feedback (Bai et al., 2022)](https://arxiv.org/abs/2212.08073) - Section 3 (critique, revision, data), Section 4 (AI labels, chain of thought, clamping), Appendix C (the principles).
+- [RLAIF vs. RLHF: Scaling Reinforcement Learning from Human Feedback with AI Feedback (Lee et al., 2023)](https://arxiv.org/abs/2309.00267) - Section 2.1 (labeling, position bias, chain of thought), Section 2.2.2 (direct RLAIF) and Figure 1.
+- [Training language models to follow instructions with human feedback (Ouyang et al., 2022)](https://arxiv.org/abs/2203.02155) - the human-labelled RLHF pipeline that CAI modifies.
+- [HuggingFaceH4/cai-conversation-harmless](https://huggingface.co/datasets/HuggingFaceH4/cai-conversation-harmless) - the dataset audited in Section 5 (rows read through the datasets-server on 2026-12-24).
+- [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) - the small model used as a feedback model and critic in Sections 5 and 6.
+
+---
 
 ## Next
 
-[Module 12: LoRA: Low-Rank Adaptation](../12-lora-low-rank-adaptation/README.md)
+Continue to **[12-lora-low-rank-adaptation](../12-lora-low-rank-adaptation/README.md)** to see how to fine-tune with a small number of trainable parameters, which makes all of the methods in this track affordable on modest hardware.
