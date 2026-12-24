@@ -1,0 +1,541 @@
+{
+  "title": "GenAI Hardware 01: GPU Architecture for Software Engineers",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/05-gpus-and-genai-hardware/01-gpu-architecture-for-software-engineers/README.md",
+  "description": "Grids, blocks, warps and SMs; warp divergence and its cost; occupancy and waves from per-SM limits; and measured launch behaviour on a laptop GPU: asynchronous timing, the launch floor, CUDA graphs and asynchronous errors.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the CUDA guide promise about the order in which thread blocks of one grid run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They run in strict index order, each on whichever SM happens to be free"
+        },
+        {
+          "id": "b",
+          "text": "They run in strict index order on one SM until all of them are done"
+        },
+        {
+          "id": "c",
+          "text": "Any order: no block may rely on another's results"
+        },
+        {
+          "id": "d",
+          "text": "They run in random order, but blocks may freely read each other's results"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide says blocks 'may be executed in any order' with 'no guarantee of scheduling between thread blocks'. That independence is what lets one program run on a 14-SM laptop GPU or a 132-SM datacenter GPU."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In SIMT execution, what is a warp?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32 consecutive threads of a block issued one instruction together"
+        },
+        {
+          "id": "b",
+          "text": "A block of up to 1,024 threads that shares one SM's shared memory"
+        },
+        {
+          "id": "c",
+          "text": "The set of all blocks of one kernel launch, spread across every SM"
+        },
+        {
+          "id": "d",
+          "text": "A group of 32 SMs that share one L2 cache and one block scheduler"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Threads of a block are cut into warps of 32. The SM issues one instruction for the whole warp. A thread block is the larger unit that stays on one SM; the grid is all the blocks of a launch."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A warp's lanes split 31 against 1 at an if/else. In the simulation how does its cost compare with a 16-against-16 split?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About half: only the single lane needs the second path"
+        },
+        {
+          "id": "b",
+          "text": "About twice: the lone lane needs extra synchronisation cycles"
+        },
+        {
+          "id": "c",
+          "text": "Slightly lower: the 31-lane path can be issued once for all lanes"
+        },
+        {
+          "id": "d",
+          "text": "The same: both take 20 cycles, as both paths are issued"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The warp issues each path that any lane needs, with the other lanes masked off, so any disagreement costs the sum of both paths. Both rows printed 20 cycles and 50% lane utilisation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If each element independently takes a rare branch with probability 2%, about what fraction of 32-lane warps will issue that branch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 2%, the same as the per-element probability"
+        },
+        {
+          "id": "b",
+          "text": "About 48%, from 1 - 0.98^32"
+        },
+        {
+          "id": "c",
+          "text": "About 64%, from 32 x 0.02"
+        },
+        {
+          "id": "d",
+          "text": "About 6%, from 3 x 0.02"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A warp issues the branch if at least one of its 32 lanes takes it: 1 - (1 - p)^32 = 47.6% at p = 0.02. The simulation printed 47.1% of warps for the random layout. The sum 32 x p is only the expected number of lanes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Program 1, sorting the same data so that elements taking the expensive branch sit together changed the total from 97,640 to 23,355 warp-cycles. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting makes the expensive branch cheaper per element"
+        },
+        {
+          "id": "b",
+          "text": "Few warps hold a mix of both kinds, so most issue one path"
+        },
+        {
+          "id": "c",
+          "text": "Sorting lets the GPU skip the cheap branch for every warp"
+        },
+        {
+          "id": "d",
+          "text": "Sorting reduces the number of elements that take the expensive path"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The set of elements taking each path did not change. Only 2.0% of warps still issue the expensive path once the data is grouped, against 47.1% in random order."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Warp A takes the 'then' path of a branch and warp B in the same block takes the 'else' path. What does that cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both warps pay the sum of the two paths, since a block shares one instruction stream"
+        },
+        {
+          "id": "b",
+          "text": "Warp B must wait until warp A has finished its path"
+        },
+        {
+          "id": "c",
+          "text": "The block is split across two SMs, which adds a scheduling delay"
+        },
+        {
+          "id": "d",
+          "text": "Nothing extra: divergence costs only within one warp"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Different warps are scheduled independently. Only lanes that share one instruction stream, the 32 lanes of one warp, are forced to serialise when they disagree."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which definition of occupancy does the CUDA guide give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Active warps divided by the most warps an SM supports"
+        },
+        {
+          "id": "b",
+          "text": "The fraction of clock cycles in which the SM issues at least one instruction"
+        },
+        {
+          "id": "c",
+          "text": "The fraction of the GPU's peak memory bandwidth that a kernel is using"
+        },
+        {
+          "id": "d",
+          "text": "The ratio of launched threads to the number of elements in the input array"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Occupancy counts warps resident on an SM against the SM's warp limit. It says nothing directly about arithmetic or bandwidth use, which is why it is a means to hiding latency, not an efficiency score."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A kernel uses 768 threads per block on the guide's example device (2,048 threads and 32 blocks per SM). What does the guide's example say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 blocks fit per SM, giving 100% occupancy, limited by registers"
+        },
+        {
+          "id": "b",
+          "text": "1 block fits per SM, giving 37.5% occupancy, limited by block slots"
+        },
+        {
+          "id": "c",
+          "text": "2 blocks fit per SM, giving 75% occupancy, limited by threads"
+        },
+        {
+          "id": "d",
+          "text": "4 blocks fit per SM, giving 100% occupancy, limited by shared memory"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "2,048 / 768 = 2.67 so 2 whole blocks, 1,536 of 2,048 threads, 75%. Program 3 reproduces this and the guide's other examples (32 threads per block gives 32 blocks and 50%; 100 KB of shared memory gives 2 blocks)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On this laptop's GPU (48 warps and 65,536 registers per SM), what does a 256-thread block with 64 registers per thread give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6 resident blocks per SM and 100% occupancy, limited by threads"
+        },
+        {
+          "id": "b",
+          "text": "8 resident blocks per SM and 100% occupancy, limited by registers"
+        },
+        {
+          "id": "c",
+          "text": "4 resident blocks per SM and 66.7% occupancy, limited by registers"
+        },
+        {
+          "id": "d",
+          "text": "2 resident blocks per SM and 33.3% occupancy, limited by block slots"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Registers allow 65,536 / (64 x 256) = 4 blocks; the warp limit would allow 6. Four blocks of 8 warps is 32 of 48 warps, 66.7%. At 32 registers the register limit becomes 8 and the warp limit of 6 wins, giving 100%."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "For 100 threads per block, the lesson computes 100% occupancy for the add kernel yet calls the choice wasteful. Why both?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Occupancy counts threads, and 100 per block is well below the maximum of 1,024"
+        },
+        {
+          "id": "b",
+          "text": "Occupancy counts whole warps; each block's last warp has 28 idle lanes"
+        },
+        {
+          "id": "c",
+          "text": "Occupancy is measured only for the first wave, and that hides the idle lanes entirely"
+        },
+        {
+          "id": "d",
+          "text": "The register limit hides the idle lanes from the occupancy calculation at run time"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A 100-thread block occupies 4 warps (128 lane-slots), so 12 such blocks fill 48 warps and occupancy reads 100%. But 28 of every 128 lanes (21.9%) do nothing for the whole kernel."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "On this laptop a kernel fits 6 blocks per SM, so 84 blocks fill the 14 SMs once. What happens with 85 blocks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two waves, with the second wave using only one slot in 84 across the GPU"
+        },
+        {
+          "id": "b",
+          "text": "One wave, because the GPU time-slices the one extra block into the others"
+        },
+        {
+          "id": "c",
+          "text": "Three waves, with each wave using about one third of all the slots"
+        },
+        {
+          "id": "d",
+          "text": "Two waves; the second fills about 50.6% of the slots"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "85 blocks need ceil(85 / 84) = 2 waves, and 85 / 168 = 50.6% of the slots over both waves. This is the tail effect; at 1,000 blocks the loss falls below 1%."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A vector-add launch uses one block too few. What happens on a real GPU?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing is reported; the last chunk of output is never written"
+        },
+        {
+          "id": "b",
+          "text": "The driver raises an out-of-range error at the launch call itself, before any work starts"
+        },
+        {
+          "id": "c",
+          "text": "The missing elements are processed by a following wave automatically, at some cost"
+        },
+        {
+          "id": "d",
+          "text": "The kernel is rejected at launch unless the grid size is a power of two blocks"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The simulation showed 232 elements never computed, starting at index 768, with no error. A launch with a grid that is too small is valid; compare against a CPU reference to catch it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The 4096 x 4096 float32 matmul 'took' 0.333 ms without a synchronise and 40.375 ms with one. What does the first number measure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How long the host took to queue the kernel, not to run it"
+        },
+        {
+          "id": "b",
+          "text": "The time the GPU needed once all its caches had been warmed up"
+        },
+        {
+          "id": "c",
+          "text": "The kernel's true time; the other 40 ms is the copy of the result back"
+        },
+        {
+          "id": "d",
+          "text": "The time of just the first of the 4,096 rows, scaled up by the matrix size"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "GPU launches are asynchronous. 0.333 ms of a 137-billion-operation job would imply about 412 TFLOP/s, roughly twenty times this GPU's best measured rate: the signature of a timing mistake."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The elementwise add took about 11 microseconds per call for 1, 1,000 and 100,000 elements alike. What is that number?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The latency of reading the first element of the array from main memory"
+        },
+        {
+          "id": "b",
+          "text": "The time to copy the result back to the CPU in order to print it"
+        },
+        {
+          "id": "c",
+          "text": "The fixed cost of one kernel launch, which dominates tiny work"
+        },
+        {
+          "id": "d",
+          "text": "The clock period of one SM multiplied by the number of lanes in it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Time per call did not change over a 100-fold range of sizes, so it is not proportional to work. It is the price of a launch on this machine (17 to 21 microseconds in an earlier run)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The add on 1,000,000 elements ran at 530 GB/s on a GPU whose main memory sustains about 200 GB/s. How is that possible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The GPU compressed the arrays before reading them"
+        },
+        {
+          "id": "b",
+          "text": "The 8 MB working set fits in the 24 MiB L2 cache and never left the chip"
+        },
+        {
+          "id": "c",
+          "text": "The measurement is wrong because the clock was read before synchronising"
+        },
+        {
+          "id": "d",
+          "text": "GDDR7 memory alternates read and write cycles, doubling its rate for copies"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At 10,000,000 elements (80 MB) the rate fell to 246 GB/s and at 100,000,000 to 143 GB/s as the data came from main memory. The same hump is how Lesson 03 reads the memory hierarchy off a timing curve."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "200 tiny kernels took 3,842 microseconds launched eagerly and 189.1 microseconds as one CUDA graph replay. What explains the 20x?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The graph runs the kernels on more SMs at the same time as each other"
+        },
+        {
+          "id": "b",
+          "text": "The graph skips every kernel whose results are not used later on"
+        },
+        {
+          "id": "c",
+          "text": "The graph lowers the kernels' arithmetic precision to 8 bits to run faster"
+        },
+        {
+          "id": "d",
+          "text": "Launch setup is paid once when the graph is built, not per kernel"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Eager launches cost about 19 microseconds each, which is the whole time of a tiny kernel. The CUDA guide says the setup 'must be paid for each kernel that is issued' and a graph can be launched 'with very little overhead'."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "An out-of-range index in a kernel on line 5 was reported on line 7, an innocent line. Why, and what fixes it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "PyTorch reports the line after the one that failed, so subtract one from the line number"
+        },
+        {
+          "id": "b",
+          "text": "The GPU re-ran the whole program from the top, and it failed at a different line then"
+        },
+        {
+          "id": "c",
+          "text": "The error is in the innocent line, because multiplying a tensor by 2 reads out of range"
+        },
+        {
+          "id": "d",
+          "text": "Errors surface at a later call; CUDA_LAUNCH_BLOCKING=1 makes each launch wait"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The kernel runs after the launch returns, so the failure appears at the next synchronising call. With blocking the traceback named line 5 and the program stopped there. The kernel's own assertion text is printed in both runs."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "On this laptop, 256-thread blocks at 80 registers per thread fit how many blocks per SM, and what is the occupancy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 blocks per SM, 50.0% occupancy, limited by registers"
+        },
+        {
+          "id": "b",
+          "text": "4 blocks per SM, 66.7% occupancy, limited by registers"
+        },
+        {
+          "id": "c",
+          "text": "2 blocks per SM, 33.3% occupancy, limited by threads"
+        },
+        {
+          "id": "d",
+          "text": "6 blocks per SM, 100% occupancy, limited by block slots"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "65,536 / (80 x 256) = 3.2, so 3 blocks, which is 24 of 48 warps. At 64 registers the figure is exactly 4 blocks; at 40 registers it is 6.4, capped by the warp limit at 6 blocks and 100%."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "1,024-thread blocks on this laptop (48 warps per SM, 32 warps per block) give which occupancy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100%, because 1,024 threads per block is the maximum block size allowed"
+        },
+        {
+          "id": "b",
+          "text": "50%, because an SM runs at most one block per warp scheduler at a time"
+        },
+        {
+          "id": "c",
+          "text": "66.7%: one block uses 32 of 48 warps and a second cannot fit"
+        },
+        {
+          "id": "d",
+          "text": "33.3%, because each block is capped at one third of the register file by the compiler"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Resident blocks = floor(48 / 32) = 1, occupancy = 32 / 48 = 66.7%. The program's table shows the same row, with 70 waves for the million-element add."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: because lanes of a warp run in lockstep, code may rely on lockstep for correctness without explicit synchronisation.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Lockstep is a performance model. The CUDA guide and the lesson note that newer GPUs let threads of a warp make independent progress, so correctness must use explicit synchronisation primitives."
+    }
+  ]
+}
