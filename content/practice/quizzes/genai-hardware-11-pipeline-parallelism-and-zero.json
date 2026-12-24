@@ -1,0 +1,542 @@
+{
+  "title": "GenAI Hardware 11: Pipeline parallelism and ZeRO",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/05-gpus-and-genai-hardware/11-pipeline-parallelism-and-zero/README.md",
+  "description": "The pipeline bubble and how 1F1B changes memory but not idle time, the ZeRO stages with their memory and communication costs, FSDP wrapping, and how the three kinds of parallelism combine.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A synchronous GPipe-style pipeline has p = 4 stages and m = 4 micro-batches. What share of the whole timeline is idle (Program A)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3/7, about 0.4286"
+        },
+        {
+          "id": "b",
+          "text": "3/4, which is 0.75"
+        },
+        {
+          "id": "c",
+          "text": "1/4, which is 0.25"
+        },
+        {
+          "id": "d",
+          "text": "3/16, about 0.1875"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The idle share is (p-1)/(m+p-1) = 3/7 = 0.4286, and the simulator printed exactly that for the 21-tick schedule (36 idle stage-ticks of 84). 0.75 is the p=4, m=1 case and 0.1875 is the (p-1)/m convention."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program A the bubble formula matched the simulation for forward/backward time ratios of 1:2, 1:1 and 2:3. What does that tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Backward passes never leave a stage idle in a flushed pipeline schedule"
+        },
+        {
+          "id": "b",
+          "text": "The bubble is set by the time of the backward pass taken alone"
+        },
+        {
+          "id": "c",
+          "text": "The simulator quietly ignores the dependency between neighbouring stages"
+        },
+        {
+          "id": "d",
+          "text": "The ratio of backward to forward time cancels out of the idle share"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both the useful work and the idle time are multiples of (t_f + t_b), so the ratio cancels: the idle share depends only on p and m. The largest difference over 84 combinations was 5.6e-17."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With p = 4 and m = 16, a micro-batch's activations on one stage take 1 GB (an assumed figure). What do GPipe and 1F1B hold at the peak, and how does the idle share differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GPipe 4 GB, 1F1B 16 GB, and the idle share is 0.1579 in both"
+        },
+        {
+          "id": "b",
+          "text": "GPipe 16 GB, 1F1B 4 GB, and the idle share is 0.1579 in both"
+        },
+        {
+          "id": "c",
+          "text": "GPipe 16 GB, 1F1B 4 GB, and 1F1B idles 4 times less of the timeline"
+        },
+        {
+          "id": "d",
+          "text": "Both hold 4 GB, but 1F1B idles less of the timeline than GPipe"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Lab step 2 printed held = 16 for GPipe and 4 for 1F1B at p=4, m=16, with the same idle fraction 0.1579. 1F1B limits the micro-batches whose backward is outstanding to p; it does not change the makespan."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A teammate says: 'switching GPipe to 1F1B will fix our 47 percent idle GPUs at p = 8, m = 8'. What is the best reply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It will halve the idle share, because backward passes can start earlier in every stage"
+        },
+        {
+          "id": "b",
+          "text": "The idle share stays 7/15 = 0.4667: add micro-batches, cut stages or interleave"
+        },
+        {
+          "id": "c",
+          "text": "It will help only if the stages are unbalanced, so measure each stage first of all"
+        },
+        {
+          "id": "d",
+          "text": "It will remove the bubble, because every activation is freed at the earliest moment"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The row p=8, m=8 shows 0.4667 for both schedules. 1F1B is a memory optimisation. More micro-batches (m = 63 for 10 percent), fewer stages or the interleaved schedule reduce the bubble."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Under the GPipe formula, roughly how many micro-batches does a pipeline of p = 8 stages need to get under 5 percent idle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "58"
+        },
+        {
+          "id": "b",
+          "text": "286"
+        },
+        {
+          "id": "c",
+          "text": "63"
+        },
+        {
+          "id": "d",
+          "text": "134"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "7/(m+7) < 0.05 gives m >= 134 (Program A printed 134 for p=8, 58 for p=4, 286 for p=16)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A paper says the pipeline bubble is (p-1)/m of the ideal compute time. For p = 4, m = 16, what share of the whole timeline is idle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.1579, from x/(1+x) with x = 0.1875"
+        },
+        {
+          "id": "b",
+          "text": "0.1875, the same number as the paper's fraction of the ideal time"
+        },
+        {
+          "id": "c",
+          "text": "0.0469, a quarter of the paper's figure because there are 4 stages"
+        },
+        {
+          "id": "d",
+          "text": "0.3750, double the paper's figure because backward takes twice as long"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "(p-1)/m = 3/16 = 0.1875 is relative to ideal time. The idle share of the whole timeline is x/(1+x) = 0.1875/1.1875 = 0.1579 = 3/19, the p=4, m=16 row of the table."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Lab step 1 makes stage 2 of a 4-stage pipeline twice as slow. What happens to the idle share of the whole pipeline at m = 8?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stays at 0.2727 because the bubble depends only on p and m, never on stage speed"
+        },
+        {
+          "id": "b",
+          "text": "It falls, because the slow stage is busy for a larger share of the whole timeline"
+        },
+        {
+          "id": "c",
+          "text": "It rises from 0.2727 to 0.4737 as the other stages wait for the slow one"
+        },
+        {
+          "id": "d",
+          "text": "It doubles to 0.5454 because one of the four stages takes twice as long per step"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The makespan grew from 33 to 57 ticks. The slow stage was busy 84 percent and stage 0 only 42 percent. The formula assumes balanced stages, and it stops being valid when they are not."
+    },
+    {
+      "id": "q8",
+      "type": "multiple",
+      "text": "Which of these does ZeRO stage 2 shard across the data-parallel ranks? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The optimizer state (momentum, variance, fp32 weights)"
+        },
+        {
+          "id": "b",
+          "text": "The 16-bit parameters"
+        },
+        {
+          "id": "c",
+          "text": "The activations"
+        },
+        {
+          "id": "d",
+          "text": "The gradients"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "Stages are cumulative: stage 1 shards the optimizer state, stage 2 adds the gradients, stage 3 adds the parameters. Stage 2 keeps the full 16-bit parameters on every GPU, which is why it has a 2-bytes-per-parameter floor. Activations are not model state."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For 7.5 billion parameters and N_d = 64, mixed-precision Adam with K = 12, what does the lesson's program give for the per-GPU model state under ZeRO-2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16.64 GB"
+        },
+        {
+          "id": "b",
+          "text": "31.41 GB"
+        },
+        {
+          "id": "c",
+          "text": "1.88 GB"
+        },
+        {
+          "id": "d",
+          "text": "120 GB"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Stage 2 is (2 + (2+K)/N_d) x 7.5e9 = 16.64 GB. 31.41 GB is stage 1, 1.88 GB is stage 3 and 120 GB is plain data parallelism."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does the communication volume per step of ZeRO-1, ZeRO-2 and ZeRO-3 compare with plain data parallelism, in the paper's units of Psi?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, 2 and 3 against 2, so each stage costs more"
+        },
+        {
+          "id": "b",
+          "text": "2, 3 and 3 against 2, since gradient sharding needs extra collectives"
+        },
+        {
+          "id": "c",
+          "text": "2, 2 and 3 against 2, so only stage 3 costs more (1.5 times)"
+        },
+        {
+          "id": "d",
+          "text": "1, 1 and 2 against 2, so every stage is cheaper"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Stages 1 and 2 replace one all-reduce (2 Psi) with a reduce-scatter plus an all-gather (Psi + Psi). Stage 3 adds a parameter all-gather in both the forward and the backward pass: 3 Psi, 1.5 times the baseline (ZeRO paper, section 7.2)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Can ZeRO-2 ever fit the model state of a 70B model on 80 GB cards, with enough GPUs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes: from N_d = 14 GPUs or more, exactly as ZeRO-3 does for the same model"
+        },
+        {
+          "id": "b",
+          "text": "No: it keeps 2 bytes per parameter on every GPU, 140 GB"
+        },
+        {
+          "id": "c",
+          "text": "Yes, but only with more than a thousand GPUs in the data-parallel group"
+        },
+        {
+          "id": "d",
+          "text": "No: it needs NVLink between the GPUs, and 80 GB cards do not have that link"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The stage 2 floor is 2 Psi = 140 GB however large N_d is. Lab step 3 printed None for stages 1 and 2 at 70B; ZeRO-3 fits from 14 GPUs (16 x 70 / 80)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the smallest N_d at which ZeRO-3 fits the model state of a 70B model on an 80 GB card (states only, mixed-precision Adam)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9"
+        },
+        {
+          "id": "b",
+          "text": "14"
+        },
+        {
+          "id": "c",
+          "text": "28"
+        },
+        {
+          "id": "d",
+          "text": "70"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "16 bytes x 70e9 / N_d <= 80e9 gives N_d >= 1120/80 = 14. With 20 GB reserved for activations the program gave 19."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lab's FSDP2 run, only the root module was wrapped (no per-block wrapping). What did the lesson measure at the start of each block's forward?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32,768 parameters were un-sharded, the same as per-block wrapping"
+        },
+        {
+          "id": "b",
+          "text": "No parameters were un-sharded, since the root holds only shards"
+        },
+        {
+          "id": "c",
+          "text": "65,536 parameters were un-sharded, half of the model"
+        },
+        {
+          "id": "d",
+          "text": "All 131,072 parameters were un-sharded at once, instead of 32,768"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Wrapped as one unit, the root gathers the whole model at the first block. With each block wrapped, only 32,768 numbers (one block) were un-sharded at a time. At 70B in bf16 the same mistake would try to gather 140 GB per GPU."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: the ZeRO per-GPU memory formulas (16 Psi / N_d and so on) include the memory of the activations.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. They cover parameters, gradients and optimizer state only. The ZeRO paper's example is a 1.5B GPT-2 at sequence length 1K and batch 32 needing about 60 GB of activations (about 8 GB with checkpointing)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Program C ran Adam with sharded optimizer state on four simulated ranks and compared it with plain data-parallel Adam. What was the result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Identical parameters (0.00e+00) and a quarter of the Adam state per rank"
+        },
+        {
+          "id": "b",
+          "text": "A small difference of about 1e-3, because each shard is updated from less data"
+        },
+        {
+          "id": "c",
+          "text": "Identical parameters, but every rank still had to keep all 2,000 Adam numbers"
+        },
+        {
+          "id": "d",
+          "text": "Different parameters, since sharding changes how the gradients are averaged"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Adam works on each parameter independently, and the reduce-scatter gives each rank the same average it would have had; 500 Adam numbers per rank against 2,000. Only operations across parameters (a global gradient norm) need extra communication."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the interleaved schedule (v model chunks per GPU) do, according to the Megatron-LM paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Divides the bubble by v at no extra cost in pipeline communication at all"
+        },
+        {
+          "id": "b",
+          "text": "Divides the activation memory by v while leaving the bubble unchanged"
+        },
+        {
+          "id": "c",
+          "text": "Divides the bubble by v and multiplies pipeline communication by v"
+        },
+        {
+          "id": "d",
+          "text": "Multiplies the bubble by v but divides the pipeline communication by v"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The bubble fraction becomes (1/v)(p-1)/m, and the paper states that the communication increases by the same factor v. It also requires m to be a multiple of p."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which placement does the Megatron-LM paper's Takeaway #1 recommend for combining tensor and pipeline parallelism on a cluster of g-GPU servers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tensor parallelism up to g inside a server, then pipeline across servers"
+        },
+        {
+          "id": "b",
+          "text": "Pipeline parallelism inside a server, then tensor parallelism across servers"
+        },
+        {
+          "id": "c",
+          "text": "Tensor parallelism across every server, because it gives the smallest bubble"
+        },
+        {
+          "id": "d",
+          "text": "Data parallelism inside a server, then tensor parallelism across the servers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Tensor parallelism needs the fastest links (it does collectives inside every layer), so it stays inside a server; pipeline parallelism sends activations only between stages and can span the slower inter-server links."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Lab step 4 scores 3D layouts of 64 GPUs at a fixed global batch of 512. Why is the bubble of t=1, p=4, d=16 (0.1579) so much larger than t=8, p=4, d=2 (0.0229)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tensor parallelism removes the pipeline bubble of a layout completely"
+        },
+        {
+          "id": "b",
+          "text": "A larger d makes each stage slower, and that adds idle time to the bubble"
+        },
+        {
+          "id": "c",
+          "text": "The two layouts put a different number of layers on each pipeline stage"
+        },
+        {
+          "id": "d",
+          "text": "With m = B/(b d), the larger d leaves 16 micro-batches, not 128"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both have p = 4 and 20 layers per stage; m is 512/(2 x 16) = 16 for the first and 512/(2 x 2) = 128 for the second, so the bubble 3/(m+3) is 0.1579 against 0.0229. The table scores only the bubble."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the 13B, 8 x 80 GB example (Worked Example), which ZeRO stage leaves the least room for activations while still fitting the model state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ZeRO-2, with 31.25 GB left"
+        },
+        {
+          "id": "b",
+          "text": "ZeRO-1, with 8.5 GB left"
+        },
+        {
+          "id": "c",
+          "text": "ZeRO-3, with 54 GB left"
+        },
+        {
+          "id": "d",
+          "text": "Plain DP, with 12 GB left"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The states are 71.5, 48.75 and 26 GB for stages 1, 2 and 3, leaving 8.5, 31.25 and 54 GB. Plain DP needs 208 GB and does not fit at all."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "An FSDP2 job uses nearly as much memory after the first forward pass as DDP did. What should you check first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the optimizer is AdamW and not plain Adam, which stores less state"
+        },
+        {
+          "id": "b",
+          "text": "That fully_shard was applied to each block before the root"
+        },
+        {
+          "id": "c",
+          "text": "That the micro-batch count is a multiple of the pipeline depth of the job"
+        },
+        {
+          "id": "d",
+          "text": "That the gradients are being kept in 32-bit precision and not in bf16"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Root-only wrapping gathers the whole model at once (Checkpoint 1 and the lab's root-only run). The PyTorch tutorial applies fully_shard to each layer first, then the root."
+    }
+  ]
+}
