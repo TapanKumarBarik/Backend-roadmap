@@ -1,0 +1,534 @@
+{
+  "title": "GenAI Training 02: The pretraining objective and loss",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/02-the-pretraining-objective-and-loss/README.md",
+  "description": "The next-token cross-entropy by hand and from logits, ln V and the step-0 check, perplexity and bits per byte, log-sum-exp, the causal-mask and label-shift leaks measured on a small Transformer, the prefix test, and the optimiser settings of GPT-3 and Llama 3.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A model that spreads probability uniformly over GPT-2's 50,257 tokens has what loss, in nats per token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ln 50,257 = 10.825, and its perplexity is exactly 50,257"
+        },
+        {
+          "id": "b",
+          "text": "log2 of 50,257 = 15.6, because the loss is always in bits"
+        },
+        {
+          "id": "c",
+          "text": "50,257 divided by 2 = 25,128, since half the tokens are possible"
+        },
+        {
+          "id": "d",
+          "text": "1 / 50,257 = 0.00002, which is the probability of each token"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each token gets p = 1/V, so -ln p = ln V. A randomly initialised GPT-2 measured 10.916, close to this reference."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A model gave probabilities 0.20, 0.05 and 0.30 to three true next tokens. What are the mean loss and perplexity?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.696 nats and a perplexity of 5.45, from taking -ln of the mean probability"
+        },
+        {
+          "id": "b",
+          "text": "5.809 nats and a perplexity of 333, from summing the three losses"
+        },
+        {
+          "id": "c",
+          "text": "1.936 nats and a perplexity of 6.93"
+        },
+        {
+          "id": "d",
+          "text": "0.183 nats and a perplexity of 1.20, the mean of the probabilities"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The three losses are 1.609, 2.996 and 1.204, which sum to 5.809 and average 1.936. Perplexity e^1.936 = 6.93, the geometric mean of 1/p."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do training codes compute log-softmax with the largest logit subtracted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "exp of a large logit overflows; subtracting the maximum changes no probability"
+        },
+        {
+          "id": "b",
+          "text": "It removes the padding positions from the average of the per-token loss values"
+        },
+        {
+          "id": "c",
+          "text": "It makes the probabilities sum to more than one, which raises the loss value"
+        },
+        {
+          "id": "d",
+          "text": "It converts the logits from nats to bits before the cross-entropy is applied"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In Program 1, exp(1000) raised OverflowError for the naive formula, while the stable version returned -0.4076 for the same logits."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A sequence of T tokens is passed through a causal model once. How many scored training examples does it give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "T squared, because each pair of positions makes an example"
+        },
+        {
+          "id": "b",
+          "text": "T - 1, because each position is scored on the token after it"
+        },
+        {
+          "id": "c",
+          "text": "T, because every token is a target of the position before it"
+        },
+        {
+          "id": "d",
+          "text": "1, because only the final position is scored on a causal model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Positions 0 to T-2 predict tokens 1 to T-1, from one pass. The last position has no next token in the sequence."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the character n-gram ladder, the 8-character-context model scored 0.258 nats and the 4-character one 0.245. Why no gain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The test set was drawn from a different grammar than the training set"
+        },
+        {
+          "id": "b",
+          "text": "Add-k smoothing assigns zero probability to every long context"
+        },
+        {
+          "id": "c",
+          "text": "Eight characters is longer than any word the template grammar can produce"
+        },
+        {
+          "id": "d",
+          "text": "Long contexts are rare in a 15,605-character set, so counts are sparse"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Sparse counts limit what a longer context can teach. With a quarter of the sentences the 8-context row was 0.213 nats worse than the 4-context row."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Run B trained a small Transformer without the causal mask. What did its numbers show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Training loss 4.949 throughout, since the model could not learn without the mask"
+        },
+        {
+          "id": "b",
+          "text": "Training loss 0.002 and an honest validation loss of 9.886, from copying its input"
+        },
+        {
+          "id": "c",
+          "text": "Training loss 1.875 and an honest validation loss of 2.175, as in the correct run"
+        },
+        {
+          "id": "d",
+          "text": "Training loss 0.047, honest validation loss 7.213, worse than guessing at 4.771"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Without the mask, position i reads token i+1 through attention, so training is easy and evaluation with the mask on is hopeless. The last option is run C."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Run C forgot to shift the labels. Why did its training loss fall to 0.002 by step 400?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The optimiser found a much lower learning rate that made every loss value tiny"
+        },
+        {
+          "id": "b",
+          "text": "It was asked to predict the character it was just given, and copying is easy"
+        },
+        {
+          "id": "c",
+          "text": "The mask let each position read the next character, so it copied that instead"
+        },
+        {
+          "id": "d",
+          "text": "The shifted labels were used only at evaluation time and never in training"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With labels equal to inputs, the target is the current character. The honest loss, 9.886, is more than twice the uniform value 4.771."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "At step 0 a freshly initialised model with vocabulary V should have a loss near what, and what does a loss far below it mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Near zero; a far higher value points to a learning rate that is far too small"
+        },
+        {
+          "id": "b",
+          "text": "Near ln V; far lower values point to leaked information, like an unmasked future"
+        },
+        {
+          "id": "c",
+          "text": "Near ln V; a far lower value means the tokenizer has only a few tokens"
+        },
+        {
+          "id": "d",
+          "text": "Near V; a far lower value means the model memorised the first batch it saw"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A random network's outputs are almost uniform. In the lesson a random GPT-2 gave 10.916 against 10.825, and the tiny model 4.949 against 4.771."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why compare GPT-2 and Qwen2.5-0.5B in bits per byte rather than nats per token?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bytes are the only unit that both libraries are able to compute directly from text"
+        },
+        {
+          "id": "b",
+          "text": "Nats per token is wrong for any model with more than 100 million parameters"
+        },
+        {
+          "id": "c",
+          "text": "Qwen reports its loss in bits while GPT-2 reports its loss in nats per token"
+        },
+        {
+          "id": "d",
+          "text": "Tokenizers cut text differently, so per-token losses are on different scales"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Bits per byte divides the total loss by the bytes of text times ln 2, so it does not depend on how the text is split into tokens."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "On the fresh 606-character paragraph, what were the bits per byte of GPT-2 and Qwen2.5-0.5B?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GPT-2 4.284 and Qwen2.5-0.5B 3.797"
+        },
+        {
+          "id": "b",
+          "text": "GPT-2 1.076 and Qwen2.5-0.5B 1.214"
+        },
+        {
+          "id": "c",
+          "text": "GPT-2 1.214 and Qwen2.5-0.5B 1.076"
+        },
+        {
+          "id": "d",
+          "text": "GPT-2 0.053 and Qwen2.5-0.5B 1.141"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The 4.284 and 3.797 are nats per token, not comparable between tokenizers. 0.053 is Qwen on the Zen of Python and 1.141 is GPT-2 on it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Qwen2.5-0.5B scored 0.053 bits per byte on the Zen of Python and 1.076 on a fresh paragraph. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Qwen is twenty times better than GPT-2 at predicting English text in general"
+        },
+        {
+          "id": "b",
+          "text": "The fresh paragraph was too short for its loss to be measured at all"
+        },
+        {
+          "id": "c",
+          "text": "The Zen of Python is easy because its sentences are short and fairly simple"
+        },
+        {
+          "id": "d",
+          "text": "A loss on a famous, widely copied text says little about loss on new text"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "GPT-2 scored 1.141 on the Zen and 1.214 on the paragraph, so the text is not unusually easy. The lesson read Qwen's result as likely familiarity but did not test its training data."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "GPT-2's loss by position on the Zen text was 3.278 for token 1 and 6.637 for tokens 2 to 5. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first tokens are always the longest words in a document"
+        },
+        {
+          "id": "b",
+          "text": "Early positions have the least context, so they cost more"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer splits the first words of every text into rare pieces"
+        },
+        {
+          "id": "d",
+          "text": "The causal mask is wrong for positions at the start of a sequence"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Early positions have little to condition on. Kaplan et al. report that loss falls as a power law in token position."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did the lesson's library check show about `model(ids, labels=ids).loss` in Hugging Face?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It equals the by-hand shifted mean, 4.7145, because the library shifts inside"
+        },
+        {
+          "id": "b",
+          "text": "It equals 3.6171, the mean over all positions after the first five"
+        },
+        {
+          "id": "c",
+          "text": "It equals the unshifted mean, 8.0519, because the labels are used as they are given"
+        },
+        {
+          "id": "d",
+          "text": "It differs from the by-hand loss because of a different log base"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The library shifts the labels internally. The unshifted figure, 8.0519, is the 'forgot the shift' mistake on a trained model."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Setting the first five labels to -100 left a loss of 3.6171 over how many positions, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14 positions: -100 is a value the loss counts as a token with zero cost"
+        },
+        {
+          "id": "b",
+          "text": "5 positions: the loss keeps only the positions that were masked"
+        },
+        {
+          "id": "c",
+          "text": "9 positions: ignored labels are skipped, and the first target is never scored"
+        },
+        {
+          "id": "d",
+          "text": "13 positions: only the very first label is ever ignored by the library"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The 14-token sentence has 13 shifted targets; the first five labels removed four of them, leaving 9, and the by-hand mean over those 9 also gave 3.6171."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did the prefix test show for a randomly initialised attention layer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With is_causal=True earlier outputs moved by 0.083887; with False they were 0.0"
+        },
+        {
+          "id": "b",
+          "text": "Both settings changed the earlier outputs by exactly 0.0, since weights are random"
+        },
+        {
+          "id": "c",
+          "text": "With is_causal=True earlier outputs changed by 0.0; with False by up to 0.083887"
+        },
+        {
+          "id": "d",
+          "text": "Both settings moved earlier outputs, because the last token feeds the first"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A causal layer cannot let a later token change an earlier output. The test needs no training and runs in milliseconds."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which statement about GPT-3's optimiser settings is supported by its paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adam, beta2 0.95, gradient norm clipped at 1.0, cosine decay to 10% over 260B tokens"
+        },
+        {
+          "id": "b",
+          "text": "Adam with beta2 = 0.999, clipping at 10.0, and linear decay to zero at 300B tokens"
+        },
+        {
+          "id": "c",
+          "text": "Adam with beta2 = 0.95, no clipping, and a learning rate that increases with batch size"
+        },
+        {
+          "id": "d",
+          "text": "SGD with momentum 0.9, no clipping, and a constant learning rate throughout"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper also lists a 375 million token warm-up, a batch size ramp from 32,000 tokens, and weight decay 0.1."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which description of the Llama 3 405B learning-rate and batch-size schedule matches the paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Peak 6e-5, 2,000 warm-up steps, linear decay to zero over 300B tokens, a fixed 3.2M batch"
+        },
+        {
+          "id": "b",
+          "text": "Peak 4e-4, no warm-up, cosine to 4e-5 over 120,000 steps, with a batch that halves twice"
+        },
+        {
+          "id": "c",
+          "text": "Peak 8e-5, 8,000 warm-up steps, cosine to 8e-7 over 1.2M steps, batch 4M then 8M then 16M"
+        },
+        {
+          "id": "d",
+          "text": "Peak 8e-5, 8,000 warm-up steps, constant afterwards, with a fixed batch of 4M tokens"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper doubles the batch to 8M after 252M tokens and to 16M after 2.87T tokens, and reports few loss spikes."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements are supported by what the lesson measured? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A leaking mask or a missing label shift both gave tiny training losses and bad honest losses"
+        },
+        {
+          "id": "b",
+          "text": "Perplexity makes the gap between two losses look smaller than the loss gap does"
+        },
+        {
+          "id": "c",
+          "text": "Coherent text scored loss 4.509 and shuffled text 8.569 for GPT-2 on the same 14 tokens"
+        },
+        {
+          "id": "d",
+          "text": "A falling training loss is enough to show that a causal mask is applied correctly"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Perplexity is the exponential of the loss and so exaggerates gaps: 4.060 nats became a ratio of 58. A falling loss cannot rule out a leak."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: exactly one bit of loss per token corresponds to a perplexity of exactly 2.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "One bit is ln 2 = 0.693 nats and e^0.693 = 2: the model behaves like a fair coin between two tokens, as in the lab's 0.5, 0.5, 0.5 example."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: the lesson proved that Qwen2.5 was trained on the Zen of Python.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The lesson only measured a very low loss on that text and read it as likely familiarity. It did not inspect Qwen's training data, and said so."
+    }
+  ]
+}
