@@ -1,516 +1,450 @@
-# Module 15: Quantization: INT8, INT4, GGUF
+# Module 15: Quantization: INT8, INT4 and GGUF
 
-> **Prerequisites:** Modules 12–14 (LoRA, QLoRA 4-bit NF4 mechanics, and real fine-tuning loops) and PyTorch model serialization.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Backend Engineers, Inference Platform Engineers, Systems Architects
+> **Difficulty**: Intermediate to Advanced | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Post-Training Quantization**  
-> Quantization shrinks **model memory footprint** reliably only when targeting the architecture's actual heavy layer classes (`nn.Linear` vs. `Conv1D`), and it **never guarantees a CPU inference speedup**. Always benchmark latency across your real production sequence lengths and target CPU quantization backend (`onednn`, `fbgemm`, `qnnpack`) before promising speedups from a smaller artifact size.
+> **The Golden Rule of Quantization:**
+> **A quantized weight is a small integer times a scale that is shared with its neighbours, and everything interesting is in who shares the scale.** One scale for a whole tensor is cheap and fragile, one per row is better, one per block of 32 weights costs half a bit more per weight and holds up at 4 bits. Activations are harder than weights because a few feature dimensions are huge. A GGUF file is the container that stores such blocks with their scales, plus the metadata a runtime needs. Always measure the damage on text you care about, because a format that is fine at 8 bits can collapse at 4.
+
+**The question this lesson answers:** after a model is trained, how do you shrink it to 8 or 4 bits per weight, what exactly is stored in a block format like Q4_0 or in a GGUF file, which choices (scale granularity, outliers, mixed types) decide the quality you keep, and how do you measure the memory saved and the quality lost on a real model? You should leave able to quantize a block by hand, to read a GGUF file's tensor table, to compute bits per weight from a format's structure, and to design a before-and-after test.
 
 ---
 
-## Why This Matters
+## 1. Visual Mental Models: A Scale per Group, and a File Around It
 
-Module 13 used quantization narrowly — as one half of a fine-tuning technique (QLoRA), measured on a small linear layer and a single model. Quantization is a much broader idea than that one use case: it is the general practice of storing and computing a model's weights (and sometimes activations) in fewer bits than they were trained in, applied after training is done, for the sole purpose of making a finished model cheaper to store and faster or lighter to run. This module verifies the same real INT8 mechanism at a wider scope — full-model size reduction and, honestly, real measured inference latency, which Module 13 did not check — and then discusses INT4 and GGUF (`llama.cpp`'s on-disk format), two formats genuinely important in real deployment that a CPU-only sandbox cannot run directly, without pretending otherwise.
-
----
-
-## 1. Visual Mental Models: Lifecycle Timing & Deployment Ecosystems
-
-### Post-Training Quantization vs. QLoRA's Quantize-Then-Train
-
-```text
- QLoRA (module 13)                        POST-TRAINING QUANTIZATION (this module)
- ─────────────────────────────            ─────────────────────────────────────────
- quantize base -> attach LoRA ->           take a FINISHED, already-trained model ->
- TRAIN the adapters -> done                quantize it -> DONE, no further training
-
- Goal: make an otherwise-too-large         Goal: make an already-good model
- model fine-tunable at all                  cheaper/faster to deploy and serve
-```
-
-Both use the same underlying numeric trick (fewer bits per weight); they differ in *when* it happens and *why*. This module's quantization happens after training is fully complete, and its only goal is deployment efficiency — smaller files, less memory, and (hopefully, though not guaranteed, as this module's own measurement shows) faster inference.
-
-**Step 1: Post-Training Quantization**
+**Step 1: quantizing and dequantizing one block**
 
 ```mermaid
 flowchart TD
-    Train["Trained FP32/BF16 Checkpoint"] --> PTQ["Post-Training Quantization (No Further Training)"]
+    W["32 weights in 16 or 32 bits"] --> S["Pick a scale d<br/>from the block's largest value"]
+    S --> Q["Divide and round<br/>to small integers"]
+    Q --> P["Store d and the integers<br/>Q4_0: 2 + 16 bytes"]
+    P --> D["Dequantize: integer times d<br/>approximate weights"]
 ```
 
-**Step 2: Three Deployment Ecosystems**
+**Step 2: what one GGUF file holds**
 
 ```mermaid
-flowchart LR
-    PTQ2["PTQ Output"] -->|quantize_dynamic nn.Linear| INT8["PyTorch Dynamic INT8 (CPU)"]
-    PTQ2 -->|4-bit blockwise NF4| INT4["bitsandbytes INT4 / NF4 (CUDA GPU)"]
-    PTQ2 -->|convert_hf_to_gguf| GGUF["GGUF Q2..Q8 e.g. Q4_K_M (llama.cpp)"]
+flowchart TD
+    H["Header<br/>magic GGUF, version 3, counts"] --> K["Metadata key-value pairs<br/>architecture, sizes, tokenizer"]
+    K --> T["Tensor table<br/>name, shape, type, offset"]
+    T --> A["Padding to the alignment<br/>default 32 bytes"]
+    A --> B["Tensor data<br/>blocks of scales and integers"]
 ```
 
----
-
-## 2. Verified Measurements: Whole-Model Size Reduction vs. Mixed CPU Latency
-
-### Verified: Real Whole-Model INT8 Size Reduction on `distilbert-base-uncased`
-
-```python
-import io
-import torch
-import torch.nn as nn
-from transformers import AutoModel, AutoTokenizer
-
-MODEL_NAME = "distilbert-base-uncased"
-tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-model = AutoModel.from_pretrained(MODEL_NAME)
-model.eval()
-
-fp32_bytes = sum(p.element_size() * p.nelement() for p in model.parameters())
-print("fp32 in-memory parameter bytes:", fp32_bytes, f"(~{fp32_bytes/1e6:.1f} MB)")
-
-int8_model = torch.quantization.quantize_dynamic(model, {nn.Linear}, dtype=torch.qint8)
-
-buf_fp32 = io.BytesIO(); torch.save(model.state_dict(), buf_fp32)
-buf_int8 = io.BytesIO(); torch.save(int8_model.state_dict(), buf_int8)
-print("fp32 state_dict serialized bytes:", buf_fp32.tell())
-print("INT8 state_dict serialized bytes:", buf_int8.tell())
-print("real size reduction:", f"{(1 - buf_int8.tell()/buf_fp32.tell())*100:.1f}%")
-```
-
-Verified output:
-
-```text
-fp32 in-memory parameter bytes: 265451520 (~265.5 MB)
-fp32 state_dict serialized bytes: 265487991 (~265.5 MB)
-INT8 state_dict serialized bytes: 138113767 (~138.1 MB)
-real size reduction: 48.0%
-```
-
-Consistent with Module 13's single-layer and whole-model findings: a real **48.0% size reduction** (4 bytes/weight down to roughly 1 byte/weight for quantized `nn.Linear` layers, while embeddings and `LayerNorm` stay in FP32 alongside per-tensor quantization metadata) on a real, complete model — not an estimate.
-
-### Verified, Honestly: Real Inference Latency Across Sequence Lengths
-
-CPU INT8 kernels do not reliably speed up inference the way size reduction might suggest — the only honest way to know is to measure on the actual hardware and input shapes in question:
-
-```python
-import time
-
-text = "Quantization reduces the numeric precision used to store and compute a model's weights."
-inputs = tokenizer(text, return_tensors="pt")
-
-def time_forward(m, inputs, n_warmup=5, n_iters=30):
-    with torch.no_grad():
-        for _ in range(n_warmup):
-            m(**inputs)
-        times = []
-        for _ in range(n_iters):
-            t0 = time.perf_counter()
-            m(**inputs)
-            times.append(time.perf_counter() - t0)
-    return times
-
-fp32_times = time_forward(model, inputs)
-int8_times = time_forward(int8_model, inputs)
-fp32_mean = sum(fp32_times) / len(fp32_times)
-int8_mean = sum(int8_times) / len(int8_times)
-print(f"fp32 mean: {fp32_mean*1000:.3f} ms  INT8 mean: {int8_mean*1000:.3f} ms")
-print(f"speedup (fp32/int8):", f"{fp32_mean/int8_mean:.3f}x")
-```
-
-Verified output (short sequence, `n=30` timed runs each, after `5` warmup runs):
-
-```text
-fp32 forward pass: mean=100.570 ms  median=83.959 ms  (n=30 runs)
-INT8 forward pass: mean=84.551 ms  median=77.801 ms  (n=30 runs)
-speedup (fp32 mean / int8 mean): 1.189x
-speedup (fp32 median / int8 median): 1.079x
-```
-
-On this short sequence, INT8 was measurably faster — a real **1.19x** mean speedup. Repeating the exact same comparison on a longer input sequence (`78` tokens instead of the short example) on the identical machine produced a different, honest result:
-
-```text
-longer sequence (seq_len= 78 )
-fp32 mean: 189.861 ms  INT8 mean: 205.988 ms  ratio: 0.922x
-```
-
-At the longer sequence length, INT8 was actually **slower** than FP32 on this run (`0.92x` ratio — a real slowdown). This is the well-documented reality of CPU dynamic quantization: runtime speedup depends on sequence length, batch size, CPU INT8 instruction support, and which backend (`onednn`, `fbgemm`, `qnnpack`) is active. **Report what you actually measure on your own hardware — never assume INT8 quantization speeds up CPU inference without checking.**
-
-### INT4 and GGUF — Real Formats, Honestly Not Run Here
-
-Two more aggressive, real, widely-used formats are not verified with code in this module because the required tooling is unavailable in a CPU-only PyTorch sandbox:
-
-- **INT4** (4-bit weight quantization, as used in QLoRA's NF4 variant in Module 13) needs `bitsandbytes` and a CUDA GPU for its production kernels. Conceptually, halving bits again from INT8 should push compression further (INT8 here already showed a real `48.0%` reduction), though no specific INT4 measurement was verified in this CPU sandbox and none should be quoted as measured.
-- **GGUF** is `llama.cpp`'s own binary file format for storing quantized models (successor to the older GGML format), supporting quantization schemes from roughly 2-bit through 8-bit with named presets such as `Q4_K_M`, specifically engineered for fast CPU and Apple Silicon inference outside the PyTorch/Transformers stack. Running it requires converting a checkpoint into GGUF and executing via `llama.cpp` or `llama-cpp-python`, neither installed in this sandbox.
-
----
-
-## 3. Systematic Format & Precision Comparison Matrix
-
-| Format | Bit-Width | Verified in This Module? | Target Hardware & Runtime | Typical Use | Key Trade-Off |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`fp32`** | 32-bit | **Yes** (baseline: `265.5 MB`) | CPU / GPU (PyTorch default) | Training, default HF checkpoint | Full precision and largest RAM/disk footprint |
-| **`INT8 dynamic`** (this module) | 8-bit weights + dynamic activations | **Yes** — real size (`48.0%` reduction to `138.1 MB`) & real mixed latency (`1.189x` short vs `0.922x` at `seq_len=78`) | CPU (`onednn`, `fbgemm`, `qnnpack`) | CPU-friendly post-training quantization | Unquantized embeddings/norms remain FP32; latency can regress at longer sequences |
-| **`INT4 / NF4`** | 4-bit | No — requires `bitsandbytes` + CUDA GPU | NVIDIA CUDA GPUs | QLoRA (Module 13), aggressive GPU serving | Halves weight memory vs 8-bit; requires GPU kernels (`bitsandbytes` / AWQ / GPTQ) |
-| **`GGUF (llama.cpp)`** | 2–8 bit, named presets (`Q4_K_M`, `Q8_0`) | No — requires `llama.cpp` / `llama-cpp-python` | Consumer CPUs, x86 AVX/AMX, Apple Silicon | Local/edge LLM inference outside PyTorch | Standalone single-file binary; distinct ecosystem from PyTorch `state_dict` |
-
----
-
-## 4. Production War Story Post-Mortem: Laptop-Benchmarked INT8 Causes P99 Latency Regression
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Inference SLA Breach During Rollout) |
-| **Detection / Resolution Time** | Detected in 18 minutes via P99 latency alert / Rolled back in 11 minutes |
-| **Impact** | CPU-hosted semantic classifier P99 latency jumped from `195 ms` to `245 ms`, triggering gateway timeouts under peak traffic |
-
-### What Happened
-
-An engineer benchmarked `torch.quantization.quantize_dynamic(model, {nn.Linear}, dtype=torch.qint8)` on a `distilbert-base-uncased` classifier using a 15-token test string on a dev laptop, observed a ~`1.19x` speedup and `48%` RAM reduction, and promoted the INT8 artifact to CPU inference pods without re-benchmarking at production sequence lengths (`80–160` tokens).
+**Step 3: the quality ladder you will measure**
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant DevGate as Dev Test + CI Gate
-    participant Prod as Production CPU Pod
-    participant Alert as Latency Monitor
-
-    Note over DevGate: Benchmarks 15-tok (1.19x faster) & 48% smaller file
-    DevGate-->>Prod: Promotes INT8 artifact to production pods
-    Prod->>Prod: Quantizes activations dynamically on 80-tok inputs
-    Prod->>Alert: Quant overhead > matmul savings (0.92x slowdown)
-    Alert-->>Prod: Fires SEV-2 P99 breach, triggers FP32 rollback
+flowchart TD
+    F["16-bit or 32-bit weights<br/>reference"] --> E["8-bit block formats<br/>near lossless"]
+    E --> G["4-bit block formats<br/>small but visible loss"]
+    G --> C["4-bit with one scale<br/>per tensor, collapse"]
 ```
 
-### Root Cause Analysis
+Quantization replaces each weight `w` by `d x q`, where `q` is an integer of a few bits and `d` is a scale shared by a group of weights. The group is the design choice. The QLoRA paper (Module 13) used 64 weights per scale for NF4. GGML's `Q4_0` and `Q8_0` use 32. The `K` formats (`Q4_K`, `Q6_K`) use super-blocks of 256 with their own quantized sub-scales. LLM.int8() (Dettmers et al., 2022) uses a scale per row of the weight and per column of the input, and sets aside a few outlier feature dimensions in 16-bit. GPTQ (Frantar et al., 2022) chooses the rounding by an optimisation that uses approximate second-order information, instead of rounding each weight to the nearest level.
 
-1. **Dynamic Activation Quantization Overhead:** On longer sequences (`seq_len >= 78`), the runtime cost of dynamically computing activation min/max scales on every forward pass plus unoptimized CPU backend dispatch outweighed INT8 GEMM savings, flipping the ratio from `1.189x` to `0.922x`.
-2. **Missing Sequence-Length Sweep:** Pre-release validation asserted artifact compression (`48.0%`) but never measured latency across the production token-length histogram (`P50`, `P95`, `P99`).
-
-### The Fix & Architectural Hardening
-
-- Added a multi-length benchmark gate testing `seq_len` in `[16, 64, 128, 256]` on the exact target production CPU SKU and pinned `torch.backends.quantized.engine`.
-- Kept FP32 on low-latency pods where INT8 regressed at P95, and evaluated static calibration / `llama.cpp` GGUF where CPU memory bandwidth was the primary bottleneck.
+GGUF is not a quantization algorithm. It is the file format that the llama.cpp ecosystem uses, defined in the `ggml` documentation: a header, key-value metadata, a table of tensors with a type for each, and the tensor data. The type is what says "this tensor is stored as `Q4_K` blocks". Because the type is per tensor, one file can mix formats, and the lab shows that the common `Q4_K_M` files do exactly that.
 
 ---
 
-## 5. Multi-Language Production Implementation: Header Inspection, Precision Gates & Multi-Length Benchmarking
+## 2. Reference: Block Formats and Their Real Cost
 
-These four implementations provide production tooling around quantization verification: Go parses raw GGUF binary headers and calculates expected byte budgets; TypeScript analyzes multi-length speedup/regression telemetry; Python runs the exact `distilbert-base-uncased` INT8 size and sequence-length latency suite; C# implements a rollout gate blocking precision regressions.
+The bits per weight below are computed from the C structure definitions in `ggml-common.h` of the llama.cpp repository (`static_assert(sizeof(...) == ...)` lines I read this session), and checked against real files in Section 5.
 
-````carousel
-```go
-package quantaudit
+| Type | Weights per block | Bytes per block | Layout | Bits per weight |
+| :--- | ---: | ---: | :--- | ---: |
+| F16 / BF16 | 1 | 2 | the number itself | 16 |
+| **Q8_0** | 32 | 34 | fp16 scale + 32 int8 | 8.5 |
+| **Q4_0** | 32 | 18 | fp16 scale + 16 bytes of nibbles | 4.5 |
+| Q2_K | 256 | 84 | two fp16 super-scales, 16 bytes of 4-bit sub-scales, 64 bytes of 2-bit values | 2.625 |
+| Q3_K | 256 | 110 | high bits 32, low bits 64, 12 bytes of scales, one fp16 | 3.4375 |
+| **Q4_K** | 256 | 144 | two fp16 super-scales, 12 bytes of 6-bit scales and mins, 128 bytes of nibbles | 4.5 |
+| Q5_K | 256 | 176 | as Q4_K plus 32 bytes of high bits | 5.5 |
+| **Q6_K** | 256 | 210 | 128 low-nibble bytes, 64 high-bit bytes, 16 int8 scales, one fp16 | 6.5625 |
 
-import (
-	"encoding/binary"
-	"fmt"
-	"io"
-	"os"
-)
+| Quantity | Value | How it is known |
+| :--- | :--- | :--- |
+| GGUF magic and version | `GGUF`, version 3 | ggml `docs/gguf.md` |
+| Default tensor alignment | 32 bytes (`general.alignment`, a multiple of 8) | ggml `docs/gguf.md`; every offset in two real files was a multiple of 32 |
+| File-type codes | MOSTLY_Q4_0 = 2, MOSTLY_Q8_0 = 7, MOSTLY_Q4_K_M = 15, MOSTLY_Q6_K = 18 | ggml `docs/gguf.md` |
+| GPTQ on 175B models | about four GPU hours to 3 or 4 bits | GPTQ abstract |
+| LLM.int8() outlier threshold | magnitude 6.0 | LLM.int8() Section 3.2 |
 
-// GGUFHeader represents the leading binary fields of a llama.cpp GGUF artifact.
-type GGUFHeader struct {
-	Magic           string
-	Version         uint32
-	TensorCount     uint64
-	MetadataKVCount uint64
-}
+---
 
-// InspectGGUFHeader reads magic ("GGUF"), version, tensor count, and KV count without loading weights.
-func InspectGGUFHeader(path string) (GGUFHeader, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return GGUFHeader{}, err
-	}
-	defer f.Close()
+## 3. Worked Example: Will a 12-Billion-Parameter Model Fit?
 
-	magic := make([]byte, 4)
-	if _, err := io.ReadFull(f, magic); err != nil {
-		return GGUFHeader{}, err
-	}
-	if string(magic) != "GGUF" {
-		return GGUFHeader{}, fmt.Errorf("invalid GGUF magic: %q", string(magic))
-	}
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The team and card are invented. The file sizes come from reading the header of an actual 12-billion-parameter instruction-tuned model in `Q4_K_M` format that is on this machine, with the program of Section 5. Only weights are counted.
 
-	var version uint32
-	var tensorCount, kvCount uint64
-	if err := binary.Read(f, binary.LittleEndian, &version); err != nil {
-		return GGUFHeader{}, err
-	}
-	if err := binary.Read(f, binary.LittleEndian, &tensorCount); err != nil {
-		return GGUFHeader{}, err
-	}
-	if err := binary.Read(f, binary.LittleEndian, &kvCount); err != nil {
-		return GGUFHeader{}, err
-	}
+**Setup (assumptions).** A team wants to serve a 12B-class model on one 12 GB GPU and asks what the weights alone need at each precision. The KV cache and activations come on top and are not computed here.
 
-	return GGUFHeader{
-		Magic:           string(magic),
-		Version:         version,
-		TensorCount:     tensorCount,
-		MetadataKVCount: kvCount,
-	}, nil
-}
-```
-<!-- slide -->
-```typescript
-export interface LatencySample {
-  seqLen: number;
-  fp32MeanMs: number;
-  quantizedMeanMs: number;
-}
+**Step 1: count the weights.** The GGUF tensor table of the file lists 667 tensors with 11,907,350,576 weights in total. In 16 bits that is 23.8 GB: it cannot fit.
 
-export interface QuantGateReport {
-  seqLen: number;
-  speedupRatio: number;
-  status: "SPEEDUP" | "REGRESSION";
-}
+**Step 2: read the real file.** The same table says how the weights are stored: 284 tensors are `Q4_K` (9,327,083,520 weights), 45 are `Q6_K` (2,579,496,960 weights), and 338 small tensors (770,096 weights, the norms) stay in float32. The data size of the table is 7,365,558,464 bytes, which is **4.9486 bits per weight on average**, not 4.5, because 22% of the weights sit in the 6.5625-bit `Q6_K`. The 7,381,384,864-byte file is that table plus the metadata (a large tokenizer vocabulary) and padding.
 
-export function evaluateLatencySweep(samples: LatencySample[]): QuantGateReport[] {
-  return samples.map((s) => {
-    const ratio = Number((s.fp32MeanMs / s.quantizedMeanMs).toFixed(3));
-    return {
-      seqLen: s.seqLen,
-      speedupRatio: ratio,
-      status: ratio >= 1.0 ? "SPEEDUP" : "REGRESSION",
-    };
-  });
-}
+**Step 3: decide.** 7.37 GB of weights leaves 4.6 GB of a 12 GB card for the KV cache, activations and the runtime. A pure `Q4_0` of the same weights would be 11.9e9 x 4.5 / 8 = 6.70 GB: smaller by 0.67 GB and, as the perplexity table below suggests for a different model, a little worse. An 8-bit `Q8_0` would be 11.9e9 x 8.5 / 8 = 12.65 GB and would not fit. The mixture is a deliberate trade: spend extra bits on the tensors where errors hurt most and take 4.5 bits elsewhere.
 
-export function estimateLinearLayerCompression(
-  totalBytes: number,
-  quantizableFraction: number,
-  targetBitsPerWeight: 8 | 4
-): number {
-  const unquantizedBytes = totalBytes * (1 - quantizableFraction);
-  const quantRatio = targetBitsPerWeight / 32; // relative to FP32 baseline
-  const quantizedBytes = totalBytes * quantizableFraction * quantRatio;
-  return Math.round(unquantizedBytes + quantizedBytes);
-}
-```
-<!-- slide -->
+**What the team should take away.** The decision is arithmetic on the tensor table, done before downloading anything: bits per weight is a property of the mixture, not of the name `Q4`, and the 4.95 bits of this file is the number to use. The quality side needs a measurement, and the next section builds one.
+
+---
+
+## 4. Runnable Python Example: The Formats Byte for Byte, and Where the Error Comes From
+
+Two standard-library programs (Run button). The first implements GGML's `Q8_0` and `Q4_0` exactly as the reference code in `ggml-quants.c` does, packs real bytes, and measures size and error. The second compares scale granularities and shows what one outlier feature does to an 8-bit activation.
+
+### Python (`ggml_blocks.py`)
+
 ```python
-import io
-import time
-import torch
-import torch.nn as nn
-from transformers import AutoModel, AutoTokenizer
+# ggml_blocks.py - GGML's Q8_0 and Q4_0 block formats, byte for byte, from the reference code in llama.cpp (ggml-quants.c).
+import struct, random, math
 
-MODEL_NAME = "distilbert-base-uncased"
+QK = 32                                               # weights per block, for both formats
+def roundf(v): return math.floor(v + 0.5) if v >= 0 else -math.floor(-v + 0.5)   # C roundf: half away from zero
 
+def q8_0_quantize(x):                                 # returns one block: 2-byte fp16 scale + 32 int8 = 34 bytes
+    amax = max(abs(v) for v in x)
+    d = amax / 127
+    inv = 1 / d if d else 0.0
+    qs = [roundf(v * inv) for v in x]
+    return struct.pack("<e", d) + struct.pack("<32b", *qs)
 
-def benchmark_model(model, inputs, n_warmup=5, n_iters=30):
+def q8_0_dequantize(block):
+    d = struct.unpack("<e", block[:2])[0]
+    return [d * q for q in struct.unpack("<32b", block[2:])]
+
+def q4_0_quantize(x):                                 # 2-byte fp16 scale + 16 bytes of nibbles = 18 bytes
+    amax, signed = 0.0, 0.0
+    for v in x:
+        if amax < abs(v): amax, signed = abs(v), v    # the value with the largest magnitude, sign kept
+    d = signed / -8
+    inv = 1 / d if d else 0.0
+    nib = lambda v: min(15, int(v * inv + 8.5))
+    packed = bytes(nib(x[j]) | (nib(x[j + 16]) << 4) for j in range(16))   # low nibble: weight j, high nibble: weight j+16
+    return struct.pack("<e", d) + packed
+
+def q4_0_dequantize(block):
+    d = struct.unpack("<e", block[:2])[0]
+    lo = [(b & 15) - 8 for b in block[2:]]; hi = [(b >> 4) - 8 for b in block[2:]]
+    return [d * q for q in lo + hi]
+
+rng = random.Random(0)
+W = [rng.gauss(0, 0.02) for _ in range(32 * 512)]     # 16,384 weights, N(0, 0.02^2)
+def run(quant, dequant, name):
+    blocks = [quant(W[i:i + QK]) for i in range(0, len(W), QK)]
+    back = [v for b in blocks for v in dequant(b)]
+    rmse = (sum((a - b) ** 2 for a, b in zip(W, back)) / len(W)) ** 0.5
+    nbytes = sum(len(b) for b in blocks)
+    print(f"{name}: {len(blocks)} blocks x {len(blocks[0])} bytes = {nbytes:,} bytes -> {8 * nbytes / len(W):.2f} bits/weight, RMS error {rmse:.5f}, relative {rmse / 0.02:.4f}")
+run(q8_0_quantize, q8_0_dequantize, "Q8_0")
+run(q4_0_quantize, q4_0_dequantize, "Q4_0")
+print(f"fp16 for comparison: {2 * len(W):,} bytes, 16.00 bits/weight")
+
+x = W[:32]; b = q4_0_quantize(x)
+print("\nfirst Q4_0 block:", b[:6].hex(), "... scale d =", struct.unpack('<e', b[:2])[0], "| weight 0:", f"{x[0]:+.5f}", "->", f"{q4_0_dequantize(b)[0]:+.5f}")
+print("the block's largest-magnitude weight maps to nibble 0 (value -8):", max(x, key=abs), "->", (b[2 + x.index(max(x, key=abs)) % 16] >> (4 * (x.index(max(x, key=abs)) // 16))) & 15)
+```
+
+**Output:**
+
+```text
+Q8_0: 512 blocks x 34 bytes = 17,408 bytes -> 8.50 bits/weight, RMS error 0.00011, relative 0.0054
+Q4_0: 512 blocks x 18 bytes = 9,216 bytes -> 4.50 bits/weight, RMS error 0.00172, relative 0.0858
+fp16 for comparison: 32,768 bytes, 16.00 bits/weight
+
+first Q4_0 block: 289e05dd5af7 ... scale d = -0.006011962890625 | weight 0: +0.01883 -> +0.01804
+the block's largest-magnitude weight maps to nibble 0 (value -8): 0.04808238664597139 -> 0
+```
+
+Reading it. `Q8_0` costs 34 bytes per 32 weights, which is 8.5 bits, and loses 0.5% of the weights' standard deviation; `Q4_0` costs 18 bytes, 4.5 bits, and loses 8.6%: about sixteen times the error for about half the bytes. The scale of a `Q4_0` block is `max / -8` where `max` is the signed value of largest magnitude, so that value lands exactly on the lowest level, nibble 0, and the scale is negative when that value is positive (the printed `d` is negative, and the largest weight, +0.048, maps to nibble 0). The 4.5 comes from the structure: 16 bytes of nibbles plus a 2-byte scale per 32 weights. In the lesson's Python the packing order is the one in the reference code: the low nibble of byte `j` holds weight `j` and the high nibble holds weight `j + 16`.
+
+### Python (`int8_schemes.py`)
+
+```python
+# int8_schemes.py - where 8-bit and 4-bit quantization loses accuracy: scale granularity, outliers, mixed precision.
+import random, math
+
+def quant_group(vals, bits, symmetric=True):
+    """Quantize a group of values with one scale (and one zero point if asymmetric); return the dequantized values."""
+    if symmetric:
+        qmax = 2 ** (bits - 1) - 1
+        s = max(abs(v) for v in vals) / qmax or 1.0
+        return [max(-qmax, min(qmax, round(v / s))) * s for v in vals]
+    lo, hi = min(vals), max(vals); levels = 2 ** bits - 1
+    s = (hi - lo) / levels or 1.0
+    return [round((v - lo) / s) * s + lo for v in vals]
+
+def quant_matrix(W, bits, group, symmetric=True):
+    """group = 'tensor', 'row', or an int block size along each row."""
+    if group == "tensor":
+        flat = quant_group([v for r in W for v in r], bits, symmetric); n = len(W[0])
+        return [flat[i * n:(i + 1) * n] for i in range(len(W))]
+    size = len(W[0]) if group == "row" else group
+    return [sum((quant_group(r[i:i + size], bits, symmetric) for i in range(0, len(r), size)), []) for r in W]
+
+def matvec(W, x): return [sum(a * b for a, b in zip(r, x)) for r in W]
+def rel_err(a, b): return math.sqrt(sum((p - q) ** 2 for p, q in zip(a, b)) / sum(p * p for p in a))
+
+rng = random.Random(3)
+ROWS, COLS = 64, 256
+W = [[rng.gauss(0, 0.02 * (1 + 4 * (i % 8 == 0))) for _ in range(COLS)] for i in range(ROWS)]   # every 8th row has 5x the scale
+x = [rng.gauss(0, 1) for _ in range(COLS)]
+y = matvec(W, x)
+
+print("weights quantized, activations exact; relative error of y = W x (rows have different scales):")
+print(f"{'scheme':<26}{'int8':>10}{'int4':>10}")
+for label, group, sym in [("per tensor, symmetric", "tensor", True), ("per tensor, asymmetric", "tensor", False),
+                          ("per row, symmetric", "row", True), ("block of 32, symmetric", 32, True)]:
+    print(f"{label:<26}{rel_err(y, matvec(quant_matrix(W, 8, group, sym), x)):>10.5f}{rel_err(y, matvec(quant_matrix(W, 4, group, sym), x)):>10.4f}")
+
+# Activation outliers (the LLM.int8() finding): one feature dimension is far larger than the rest
+xo = x[:]; xo[17] = 25.0
+yo = matvec(W, xo)
+xq = quant_group(xo, 8)                                     # int8 for the activation vector, one scale for the whole vector
+print("\nactivations quantized to int8, weights exact, one outlier feature (25.0 among values of size about 1):")
+print(f"  one scale for the vector   : relative error {rel_err(yo, matvec(W, xq)):.5f}")
+keep = {i for i, v in enumerate(xo) if abs(v) >= 6.0}       # the paper's outlier threshold, 6.0
+rest = [0.0 if i in keep else v for i, v in enumerate(xo)]
+xq2 = quant_group(rest, 8)
+mixed = [xo[i] if i in keep else xq2[i] for i in range(COLS)]
+print(f"  outliers kept in 16-bit    : relative error {rel_err(yo, matvec(W, mixed)):.5f}   ({len(keep)} of {COLS} features kept, |value| >= 6.0)")
+```
+
+**Output:**
+
+```text
+weights quantized, activations exact; relative error of y = W x (rows have different scales):
+scheme                          int8      int4
+per tensor, symmetric        0.02231    0.4074
+per tensor, asymmetric       0.01771    0.3066
+per row, symmetric           0.00645    0.1285
+block of 32, symmetric       0.00537    0.1034
+
+activations quantized to int8, weights exact, one outlier feature (25.0 among values of size about 1):
+  one scale for the vector   : relative error 0.03643
+  outliers kept in 16-bit    : relative error 0.00364   (1 of 256 features kept, |value| >= 6.0)
+```
+
+Reading it. The matrix is constructed so that every eighth row has five times the scale, the situation where one scale per tensor wastes levels on the small rows. Per-tensor int8 has a relative error of 2.2% in the output, per-row 0.65%, blocks of 32 0.54%. At 4 bits the same ordering holds at a much larger scale: 41% for a single scale, 12.9% per row and 10.3% per block of 32, so at 4 bits a single scale for the tensor is not usable. An asymmetric scheme (a zero point) helps a little for a single scale (1.8% against 2.2%) because it uses the range better, at the cost of storing a zero point. The last two lines are the LLM.int8() idea in miniature: one huge feature in the activation sets the int8 scale for the whole vector and the ordinary features lose resolution (error 3.6%); keeping the one feature whose magnitude is at least 6.0 in full precision and quantizing the rest cuts the error tenfold (0.36%). The matrix is a construction, so the numbers say how the mechanisms behave, not how big the effect is in a real model.
+
+---
+
+## 5. Practical CLI Workflows: Reading a GGUF File and Measuring the Damage
+
+**Read a GGUF file's header and tensor table with the standard library.** The program (about 60 lines, `gguf_read.py`) follows the layout in the ggml documentation: magic, version, tensor and key counts, key-value pairs with the value-type codes 0 to 12, then for each tensor a name, dimensions, a type and an offset. It converts types to bytes with the block table of Section 2. Plain block because it needs a file:
+
+```python
+def read_gguf(path):
+    with open(path, "rb") as f:
+        magic, version, n_tensors, n_kv = struct.unpack("<4sIQQ", f.read(24))
+        assert magic == b"GGUF", magic
+        kv = {}
+        for _ in range(n_kv):
+            klen = struct.unpack("<Q", f.read(8))[0]; key = f.read(klen).decode()
+            t = struct.unpack("<I", f.read(4))[0]; kv[key] = read_value(f, t)
+        tensors = []
+        for _ in range(n_tensors):
+            nlen = struct.unpack("<Q", f.read(8))[0]; name = f.read(nlen).decode()
+            nd = struct.unpack("<I", f.read(4))[0]; dims = struct.unpack(f"<{nd}Q", f.read(8 * nd))
+            gt, off = struct.unpack("<IQ", f.read(12)); tensors.append((name, dims, gt, off))
+        return version, kv, tensors
+```
+
+Run on the `nomic-embed-text-v1.5.Q4_K_M.gguf` file of an embedding model (137 million weights; the public repository is `nomic-ai/nomic-embed-text-v1.5-GGUF`), with `python -I gguf_read.py <file>`:
+
+```text
+nomic-embed-text-v1.5.Q4_K_M.gguf: GGUF v3, 112 tensors, 23 metadata keys, file 80.2 MiB
+architecture: nomic-bert | file_type: 15 MOSTLY_Q4_K_M | quantization_version: 2
+  nomic-bert.block_count = 12
+  nomic-bert.embedding_length = 768
+  nomic-bert.feed_forward_length = 3072
+  nomic-bert.attention.head_count = 12
+  nomic-bert.context_length = 2048
+type   tensors         weights         bytes  bits/weight
+Q4_K        43     101,297,664    56,979,936       4.5000
+Q5_K        12      21,233,664    14,598,144       5.5000
+Q6_K         6      14,155,776    11,612,160       6.5625
+F32         51          39,936       159,744      32.0000
+total      112     136,727,040    83,349,984       4.8769
+tensor data offsets are multiples of 32: True
+```
+
+Every number of Section 2 shows up: the measured bits per weight of each type (4.5, 5.5, 6.5625) equal the structure sizes; the file type code 15 is `MOSTLY_Q4_K_M` as the spec lists; the 51 float32 tensors are biases and norms (39,936 weights, 0.03% of the model). The model is called "Q4_K_M" but its average is 4.877 bits per weight, because 12 of its tensors are `Q5_K` and 6 are `Q6_K`. The tensor names show which: all 12 `attn_qkv` tensors are `Q5_K` and `ffn_down` is `Q6_K` in 6 of 12 blocks. In the 12-billion-parameter file of Section 3 the same pattern appears: `attn_q`, `attn_k`, `attn_output`, `ffn_gate` and `ffn_up` are `Q4_K` in all 48 blocks, `ffn_down` is `Q6_K` in 24 blocks and `Q4_K` in the other 24, `attn_v` is `Q6_K` in 20 and `Q4_K` in 20, and the token embedding is `Q6_K`. I did not read the llama.cpp source that decides which tensors get which type, so this is what the files show, not a rule I can state.
+
+**Measure the damage on a real model.** Weight quantization simulated on `Qwen/Qwen2.5-0.5B` (float32, CPU, torch 2.16.0+cpu, transformers 5.27.1): quantize and immediately dequantize every weight of the 168 block matrices, keep embeddings and norms exact, and compute the perplexity of the first 1,024 tokens of a technical Markdown document from this repository (`docs/ARCHITECTURE.md`). A pure-Python reference block of Section 4 matched the vectorised `Q8_0` and `Q4_0` code to a maximum difference of 0.00e+00.
+
+```python
+def q8_0(w):                                   # block of 32 along each row, ggml Q8_0 (fp16 scale)
+    x = w.reshape(-1, 32); d = (x.abs().amax(1, keepdim=True) / 127).half().float()
+    q = torch.where(d > 0, torch.round(x / d.clamp_min(1e-30)), torch.zeros_like(x)).clamp(-127, 127)
+    return (q * d).reshape(w.shape)
+def q4_0(w):                                   # block of 32, ggml Q4_0: scale = (value of largest magnitude) / -8
+    x = w.reshape(-1, 32); idx = x.abs().argmax(1, keepdim=True); mx = x.gather(1, idx)
+    d = (mx / -8).half().float(); inv = torch.where(d != 0, 1 / d, torch.zeros_like(d))
+    q = torch.clamp(torch.floor(x * inv + 8.5), 0, 15) - 8
+    return (q * d).reshape(w.shape)
+
+for label, fn in [("Q8_0 (block 32)", q8_0), ("Q4_0 (block 32)", q4_0)]:
+    m = copy.deepcopy(base)
     with torch.no_grad():
-        for _ in range(n_warmup):
-            model(**inputs)
-        times = []
-        for _ in range(n_iters):
-            t0 = time.perf_counter()
-            model(**inputs)
-            times.append(time.perf_counter() - t0)
-    return (sum(times) / len(times)) * 1000.0
-
-
-def run_quantization_audit():
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    fp32_model = AutoModel.from_pretrained(MODEL_NAME).eval()
-    int8_model = torch.quantization.quantize_dynamic(
-        fp32_model, {nn.Linear}, dtype=torch.qint8
-    )
-
-    buf_fp32, buf_int8 = io.BytesIO(), io.BytesIO()
-    torch.save(fp32_model.state_dict(), buf_fp32)
-    torch.save(int8_model.state_dict(), buf_int8)
-    reduction = (1.0 - buf_int8.tell() / buf_fp32.tell()) * 100.0
-    print(f"fp32={buf_fp32.tell()}B int8={buf_int8.tell()}B reduction={reduction:.1f}%")
-
-    for prompt in [
-        "Quantization reduces the numeric precision used to store and compute a model's weights.",
-        " ".join(["Quantization reduces numeric precision."] * 13),
-    ]:
-        inputs = tokenizer(prompt, return_tensors="pt")
-        seq_len = inputs["input_ids"].shape[1]
-        fp32_ms = benchmark_model(fp32_model, inputs)
-        int8_ms = benchmark_model(int8_model, inputs)
-        print(f"seq_len={seq_len:3d} fp32={fp32_ms:.3f}ms int8={int8_ms:.3f}ms ratio={fp32_ms/int8_ms:.3f}x")
-```
-<!-- slide -->
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
-public sealed record SequenceLatencyMeasurement(int SeqLen, double Fp32Ms, double Int8Ms);
-
-public static class QuantizationRolloutPolicy
-{
-    public static void AssertSafeForDeployment(
-        long fp32Bytes,
-        long int8Bytes,
-        IEnumerable<SequenceLatencyMeasurement> sweep,
-        double minAcceptableRatio = 0.98)
-    {
-        double sizeReductionPct = (1.0 - (double)int8Bytes / fp32Bytes) * 100.0;
-        if (sizeReductionPct < 10.0)
-        {
-            throw new InvalidOperationException(
-                $"Size reduction {sizeReductionPct:F1}% too low; verify target layer class (nn.Linear vs Conv1D).");
-        }
-
-        var regressions = sweep
-            .Where(m => (m.Fp32Ms / m.Int8Ms) < minAcceptableRatio)
-            .ToList();
-
-        if (regressions.Count > 0)
-        {
-            var worst = regressions.OrderBy(r => r.Fp32Ms / r.Int8Ms).First();
-            throw new InvalidOperationException(
-                $"INT8 latency regression at seq_len={worst.SeqLen}: ratio={(worst.Fp32Ms / worst.Int8Ms):F3}x.");
-        }
-    }
-}
-```
-````
-
----
-
-## 6. Practical Hands-On Verification CLI Workflows
-
-### Workflow 1: Measure Serialized INT8 Compression & Active Backend Engine
-
-Inspect your CPU PyTorch quantization engines and verify the exact serialized `state_dict` compression on `distilbert-base-uncased`:
-
-```bash
-python -c "
-import io, torch, torch.nn as nn
-from transformers import AutoModel
-
-print('Supported quantized engines:', torch.backends.quantized.supported_engines)
-print('Active engine:', torch.backends.quantized.engine)
-
-m = AutoModel.from_pretrained('distilbert-base-uncased').eval()
-q = torch.quantization.quantize_dynamic(m, {nn.Linear}, dtype=torch.qint8)
-
-b1, b2 = io.BytesIO(), io.BytesIO()
-torch.save(m.state_dict(), b1); torch.save(q.state_dict(), b2)
-print(f'fp32={b1.tell()} bytes, int8={b2.tell()} bytes, reduction={(1 - b2.tell()/b1.tell())*100:.1f}%')
-"
+        for mod in m.model.layers.modules():
+            if isinstance(mod, torch.nn.Linear): mod.weight.copy_(fn(mod.weight))     # 168 matrices, embeddings untouched
+    print(f"{label:<28}{ppl(m):>12.3f}")
 ```
 
-**Expected Output:**
 ```text
-Supported quantized engines: ['qnnpack', 'onednn', 'fbgemm']
-Active engine: fbgemm
-fp32=265487991 bytes, int8=138113767 bytes, reduction=48.0%
+weights                      bits/weight  perplexity
+fp32 original                         32      45.820
+per-tensor int8                        8      48.191
+per-row int8                           8      45.999
+Q8_0 (block 32)                      8.5      45.808
+Q4_0 (block 32)                      4.5      51.437
+NF4 (block 64)                       4.5      50.996
+per-row int4                           4     101.987
+per-tensor int4                        4     4121623616.914
 ```
 
-### Workflow 2: Check Layer Types Before Quantizing (`nn.Linear` vs. `Conv1D`)
+Reading it. Per-tensor int8 costs 5% in perplexity, per-row int8 0.4%, block-32 `Q8_0` is indistinguishable from the original (45.808 against 45.820: the difference is below what one text can resolve, so read it as a tie). At 4 bits the block formats lose 12% (`Q4_0`) and 11% (NF4) while per-row int4 doubles the perplexity and per-tensor int4 destroys the model (perplexity 4.1e9, a model that has become noise). This is one model on one text, with the model's embeddings kept in float32: use it as an order of magnitude and re-run it on your data.
 
-Verify why `{nn.Linear}` quantizes DistilBERT's 36 linear layers while skipping GPT-2's `Conv1D` layers:
+**Real 8-bit and 4-bit loads on the GPU** (torch 2.11.0+cu128, bitsandbytes 0.51.0, RTX PRO 500 laptop GPU, same text, bfloat16 compute):
 
-```bash
-python -c "
-import torch.nn as nn
-from collections import Counter
-from transformers import AutoModel
-
-for name in ['distilbert-base-uncased', 'gpt2']:
-    m = AutoModel.from_pretrained(name)
-    counts = Counter(type(mod).__name__ for mod in m.modules())
-    print(name, 'Linear:', counts['Linear'], 'Conv1D:', counts['Conv1D'])
-"
+```python
+for label, cfg in [("int8 (LLM.int8, threshold 6.0)", BitsAndBytesConfig(load_in_8bit=True, llm_int8_threshold=6.0)),
+                   ("nf4 + double quant", BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                                                             bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.bfloat16))]:
+    b0 = torch.cuda.memory_allocated()
+    m = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B", quantization_config=cfg, device_map={"": 0}, use_kernels=False)
+    print(f"{label:<31} allocated {(torch.cuda.memory_allocated()-b0)/2**20:7.1f} MiB  perplexity {ppl(m):.3f}")
 ```
 
-**Expected Output:**
 ```text
-distilbert-base-uncased Linear: 36 Conv1D: 0
-gpt2 Linear: 0 Conv1D: 48
+bf16        allocated   950.2 MiB  perplexity 45.822
+int8 (LLM.int8, threshold 6.0)  allocated   602.2 MiB  perplexity 45.939  Linear8bitLt 168 Linear4bit 0
+nf4 + double quant              allocated   436.3 MiB  perplexity 51.054  Linear8bitLt 0 Linear4bit 168
 ```
 
-### Hands-on exercises
+The library agrees with the simulation: 8-bit `LLM.int8()` loses 0.3% perplexity (45.939 against 45.822) and 4-bit NF4 loses 11% (51.054), against the simulated 50.996. The memory is 950 MiB, 602 MiB and 436 MiB, and 260 MiB of each quantized figure is the 16-bit embedding that was not quantized: this is why a small model saves less than the bits-per-weight ratio suggests.
 
-#### 1. Reproduce the latency measurement at several sequence lengths
+---
 
-Extend the timing script to test 3–4 different input lengths (e.g., `10`, `30`, `60`, `100` tokens) and report the real `fp32`-vs-`INT8` ratio at each. Plot or tabulate whether the "INT8 is faster" result holds consistently, holds only at some lengths, or reverses — report whatever you actually measure, even if it does not show a clean trend.
+## Going deeper: outliers, rounding, and what the formats hide
 
-#### 2. Measure size reduction and latency on a second real model
+**Why 8 bits is easy for weights and hard for activations.** The simulation shows that per-row or block 8-bit weights are nearly lossless. Activations are the problem: the LLM.int8() paper reports that once a transformer reaches 6.7 billion parameters, large feature outliers "with magnitudes up to 20x larger than in other dimensions" appear in all layers, concentrated in a few hidden dimensions (150,000 outliers per sequence in only 6 feature dimensions at 6.7B). Zeroing those dimensions raised validation perplexity by 600 to 1,000%, although they are about 0.1% of the features. Its fix, mixed-precision decomposition, multiplies the outlier columns in 16-bit and the rest in int8, so that "more than 99.9% of values are multiplied in 8-bit", with a threshold of 6.0. My miniature reproduces the mechanism and the tenfold gain but not the scale of the phenomenon; the `bitsandbytes` int8 load above uses this scheme with `llm_int8_threshold=6.0` and loses 0.3% on a 0.5B model that is below the size where the paper's outliers emerge.
 
-Repeat both the size-reduction and latency measurements on `gpt2-medium` (note: as Module 13 found, `gpt2`-family models use `Conv1D`, not `nn.Linear`, for their heavy layers — you will need to either target `Conv1D` in `quantize_dynamic`'s module set or pick another `nn.Linear`-based cached model such as a different DistilBERT variant). Report your real numbers.
+**Rounding to nearest versus choosing the rounding.** `Q4_0`, NF4 and the per-row schemes above all round each weight to the nearest level (RTN). GPTQ instead quantizes a layer's weights one after another and adjusts the not-yet-quantized weights to compensate for the error already made, using an approximation to second-order information from a small calibration set. Its abstract states that it can quantize models with 175 billion parameters in approximately four GPU hours, down to 3 or 4 bits per weight "with negligible accuracy degradation", and its language-generation experiments report for OPT-175B at 4 bits a loss of only 0.03 perplexity for GPTQ against 2.2 for RTN, and a collapse of RTN at 3 bits. I did not run GPTQ; the numbers are the paper's, on OPT and BLOOM. The relevance here is that RTN formats are what GGUF's `Q4_0` and `Q8_0` are, and that there is headroom from better rounding at 3 and 4 bits.
 
-#### 3. Estimate an INT4/GGUF size, then flag your own estimate as unverified
+**Why the K formats exist.** `Q4_K` is a 256-weight super-block with eight sub-blocks, each with its own 6-bit scale and minimum (the header says "scales and mins, quantized with 6 bits"), and two fp16 super-scales: 144 bytes per 256 weights, the same 4.5 bits as `Q4_0`, with finer-grained scales. I derived the bit counts from the structure, not from a benchmark; I did not measure `Q4_K` accuracy against `Q4_0` here, so I make no claim about it beyond the layout. The same structure explains `Q6_K` at 6.5625 bits: 6-bit values plus 8-bit scales per 16 weights.
 
-Using this module's real INT8 result (`48.0%` reduction, ~`138.1 MB` from ~`265.5 MB`), compute a naive linear estimate for what INT4 might achieve on the same model (hint: think in bytes-per-weight, not percent-of-percent). Write your estimate down, then write one sentence explicitly labeling it as unverified, and one sentence naming what would be needed to actually verify it in this sandbox (which tool, which library).
+**Why the average is not the name.** A "Q4" file that stores the embedding and half of the `ffn_down` tensors at 6.5625 bits averages 4.95 bits. If you size memory from the nominal 4.5 bits of the K format you under-estimate by about 10%, and from the "4" in the name by about 19%. Compute from the tensor table, as the program does.
 
-### Independent challenge
+**Weights-only versus weights-and-activations, and speed.** Everything above quantizes weights and dequantizes them for the multiplication (a weight-only scheme). That saves memory and memory traffic. Decoding one token reads every weight once, so a rough upper bound on single-stream decode speed is memory bandwidth divided by the weight bytes: for the 7.37 GB file that is `B / 7.37` tokens per second for a bandwidth of `B` GB/s. As a pure illustration of the formula (not a measurement of any device), `B = 100, 500, 1000` gives about 13.6, 67.8 and 135.7 tokens per second as a ceiling. A 16-bit version of the same model moves 23.8 GB per token, so the ceiling is 3.2 times lower. Real speed depends on the kernels and on the KV cache; I did not benchmark generation speed here.
 
-A colleague says: "We measured a nice INT8 speedup on our dev laptop, so we can promise a 1.2x latency improvement in the production deployment doc." Using this module's own measurements, evaluate this claim.
+**What to measure.** Perplexity on a small text is a sensitive, cheap screen and it is what the papers use, but it is not your task. Quantize, then run the task test of Module 14 on the quantized model and compare exact match or whatever your acceptance metric is, on the same held-out set, with its sampling uncertainty (Module 17). If perplexity moves 11% and your task does not move, the 4-bit model is fine for that task, and if it does move, try a higher-bit mixture before giving up on quantization.
 
-<details><summary>Discussion</summary>
+---
 
-This module's own numbers argue directly against that promise. The short-sequence measurement here did show a real `1.19x` mean speedup — but the longer-sequence measurement, run on the identical model and the identical machine, showed a real `0.92x` ratio (a slowdown), not a speedup. If sequence length alone can flip the sign of the result on one unchanged machine, a different production environment (different CPU, different batch size, different sequence length distribution, different quantization backend) has no guarantee of reproducing a dev laptop's specific number, or even its direction. The honest, defensible claim from this module's evidence is narrower: "on our own measured short-sequence workload, we saw roughly a `1.2x` mean speedup; we have not verified this holds at other sequence lengths or on the production hardware, and our own longer-sequence test suggests it does not always hold." Promising a specific latency number in a deployment doc without re-measuring on the actual production hardware and the actual production sequence-length distribution is exactly the mistake this module's own two different measurements were designed to surface.
+## Hands-on lab: quantize a block by hand, read a GGUF table, measure the damage
 
+**Goal.** By the end you will have quantized and dequantized blocks in the GGML formats and checked their size, compared scale granularities at 8 and 4 bits, read the tensor table of a real GGUF file and computed its true bits per weight, and measured the perplexity cost of 8-bit and 4-bit weights on a real model.
+
+**Setup.** Steps 1 and 2 are the standard-library programs of Section 4 (Run button). Step 3 needs any `.gguf` file (for example the public `nomic-embed-text-v1.5.Q4_K_M.gguf` from the Hugging Face Hub; use `python -I` on an untrusted file). Step 4 needs `torch`, `transformers` and `bitsandbytes` and a download of `Qwen/Qwen2.5-0.5B`; its 8-bit and 4-bit loads need a CUDA GPU.
+
+### Step 1: Block formats
+
+Run `ggml_blocks.py`. Find (a) the bytes per block of each format, (b) the relative error of each, and (c) which nibble the largest-magnitude weight of a `Q4_0` block gets.
+
+Expected: 34 and 18 bytes; 0.0054 and 0.0858; nibble 0.
+
+### Step 2: Scale granularity
+
+Run `int8_schemes.py`. Find the int4 error with one scale for the tensor, one per row and one per block of 32, and the effect of keeping the outlier feature in 16 bits.
+
+Expected: 0.4074, 0.1285, 0.1034; 0.03643 falling to 0.00364.
+
+### Change one thing and predict
+
+In `int8_schemes.py`, change `xo[17] = 25.0` to `xo[17] = 5.0`. **Before you run it**, predict whether the mixed-precision line will still improve on the plain int8 line, and by how much.
+
+<details>
+<summary>Answer</summary>
+
+It will not improve at all. The outlier of 5.0 is below the 6.0 threshold, so `keep` is empty (the program prints 0 of 256 features kept) and both lines have the same error, 0.01150, which is smaller than the 0.0364 of the 25.0 case because the value that sets the scale is smaller. The decomposition only pays when a feature is far outside the rest, which is why the paper chose a threshold of 6.0 from the data rather than quantizing everything one way.
+</details>
+
+### Step 3: Read a real GGUF
+
+Run the reader on a GGUF file. Check that (a) the file type code matches the name, (b) the bits per weight of each type equal the table in Section 2, (c) the total bits per weight is above the nominal 4.5 for a `Q4_K_M` file, and (d) all tensor offsets are multiples of 32.
+
+### Step 4: Measure the damage
+
+Quantize and dequantize the 168 block matrices of `Qwen/Qwen2.5-0.5B` with per-tensor int8, per-row int8, `Q8_0` and `Q4_0`, and measure the perplexity of 1,024 tokens of a text of your choice. Then load the model with `bitsandbytes` in 8-bit and in NF4 and compare the memory allocated and the perplexity with the simulation.
+
+### Stretch
+
+Pick a task of Module 14's kind and a held-out set of 100 examples. Decide which of `Q8_0`, `Q4_0` and NF4 you would accept for it and what exact-match drop you would tolerate, then write down how many examples you would need to tell a 3-point drop from noise. No solution is given.
+
+### What you should have noticed
+
+Eight bits are almost free when the scale is per row or per block, and four bits are not free at all but are usable only when the scale is per block. The number in the format's name is not what the file costs, and the perplexity table is an order of magnitude for one model and one text, not a law.
+
+---
+
+## 6. Operational Validation Checkpoints
+
+<details>
+<summary><b>Checkpoint 1: A 4-bit file is much smaller than you computed from "4 bits per weight". What did you forget?</b></summary>
+
+The scales and the mixture. `Q4_0` costs 4.5 bits because of its fp16 scale per 32 weights, and a `Q4_K_M` file in my test averaged 4.877 bits (a 137M-parameter model) and 4.949 bits (a 12B model) because some tensors are stored as `Q5_K` and `Q6_K` and the norms stay float32. Read the tensor table of the actual file and sum `weights / block x bytes per block` per type, as `gguf_read.py` does, instead of multiplying the parameter count by the number in the name.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: After quantizing to 4 bits, perplexity is acceptable but your task accuracy dropped several points. Which number do you trust?</b></summary>
+
+The task number, measured on a held-out set with an uncertainty estimate. Perplexity averages over every token of a general text and your task depends on a few specific tokens, so the two can move differently. Re-run the same acceptance test you used for the 16-bit model on the quantized one, with the same examples, and look at the failures; then try a higher-bit mixture (`Q5_K` or `Q6_K`), a smaller block, or 8-bit for the layers that matter before dropping quantization.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: One quantization run produced a model that outputs garbage, and another run with the same bit width is fine. What differs?</b></summary>
+
+Almost certainly the granularity of the scale. In the perplexity table, 4-bit with one scale per tensor gave a perplexity of 4.1e9 (noise) while 4-bit with one scale per 32 or 64 weights gave 51, and per-row sat between at 102. Check how many weights share a scale, whether any tensor has a few huge values (the real Qwen tensors had maximum values 10 to 20 standard deviations out), and whether the library kept sensitive tensors (embeddings, output head) in a higher precision. A quick screen is to compute the relative error of each tensor's round trip and look at the worst ones.
 </details>
 
 ---
 
-## 7. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Assuming INT8 quantization always speeds up CPU inference.** This module's own two measurements (`1.19x` speedup at one sequence length, `0.92x` — a real slowdown — at another) directly contradict that assumption. Always measure on the target hardware and realistic sequence lengths rather than assuming a size reduction implies a latency reduction.
-- **Confusing size reduction with speed improvement.** They are related but separate claims. This module verified a consistent, real `48%` size reduction from INT8, but a latency result that varied by sequence length — do not report one as evidence for the other without measuring both.
-- **Quoting an INT4 or GGUF number without having run it.** Exercise 3 asks for exactly this distinction — an estimate based on bytes-per-weight math is a reasonable back-of-envelope calculation, but it is not the same as a verified, measured number, and should always be labeled as an estimate if presented alongside real measurements like this module's INT8 results.
-- **Targeting the wrong module type for a given model's architecture.** As Module 13 found directly, `{nn.Linear}` does essentially nothing on `gpt2`-family models (`Conv1D` layers), while it converts all 36 real `nn.Linear` layers in DistilBERT. Always confirm which module class a model's heavy layers actually use before trusting a size-reduction number.
-- **Treating GGUF and `bitsandbytes`-based 4-bit quantization as the same thing.** They are different ecosystems solving similar problems: GGUF/`llama.cpp` targets efficient CPU (and Apple Silicon) inference outside PyTorch entirely, while `bitsandbytes`' NF4 (Module 13) targets CUDA GPU fine-tuning and inference within the PyTorch/Transformers stack.
+- **What is quantization?** Replacing each weight by a small integer times a scale shared by a group, so that the group's weights cost a few bits each plus a share of the scale.
+- **What does a `Q4_0` block contain?** One fp16 scale and 16 bytes of nibbles for 32 weights: 18 bytes, 4.5 bits per weight, with the scale chosen as the largest-magnitude value divided by -8.
+- **Why does the size of the scale group matter?** At 4 bits with one scale for a constructed tensor the output error was 41%, per row 12.9%, per block of 32 10.3%; on Qwen2.5-0.5B per-tensor int4 gave a perplexity of 4.1e9 against 45.8 for the original.
+- **How much do 8 and 4 bits cost on a real model?** On Qwen2.5-0.5B and one 1,024-token text: `Q8_0` 45.808 (a tie with 45.820), per-row int8 45.999, LLM.int8() 45.939, `Q4_0` 51.437, NF4 51.054 to 50.996; a single text, a single model, an order of magnitude only.
+- **What is a GGUF file?** A header (magic, version 3, counts), key-value metadata, a tensor table with a type and offset per tensor, padding to a 32-byte alignment, and the tensor data; the type is per tensor so files mix formats.
+- **Why is a "Q4_K_M" file not 4 bits per weight?** In the files I read it averaged 4.877 bits (nomic-embed, 136.7M weights) and 4.949 bits (a 12B model, 11.9B weights) because `Q5_K` and `Q6_K` tensors are mixed in.
+- **What is the outlier problem?** A few activation features are far larger than the rest; keeping features of magnitude at least 6.0 in 16-bit and quantizing the rest cut the miniature's error from 3.6% to 0.36% and is the LLM.int8() method.
 
----
+## Glossary: terms in one line
 
-## 8. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Explaining why INT8 dynamic quantization shrunk DistilBERT by 48% instead of 75%</strong></summary>
-
-Although converting 32-bit floats (4 bytes) to 8-bit integers (1 byte) gives a 75% theoretical reduction, `quantize_dynamic(..., {nn.Linear})` leaves token embeddings, positional embeddings, and `LayerNorm` parameters in FP32, and appends per-tensor quantization scale/zero-point metadata — yielding the verified `48.0%` serialized size reduction (`265.5 MB -> 138.1 MB`).
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Handling an unexpected slowdown at seq_len=78</strong></summary>
-
-Dynamic quantization calculates activation scale factors on the fly for every forward pass. On longer sequences or unsupported CPU instruction pipelines, activation quantization/dequantization overhead exceeds INT8 matrix-multiply gains (`0.922x` ratio). Always profile across production `seq_len` distributions before enabling dynamic INT8 in latency-sensitive APIs.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Selecting between NF4 (bitsandbytes) and GGUF (llama.cpp)</strong></summary>
-
-If deployment targets NVIDIA CUDA GPUs inside PyTorch/Transformers (or QLoRA fine-tuning), select `bitsandbytes` NF4/INT4; if deployment targets CPU-only servers, edge boxes, or Apple Silicon Macs outside PyTorch, convert weights to GGUF (e.g., `Q4_K_M`) and serve via `llama.cpp`.
-
-</details>
-
-### Checkpoint quiz
-
-1. What real, measured whole-model size reduction did INT8 dynamic quantization achieve on `distilbert-base-uncased`, and how close is that to the theoretical maximum for going from 32-bit to 8-bit weights?
-2. What two different, real latency results did this module measure for INT8 vs. `fp32`, at two different sequence lengths, and what do they honestly demonstrate about CPU quantization speedups?
-3. Why weren't INT4 and GGUF quantization actually run in this module, and what specifically would be needed to run each?
-4. What is the key ecosystem difference between GGUF/`llama.cpp`-style quantization and `bitsandbytes`-style 4-bit (NF4) quantization?
-5. Why does post-training quantization (this module) differ in *purpose*, not mechanism, from QLoRA's quantization step (Module 13)?
-
-<details><summary>Answers</summary>
-
-1. A real `48.0%` reduction (`265.5 MB` to `138.1 MB`). The theoretical maximum going from 4 bytes/weight (`fp32`) to 1 byte/weight (`int8`) would be `75%`; the smaller real number reflects that not every parameter (embeddings, `LayerNorm` weights) gets quantized by `{nn.Linear}` targeting, plus per-tensor quantization metadata overhead on the layers that do.
-2. A `1.19x` mean speedup on a short sequence, and a `0.92x` ratio (a real slowdown) on a longer sequence (`seq_len=78`), both on the identical model and machine. This honestly demonstrates that CPU INT8 speedups are not guaranteed or consistent — they can depend on sequence length and must be measured on the actual target workload, not assumed from a size reduction alone.
-3. Both require tooling unavailable in a CPU-only PyTorch sandbox: INT4 (as used in QLoRA's NF4) needs the `bitsandbytes` library and a CUDA GPU; GGUF needs `llama.cpp` or a Python binding like `llama-cpp-python` to convert and run a model in that format.
-4. GGUF/`llama.cpp` targets efficient inference on ordinary CPUs and Apple Silicon, entirely outside the PyTorch/Transformers stack; `bitsandbytes`' NF4 targets CUDA GPU fine-tuning and inference inside PyTorch/Transformers (the QLoRA use case from Module 13).
-5. Post-training quantization (this module) is applied to an already fully-trained, finished model purely to reduce deployment cost (size, potentially latency), with no further training happening. QLoRA's quantization (Module 13) is applied *before* training starts, specifically so the frozen base model fits in memory while LoRA adapters are trained on top of it — same numeric mechanism, different point in the lifecycle and different goal.
-
-</details>
+- **scale**: the number that multiplies the integers of a group to approximate the original weights.
+- **block**: the group of weights that share one scale, 32 in `Q4_0` and `Q8_0`.
+- **super-block**: a group of 256 weights in the K formats, holding sub-blocks with quantized scales.
+- **RTN (round to nearest)**: quantizing each weight to its nearest representable level.
+- **GPTQ**: a one-shot weight quantization method that adjusts remaining weights to compensate for earlier rounding.
+- **outlier feature**: an activation dimension whose values are far larger than the others.
+- **GGUF**: the file format with header, metadata, tensor table and tensor data used by llama.cpp.
+- **file type**: the GGUF key `general.file_type` that names the overall scheme, such as `MOSTLY_Q4_K_M` (15).
+- **weight-only quantization**: storing weights in low precision and dequantizing them for the multiplication.
 
 ---
 
-## Further reading & sources
+## Further Reading & Sources
 
-- [PyTorch Quantization documentation](https://docs.pytorch.org/docs/stable/quantization.html) - official reference for `torch.quantization.quantize_dynamic`, the real API this module's INT8 numbers come from.
-- [llama.cpp](https://github.com/ggml-org/llama.cpp) - the real project behind the GGUF format; its README documents the quantization presets (e.g. `Q4_K_M`) discussed conceptually in this module.
-- [QLoRA: Efficient Finetuning of Quantized LLMs (Dettmers et al., 2023)](https://arxiv.org/abs/2305.14314) - the real source of the NF4 4-bit format referenced here and covered in depth in module 13.
-- [A Survey of Quantization Methods for Efficient Neural Network Inference (Gholami et al., 2021)](https://arxiv.org/abs/2103.13630) - a broader academic survey of quantization approaches, useful context for why speedups on real hardware are inconsistent, matching this module's own measured latency results.
+- [GGUF format specification (ggml, docs/gguf.md)](https://github.com/ggml-org/ggml/blob/master/docs/gguf.md) - header, key-value value types, tensor info, alignment, `general.file_type` codes, `ggml_type` numbers.
+- [ggml-common.h and ggml-quants.c (llama.cpp)](https://github.com/ggml-org/llama.cpp/tree/master/ggml/src) - the `block_q4_0`, `block_q8_0`, `block_q4_K`, `block_q6_K` structures and the reference quantize and dequantize functions (read 2026-12-24).
+- [LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale (Dettmers et al., 2022)](https://arxiv.org/abs/2208.07339) - outlier features, the 6.0 threshold, mixed-precision decomposition.
+- [GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers (Frantar et al., 2022)](https://arxiv.org/abs/2210.17323) - one-shot second-order weight quantization, OPT-175B results against RTN.
+- [QLoRA (Dettmers et al., 2023)](https://arxiv.org/abs/2305.14314) - NF4 and double quantization, Module 13.
+- [nomic-ai/nomic-embed-text-v1.5-GGUF](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF) - the public repository of the small GGUF file read above.
+
+---
 
 ## Next
 
