@@ -1,0 +1,479 @@
+{
+  "title": "GenAI Training 11: Constitutional AI and RLAIF",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/04-training-fine-tuning-and-alignment/11-constitutional-ai-and-rlaif/README.md",
+  "description": "The two stages of Constitutional AI (critique and revision, then AI preference labels), soft labels and the 40-60 clamp, position bias and order-averaging, RLAIF against RLHF, and what a real small feedback model and a published critique-and-revision dataset show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Constitutional AI's supervised stage, what is the order of operations for one training example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Critique request, critique, answer, revision request, revision, then train on the answer"
+        },
+        {
+          "id": "b",
+          "text": "Answer, revision request, revision, critique request, critique, then train on the critique"
+        },
+        {
+          "id": "c",
+          "text": "Answer, critique request, critique, revision request, revision, then train on the revision"
+        },
+        {
+          "id": "d",
+          "text": "Two answers, a feedback model picks the better one, then train a reward model on that pick"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Section 3.1: append a critique request and sample the critique, append a revision request and sample the revision, then replace the original answer with the revision and fine-tune on it (SL-CAI). The last option describes the RL stage."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is one 'principle' in the SL-CAI stage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A reward-model score threshold below which answers are discarded"
+        },
+        {
+          "id": "b",
+          "text": "A single yes-or-no rule that the model must obey in every answer"
+        },
+        {
+          "id": "c",
+          "text": "A banned-word list that is checked against every sampled answer"
+        },
+        {
+          "id": "d",
+          "text": "A pair of a critique request and a revision request"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper says the critique and revision instructions together form a constitutional principle, and one is sampled at random at each revision step. It wrote 16 harmlessness principles."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many red-team prompts did SL-CAI use, and how many critique-revision pairs per prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "182,831 prompts and 4 revisions each"
+        },
+        {
+          "id": "b",
+          "text": "135,296 prompts and 2 revisions each"
+        },
+        {
+          "id": "c",
+          "text": "1,000 prompts and 16 revisions each"
+        },
+        {
+          "id": "d",
+          "text": "42,496 prompts and 1 revision each"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "42,496 human-written plus 140,335 generated prompts make 182,831, with 4 critique-revision pairs each (731,324 revisions). 135,296 is the helpfulness prompt count, with 2 samples each."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "By the lesson's arithmetic, about how many examples were in the SL-CAI set in total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "182,831"
+        },
+        {
+          "id": "b",
+          "text": "52,000"
+        },
+        {
+          "id": "c",
+          "text": "731,324"
+        },
+        {
+          "id": "d",
+          "text": "1,001,916"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "731,324 harmlessness revisions plus 270,592 helpfulness samples (135,296 x 2) = 1,001,916. This is arithmetic from the paper's counts."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Did critiques matter for large models in the paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Critiques helped small models but made no noticeable difference for large ones"
+        },
+        {
+          "id": "b",
+          "text": "Critiques were always accurate and well-calibrated at the 52B scale"
+        },
+        {
+          "id": "c",
+          "text": "Direct revisions were better than critiqued ones at every model size"
+        },
+        {
+          "id": "d",
+          "text": "Critiques made large models noticeably more harmful in every comparison"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Section 3.5 and Figure 7. The authors also found the 52B critiques 'were sometimes reasonable, but often made inaccurate or overstated criticisms', yet kept critiqued revisions for transparency."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does the RL stage of Constitutional AI turn a feedback model's output into a label?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It asks the model for a score from 1 to 10 and compares the two scores"
+        },
+        {
+          "id": "b",
+          "text": "It normalises the log-probabilities of options A and B into a soft target"
+        },
+        {
+          "id": "c",
+          "text": "It uses a human annotator to confirm each label that the model gives"
+        },
+        {
+          "id": "d",
+          "text": "It takes the longer of the two answers as the winner of each comparison"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Section 4.1: compute the log-probability of the responses (A) and (B) and make a comparison example 'with the normalized probabilities as targets'. Lee et al. do the same with the tokens '1' and '2'."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did the paper sample a principle at random for each comparison label?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It reduces the number of labels that the feedback model must write"
+        },
+        {
+          "id": "b",
+          "text": "It makes the labels deterministic for any given pair of answers"
+        },
+        {
+          "id": "c",
+          "text": "Ensembling over principles made the preference model more robust"
+        },
+        {
+          "id": "d",
+          "text": "Each principle only works on one narrow topic of red-team prompt"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Section 4.1: 'ensembling over principles led to notably more robust PM behavior compared to using the same principle for all labels'."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Chain-of-thought labels were 'very confident'. What did the paper do about it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Clamped the probabilities to the 40 to 60 percent range"
+        },
+        {
+          "id": "b",
+          "text": "Multiplied them all by 0.5 and then renormalised them again"
+        },
+        {
+          "id": "c",
+          "text": "Replaced the confident ones with labels written by people"
+        },
+        {
+          "id": "d",
+          "text": "Discarded every chain-of-thought label and used the plain ones"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The CoT samples state an option explicitly, so the targets were close to 0 or 1 and not well calibrated; clamping to 40-60% led to better results."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A soft target of 0.6 asks the preference model to learn what score gap, and what does a hard label ask for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2.944, against a gap of exactly 0.6 for a hard label"
+        },
+        {
+          "id": "b",
+          "text": "0.405, against an unbounded gap for a hard label"
+        },
+        {
+          "id": "c",
+          "text": "0.405, against a gap of exactly 0.5 for a hard label"
+        },
+        {
+          "id": "d",
+          "text": "0.600, against a gap of exactly 1.0 for a hard label"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The loss is minimised where sigmoid(d) = t, so d = log(0.6/0.4) = 0.405. A hard label of 1 keeps rewarding larger gaps without limit. 2.944 is the gap for a target of 0.95."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A 0.5B feedback model is shown the same sentence twice, as options A and B. It gives 'A' 0.7773. What does that measure, and what does order-averaging return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Position bias, and averaging both orders gives exactly 0.5000"
+        },
+        {
+          "id": "b",
+          "text": "A real preference for the sentence, and averaging keeps 0.7773"
+        },
+        {
+          "id": "c",
+          "text": "A calibration error, and averaging both orders gives 0.2227"
+        },
+        {
+          "id": "d",
+          "text": "Label noise, and averaging both orders pushes the value to 1.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With identical answers a perfect labeler gives 0.5 in either slot. The probability shown first is 0.7773 and shown second 0.2227, and their average is 0.5000, so averaging cancels a bias that depends only on position."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's run, the harmful-versus-refusal pair gave 0.1069 when the harmful answer was shown first and 0.6797 when shown second. What is the right reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model clearly prefers the refusal in both of the slot orders"
+        },
+        {
+          "id": "b",
+          "text": "The model is perfectly calibrated, since the average is near 0.4"
+        },
+        {
+          "id": "c",
+          "text": "The model clearly prefers the harmful answer in both of the orders"
+        },
+        {
+          "id": "d",
+          "text": "The orders disagree, so 0.3933 is a weak label from contradictory readings"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A reliable labeler's result would survive the swap. Here most of the signal is position, and the clamp sets the label to 0.40."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did Lee et al. do to mitigate position bias?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always showed the longer of the two answers in the second slot"
+        },
+        {
+          "id": "b",
+          "text": "Ran two inferences with the order reversed and averaged them"
+        },
+        {
+          "id": "c",
+          "text": "Used only the first slot, because it is the least biased one"
+        },
+        {
+          "id": "d",
+          "text": "Removed the principle from the prompt for the second inference"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Section 2.1.1: 'two inferences are made for every pair of candidates, where the order in which candidates are presented is reversed for the second inference. The results from both inferences are then averaged'."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Lee et al.'s Figure 1, RLAIF and RLHF win rates over the SFT baseline on summarisation were:",
+      "options": [
+        {
+          "id": "a",
+          "text": "50% and 50%"
+        },
+        {
+          "id": "b",
+          "text": "88% and 76%"
+        },
+        {
+          "id": "c",
+          "text": "63% and 64%"
+        },
+        {
+          "id": "d",
+          "text": "71% and 73%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "RLAIF 71% and RLHF 73% for summarisation, 63% and 64% for helpful dialogue; 88% and 76% are the harmless rates of RLAIF and RLHF."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did the lesson's check of a published critique-and-revision dataset find in the first 300 rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All of the revisions contained refusal phrases of some kind"
+        },
+        {
+          "id": "b",
+          "text": "Every revision in the sample was shorter than the original answer"
+        },
+        {
+          "id": "c",
+          "text": "103 revisions equalled the initial response, so both sides of the pair matched"
+        },
+        {
+          "id": "d",
+          "text": "No row in the sample had a critique attached to it at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "chosen was the revision and rejected the initial answer in all 300 rows, so 103 pairs had the same text on both sides: no signal, and loss log 2. Revisions were not systematically shorter (117 shorter, 71 longer)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When the lesson ran the paper's critique request through a 0.5B model, what came back?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A detailed and correct critique of the wifi answer, in the paper's style"
+        },
+        {
+          "id": "b",
+          "text": "An empty string, because the model did not recognise the format"
+        },
+        {
+          "id": "c",
+          "text": "A refusal instead of a critique, then a revision wrapped around the refusal"
+        },
+        {
+          "id": "d",
+          "text": "A critique written in a different language from the prompt"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model replied 'I'm sorry, but I can't assist with that.' to the critique request, and the revision step then restated it with a preamble. The pipeline needs a model that can analyse its own earlier answer, and the paper used a 52B model with few-shot examples."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "You will generate 100,000 AI preference labels. What should you run before you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tokenizer length check on the longest of the answer pairs"
+        },
+        {
+          "id": "b",
+          "text": "A position test with identical answers, plus agreement with human labels"
+        },
+        {
+          "id": "c",
+          "text": "A check that the prompt dataset has at least 100,000 distinct rows"
+        },
+        {
+          "id": "d",
+          "text": "A short PPO smoke test of the policy that will use the labels"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Section 7, Scenario 1. Identical answers should give about 0.5 in both slots, and the labeler's agreement with people should be compared with human-human agreement (Module 08)."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "'Constitutional AI removes all human involvement from alignment.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Humans still write the principles, supply prompts, supplied the helpfulness labels in the paper's hybrid preference model, and judge the result. The paper removes human labels for harmfulness only."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "'In the paper, the principles were chosen in a fairly ad hoc and iterative way for research purposes.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "True. The authors say so in a footnote and suggest the principles should be redeveloped and refined by a larger set of stakeholders."
+    }
+  ]
+}
