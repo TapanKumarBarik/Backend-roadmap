@@ -1,0 +1,541 @@
+{
+  "title": "GenAI Hardware 14: Running models on CPU and Apple silicon",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/05-gpus-and-genai-hardware/14-running-models-on-cpu-and-apple-silicon/README.md",
+  "description": "The decode ceiling of a local model from memory bandwidth and bytes per token, what GGUF files really stream, prefill against decode, quantisation speed-ups measured on a shared laptop, and what the published Apple-silicon benchmarks show.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "At batch size 1, what is the upper bound on the decode speed of a local model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Memory bandwidth divided by the bytes read per token"
+        },
+        {
+          "id": "b",
+          "text": "The number of CPU cores times the clock speed"
+        },
+        {
+          "id": "c",
+          "text": "The TFLOPS of the chip divided by the parameter count"
+        },
+        {
+          "id": "d",
+          "text": "The size of the model file divided by the disk read speed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One decode step streams the weights (and the KV cache) once, so tokens per second cannot exceed bandwidth / bytes per token. Compute matters for prefill, not for batch-1 decode."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the lesson subtract the input embedding table when computing the bytes a decode step streams?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The table is kept on the GPU even when the run uses only the CPU cores"
+        },
+        {
+          "id": "b",
+          "text": "The table is always quantised down to a single bit per entry by the format"
+        },
+        {
+          "id": "c",
+          "text": "The table is loaded once at start-up and is never needed again afterwards"
+        },
+        {
+          "id": "d",
+          "text": "A step reads only the one row for the current token, not the whole table"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The input embedding is a lookup of one row per token. For the 16-bit 0.5B model the file is 1,266 MB but a step streams 988 MB, because the table (the output matrix stays and is read in full) is not streamed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The 0.5B model's KV cache costs 12 KiB per token (24 layers, 2 KV heads, head dimension 64, 16-bit). How large is it at a 32,768-token context?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 12 MB, since 12 KiB is tiny"
+        },
+        {
+          "id": "b",
+          "text": "About 403 MB"
+        },
+        {
+          "id": "c",
+          "text": "About 4 GB, ten times as large"
+        },
+        {
+          "id": "d",
+          "text": "About 40 MB, a tenth of that"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "12,288 bytes x 32,768 = 402.7 MB, which is more than the 346 MB a Q4_0 decode step streams in weights."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did reading the real GGUF tensors show about 'Q4_0' and 'Q8_0' in bits per weight?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Q4_0 is exactly 4.00 bits per weight and Q8_0 exactly 8.00 bits per weight"
+        },
+        {
+          "id": "b",
+          "text": "Q4_0 is 4.50 bits per weight and Q8_0 8.50, as block scales count"
+        },
+        {
+          "id": "c",
+          "text": "Q4_0 is 3.5 bits and Q8_0 7.5 bits once the file is compressed on disk"
+        },
+        {
+          "id": "d",
+          "text": "Both are stored as 16 bits and only decoded to fewer bits when they are used"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each block of weights carries a scale, which adds 0.5 bit per weight to both formats: 4.50 and 8.50 in the tensor tables read with the gguf package."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The 'Q4_0' file of Qwen2.5-0.5B is not all Q4_0. What else does it contain, and why does that matter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only 16-bit tensors, so that it is in fact larger than the F16 file is"
+        },
+        {
+          "id": "b",
+          "text": "Nothing else, the whole file is in Q4_0 and averages exactly 4.5 bits"
+        },
+        {
+          "id": "c",
+          "text": "A second copy of the model weights, which doubles the bytes streamed"
+        },
+        {
+          "id": "d",
+          "text": "145 MB of Q8_0 (the output matrix): 5.37 bits per weight on average"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The tensor table showed Q4_0 278 MB and Q8_0 145 MB. With a 152k-word vocabulary the output matrix is a large share of a small model, so it is kept at higher precision and the file averages 5.37 bits per weight."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many MB does one decode step stream for the F16 and the Q2_K files of this lesson, and by what factor are they different?",
+      "options": [
+        {
+          "id": "a",
+          "text": "988 MB and 333 MB, a factor of 3.0"
+        },
+        {
+          "id": "b",
+          "text": "1,266 MB and 415 MB, a factor of 3.0"
+        },
+        {
+          "id": "c",
+          "text": "988 MB and 333 MB, a factor of 8"
+        },
+        {
+          "id": "d",
+          "text": "630 MB and 315 MB, a factor of 2"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The per-step stream is the file's tensors minus the input table: 988 and 333 MB. The file sizes (1,266 and 415 MB) include the table."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "At 4 threads the best decode speed rose from 17.6 tokens per second (F16) to 42.4 (Q2_K), while the streamed bytes fell 3.0 times. What does the 2.4 times show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Quantisation does not change the decode speed of a model on a CPU at all"
+        },
+        {
+          "id": "b",
+          "text": "The Q2_K file is mislabelled and is really a 16-bit model stored differently"
+        },
+        {
+          "id": "c",
+          "text": "It follows the bytes only partly: dequantising and fixed work take a share"
+        },
+        {
+          "id": "d",
+          "text": "The speed-up is exactly the size ratio, to within the noise of the machine"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Per-step overhead (attention, normalisation, synchronisation) and the dequantisation of blocks do not shrink with the file, so the speed-up is smaller than the byte reduction. At 8 threads the factor was only 1.7."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the lesson report both the median and the best step time of each run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The best step is the only meaningful number in every benchmark ever published"
+        },
+        {
+          "id": "b",
+          "text": "The median is always lower because of a known bug in llama.cpp's timing code"
+        },
+        {
+          "id": "c",
+          "text": "The laptop was shared (88% busy): medians are disturbed, bests are closer to idle"
+        },
+        {
+          "id": "d",
+          "text": "To make the results table look larger and more complete than it really is"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Other jobs used the CPU during every run, so some steps were slowed by a large factor (for the F16 file at 4 threads the median was 6.3 tokens per second and the best 17.6). Reporting both, with the load, is the honest way to quote them."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did the prefill-versus-decode measurement show for a 384-token prompt with the Q8_0 file at 8 threads?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Best prefill 123 tokens/s against 21 for decode, a ratio of 5.8"
+        },
+        {
+          "id": "b",
+          "text": "Prefill and decode were equally fast, since both read the same weights"
+        },
+        {
+          "id": "c",
+          "text": "Prefill was slower than decode, because of the larger batch it processes"
+        },
+        {
+          "id": "d",
+          "text": "Decode was 5.8 times faster than prefill, since it reads fewer tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Prefill reuses each weight for every prompt token in one pass, so it is compute-bound and faster per token; decode reads every weight once per token."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the llama.cpp Apple-silicon thread, how does the measured generation rate compare with the bandwidth ceiling for the four rows the lesson checks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Above it for the fastest chips, which have caches that hide the memory"
+        },
+        {
+          "id": "b",
+          "text": "Exactly equal to it for every chip, which proves the formula is exact"
+        },
+        {
+          "id": "c",
+          "text": "Always below it (44 to 77 percent), with the share falling as the bus widens"
+        },
+        {
+          "id": "d",
+          "text": "Between 5 and 10 percent for all chips, because the build was old and slow"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The M1 reached 77 percent of its ceiling, the M4 75, the M3 Max 62 and the M2 Ultra 44 (Q4_0, Llama 2 7B, an older build)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why did the M2 Ultra (800 GB/s) generate only 6.7 times faster than the M1 (68 GB/s), whose bandwidth is 11.8 times lower?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The M2 Ultra has fewer GPU cores than the M1, which cancels its bus advantage"
+        },
+        {
+          "id": "b",
+          "text": "Fixed per-token costs do not shrink, so a wider bus reaches a smaller share"
+        },
+        {
+          "id": "c",
+          "text": "The thread measured the M2 Ultra with a different and much larger model"
+        },
+        {
+          "id": "d",
+          "text": "Memory bandwidth does not affect the decode speed of a model in any way"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Attention, dequantisation and kernel dispatch cost about the same per token on both chips; when the weights stream faster, those costs are a larger fraction of the step."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which figures does Apple's newsroom page (read 2026-12-24) print for the M4 Pro and the M4 Max?",
+      "options": [
+        {
+          "id": "a",
+          "text": "120 GB/s with up to 32 GB, and 273 GB/s with up to 64 GB"
+        },
+        {
+          "id": "b",
+          "text": "273 GB/s with up to 64 GB, and 546 GB/s with up to 128 GB"
+        },
+        {
+          "id": "c",
+          "text": "546 GB/s with up to 64 GB, and 800 GB/s with up to 192 GB"
+        },
+        {
+          "id": "d",
+          "text": "100 GB/s for both, with up to 128 GB"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The page says M4 Pro supports up to 64GB and 273GB/s, M4 Max up to 128GB and up to 546GB/s. The lesson uses them as bandwidth stand-ins; no Mac was run."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Does a 4-bit (Q4_0) Llama 3 70B fit in the 33.8 GB of memory of this laptop, with the 10 percent overhead rule?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes: 4-bit weights are about 17 GB"
+        },
+        {
+          "id": "b",
+          "text": "Yes, but only with a 2,048-token context"
+        },
+        {
+          "id": "c",
+          "text": "No, because the CPU lacks AVX-512"
+        },
+        {
+          "id": "d",
+          "text": "No: its weights alone are about 39.7 GB"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "70.55e9 x 4.5 / 8 = 39.7 GB, more than 33.8 GB before any cache or overhead. A larger unified memory, such as the 64 GB Apple prints for the M4 Pro, would hold it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For the 8B model in Q4_0, what does the decode ceiling formula give on a 120 GB/s memory system at an 8,192-token context?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 21.5 tokens per second"
+        },
+        {
+          "id": "b",
+          "text": "About 120 tokens per second, the bandwidth in GB/s itself"
+        },
+        {
+          "id": "c",
+          "text": "About 4 tokens per second, because 4.5 GB is read per token"
+        },
+        {
+          "id": "d",
+          "text": "About 215 tokens per second, ten times higher than the formula says"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Weights 4.5 GB plus KV 1.07 GB = 5.6 GB per token; 120 / 5.6 = 21.5. It is a ceiling that ignores compute and overhead."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With PyTorch on the CPU, bfloat16 weights (988 MB) and float32 weights (1,976 MB) decoded at about the same 4.2 to 5.2 tokens per second. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bandwidth was not the limit in that run: conversion, overhead or load set the speed"
+        },
+        {
+          "id": "b",
+          "text": "Bandwidth is irrelevant to decode on any CPU, whatever the model or framework"
+        },
+        {
+          "id": "c",
+          "text": "bfloat16 is twice as fast as float32, so the measurement must be wrong somewhere"
+        },
+        {
+          "id": "d",
+          "text": "The model was secretly running on the GPU instead of on the CPU cores"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Halving the bytes changed nothing, so bandwidth was not the limiting factor in that run. The lesson names candidates but says it did not profile them."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The small model on the laptop GPU decoded at 22 to 26 tokens per second and streamed about 25 GB/s of weights. What is the right reading, given a measured 195 GB/s device-copy bandwidth?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The GPU's bandwidth is only 25 GB/s, which the copy test had overstated"
+        },
+        {
+          "id": "b",
+          "text": "The GPU ran at its bandwidth ceiling, so nothing could have been faster"
+        },
+        {
+          "id": "c",
+          "text": "About 13 percent of it: per-layer launch and framework overhead dominated"
+        },
+        {
+          "id": "d",
+          "text": "Quantisation was switched off, which is why the speed was lower than it should be"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "195 GB/s over 988 MB is about 197 tokens per second; the run reached 13 percent. A 24-layer model is small enough that launching its kernels from Python costs more than reading its weights."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What happened with the newest prebuilt llama-cpp-python CPU wheel (0.3.38) on this laptop, and what does the lesson claim about the cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It crashed (illegal instruction), 0.3.19 worked, the cause was not investigated"
+        },
+        {
+          "id": "b",
+          "text": "It ran twice as fast as 0.3.19 thanks to AVX-512 instructions on this CPU"
+        },
+        {
+          "id": "c",
+          "text": "It failed because the GGUF files were corrupt after the truncated download"
+        },
+        {
+          "id": "d",
+          "text": "It worked, but only on the GPU, and refused to run on the CPU at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Windows error 0xc000001d on import of the backend. The CPU has AVX2 and no AVX-512, but the lesson does not claim that this is the cause, only the symptom and the fix."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "How was the truncated download of a GGUF file noticed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The program printed a clear error message and stopped at once"
+        },
+        {
+          "id": "b",
+          "text": "The file would not open in a text editor on the machine"
+        },
+        {
+          "id": "c",
+          "text": "The download tool exited with a non-zero status and said so, loudly"
+        },
+        {
+          "id": "d",
+          "text": "By comparing its size on disk with the server's content-length"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The q4_0 file was 175 MB of 429 MB after the loop finished: the download had not failed loudly. The lesson advises checking sizes before use."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: the lesson's tables of Apple-silicon speeds come from runs on a Mac made while writing it.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. There was no Apple silicon on the machine. The Apple figures come from Apple's newsroom, the MLX documentation and the public llama.cpp benchmark thread."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "At a 32,768-token context, what is the decode ceiling of the 0.5B Q4_0 file on 51.2 GB/s with the KV cache included, against without?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 148 against about 68 tokens per second"
+        },
+        {
+          "id": "b",
+          "text": "About 68 against about 148 tokens per second"
+        },
+        {
+          "id": "c",
+          "text": "About 51 against about 100 tokens per second"
+        },
+        {
+          "id": "d",
+          "text": "About 12 against about 148 tokens per second"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without the cache: 51,200 / 346 = 148. With 403 MB of cache the stream is 749 MB: 51,200 / 749 = 68. A long context on a small model more than halves the ceiling."
+    }
+  ]
+}
