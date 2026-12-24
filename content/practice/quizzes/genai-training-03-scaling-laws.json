@@ -1,0 +1,542 @@
+{
+  "title": "GenAI Training 03: Scaling laws",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/03-scaling-laws/README.md",
+  "description": "The Kaplan et al. power laws and their fitted range, turning an exponent into a resource factor, the joint law in N and D, fitting with and without a loss floor on constructed data, which parameter count the laws use, the Hoffmann and Llama 3 changes, repeated epochs, and a small scaling run on a laptop.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which exponents did Kaplan et al. (2020) fit for loss against non-embedding parameters, tokens and compute?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.73 for parameters, 0.27 for tokens and 0.05 for compute in the paper"
+        },
+        {
+          "id": "b",
+          "text": "About 0.50 for parameters, 0.50 for tokens and 0.25 for compute in the paper"
+        },
+        {
+          "id": "c",
+          "text": "About 0.34 for parameters, 0.28 for tokens and 0.10 for compute in the paper"
+        },
+        {
+          "id": "d",
+          "text": "About 0.076 for parameters, 0.095 for tokens and 0.050 for compute"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Those are the paper's Table 5 values. The 0.73 and 0.27 are the compute-efficient allocation of Table 6, and 0.34 and 0.28 are Hoffmann et al.'s parametric exponents."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Over what range of model sizes did Kaplan et al. fit their law of loss against N?",
+      "options": [
+        {
+          "id": "a",
+          "text": "70 million to 16 billion parameters, on 5 to 500 billion tokens"
+        },
+        {
+          "id": "b",
+          "text": "768 to 1.5 billion non-embedding parameters, on WebText2"
+        },
+        {
+          "id": "c",
+          "text": "1 million to 175 billion parameters, including GPT-3 itself"
+        },
+        {
+          "id": "d",
+          "text": "6,560 to 396,544 parameters, on Python documentation text"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Predictions for 10 billion parameters and beyond are extrapolations, which the lesson's program flags. The second range is Hoffmann et al.'s, the third is the lesson's own small run."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With a loss exponent of 0.076 for parameters, what does a tenfold increase in parameters do to the loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It halves the loss, but only for models above one billion parameters"
+        },
+        {
+          "id": "b",
+          "text": "It lowers the loss by 0.076 nats, the value of the exponent"
+        },
+        {
+          "id": "c",
+          "text": "It divides the loss by ten, since loss is inversely proportional"
+        },
+        {
+          "id": "d",
+          "text": "It multiplies the loss by 0.839, a 16.1% cut at any starting size"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "10^-0.076 = 0.839. A power law removes the same fraction of the loss per factor of ten, so each factor of ten costs ten times as much and buys the same relative gain."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With those exponents, how much more of each resource halves the loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 76x parameters, 95x tokens, or 50x compute, from the exponents"
+        },
+        {
+          "id": "b",
+          "text": "About 9,139x parameters, 1,475x tokens, or about 1,000,000x compute"
+        },
+        {
+          "id": "c",
+          "text": "About 2x parameters, 2x tokens, or 2x compute, since loss is linear"
+        },
+        {
+          "id": "d",
+          "text": "About 91x parameters, 15x tokens, or 10,000x compute, from square roots"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Halving needs a factor of 2^(1/alpha): 2^13.2 for parameters, 2^10.5 for tokens and 2^20 = 1,048,576 for compute."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A team wants to take a loss of 3.00 to 2.50. At exponent 0.076, by what factor must the parameters grow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 11.0, and about 13.5 if the exponent were 0.070 instead"
+        },
+        {
+          "id": "b",
+          "text": "About 1.2, the ratio of the two losses, and 1.2 again at exponent 0.070"
+        },
+        {
+          "id": "c",
+          "text": "About 6.8, and about 7.5 if the exponent were 0.070 instead"
+        },
+        {
+          "id": "d",
+          "text": "About 38, and about 28 if the exponent were 0.070 instead"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "(2.5/3.0)^(-1/0.076) = 11.0 and (2.5/3.0)^(-1/0.070) = 13.5. The 38.3 and 6.8 are the compute and data factors, from exponents 0.050 and 0.095."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does it mean that the parameter factor is 11.0 at exponent 0.076, 13.5 at 0.070 and 9.8 at 0.080?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exponents are exact, so the three results come from three different models"
+        },
+        {
+          "id": "b",
+          "text": "The exponent must be known to six decimals before any fit is usable"
+        },
+        {
+          "id": "c",
+          "text": "The prediction is exponential in 1/alpha, so exponent errors are magnified"
+        },
+        {
+          "id": "d",
+          "text": "The factor is independent of the exponent for ratios below 0.9"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A change in the second decimal of the exponent moved the answer by about 20% either way. Extrapolating far multiplies this effect."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Kaplan et al. say performance depends on N^0.74 / D. What does that imply about growing the model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Making the model 8 times larger needs 8 times more data, in proportion"
+        },
+        {
+          "id": "b",
+          "text": "Making the model 8 times larger removes the need for more data entirely"
+        },
+        {
+          "id": "c",
+          "text": "Making the model 8 times larger needs only about 5 times more data"
+        },
+        {
+          "id": "d",
+          "text": "Making the model 8 times larger needs 0.74 times as much data as before"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "8^0.74 = 4.7, so data should grow sublinearly with model size under their fit. Hoffmann et al. later found that parameters and data should grow in equal proportion for compute-optimal training."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the L(N, D) grid, a 10-million-parameter model scored 3.296 at 10^10 tokens and 3.291 with unlimited data. What limits it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model size: more data cannot help a model too small to use it"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer: a 50,257-token vocabulary caps the loss at 3.29"
+        },
+        {
+          "id": "c",
+          "text": "The optimiser: the learning rate is too high to use extra tokens"
+        },
+        {
+          "id": "d",
+          "text": "The data: it needs at least 10^11 tokens before the loss moves at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The joint law adds a model-size term and a data term inside the brackets. Here the data term is negligible, so the loss is set by N, as in the single-factor law."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Kaplan's rule D >= 5e3 * N^0.74 asks for how many tokens per parameter at a billion parameters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 20, the same at every model size, as in Chinchilla's table"
+        },
+        {
+          "id": "b",
+          "text": "About 0.74, since that is the exponent of the rule"
+        },
+        {
+          "id": "c",
+          "text": "About 5,000, since that is the constant of the rule"
+        },
+        {
+          "id": "d",
+          "text": "About 23 (2.29e10 tokens), falling to 6.9 at 10^11 parameters"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "5e3 x (1e9)^0.74 = 2.29e10. The rule is for avoiding overfitting within a few epochs, not for the best use of compute, and the ratio falls with N."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "On constructed data with a true floor of 1.7, the plain power-law fit gave an exponent of 0.179. Why was it wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The fit used natural logs where base-10 logs were required"
+        },
+        {
+          "id": "b",
+          "text": "Seven points are too few for any least-squares line, even without a floor"
+        },
+        {
+          "id": "c",
+          "text": "A pure power law has no floor, so it flattens the exponent to compensate"
+        },
+        {
+          "id": "d",
+          "text": "The data were noisier than the paper's, so the exponent could not be recovered"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The truth was L = 1.7 + (Nc/N)^0.34. The fit with a floor recovered 0.318 and a floor of 1.59 from the same seven points."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "At N = 10^12, the constructed truth was 1.726. What did the two fits predict?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Plain fit predicted 0.402, below the floor; the fit with a floor 1.626"
+        },
+        {
+          "id": "b",
+          "text": "Both predicted about 2.3, the loss measured at the largest fitted size"
+        },
+        {
+          "id": "c",
+          "text": "The plain power law predicted 1.626 and the fit with a floor predicted 0.402"
+        },
+        {
+          "id": "d",
+          "text": "Both predicted 1.726 within 0.001, since seven points were enough for this"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A loss below the floor of 1.7 is impossible for this family, which is the warning sign. Even the fit with a floor was off by 0.10."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "GPT-2 small has 124,439,808 parameters in total. How many does Kaplan's N count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "85,056,000, because 39,383,808 embedding parameters are excluded"
+        },
+        {
+          "id": "b",
+          "text": "84,934,656 exactly, the value of 12 x layers x d_model squared"
+        },
+        {
+          "id": "c",
+          "text": "124,439,808, because all parameters count, the embeddings included"
+        },
+        {
+          "id": "d",
+          "text": "39,383,808, because the embeddings carry most of the information"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The shortcut 12 L d^2 gives 84,934,656, within 0.2% of the real non-embedding count, but the program counted 85,056,000 from the config."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For Llama 3 8B, why is the 12 * L * d^2 shortcut 7.7% too low for the non-embedding count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Llama 3 has biases in every projection, which add 8% to each block"
+        },
+        {
+          "id": "b",
+          "text": "A block has 13 d^2 weights: GQA attention 2.5 d^2 plus SwiGLU 10.5 d^2"
+        },
+        {
+          "id": "c",
+          "text": "The shortcut double counts attention, which Llama 3 shares between layers"
+        },
+        {
+          "id": "d",
+          "text": "The shortcut ignores the 128,256-token embedding matrix, which is large"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With a feed-forward width of 14,336 = 3.5 d and three matrices, the MLP alone is 10.5 d^2, more than the 8 d^2 of a standard 4d feed-forward layer."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did Hoffmann et al. say differs from Kaplan et al. in how the experiments were run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Kaplan used no optimiser and Hoffmann used Adam throughout every run they made"
+        },
+        {
+          "id": "b",
+          "text": "Kaplan trained on code and Hoffmann on web text, so the exponents differ a lot"
+        },
+        {
+          "id": "c",
+          "text": "Kaplan trained for several epochs and Hoffmann for exactly one epoch in all runs"
+        },
+        {
+          "id": "d",
+          "text": "Kaplan used a fixed schedule and tokens for every model; Hoffmann matched the schedule"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A cosine schedule that decays over the planned tokens gives the best final loss for each size; Kaplan's fixed schedule overstated the loss of shorter runs. Hoffmann also used larger models."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What do the constants E = 1.69, A = 406.4 and B = 410.7 in Hoffmann et al.'s fit represent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "E is the number of epochs, A and B are the numbers of layers and heads"
+        },
+        {
+          "id": "b",
+          "text": "E is the irreducible loss; A and B scale the size and data penalties"
+        },
+        {
+          "id": "c",
+          "text": "E is the entropy of the tokenizer, A and B are the vocabulary sizes"
+        },
+        {
+          "id": "d",
+          "text": "E is the learning rate, A the batch size and B the context length"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "L = E + A/N^alpha + B/D^beta with alpha 0.34 and beta 0.28. The paper describes E as the entropy of natural text, the loss of an ideal model."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Llama 3's fit gave (alpha, A) = (0.53, 0.29) and an extrapolated 16.55T tokens. What did the lesson find when recomputing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.29 x C^0.53 at 3.8e25 FLOPs gives 10.5T: a small change in alpha moves it a lot"
+        },
+        {
+          "id": "b",
+          "text": "It gave 16.55T exactly, so the paper's constants are reproduced to the last digit"
+        },
+        {
+          "id": "c",
+          "text": "It gave 165T, because the constants are in petaflop/s-days and not in FLOPs"
+        },
+        {
+          "id": "d",
+          "text": "It gave 1.05T, because A multiplies the budget in place of the exponent"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Changing 0.53 to 0.54 multiplies the result by (3.8e25)^0.01 = 1.8. A two-digit exponent cannot reproduce a value extrapolated over seven orders of magnitude."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Muennighoff et al. trained an 8.7B model for four epochs on 44B unique tokens. How did it compare with 178B unique tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its validation loss was about 50% higher, as repeats are nearly worthless"
+        },
+        {
+          "id": "b",
+          "text": "Its validation loss was lower, because repeated data is worth more"
+        },
+        {
+          "id": "c",
+          "text": "Its validation loss was only about 0.5% higher"
+        },
+        {
+          "id": "d",
+          "text": "Its validation loss was identical, since epochs never change anything"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Repeated data is worth less, but a few epochs cost little; returns fall off quickly beyond roughly 16 epochs, the half-life they fitted."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the lesson's six-width scaling run, what were the local exponents between neighbouring sizes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Negative at every pair, because larger models were worse"
+        },
+        {
+          "id": "b",
+          "text": "0.076 at every pair, exactly as Kaplan et al. found"
+        },
+        {
+          "id": "c",
+          "text": "0.046, 0.106, 0.176, 0.186 and 0.118: no single slope"
+        },
+        {
+          "id": "d",
+          "text": "0.340 at every pair, exactly as the Chinchilla fit has"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A single fit gave 0.120, but the slope changed along the range, and predicting the largest model from the other five was off by 0.088."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements are supported by what the lesson read or measured? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loss values below a fitted floor are a sign that a power-law extrapolation has gone wrong"
+        },
+        {
+          "id": "b",
+          "text": "The exponent 0.076 was measured on models of 100 billion parameters"
+        },
+        {
+          "id": "c",
+          "text": "A good fit on the measured range guarantees an accurate extrapolation"
+        },
+        {
+          "id": "d",
+          "text": "Kaplan's constants Nc and Dc depend on the tokenizer and the data"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "The paper marks the scales 'tokenization-dependent', and the constructed example predicted 0.402 below its floor of 1.7. A good in-range fit does not constrain what happens beyond the range."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: the lesson's small scaling run showed that Kaplan's exponent of 0.076 is wrong.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The run used 2-layer character models of 6,560 to 396,544 parameters and 600 steps each; it measured 0.120 and said that is not evidence for or against Kaplan's number, only that narrow-range fits are fragile."
+    }
+  ]
+}
