@@ -1,0 +1,514 @@
+{
+  "title": "GenAI Training 08: RLHF Reward Models",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/04-training-fine-tuning-and-alignment/08-rlhf-reward-models/README.md",
+  "description": "The Bradley-Terry model and the reward-model loss -log sigmoid(r_w - r_l), its gradient, shift invariance, InstructGPT's K-way batching, label noise and accuracy ceilings, length bias and best-of-N, and what real reward models and preference data look like.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Under the Bradley-Terry model, a reward model scores answer A at 1.3 and answer B at 0.4. What is the probability that A is preferred?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.90, because the gap in scores is 0.9"
+        },
+        {
+          "id": "b",
+          "text": "About 0.50, because the model has not seen A and B before"
+        },
+        {
+          "id": "c",
+          "text": "About 0.71, because sigmoid(1.3 - 0.4) = sigmoid(0.9)"
+        },
+        {
+          "id": "d",
+          "text": "About 0.76, because 1.3 / (1.3 + 0.4) = 0.76"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "P(A preferred) = exp(1.3) / (exp(1.3) + exp(0.4)) = sigmoid(0.9) = 0.7110. A score gap is a log-odds, not a probability, and the share of raw scores is not Bradley-Terry."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the reward-model loss for one comparison when both answers get the same score (gap d = 0)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.6931, which is log 2"
+        },
+        {
+          "id": "b",
+          "text": "1.0, because the sigmoid of 0 is 1"
+        },
+        {
+          "id": "c",
+          "text": "0, because there is no difference to learn"
+        },
+        {
+          "id": "d",
+          "text": "Undefined, because the sigmoid of 0 is 0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "-log sigmoid(0) = -log 0.5 = 0.6931. A model that cannot tell the answers apart is as surprised as a coin flip."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which pair gives the larger gradient on the reward gap, a pair ranked 3 the wrong way (d = -3) or a pair ranked 4 the right way (d = 4)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are equal, because |d| differs only in its sign here"
+        },
+        {
+          "id": "b",
+          "text": "The wrong-way pair, with gradient -0.9526 against -0.0180"
+        },
+        {
+          "id": "c",
+          "text": "Neither, because the gradient is constant for every pair"
+        },
+        {
+          "id": "d",
+          "text": "The right-way pair, because its score gap is larger in size"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The gradient with respect to d is -(1 - sigmoid(d)): -0.9526 at d = -3 and -0.0180 at d = 4. Confident mistakes dominate the update and confident correct pairs contribute almost nothing."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lesson's four-answer ranking A > B > C > D, adding 100 to every score changes the mean pair loss from 0.167670 to:",
+      "options": [
+        {
+          "id": "a",
+          "text": "0, because large gaps mean no loss"
+        },
+        {
+          "id": "b",
+          "text": "About 100.2, because the scores moved by 100"
+        },
+        {
+          "id": "c",
+          "text": "About 0.84, because the sigmoid saturates"
+        },
+        {
+          "id": "d",
+          "text": "0.167670, unchanged"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every pair's gap is unchanged by a constant shift, so the loss is identical to six decimals. This is the shift invariance that InstructGPT mentions when it normalises scores with a bias."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did InstructGPT put all C(K,2) comparisons from one prompt into a single batch element?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It made each comparison more independent of the others in a prompt"
+        },
+        {
+          "id": "b",
+          "text": "It removed the need for a sigmoid in the reward-model loss"
+        },
+        {
+          "id": "c",
+          "text": "Separate rows reused each completion in K - 1 updates and overfit in one pass"
+        },
+        {
+          "id": "d",
+          "text": "It let the reward model see many more prompts in every batch"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Section 3.5: comparisons from one prompt are highly correlated, so shuffling them into one dataset overfit in a single pass. One batch element needs one forward pass per completion and gave better validation accuracy and log loss."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "InstructGPT's reward-model batches were 64 prompts with up to K = 9 ranked completions each. What is the largest number of comparisons in a batch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "576, which is 64 x 9"
+        },
+        {
+          "id": "b",
+          "text": "2,304, which is 64 x 36"
+        },
+        {
+          "id": "c",
+          "text": "36, which is C(9, 2)"
+        },
+        {
+          "id": "d",
+          "text": "4,096, which is 64 x 64"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Appendix C.2: a prompt with K = 9 completions gives C(9,2) = 36 comparisons, so a batch of 64 prompts holds up to 64 x 36 = 2,304."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many epochs did InstructGPT train its reward model, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sixteen, as for the SFT model, because more epochs always help"
+        },
+        {
+          "id": "b",
+          "text": "One, because multiple epochs quickly overfit the training data"
+        },
+        {
+          "id": "c",
+          "text": "One, because the reward model is frozen after that"
+        },
+        {
+          "id": "d",
+          "text": "Three, to average across labelers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Appendix C.2: a single epoch, and 'multiple epochs quickly overfit the model to the training data with obvious deterioration in the validation loss'. The SFT model, by contrast, was trained for 16 epochs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "InstructGPT trained a 6B reward model even for the 175B policy. What reason did the paper give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 6B model scores answers more accurately than a 175B model can"
+        },
+        {
+          "id": "b",
+          "text": "175B reward-model training was unstable and a poor value-function start"
+        },
+        {
+          "id": "c",
+          "text": "The 175B model could not be loaded on the hardware they had"
+        },
+        {
+          "id": "d",
+          "text": "Labelers preferred answers that smaller reward models had scored"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Section 3.5 and Appendix C.2: a 175B RM could reach lower validation loss but was unstable and made a poor initialisation for the value function, and it would greatly raise PPO's compute."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does 'the RM loss is invariant to shifts in reward' mean for how you use the scores?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Scores must be rescaled to between 0 and 1 before use"
+        },
+        {
+          "id": "b",
+          "text": "Scores are probabilities, so values above 1 are errors"
+        },
+        {
+          "id": "c",
+          "text": "Only differences between answers to the same prompt are meaningful"
+        },
+        {
+          "id": "d",
+          "text": "Scores can be compared across prompts as long as the model is large"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Because adding a constant leaves the loss unchanged, a raw score has no unit or zero. Compare answers to the same prompt; for cross-prompt comparison use differences from a baseline answer."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "InstructGPT's training labelers agreed with each other 72.6% of the time and the 6B reward models scored 69.6% on held-out labelers. What does this tell you about reward-model accuracy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Held-out labelers are always wrong more often than training ones"
+        },
+        {
+          "id": "b",
+          "text": "A reward model should reach at least 95% to be considered usable"
+        },
+        {
+          "id": "c",
+          "text": "The reward models were badly trained and should have done better"
+        },
+        {
+          "id": "d",
+          "text": "It is limited by how consistent the labels are, so 70% is not poor"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Label noise sets a ceiling: the lesson's toy shows the true weights themselves agree with sampled labels only 84.0% of the time. A model near the labelers' own consistency has little room left."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Christiano et al. assume a 10% chance that the human answers uniformly at random. What does that do to the model's confidence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It doubles the loss that is charged for every single pair"
+        },
+        {
+          "id": "b",
+          "text": "It forces every predicted probability toward exactly 0.5"
+        },
+        {
+          "id": "c",
+          "text": "It is never asked to be more than 95% sure of a preference"
+        },
+        {
+          "id": "d",
+          "text": "It makes the sigmoid unnecessary in the reward-model loss"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "P(label) = 0.9 * sigmoid(d) + 0.05, so the maximum is 0.95 and the loss floor is 0.0513. A mislabelled pair at d = -6 then has gradient -0.0425 instead of -0.9975."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A pair is confidently ranked the wrong way (d = -6). Under the plain loss and the 10%-noise loss, how do the gradients compare?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Plain -0.9975 and noisy -0.0425, so the noisy loss shrugs off a likely slip"
+        },
+        {
+          "id": "b",
+          "text": "Plain -0.0425 and noisy -0.9975, so the noisy loss pulls much harder"
+        },
+        {
+          "id": "c",
+          "text": "Both are about -1, because the pair is clearly ranked the wrong way"
+        },
+        {
+          "id": "d",
+          "text": "Both are about 0, because the sigmoid has saturated at this gap"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "From the lesson's table: at d = -6 the plain gradient is -0.9975 and the noisy one -0.0425. The noisy loss limits how much a possibly-mislabelled pair can pull."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the toy, labelers also prefer longer answers (length taste 1.0). What did the reward model learn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A length weight of about 0.95, so it rewards length like quality"
+        },
+        {
+          "id": "b",
+          "text": "A negative length weight, to correct for the labelers' bias"
+        },
+        {
+          "id": "c",
+          "text": "No usable weights, because the labels were too inconsistent"
+        },
+        {
+          "id": "d",
+          "text": "A length weight of about 0, because length is irrelevant to quality"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Learned weights were [0.95, 2.02, 0.95]: the model learned the taste as readily as any other feature, and its accuracy on the clean-rule test set fell to 80.2%."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the toy's best-of-N table, what happens to the gap between the reward-model score and the true score as N grows from 1 to 256?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It reverses its sign once N is larger than 16 candidates"
+        },
+        {
+          "id": "b",
+          "text": "It stays constant at about 1 for every number of candidates"
+        },
+        {
+          "id": "c",
+          "text": "It shrinks to zero because more candidates give a truly better answer"
+        },
+        {
+          "id": "d",
+          "text": "It grows from about 0.01 to 1.06 as the selected answers get longer"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "RM score 0.03 vs true 0.02 at N = 1; 6.84 vs 5.78 at N = 256, a gap of 1.06, and the mean length of the selected answer rises from 0.01 to 1.13. The true score still rises because the reward model is mostly right."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is architecturally special about the OpenAssistant and Gemma-2B reward models read in the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are ordinary sequence-classification models with one output label"
+        },
+        {
+          "id": "b",
+          "text": "They use a special tokenizer that is applied only to the answers"
+        },
+        {
+          "id": "c",
+          "text": "They contain a second decoder that is trained only for scoring"
+        },
+        {
+          "id": "d",
+          "text": "They output a probability distribution over the whole vocabulary"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both configs list a ...ForSequenceClassification architecture with a single label (LABEL_0): an encoder or decoder with one scalar output, as in InstructGPT's SFT model with the unembedding layer replaced by a scalar head."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The OpenAssistant deberta-v3-base reward model scored '12 * 12 is 144.' at -2.306 and '12 * 12 is 124.' at -1.509. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ranked the wrong answer higher: a reward model can lack arithmetic skill"
+        },
+        {
+          "id": "b",
+          "text": "The reward model checks arithmetic correctly and the pair is a fluke"
+        },
+        {
+          "id": "c",
+          "text": "Negative scores always mean the answer is wrong, and both were"
+        },
+        {
+          "id": "d",
+          "text": "Reward models cannot score any answer that contains numbers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The gap was -0.798 (probability 0.311 that the correct answer is preferred). It is one model and a hand-written pair, but it shows a learned preference model has no calculator."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The same correct answer with 0, 1, 2 and 4 filler sentences scored -2.306, -0.767, -1.742 and -4.521. What is the right reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Longer answers always score lower with this reward model"
+        },
+        {
+          "id": "b",
+          "text": "Longer answers always score higher with this reward model"
+        },
+        {
+          "id": "c",
+          "text": "The scores are random noise and carry no information at all"
+        },
+        {
+          "id": "d",
+          "text": "No simple length bonus for this model and question: it rose, then fell"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The score is not monotone in length here. It is one model and one question, so it neither proves nor rules out length bias in general; measure it on your own data."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In the first 300 rows of HH-RLHF, in how many rows was the chosen final reply longer than the rejected one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "300 of 300"
+        },
+        {
+          "id": "b",
+          "text": "128 of 300 (42.7%)"
+        },
+        {
+          "id": "c",
+          "text": "170 of 300 (56.7%)"
+        },
+        {
+          "id": "d",
+          "text": "2 of 300"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "128 chosen replies were longer, 2 were equal and 170 shorter (mean 29.4 against 40.3 words). 170 is the number shorter. The result is for the first 300 rows only."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "'A reward score of 2.3 means the answer is good.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. A score has no unit or zero point (the loss only sees differences between answers to one prompt), so only same-prompt comparisons are meaningful."
+    }
+  ]
+}
