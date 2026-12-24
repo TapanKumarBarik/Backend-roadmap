@@ -1,749 +1,594 @@
-# Module 02: CUDA Cores vs. Tensor Cores
+# CUDA Cores vs. Tensor Cores
 
-> **Prerequisites:** [Module 00: Why GPUs, Not CPUs](../00-why-gpus-not-cpus/README.md) (FLOP/s, matmul as the core workload) and [Module 01: GPU Architecture for Software Engineers](../01-gpu-architecture-for-software-engineers/README.md) (SMs, warps).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** AI Systems Engineers, ML Performance Engineers, GPU Capacity Planners
+> **Difficulty**: Intermediate | **Estimated Time**: 60m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Tensor Core Capacity & Precision:** Never plan dense workloads from **sparse** headline TFLOPS (which require 2:4 structured weight pruning and overstate dense compute by **2x**); always pair **low-precision matrix inputs** (FP16, BF16, FP8) with **FP32 accumulation** for long transformer dot products, align matrix dimensions to **multiples of 8/16/64** elements, and explicitly set `torch.set_float32_matmul_precision` when executing FP32 workloads.
+> **The Golden Rule of Reading a Peak-FLOPS Number:** A GPU has two kinds of arithmetic hardware. **CUDA cores** do one scalar multiply-add per clock; **tensor cores** do a small matrix multiply-accumulate per instruction, on narrow inputs. Transformers are made of matmuls, so the speed that matters is the tensor-core speed, but only if you feed the tensor cores in a format and shape they accept. Before you put any TFLOPS figure in a plan, ask six things: which **precision**, which **unit**, **dense or sparse**, which **part** (form factor), which **accumulator**, and **peak or achieved**. The most common error is planning with the with-sparsity figure, which is twice the dense one.
 
 ---
 
-## Roadmap & Why This Matters
+## 1. The question this lesson answers
 
-[Module 01](../01-gpu-architecture-for-software-engineers/README.md) showed how an SM schedules warps onto "math units". This module specifies what those units are. A modern NVIDIA GPU contains two distinct kinds of arithmetic hardware, and the gap between them is the largest single factor in how fast a transformer runs.
+[Lesson 01](../01-gpu-architecture-for-software-engineers/README.md) showed how an SM schedules warps onto "math units". This lesson says what those units are. A modern NVIDIA GPU has two distinct kinds, and the gap between them is the largest single factor in how fast a transformer runs. The question is: **what is the difference between a CUDA core and a tensor core, how fast is each, and how do I read a datasheet's peak number without fooling myself?**
 
-**After this module** you can:
-- say what a CUDA core does per clock and what a tensor core does per instruction;
-- explain why tensor cores are what make transformer matmuls fast, and why inputs are low precision while the running sum is higher precision;
-- read a datasheet's peak-throughput table correctly: precision, tensor versus CUDA core, **dense versus sparse**, form factor;
-- do the arithmetic that connects "cores x clock" to the headline TFLOPS figure.
+After this lesson you will be able to:
 
-Headline TFLOPS numbers drive purchasing, capacity planning, and cost estimates (Tracks 05 and 06). Reading them wrong—for example by taking the sparse figure for the dense one—overstates a GPU's real capability by 2x before anything else goes wrong. Numeric formats themselves (FP16, BF16, FP8) get their own module ([Module 06](../06-numeric-formats-fp32-fp16-bf16/README.md)); here we focus on the hardware math units.
+- say what a CUDA core does per clock and what a tensor core does per instruction, and connect "cores x clock" to a headline FLOPS figure with arithmetic you can check;
+- explain why tensor cores take low-precision inputs but keep a wider running sum, and show the error that a narrow accumulator causes;
+- read a vendor table correctly: precision, tensor versus CUDA core, **dense versus sparse**, form factor;
+- measure the tensor-core effect on a real GPU, with and without the settings and shapes that enable it;
+- recognise the shape mistake (a dimension that is not a multiple of 8) that silently costs a factor of two or three.
+
+Headline TFLOPS numbers drive purchasing, capacity planning and cost estimates (Lessons 12 and 13). Reading one wrong, for example taking the sparse figure for the dense one, overstates a GPU by 2x before anything else goes wrong. The number formats themselves (FP16, BF16, FP8) get their own lesson (Lesson 06); here the subject is the hardware that consumes them.
+
+**What was measured.** Specifications were read from NVIDIA documents on 2026-12-24 (named where used). Timings were run on one shared laptop (Intel Core Ultra 7 255H, **NVIDIA RTX PRO 500 Blackwell Generation Laptop GPU**, 6 GB, driver 621.47, PyTorch 2.14.1 with CUDA 13.0, Windows) while other jobs ran on it, so the digits move between runs and each run's background load is printed. Every table below is one real run; where another run differed notably, the text says so.
 
 ---
 
-## 1. Visual Mental Models: Scalar CUDA Cores vs. Tile Tensor Cores
+## 2. Visual Mental Models: Scalar Lanes and Tile Operations
 
-> [!IMPORTANT]
-> **Core Concept:** A CUDA core performs one scalar multiply-add per clock (`d = a*b + c`). A tensor core performs an entire small matrix multiply-accumulate (`D = A x B + C` on a tile) in one operation, and transformer layers are built almost entirely from that operation—so tensor cores deliver roughly an order of magnitude more throughput than FP32 CUDA cores on the work that matters.
-
-**Tensor Core Path (Matmul / GEMM Operations)**
+A **CUDA core** performs one fused multiply-add (FMA) per clock: $d = a \times b + c$, which counts as 2 floating-point operations. A **tensor core** performs a whole small matrix multiply-accumulate per instruction, $D = A \times B + C$ on a *tile*, with low-precision $A$ and $B$ and (usually) a wider $C$ and $D$. A $16 \times 16 \times 16$ tile would be 4,096 multiply-adds; the tile shapes actually used depend on the chip and the number format. The SM hands the matrix work to the tensor cores and everything else to the CUDA cores.
 
 ```mermaid
 flowchart TD
-    GEMM["QKV/O Projections, Attention Q*K^T & Scores*V, FFN W1/W2"] --> TC_Op["Tile MMA: D = A*B + C (4 TCs/SM, 1,024 FLOPs/clk/TC on H100)"]
-    TC_Op --> TC_Acc["FP16/BF16/FP8 Inputs -> FP32 Accumulator"]
+    M["Matmul-shaped work: Q K V projections, Q times K transposed, scores times V, feed-forward layers"] --> T["Tensor cores: D = A x B + C on a tile, 16-bit or narrower inputs, wider accumulator"]
+    E["Everything else: softmax, normalisation, residual adds, activations, fp16 adds"] --> C["CUDA cores: one scalar fused multiply-add per clock"]
 ```
 
-**CUDA Core Path (Elementwise & Scalar Operations)**
+A matmul becomes a loop of tile operations. The program in Section 4 runs this loop and counts the operations:
+
+```text
+for each output tile (i, j):
+    acc = 0                                   # the accumulator tile stays in registers
+    for k in range(K // tile):
+        acc = MMA(A[i, k], B[k, j], acc)      # one tensor-core operation per step
+    C[i, j] = acc
+
+16 x 16 @ 16 x 16 with 4x4x4 tiles : 4 x 4 output tiles x 4 k-steps = 64 tile operations
+the same product on scalar lanes   : 16 x 16 x 16 = 4,096 multiply-adds (64 per tile operation)
+```
+
+The two kinds of unit do not compete for the same work: a tensor core cannot add two vectors, and a CUDA core is a poor way to multiply matrices. Section 5 measures it: the add moved 225 GB/s and did 0.038 TFLOP/s of arithmetic, because for an add the *memory* is the limit, and the tensor cores have no way to help.
+
+### The six questions for any peak number
+
+Peak figures in a datasheet are **ceilings**: units x operations per clock x clock speed, assuming perfect data delivery and no stalls. Filter any headline through six questions before it enters a spreadsheet:
 
 ```mermaid
 flowchart TD
-    Elem["LayerNorm, Softmax, SiLU/GELU, Residual Add, Embedding"] --> CC_Op["Scalar FMA: d = a*b + c (128 Cores/SM, 2 FLOPs/clk/core)"]
-    CC_Op --> CC_Note["General Purpose: Non-Matmul Ops & FP16 Vector Adds"]
+    H["A headline number, for example 1,979 TFLOPS"] --> Q1["1. Which precision: FP64, FP32, TF32, BF16, FP16, FP8, INT8?"]
+    Q1 --> Q2["2. Tensor core or CUDA core?"]
+    Q2 --> Q3["3. Dense, or with 2:4 structured sparsity (twice the dense figure)?"]
 ```
+
+```mermaid
+flowchart TD
+    Q4["4. Which part: SXM, PCIe or NVL (different clocks and power)?"] --> Q5["5. Which accumulator: 16-bit or 32-bit?"]
+    Q5 --> Q6["6. Peak or achieved: what fraction do real jobs sustain?"]
+```
+
+### CUDA cores and tensor cores side by side
+
+| | CUDA core (FP32 lane) | Tensor core |
+| :--- | :--- | :--- |
+| One instruction does | scalar fused multiply-add, 2 FLOPs per clock | multiply-accumulate on a tile, thousands of FLOPs |
+| Peak formula | cores x 2 x clock | tensor cores x FLOPs per clock per core x clock |
+| Input types | 32-bit floats | 16-bit and narrower formats (the set depends on the architecture), and TF32 |
+| Accumulation | same width as the inputs | usually wider than the inputs (FP32) |
+| What runs on it | elementwise, reductions, softmax, norms | the matmuls of attention and the feed-forward layers |
+| Shape sensitivity | none | strong: dimensions that are multiples of 8 (16-bit data) run fast paths |
+
+---
+
+## 3. Worked Example: Planning With the Wrong Row
 
 > [!NOTE]
-> **Analogy — Calculator vs. Printing Press:** A CUDA core is a person with a calculator doing one sum at a time. A tensor core is a person with a printing press that stamps out a whole `16 x 16` page of sums at once, provided you hand it pages in the right format and alignment. Matmul is made of pages; softmax and layer norm are single sums, so they stay on the calculators.
+> **A constructed planning exercise, not a real incident.** The job (7 billion parameters, $10^{11}$ training tokens), the 40% utilisation and the single GPU are assumptions chosen to show the size of the error. No budget, deadline or loss is claimed. The numbers come from the program in Section 4.
 
-### Six-Gate Datasheet Audit Pipeline
+**Setup.** Someone gives you a vendor page listing "BFLOAT16 Tensor Core: 1,979 teraFLOPS" for an H100 SXM and asks how long a training job takes. The job is $6ND = 6 \times 7 \times 10^9 \times 10^{11} = 4.2 \times 10^{21}$ operations (the $6N$ rule from Lesson 00). Assume the job reaches 40% of whatever peak you plan with.
 
-Peak datasheet figures are **theoretical ceilings**: unit count x operations per clock x boost clock, assuming perfect data delivery and zero stalls. Filter every marketing figure through six gates before putting it into a capacity spreadsheet:
+**The two readings.**
 
-**Gates 1–3: Precision, Unit Type, and Sparsity**
-
-```mermaid
-flowchart TD
-    Headline["Marketing TFLOPS (e.g. 1,979 H100 SXM)"] --> G1["1. Check Precision (FP64, FP32, TF32, BF16, FP8, INT8)"]
-    G1 --> G2["2. Tensor Core vs. CUDA Core (Matmul vs. Elementwise)"]
-    G2 --> G3["3. Dense vs. 2:4 Sparse (Strip 2x Sparsity Factor)"]
-```
-
-**Gates 4–6: Form Factor, Accumulator, and Utilization**
-
-```mermaid
-flowchart TD
-    G4["4. Check Part / Form Factor (SXM5 vs. PCIe vs. NVL Clocks)"] --> G5["5. Verify Accumulator Precision (FP32 vs. FP16 Acc)"]
-    G5 --> G6["6. Apply Realistic Utilization Fraction (Module 03 Roofline)"]
-```
-
-### Original Diagrams: Hardware Units, Tiled Matmul Loop & Six Questions
-
-One multiply-add versus one tile operation:
-
-```text
-CUDA core (one lane)                Tensor core (one tile operation)
-┌──────────────────────────────┐    ┌────────────────────────────────────────────────────┐
-│ a ──┐                        │    │ A tile 16x16     B tile 16x16     C tile 16x16     │
-│     ├─► × ──► + ──► d        │    │ ┌──────────┐       ┌──────────┐       ┌──────────┐ │
-│ b ──┘          ▲             │    │ │ ■ ■ ■ ■  │   ×   │ ■ ■ ■ ■  │   +   │ ■ ■ ■ ■  │ │
-│ c ─────────────┘             │    │ │ ■ ■ ■ ■  │       │ ■ ■ ■ ■  │       │ ■ ■ ■ ■  │ │
-│                              │    │ └──────────┘       └──────────┘       └──────────┘ │
-│ d = a*b + c                  │    │                                                    │
-│ 1 multiply-add per clock     │    │ D = A × B + C                                      │
-│ = 2 FLOPs                    │    │ 16 x 16 x 16 = 4096 multiply-adds,                 │
-│                              │    │ issued as one warp-level operation                 │
-│ inputs: scalar               │    │                                                    │
-└──────────────────────────────┘    │ inputs: FP16 / BF16 / FP8 / INT8 ...               │
-                                    │ accumulator: typically FP32                        │
-                                    └────────────────────────────────────────────────────┘
-```
-
-A matmul as a loop of tile operations (what Experiment 2 runs):
-
-```text
-┌─────────────────────────────────────────────────────────────────────────────────────┐
-│ for each output tile (i, j):                                                        │
-│     acc = 0                                   # accumulator tile stays in registers │
-│     for k in range(K // 16):                                                        │
-│         acc = MMA(A[i, k], B[k, j], acc)      # one tensor-core operation per step  │
-│     C[i, j] = acc                                                                   │
-│                                                                                     │
-│ 64x64 @ 64x64 with 16x16x16 tiles:  4 x 4 output tiles x 4 k-steps = 64 MMAs        │
-│ same product on scalar CUDA cores:  64 x 64 x 64 = 262,144 multiply-adds            │
-└─────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-The six questions to ask of any peak-TFLOPS number:
-
-```text
-┌─────────────────────────┬──────────────────────────────────────────────────┐
-│ 1. Which precision?     │ FP64 / FP32 / TF32 / BF16 / FP16 / FP8 / INT8    │
-│ 2. Tensor or CUDA core? │ tensor cores only help matmul-shaped work        │
-│ 3. Dense or sparse?     │ sparse = 2x dense; needs pruned weights          │
-│ 4. Which part?          │ SXM vs PCIe/NVL: different clocks and power      │
-│ 5. Which accumulator?   │ FP16 vs FP32 accumulate                          │
-│ 6. Peak or achieved?    │ peak = ideal, boost clock, data always ready     │
-└─────────────────────────┴──────────────────────────────────────────────────┘
-```
-
----
-
-## 2. Systematic Comparison Matrices & Datasheet Verification
-
-### CUDA Core vs. Tensor Core Architectural Matrix
-
-| Dimension | CUDA Core (FP32 Lane) | Tensor Core (MMA Engine) | Practical Impact |
-| :--- | :--- | :--- | :--- |
-| **Instruction Granularity** | Scalar FMA: `d = a * b + c` (2 FLOPs/clock) | Matrix Multiply-Accumulate: `D = A x B + C` on tile | Tensor cores amortize instruction fetch/register reads |
-| **Peak Formula** | `cores * 2 * clock_hz` | `tensor_cores * flops_per_clock * tc_clock_hz` | Matches A100 (19.5 TFLOPS) and H100 (66.9 TFLOPS) FP32 exactly |
-| **H100 SM Output / Clock** | 128 cores x 2 = **256 FLOPs/clock** | 4 TCs x 1,024 = **4,096 dense FP16 FLOPs/clock** | 16x per-clock SM advantage for matrix tiles |
-| **Transformer Workloads** | Activations, LayerNorm, Softmax, residual adds, FP16 vector adds | QKV/O projections, `Q @ K.T`, `scores @ V`, FFN GEMMs | NVIDIA Performance Guide: adding two FP16 tensors still uses CUDA cores |
-| **Accumulation Pattern** | Same precision (FP32 -> FP32) | Low-precision inputs (FP16/BF16/FP8) -> FP32 sum | Prevents catastrophic rounding drift over long `K` |
-| **Shape / Alignment Rule** | Any vector length | Best when dims align to 16 B (8 FP16) or 128 B (64 on A100) | Unaligned odd shapes under-utilize tensor cores |
-
-### Why Low-Precision Inputs + FP32 Accumulation Matter
-
-A tensor core was first introduced in Volta (`4x4x4` matrix MMA = 64 FMAs/clock, driven at the warp level as `16x16x16` tiles via the CUDA WMMA API). Later generations expanded tile sizes and formats, keeping the same contract: one instruction executes thousands of multiply-adds. Multiplying two `64 x 64` matrices takes `262,144` scalar multiply-adds, or just `64` tile operations of `4,096` multiply-adds each.
-
-Working backwards from NVIDIA datasheets gives the dense FP16 rate per tensor core: **512 FLOPs/clock on A100** and **1,024 FLOPs/clock on H100** (matching the Hopper whitepaper's statement that H100 delivers double the A100's matrix math per SM, clock for clock).
-
-Crucially, inputs can be stored and multiplied in low precision (FP16, BF16, FP8) because products accumulate in higher precision (FP32). In Experiment 2 below, summing `4,096` FP16 products in FP16 yields a mean absolute error of ~`0.46` on results around `52`, whereas accumulating those exact same FP16 products in FP32 drops the error to `5.33e-05`—nearly four orders of magnitude cleaner!
-
-### Supported Precisions & Datasheet Peak Throughput Table
-
-The CUDA Programming Guide (v13.4.2, Table 33, checked Oct 2026) lists tensor-core input types by compute capability:
-- **Compute Capability 8.0 (A100):** FP64, TF32, BF16, FP16, INT8, INT4.
-- **Compute Capability 9.0 (H100):** FP64, TF32, BF16, FP16, FP8 (`E4M3` and `E5M2` variants, halving storage and doubling throughput vs. FP16/BF16), INT8. Newer compute capabilities add FP6 and FP4.
-
-On every generation, **each step to a narrower format roughly doubles the peak** (on H100 SXM5: TF32 is `7.4x` FP32 CUDA-core peak, BF16/FP16 is `14.8x`, and FP8 is `29.6x`):
-
-| Peak throughput (TFLOPS; TOPS for INT8), checked Oct 2026 | A100 SXM dense | A100 sparse | H100 SXM5 dense | H100 SXM5 sparse |
-| :--- | :--- | :--- | :--- | :--- |
-| **FP64 (CUDA cores)** | 9.7 | n/a | 33.5 | n/a |
-| **FP64 tensor core** | 19.5 | n/a | 66.9 | n/a |
-| **FP32 (CUDA cores)** | 19.5 | n/a | 66.9 | n/a |
-| **FP16 (CUDA cores)** | 78 | n/a | 133.8 | n/a |
-| **TF32 tensor core** | 156 | 312 | 494.7 | 989.4 |
-| **BF16 tensor core** | 312 | 624 | 989.4 | 1,978.9 |
-| **FP16 tensor core** | 312 | 624 | 989.4 | 1,978.9 |
-| **FP8 tensor core** | not supported | - | 1,978.9 | 3,957.8 |
-| **INT8 tensor core** | 624 | 1,248 | 1,978.9 | 3,957.8 |
-
-*Sources: A100 columns from the [NVIDIA A100 Tensor Core GPU datasheet](https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf) (Jun21 edition, SXM4 column; the FP16 CUDA-core row is from the Hopper whitepaper's comparison table); H100 SXM5 columns from the NVIDIA H100 Tensor Core GPU Architecture whitepaper v1.04, Tables 1 and 3. Newer GPUs have newer datasheets; the reading method does not change, but the numbers do.*
-
-> [!WARNING]
-> **The Sparse Headline Trap:** Never copy a marketing headline number straight into a capacity plan. NVIDIA's H100 product page (fetched 26 Oct 2026) lists BFLOAT16 Tensor Core at **1,979 teraFLOPS** for the H100 SXM, with an asterisk pointing to the footnote *"With sparsity"*. The Hopper whitepaper's Table 1 shows both numbers for the same chip: **989.4 dense**, **1,978.9 with sparsity**. Fine-grained 2:4 structured sparsity requires pruned weights in a fixed zero pattern and specialized sparse kernels; an ordinary dense training or inference run can **never** exceed **989.4 TFLOPS**, and will sustain a fraction of that due to memory delivery limits (Module 03).
-
----
-
-## 3. Production War Story Post-Mortem: Sparse Capacity Miscalculation & FP16 Accumulation Drift
-
-| Field | Incident Details |
+| Peak used for planning | Time at 40% utilisation, one H100 SXM |
 | :--- | :--- |
-| **Severity** | **SEV-1** (Training Cluster Deadline Miss + Divergent Loss Curves) |
-| **Detection / Resolution Time** | Detected 6 hours into fine-tuning run via epoch telemetry & NaN loss alert / Resolved in 2 hours |
-| **Impact** | Unbudgeted `\$28,000` cluster reservation extension required to hit customer model delivery SLA after 2x throughput overestimation |
+| 989.5 TFLOPS (dense BF16) | 122.8 days |
+| 1,979 TFLOPS (the headline) | 61.4 days |
 
-### What Happened
+The page marks that figure with an asterisk, and the footnote reads "* With sparsity". The A100 datasheet prints dense and with-sparsity values side by side and the sparse one is exactly twice the dense one in every row, so the dense BF16 figure for the H100 is half the page's 1,979, about 989.5. A dense model, which is what most training is, cannot exceed the dense figure. Planning with the headline would promise a result in half the time it takes, before any real-world inefficiency is counted.
 
-An ML platform team budgeted an 8x H100 fine-tuning cluster assuming **1,979 TFLOPS BF16 per GPU** copied directly from a vendor summary table without inspecting the `* With sparsity` footnote. Simultaneously, while prototyping a custom long-context (`K=8192`) attention kernel in FP16, the engineer used an FP16 accumulator instead of an FP32 accumulator to shave register pressure. Six hours into the run, throughput telemetry showed the dense BF16 training run tracking at half the budgeted token rate (~46% of **989.4** dense peak, not 1,979), while the custom FP16 kernel suffered compounding rounding drift across `K=8192` dot products and exploded to `NaN` loss at step 1,400.
+**The same job on this laptop.** At its best measured 16-bit matmul rate of 24.7 TFLOP/s and at an impossible 100% utilisation, the same job would take 5.4 years. That is the same arithmetic as Lesson 00, now with the right unit: the laptop's tensor cores matter, and they are still a small fraction of a datacenter GPU.
 
-**Part 1: Sparse Peak Budget Mismatch**
-
-```mermaid
-sequenceDiagram
-    participant Planner as Capacity Planner
-    participant Spec as Spec Sheet (1,979*)
-    participant Cluster as 8x H100 Cluster
-
-    Planner->>Spec: Copies 1,979 TFLOPS BF16 into budget
-    Note over Spec: Footnote: 2:4 Sparsity (Dense = 989.4)
-    Planner->>Cluster: Launches dense BF16 training
-    Cluster-->>Planner: Hits 2x wall time (989.4 dense cap)
-```
-
-**Part 2: FP16 Accumulator Overflow**
-
-```mermaid
-sequenceDiagram
-    participant Cluster as 8x H100 Cluster
-    participant Kernel as Custom FP16 Acc Kernel
-
-    Cluster->>Kernel: Runs K=8192 dot products in FP16 acc
-    Kernel-->>Cluster: Rounding drift -> NaN loss at step 1,400
-```
-
-### Root Cause Analysis
-
-1. **Sparse peak copied as dense budget:** The cluster was sized against the 2x structured-sparsity peak (`1,978.9 TFLOPS`) while training dense unpruned weights (capped at `989.4 TFLOPS`).
-2. **FP16 accumulator error over long `K`:** Accumulating 8,192 FP16 products into a 16-bit running sum caused severe precision loss (analogous to Experiment 2's `0.46` mean error at `K=4096`), destabilizing gradients.
-3. **Unaligned custom tensor shapes:** One vocabulary projection used an unpadded prime vocabulary size (`50,257`), preventing cuBLAS from hitting fast 16-byte/128-byte aligned Tensor Core kernels.
-
-### The Fix & Architectural Hardening
-
-- **Dense-Only Capacity Gate:** Required all training/serving sizing sheets to explicitly record `precision`, `form_factor` (SXM vs PCIe), and `dense_peak_tflops` verified against the architecture whitepaper.
-- **FP32 Accumulation & Precision Policy:** Switched all custom GEMMs and PyTorch training configs to BF16/FP16 inputs with **FP32 accumulation** (`torch.amp.autocast(dtype=torch.bfloat16)` and explicit `torch.set_float32_matmul_precision("high")` for FP32 paths).
-- **Shape Padding:** Padded vocabulary/projection dimensions to multiples of 64 (satisfying both FP16 `8`-element and A100 `64`-element Tensor Core alignment recommendations).
+**The laptop's own headline.** NVIDIA's comparison table for this laptop GPU prints "AI TOPS: 294", with a footnote "FP4 TOPS with Sparsity (Blackwell)". Strip the sparsity (divide by 2: 147) and move from 4-bit to 16-bit numbers. If throughput doubles for each halving of number width, which is a common pattern but an assumption here, dense 16-bit would be about $147 / 4 = 36.8$ TFLOPS, and the best measured 16-bit matmul (24.7 TFLOP/s) is 67% of that. The headline number, 294, is eight times the figure that matters for 16-bit training. All three steps are in the program's last lines.
 
 ---
 
-## 4. Multi-Language Production Implementation: Datasheet Auditor, Alignment Checker & Precision Profiler
+## 4. Runnable Python Examples
 
-These four implementations verify GPU datasheet consistency (`cores * 2 * clock` and `2x` sparse/dense checks), enforce Tensor Core matrix dimension alignment, benchmark PyTorch `set_float32_matmul_precision` dispatch, and demonstrate FP16 vs. FP32 accumulator numerical error.
+Both programs use only the standard library, so the Run button runs them in your browser. The outputs shown were produced by running them locally.
 
-````carousel
-```go
-package main
+### Program 1: A Datasheet Audit
 
-import (
-	"fmt"
-	"math"
-)
-
-type TensorMode struct {
-	Precision string
-	Dense     float64
-	Sparse    float64
-}
-
-type GPUArchitecture struct {
-	Name        string
-	FP32Cores   int
-	TensorCores int
-	FP32GHz     float64
-	TCGHz       float64
-	FP32Peak    float64
-	Modes       []TensorMode
-}
-
-func AuditDatasheet(gpu GPUArchitecture) {
-	calcFP32 := float64(gpu.FP32Cores) * 2.0 * gpu.FP32GHz * 1e9 / 1e12
-	fmt.Printf("=== %s ===\n", gpu.Name)
-	fmt.Printf("FP32 CUDA Check: cores*2*clock = %.1f TFLOPS | datasheet = %.1f TFLOPS\n", calcFP32, gpu.FP32Peak)
-
-	for _, m := range gpu.Modes {
-		ratio := m.Sparse / m.Dense
-		if math.Abs(ratio-2.0) > 0.02 {
-			panic(fmt.Sprintf("unexpected sparse/dense ratio for %s: %.2f", m.Precision, ratio))
-		}
-		if m.Precision == "FP16" {
-			perTC := m.Dense * 1e12 / (float64(gpu.TensorCores) * gpu.TCGHz * 1e9)
-			fmt.Printf("FP16 Implied Rate: %.0f FLOPs/clock/TC (%.0f FMAs)\n", perTC, perTC/2.0)
-		}
-		fmt.Printf("  %-5s | Dense: %7.1f | Sparse: %7.1f | vs FP32 CUDA: %5.1fx\n",
-			m.Precision, m.Dense, m.Sparse, m.Dense/gpu.FP32Peak)
-	}
-}
-
-func main() {
-	AuditDatasheet(GPUArchitecture{
-		Name: "H100 SXM5", FP32Cores: 16896, TensorCores: 528, FP32GHz: 1.98, TCGHz: 1.83, FP32Peak: 66.9,
-		Modes: []TensorMode{
-			{"TF32", 494.7, 989.4},
-			{"BF16", 989.4, 1978.9},
-			{"FP16", 989.4, 1978.9},
-			{"FP8", 1978.9, 3957.8},
-		},
-	})
-}
-```
-<!-- slide -->
-```typescript
-export interface TensorCoreAlignmentReport {
-  shape: [number, number, number];
-  dtype: "FP16" | "BF16" | "FP8";
-  targetArch: "A100" | "H100";
-  requiredMultiple: number;
-  isAligned: boolean;
-  recommendedPaddedShape: [number, number, number];
-}
-
-const alignUp = (val: number, multiple: number): number =>
-  Math.ceil(val / multiple) * multiple;
-
-export function checkTensorCoreAlignment(
-  m: number,
-  k: number,
-  n: number,
-  dtype: "FP16" | "BF16" | "FP8" = "FP16",
-  targetArch: "A100" | "H100" = "H100"
-): TensorCoreAlignmentReport {
-  // NVIDIA Matrix Multiplication Guide: 16B alignment (8 elements for FP16/BF16, 16 for FP8);
-  // 128B (64 elements for FP16/BF16) gives best A100 Tensor Core efficiency.
-  const requiredMultiple = targetArch === "A100" && dtype !== "FP8" ? 64 : dtype === "FP8" ? 16 : 8;
-  const isAligned = m % requiredMultiple === 0 && k % requiredMultiple === 0 && n % requiredMultiple === 0;
-
-  return {
-    shape: [m, k, n],
-    dtype,
-    targetArch,
-    requiredMultiple,
-    isAligned,
-    recommendedPaddedShape: [
-      alignUp(m, requiredMultiple),
-      alignUp(k, requiredMultiple),
-      alignUp(n, requiredMultiple),
-    ],
-  };
-}
-
-console.log(checkTensorCoreAlignment(4096, 4096, 50257, "FP16", "A100"));
-console.log(checkTensorCoreAlignment(4096, 4096, 50304, "FP16", "A100"));
-```
-<!-- slide -->
-```python
-"""
-tensor_core_precision_check.py
-Demonstrates how PyTorch routes float32 matmuls between CUDA cores ('highest')
-and Tensor Core TF32/BF16 paths ('high' or autocast) and measures shape alignment impact.
-"""
-import time
-
-
-def benchmark_matmul_modes() -> None:
-    try:
-        import torch
-    except ImportError:
-        print("PyTorch not installed.")
-        return
-
-    if not torch.cuda.is_available():
-        print("No CUDA GPU detected; skipping Tensor Core precision benchmark.")
-        return
-
-    n = 4096
-    a = torch.randn(n, n, device="cuda", dtype=torch.float32)
-    b = torch.randn(n, n, device="cuda", dtype=torch.float32)
-
-    for mode in ("highest", "high"):
-        torch.set_float32_matmul_precision(mode)
-        _ = a @ b
-        torch.cuda.synchronize()
-        t0 = time.perf_counter()
-        for _ in range(10):
-            _ = a @ b
-        torch.cuda.synchronize()
-        ms = (time.perf_counter() - t0) * 100.0
-        tflops = (2 * n**3) / (ms * 1e-3) / 1e12
-        print(f"FP32 mode={mode:<8} -> {ms:6.2f} ms | {tflops:6.1f} TFLOPS")
-
-    a16, b16 = a.bfloat16(), b.bfloat16()
-    _ = a16 @ b16
-    torch.cuda.synchronize()
-    t0 = time.perf_counter()
-    for _ in range(10):
-        _ = a16 @ b16
-    torch.cuda.synchronize()
-    ms16 = (time.perf_counter() - t0) * 100.0
-    print(f"BF16 Tensor Core    -> {ms16:6.2f} ms | {(2 * n**3) / (ms16 * 1e-3) / 1e12:6.1f} TFLOPS")
-
-
-if __name__ == "__main__":
-    benchmark_matmul_modes()
-```
-<!-- slide -->
-```csharp
-using System;
-
-public static class AccumulatorDriftDemo
-{
-    // Demonstrates why Tensor Cores multiply narrow inputs (e.g. Half / FP16)
-    // into a wider FP32 (float) accumulator across long dot products.
-    public static void Main()
-    {
-        var rng = new Random(0);
-        foreach (int k in new[] { 64, 512, 4096 })
-        {
-            double fp16ErrSum = 0.0;
-            double fp32ErrSum = 0.0;
-            const int trials = 256;
-
-            for (int t = 0; t < trials; t++)
-            {
-                Half acc16 = (Half)0.0f;
-                float acc32 = 0.0f;
-                double exact = 0.0;
-
-                for (int i = 0; i < k; i++)
-                {
-                    Half a = (Half)(rng.NextDouble() * 2.0 - 1.0);
-                    Half b = (Half)(rng.NextDouble() * 2.0 - 1.0);
-                    double prodExact = (double)(float)a * (double)(float)b;
-
-                    exact += prodExact;
-                    acc32 += (float)a * (float)b;
-                    acc16 = (Half)((float)acc16 + (float)(Half)prodExact);
-                }
-                fp16ErrSum += Math.Abs((double)(float)acc16 - exact);
-                fp32ErrSum += Math.Abs((double)acc32 - exact);
-            }
-            Console.WriteLine($"K={k,4} | Mean Abs Err FP16 Acc: {fp16ErrSum / trials:E2} | FP32 Acc: {fp32ErrSum / trials:E2}");
-        }
-    }
-}
-```
-````
-
----
-
-## 5. Practical Hands-On Verification Workflows & Experiments
-
-The code runs on any machine with NumPy (Python 3.13, NumPy 2.4.6). It does **not** use a GPU: Experiment 1 is arithmetic on transcribed datasheet values, and Experiment 2 is a software illustration of tile-based multiply-accumulate, not a model of any specific chip's circuitry.
-
-### Experiment 1: Datasheet Consistency Audit (CUDA Cores, Tensor Cores, Dense vs. Sparse)
-
-Datasheet numbers as data, with consistency checks: `peak = cores * 2 * clock`, implied FLOPs per clock per tensor core, `sparse = 2x dense`, and the speedup of tensor cores over CUDA cores. Values are per NVIDIA documents, checked Oct 2026 (sources named in the comments).
+The program holds datasheet numbers as data, checks the arithmetic that links cores and clocks to the headline figures, flags any row where sparse is not twice dense, and then replays the worked example.
 
 ```python
-# Peak throughput in TFLOPS (TOPS for INT8), transcribed from NVIDIA documents, checked Oct 2026:
-#   H100 SXM5: "NVIDIA H100 Tensor Core GPU Architecture" whitepaper v1.04, Tables 1 and 3
-#   A100:      "NVIDIA A100 Tensor Core GPU" datasheet (Jun21), SXM column; core counts and clocks from the
-#              same Hopper whitepaper's Table 3.  Tuples are (dense, with-sparsity).
+# Peak throughput, TFLOPS (TOPS for INT8). Every number is transcribed from a document read on 2026-12-24:
+#   A100   : NVIDIA A100 Tensor Core GPU datasheet (Jun21), SXM column; SMs, cores and the 1410 MHz boost clock from the Hopper white paper v1.02, Table 3.
+#   H100 SXM: NVIDIA H100 product page. It prints the tensor-core rows WITH sparsity (footnote "* With sparsity"), so dense = half; FP32 67 as printed.
+#   Laptop : NVIDIA RTX PRO laptop GPU comparison table: 1,792 cores, FP32 9.2 TFLOPS "based on GPU boost clock". No tensor-core TFLOPS are printed there.
 GPUS = {
-    "A100 SXM":  dict(fp32_cores=6912,  tensor_cores=432, fp32_ghz=1.41, tc_ghz=1.41,
-                      fp32=19.5, fp16_cuda=78.0,
-                      tc={"TF32": (156, 312), "BF16": (312, 624), "FP16": (312, 624), "INT8": (624, 1248)}),
-    "H100 SXM5": dict(fp32_cores=16896, tensor_cores=528, fp32_ghz=1.98, tc_ghz=1.83,
-                      fp32=66.9, fp16_cuda=133.8,
-                      tc={"TF32": (494.7, 989.4), "BF16": (989.4, 1978.9), "FP16": (989.4, 1978.9),
-                          "FP8": (1978.9, 3957.8), "INT8": (1978.9, 3957.8)}),
+    "A100 SXM": dict(sms=108, fp32_cores=6912, tensor_cores=432, boost_ghz=1.41, fp32=19.5,
+                     tc={"TF32": (156, 312), "BF16": (312, 624), "FP16": (312, 624), "INT8": (624, 1248)}),   # (dense, with sparsity)
+    "H100 SXM": dict(sms=132, fp32_cores=16896, tensor_cores=528, boost_ghz=None, fp32=67,
+                     tc={"TF32": (494.5, 989), "BF16": (989.5, 1979), "FP16": (989.5, 1979), "FP8": (1979, 3958), "INT8": (1979, 3958)}),
 }
-
 for name, g in GPUS.items():
-    print(f"== {name}")
-    # 1) A CUDA core does one fused multiply-add (2 FLOPs) per clock, so peak = cores * 2 * clock.
-    calc_fp32 = g["fp32_cores"] * 2 * g["fp32_ghz"] * 1e9 / 1e12
-    print(f"  FP32 (CUDA cores): cores*2*clock = {calc_fp32:6.1f} TFLOPS   datasheet = {g['fp32']}")
-    # 2) Work backwards from the datasheet: FLOPs per clock per tensor core (dense FP16).
+    print(f"== {name}: {g['sms']} SMs, {g['fp32_cores']:,} FP32 cores, {g['tensor_cores']} tensor cores")
+    # A CUDA core does one fused multiply-add (2 FLOPs) per clock, so peak = cores * 2 * clock.
+    if g["boost_ghz"]:
+        print(f"  FP32: cores * 2 * clock = {g['fp32_cores'] * 2 * g['boost_ghz'] * 1e9 / 1e12:5.1f} TFLOPS   datasheet = {g['fp32']}")
+    else:
+        print(f"  FP32: datasheet {g['fp32']} TFLOPS implies a clock of {g['fp32'] * 1e12 / (g['fp32_cores'] * 2) / 1e9:.2f} GHz (the white paper had not finalised it)")
     dense16 = g["tc"]["FP16"][0]
-    per_tc = dense16 * 1e12 / (g["tensor_cores"] * g["tc_ghz"] * 1e9)
-    print(f"  FP16 tensor core : implied {per_tc:6.0f} FLOPs/clock/tensor core ({per_tc/2:.0f} FMAs)")
-    # 3) The sparse figure is exactly 2x the dense figure in every row.
-    assert all(abs(s - 2 * d) / s < 0.01 for d, s in g["tc"].values())
-    print(f"  FP16 on CUDA cores: {g['fp16_cuda']} TFLOPS vs {dense16} on tensor cores = {dense16 / g['fp16_cuda']:.1f}x")
-    # 4) How much faster is the best dense tensor-core mode than the FP32 CUDA cores?
+    if g["boost_ghz"]:
+        print(f"  FP16 tensor: {dense16} TFLOPS / ({g['tensor_cores']} tensor cores x {g['boost_ghz']} GHz) = {dense16 * 1e12 / (g['tensor_cores'] * g['boost_ghz'] * 1e9):.0f} FLOPs per clock per tensor core")
+    else:
+        per_tc = 1024                                           # twice the A100's 512 (the white paper: 2x the matrix math per SM, clock for clock)
+        print(f"  FP16 tensor: if each tensor core does {per_tc} FLOPs per clock, {dense16} TFLOPS needs a {dense16 * 1e12 / (g['tensor_cores'] * per_tc) / 1e9:.2f} GHz tensor clock")
     for fmt, (dense, sparse) in g["tc"].items():
-        print(f"  {fmt:>5}: dense {dense:7.1f} | sparse {sparse:7.1f} TFLOPS | dense = {dense / g['fp32']:5.1f}x the FP32 CUDA-core peak")
+        flag = "" if abs(sparse / dense - 2) < 0.01 else "   <-- not 2x"
+        print(f"  {fmt:>5}: dense {dense:8.1f} | with sparsity {sparse:8.1f} | dense is {dense / g['fp32']:5.1f}x the FP32 CUDA-core peak{flag}")
+
+print("\n== This laptop's GPU (RTX PRO 500 Blackwell Laptop): 14 SMs, 1,792 FP32 cores")
+print(f"  FP32 9.2 TFLOPS at boost clock implies {9.2e12 / (1792 * 2) / 1e9:.2f} GHz;  measured on it: 3.4 to 5.0 TFLOP/s in float32 and 20 to 25 in float16, over several runs (lessons 00 and 02)")
+
+# Planning with the wrong row. A hypothetical job: 7e9 parameters, 1e11 training tokens, 6ND operations, ONE GPU at an assumed 40% of the peak you plan with.
+ops = 6 * 7e9 * 1e11
+print(f"\nPlanning a {ops:.1e}-operation training job on one H100 SXM, assuming 40% utilisation of the peak used")
+for label, peak in (("dense BF16 (989.5 TFLOPS)", 989.5e12), ("headline BF16 with sparsity (1,979 TFLOPS)", 1979e12)):
+    secs = ops / (0.4 * peak)
+    print(f"  planned with {label:<44}: {secs / 86400:6.1f} days")
+print(f"  the same job on this laptop's GPU at its best measured 24.7 TFLOP/s, 100% utilisation (a floor): {ops / 24.7e12 / 86400 / 365.25:.1f} years")
+
+# The laptop's headline: NVIDIA's table prints 294 'AI TOPS', footnoted 'FP4 TOPS with Sparsity (Blackwell)'.
+dense_fp4 = 294 / 2
+print(f"\n294 AI TOPS is FP4 with sparsity. Dense FP4 = {dense_fp4:.0f}. If throughput doubles for each halving of the number width (an assumption),")
+print(f"dense 16-bit would be {dense_fp4 / 4:.1f} TFLOPS; the best measured 16-bit matmul was 24.7, which is {24.7 / (dense_fp4 / 4):.0%} of that.")
 ```
 
-**Expected Output** (deterministic):
+**Output:**
 
 ```text
-== A100 SXM
-  FP32 (CUDA cores): cores*2*clock =   19.5 TFLOPS   datasheet = 19.5
-  FP16 tensor core : implied    512 FLOPs/clock/tensor core (256 FMAs)
-  FP16 on CUDA cores: 78.0 TFLOPS vs 312 on tensor cores = 4.0x
-   TF32: dense   156.0 | sparse   312.0 TFLOPS | dense =   8.0x the FP32 CUDA-core peak
-   BF16: dense   312.0 | sparse   624.0 TFLOPS | dense =  16.0x the FP32 CUDA-core peak
-   FP16: dense   312.0 | sparse   624.0 TFLOPS | dense =  16.0x the FP32 CUDA-core peak
-   INT8: dense   624.0 | sparse  1248.0 TFLOPS | dense =  32.0x the FP32 CUDA-core peak
-== H100 SXM5
-  FP32 (CUDA cores): cores*2*clock =   66.9 TFLOPS   datasheet = 66.9
-  FP16 tensor core : implied   1024 FLOPs/clock/tensor core (512 FMAs)
-  FP16 on CUDA cores: 133.8 TFLOPS vs 989.4 on tensor cores = 7.4x
-   TF32: dense   494.7 | sparse   989.4 TFLOPS | dense =   7.4x the FP32 CUDA-core peak
-   BF16: dense   989.4 | sparse  1978.9 TFLOPS | dense =  14.8x the FP32 CUDA-core peak
-   FP16: dense   989.4 | sparse  1978.9 TFLOPS | dense =  14.8x the FP32 CUDA-core peak
-    FP8: dense  1978.9 | sparse  3957.8 TFLOPS | dense =  29.6x the FP32 CUDA-core peak
-   INT8: dense  1978.9 | sparse  3957.8 TFLOPS | dense =  29.6x the FP32 CUDA-core peak
+== A100 SXM: 108 SMs, 6,912 FP32 cores, 432 tensor cores
+  FP32: cores * 2 * clock =  19.5 TFLOPS   datasheet = 19.5
+  FP16 tensor: 312 TFLOPS / (432 tensor cores x 1.41 GHz) = 512 FLOPs per clock per tensor core
+   TF32: dense    156.0 | with sparsity    312.0 | dense is   8.0x the FP32 CUDA-core peak
+   BF16: dense    312.0 | with sparsity    624.0 | dense is  16.0x the FP32 CUDA-core peak
+   FP16: dense    312.0 | with sparsity    624.0 | dense is  16.0x the FP32 CUDA-core peak
+   INT8: dense    624.0 | with sparsity   1248.0 | dense is  32.0x the FP32 CUDA-core peak
+== H100 SXM: 132 SMs, 16,896 FP32 cores, 528 tensor cores
+  FP32: datasheet 67 TFLOPS implies a clock of 1.98 GHz (the white paper had not finalised it)
+  FP16 tensor: if each tensor core does 1024 FLOPs per clock, 989.5 TFLOPS needs a 1.83 GHz tensor clock
+   TF32: dense    494.5 | with sparsity    989.0 | dense is   7.4x the FP32 CUDA-core peak
+   BF16: dense    989.5 | with sparsity   1979.0 | dense is  14.8x the FP32 CUDA-core peak
+   FP16: dense    989.5 | with sparsity   1979.0 | dense is  14.8x the FP32 CUDA-core peak
+    FP8: dense   1979.0 | with sparsity   3958.0 | dense is  29.5x the FP32 CUDA-core peak
+   INT8: dense   1979.0 | with sparsity   3958.0 | dense is  29.5x the FP32 CUDA-core peak
+
+== This laptop's GPU (RTX PRO 500 Blackwell Laptop): 14 SMs, 1,792 FP32 cores
+  FP32 9.2 TFLOPS at boost clock implies 2.57 GHz;  measured on it: 3.4 to 5.0 TFLOP/s in float32 and 20 to 25 in float16, over several runs (lessons 00 and 02)
+
+Planning a 4.2e+21-operation training job on one H100 SXM, assuming 40% utilisation of the peak used
+  planned with dense BF16 (989.5 TFLOPS)                   :  122.8 days
+  planned with headline BF16 with sparsity (1,979 TFLOPS)  :   61.4 days
+  the same job on this laptop's GPU at its best measured 24.7 TFLOP/s, 100% utilisation (a floor): 5.4 years
+
+294 AI TOPS is FP4 with sparsity. Dense FP4 = 147. If throughput doubles for each halving of the number width (an assumption),
+dense 16-bit would be 36.8 TFLOPS; the best measured 16-bit matmul was 24.7, which is 67% of that.
 ```
 
-Every internal check passes: the formula reproduces both FP32 peaks; the implied per-clock rates (512 versus 1,024 FLOPs per tensor core) match the whitepaper's "double per SM, clock for clock"; and the `assert` confirms every sparse figure is 2x its dense figure. INT8 is in TOPS (integer operations), not TFLOPS, so the INT8 "x FP32" ratio compares operation counts of different kinds.
+What the checks establish:
 
----
+- **The A100 numbers are internally consistent.** 6,912 FP32 cores x 2 x 1.41 GHz gives 19.5 TFLOPS, the datasheet's FP32 figure, and the 312 TFLOPS dense FP16 figure works out to **512 FLOPs per tensor core per clock** (6,912 FP32 lanes is 108 SMs of 64; the tensor-core count of 432 is 4 per SM). Every with-sparsity value in the A100 datasheet is exactly twice its dense value.
+- **The H100 numbers need one assumption.** The Hopper white paper says an H100 tensor core delivers 2x the A100's matrix math per SM, clock for clock, but that white paper (v1.02, the version this lesson could read) marked the boost clock "Not Finalized". If an H100 tensor core does 1,024 FLOPs per clock, 989.5 TFLOPS requires a 1.83 GHz tensor clock; that is an inference, not a published clock. The FP32 figure implies 1.98 GHz for the ordinary lanes.
+- **Tensor cores beat CUDA cores by a large factor on the same chip.** On the A100, dense FP16 tensor is 16x the FP32 CUDA-core peak, on the H100 14.8x, and each step to a narrower format doubles it again (FP8 29.5x).
+- **INT8 is in TOPS**, integer operations, so "x the FP32 peak" for it compares operations of different kinds.
 
-### Experiment 2: Tile-Based MMA & FP16 vs. FP32 Accumulation Precision
+### Program 2: Tile Operations and the Accumulator
 
-A tile-based multiply-accumulate in NumPy: FP16 tiles in, FP32 accumulator, a tiled matmul built from it and checked against `np.matmul`, then the FP16-versus-FP32 accumulator comparison.
+Part one builds a matmul from small tile operations (a software illustration, not a model of any chip's circuits) and checks it against the plain loop. Part two adds float16 products into accumulators of two widths, rounding every partial sum, using the `struct` module's 16-bit and 32-bit rounding.
 
 ```python
-import numpy as np
+import math, random, struct
 
-TILE = 16   # CUDA's WMMA API exposes 16x16x16 tiles to a warp (NVIDIA, "Programming Tensor Cores in CUDA 9")
+def r16(x):  return struct.unpack("<e", struct.pack("<e", x))[0]     # round to the nearest float16
+def r32(x):  return struct.unpack("<f", struct.pack("<f", x))[0]     # round to the nearest float32
+
+TILE = 4          # real tile shapes depend on the chip and the data type; 4 keeps the printout short
+rng = random.Random(0)
+M = N = K = 16
+A = [[r16(rng.gauss(0, 1)) for _ in range(K)] for _ in range(M)]      # inputs are stored in float16
+B = [[r16(rng.gauss(0, 1)) for _ in range(N)] for _ in range(K)]
 
 def mma(a_tile, b_tile, c_tile):
-    """One 'tensor core operation': D = A @ B + C on small tiles.
-    A and B are float16; each product is exact in float32; the running sum is float32."""
-    return a_tile.astype(np.float32) @ b_tile.astype(np.float32) + c_tile
+    """One 'tensor core operation': D = A x B + C on small tiles. Products of two float16 values are exact in float32."""
+    n = len(a_tile)
+    return [[c_tile[i][j] + sum(a_tile[i][p] * b_tile[p][j] for p in range(len(b_tile))) for j in range(len(b_tile[0]))] for i in range(n)]
 
-def tiled_matmul(A16, B16, tile=TILE):
-    (M, K), (K2, N) = A16.shape, B16.shape
-    assert K == K2 and M % tile == 0 and N % tile == 0 and K % tile == 0
-    C = np.zeros((M, N), dtype=np.float32)
-    n_mma = 0
-    for i in range(0, M, tile):
-        for j in range(0, N, tile):
-            acc = np.zeros((tile, tile), dtype=np.float32)       # the accumulator tile stays in registers
-            for k in range(0, K, tile):
-                acc = mma(A16[i:i+tile, k:k+tile], B16[k:k+tile, j:j+tile], acc)
-                n_mma += 1
-            C[i:i+tile, j:j+tile] = acc
-    return C, n_mma
+def tiled_matmul():
+    C = [[0.0] * N for _ in range(M)]
+    ops = 0
+    for i in range(0, M, TILE):
+        for j in range(0, N, TILE):
+            acc = [[0.0] * TILE for _ in range(TILE)]                   # the accumulator tile stays "in registers"
+            for k in range(0, K, TILE):
+                acc = mma([row[k:k + TILE] for row in A[i:i + TILE]], [row[j:j + TILE] for row in B[k:k + TILE]], acc)
+                ops += 1
+            for di in range(TILE):
+                C[i + di][j:j + TILE] = acc[di]
+    return C, ops
 
-rng = np.random.default_rng(0)
-M = N = K = 64
-A16 = rng.standard_normal((M, K)).astype(np.float16)
-B16 = rng.standard_normal((K, N)).astype(np.float16)
+C, ops = tiled_matmul()
+plain = [[sum(A[i][p] * B[p][j] for p in range(K)) for j in range(N)] for i in range(M)]
+print(f"{M}x{K} @ {K}x{N} as {TILE}x{TILE}x{TILE} tile operations: {ops} operations of {TILE**3} multiply-adds each")
+print(f"the same product one multiply-add at a time: {M * N * K:,} multiply-adds ({M * N * K // ops} per tile operation)")
+print(f"largest difference between the two results: {max(abs(C[i][j] - plain[i][j]) for i in range(M) for j in range(N)):.1e}")
+print(f"tile operations needed for 4096 x 4096 x 4096 with 16x16x16 tiles: {(4096 // 16) ** 3:,}")
 
-C_tiled, n_mma = tiled_matmul(A16, B16)
-C_fp32 = np.matmul(A16.astype(np.float32), B16.astype(np.float32))
-C_exact = np.matmul(A16.astype(np.float64), B16.astype(np.float64))   # high-precision reference
-
-print("tiled result == np.matmul on float32 copies:", np.allclose(C_tiled, C_fp32, rtol=1e-5, atol=1e-5))
-print(f"max |tiled - float64 reference| = {np.abs(C_tiled - C_exact).max():.2e}")
-print(f"tensor-core-style ops: {n_mma} tile operations of {TILE}x{TILE}x{TILE} = {TILE**3} multiply-adds each")
-print(f"scalar CUDA-core-style ops: {M*N*K:,} multiply-adds  ({M*N*K // n_mma} per tile operation)")
-
-# Why accumulate in float32? Same fp16 inputs, long dot products, two accumulator precisions.
-def dot_accumulate(a16, b16, acc_dtype):
-    acc = np.zeros(a16.shape[0], dtype=acc_dtype)
-    for k in range(a16.shape[1]):
-        prod = a16[:, k].astype(acc_dtype) * b16[:, k].astype(acc_dtype)   # product rounded to acc precision
-        acc = (acc + prod).astype(acc_dtype)                                 # sum rounded to acc precision
-    return acc
-
-print(f"\n{'K':>6}{'typical |result|':>18}{'mean abs err, fp16 acc':>24}{'fp32 acc':>12}")
-for K in (64, 512, 4096):
-    a = rng.standard_normal((256, K)).astype(np.float16)
-    b = rng.standard_normal((256, K)).astype(np.float16)
-    exact = (a.astype(np.float64) * b.astype(np.float64)).sum(axis=1)
-    err = lambda r: float(np.mean(np.abs(r.astype(np.float64) - exact)))
-    print(f"{K:>6}{np.abs(exact).mean():>18.2f}{err(dot_accumulate(a, b, np.float16)):>24.2e}{err(dot_accumulate(a, b, np.float32)):>12.2e}")
+# Why the running sum is kept wider than the inputs: add K float16 products into an accumulator of each width.
+print(f"\nmean absolute error of a K-term dot product of float16 inputs (20 dot products each)")
+print(f"{'K':>6}{'typical |result|':>18}{'float16 accumulator':>22}{'float32 accumulator':>22}")
+for K_ in (64, 512, 4096):
+    e16 = e32 = mag = 0.0
+    for _ in range(20):
+        a = [r16(rng.gauss(0, 1)) for _ in range(K_)]
+        b = [r16(rng.gauss(0, 1)) for _ in range(K_)]
+        prods = [x * y for x, y in zip(a, b)]                           # each product is exact in float64 here
+        exact = math.fsum(prods)
+        s16 = s32 = 0.0
+        for p in prods:
+            s16 = r16(s16 + r16(p))                                     # every partial sum rounded to float16
+            s32 = r32(s32 + p)                                          # every partial sum rounded to float32
+        e16 += abs(s16 - exact); e32 += abs(s32 - exact); mag += abs(exact)
+    print(f"{K_:>6}{mag / 20:>18.2f}{e16 / 20:>22.2e}{e32 / 20:>22.2e}")
 ```
 
-**Expected Output** (seeded, reproduces exactly):
+**Output:**
 
 ```text
-tiled result == np.matmul on float32 copies: True
-max |tiled - float64 reference| = 3.21e-06
-tensor-core-style ops: 64 tile operations of 16x16x16 = 4096 multiply-adds each
-scalar CUDA-core-style ops: 262,144 multiply-adds  (4096 per tile operation)
+16x16 @ 16x16 as 4x4x4 tile operations: 64 operations of 64 multiply-adds each
+the same product one multiply-add at a time: 4,096 multiply-adds (64 per tile operation)
+largest difference between the two results: 0.0e+00
+tile operations needed for 4096 x 4096 x 4096 with 16x16x16 tiles: 16,777,216
 
-     K  typical |result|  mean abs err, fp16 acc    fp32 acc
-    64              6.32                6.25e-03    7.98e-07
-   512             19.99                5.92e-02    7.35e-06
-  4096             51.70                4.62e-01    5.33e-05
+mean absolute error of a K-term dot product of float16 inputs (20 dot products each)
+     K  typical |result|   float16 accumulator   float32 accumulator
+    64              7.37              6.97e-03              1.04e-06
+   512             14.20              4.70e-02              6.52e-06
+  4096             54.05              2.83e-01              4.94e-05
 ```
 
-The tile loop agrees with `np.matmul` (to float32 rounding) and with a float64 reference to about `3e-6`. With 4096-long dot products, FP16 accumulation is off by about `0.46` on results near `52`, while FP32 accumulation is off by `5e-5`: about four orders of magnitude better for the same FP16 inputs. (The FP16-accumulate loop rounds the product and the sum separately, a deliberately simple emulation.)
+The tile loop gives the same result as one multiply-add at a time with 64x fewer instructions. For a real $4096^3$ product with $16 \times 16 \times 16$ tiles it is 16.8 million tile operations. The second table is the reason tensor cores keep a wide accumulator: with 4,096-term dot products a float16 running sum is off by about 0.28 on results near 54, while a float32 running sum is off by 4.9e-05, **more than three orders of magnitude** better for the same float16 inputs. The products themselves are exact in float32 (a product of two 11-bit significands needs 22 bits), so the narrow part is only ever the sum.
 
 ---
 
-### CLI Verification Workflows: Precision Gate & Alignment Inspection
+## 5. Practical CLI Workflows: Measure the Tensor Cores
 
-#### CLI Check 1: Inspect PyTorch Float32 Matmul Precision Default
+### Precision changes the unit that runs your matmul
 
-```bash
-python -c "import torch; print('Default float32 precision:', torch.get_float32_matmul_precision()); torch.set_float32_matmul_precision('high'); print('Updated:', torch.get_float32_matmul_precision())"
+The first program (needs `torch` with CUDA) multiplies two $4096 \times 4096$ matrices in four precisions, compares with an elementwise add, and probes shapes. PyTorch's `torch.set_float32_matmul_precision` is the switch for float32 matmuls; its documentation describes `"highest"` as using float32 internally (24 mantissa bits), `"high"` as using TensorFloat32 (10 explicit mantissa bits) "or" a similar faster path, and `"medium"` as bfloat16 (7 explicit bits), with `"highest"` the default.
+
+```python
+import torch
+from common import load_report, warm_up_gpu
+
+def gpu_ms(f, reps=40):
+    f(); torch.cuda.synchronize(); best = 1e9
+    s, e = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+    for _ in range(reps):
+        s.record(); f(); e.record(); torch.cuda.synchronize(); best = min(best, s.elapsed_time(e))
+    return best
+
+print(f"torch {torch.__version__} | {load_report()}")
+print("default float32 matmul precision:", torch.get_float32_matmul_precision())
+warm_up_gpu()
+n = 4096
+flops = 2 * n**3
+a32, b32 = torch.randn(n, n, device="cuda"), torch.randn(n, n, device="cuda")
+rows = []
+for mode in ("highest", "high"):
+    torch.set_float32_matmul_precision(mode)
+    rows.append((f"float32, precision '{mode}'", gpu_ms(lambda: a32 @ b32)))
+torch.set_float32_matmul_precision("highest")
+for name, dt in (("float16", torch.half), ("bfloat16", torch.bfloat16)):
+    a, b = a32.to(dt), b32.to(dt)
+    rows.append((name, gpu_ms(lambda: a @ b)))
+base = rows[0][1]
+print(f"\n{n} x {n} @ {n} x {n}  ({flops:,} operations), best of 40 runs")
+print(f"{'precision':<28}{'ms':>9}{'TFLOP/s':>10}{'vs fp32 highest':>17}")
+for name, ms in rows:
+    print(f"{name:<28}{ms:9.2f}{flops / (ms * 1e-3) / 1e12:10.2f}{base / ms:16.1f}x")
+
+# The same data volume without a matmul: adding two fp16 tensors uses the ordinary lanes, not tensor cores.
+x, y = torch.randn(n, n, device="cuda", dtype=torch.half), torch.randn(n, n, device="cuda", dtype=torch.half)
+ms = gpu_ms(lambda: x + y)
+print(f"\nfp16 elementwise add of two {n} x {n} tensors: {ms:.3f} ms = {3 * n * n * 2 / (ms * 1e-3) / 1e9:.0f} GB/s, {n * n / (ms * 1e-3) / 1e12:.3f} TFLOP/s of useful arithmetic")
+
+# Shapes: tensor-core kernels like dimensions that are multiples of 8 (16 bytes) for 16-bit data.
+print("\nfloat16 matmul [4096 x K] @ [K x 4096] for K near 4096")
+for K in (4096, 4095, 4097, 4104):
+    a, b = torch.randn(4096, K, device="cuda", dtype=torch.half), torch.randn(K, 4096, device="cuda", dtype=torch.half)
+    ms = gpu_ms(lambda: a @ b, 30)
+    print(f"  K = {K}  (K % 8 = {K % 8}): {ms:7.2f} ms  {2 * 4096 * K * 4096 / (ms * 1e-3) / 1e12:6.2f} TFLOP/s")
+print("\nfloat16 output projection [4096 x 4096] @ [4096 x V]: GPT-2's vocabulary against the same vocabulary padded to a multiple of 64")
+for V in (50257, 50304):
+    h, w = torch.randn(4096, 4096, device="cuda", dtype=torch.half), torch.randn(4096, V, device="cuda", dtype=torch.half)
+    ms = gpu_ms(lambda: h @ w, 15)
+    print(f"  V = {V}  (V % 8 = {V % 8}): {ms:7.2f} ms  {2 * 4096 * 4096 * V / (ms * 1e-3) / 1e12:6.2f} TFLOP/s")
+    del h, w
 ```
-
-**Expected Output:**
 
 ```text
-Default float32 precision: highest
-Updated: high
+torch 2.14.1+cu130 | background load before the run: CPU 77% busy, GPU 11% busy with 1497 MiB of VRAM already in use
+default float32 matmul precision: highest
+
+4096 x 4096 @ 4096 x 4096  (137,438,953,472 operations), best of 40 runs
+precision                          ms   TFLOP/s  vs fp32 highest
+float32, precision 'highest'    29.52      4.66             1.0x
+float32, precision 'high'       11.82     11.63             2.5x
+float16                          5.56     24.74             5.3x
+bfloat16                         7.18     19.14             4.1x
+
+fp16 elementwise add of two 4096 x 4096 tensors: 0.447 ms = 225 GB/s, 0.038 TFLOP/s of useful arithmetic
+
+float16 matmul [4096 x K] @ [K x 4096] for K near 4096
+  K = 4096  (K % 8 = 0):    6.16 ms   22.30 TFLOP/s
+  K = 4095  (K % 8 = 7):   15.73 ms    8.74 TFLOP/s
+  K = 4097  (K % 8 = 1):   13.22 ms   10.40 TFLOP/s
+  K = 4104  (K % 8 = 0):    6.92 ms   19.91 TFLOP/s
+
+float16 output projection [4096 x 4096] @ [4096 x V]: GPT-2's vocabulary against the same vocabulary padded to a multiple of 64
+  V = 50257  (V % 8 = 1):  199.30 ms    8.46 TFLOP/s
+  V = 50304  (V % 8 = 0):   73.56 ms   22.95 TFLOP/s
 ```
 
-#### CLI Check 2: Verify Matrix Dimension Alignment Against Tensor Core Rules
+Read it as follows:
 
-```bash
-python -c "
-for name, shape in [('GPT-2 vocab (unaligned)', (4096, 50257)), ('GPT-2 vocab (64-padded)', (4096, 50304))]:
-    print(name, '-> mod 8:', [d % 8 for d in shape], '| mod 64:', [d % 64 for d in shape])
-"
+1. **The default is the slow path.** A float32 matmul with the default setting ran at 4.66 TFLOP/s; allowing TF32 (`"high"`) raised it 2.5x to 11.63; plain float16 reached 24.74 (5.3x) and bfloat16 19.14 (4.1x). The default exists because it computes in true float32; the faster paths trade mantissa bits for speed, and "using tensor cores" is a precision decision, not a free one.
+2. **The CUDA-core ceiling is visible.** NVIDIA's table prints 9.2 TFLOPS of FP32 "based on GPU boost clock" for this part, and the measured float32 matmul reached 4.66 of that, about half. Section 5's clock reading below explains the main reason. The TF32 run's 11.63 TFLOP/s is *above* the 9.2 TFLOPS FP32 peak, which is only possible because it ran on tensor cores.
+3. **The elementwise add moved 225 GB/s and did 0.038 TFLOP/s.** The add is bandwidth-bound; no tensor core could speed it up, and its rate is the same 200-odd GB/s of Lesson 00's copy tests.
+4. **Odd shapes cost a factor of two to three.** For $[4096 \times K] \times [K \times 4096]$ in float16, $K = 4096$ ran at 22.30 TFLOP/s and $K = 4104$ (also a multiple of 8) at 19.91, while $K = 4095$ and $K = 4097$ fell to 8.74 and 10.40. And the output projection of a model with GPT-2's vocabulary of 50,257 ran at 8.46 TFLOP/s against 22.95 for the same projection padded to 50,304 (a multiple of 64), which is **2.7x faster for 0.09% more columns**. NVIDIA's matrix-multiplication guide says that for FP16 "matrix dimensions would need to be multiples of 8 elements for best efficiency (or 64 elements on A100)", and that tile quantization "occurs when matrix dimensions are not divisible by the thread block tile size". This is the reason to pad a vocabulary to a multiple of 64.
+
+### What the clocks do while the math runs
+
+A peak number assumes the boost clock. Here is what the driver reported while the GPU was running each kind of matmul (read from a second process, mid-run):
+
+```python
+import subprocess, threading, time, torch
+from common import warm_up_gpu
+
+QUERY = "clocks.sm,clocks.mem,power.draw,temperature.gpu,clocks_event_reasons.sw_power_cap,clocks_event_reasons.sw_thermal_slowdown"
+def sample(label, delay, out):
+    time.sleep(delay)
+    out.append(label + " | " + subprocess.run(["nvidia-smi", f"--query-gpu={QUERY}", "--format=csv,noheader"], capture_output=True, text=True).stdout.strip())
+
+n = 4096
+a, b = torch.randn(n, n, device="cuda"), torch.randn(n, n, device="cuda")
+ah, bh = a.half(), b.half()
+print(f"nvidia-smi --query-gpu={QUERY}  (read while the GPU is busy)")
+samples = []
+warm_up_gpu(0.3)
+time.sleep(2)
+samples.append("before the loop | " + subprocess.run(["nvidia-smi", f"--query-gpu={QUERY}", "--format=csv,noheader"], capture_output=True, text=True).stdout.strip())
+for label, x, y in (("fp32 matmul ", a, b), ("fp16 matmul ", ah, bh)):
+    t = threading.Thread(target=sample, args=(label, 2.0, samples)); t.start()
+    t0 = time.time()
+    while time.time() - t0 < 3.5:
+        x @ y
+    torch.cuda.synchronize(); t.join()
+for s in samples:
+    print(s)
 ```
-
-**Expected Output:**
 
 ```text
-GPT-2 vocab (unaligned) -> mod 8: [0, 1] | mod 64: [0, 17]
-GPT-2 vocab (64-padded) -> mod 8: [0, 0] | mod 64: [0, 0]
+nvidia-smi --query-gpu=clocks.sm,clocks.mem,power.draw,temperature.gpu,clocks_event_reasons.sw_power_cap,clocks_event_reasons.sw_thermal_slowdown  (read while the GPU is busy)
+before the loop | 2145 MHz, 11801 MHz, 23.99 W, 68.38, Not Active, Not Active
+fp32 matmul  | 1905 MHz, 11801 MHz, 44.15 W, 72.50, Active, Not Active
+fp16 matmul  | 1920 MHz, 9001 MHz, 49.42 W, 74.66, Active, Not Active
 ```
 
----
+The GPU ran at about 1.9 GHz, not at its maximum, and `clocks_event_reasons.sw_power_cap` read **Active** during both matmul loops: The field's description in `nvidia-smi --help-query-gpu` (read on this machine, 2026-12-24) says the driver is "reducing the clocks below requested clocks because the GPU is consuming too much power". Draw was 44 to 49 W in these samples against a 35 to 75 W board range in NVIDIA's table. A peak of 1,792 lanes x 2 x 1.905 GHz is 6.83 TFLOPS, so the measured 4.66 TFLOP/s is 68% of the peak *at the clock the chip actually ran*, not 50% of the 9.2 printed on the box. (Memory clock changes too, 9,001 or 11,801 MHz in these samples, which Lesson 03 uses.) On a laptop, "peak" is a function of the power and temperature at that moment.
 
-### Practice Exercises
+### Why the accumulator matters on a real GPU
 
-#### 1. Peak from first principles
+Section 4 simulated the accumulator. PyTorch exposes the real switch for 16-bit matmuls: `torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction` (and the bfloat16 twin). The program multiplies random 16-bit matrices on the GPU, compares with a float64 reference, and measures against the floor: the error that rounding the *exact* answer to 16 bits would cause anyway.
 
-A hypothetical GPU has 100 SMs with 4 tensor cores each, every tensor core does 512 FLOPs per clock in dense FP16, and the tensor clock is 1.5 GHz. What is its peak dense FP16 throughput? Then reproduce the H100 SXM5's 989.4 TFLOPS from its tensor-core count (528) and clock (1.83 GHz).
+```python
+import torch
 
-<details><summary>Answer</summary>
+torch.manual_seed(0)
+print(f"torch {torch.__version__}; random normal inputs rounded to 16 bits, 256 dot products per row of the table")
+print("error = mean |computed - exact| where exact is the same 16-bit inputs multiplied in float64, then compared with")
+print("the unavoidable error of rounding the exact answer itself to 16 bits (the floor for any 16-bit output)\n")
+for dt in (torch.half, torch.bfloat16):
+    print(f"-- {str(dt).replace('torch.', '')} inputs, GPU matmul --")
+    print(f"{'K':>6}{'typical |result|':>18}{'floor: round exact':>20}{'default':>12}{'reduced-precision reduction off':>34}")
+    for K in (64, 512, 4096, 16384):
+        a = torch.randn(256, K, device="cuda").to(dt)
+        b = torch.randn(K, 16, device="cuda").to(dt)
+        exact = a.double() @ b.double()
+        floor = (exact.to(dt).double() - exact).abs().mean().item()
+        if dt == torch.half:
+            torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = True
+        else:
+            torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = True
+        e_default = ((a @ b).double() - exact).abs().mean().item()
+        if dt == torch.half:
+            torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = False
+        else:
+            torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = False
+        e_off = ((a @ b).double() - exact).abs().mean().item()
+        torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = True
+        torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = True
+        print(f"{K:6d}{exact.abs().mean().item():18.2f}{floor:20.2e}{e_default:12.2e}{e_off:34.2e}")
+```
 
-`100 * 4 * 512 * 1.5e9 = 3.072e14` FLOP/s, i.e. **307.2 TFLOPS**. For the H100 SXM5, `528 * 1024 * 1.83e9` is about `9.894e14`, i.e. 989.4 TFLOPS dense (the 1,024 FLOPs per clock per tensor core is the implied figure Experiment 1 prints).
+```text
+torch 2.14.1+cu130; random normal inputs rounded to 16 bits, 256 dot products per row of the table
+error = mean |computed - exact| where exact is the same 16-bit inputs multiplied in float64, then compared with
+the unavoidable error of rounding the exact answer itself to 16 bits (the floor for any 16-bit output)
 
-</details>
+-- float16 inputs, GPU matmul --
+     K  typical |result|  floor: round exact     default   reduced-precision reduction off
+    64              6.28            1.10e-03    1.10e-03                          1.10e-03
+   512             18.02            3.14e-03    3.14e-03                          3.14e-03
+  4096             51.25            8.89e-03    1.42e-02                          8.89e-03
+ 16384            103.14            1.80e-02    2.91e-02                          1.80e-02
+-- bfloat16 inputs, GPU matmul --
+     K  typical |result|  floor: round exact     default   reduced-precision reduction off
+    64              6.26            8.90e-03    8.90e-03                          8.90e-03
+   512             17.70            2.49e-02    2.49e-02                          2.49e-02
+  4096             50.53            7.18e-02    1.14e-01                          7.18e-02
+ 16384            102.55            1.48e-01    2.36e-01                          1.48e-01
+```
 
-#### 2. Spot the sparse number
-
-A vendor page says "up to 1,979 TFLOPS BF16" for an H100 SXM. You plan to train a dense model. What is the most you can hope the tensor cores to deliver, and what fraction of your plan's budget does the headline number overstate?
-
-<details><summary>Answer</summary>
-
-1,979 is the with-sparsity figure; the dense ceiling is 989.4 TFLOPS (half). The headline overstates the ceiling by 2x, and real utilization will be a fraction of even 989.4. A plan built on 1,979 would underestimate the time by at least half.
-
-</details>
-
-#### 3. Change the tile size
-
-In Experiment 2, change `TILE` to 8 and then 32 (keeping `64 x 64` matrices). How many tile operations does each use, and does the result still match `np.matmul`?
-
-<details><summary>Answer</summary>
-
-Calling `tiled_matmul(A16, B16, tile)` with tile 8, 16, and 32 gives `512`, `64`, and `8` tile operations respectively, and `np.allclose` against the float32 reference is `True` in all three cases. Bigger tiles mean fewer, larger operations; the total multiply-adds (`262,144`) is unchanged, and the answer does not depend on the tile size.
-
-</details>
-
-### Independent Project
-
-**Audit a datasheet you did not read in this module.** Pick one NVIDIA data-center GPU datasheet or whitepaper other than the A100 and H100 SXM5 (for example, a different generation or a PCIe variant), download it, and record its peak-throughput table in a Python dictionary with the document title, version/date, and page. Then write a short script, with no GPU needed, that:
-1. normalizes every row to dense TFLOPS/TOPS and flags rows the datasheet reports only with sparsity;
-2. computes each tensor-core format's ratio to the FP32 CUDA-core peak;
-3. if core counts and clocks are available, checks `cores x 2 x clock` against the FP32 figure and reports the implied FLOPs per clock per tensor core;
-4. runs consistency checks (sparse = 2x dense? narrower format = 2x wider format?) and prints any row that fails, with your best explanation.
-
-Finish with five sentences describing what surprised you. No solution is provided.
-
----
-
-## 6. Common Mistakes & Troubleshooting
-
-- **Planning with the sparse number.** Re-read the footnotes; use the dense figure unless your model is pruned to the supported structured-sparsity pattern.
-- **FP32 matmuls run far below the tensor-core numbers.** Plain FP32 arithmetic runs at the FP32 rate; the big tensor-core figures need a lower-precision path. Frameworks gate that behind a setting. PyTorch documents it as `torch.set_float32_matmul_precision`: `"highest"` uses full float32 internally, while `"high"` and `"medium"` allow faster, lower-precision internal arithmetic. Use it knowingly, and check your version's default.
-- **Tensor cores seem idle for odd shapes.** Pad matrix dimensions to multiples of 8 for FP16 (64 on A100) as NVIDIA's guide recommends.
-- **Datasheet numbers do not match between sources.** Check that they are the same part (SXM versus PCIe versus NVL), the same precision, and the same dense/sparse basis, and note the document version and date.
-
----
-
-## 7. Operational Validation Checkpoints, Quiz & Interview Prep
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Why migrating a PyTorch FP32 model to H100 barely speeds up matmuls by default</strong></summary>
-
-PyTorch defaults `torch.get_float32_matmul_precision()` to `"highest"`, which executes strict IEEE FP32 matrix multiplications on scalar CUDA cores (capped at 66.9 TFLOPS on H100 SXM5) rather than Tensor Cores. Switching to `torch.set_float32_matmul_precision("high")` enables TF32 Tensor Cores (494.7 TFLOPS dense, 7.4x faster), or wrapping forward passes in `torch.amp.autocast("cuda", dtype=torch.bfloat16)` unlocks the full 989.4 TFLOPS BF16 ceiling.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Why Tensor Core throughput stalls on a 50,257-dimension LM head</strong></summary>
-
-When output projection dimensions like GPT-2's `50,257` vocabulary size are not multiples of 8 (16 bytes for FP16) or 64 (128 bytes on A100), Tensor Core MMA tile loads fall off aligned fast paths into uncoalesced/scalar fallback kernels. Padding the embedding/output table to the next multiple of 64 (`50,304`) with dummy zero rows restores full Tensor Core utilization without changing valid logits.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Auditing a cloud instance quote claiming 3,958 TFLOPS FP8</strong></summary>
-
-On an H100 SXM5, `3,957.8 TFLOPS` FP8 is the **with-sparsity** figure assuming 2:4 structured pruning (`2` zeros out of every `4` weights). For an unpruned dense FP8 model, the theoretical peak is half (`1,978.9 TFLOPS`), and real training/serving throughput will sit lower due to memory-bound ops, communication, and activation overhead.
-
-</details>
-
-### Checkpoint Quiz
-
-1. How many FLOPs does one CUDA core perform per clock when it executes a fused multiply-add?
-2. What operation does a tensor core perform, and on what kind of object?
-3. Why do tensor cores take FP16/BF16 inputs but accumulate in FP32?
-4. A datasheet row reads "BF16 Tensor Core 1,979 TFLOPS" with a footnote "With sparsity". What is the dense figure?
-5. Name two operations in a transformer layer that tensor cores cannot accelerate.
-
-<details><summary>Answers</summary>
-
-1. Two (one multiply and one add per clock).
-2. A matrix multiply-accumulate, `D = A x B + C`, on a small tile (for example `16 x 16 x 16` at the warp level).
-3. Low-precision inputs save memory bandwidth and allow higher throughput; accumulating many products in FP32 prevents the rounding drift that FP16 accumulation causes (Experiment 2: error about `0.46` versus `5e-5`).
-4. Half of it, about `989` TFLOPS (the whitepaper lists `989.4`).
-5. Elementwise operations such as activations, residual adds, layer norm, and softmax, which run on CUDA cores.
-
-</details>
-
-### Self-Check
-
-- I can state what a CUDA core and a tensor core each do per clock or per instruction.
-- I can derive a peak FLOP/s figure from unit count, operations per clock, and clock speed.
-- I can explain why FP16 inputs are paired with an FP32 accumulator.
-- I can find the dense figure on a datasheet and say when the sparse one applies.
-- I can list the questions to ask before trusting a headline TFLOPS number.
-
-### Interview Questions
-
-#### What is the difference between a CUDA core and a tensor core, and why do transformers care?
-
-<details><summary>What a strong answer covers</summary>
-
-- CUDA core: scalar FP32 fused multiply-add per clock (2 FLOPs), general purpose; tensor core: a matrix multiply-accumulate on a tile per operation, specialized.
-- Transformers are dominated by matmuls, which decompose into tile MMAs, so the tensor-core path delivers roughly an order of magnitude more throughput than CUDA cores on the same chip.
-- Elementwise and reduction ops do not use tensor cores, so they stay on CUDA cores and are usually memory-bound.
-- Mention low-precision inputs with higher-precision accumulation.
-
-</details>
-
-#### A vendor claims 1,979 TFLOPS for a GPU, but your training job sustains 300. Is something wrong?
-
-<details><summary>What a strong answer covers</summary>
-
-- Check precision, dense versus sparse (`1,979` is the sparse BF16 figure; dense is about `989`), and form factor.
-- Peak assumes boost clock, perfect data delivery, and no stalls; real jobs spend time on memory-bound ops, communication, and launch overhead.
-- Define utilization as achieved divided by dense peak and say what range counts as healthy for the workload, without inventing a number.
-- Point to profiling rather than guessing.
-
-</details>
-
-#### Why is accumulation done in FP32 when the inputs are FP16 or BF16?
-
-<details><summary>What a strong answer covers</summary>
-
-- A matmul sums many products; each FP16 addition rounds, and rounding errors grow with the length of the sum.
-- Products of two FP16 values fit exactly in FP32, so the multiply loses nothing and only the sum needs the wider format.
-- Evidence: a quantitative example such as Experiment 2's four-orders-of-magnitude gap at `K = 4096`.
-- It gets the bandwidth and throughput benefits of 16-bit storage without the accuracy loss.
-
-</details>
+For $K = 64$ and $K = 512$ the GPU result sits exactly on the floor, so the accumulation costs nothing measurable. At $K = 4096$ the default setting shows an error of 1.42e-02 against a floor of 8.89e-03 (1.6x the floor), and at $K = 16384$ 2.91e-02 against 1.80e-02. With the reduced-precision reduction turned off the error equals the floor in every row, to three digits. So the default path is not accumulating in 16 bits the way the simulation did (that would be orders of magnitude worse), but it does give up some accuracy on long sums for speed, and the flag is where that choice lives. The bfloat16 half of the table shows the same pattern at larger absolute error, because bfloat16 has fewer mantissa bits. How much speed that flag buys on this GPU was not measured.
 
 ---
 
-## 8. Further Reading & Sources
+## Going deeper: sparsity, formats and what tensor cores cannot do
 
-- [NVIDIA H100 Tensor Core GPU Architecture whitepaper (Hopper, v1.04)](https://resources.nvidia.com/en-us-hopper-architecture/nvidia-h100-tensor-c) - primary source for the H100 SXM5 and A100 dense/sparse peak tables (Tables 1 and 3), core counts, clocks, the FP8 formats and the sparsity statement.
-- [NVIDIA A100 Tensor Core GPU datasheet](https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf) - the A100 specification table with dense and `*` with-sparsity columns, memory sizes and bandwidth (Jun21 edition).
-- [NVIDIA H100 GPU product page](https://www.nvidia.com/en-us/data-center/h100/) - the web version of the H100 specification table, which prints the with-sparsity figures under a `* With sparsity` footnote; the pitfall example in this module.
-- [Programming Tensor Cores in CUDA 9 (NVIDIA Technical Blog)](https://developer.nvidia.com/blog/programming-tensor-cores-cuda-9/) - NVIDIA's description of the Volta tensor core (4x4x4 multiply-accumulate, 64 FMAs per clock, FP16 inputs with FP32 accumulation) and the 16x16x16 warp-level WMMA tile.
-- [CUDA Programming Guide, 5.1 Compute Capabilities](https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/compute-capabilities.html) - Table 33, the tensor-core input data types supported by each compute capability.
-- [NVIDIA Deep Learning Performance: Matrix Multiplication Background](https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/index.html) - the tensor-core alignment guidance (multiples of 8 for FP16, 64 on A100) cited in the pitfall notes.
-- [PyTorch: torch.set_float32_matmul_precision](https://docs.pytorch.org/docs/stable/generated/torch.set_float32_matmul_precision.html) - documents how frameworks trade float32 matmul precision for speed using lower-precision internal arithmetic.
+**Sparsity is a property of the model, not of the chip.** The A100 datasheet describes it this way: "Not all of these parameters are needed for accurate predictions, and some can be converted to zeros", and A100 tensor cores "can provide up to 2X higher performance for sparse models". The with-sparsity columns are therefore only reachable by a model whose weights have been pruned into the pattern the hardware supports, and the datasheet says the sparsity feature "more readily benefits AI inference" while it "can also improve the performance of model training". Either way it needs a sparse model; a dense model never sees the factor of two. Whenever a number has an asterisk, the footnote is the specification.
+
+**Narrower formats raise the peak and lower the precision.** The A100 table lists TF32, BF16/FP16 and INT8 with rates in the ratio 156 : 312 : 624 and the H100 page adds FP8 at twice BF16. PyTorch's documentation gives the mantissa budget of the paths: 23 explicit bits for float32, 10 for TF32, 7 for bfloat16. Those bits are what the extra speed pays for. Mixed-precision recipes (Lesson 07) exist to spend the narrow formats where the model can tolerate them.
+
+**Tile shapes are why shapes matter.** NVIDIA's guide defines GEMM as $C = A \times B$ with $A$ of size $M \times K$, and describes two quantisation effects: tile quantization (dimensions not divisible by the thread-block tile size) and wave quantization ("the total number of tiles is quantized to the number of multiprocessors on the GPU"), the second being the wave effect of Lesson 01. Padding a dimension to a multiple of 64 satisfies both the 16-byte alignment rule and the larger tile sizes used on some chips. The measured 2.7x on the GPT-2 vocabulary is the practical size of ignoring it. I did not investigate which kernel the library switched to at the odd size; the measurement establishes that it did not use the fast path, not why.
+
+**What tensor cores cannot do.** They do nothing for softmax, normalisation, activations, residual additions or embedding lookups, and the matmuls only run at the speeds above when the data arrives fast enough to keep them fed. A dense matmul of $4096^3$ in float16 does $137 \times 10^9$ operations on 100 MB of data and is limited by arithmetic; a matrix times a single vector does the same amount of work per byte as an add and is limited by memory. That distinction is the next lesson.
+
+**Peak is a function of the clock.** The clock reading above is the reason to treat laptop numbers as ranges. On a datacenter GPU the same logic applies with a different power budget: the figure in the datasheet is for a specific form factor (SXM, PCIe or NVL) at a specific boost clock, and the same silicon at a lower power limit delivers less. NVIDIA's own H100 page prints different TFLOPS for the SXM and NVL parts for exactly this reason.
+
+**What this lesson did not measure.** The tensor-core peak of this laptop GPU is not printed in the vendor table it was checked against, so the 36.8 TFLOPS above is an inference from a footnote and an assumption about format scaling; the measured 24.7 is the only hard number. FP8 and FP4 matmuls were not run. And the cost of the reduced-precision-reduction flag in time was not measured.
+
+---
+
+## Hands-on lab: Audit a Spec and Check It on Your GPU
+
+**Goal.** By the end you will have audited a datasheet for dense versus sparse, measured how much of your GPU's tensor-core speed each precision setting reaches, found the shape penalty on your own card, and seen the accumulator flag change an error.
+
+**Setup.** Step 1 is standard-library Python. Steps 2 to 4 need `torch` with a CUDA GPU; this lesson used `torch 2.14.1+cu130`.
+
+### Step 1: Audit a datasheet you did not read here
+
+Pick a GPU datasheet or product page (any NVIDIA data-center or workstation GPU). In a copy of Program 1, put its tensor-core rows in the `GPUS` dictionary. For each row decide whether the page printed the dense or with-sparsity figure (read the footnote), and make the program print the dense value. Check `cores x 2 x clock` against its FP32 figure if the page gives a clock.
+
+### Step 2: Measure the precision ladder
+
+Run `l02_precision.py` (output above) on your GPU. Compute, for each precision, the ratio of the measured rate to the float32 default, and compare it with the ratio of the vendor's printed dense figures for the same formats (if the vendor prints them).
+
+### Step 3: Find your shape penalty
+
+In the same script, time $[4096 \times 4096] \times [4096 \times V]$ in float16 for $V$ near a vocabulary of your choice, one value that is a multiple of 64, one that is a multiple of 8 but not 64, and one that is odd.
+
+### Step 4: Turn the accumulator flag off
+
+Run `l02_accum.py` and write down, for $K = 16384$, the default error and the error with the flag off, as multiples of the floor.
+
+### Change one thing and predict
+
+In Step 3, compare four vocabulary sizes: 50,304 (a multiple of 64), 50,300 (a multiple of 4, not of 8), 50,296 (a multiple of 8, not 64) and 50,257 (odd). **Before you run it**, predict which will be the slowest and whether the order follows the NVIDIA guide's "multiples of 8" rule exactly.
+
+<details>
+<summary>Answer</summary>
+
+A run printed:
+
+```text
+V = 50304  (V % 8 = 0, V % 64 =  0):   94.83 ms   17.80 TFLOP/s
+V = 50300  (V % 8 = 4, V % 64 = 60):  101.69 ms   16.60 TFLOP/s
+V = 50296  (V % 8 = 0, V % 64 = 56):  121.83 ms   13.85 TFLOP/s
+V = 50257  (V % 8 = 1, V % 64 = 17):  246.57 ms    6.84 TFLOP/s
+float32 matmul, precision 'highest':  31.38 ms    4.38 TFLOP/s
+float32 matmul, precision 'high':  13.03 ms   10.55 TFLOP/s
+float32 matmul, precision 'medium':  13.11 ms   10.48 TFLOP/s
+```
+
+Only the odd size, 50,257, was clearly slow (6.84 TFLOP/s, about 2.6x below the multiple of 64). The size that violates the multiple-of-8 rule by 4 (50,300) cost little (16.60 against 17.80), and 50,296, a multiple of 8 but not of 64, was *slower* than 50,300 (13.85). So the guideline "multiples of 8" marks the safe side but the cliff on this GPU and library version was at the odd size, and the ordering between the middle sizes is not clean. The machine was shared, so the middle sizes' difference is within what I saw between repeated runs; the 2.5x or more gap at the odd size was seen in every run. I did not investigate which kernels the library chose.
+
+The same run also timed the float32 precision settings: `"high"` and `"medium"` gave 10.55 and 10.48 TFLOP/s against 4.38 for `"highest"`: on this GPU the two faster modes ran at the same speed.
+</details>
+
+### Stretch
+
+For the worked example, find the utilisation at which a single H100 finishes the $4.2 \times 10^{21}$-operation job in 30 days when planned with the dense peak. Then compute how many H100s that is at the headline peak, and say in two sentences which of the two numbers a purchase should rest on. No solution is given.
+
+### What you should have noticed
+
+"Tensor cores" is not a switch you get for free: the default float32 path did not use them, the odd shape did not use them well, and the headline number you may be quoting was twice the dense one. The speed-ups in this lesson (2.5x from TF32, 5.3x from float16, 2.7x from a 47-column padding) all come from choosing a precision and a shape that the hardware prefers, and each is a trade with something (mantissa bits, memory for the padding). The clock reading adds that "peak" on a power-limited laptop is not the number on the box.
+
+---
+
+## 6. Operational Validation Checkpoints
+
+<details>
+<summary><b>Checkpoint 1: A team moves a float32 PyTorch model to a newer GPU and the matmuls barely speed up. Why, and what do you try?</b></summary>
+
+**Scenario.** Same code, much more expensive GPU, almost no gain.
+
+**Answer.** PyTorch's default for float32 matmuls is `"highest"`, which computes in true float32 on the ordinary lanes: on this laptop that gave 4.66 TFLOP/s while the same matmul in float16 gave 24.74. Try `torch.set_float32_matmul_precision("high")` (2.5x here) or run the forward pass in bfloat16 under autocast (Lesson 07), and check that the accuracy you need survives. **Check to run:** the precision table in `l02_precision.py` on the new GPU.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The output projection of a language model is much slower per FLOP than the other layers. What do you check first?</b></summary>
+
+**Scenario.** A profile shows the final linear layer, $[tokens \times d] \times [d \times V]$, running at a fraction of the layer's neighbours.
+
+**Answer.** The vocabulary size. If $V$ is odd or not a multiple of 8 (50,257 here), the library may not use its fast tensor-core kernels; padding to 50,304 raised the measured rate from 8.46 to 22.95 TFLOP/s. The padded rows must be masked out or ignored in the loss, and they cost 47 extra columns of memory. **Check to run:** time the projection at $V$ and at $V$ rounded up to a multiple of 64.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: A cloud quote advertises "3,958 TFLOPS FP8" for an H100. What do you plan with?</b></summary>
+
+**Scenario.** You are comparing two quotes and one cites the largest number on the page.
+
+**Answer.** The H100 SXM page lists 3,958 for FP8 *with sparsity*. Dense FP8 is about 1,979 TFLOPS, and a model that is not pruned to the supported pattern cannot reach the sparse figure at all. Then ask what utilisation real jobs reach: in the worked example 40% was an assumption, and it is the assumption that dominates the answer after the factor of two is corrected. **Check to run:** the six questions (precision, unit, dense or sparse, part, accumulator, peak or achieved) written next to each number you copy into a plan.
+</details>
+
+---
+
+## Key takeaways
+
+- **What is the difference between a CUDA core and a tensor core?** A CUDA core does one scalar fused multiply-add (2 FLOPs) per clock; a tensor core does a small matrix multiply-accumulate on a tile per instruction, with narrow inputs and a wider accumulator.
+- **Does a float32 matmul use tensor cores by default?** No: PyTorch's default `"highest"` ran at 4.66 TFLOP/s here, `"high"` (TF32) at 11.63, float16 at 24.74 and bfloat16 at 19.14.
+- **How do you read a vendor TFLOPS figure?** Ask precision, unit, dense or sparse, part, accumulator, peak or achieved; the H100 page's 1,979 BF16 is with sparsity and the dense figure is about 989.5, so planning with it halves the estimated time (61.4 days against 122.8 in the worked example).
+- **Why keep a wide accumulator?** Over 4,096 terms a float16 running sum was off by 0.28 on results near 54 while a float32 sum was off by 4.9e-05, though the float16 products themselves are exact in float32.
+- **How much can a shape cost?** A vocabulary of 50,257 ran a float16 projection at 8.46 TFLOP/s against 22.95 for 50,304, 2.7x slower, and an odd K cost 2x to 2.5x.
+- **Is peak the number on the box?** No: while the matmul ran, the laptop GPU was power-capped at about 1.9 GHz, so its measured 4.66 TFLOP/s was 68% of the 6.83 TFLOPS those lanes could do at that clock.
+- **What does the `allow_fp16_reduced_precision_reduction` flag change?** With it on (the default), error on 16,384-term sums was 1.6x the rounding floor; with it off the error equalled the floor.
+
+## Glossary: terms in one line
+
+- **CUDA core**: an FP32 arithmetic lane that does one fused multiply-add per clock.
+- **tensor core**: a unit that does a matrix multiply-accumulate on a small tile per instruction.
+- **FMA**: fused multiply-add, $a \times b + c$ in one operation, counted as 2 FLOPs.
+- **dense vs sparse peak**: the throughput on ordinary weights versus on weights pruned to a supported pattern; the sparse figure is twice the dense one.
+- **accumulator**: the running sum of a matmul; tensor cores keep it wider than the inputs.
+- **TF32**: a tensor-core format for float32 matmuls with 10 explicit mantissa bits.
+- **tile quantization**: lost efficiency when a dimension is not a multiple of the tile a kernel works on.
+- **power cap**: the driver lowering clocks because the GPU is at its power limit, which lowers real throughput below the peak.
+
+---
+
+## Further Reading & Sources
+
+- [NVIDIA A100 Tensor Core GPU datasheet (Jun21)](https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf) (read 2026-12-24) - dense and with-sparsity TFLOPS for TF32, BF16, FP16 and INT8, memory capacities and bandwidth, the structural-sparsity description.
+- [NVIDIA H100 Tensor Core GPU page](https://www.nvidia.com/en-us/data-center/h100/) (read 2026-12-24) - the H100 SXM and NVL tables, with the tensor-core rows footnoted "With sparsity".
+- [NVIDIA H100 Tensor Core GPU Architecture white paper, v1.02 (mirror at Louisiana State University)](https://www.ece.lsu.edu/koppel/gp/refs/gtc22-whitepaper-hopper.pdf) (read 2026-12-24) - Table 3 (SM, core and tensor-core counts, A100 boost clock 1,410 MHz, "Not Finalized" H100 clocks) and the 2x per-SM matrix-math statement.
+- [NVIDIA RTX PRO laptop GPU comparison](https://www.nvidia.com/en-eu/products/workstations/professional-laptops/compare.md) (read 2026-12-24) - RTX PRO 500 Blackwell: 1,792 CUDA cores, 9.2 TFLOPS FP32 at boost clock, 294 AI TOPS (FP4 with sparsity).
+- [NVIDIA Deep Learning Performance: Matrix Multiplication Background](https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/index.html) (read 2026-12-24) - alignment to multiples of 8 for FP16, tile and wave quantization, GEMM notation.
+- [PyTorch: torch.set_float32_matmul_precision](https://docs.pytorch.org/docs/2.16/generated/torch.set_float32_matmul_precision.html) (read 2026-12-24) - the "highest", "high" and "medium" modes and their mantissa widths; the default.
 
 ---
 
 ## Next
 
-[Module 03: Memory Hierarchy and Bandwidth](../03-memory-hierarchy-and-bandwidth/README.md)
+Continue to **[03-memory-hierarchy-and-bandwidth](../03-memory-hierarchy-and-bandwidth/README.md)** to see why a tensor core that can do hundreds of operations per byte is usually waiting for data, and how to tell which limit a job hits.
