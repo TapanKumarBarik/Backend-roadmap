@@ -1,0 +1,534 @@
+{
+  "title": "GenAI Hardware 06: Numeric Formats, FP32, FP16 and BF16",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/05-gpus-and-genai-hardware/06-numeric-formats-fp32-fp16-bf16/README.md",
+  "description": "Sign, exponent and mantissa of FP32, FP16 and BF16 rebuilt from bits, the three 16-bit failure modes (overflow, underflow, absorption), rounding to nearest even, wide accumulation, and reading a checkpoint's dtype without downloading it.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which field of a floating-point number mainly sets how large and how small its values can get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The mantissa, because more fraction bits allow bigger numbers"
+        },
+        {
+          "id": "b",
+          "text": "The exponent, which picks the power of two"
+        },
+        {
+          "id": "c",
+          "text": "The sign bit, because it doubles the range by adding negatives"
+        },
+        {
+          "id": "d",
+          "text": "The bias, because it is added to every stored value"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The exponent field chooses the power of two (range). The mantissa sets how many evenly spaced values sit between two powers of two (precision). The bias is only the offset that lets the exponent be stored unsigned."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How is BF16 related to an FP32 word?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sign, 8 exponent bits and top 7 mantissa bits of the FP32"
+        },
+        {
+          "id": "b",
+          "text": "It keeps the sign, the lowest 5 exponent bits and the top 10 mantissa bits of the FP32 word"
+        },
+        {
+          "id": "c",
+          "text": "It is the FP32 value divided by 65,536 and kept in a 16-bit integer field"
+        },
+        {
+          "id": "d",
+          "text": "It keeps the lowest 16 bits of the word, which is where the mantissa is stored"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "BF16 is the top 16 bits of an FP32: 1 sign, the same 8 exponent bits (hence the same range) and 7 mantissa bits. Converting rounds away the low 16 bits."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The FP16 bit pattern 0 10001 1010000000 (sign, exponent, mantissa) stands for which value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13.0, since the exponent field 17 means 2^17 / 10,000"
+        },
+        {
+          "id": "b",
+          "text": "3.25, since the exponent minus the bias is 1"
+        },
+        {
+          "id": "c",
+          "text": "6.5, since 1.625 x 2^(17 - 15) = 6.5"
+        },
+        {
+          "id": "d",
+          "text": "26.0, since the mantissa field 640 is divided by 25"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The exponent field is 17 and the FP16 bias is 15, so the power is 2^2 = 4. The mantissa 1010000000 is 640, so the factor is 1 + 640/1024 = 1.625. The value is 6.5 (the 16-bit word 0x4680)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the largest finite value an FP16 number can hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "65,536, which is 2^16, the next power of two"
+        },
+        {
+          "id": "b",
+          "text": "3.4 x 10^38, the same ceiling as FP32 has"
+        },
+        {
+          "id": "c",
+          "text": "32,768, which is 2^15, the top exponent value"
+        },
+        {
+          "id": "d",
+          "text": "65,504, just short of 2^16"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Largest finite FP16 = (2 - 2^-10) x 2^15 = 65,504. The next pattern up is infinity. In BF16, 65,504 does not even survive: it rounds up to 65,536."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A loop adds 1.0 to an FP16 running sum with rounding after every addition. Where does the sum stop growing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At 256, which is where BF16 stalls and so FP16 does too"
+        },
+        {
+          "id": "b",
+          "text": "At 2,048, where the step becomes 2"
+        },
+        {
+          "id": "c",
+          "text": "At 65,504, only when it reaches the largest finite value"
+        },
+        {
+          "id": "d",
+          "text": "It never stops, because 1.0 is exactly representable in FP16"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Between 2,048 and 4,096 the FP16 step is 2, so 2,048 + 1 is a tie between 2,048 and 2,050 and rounds to the even neighbour 2,048. BF16 stalls at 256 for the same reason (step 2 from 256 on)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is 2,049 not exactly representable in FP16?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The exponent field cannot hold the value 11, so 2,049 has no exponent"
+        },
+        {
+          "id": "b",
+          "text": "Odd numbers are never representable in any floating-point format"
+        },
+        {
+          "id": "c",
+          "text": "Because 2,049 is above the FP16 maximum of 2,048 and so overflows"
+        },
+        {
+          "id": "d",
+          "text": "Above 2,048 the step is 2, so odd integers fall between values"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With 10 stored mantissa bits plus the hidden 1, integers are exact up to 2^11 = 2,048. Beyond it the step is 2. The lab found 1,024 missing integers below 4,097, all odd and all between 2,049 and 4,095."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "'BF16 is more precise than FP16 because it has the same range as FP32.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. BF16 has 7 mantissa bits against FP16's 10, so it is about 8 times coarser (relative error bound 2^-8 against 2^-11). It wins on range, not precision: the GPU matmul in the lesson had a relative error of 2.9e-3 in BF16 against 3.6e-4 in FP16."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Above which logit does exp(z) overflow when the result is stored in FP16?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 11.09, since ln(65,504) = 11.09"
+        },
+        {
+          "id": "b",
+          "text": "About 65.5, since the maximum is 65,504"
+        },
+        {
+          "id": "c",
+          "text": "About 88.7, as in FP32"
+        },
+        {
+          "id": "d",
+          "text": "About 5.5, half of the usual softmax input"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "exp(z) exceeds 65,504 when z > ln(65,504) = 11.09. A logit of 12 is ordinary for a trained model, so a naive FP16 softmax breaks on ordinary inputs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did the naive FP16 softmax return for logits [10, 11, 12] in the lesson, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[0.09, 0.24, 0.67], correct to three digits, because FP16 has enough mantissa bits"
+        },
+        {
+          "id": "b",
+          "text": "[1.0, 1.0, 1.0], because each exp is clipped to 1 at the FP16 limit"
+        },
+        {
+          "id": "c",
+          "text": "[0.0, 0.0, nan], because exp(12) overflows to inf"
+        },
+        {
+          "id": "d",
+          "text": "An overflow exception from the exp function, so the program stops"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "exp(12) = 162,755 overflows to inf, the denominator becomes inf, finite exponentials divide to 0 and inf / inf is NaN. Nothing raises an error. Subtracting the maximum first gives the right answer."
+    },
+    {
+      "id": "q10",
+      "type": "multiple",
+      "text": "Which two changes make a softmax safe in FP16? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Subtract the largest logit before exponentiating, so every exponent is at most 0"
+        },
+        {
+          "id": "b",
+          "text": "Multiply the logits by the loss-scale factor before exp"
+        },
+        {
+          "id": "c",
+          "text": "Do the exp and the sum in FP32 inside the kernel and store the result in FP16"
+        },
+        {
+          "id": "d",
+          "text": "Round the logits to FP8 first so they are smaller"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Subtracting the maximum keeps every exp at or below 1. Computing exp and the sum in FP32 (as the Mixed Precision Training paper does for softmax and batch-norm reductions) avoids overflow in the intermediate. Loss scaling acts on gradients, not on logits, and FP8 has a far smaller range (448 for E4M3)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's 4,096-term dot products with 16-bit inputs, how much worse was a 16-bit running sum than a wide (FP32-like) accumulator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About the same, because the inputs alone set the error"
+        },
+        {
+          "id": "b",
+          "text": "About 24 times larger, in both formats"
+        },
+        {
+          "id": "c",
+          "text": "About 2 times larger error, and only in BF16 not in FP16"
+        },
+        {
+          "id": "d",
+          "text": "It was better, because rounding after each add cancels the errors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "FP16: error 0.0150 with a wide accumulator and 0.3628 with a narrow one. BF16: 0.1339 and 3.2620. Both are a factor of about 24, which is why matrix units multiply in 16 bits and accumulate in 32."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "On the GPU, a 1,024 x 1,024 matmul in BF16 had about what relative error compared with FP16 (same inputs, float64 reference)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About the same, since both are 16-bit formats with equal storage"
+        },
+        {
+          "id": "b",
+          "text": "About 8 times smaller, because BF16 has a much bigger range"
+        },
+        {
+          "id": "c",
+          "text": "About 8 times larger, from 3 fewer mantissa bits"
+        },
+        {
+          "id": "d",
+          "text": "About 1,000 times larger, because BF16 rounds away more of the bits"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Measured: 2.9e-3 for BF16 and 3.6e-4 for FP16, a ratio of about 8, which is 2^3 for the 3 mantissa bits BF16 gives up. FP32 gave 3.4e-7."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Every entry of both matrices is 20 and the inner dimension is 4,096, so each output is 1,638,400. The FP16 matmul returned inf while BF16 returned 1,638,400. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FP16 cannot store the input 20 exactly, so each product was off"
+        },
+        {
+          "id": "b",
+          "text": "The FP16 accumulator ran out of mantissa bits partway through summing"
+        },
+        {
+          "id": "c",
+          "text": "BF16 uses a wider accumulator than FP16 on this GPU"
+        },
+        {
+          "id": "d",
+          "text": "The output 1,638,400 is above 65,504 but inside BF16's range"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "20 is exactly representable in both formats. Only the output left FP16's range (65,504). BF16 has FP32's exponent range, so 1,638,400 is stored (it is a multiple of a large power of two, so it is exact)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Converting FP32 to BF16 by shifting right 16 bits (truncation) instead of rounding to nearest even changes the average error on values in [1, 2) to about what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Zero, which is the same mean error as rounding gives"
+        },
+        {
+          "id": "b",
+          "text": "-0.0039, half a step, pushed toward zero"
+        },
+        {
+          "id": "c",
+          "text": "+0.0039, since truncation always rounds up to the next value"
+        },
+        {
+          "id": "d",
+          "text": "-0.0078, a whole step, since the whole dropped fraction is lost"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Dropping the low bits always rounds toward zero, so the mean error is about half a step: -0.0039 against +0.000001 for round-to-nearest-even. Over 200,000 values the truncated sum drifted by -781.75 and the rounded sum by +0.28."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is 1 + 2^-8 stored as in BF16 (7 mantissa bits, round to nearest even)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.0078125, because ties always round up to the next value"
+        },
+        {
+          "id": "b",
+          "text": "1.00390625, stored exactly because it has few bits"
+        },
+        {
+          "id": "c",
+          "text": "1.0, since the tie goes to an even last bit"
+        },
+        {
+          "id": "d",
+          "text": "inf, because the sum overflows the format's range"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The step above 1.0 in BF16 is 2^-7, so 1 + 2^-8 is exactly halfway between 1.0 and 1.0078125. Ties go to the even mantissa, which is 1.0."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "'In BF16, the integer 257 is stored exactly.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. BF16 has 7 mantissa bits, so integers are exact up to 2^8 = 256. From 256 on the step is 2, and 257 rounds (a tie) to 256. The first missing integer is always 2^(m+1) + 1."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which FP8 format do the FP8 paper's recommendations use for gradients, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "E4M3, because gradients need the extra mantissa bit"
+        },
+        {
+          "id": "b",
+          "text": "E5M2, since gradients need range more than precision"
+        },
+        {
+          "id": "c",
+          "text": "Either one, because the paper gives no recommendation"
+        },
+        {
+          "id": "d",
+          "text": "Neither: gradients are always kept in FP32"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The recommended use is E4M3 (max 448) for weight and activation tensors and E5M2 (max 57,344, an IEEE-like layout with 5 exponent bits) for gradient tensors, which span a wide range of magnitudes."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The index of a model's safetensors files lists total_size 14,483,464,192 bytes, and every tensor is BF16. How many parameters does the model have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14,483,464,192, because each byte holds exactly one parameter"
+        },
+        {
+          "id": "b",
+          "text": "3,620,866,048, because BF16 numbers take 4 bytes each"
+        },
+        {
+          "id": "c",
+          "text": "28,966,928,384, because BF16 numbers take half a byte each"
+        },
+        {
+          "id": "d",
+          "text": "7,241,732,096, at 2 bytes per number"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Parameters = bytes / bytes per number = 14,483,464,192 / 2 = 7,241,732,096. This is how the lesson derived Mistral-7B-v0.1's count from its index without downloading weights."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "A model validated in BF16 gives NaN logits when loaded as FP16. What do you suspect first and how do you check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A value above 65,504 became inf: log per-layer maxima"
+        },
+        {
+          "id": "b",
+          "text": "The weights lost precision, so compare the weight checksums of the two checkpoint files"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer changed between the runs, so print the first token ids and compare"
+        },
+        {
+          "id": "d",
+          "text": "A learning-rate problem, so rerun the training with a smaller learning rate"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "BF16 has FP32's range and FP16 does not. A value such as 71,200 is finite in BF16 (71,168) and inf in FP16, and inf - inf or 0 * inf gives NaN without an exception. Hooks that record per-layer maxima against 65,504 locate the layer."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "A custom loss sums 65,536 per-token losses in BF16 and the total stops growing near 256. What is the right fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Switch to FP16, which has more mantissa bits, so the sum stops later"
+        },
+        {
+          "id": "b",
+          "text": "Divide every loss by 65,536 before adding, so the running sum stays small"
+        },
+        {
+          "id": "c",
+          "text": "Accumulate the sum in FP32, then cast it"
+        },
+        {
+          "id": "d",
+          "text": "Add the losses in a random order so the rounding errors cancel out"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "From 256 on the BF16 step is 2, so adding a loss near 0.5 to 1 is absorbed on every iteration. Reductions belong in FP32; the Mixed Precision Training paper (Section 3.3) says large reductions should be carried out in FP32."
+    }
+  ]
+}
