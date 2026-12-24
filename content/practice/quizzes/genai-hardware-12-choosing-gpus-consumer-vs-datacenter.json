@@ -1,0 +1,514 @@
+{
+  "title": "GenAI Hardware 12: Choosing GPUs, consumer vs datacenter",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/05-gpus-and-genai-hardware/12-choosing-gpus-consumer-vs-datacenter/README.md",
+  "description": "The six gates for choosing a GPU (capacity, bandwidth, precision, interconnect, operations, terms), decode ceilings from datasheet bandwidth, the cost of tensor-parallel links, the GeForce driver licence, and a measured laptop GPU.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In what order does the lesson apply its selection gates, and where does price go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Capacity, bandwidth, precision, interconnect, operations, terms, then price"
+        },
+        {
+          "id": "b",
+          "text": "Price first, then capacity, then bandwidth, then the driver licence terms last"
+        },
+        {
+          "id": "c",
+          "text": "Bandwidth, price, capacity, interconnect, and then the operations and terms gates"
+        },
+        {
+          "id": "d",
+          "text": "Terms, price, capacity, and the other gates only when the price is low enough"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Price is the last gate: a card that fails capacity or terms for your workload is not rescued by a lower price, and the survivors are priced in lesson 13."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Program A gives the single-sequence decode ceiling of the 8B model in bf16 (16.06 GB) on the RTX 4090 (1,008 GB/s). What is it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 16 tokens per second"
+        },
+        {
+          "id": "b",
+          "text": "About 1,008 tokens per second"
+        },
+        {
+          "id": "c",
+          "text": "About 126 tokens per second"
+        },
+        {
+          "id": "d",
+          "text": "About 63 tokens per second"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Ceiling = bandwidth / weight bytes = 1,008 / 16.06 = 62.8. It is an upper bound at batch size 1 that ignores cache reads and overheads. 126 would be the 8-bit case."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The RTX 5090 (32 GB, 1,792 GB/s) and the RTX PRO 6000 (96 GB, 1,792 GB/s) have the same 8B bf16 decode ceiling. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both cards have exactly the same number of CUDA cores on their silicon"
+        },
+        {
+          "id": "b",
+          "text": "Decode speed is bandwidth over weight bytes, and their bandwidths are equal"
+        },
+        {
+          "id": "c",
+          "text": "Decode speed depends on the memory capacity, and both of them can hold the model"
+        },
+        {
+          "id": "d",
+          "text": "Both cards use NVLink, which makes the memory speed of the two cards equal"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both print 1,792 GB/s, so 1,792 / 16.06 = 112 tokens per second on each. The extra capacity of the PRO 6000 lets it hold more sequences or a bigger model, not decode a given model faster."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The 70B Llama 3 shape has 80 layers, 8 KV heads and a head dimension of 128. How much KV cache does one token cost in bf16?",
+      "options": [
+        {
+          "id": "a",
+          "text": "128 KiB"
+        },
+        {
+          "id": "b",
+          "text": "320 KiB"
+        },
+        {
+          "id": "c",
+          "text": "2.68 GB"
+        },
+        {
+          "id": "d",
+          "text": "80 KiB"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "2 x 80 layers x 8 KV heads x 128 x 2 bytes = 327,680 bytes = 320 KiB. 128 KiB is the 8B shape (32 layers); 2.68 GB is the cache of a whole 8,192-token sequence of the 70B model."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did Program A conclude about the 70B model in bf16 and one 8,192-token sequence on a single card from the table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The RTX PRO 6000 holds it, because its 96 GB is more than the 70 GB of parameters"
+        },
+        {
+          "id": "b",
+          "text": "The H100 SXM holds it, because 80 GB is more than the parameter count in billions"
+        },
+        {
+          "id": "c",
+          "text": "Any card above 48 GB holds it, provided the cache is moved out to host memory"
+        },
+        {
+          "id": "d",
+          "text": "No card holds it: about 158 GB is needed, so each candidate needs 2 or more"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Weights are 141.1 GB in bf16 (70.55B x 2), plus 2.68 GB of cache, plus 10 percent overhead gives 158.2 GB: more than the 141 GB of the largest card in the table."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does a CHECK verdict in Program A mean, as against a FAIL?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The pages read do not settle it, e.g. ECC on the H100 or non-GeForce driver terms"
+        },
+        {
+          "id": "b",
+          "text": "The card passed every gate but its price is too high for the planned budget"
+        },
+        {
+          "id": "c",
+          "text": "The card failed a gate by a small margin that may disappear after tuning"
+        },
+        {
+          "id": "d",
+          "text": "The card needs a firmware or driver update before it can be used for the job"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "FAIL is a fact stated by the source (for example 'NVLink Support: No' on the L40S page). CHECK is an open item the pages I read leave unresolved, and the lesson refuses to count it as a pass."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the L40S page print for NVLink, and what does that do to a tensor-parallel layout of 4 L40S cards?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'NVLink Support: Yes, 900 GB/s', so the layout passes the interconnect gate"
+        },
+        {
+          "id": "b",
+          "text": "Nothing about NVLink, so the layout cannot be judged"
+        },
+        {
+          "id": "c",
+          "text": "'NVLink Support: No', so the layout fails the interconnect gate"
+        },
+        {
+          "id": "d",
+          "text": "'NVLink Support: Bridge only', so the layout needs exactly 2 cards"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The L40S page says 'NVLink Support: No' and lists PCIe Gen4 x16 at 64 GB/s bidirectional. The scorer therefore marks tensor parallelism across several L40S cards as a FAIL on Gate 4."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does the lesson read the GeForce driver licence (version dated February 25, 2025) for a rented rack of GeForce cards serving paying customers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Clause 2.8 forbids any GeForce use outside a home, so the cards will refuse to run in a rack"
+        },
+        {
+          "id": "b",
+          "text": "The licence allows datacenter deployment as long as your company owns the cards"
+        },
+        {
+          "id": "c",
+          "text": "Clause 2.8 says GeForce software is not licensed for datacenter deployment, undefined, so ask counsel"
+        },
+        {
+          "id": "d",
+          "text": "The licence says nothing about hosting, so the use is permitted without further reading"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The page says GeForce or Titan software 'is not licensed for datacenter deployment' (2.8 ii) and bars 'commercial hosting services' (2.7), without defining 'datacenter deployment'. The cards still run CUDA: the exposure is contractual."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: a GeForce card in a rack stops running CUDA programs because the driver licence says it is not licensed for datacenter deployment.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The licence is a contract, not a technical limit. The card boots and runs, and the risk is legal and about support, which is why the lesson tells you to read the agreement bundled with your driver image."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where do the lesson's memory bandwidth figures for the RTX 4090 and RTX 5090 come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The product pages themselves, which print 1,008 and 1,792 GB/s next to the memory size"
+        },
+        {
+          "id": "b",
+          "text": "A third-party review site that benchmarked both of the cards under a long load"
+        },
+        {
+          "id": "c",
+          "text": "Table 1 of the RTX Blackwell whitepaper, since the product pages print no GB/s figure"
+        },
+        {
+          "id": "d",
+          "text": "The CUDA runtime, which reports the peak bandwidth of each card when you query it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The RTX 4090 and 5090 product pages list the memory interface width but not a GB/s figure ('not on page'); the whitepaper's Table 1 prints 1008 GB/sec and 1792 GB/sec."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The H100 page prints 1,979 TFLOPS for BF16 Tensor Core on the H100 SXM, with an asterisk. What does the asterisk say, and what follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "'Measured': it is the benchmark result of a real model run on the card"
+        },
+        {
+          "id": "b",
+          "text": "'With sparsity': an ordinary dense model will not see that number"
+        },
+        {
+          "id": "c",
+          "text": "'Preliminary': the number may change when the final product ships out"
+        },
+        {
+          "id": "d",
+          "text": "'Per GPU pair': the number is shared between the two cards of a bridged pair"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The H100 page footnote reads '* With sparsity'. The L40S page prints both numbers for each row (for BF16 362.05 dense and 733 with sparsity). Use the dense value for an ordinary model."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which statement about FP8 on the A100 page read for this lesson is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It lists an FP8 row at twice the BF16 rate for the PCIe and SXM versions"
+        },
+        {
+          "id": "b",
+          "text": "FP64, TF32, BF16, FP16 and INT8 rows are listed, and no FP8 row"
+        },
+        {
+          "id": "c",
+          "text": "It lists FP8 only for the SXM version of the card, not for the PCIe card"
+        },
+        {
+          "id": "d",
+          "text": "It does not list any Tensor Core rows at all, only the FP64 and FP32 values"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The A100 specification table has no FP8 row, while the H100 page lists FP8. A missing format is not forbidden: weights can be stored in it and converted, which keeps the memory saving without the speed-up."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Program B for the 70B shape on 2 GPUs and a 4,096-token message: roughly how do the bandwidth terms of PCIe Gen4 (64 GB/s printed) and NVLink 4 (900 GB/s printed) compare?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 24 ms against 335 ms, a factor of about 14 the other way"
+        },
+        {
+          "id": "b",
+          "text": "About the same, 24 ms on both, because latency dominates"
+        },
+        {
+          "id": "c",
+          "text": "About 4 ms against 2 ms, since the messages are small"
+        },
+        {
+          "id": "d",
+          "text": "About 335 ms against 24 ms, a factor of about 14"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "160 collectives of 64 MiB each: 335.5 ms at 32 GB/s per direction and 23.9 ms at 450 GB/s per direction (half of each printed bidirectional figure, a labelled assumption). Latency is not modelled."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A single token's all-reduce message for the 70B shape (hidden size 8192, bf16) is how large, and what does that imply for decode over a slow link?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16 KiB, so the bandwidth term is tiny and latency is the open concern, not modelled"
+        },
+        {
+          "id": "b",
+          "text": "64 MiB, so a slow link always dominates the time of every single decode step"
+        },
+        {
+          "id": "c",
+          "text": "16 MiB, so a slow link roughly halves the decode speed of the whole model"
+        },
+        {
+          "id": "d",
+          "text": "1 KiB, so the link can never matter at any batch size whatever the model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "8192 x 2 bytes = 16 KiB per token per all-reduce. At that size the bandwidth term is a fraction of a millisecond, and what is left is the fixed latency of each collective, which I did not measure."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "This laptop's GPU copy kernel reached about 195 GB/s against a printed 288 GB/s. What is the right reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A simple copy kernel reached about 68 percent of the printed peak on this card"
+        },
+        {
+          "id": "b",
+          "text": "The card is defective, since a healthy card always reaches the printed peak"
+        },
+        {
+          "id": "c",
+          "text": "The datasheet number is wrong by 32 percent and NVIDIA should correct the page"
+        },
+        {
+          "id": "d",
+          "text": "The measurement means nothing, because PyTorch adds so much overhead to copies"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Datasheet bandwidth is a peak. The measurement is of one simple kernel on one machine: three runs gave 196, 192 and 195 GB/s. The lesson does not claim what the best achievable fraction is."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Program A's 8-bit variant (1 byte per weight) of the 70B model: which cards hold it on a single card?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RTX 5090 (32 GB) and L40S (48 GB)"
+        },
+        {
+          "id": "b",
+          "text": "All the cards with 80 GB or more, including the A100 and H100 SXM"
+        },
+        {
+          "id": "c",
+          "text": "RTX PRO 6000 (96 GB), H100 NVL (94 GB) and H200 (141 GB)"
+        },
+        {
+          "id": "d",
+          "text": "Only the H200"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The need is 80.6 GB with overhead, above the 80 GB cards once the 1 GB reserve is taken (they need 2 cards). Cards of 94 GB and more hold it on one: ceilings 25, 55 and 68 tokens per second."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Serving the 8B model in an idealised 8-bit format instead of bf16 on the RTX 4090 changes what, according to the lab?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The ceiling rises to about 126 tokens per second and 12 sequences fit, not 4"
+        },
+        {
+          "id": "b",
+          "text": "The ceiling stays the same, but the model then needs half as many GPUs as before"
+        },
+        {
+          "id": "c",
+          "text": "The ceiling falls, because the converted weights are slower to read from memory"
+        },
+        {
+          "id": "d",
+          "text": "The number of sequences that fit stays the same, because the cache is unchanged"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Weights fall from 16.06 to 8.03 GB: 1,008 / 8.03 = 126, and the room for caches grows by 8 GB, from 4 to 12 sequences. The cost is accuracy and conversion work, which the program does not model."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What does the RTX Blackwell whitepaper (v1.1) say about ECC on GeForce RTX cards with GDDR7 memory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A switch you can turn on in the NVIDIA control panel, off by default on GeForce"
+        },
+        {
+          "id": "b",
+          "text": "Full memory-system ECC, identical to what the datacenter cards provide to users"
+        },
+        {
+          "id": "c",
+          "text": "Absent, because GeForce cards do not support any error correction in memory"
+        },
+        {
+          "id": "d",
+          "text": "Built into the DRAM die, always enabled, with single-bit error correction"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The whitepaper says ECC capability is built into the DRAM die itself and always on, with SEC. That is narrower than a full card-level story, which matters most for long unattended training runs."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the worked example (8B bf16, 8,192-token contexts), how many concurrent sequences fit on the RTX 4090 and what does that mean for 8 users?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11 sequences, so 8 users fit comfortably with some memory left to spare"
+        },
+        {
+          "id": "b",
+          "text": "4 sequences, so 8 users do not fit at this context length"
+        },
+        {
+          "id": "c",
+          "text": "24 sequences, so any realistic number of users fits on this particular card"
+        },
+        {
+          "id": "d",
+          "text": "None at all, since 24 GB is smaller than the weights of this model in bf16"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "(24 - 1) / 1.10 - 16.06 = 4.8 GB left for caches of 1.07 GB each: 4 sequences. 8 users would need a shorter context, a quantised cache or a bigger card."
+    }
+  ]
+}
