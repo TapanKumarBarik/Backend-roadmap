@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Training 15: Quantization, INT8, INT4 and GGUF",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/15-quantization-int8-int4-gguf/README.md",
+  "description": "Block quantization formats (Q8_0, Q4_0, K-quants) and their real bits per weight, scale granularity and outliers, LLM.int8 and GPTQ at the level of the papers, the GGUF file layout read from real files, and the measured perplexity cost of 8-bit and 4-bit weights.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a quantized weight consist of in the block formats of this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 4-bit exponent and a 4-bit mantissa stored separately for every weight"
+        },
+        {
+          "id": "b",
+          "text": "A full 16-bit value plus a one-bit flag saying whether it is an outlier"
+        },
+        {
+          "id": "c",
+          "text": "A small integer times a scale shared by its block"
+        },
+        {
+          "id": "d",
+          "text": "A pointer into a dictionary of the 256 most common weights of the model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A weight is approximated as d x q with q a few-bit integer and d a scale for the group."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many bytes does one Q4_0 block take, and what does it hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16 bytes: 32 nibbles, with the scale stored once per tensor"
+        },
+        {
+          "id": "b",
+          "text": "34 bytes: an fp16 scale and 32 signed 8-bit integers"
+        },
+        {
+          "id": "c",
+          "text": "20 bytes: an fp16 scale, an fp16 minimum and 16 nibble bytes"
+        },
+        {
+          "id": "d",
+          "text": "18 bytes: an fp16 scale and 16 bytes of nibbles"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "2 + 16 = 18 bytes per 32 weights is 4.5 bits per weight. The 34-byte block is Q8_0 and the 20-byte block with a minimum is Q4_1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the bits per weight of Q8_0 and of Q4_0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 and 4, because the scale is stored once per file"
+        },
+        {
+          "id": "b",
+          "text": "8.5 and 4.5, since each block carries a 16-bit scale"
+        },
+        {
+          "id": "c",
+          "text": "8.25 and 4.25, because the scale is only 8 bits wide"
+        },
+        {
+          "id": "d",
+          "text": "9 and 5, because each block also has a 32-bit zero point"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "34 bytes x 8 / 32 = 8.5 and 18 bytes x 8 / 32 = 4.5."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Q4_0, how is the scale of a block chosen, and where does the largest-magnitude weight land?",
+      "options": [
+        {
+          "id": "a",
+          "text": "d = the block's mean absolute value; the largest weight gets level 15"
+        },
+        {
+          "id": "b",
+          "text": "d = (largest absolute value) / 127; the largest weight gets level 127"
+        },
+        {
+          "id": "c",
+          "text": "d = (largest-magnitude value, signed) / -8; that value gets nibble 0"
+        },
+        {
+          "id": "d",
+          "text": "d = the median of the block; half the weights fall below nibble 8"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The reference code sets d = max / -8 with the signed value of largest magnitude; the run printed a negative d and nibble 0 for the +0.048 weight."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which scheme gave the lowest 4-bit output error in the lesson's constructed matrix, and which the highest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Block of 32 lowest (0.1034), per tensor highest (0.4074)"
+        },
+        {
+          "id": "b",
+          "text": "One scale per tensor lowest, one per row highest of the three"
+        },
+        {
+          "id": "c",
+          "text": "Per row lowest (0.1285), block of 32 highest of the three"
+        },
+        {
+          "id": "d",
+          "text": "All three were equal within rounding at int4 as well"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At int4 the relative errors were 0.4074 (tensor), 0.1285 (row) and 0.1034 (block of 32)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is a single scale for a whole tensor so damaging at 4 bits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4-bit integers cannot represent negative numbers at all"
+        },
+        {
+          "id": "b",
+          "text": "The scale must be an integer and cannot be fractional"
+        },
+        {
+          "id": "c",
+          "text": "One shared scale makes the matrix multiplication non-linear"
+        },
+        {
+          "id": "d",
+          "text": "The largest value sets the step for all, so most weights get few levels"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With 16 levels spread over the tensor's full range, ordinary weights round to a handful of values; per-tensor int4 gave a perplexity of 4.1e9 on Qwen."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the LLM.int8() observation about activations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Activations are always exactly uniform, so int8 is lossless for them"
+        },
+        {
+          "id": "b",
+          "text": "A few feature dimensions are far larger and ruin a single int8 scale"
+        },
+        {
+          "id": "c",
+          "text": "Only the first layer of a model has large activations"
+        },
+        {
+          "id": "d",
+          "text": "Activation outliers appear only in models below 100M parameters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The paper reports systematic large outlier features, emerging around 6.7B parameters, concentrated in a few hidden dimensions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does mixed-precision decomposition do, and with what threshold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It does dimensions with magnitude >= 6.0 in 16-bit and the rest in int8"
+        },
+        {
+          "id": "b",
+          "text": "It stores every second layer in 16-bit and the other layers in int8"
+        },
+        {
+          "id": "c",
+          "text": "It quantizes the outliers to 2 bits and the rest to 8 bits each"
+        },
+        {
+          "id": "d",
+          "text": "It keeps the whole model in 16-bit but clips every value above 6.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper sets the threshold at 6.0 and multiplies more than 99.9% of the values in 8-bit. The miniature cut its error from 0.03643 to 0.00364."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the change-one-thing exercise the outlier was lowered from 25.0 to 5.0. What happened to the mixed-precision line?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The error rose, because smaller outliers are even more harmful"
+        },
+        {
+          "id": "b",
+          "text": "The error fell to exactly zero once the outlier was small"
+        },
+        {
+          "id": "c",
+          "text": "No feature reached 6.0, so nothing was kept; both errors were 0.01150"
+        },
+        {
+          "id": "d",
+          "text": "The program crashed because no feature was selected to keep"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The printed line said 0 of 256 features kept and both lines were identical at 0.01150."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is GPTQ's main difference from round-to-nearest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It retrains the model for four weeks on the original training data"
+        },
+        {
+          "id": "b",
+          "text": "It keeps the weights in 16-bit but prunes half of them away"
+        },
+        {
+          "id": "c",
+          "text": "It rounds each weight to the nearest level but uses a larger block"
+        },
+        {
+          "id": "d",
+          "text": "It picks roundings with second-order information, compensating earlier errors"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "GPTQ is a one-shot method: its abstract says 175B models in about four GPU hours at 3 or 4 bits, and it reports 0.03 perplexity loss against 2.2 for RTN at 4 bits on OPT-175B."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the first thing stored in a GGUF file?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokenizer vocabulary as plain text, one token per line"
+        },
+        {
+          "id": "b",
+          "text": "The tensor data, followed by an index at the end of the file"
+        },
+        {
+          "id": "c",
+          "text": "A header: magic GGUF, version 3, tensor count, metadata count"
+        },
+        {
+          "id": "d",
+          "text": "A JSON document that describes the architecture of the model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The layout is header, key-value metadata, tensor infos, padding to the alignment, then the tensor data."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In GGUF, what does the tensor table contain for each tensor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its name, dimensions, type and data offset"
+        },
+        {
+          "id": "b",
+          "text": "Its values in float32 together with a checksum of them"
+        },
+        {
+          "id": "c",
+          "text": "Only its name and the number of the layer it belongs to"
+        },
+        {
+          "id": "d",
+          "text": "Its scale and the learning rate that was used to train it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The spec's tensor info has a name, n_dimensions, dimensions, a ggml type and an offset that is a multiple of the alignment."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The nomic-embed Q4_K_M file averaged 4.8769 bits per weight, not 4.5. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The scales of Q4_K are stored as 32-bit floats"
+        },
+        {
+          "id": "b",
+          "text": "Some tensors are Q5_K or Q6_K, and norms and biases stay float32"
+        },
+        {
+          "id": "c",
+          "text": "The file also stores a copy of the training data"
+        },
+        {
+          "id": "d",
+          "text": "Q4_K uses a different block size at the edges of each matrix"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The table showed 43 Q4_K tensors at 4.5 bits, 12 Q5_K at 5.5, 6 Q6_K at 6.5625 and 51 float32 tensors."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For the 12B Q4_K_M file, what fraction of weights was Q6_K and what was the average bits per weight?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 2% of the weights, and 4.5 bits per weight on average"
+        },
+        {
+          "id": "b",
+          "text": "About 50% of the weights, and 5.5 bits per weight on average"
+        },
+        {
+          "id": "c",
+          "text": "About 22% of the weights, and 6.5625 bits per weight on average"
+        },
+        {
+          "id": "d",
+          "text": "About 22% of the weights; 4.9486 bits per weight on average"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "45 Q6_K tensors held 2,579,496,960 of 11,907,350,576 weights (21.7%); the table's 7,365,558,464 bytes give 4.9486 bits per weight."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the Qwen2.5-0.5B perplexity table show about Q8_0 and the original?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Q8_0 raised perplexity by about 5% against the original"
+        },
+        {
+          "id": "b",
+          "text": "Q8_0 (45.808) is indistinguishable from fp32 (45.820) here"
+        },
+        {
+          "id": "c",
+          "text": "Q8_0 doubled the perplexity of the original model"
+        },
+        {
+          "id": "d",
+          "text": "Q8_0 could not be evaluated, because it needs a GPU"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 0.012 difference is below what one text can resolve. Per-tensor int8 was the one that cost about 5% (48.191)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which statement matches the table at 4 bits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All 4-bit schemes were within 1% of the original perplexity"
+        },
+        {
+          "id": "b",
+          "text": "Per-tensor int4 was the best of the 4-bit schemes tested"
+        },
+        {
+          "id": "c",
+          "text": "Block formats lost 11 to 12%, per-row int4 doubled it, per-tensor int4 broke it"
+        },
+        {
+          "id": "d",
+          "text": "Q4_0 and per-tensor int4 gave the same perplexity to a digit"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Q4_0 51.437, NF4 50.996, per-row int4 101.987 and per-tensor int4 4.1e9 against 45.820."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The real 8-bit load reported 602 MiB and the NF4 load 436 MiB for a model whose bf16 size is 950 MiB. Why are the savings smaller than 2x and 4x?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 260 MiB embedding stays in 16 bits and scales add a little"
+        },
+        {
+          "id": "b",
+          "text": "Quantized weights are stored twice, once for safety"
+        },
+        {
+          "id": "c",
+          "text": "The GPU compresses 16-bit weights automatically on load"
+        },
+        {
+          "id": "d",
+          "text": "The measurement also included the evaluation data"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "357.8M block weights shrink, but the 259.7 MiB embedding does not, which matters for a small model."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A friend sizes memory for a Q4_K_M model as parameters x 4 / 8 bytes. What is wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It over-estimates, since Q4_K_M files are about 3 bits per weight"
+        },
+        {
+          "id": "b",
+          "text": "It ignores scales and Q5_K or Q6_K tensors, so it under-estimates"
+        },
+        {
+          "id": "c",
+          "text": "Nothing is wrong, because the name gives the exact bits per weight"
+        },
+        {
+          "id": "d",
+          "text": "It ignores the optimizer state, which is 12 bytes per parameter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The two files averaged 4.88 and 4.95 bits per weight, not 4, so the name is not a size."
+    }
+  ]
+}
