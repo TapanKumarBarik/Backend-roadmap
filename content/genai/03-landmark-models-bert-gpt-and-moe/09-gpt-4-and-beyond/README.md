@@ -130,6 +130,8 @@ What the table shows:
 - **The fitted constants are not the true ones.** The fit chose an irreducible loss of 0.874 against the true 1.0, and still predicted well. Different $(a, b, c)$ triples can describe the same five points; what the extrapolation needs is the *curve*, not each constant.
 - **Fewer runs and the wrong form are worse.** Using only the three smallest runs gave a 7.00% error, and dropping the irreducible term gave 5.72%. A report that says its prediction was "accurate" is making a claim about all of these choices at once, which is why its figure matters and the bare word does not.
 
+<!-- play: genai-scaling-fit -->
+
 ---
 
 ## 3. Runnable Python Example: A Disclosure Ledger

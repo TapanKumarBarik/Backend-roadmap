@@ -1,0 +1,91 @@
+/* The GenAI landmark-model pieces, set H (group "genaih": lib/play/widgets/genaiParamCount.js, genaiScalingFit.js, genaiSupervisedPositions.js). The frame, buttons, number boxes and the
+   step bar are in play.css and play-pieces.css; this file does not use the rules of the other genai sheets, because a piece loads only its own group. */
+
+#content .lec-play {
+  --gh-a: #1d4ed8; --gh-b: #a8400a;
+}
+html[data-theme="dark"] #content .lec-play { --gh-a: #7aa2ff; --gh-b: #f0a35e; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gh-a: #7aa2ff; --gh-b: #f0a35e; }
+}
+
+#content .lec-play .gh__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gh__toy b { color: var(--fg); }
+#content .lec-play .gh__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gh__hint[hidden] { display: none; }
+#content .lec-play .gh__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; font-variant-ligatures: none; }
+#content .lec-play .gh__h { margin: 22px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lec-field, #content .lec-play .lec-seg { max-width: 100%; min-width: 0; }
+#content .lec-play .gh__row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+#content .lec-play .gh__row .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .gh__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 22px; margin: 8px 0; }
+#content .lec-play .gh__field { display: grid; gap: 4px; min-width: 0; }
+#content .lec-play .gh__field > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gh__select { width: 100%; max-width: 260px; }
+#content .lec-play .gh__number { width: 100%; max-width: 180px; }
+#content .lec-play .gh__compare { margin: 0 0 6px; }
+#content .lec-play .gh__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .gh__slide { display: grid; gap: 4px; min-width: 0; }
+#content .lec-play .gh__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gh__slide b { color: var(--fg); }
+#content .lec-play .gh__slide input[type="range"] { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gh__checks { display: grid; gap: 6px; margin: 8px 0; }
+#content .lec-play .gh__check { display: flex; align-items: flex-start; gap: 8px; font: 700 12.5px var(--mono); color: var(--fg); }
+#content .lec-play .gh__check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gh__checks small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); }
+
+/* facts: a label, a number and how it was made */
+#content .lec-play .gh__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .gh__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--area); min-width: 0; }
+#content .lec-play .gh__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gh__fact b { font-size: 18px; color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gh__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+/* tables */
+#content .lec-play .gh__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; }
+#content .lec-play .gh__table { display: table; width: 100%; margin: 0; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; font-variant-ligatures: none; }
+#content .lec-play .gh__table th, #content .lec-play .gh__table td { padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; white-space: nowrap; }
+#content .lec-play .gh__table thead th { font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; white-space: normal; }
+#content .lec-play .gh__table thead th:first-child, #content .lec-play .gh__table tbody th, #content .lec-play .gh__table td.gh__left { text-align: left; }
+#content .lec-play .gh__table tbody th { font-weight: 700; white-space: normal; }
+#content .lec-play .gh__table tr.is-now th, #content .lec-play .gh__table tr.is-now td { background: var(--area-tint); }
+#content .lec-play .gh__table tr.is-total th, #content .lec-play .gh__table tr.is-total td { border-top: 2px solid var(--fg); font-weight: 800; }
+#content .lec-play .gh__meter { display: inline-block; width: 52px; height: 10px; vertical-align: middle; background: var(--bg-sunken); border: 1px solid var(--border-strong); }
+#content .lec-play .gh__meter i { display: block; height: 100%; background: var(--gh-a); }
+#content .lec-play .gh__details { margin: 8px 0; }
+#content .lec-play .gh__details summary { cursor: pointer; font: 700 12.5px var(--mono); color: var(--fg); }
+
+/* the chart of the scaling toy */
+#content .lec-play .gh__chartbox { margin: 8px 0; }
+#content .lec-play .gh__chart { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; background: var(--bg-sunken); border: 1px solid var(--border-strong); }
+#content .lec-play .gh__chart .gh__grid { stroke: var(--border); stroke-width: 1; }
+#content .lec-play .gh__chart .gh__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .gh__chart .gh__tick { font: 600 11.5px var(--mono); fill: var(--fg-muted); }
+#content .lec-play .gh__chart .gh__curve { fill: none; stroke-width: 2; stroke-linejoin: round; }
+#content .lec-play .gh__chart .gh__curve--truth { stroke: var(--fg-muted); stroke-dasharray: 6 4; }
+#content .lec-play .gh__chart .gh__curve--fit { stroke: var(--gh-a); }
+#content .lec-play .gh__chart .gh__dot { fill: var(--fg); stroke: var(--bg-sunken); stroke-width: 1.5; }
+#content .lec-play .gh__chart .gh__ring { fill: none; stroke: var(--fg-muted); stroke-width: 2.5; }
+#content .lec-play .gh__chart .gh__diamond { fill: var(--gh-b); stroke: var(--bg-sunken); stroke-width: 1; }
+#content .lec-play .gh__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--fg-muted); }
+#content .lec-play .gh__legend li { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+#content .lec-play .gh__mark { display: inline-block; flex: none; width: 18px; height: 10px; box-sizing: border-box; }
+#content .lec-play .gh__mark--dot { width: 10px; background: var(--fg); border-radius: 50%; }
+#content .lec-play .gh__mark--truth { height: 0; border-top: 2px dashed var(--fg-muted); }
+#content .lec-play .gh__mark--fit { height: 0; border-top: 2px solid var(--gh-a); }
+#content .lec-play .gh__mark--ring { width: 12px; height: 12px; border: 2.5px solid var(--fg-muted); border-radius: 50%; }
+#content .lec-play .gh__mark--diamond { width: 10px; height: 10px; background: var(--gh-b); transform: rotate(45deg) scale(.85); }
+
+/* the picture of the positions with a loss, and the two counters */
+#content .lec-play .gh__strip { display: flex; gap: 1px; width: 100%; max-width: 100%; margin: 8px 0 2px; }
+#content .lec-play .gh__strip i { flex: 1 1 0; min-width: 0; height: 22px; background: var(--bg-sunken); border: 1px solid var(--border-strong); box-sizing: border-box; }
+#content .lec-play .gh__strip i.is-on { background: var(--gh-a); border-color: var(--gh-a); }
+#content .lec-play .gh__swatch { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; background: var(--bg-sunken); border: 1px solid var(--border-strong); box-sizing: border-box; }
+#content .lec-play .gh__swatch.is-on { background: var(--gh-a); border-color: var(--gh-a); }
+#content .lec-play .gh__counters { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin: 10px 0; }
+#content .lec-play .gh__counter { display: grid; gap: 2px; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--gh-a); min-width: 0; }
+#content .lec-play .gh__counter--off { border-left-color: var(--gh-b); }
+#content .lec-play .gh__counter b { font-size: 20px; color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gh__counter small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); }
+
+#content .lec-play .gh__hint, #content .lec-play .gh__fact, #content .lec-play .gh__table, #content .lec-play .gh__counter, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }

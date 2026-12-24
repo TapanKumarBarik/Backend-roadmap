@@ -114,6 +114,8 @@ Three findings:
 - **GPT-2 small is GPT-1 plus bookkeeping.** The 7,905,024 extra parameters are the larger vocabulary (7,510,272), the longer position table (393,216) and one final LayerNorm (1,536). The twelve blocks are the same size. A comparison that says "GPT-2 is bigger than GPT-1" without that decomposition hides that the small model is not a scale-up at all.
 - **The paper's sizes are not the real sizes.** Table 2 of the GPT-2 paper lists 117M, 345M, 762M and 1,542M. Counting the released checkpoints gives 124.4M, 354.8M, 774.0M and 1,557.6M. OpenAI's own repository carries a note saying that "our original parameter counts were wrong due to an error (in our previous blog posts and paper)" and that small and medium had been called 117M and 345M ([README](https://github.com/openai/gpt-2/blob/master/README.md)); its model card lists the released models as 124 million, 355 million, 774 million and 1.5 billion parameters ([model card](https://github.com/openai/gpt-2/blob/master/model_card.md)). When you read a size from a paper, check it against the files.
 
+<!-- play: genai-param-count -->
+
 ---
 
 ## 3. Real Weight Files: Counting Without Downloading

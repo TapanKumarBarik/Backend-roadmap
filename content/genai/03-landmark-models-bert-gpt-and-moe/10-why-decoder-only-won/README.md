@@ -96,6 +96,8 @@ Two readings of the output:
 - **99.8% against 49.9% against 15.0%.** Per token of text read, the causal objective supervises about twice as many positions as the prefix objective and about 6.6 times as many as masked modelling at BERT's rate. This is a statement about the amount of supervision in one pass over the text, not a statement about the quality of what is learned. BERT's authors argue that the bidirectional context is worth the slower convergence.
 - **The cache turns a cubic total into a quadratic one.** Without it, 100 generated tokens after a 20-token prompt cost 286,650 score entries and with it 7,050, a ratio of 40.7. At 500 new tokens after a 1,000-token prompt the ratio is 633. The cache does not make attention free: each step still reads all earlier keys, so the total still grows with the square of the length.
 
+<!-- play: genai-supervised-positions -->
+
 ---
 
 ## 3. Two Controlled Comparisons, and What Each One Measured
