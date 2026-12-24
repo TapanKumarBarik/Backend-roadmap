@@ -582,7 +582,7 @@ A CPU's cores and a GPU's "CUDA cores" are not comparable units. A CPU core fetc
 
 **Where the `6N` comes from.** A forward pass multiplies each weight once per token (one multiply and one add, 2 operations). The backward pass computes a gradient with respect to the activations and one with respect to the weights, each about as expensive as the forward pass, so training is about 3 times the forward cost: $2N + 4N = 6N$. Kaplan et al. define $N$ as non-embedding parameters and add a small attention term that depends on context length; the program above measured exactly that on a real model.
 
-**The honest caveat on all the ratios.** A GPU/CPU ratio depends on which CPU, which GPU, which library, which precision and how loaded the machine is. The 130x to 310x between this laptop's 16-bit GPU rate and its best CPU rate in the table is for *this* pair under load; a quiet server CPU with a long-vector unit is faster than this one, and a datacenter GPU is vastly faster than this one. What carries over is the structure: independent work, enough of it, and bytes that stay on the device.
+**The honest caveat on all the ratios.** A GPU/CPU ratio depends on which CPU, which GPU, which library, which precision and how loaded the machine is. The 131x to 309x between this laptop's 16-bit GPU rate and its best CPU rate in the table (for $n \geq 512$) is for *this* pair under load; this CPU on a quiet machine would do better than it did here, and the datasheet figures in Section 3 say a datacenter GPU is far faster than this one. What carries over is the structure: independent work, enough of it, and bytes that stay on the device.
 
 ---
 
@@ -594,23 +594,24 @@ A CPU's cores and a GPU's "CUDA cores" are not comparable units. A CPU core fetc
 
 ### Step 1: The crossover size
 
-Run the table in Section 5 (or the loop below, which prints only the two numbers that matter) for $n$ = 64, 128, 256, 512 and find the first $n$ where the GPU's rate exceeds your CPU's best rate.
+Run this loop, which prints only the two numbers that matter, for several small $n$ and find the first $n$ where the GPU's rate exceeds the CPU's. It pins the CPU to one thread, the steadiest number on a shared machine.
 
 ```python
 import time, torch
-def best(f, reps=20):
+torch.set_num_threads(1)                      # one CPU thread: the steadiest number on a machine other jobs are using
+def best(f, reps=50):
     f(); best = 1e9
     for _ in range(reps):
         t0 = time.perf_counter(); f(); torch.cuda.synchronize(); best = min(best, time.perf_counter() - t0)
     return best
-for n in (64, 128, 256, 512):
+for n in (16, 32, 64, 128, 256, 512):
     a = torch.randn(n, n); g = a.cuda().half()
     cpu = 2 * n**3 / best(lambda: a @ a) / 1e9
     gpu = 2 * n**3 / best(lambda: g @ g) / 1e9
-    print(n, f"CPU {cpu:7.1f} GFLOP/s   GPU {gpu:8.1f} GFLOP/s")
+    print(f"n = {n:3d} ({2 * n**3:>11,} operations)  CPU {cpu:7.1f} GFLOP/s   GPU {gpu:8.1f} GFLOP/s")
 ```
 
-The loop above pins the CPU to one thread, the steadiest number on a shared machine, and the table it printed is:
+The table it printed is:
 
 ```text
 n =  16 (      8,192 operations)  CPU     1.5 GFLOP/s   GPU      0.3 GFLOP/s
@@ -621,7 +622,7 @@ n = 256 ( 33,554,432 operations)  CPU    79.8 GFLOP/s   GPU   1326.3 GFLOP/s
 n = 512 (268,435,456 operations)  CPU   103.8 GFLOP/s   GPU   9832.8 GFLOP/s
 ```
 
-The CPU wins up to $n = 64$ (38.8 against 20.8 GFLOP/s) and the GPU wins from $n = 128$ (170.5 against 69.9), then pulls away: at $n = 512$ it is 95 times the single thread. The crossover is a product of roughly 2 to 4 million operations on this machine; yours will differ. Write down the size and the work in that product, $2n^3$.
+The CPU wins up to $n = 64$ (38.8 against 20.8 GFLOP/s) and the GPU wins from $n = 128$ (170.5 against 69.9), then pulls away: at $n = 512$ it is 95 times the single thread. The crossover lies between a product of 0.5 million operations ($n = 64$) and 4.2 million ($n = 128$) on this machine; yours will differ. Write down the size and the work in that product, $2n^3$.
 
 ### Step 2: Prove the chain does not parallelise
 
