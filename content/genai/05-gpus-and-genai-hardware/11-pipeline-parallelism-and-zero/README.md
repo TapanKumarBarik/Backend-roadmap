@@ -1,167 +1,176 @@
-# Module 11: Pipeline Parallelism and ZeRO
+# Pipeline Parallelism and ZeRO
 
-> **Prerequisites:** [Module 09: Data Parallelism](../09-data-parallelism/README.md), [Module 10: Model and Tensor Parallelism](../10-model-and-tensor-parallelism/README.md), and [Module 07: Mixed Precision Training](../07-mixed-precision-training/README.md)  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Distributed Training Engineers, Foundation Model Architects, GPU Cluster Engineers
+> **Difficulty**: Advanced | **Estimated Time**: 50m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of 3D Parallelism & ZeRO**  
-> Pipeline parallelism cuts idle bubble time to $\frac{p-1}{m+p-1}$ only when micro-batches satisfy $m \gg p$ (and **1F1B** lowers activation memory from $m$ to $p$ without shrinking the bubble); meanwhile, **ZeRO-1 and ZeRO-2** eliminate optimizer and gradient redundancy across $N_d$ data-parallel ranks at **zero extra communication** ($2\Psi$), while **ZeRO-3 / PyTorch FSDP** shards parameters too—eliminating single-GPU parameter floors at a $1.5\times$ ($3\Psi$) communication cost.
+> **The Golden Rule of Pipelines and ZeRO:**
+> A synchronous pipeline of `p` stages fed with `m` micro-batches is idle for `(p-1)/(m+p-1)` of its timeline, and the 1F1B schedule changes how many micro-batches' activations you hold (`p` instead of `m`), not that idle share. ZeRO stages 1 and 2 remove copies of the optimizer state and the gradients from the data-parallel GPUs at no extra communication, and stage 3 (what PyTorch calls FSDP) removes the parameter copies too, at 1.5 times the communication.
 
 ---
 
-## Why This Matters
+## The question this lesson answers
 
-You are in **Track 05: GPUs & GenAI Hardware**, at the culmination of the distributed training arc. [Module 09](../09-data-parallelism/README.md) replicated the full model across GPUs; [Module 10](../10-model-and-tensor-parallelism/README.md) split individual layers inside fast NVLink servers. This module completes the toolkit with the remaining two pillars: slicing consecutive layers into stages fed by micro-batches (**Pipeline Parallelism**), and removing redundant model-state storage from Data Parallelism (**ZeRO** and **PyTorch FSDP**). Understanding how 3D parallelism (TP + PP + DP/ZeRO) interacts lets you configure large runs cleanly and catch VRAM OOMs before renting a multi-node GPU cluster.
+Data parallelism (lesson 09) copies the whole model to every GPU, and tensor parallelism (lesson 10) splits each layer across GPUs that must be joined by a fast link. What do you do when the model still does not fit, or when the copies are what wastes the memory? Two ideas finish the toolkit. **Pipeline parallelism** cuts the model into consecutive groups of layers, called stages, puts one stage on each GPU and streams small slices of the batch through them. **ZeRO** (Zero Redundancy Optimizer) keeps data parallelism but stops every GPU from storing the same optimizer state, gradients and parameters.
 
-**After this module you can:**
-- Derive the pipeline bubble fraction $(p-1)/(m+p-1)$, verify it with a discrete event simulator, and distinguish GPipe from 1F1B (and interleaved) schedules.
-- Calculate per-GPU model-state memory across ZeRO stages 1, 2, and 3 and reproduce the ZeRO paper's 7.5B-parameter benchmark table.
-- Contrast the $2\Psi$ vs. $3\Psi$ communication budgets of ZeRO-1/2 vs. ZeRO-3 / FSDP.
-- Design a sound first-pass 3D parallelism configuration for any cluster size and interconnect topology.
+After this lesson you can derive the pipeline bubble and check the formula with a simulator you wrote, say exactly what 1F1B changes and what it leaves alone, compute the per-GPU memory of ZeRO stages 1, 2 and 3 and reproduce three columns of the ZeRO paper's Table 1, state the communication cost of each stage, watch a real PyTorch FSDP2 run shard its state, and write down a first-pass 3D layout (tensor, pipeline and data parallelism together) with the numbers that justify it.
 
 ---
 
-## 1. Visual Mental Models & Execution Cycles
+## 1. Visual Mental Models
 
-### Pipeline Parallelism: Stages, Micro-Batches & the Bubble
+### Pipeline parallelism: stages, micro-batches and the bubble
 
-Assign consecutive model layers to **$p$ stages** (typically one GPU or TP group per stage). To prevent $p-1$ stages from sitting idle (Module 10's naive $1/G$ bottleneck), split the batch into **$m$ micro-batches** and stream them sequentially: while stage 1 processes micro-batch 0, stage 0 starts micro-batch 1.
-
-The classic **GPipe** schedule runs all $m$ forward passes, then all $m$ backward passes, followed by a **pipeline flush** (one optimizer step once all micro-batches finish, preserving exact synchronous gradient semantics). The unavoidable empty slots at pipeline fill and drain form the **pipeline bubble**.
-
-#### Deriving the Bubble Fraction
-
-Assume balanced stages with per-micro-batch forward duration $t_f$ and backward duration $t_b$:
-- The first micro-batch takes $p$ stage-slots to traverse the forward path; each remaining $m-1$ micro-batch finishes one slot behind. Forward takes $(m + p - 1)t_f$; backward takes $(m + p - 1)t_b$.
-- Total wall-clock makespan: $(m + p - 1)(t_f + t_b)$.
-- Useful work per stage: $m(t_f + t_b)$. Idle time per stage: $(p - 1)(t_f + t_b)$.
-
-$$\text{Bubble Fraction (idle share of timeline)} = \frac{p - 1}{m + p - 1}, \qquad \text{Pipeline Efficiency} = \frac{m}{m + p - 1}$$
-
-Notice $t_f$ and $t_b$ cancel completely—the ratio of backward to forward compute does not affect the bubble fraction (verified across three ratios in Step 2). Watch out for a second naming convention: the [Megatron-LM scaling paper](https://arxiv.org/abs/2104.04473) defines the bubble relative to *ideal* compute time as $(p - 1)/m$, whereas [GPipe](https://arxiv.org/abs/1811.06965) writes $\mathcal{O}\!\left(\frac{K-1}{M+K-1}\right)$. Converting $(p - 1)/m = x$ to timeline idle fraction yields $x / (1 + x)$.
-
-To keep the bubble under $5\%$, you need **$m \ge 4p$ to $19p$** ($m \ge 58$ at $p=4$, $m \ge 134$ at $p=8$!). The costs of large $m$ are smaller micro-batches (which can under-utilize GPU Tensor Cores) and, under GPipe, holding all $m$ micro-batches' activations simultaneously.
-
-```text
-GPipe SCHEDULE, p = 4 stages, m = 4 micro-batches (forward: digits, backward: letters, . = idle)
-
-  stage 0: 0123.........aabbccdd
-  stage 1: .0123......aabbccdd..          bubble = the dots
-  stage 2: ..0123...aabbccdd....          idle share = (p-1)/(m+p-1) = 3/7 = 43%
-  stage 3: ...0123aabbccdd......
-           (output of this simulation: forward = 1 tick, backward = 2 ticks)
-```
-
-### 1F1B Schedule: Identical Bubble, Far Less Activation Memory
-
-In the **1F1B** schedule (*PipeDream-Flush* in Megatron-LM), each stage completes a short warm-up of forward passes and then strictly alternates **one forward, one backward**, freeing each micro-batch's activations immediately upon completing its backward pass:
-
-```text
-1F1B, p = 4, m = 8: same bubble, but a stage never holds more than p micro-batches
-
-  stage 0: 0123......aa4bb5cc6dd7ee.ff.gg.hh      warm-up forwards, then alternate F/B
-  stage 1: .012....aa3bb4cc5dd6ee7ff.gg.hh..
-  stage 2: ..01..aa2bb3cc4dd5ee6ff7gg.hh....       GPipe would hold all 8 micro-batches at once;
-  stage 3: ...0aa1bb2cc3dd4ee5ff6gg7hh......       1F1B holds at most 4
-```
-
-> [!WARNING]
-> **1F1B Does NOT Shrink the Pipeline Bubble**  
-> 1F1B produces the **exact same makespan and idle fraction** as GPipe (`0.2727` for `p=4, m=8`). Its sole win is capping peak in-flight activation memory at $p$ micro-batches instead of $m$. To actually shrink the bubble itself, *interleaved 1F1B* assigns multiple non-contiguous layer chunks per GPU—dividing the bubble by the chunk count $v$ while multiplying inter-stage point-to-point communication by $v$.
-
-### ZeRO: Eliminating Replication in Data Parallelism
-
-In plain Data Parallelism with mixed-precision Adam and $\Psi$ parameters, every GPU stores: $2\Psi$ bytes of FP16/BF16 weights + $2\Psi$ bytes of gradients + $K\Psi$ bytes of optimizer states ($K = 12$ for FP32 master weights, momentum, variance) = **$16\Psi$ bytes**. The [ZeRO paper](https://arxiv.org/abs/1910.02054) (Rajbhandari et al.) partitions these states cumulatively across $N_d$ data-parallel ranks:
-
-- **ZeRO-1 ($P_{\text{os}}$):** Shards only **optimizer states** ($12\Psi / N_d$). Each rank updates $1/N_d$ of parameters, then an all-gather shares updated parameters. Same $2\Psi$ communication as baseline DP!
-- **ZeRO-2 ($P_{\text{os+g}}$):** Also shards **gradients**. Instead of an all-reduce, ranks execute a **reduce-scatter** so each keeps only gradients for its owned shard and drops the rest. Still $2\Psi$ communication!
-- **ZeRO-3 ($P_{\text{os+g+p}}$) & PyTorch FSDP:** Shards **parameters** as well. Before each layer runs forward or backward, an **all-gather** temporarily reconstructs that layer's weights, computes, and frees them; backward gradients are **reduce-scattered**. Per-GPU state shrinks cleanly by $1/N_d$ with no floor, at a $1.5\times$ communication cost ($3\Psi$).
-
-**ZeRO-3 / PyTorch FSDP Layer Execution Cycle (1/N_d Shard per Rank)**
+Take a model with 80 layers and 4 GPUs. Give stage 0 layers 0 to 19, stage 1 layers 20 to 39, and so on. A batch goes forward through the stages in order and the gradients flow backward through them in reverse.
 
 ```mermaid
 flowchart TD
-    S["Sharded Weights (1/N_d in VRAM)"] -->|"Fwd: All-Gather"| FG["Full Weights (Temp) -> Fwd -> Discard"]
-    FG -->|"Bwd: All-Gather Again"| BG["Full Weights (Temp) -> Bwd + Free"]
-    BG -->|"Reduce-Scatter Grads"| RS["Keep 1/N_d Grad Shard -> Local AdamW"]
+    B["Global batch"] --> M["Split into m micro-batches"]
+    M --> S0["Stage 0 (GPU 0): layers 0-19"]
+    S0 -- "activations" --> S1["Stage 1 (GPU 1): layers 20-39"]
+    S1 -- "activations" --> S2["Stage 2 (GPU 2): layers 40-59"]
+    S2 -- "activations" --> S3["Stage 3 (GPU 3): layers 60-79"]
+    S3 -- "gradients flow back" --> S0
 ```
 
-**Production 3D Parallelism Cluster Layout**
+If you push the whole batch through as one piece (`m = 1`), only one stage works at any moment and three of four GPUs idle: a 75 percent idle share. The fix is to cut the batch into `m` **micro-batches** and stream them: while stage 1 works on micro-batch 0, stage 0 can already start micro-batch 1. The first micro-batch still needs `p` time slots to cross all stages, so the start and the end of the pipeline are unavoidably triangular. The empty triangles are the **pipeline bubble**.
 
-```mermaid
-flowchart LR
-    TP["TP=8: Inside<br/>NVSwitch Server"] --- PP["PP: Point-to-Point<br/>Across Nodes"]
-    PP --- DP["DP / ZeRO-1/2:<br/>Across Replicas"]
-```
+GPipe (Huang et al., 2018) runs all forward passes, then all backward passes, then a **flush**: one optimizer step after every micro-batch has finished, so the gradient is exactly what a single big batch would give. Here is that schedule from the simulator in section 3 (forward 1 tick, backward 2 ticks, a digit is the forward pass of that micro-batch, a letter is its backward pass, a dot is an idle tick):
 
 ```text
-PER-GPU MODEL-STATE MEMORY, 7.5B parameters, N_d = 64   (one # = 1 byte per parameter; slivers rounded up to one #)
+gpipe, p=4, m=4: makespan 21 ticks, idle 0.4286, held 4
+  stage 0: 0123.........aabbccdd
+  stage 1: .0123......aabbccdd..
+  stage 2: ..0123...aabbccdd....
+  stage 3: ...0123aabbccdd......
+```
 
+Stage 0 is idle for 9 ticks in the middle (waiting for the gradient to come back through three stages) and the last stage is idle for 6 ticks at the end. Of the 84 stage-ticks in the picture (4 stages times 21 ticks), 36 are dots: 3/7, or 42.9 percent.
+
+### 1F1B: the same bubble, fewer activations held
+
+The pipeline schedule that Megatron-LM calls **PipeDream-Flush** gives each stage a short warm-up of forward passes and then alternates one forward with one backward (hence **1F1B**). A micro-batch's activations are freed as soon as its backward pass is done, so a stage never holds more than about `p` micro-batches:
+
+```text
+1f1b, p=4, m=8: makespan 33 ticks, idle 0.2727, held 4
+  stage 0: 0123......aa4bb5cc6dd7ee.ff.gg.hh
+  stage 1: .012....aa3bb4cc5dd6ee7ff.gg.hh..
+  stage 2: ..01..aa2bb3cc4dd5ee6ff7gg.hh....
+  stage 3: ...0aa1bb2cc3dd4ee5ff6gg7hh......
+```
+
+The Megatron-LM paper (Narayanan et al., 2021, section 2.2.1) says the same: the time spent in the bubble is the same for this new schedule, but the number of outstanding forward passes is at most the number of pipeline stages. In the run above the idle share is 0.2727 for `p=4, m=8` in either schedule. What changes is the `held` number on the first line of each block: with 1F1B a stage holds at most 4 micro-batches' activations at once. GPipe, with the same `m=8`, would hold 8.
+
+### ZeRO: stop storing the same thing on every GPU
+
+With mixed-precision Adam and `Ψ` parameters, each data-parallel GPU holds three kinds of **model state**: the 16-bit parameters (2 bytes each), the 16-bit gradients (2 bytes each) and the optimizer state. The optimizer state is an fp32 copy of the parameters, the momentum and the variance: 4 + 4 + 4 = 12 bytes per parameter, which the ZeRO paper (Rajbhandari et al., section 3.1) calls `K = 12`. Together that is 2 + 2 + 12 = 16 bytes per parameter on every GPU. ZeRO shards these three kinds cumulatively across the `N_d` data-parallel GPUs:
+
+```mermaid
+flowchart TD
+    DP["Plain DP: every GPU holds all 16 bytes per parameter"] --> Z1["ZeRO-1: shard the optimizer state (12 bytes)"]
+    Z1 --> Z2["ZeRO-2: also shard the gradients (2 bytes)"]
+    Z2 --> Z3["ZeRO-3 / FSDP: also shard the parameters (2 bytes)"]
+```
+
+| Stage | What each GPU keeps in full | Per-GPU model state | Communication per step |
+| :--- | :--- | :--- | :--- |
+| Plain data parallelism | parameters, gradients, optimizer state | `(2 + 2 + K) Ψ` = 16 Ψ bytes | 2 Ψ (one all-reduce) |
+| ZeRO-1 (optimizer states sharded) | parameters, gradients | `(2 + 2 + K/N_d) Ψ` | 2 Ψ |
+| ZeRO-2 (and gradients sharded) | parameters | `(2 + (2+K)/N_d) Ψ` | 2 Ψ |
+| ZeRO-3 / FSDP (and parameters sharded) | nothing, in full | `(2 + 2 + K) Ψ / N_d` | 3 Ψ |
+
+Stage 3 has to rebuild a layer's weights before it can use them. Every layer is **all-gathered** just before it runs, used, and freed; in the backward pass it is gathered again, and the gradients are **reduce-scattered** so each GPU keeps only its own shard:
+
+```mermaid
+flowchart TD
+    S["Each GPU holds 1/N_d of every layer"] -- "forward: all-gather layer" --> F["Full layer weights (temporary): run forward, free"]
+    F -- "backward: all-gather again" --> B["Full layer weights (temporary): run backward, free"]
+    B -- "reduce-scatter gradients" --> G["Each GPU keeps 1/N_d of the gradient and updates its own shard"]
+```
+
+A picture of the memory, for 7.5 billion parameters and `N_d = 64` (the example in Figure 1 of the paper; each `#` is one byte per parameter, slivers are rounded up to one):
+
+```text
                 params 2Ψ   grads 2Ψ   optimizer state KΨ = 12Ψ
   baseline DP   [##]        [##]       [############]                    120 GB
   ZeRO-1        [##]        [##]       [#]   (12Ψ/64)                     31.4 GB
   ZeRO-2        [##]        [#]        [#]   (grads and optimizer / 64)   16.6 GB
   ZeRO-3        [.]         [.]        [.]   (everything / 64)             1.88 GB
-                                                                         (paper, Fig. 1)
-
-COMMUNICATION PER STEP     2Ψ  (DP)  ->  2Ψ  (ZeRO-1)  ->  2Ψ  (ZeRO-2)  ->  3Ψ  (ZeRO-3)
 ```
 
 > [!WARNING]
-> **ZeRO Numbers Are Model-State Floors Only**  
-> The $16\Psi$ and $16\Psi/N_d$ formulas ignore **activations, temporary buffers, and fragmentation**. As the ZeRO paper highlights, a 1.5B GPT-2 at sequence length 1K and batch 32 consumes ~60 GB of activations before checkpointing. Always budget activation memory separately.
+> **ZeRO numbers are the model states only.** They leave out activations, temporary buffers and fragmentation. The ZeRO paper (section 3.2) gives a concrete case: a 1.5B-parameter GPT-2 with sequence length 1K and batch size 32 needs about 60 GB of activations, and about 8 GB with activation checkpointing. Budget the activations separately.
+
+---
+
+## 2. Worked Example: Fitting a 13B Model on Eight GPUs
 
 > [!NOTE]
-> **Eight Students & Textbooks Mental Model**  
-> Eight students share one curriculum. Plain DP buys 8 full sets of textbooks, answer keys, and scratchpads. ZeRO-1 rips the answer key (optimizer state) into eighths; ZeRO-2 also splits the scratchpads (gradients); ZeRO-3 splits the textbooks themselves (parameters)—each student borrows a chapter right before reading it and hands it back immediately, trading shelf space for extra hallway traffic.
+> **A constructed scenario, not a real incident.** The model size, the card size (80 GB, assumed) and the GPU count are chosen to make the arithmetic readable. No company or measurement is behind them. Every figure comes from the formulas of section 1 and the script below.
 
----
-
-## 2. Systematic Parallelism Comparison Matrices
-
-### ZeRO Stages & Memory/Communication Accounting ($\Psi$ params, $K=12$ Adam bytes, $N_d$ DP ranks)
-
-| Stage / Strategy | What Is Sharded | Per-GPU Model-State Memory | Asymptotic Reduction Floor | 7.5B @ $N_d=64$ | 70B @ $N_d=64$ (80 GB card?) | Step Comm Volume |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Baseline DP** | Nothing (full replica) | $(2 + 2 + K)\Psi = 16\Psi$ | $1\times$ ($16\Psi$) | $120.0\text{ GB}$ | $1{,}120.0\text{ GB}$ (No) | $2\Psi$ |
-| **ZeRO-1 ($P_{\text{os}}$)** | Optimizer states | $(2 + 2 + K/N_d)\Psi$ | $4\times$ ($4\Psi$ floor) | $31.4\text{ GB}$ | $293.1\text{ GB}$ (No) | $2\Psi$ (same) |
-| **ZeRO-2 ($P_{\text{os+g}}$)** | + Gradients | $(2 + (2 + K)/N_d)\Psi$ | $8\times$ ($2\Psi$ floor) | $16.6\text{ GB}$ | $155.3\text{ GB}$ (No) | $2\Psi$ (same) |
-| **ZeRO-3 / FSDP ($P_{\text{os+g+p}}$)** | + Parameters | $(2 + 2 + K)\Psi / N_d$ | Unbounded ($N_d\times$) | $1.88\text{ GB}$ | **$17.5\text{ GB}$ (Yes)** | $3\Psi$ ($1.5\times$) |
-
-### Pipeline Schedules Comparison
-
-| Schedule | Bubble Fraction (Idle Share) | Peak In-Flight Micro-Batches Held | Inter-Stage P2P Communication | Best Use Case |
-| :--- | :--- | :--- | :--- | :--- |
-| **Naive Layer-Wise ($m=1$)** | $(p-1)/p$ (e.g., $75\%$ at $p=4$) | $1$ | $1\times$ | Never for training |
-| **GPipe (All-F then All-B)** | $(p-1)/(m+p-1)$ | $m$ (grows linearly with micro-batches) | $1\times$ | Small $m$ only |
-| **1F1B (PipeDream-Flush)** | $(p-1)/(m+p-1)$ (identical to GPipe) | **$p$** (independent of $m$) | $1\times$ | Standard production PP |
-| **Interleaved 1F1B ($v$ chunks)** | $(p-1)/(v \cdot m + p - 1)$ | $\sim p$ (slightly higher warm-up) | $v\times$ | Huge clusters with fast inter-node links |
-
-### Practical Parallelism Selection Guide (First-Guess Rules)
-
-| Cluster & Model Situation | Reasonable First Choice |
-| :--- | :--- |
-| **Model and states fit on one GPU** | Data parallelism (optionally ZeRO-1/2 to free optimizer memory for larger micro-batches) |
-| **States do not fit on one GPU, but a node's GPUs share fast links** | ZeRO-3 / PyTorch FSDP, and/or Tensor Parallelism inside the node |
-| **Model too large for one node, or slow links between nodes** | Pipeline stages across nodes (with TP inside nodes) and DP/ZeRO-1 over replicas |
-
----
-
-## 3. Verified Python Pipeline & ZeRO Experiments
-
-All scripts run with Python 3.13 + NumPy 2.4.6 on CPU. Save Step 1 as `pipeline_sim.py` in the same folder.
-
-### Step 1: Discrete Event Pipeline Simulator (`pipeline_sim.py`)
+**Setup.** You want to train a 13-billion-parameter model on 8 GPUs of 80 GB each, with mixed-precision Adam, all 8 GPUs in one data-parallel group (`N_d = 8`). Which ZeRO stage leaves enough room, and what would a 4-stage pipeline look like instead?
 
 ```python
+# worked.py - the constructed case: a 13B-parameter model, 8 GPUs of an assumed 80 GB each.
+K, PSI, ND, CARD = 12, 13e9, 8, 80.0
+rows = {
+    "plain DP": (2 + 2 + K) * PSI,
+    "ZeRO-1": (2 + 2 + K / ND) * PSI,
+    "ZeRO-2": (2 + (2 + K) / ND) * PSI,
+    "ZeRO-3": (2 + 2 + K) / ND * PSI,
+}
+print(f"13B parameters, Nd = {ND}, card = {CARD:.0f} GB, states only (GB = 1e9 bytes)")
+print(f"{'':10} {'states':>8} {'left for activations + buffers':>32}")
+for name, b in rows.items():
+    gb = b / 1e9
+    print(f"{name:10} {gb:>6.2f}GB {CARD - gb:>28.2f}GB")
+
+p, m = 4, 16
+print(f"\nSame model as {p} pipeline stages with {m} micro-batches (no ZeRO, flushed GPipe or 1F1B):")
+print(f"  bubble (idle share of the timeline) = {(p - 1)}/({m}+{p - 1}) = {(p - 1) / (m + p - 1):.4f}")
+print(f"  per-stage parameters = {PSI / p / 1e9:.2f}B -> states with plain Adam = {16 * PSI / p / 1e9:.1f} GB per GPU")
+```
+
+```text
+13B parameters, Nd = 8, card = 80 GB, states only (GB = 1e9 bytes)
+             states   left for activations + buffers
+plain DP   208.00GB                      -128.00GB
+ZeRO-1      71.50GB                         8.50GB
+ZeRO-2      48.75GB                        31.25GB
+ZeRO-3      26.00GB                        54.00GB
+
+Same model as 4 pipeline stages with 16 micro-batches (no ZeRO, flushed GPipe or 1F1B):
+  bubble (idle share of the timeline) = 3/(16+3) = 0.1579
+  per-stage parameters = 3.25B -> states with plain Adam = 52.0 GB per GPU
+```
+
+**Reading the table.** Plain data parallelism needs 208 GB of model state per GPU, 2.6 times the card, so it is out. ZeRO-1 fits the states (71.5 GB) but leaves 8.5 GB for everything else, and 8.5 GB is little room for activations (the ZeRO paper's 1.5B GPT-2 example needed about 8 GB of activations even with checkpointing, for a model nearly nine times smaller). ZeRO-2 leaves 31.25 GB, which can be enough if you also recompute activations (checkpointing). ZeRO-3 leaves 54 GB at the price of 1.5 times the communication.
+
+**What the choice costs.** In the paper's accounting a collective such as an all-gather or a reduce-scatter moves about `Ψ` elements per GPU. Taking 2-byte elements, for `Ψ = 13e9` that is 26 GB per collective. Plain DP, ZeRO-1 and ZeRO-2 do two collectives per step (52 GB per GPU) and ZeRO-3 does three (78 GB per GPU). On a hypothetical link that carries 100 GB/s per GPU the time would be about 0.52 s against 0.78 s, a 0.26 s difference that has to be won back by the larger micro-batch the extra memory allows. The 100 GB/s is a stand-in for you to replace with your own measured number, not a property of any hardware.
+
+**The pipeline alternative.** With 4 stages and 16 micro-batches the bubble is 3/19, or 15.8 percent. Each stage holds a quarter of the parameters (3.25B), which is 52 GB of states under plain Adam: it fits, with 28 GB to spare. The price is those 15.8 percent idle slots, plus point-to-point sends of activations between stages. Which one to prefer is not a formula question: it depends on the link between the GPUs, which is why section 6 ends with the combination that large runs use.
+
+---
+
+## 3. Runnable Python Example
+
+Three programs, all standard library only, so each has a Run button. The first is a discrete-event simulator for the two schedules. The second computes ZeRO memory and checks it against the paper's Table 1. The third shows that sharding the optimizer changes the memory and not the maths.
+
+### Program A: a pipeline simulator (`pipeline_sim.py`)
+
+An operation starts when its stage is free **and** its input has arrived: a forward on stage `s` needs the forward of the same micro-batch on stage `s-1`, and a backward needs the backward on stage `s+1` (on the last stage, its own forward). Nothing else is assumed, so the idle share the simulator reports is a measurement of the schedule, not a restatement of the formula.
+
+```python
+# pipeline_sim.py - a tiny event simulator for a synchronous pipeline (GPipe and 1F1B schedules).
+# p stages, m micro-batches. An op starts when its stage is free AND its input has arrived.
+#   forward  F(i, s) needs F(i, s-1)           backward B(i, s) needs B(i, s+1) (last stage: its own F)
+
 def schedule_ops(p, m, kind):
-    """Per-stage ordered list of ops. ('F', i) = forward of micro-batch i, ('B', i) = backward."""
+    """Per-stage ordered list of ops: ('F', i) = forward of micro-batch i, ('B', i) = backward."""
     ops = []
     for s in range(p):
-        if kind == "gpipe":                       # all forwards, then all backwards
+        if kind == "gpipe":                              # all forwards, then all backwards
             ops.append([("F", i) for i in range(m)] + [("B", i) for i in range(m)])
-        else:                                     # "1f1b": warm-up, alternate 1F/1B, cool-down
+        else:                                            # "1f1b": warm-up, alternate 1F/1B, cool-down
             warm = min(p - s - 1, m)
             seq = [("F", i) for i in range(warm)]
             f, b = warm, 0
@@ -174,8 +183,9 @@ def schedule_ops(p, m, kind):
 
 
 def simulate(p, m, kind="gpipe", t_f=1, t_b=2):
-    """Event simulation: an op starts when its stage is free AND its input has arrived.
-    F(i,s) needs F(i,s-1);  B(i,s) needs B(i,s+1) (last stage: needs its own F)."""
+    """t_f and t_b may be a number or a list with one time per stage (to model uneven stages)."""
+    tf = t_f if isinstance(t_f, (list, tuple)) else [t_f] * p
+    tb = t_b if isinstance(t_b, (list, tuple)) else [t_b] * p
     ops = schedule_ops(p, m, kind)
     end, free, nxt, timeline = {}, [0] * p, [0] * p, [[] for _ in range(p)]
     remaining = sum(len(o) for o in ops)
@@ -187,17 +197,16 @@ def simulate(p, m, kind="gpipe", t_f=1, t_b=2):
                 dep = ((op, i, s - 1) if s > 0 else None) if op == "F" else \
                       ((op, i, s + 1) if s < p - 1 else ("F", i, s))
                 if dep is not None and dep not in end:
-                    break                                            # input not ready yet
+                    break                                # input has not arrived yet
                 start = max(free[s], end[dep] if dep else 0)
-                dur = t_f if op == "F" else t_b
+                dur = tf[s] if op == "F" else tb[s]
                 end[(op, i, s)] = free[s] = start + dur
                 timeline[s].append((op, i, start, start + dur))
                 nxt[s] += 1; remaining -= 1; progressed = True
         assert progressed, "deadlock"
     makespan = max(free)
-    busy = p * m * (t_f + t_b)
-    # peak number of micro-batches whose forward is done but backward is not (activations held), per stage
-    peak = 0
+    busy = sum(m * (tf[s] + tb[s]) for s in range(p))
+    peak = 0                                             # micro-batches with forward done, backward not
     for s in range(p):
         live = 0
         for op, i, a, b in timeline[s]:
@@ -215,108 +224,427 @@ def draw(timeline, makespan):
                 line[t] = str(i % 10) if op == "F" else chr(ord("a") + i % 26)
         rows.append(f"  stage {s}: {''.join(line)}")
     return "\n".join(rows)
-```
-
-### Step 2: Bubble Formula Validation Across 84 Combinations
-
-```python
-from pipeline_sim import simulate, draw
 
 
 def bubble_formula(p, m):
-    """Idle fraction of the whole timeline for a flushed pipeline: (p-1) / (m+p-1)."""
     return (p - 1) / (m + p - 1)
 
 
-print("tiny schedule, p=4 stages, m=4 micro-batches (digits = forward of micro-batch i, letters = backward;")
-print("forward takes 1 tick, backward 2 ticks, '.' = idle):")
-makespan, bubble, peak, tl = simulate(4, 4, "gpipe")
-print(draw(tl, makespan))
-print(f"makespan = {makespan} ticks, ideal = {4 * (1 + 2)} ticks, idle fraction = {bubble:.4f}, "
-      f"formula = {bubble_formula(4, 4):.4f}")
+if __name__ == "__main__":
+    print("p=4 stages, m=4 micro-batches (digits = forward of micro-batch i, letters = backward, '.' = idle)")
+    print("forward takes 1 tick, backward 2 ticks")
+    makespan, bubble, peak, tl = simulate(4, 4, "gpipe")
+    print(draw(tl, makespan))
+    print(f"makespan = {makespan} ticks, ideal = {4 * (1 + 2)} ticks, idle fraction = {bubble:.4f}, "
+          f"formula = {bubble_formula(4, 4):.4f}")
 
-print(f"\n{'p':>3} {'m':>4} {'formula (p-1)/(m+p-1)':>22} {'simulated':>10} {'(p-1)/m':>9}")
-worst, checked = 0.0, 0
-for p in (2, 4, 8, 16):
-    for m in (1, 4, 8, 16, 32, 64, 128):
-        sim = simulate(p, m, "gpipe")[1]
-        if p in (4, 8) and m in (1, 4, 16, 64):
-            print(f"{p:>3} {m:>4} {bubble_formula(p, m):>22.4f} {sim:>10.4f} {(p - 1) / m:>9.4f}")
-        for t_f, t_b in ((1, 2), (1, 1), (2, 3)):       # the backward/forward time ratio should not matter
-            sim = simulate(p, m, "gpipe", t_f, t_b)[1]
-            worst = max(worst, abs(sim - bubble_formula(p, m)))
-            checked += 1
-print(f"\nlargest |simulated - formula| over {checked} (p, m, t_f, t_b) combinations: {worst:.1e}")
-
-# How many micro-batches does it take to get the idle fraction under 5%?
-for p in (4, 8, 16):
-    m = next(m for m in range(1, 10_000) if bubble_formula(p, m) < 0.05)
-    print(f"p={p:>2}: need m >= {m} micro-batches for < 5% idle")
+    print(f"\n{'p':>3} {'m':>4} {'(p-1)/(m+p-1)':>14} {'simulated':>10} {'(p-1)/m':>9}")
+    worst, checked = 0.0, 0
+    for p in (2, 4, 8, 16):
+        for m in (1, 4, 8, 16, 32, 64, 128):
+            sim = simulate(p, m, "gpipe")[1]
+            if p in (4, 8) and m in (1, 4, 16, 64):
+                print(f"{p:>3} {m:>4} {bubble_formula(p, m):>14.4f} {sim:>10.4f} {(p - 1) / m:>9.4f}")
+            for t_f, t_b in ((1, 2), (1, 1), (2, 3)):    # the backward/forward ratio should not matter
+                worst = max(worst, abs(simulate(p, m, "gpipe", t_f, t_b)[1] - bubble_formula(p, m)))
+                checked += 1
+    print(f"\nlargest |simulated - formula| over {checked} combinations of (p, m, t_f, t_b): {worst:.1e}")
+    for p in (4, 8, 16):
+        m = next(m for m in range(1, 10_000) if bubble_formula(p, m) < 0.05)
+        print(f"p={p:>2}: need m >= {m} micro-batches for < 5% idle")
 ```
 
-**Verified Output:**
 ```text
-tiny schedule, p=4 stages, m=4 micro-batches (digits = forward of micro-batch i, letters = backward;
-forward takes 1 tick, backward 2 ticks, '.' = idle):
+p=4 stages, m=4 micro-batches (digits = forward of micro-batch i, letters = backward, '.' = idle)
+forward takes 1 tick, backward 2 ticks
   stage 0: 0123.........aabbccdd
   stage 1: .0123......aabbccdd..
   stage 2: ..0123...aabbccdd....
   stage 3: ...0123aabbccdd......
 makespan = 21 ticks, ideal = 12 ticks, idle fraction = 0.4286, formula = 0.4286
 
-  p    m  formula (p-1)/(m+p-1)  simulated   (p-1)/m
-  4    1                 0.7500     0.7500    3.0000
-  4    4                 0.4286     0.4286    0.7500
-  4   16                 0.1579     0.1579    0.1875
-  4   64                 0.0448     0.0448    0.0469
-  8    1                 0.8750     0.8750    7.0000
-  8    4                 0.6364     0.6364    1.7500
-  8   16                 0.3043     0.3043    0.4375
-  8   64                 0.0986     0.0986    0.1094
+  p    m  (p-1)/(m+p-1)  simulated   (p-1)/m
+  4    1         0.7500     0.7500    3.0000
+  4    4         0.4286     0.4286    0.7500
+  4   16         0.1579     0.1579    0.1875
+  4   64         0.0448     0.0448    0.0469
+  8    1         0.8750     0.8750    7.0000
+  8    4         0.6364     0.6364    1.7500
+  8   16         0.3043     0.3043    0.4375
+  8   64         0.0986     0.0986    0.1094
 
-largest |simulated - formula| over 84 (p, m, t_f, t_b) combinations: 5.6e-17
+largest |simulated - formula| over 84 combinations of (p, m, t_f, t_b): 5.6e-17
 p= 4: need m >= 58 micro-batches for < 5% idle
 p= 8: need m >= 134 micro-batches for < 5% idle
 p=16: need m >= 286 micro-batches for < 5% idle
 ```
 
-### Step 3: 1F1B vs. GPipe Schedule & Peak Held Micro-Batches
+**What the output shows.** The simulated idle share equals `(p-1)/(m+p-1)` to within `5.6e-17` over 84 combinations of stage count, micro-batch count and forward/backward times: the ratio of backward to forward time cancels. The column on the right, `(p-1)/m`, is the other convention you will meet: the Megatron-LM paper (section 2.2.1) writes the bubble as a fraction of the *ideal* compute time, `(p-1)/m`, while the timeline idle share is `(p-1)/(m+p-1)`. They are related by `x/(1+x)`: for `p=4, m=16`, `x = 0.1875` and `0.1875/1.1875 = 0.1579`. Always check which denominator a paper uses.
+
+**How many micro-batches is enough?** The last three lines say that under 5 percent idle needs 58 micro-batches at `p=4`, 134 at `p=8` and 286 at `p=16`: roughly 15 to 18 times `p`. The GPipe paper (section 2.3) reports that "the bubble overhead is negligible when `M >= 4 x K`" in its own experiments, where it also used re-materialization. The formula gives 15.8 percent idle at `m = 4p` for `p = 4`, so read that sentence as a statement about their setup, not as a promise that `4p` micro-batches makes the bubble vanish.
+
+### Program B: ZeRO memory against the paper (`zero_memory.py`)
 
 ```python
-from pipeline_sim import simulate, draw
+# zero_memory.py - per-GPU memory for the model states under ZeRO-DP (ZeRO paper, sections 3.1 and 5).
+# psi = parameters, nd = data-parallel degree, K = optimizer bytes per parameter (12 for mixed-precision Adam:
+# fp32 copy of the weights 4 + momentum 4 + variance 4). fp16/bf16 weights 2 bytes, gradients 2 bytes.
+K = 12
 
-p, m = 4, 8
-for kind in ("gpipe", "1f1b"):
-    makespan, bubble, peak, tl = simulate(p, m, kind)
-    print(f"{kind}: p={p}, m={m}  (digits = forward, letters = backward)")
-    print(draw(tl, makespan))
-    print(f"  makespan {makespan} ticks, idle fraction {bubble:.4f}, "
-          f"max micro-batches held at once on one stage: {peak}\n")
 
-print(f"{'p':>3} {'m':>4} | {'GPipe idle':>10} {'held':>5} | {'1F1B idle':>10} {'held':>5}")
-for p in (4, 8):
-    for m in (8, 16, 32, 64):
-        _, b_g, held_g, _ = simulate(p, m, "gpipe")
-        _, b_o, held_o, _ = simulate(p, m, "1f1b")
-        print(f"{p:>3} {m:>4} | {b_g:>10.4f} {held_g:>5} | {b_o:>10.4f} {held_o:>5}")
+def baseline(psi, nd): return (2 + 2 + K) * psi                  # everything replicated
+def stage1(psi, nd):   return (2 + 2 + K / nd) * psi             # P_os: optimizer states sharded
+def stage2(psi, nd):   return (2 + (2 + K) / nd) * psi           # P_os+g: + gradients sharded
+def stage3(psi, nd):   return (2 + 2 + K) / nd * psi             # P_os+g+p: + parameters sharded
+
+
+# Table 1 of the paper, GB per device: model size -> {Nd: (P_os, P_os+g, P_os+g+p)}
+PAPER = {
+    7.5e9: {1: (120, 120, 120), 4: (52.5, 41.3, 30), 16: (35.6, 21.6, 7.5),
+            64: (31.4, 16.6, 1.88), 256: (30.4, 15.4, 0.47), 1024: (30.1, 15.1, 0.12)},
+    128e9: {1: (2048, 2048, 2048), 4: (896, 704, 512), 16: (608, 368, 128),
+            64: (536, 284, 32), 256: (518, 263, 8), 1024: (513, 257, 2)},
+    1e12:  {1: (16000, 16000, 16000), 4: (7000, 5500, 4000), 16: (4750, 2875, 1000),
+            64: (4187, 2218, 250), 256: (4046, 2054, 62.5), 1024: (4011, 2013, 15.6)},
+}
+
+bad = 0
+for psi, rows in PAPER.items():
+    print(f"psi = {psi / 1e9:,.1f}B   (GB = 1e9 bytes)")
+    print(f"  {'Nd':>5} | {'stage 1':>9} {'stage 2':>9} {'stage 3':>9} | within 0.6% of the paper's printed value?")
+    for nd, want in rows.items():
+        got = (stage1(psi, nd) / 1e9, stage2(psi, nd) / 1e9, stage3(psi, nd) / 1e9)
+        ok = all(abs(g - w) <= 0.006 * max(w, 1) + 0.01 for g, w in zip(got, want))
+        bad += not ok
+        print(f"  {nd:>5} | {got[0]:>9.2f} {got[1]:>9.2f} {got[2]:>9.2f} | {ok}")
+print(f"\ncells that do not match: {bad}")
+
+print("\nGPT-2 1.5B, model states, plain data parallelism:", f"{baseline(1.5e9, 1) / 1e9:.1f} GB",
+      "(the paper says 'at least 24 GB'; the fp16 weights alone are", f"{2 * 1.5:.1f} GB)")
+print("reduction versus plain DP when Nd is huge (Nd = 1e12):", f"stage 1 {baseline(1, 1) / stage1(1, 1e12):.2f}x,",
+      f"stage 2 {baseline(1, 1) / stage2(1, 1e12):.2f}x; stage 3 has no floor (it keeps shrinking as 1/Nd)")
+print("communication per step in units of psi: baseline 2, stage 1 2, stage 2 2, stage 3 3")
 ```
 
-**Verified Output:**
 ```text
-gpipe: p=4, m=8  (digits = forward, letters = backward)
+psi = 7.5B   (GB = 1e9 bytes)
+     Nd |   stage 1   stage 2   stage 3 | within 0.6% of the paper's printed value?
+      1 |    120.00    120.00    120.00 | True
+      4 |     52.50     41.25     30.00 | True
+     16 |     35.62     21.56      7.50 | True
+     64 |     31.41     16.64      1.88 | True
+    256 |     30.35     15.41      0.47 | True
+   1024 |     30.09     15.10      0.12 | True
+psi = 128.0B   (GB = 1e9 bytes)
+     Nd |   stage 1   stage 2   stage 3 | within 0.6% of the paper's printed value?
+      1 |   2048.00   2048.00   2048.00 | True
+      4 |    896.00    704.00    512.00 | True
+     16 |    608.00    368.00    128.00 | True
+     64 |    536.00    284.00     32.00 | True
+    256 |    518.00    263.00      8.00 | True
+   1024 |    513.50    257.75      2.00 | True
+psi = 1,000.0B   (GB = 1e9 bytes)
+     Nd |   stage 1   stage 2   stage 3 | within 0.6% of the paper's printed value?
+      1 |  16000.00  16000.00  16000.00 | True
+      4 |   7000.00   5500.00   4000.00 | True
+     16 |   4750.00   2875.00   1000.00 | True
+     64 |   4187.50   2218.75    250.00 | True
+    256 |   4046.88   2054.69     62.50 | True
+   1024 |   4011.72   2013.67     15.62 | True
+
+cells that do not match: 0
+
+GPT-2 1.5B, model states, plain data parallelism: 24.0 GB (the paper says 'at least 24 GB'; the fp16 weights alone are 3.0 GB)
+reduction versus plain DP when Nd is huge (Nd = 1e12): stage 1 4.00x, stage 2 8.00x; stage 3 has no floor (it keeps shrinking as 1/Nd)
+communication per step in units of psi: baseline 2, stage 1 2, stage 2 2, stage 3 3
+```
+
+The three columns (7.5B, 128B and 1T parameters) and six data-parallel degrees give 54 cells, and all of them agree with the paper's Table 1 (the paper prints rounded values, for example 513 where the formula gives 513.5, so the check allows 0.6 percent). The reductions at a huge `N_d` settle at 4 times for stage 1 and 8 times for stage 2: those stages cannot go below `4Ψ` and `2Ψ` bytes because the parameters (and for stage 1 the gradients) stay whole on every GPU. Only stage 3 keeps shrinking with the number of GPUs.
+
+### Program C: sharding Adam changes memory, not results (`sharded_adam.py`)
+
+Four simulated ranks, each with its own noisy gradient. In plain data parallelism every rank averages the four gradients (the all-reduce) and runs Adam on all 1,000 parameters. In the ZeRO-style version, rank `r` receives only the average of shard `r` (a reduce-scatter), updates only its 250 parameters, keeps only its 250 values of `m` and `v`, and the updated shards are then shared with everyone (an all-gather).
+
+```python
+# sharded_adam.py - ZeRO stage 1/2 style optimizer sharding gives the same numbers as plain data parallelism.
+import math, random
+
+random.seed(0)
+N_PARAMS, WORLD, STEPS = 1000, 4, 50
+LR, B1, B2, EPS = 0.05, 0.9, 0.999, 1e-8
+target = [random.gauss(0, 1) for _ in range(N_PARAMS)]
+noise = [[[random.gauss(0, 0.1) for _ in range(N_PARAMS)] for _ in range(WORLD)] for _ in range(STEPS)]
+
+
+def grad(theta, step, rank):                      # gradient of 0.5*|theta-target|^2 plus a per-rank noise (own data)
+    return [(theta[j] - target[j]) + noise[step][rank][j] for j in range(N_PARAMS)]
+
+
+def adam(theta, g, m, v, t):                      # element-wise Adam on any slice; m and v are updated in place
+    out = []
+    for j in range(len(theta)):
+        m[j] = B1 * m[j] + (1 - B1) * g[j]
+        v[j] = B2 * v[j] + (1 - B2) * g[j] * g[j]
+        out.append(theta[j] - LR * (m[j] / (1 - B1 ** t)) / (math.sqrt(v[j] / (1 - B2 ** t)) + EPS))
+    return out
+
+
+def mean(vectors):                                # the all-reduce average, in a fixed order
+    return [sum(col) / len(vectors) for col in zip(*vectors)]
+
+
+# Plain DP: every rank has theta, m and v in full; the averaged gradient is applied by every rank.
+theta = [[0.0] * N_PARAMS for _ in range(WORLD)]
+m = [[0.0] * N_PARAMS for _ in range(WORLD)]
+v = [[0.0] * N_PARAMS for _ in range(WORLD)]
+for step in range(STEPS):
+    g_avg = mean([grad(theta[r], step, r) for r in range(WORLD)])
+    for r in range(WORLD):
+        theta[r] = adam(theta[r], g_avg, m[r], v[r], step + 1)
+
+# ZeRO-1/2 style: rank r owns parameters in shard r; keeps m and v ONLY for its shard.
+size = N_PARAMS // WORLD
+shards = [range(r * size, (r + 1) * size) for r in range(WORLD)]
+z_theta = [[0.0] * N_PARAMS for _ in range(WORLD)]            # parameters are still replicated
+z_m = [[0.0] * size for _ in range(WORLD)]
+z_v = [[0.0] * size for _ in range(WORLD)]
+for step in range(STEPS):
+    grads = [grad(z_theta[r], step, r) for r in range(WORLD)]
+    pieces = []
+    for r, idx in enumerate(shards):
+        g_shard = mean([[g[j] for j in idx] for g in grads])   # reduce-scatter: rank r receives only its shard
+        pieces.append(adam([z_theta[r][j] for j in idx], g_shard, z_m[r], z_v[r], step + 1))
+    full = [x for piece in pieces for x in piece]              # all-gather: everyone gets every updated shard
+    z_theta = [list(full) for _ in range(WORLD)]
+
+print("plain DP: all ranks identical       :", all(theta[0] == t for t in theta))
+print("ZeRO-style: all ranks identical     :", all(z_theta[0] == t for t in z_theta))
+print("max |ZeRO-style - plain DP|         :", f"{max(abs(a - b) for a, b in zip(z_theta[0], theta[0])):.2e}")
+print("mean |theta - target|, start -> end :",
+      f"{sum(abs(t) for t in target) / N_PARAMS:.3f} -> {sum(abs(a - b) for a, b in zip(theta[0], target)) / N_PARAMS:.3f}")
+print(f"Adam numbers kept per rank, plain DP  : {len(m[0]) + len(v[0]):,}")
+print(f"Adam numbers kept per rank, ZeRO-style: {len(z_m[0]) + len(z_v[0]):,}")
+```
+
+```text
+plain DP: all ranks identical       : True
+ZeRO-style: all ranks identical     : True
+max |ZeRO-style - plain DP|         : 0.00e+00
+mean |theta - target|, start -> end : 0.779 -> 0.052
+Adam numbers kept per rank, plain DP  : 2,000
+Adam numbers kept per rank, ZeRO-style: 500
+```
+
+The two runs end with the same numbers bit for bit (`0.00e+00`), because Adam acts on each parameter independently of the others, and each rank keeps a quarter of the Adam state (500 numbers instead of 2,000). Operations that look across parameters are different: clipping by the global gradient norm needs one small extra all-reduce of a scalar, because no rank sees all the gradients.
+
+---
+
+## 4. Practical CLI Workflows
+
+### Workflow 1: watch FSDP2 shard a model on CPU
+
+You do not need a GPU to see what `fully_shard` does. This script starts 4 processes with the `gloo` backend, wraps each block and then the root, runs one forward, backward and optimizer step, and prints what rank 0 holds. It also records how many parameter numbers are un-sharded (plain tensors) at the start of each block's forward. It needs PyTorch, which has no Run button here; the run below used the following versions.
+
+```text
+python 3.13.14 | torch 2.16.0+cpu
+```
+
+```python
+# fsdp_cpu.py - FSDP2 on CPU with the gloo backend: what each rank holds, and what is gathered when.
+import os, sys
+import torch
+import torch.nn as nn
+import torch.distributed as dist
+import torch.multiprocessing as mp
+from torch.distributed.fsdp import fully_shard
+from torch.distributed.tensor import DTensor
+
+D, LAYERS = 64, 4
+SEEN = []          # how many parameter numbers are un-sharded (plain tensors) when each block starts
+
+
+class Block(nn.Module):
+    def __init__(self, idx):
+        super().__init__()
+        self.idx = idx
+        self.up = nn.Linear(D, 4 * D, bias=False)
+        self.down = nn.Linear(4 * D, D, bias=False)
+
+    def forward(self, x):
+        whole = sum(p.numel() for p in ROOT.parameters() if not isinstance(p, DTensor))
+        SEEN.append((self.idx, whole))
+        return x + self.down(torch.relu(self.up(x)))
+
+
+class Tiny(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.layers = nn.ModuleList(Block(i) for i in range(LAYERS))
+
+    def forward(self, x):
+        for b in self.layers:
+            x = b(x)
+        return x
+
+
+def local_numel(t):
+    return t.to_local().numel() if isinstance(t, DTensor) else t.numel()
+
+
+def worker(rank, world, mode):
+    global ROOT
+    os.environ.update(MASTER_ADDR="127.0.0.1", MASTER_PORT="29533")
+    dist.init_process_group("gloo", rank=rank, world_size=world)
+    torch.manual_seed(0)
+    ROOT = Tiny()
+    full = sum(p.numel() for p in ROOT.parameters())
+    if mode == "per-block":
+        for b in ROOT.layers:
+            fully_shard(b)
+    fully_shard(ROOT)
+    shard = sum(local_numel(p) for p in ROOT.parameters())
+    ROOT(torch.randn(8, D)).sum().backward()
+    grads = sum(local_numel(p.grad) for p in ROOT.parameters())
+    opt = torch.optim.AdamW(ROOT.parameters(), lr=1e-3)
+    opt.step()
+    state = sum(local_numel(v) for s in opt.state.values() for v in s.values() if torch.is_tensor(v) and v.dim() > 0)
+    if rank == 0:
+        print(f"[{mode}] world={world}  full parameters = {full:,}")
+        print(f"[{mode}] rank 0 holds: parameter shard {shard:,}  gradient shard {grads:,}  AdamW state {state:,}")
+        print(f"[{mode}] un-sharded numbers alive when each block starts its forward: {SEEN}")
+    dist.destroy_process_group()
+
+
+if __name__ == "__main__":
+    world, mode = int(sys.argv[1]), sys.argv[2]
+    mp.spawn(worker, args=(world, mode), nprocs=world, join=True)
+```
+
+Run it with `python fsdp_cpu.py 4 per-block` and again with `python fsdp_cpu.py 4 root-only` (the second skips wrapping each block). Warnings from the networking layer about a socket address are harmless on a laptop with several virtual network interfaces.
+
+```text
+[per-block] world=4  full parameters = 131,072
+[per-block] rank 0 holds: parameter shard 32,768  gradient shard 32,768  AdamW state 65,536
+[per-block] un-sharded numbers alive when each block starts its forward: [(0, 32768), (1, 32768), (2, 32768), (3, 32768)]
+```
+
+```text
+[root-only] world=4  full parameters = 131,072
+[root-only] rank 0 holds: parameter shard 32,768  gradient shard 32,768  AdamW state 65,536
+[root-only] un-sharded numbers alive when each block starts its forward: [(0, 131072), (1, 131072), (2, 131072), (3, 131072)]
+```
+
+**Read it in order.** The model has 131,072 parameters. After sharding over 4 ranks rank 0 holds exactly 32,768 of them (a quarter), 32,768 gradient numbers, and 65,536 numbers of AdamW state (`exp_avg` and `exp_avg_sq`, a quarter of the 262,144 a replica would hold). The last line is the point of the lesson: with each block wrapped, only the 32,768 numbers of the block that is running are un-sharded at any time. With only the root wrapped, all 131,072 are un-sharded the moment the first block runs, because the root treats the whole model as one unit and gathers it at once. At 70B parameters in bf16 that mistake means gathering 140 GB onto every card before layer 0, which is why the PyTorch tutorial says "we applied `fully_shard` on each layer first, then the root model".
+
+### Workflow 2: ask the formulas before you rent anything
+
+A one-liner that answers "how many GPUs does ZeRO-3 need for 70B on an 80 GB card, and how many micro-batches does a 10 percent bubble need at `p=8`":
+
+```text
+ZeRO-3 Nd >= 14.0
+p=8 needs m >= 63
+```
+
+### Workflow 3: the DeepSpeed switch
+
+In DeepSpeed, ZeRO is a configuration field. The DeepSpeed ZeRO tutorial (read 2026-12-24) shows `zero_optimization` with a `stage` value, and describes stage 1 as partitioning the optimizer state so that each process updates only its own partition, stage 2 as also keeping only the gradients that belong to that partition, and stage 3 as partitioning the 16-bit model parameters as well. A minimal fragment (not run here, because I did not run DeepSpeed on this Windows machine):
+
+```json
+{
+  "bf16": { "enabled": true },
+  "zero_optimization": { "stage": 2 }
+}
+```
+
+The FSDP2 equivalent is the code from the PyTorch tutorial, again not run on GPUs here: `for layer in model.layers: fully_shard(layer)` followed by `fully_shard(model)`, and then an ordinary training loop.
+
+---
+
+## Going deeper
+
+**The interleaved schedule.** Megatron-LM (section 2.2.2) lets each GPU hold `v` non-contiguous chunks of layers instead of one contiguous stage, so a forward-plus-backward of one micro-batch on one chunk takes `1/v` as long. The bubble time becomes `(p-1)(t_f + t_b)/v` and the bubble fraction `(1/v)(p-1)/m`: divided by `v`. It is not free: the paper states that the amount of communication also increases by a factor of `v`, and the schedule needs the number of micro-batches in a batch to be a multiple of `p`. With `p=4, m=16` and `v=2` the paper's formula gives `0.1875/2 = 0.094` of ideal time instead of `0.1875`. I did not simulate this schedule here; the numbers are the paper's formula.
+
+**Stages must be balanced.** The bubble formula assumes every stage takes the same time. Lab step 1 below slows one stage to twice the time and the idle share of the whole pipeline jumps from 0.2727 to 0.4737, because everyone waits for the slow stage. In real models the first stage may carry the embedding and the last the output head and the loss, so a stage boundary is a measured choice, not "divide the layers by `p`".
+
+**The micro-batch size has two jobs.** With global batch `B`, micro-batch size `b` and data-parallel degree `d`, `m = B / (b d)`. Shrinking `b` raises `m` and shrinks the bubble, but small matrices keep the Tensor Cores less busy. Megatron-LM's Takeaway #3 says the best micro-batch size depends on the throughput and memory characteristics of the model and on `p`, `d` and `B`. Lab step 4 shows the other side: raising `d` at a fixed global batch lowers `m`.
+
+**Activations are the other half of the memory.** GPipe (section 2.3) reduces peak activation memory with re-materialization, where each device stores only the activations at its partition boundary and recomputes the rest in the backward pass; the ZeRO paper puts the price of checkpointing at about 33 percent extra compute. The ZeRO paper also notes that for a GPT-like model with 100 billion parameters, batch size 32 still needs about 60 GB of activations even with checkpointing, so ZeRO-DP alone does not solve activation memory.
+
+**ZeRO-3 and FSDP are the same idea.** The ZeRO paper describes parameter partitioning and the extra all-gather in the backward pass (section 7.2.2): the forward pass gathers each partition's weights, uses and discards them, and the backward pass does so again, on top of the gradient reduce-scatter: 3 Ψ in total, 1.5 times the baseline. Do not rely on a number for how much that costs in time: it depends on whether the collectives overlap with computation on your cluster, so measure it.
+
+**Offload.** The DeepSpeed page describes ZeRO-Offload as offloading optimizer and gradient states to CPU memory within ZeRO-2, and ZeRO-Infinity as offloading to both CPU and NVMe. These trade GPU memory for transfer time over PCIe or the disk, so they help when you are short of memory and not when you are short of time.
+
+**How the three combine.** The Megatron-LM paper's Takeaway #1 says tensor parallelism should generally be used up to a degree equal to the number of GPUs in a server, and pipeline parallelism then scales across servers; data parallelism (plus ZeRO-1 or 2 over the replicas) uses the remaining GPUs. Takeaway #2 says to pick the total model-parallel size `t x p` so the parameters and intermediate data fit, and then use data parallelism for the rest.
+
+---
+
+## Hands-on lab: a slow stage, the cost of memory, the smallest cluster, a 3D layout
+
+**Goal.** Show with the simulator that one slow stage wrecks the pipeline, measure what 1F1B saves, find the smallest data-parallel degree at which each ZeRO stage fits, and score the pipeline bubble of every 3D layout of 64 GPUs.
+
+**Setup.** Save Program A as `pipeline_sim.py`. Steps 1 and 2 import it, so put them in the same folder (no Run button for steps that import a local file). Steps 3 and 4 are standard library only. All outputs below were produced by running the code on this machine, with Python 3.13.
+
+### Step 1: one slow stage
+
+```python
+from pipeline_sim import simulate, draw, bubble_formula
+
+p, m = 4, 8
+even = simulate(p, m, "gpipe", [1, 1, 1, 1], [2, 2, 2, 2])
+slow = simulate(p, m, "gpipe", [1, 1, 2, 1], [2, 2, 4, 2])       # stage 2 takes twice as long per micro-batch
+print("even stages (forward 1, backward 2 ticks each):")
+print(draw(even[3], even[0]))
+print(f"  makespan {even[0]}, idle {even[1]:.4f}, formula {bubble_formula(p, m):.4f}")
+print("\nstage 2 twice as slow:")
+print(draw(slow[3], slow[0]))
+print(f"  makespan {slow[0]}, idle {slow[1]:.4f}")
+useful = m * 3
+print(f"\nstage 0 busy {useful} of {slow[0]} ticks ({useful / slow[0]:.0%}); slow stage 2 busy {m * 6} of {slow[0]} ({m * 6 / slow[0]:.0%})")
+print(f"whole-pipeline idle share: {even[1]:.4f} with even stages, {slow[1]:.4f} with one slow stage")
+```
+
+```text
+even stages (forward 1, backward 2 ticks each):
   stage 0: 01234567.........aabbccddeeffgghh
   stage 1: .01234567......aabbccddeeffgghh..
   stage 2: ..01234567...aabbccddeeffgghh....
   stage 3: ...01234567aabbccddeeffgghh......
-  makespan 33 ticks, idle fraction 0.2727, max micro-batches held at once on one stage: 8
+  makespan 33, idle 0.2727, formula 0.2727
 
-1f1b: p=4, m=8  (digits = forward, letters = backward)
-  stage 0: 0123......aa4bb5cc6dd7ee.ff.gg.hh
-  stage 1: .012....aa3bb4cc5dd6ee7ff.gg.hh..
-  stage 2: ..01..aa2bb3cc4dd5ee6ff7gg.hh....
-  stage 3: ...0aa1bb2cc3dd4ee5ff6gg7hh......
-  makespan 33 ticks, idle fraction 0.2727, max micro-batches held at once on one stage: 4
+stage 2 twice as slow:
+  stage 0: 01234567...................aa..bb..cc..dd..ee..ff..gg..hh
+  stage 1: .01234567................aa..bb..cc..dd..ee..ff..gg..hh..
+  stage 2: ..0011223344556677...aaaabbbbccccddddeeeeffffgggghhhh....
+  stage 3: ....0.1.2.3.4.5.6.7aabbccddeeffgghh......................
+  makespan 57, idle 0.4737
 
+stage 0 busy 24 of 57 ticks (42%); slow stage 2 busy 48 of 57 (84%)
+whole-pipeline idle share: 0.2727 with even stages, 0.4737 with one slow stage
+```
+
+The slow stage is busy 84 percent of the time while stage 0 is busy 42 percent: the pipeline moves at the speed of its slowest stage. The makespan grows from 33 to 57 ticks, so the same hardware does the same work 73 percent slower. No amount of extra micro-batches fixes an unbalanced split; moving layers between stages does.
+
+### Step 2: what 1F1B saves
+
+```python
+from pipeline_sim import simulate
+
+print("peak micro-batches whose forward is done and backward is not, on the busiest stage")
+print(f"{'p':>3} {'m':>4} | {'GPipe idle':>10} {'held':>5} | {'1F1B idle':>10} {'held':>5}")
+for p in (4, 8):
+    for m in (8, 16, 32, 64):
+        _, ig, hg, _ = simulate(p, m, "gpipe")
+        _, io, ho, _ = simulate(p, m, "1f1b")
+        print(f"{p:>3} {m:>4} | {ig:>10.4f} {hg:>5} | {io:>10.4f} {ho:>5}")
+act_gb = 1.0
+print(f"\nif one micro-batch's activations on one stage are {act_gb:.0f} GB (assumed), p=4, m=16:")
+print(f"  GPipe holds {simulate(4, 16, 'gpipe')[2] * act_gb:.0f} GB, 1F1B holds {simulate(4, 16, '1f1b')[2] * act_gb:.0f} GB")
+for s in range(4):
+    print(f"  1F1B stage {s}: {4 - s} forward(s) done when its first backward starts (warm-up {4 - s - 1}, then one more F)")
+```
+
+```text
+peak micro-batches whose forward is done and backward is not, on the busiest stage
   p    m | GPipe idle  held |  1F1B idle  held
   4    8 |     0.2727     8 |     0.2727     4
   4   16 |     0.1579    16 |     0.1579     4
@@ -326,554 +654,204 @@ gpipe: p=4, m=8  (digits = forward, letters = backward)
   8   16 |     0.3043    16 |     0.3043     8
   8   32 |     0.1795    32 |     0.1795     8
   8   64 |     0.0986    64 |     0.0986     8
+
+if one micro-batch's activations on one stage are 1 GB (assumed), p=4, m=16:
+  GPipe holds 16 GB, 1F1B holds 4 GB
+  1F1B stage 0: 4 forward(s) done when its first backward starts (warm-up 3, then one more F)
+  1F1B stage 1: 3 forward(s) done when its first backward starts (warm-up 2, then one more F)
+  1F1B stage 2: 2 forward(s) done when its first backward starts (warm-up 1, then one more F)
+  1F1B stage 3: 1 forward(s) done when its first backward starts (warm-up 0, then one more F)
 ```
 
-### Step 4: ZeRO Per-GPU Memory Verified Against Paper Table 1
+The idle fractions of the two schedules are identical in every row, and the held micro-batches are `m` for GPipe and `min(m, p)` for 1F1B. At `p = 8, m = 8` both hold 8, because the pipeline is not deeper than it is wide. In the `p=4, m=16` case, if a micro-batch's activations on one stage took 1 GB (an assumed figure), GPipe would hold 16 GB and 1F1B 4 GB with no change in speed. The last four lines show why a stage near the front needs a longer warm-up: stage 0 has 4 forward passes done when its first backward starts and the last stage only 1.
+
+### Change one thing and predict
+
+You train a model with `p = 8` stages and `m = 32` micro-batches. A colleague proposes switching from GPipe to 1F1B "to speed it up". What happens to the idle share, to the activation memory per stage, and what would you change to actually shrink the idle share?
+
+<details>
+<summary>Answer</summary>
+
+The idle share stays `7/39 = 0.1795` (see the `p=8, m=32` row: 0.1795 for both schedules). Activation memory drops from 32 held micro-batches to 8, so 4 times lower per stage. To shrink the idle share you need more micro-batches (`m = 63` gets 10 percent), fewer stages, or the interleaved schedule with `v` chunks, which divides the bubble by `v` and multiplies the pipeline communication by `v`. 1F1B is a memory change, not a speed change.
+
+</details>
+
+### Step 3: the smallest cluster for each ZeRO stage
 
 ```python
-# Per-GPU memory for model states (parameters, gradients, optimizer states) under ZeRO-DP.
-# Formulas are from the ZeRO paper (Rajbhandari et al., 2019), section 5 / Figure 1:
-#   psi = number of parameters, K = optimizer-state bytes per parameter (12 for mixed-precision Adam),
-#   nd  = data-parallel degree.  2 bytes/param fp16 weights, 2 bytes/param fp16 gradients.
-PSI = 7.5e9
-K = 12
+# lab3.py - the smallest data-parallel degree at which each ZeRO stage fits, with room left for activations.
+import math
+
+K, CARD = 12, 80.0                                     # GB of one card (assumed), optimizer bytes per parameter
 
 
-def baseline(psi, nd):  return (2 + 2 + K) * psi                 # everything replicated
-def stage1(psi, nd):    return (2 + 2 + K / nd) * psi            # P_os:     optimizer states sharded
-def stage2(psi, nd):    return (2 + (2 + K) / nd) * psi          # P_os+g:   + gradients sharded
-def stage3(psi, nd):    return (2 + 2 + K) / nd * psi            # P_os+g+p: + parameters sharded
+def states_gb(psi, nd, stage):
+    if stage == 0: return (2 + 2 + K) * psi / 1e9
+    if stage == 1: return (2 + 2 + K / nd) * psi / 1e9
+    if stage == 2: return (2 + (2 + K) / nd) * psi / 1e9
+    return (2 + 2 + K) / nd * psi / 1e9
 
 
-# Table 1 of the paper, 7.5B-parameter column (GB): (P_os, P_os+g, P_os+g+p) per DP degree.
-paper = {1: (120, 120, 120), 4: (52.5, 41.3, 30), 16: (35.6, 21.6, 7.5),
-         64: (31.4, 16.6, 1.88), 256: (30.4, 15.4, 0.47), 1024: (30.1, 15.1, 0.12)}
+def min_nd(psi, stage, budget):
+    for nd in range(1, 100_000):
+        if states_gb(psi, nd, stage) <= budget:
+            return nd
+    return None                                        # there is a floor above the budget
 
-print(f"psi = {PSI / 1e9:.1f}B parameters, K = {K}  (GB = 10^9 bytes)\n")
-print(f"{'Nd':>5} | {'baseline DP':>11} | {'stage 1':>8} {'stage 2':>8} {'stage 3':>8} | within 0.06 GB of the paper's Table 1?")
-for nd, expected in paper.items():
-    row = (stage1(PSI, nd) / 1e9, stage2(PSI, nd) / 1e9, stage3(PSI, nd) / 1e9)
-    ok = all(abs(a - b) < 0.06 for a, b in zip(row, expected)) and abs(baseline(PSI, nd) / 1e9 - 120) < 1e-9
-    print(f"{nd:>5} | {baseline(PSI, nd) / 1e9:>8.1f} GB | {row[0]:>6.2f}GB {row[1]:>6.2f}GB {row[2]:>6.2f}GB | {ok}")
 
-print("\nreduction vs baseline at Nd = 64:",
-      f"stage 1 {baseline(PSI, 64) / stage1(PSI, 64):.1f}x,",
-      f"stage 2 {baseline(PSI, 64) / stage2(PSI, 64):.1f}x,",
-      f"stage 3 {baseline(PSI, 64) / stage3(PSI, 64):.1f}x")
-print("limits as Nd -> infinity: stage 1 -> 4x, stage 2 -> 8x, stage 3 -> unbounded (it scales with Nd)")
-print(f"  check with Nd=10^9: stage 1 {baseline(PSI, 1e9) / stage1(PSI, 1e9):.2f}x, stage 2 {baseline(PSI, 1e9) / stage2(PSI, 1e9):.2f}x")
-
-# Communication per training step, in multiples of psi (ZeRO paper, section 7)
-print("\ncommunication volume per step (multiples of psi): baseline DP 2, stage 1 2, stage 2 2, stage 3 3")
-
-# Another model: does it fit on 80 GB cards?
-print("\n70B parameters on 64 x 80 GB GPUs (states only):")
-for name, f in (("baseline DP", baseline), ("stage 1", stage1), ("stage 2", stage2), ("stage 3", stage3)):
-    gb = f(70e9, 64) / 1e9
-    print(f"  {name:<12} {gb:>8.1f} GB per GPU  fits in 80 GB: {gb <= 80}")
+for psi in (7e9, 13e9, 70e9):
+    for act in (0.0, 20.0):                            # GB kept free for activations and buffers
+        budget = CARD - act
+        found = {f"ZeRO-{s}" if s else "plain DP": min_nd(psi, s, budget) for s in range(4)}
+        print(f"{psi / 1e9:>4.0f}B, {act:>4.0f} GB reserved -> smallest Nd: {found}")
+print("\nstage floors (GB): stage 1 -> 4*psi, stage 2 -> 2*psi; 70B: ",
+      f"{4 * 70:.0f} GB and {2 * 70:.0f} GB, against a {CARD:.0f} GB card")
+print("closed form for stage 3: Nd >= 16*psi / budget; for 70B and 80 GB:", math.ceil(16 * 70 / 80))
 ```
 
-**Verified Output:**
 ```text
-psi = 7.5B parameters, K = 12  (GB = 10^9 bytes)
+   7B,    0 GB reserved -> smallest Nd: {'plain DP': None, 'ZeRO-1': 2, 'ZeRO-2': 2, 'ZeRO-3': 2}
+   7B,   20 GB reserved -> smallest Nd: {'plain DP': None, 'ZeRO-1': 3, 'ZeRO-2': 3, 'ZeRO-3': 2}
+  13B,    0 GB reserved -> smallest Nd: {'plain DP': None, 'ZeRO-1': 6, 'ZeRO-2': 4, 'ZeRO-3': 3}
+  13B,   20 GB reserved -> smallest Nd: {'plain DP': None, 'ZeRO-1': 20, 'ZeRO-2': 6, 'ZeRO-3': 4}
+  70B,    0 GB reserved -> smallest Nd: {'plain DP': None, 'ZeRO-1': None, 'ZeRO-2': None, 'ZeRO-3': 14}
+  70B,   20 GB reserved -> smallest Nd: {'plain DP': None, 'ZeRO-1': None, 'ZeRO-2': None, 'ZeRO-3': 19}
 
-   Nd | baseline DP |  stage 1  stage 2  stage 3 | within 0.06 GB of the paper's Table 1?
-    1 |    120.0 GB | 120.00GB 120.00GB 120.00GB | True
-    4 |    120.0 GB |  52.50GB  41.25GB  30.00GB | True
-    16 |    120.0 GB |  35.62GB  21.56GB   7.50GB | True
-    64 |    120.0 GB |  31.41GB  16.64GB   1.88GB | True
-   256 |    120.0 GB |  30.35GB  15.41GB   0.47GB | True
-  1024 |    120.0 GB |  30.09GB  15.10GB   0.12GB | True
-
-reduction vs baseline at Nd = 64: stage 1 3.8x, stage 2 7.2x, stage 3 64.0x
-limits as Nd -> infinity: stage 1 -> 4x, stage 2 -> 8x, stage 3 -> unbounded (it scales with Nd)
-  check with Nd=10^9: stage 1 4.00x, stage 2 8.00x
-
-communication volume per step (multiples of psi): baseline DP 2, stage 1 2, stage 2 2, stage 3 3
-
-70B parameters on 64 x 80 GB GPUs (states only):
-  baseline DP    1120.0 GB per GPU  fits in 80 GB: False
-  stage 1         293.1 GB per GPU  fits in 80 GB: False
-  stage 2         155.3 GB per GPU  fits in 80 GB: False
-  stage 3          17.5 GB per GPU  fits in 80 GB: True
+stage floors (GB): stage 1 -> 4*psi, stage 2 -> 2*psi; 70B:  280 GB and 140 GB, against a 80 GB card
+closed form for stage 3: Nd >= 16*psi / budget; for 70B and 80 GB: 14
 ```
 
-> [!NOTE]
-> The $N_d = 64$ row matches the paper's Figure 1 example (`120 GB` $\to$ `31.4 GB` $\to$ `16.6 GB` $\to$ `1.88 GB`, rounded to `1.9 GB` in running text). On `64 x 80 GB` GPUs for a `70B` model, only ZeRO-3 (`17.5 GB`) fits even for states alone.
+`None` means no number of GPUs works: at 7B plain DP needs 112 GB of states per GPU, and for 70B stages 1 and 2 have floors of 280 GB and 140 GB, above any 80 GB budget. Only stage 3 gets 70B under 80 GB, from 14 GPUs (16 x 70 / 80), or 19 GPUs once 20 GB are reserved for activations and buffers. The 13B row shows how fast the bill grows when you reserve room: ZeRO-1 goes from 6 to 20 GPUs when 20 GB are held back, ZeRO-3 from 3 to 4.
 
-### Step 5: Sharding the Optimizer Leaves Math Bit-for-Bit Unchanged
+### Step 4: score the 3D layouts of 64 GPUs
 
 ```python
-import numpy as np
+# lab4.py - list the 3D layouts t x p x d = G and score the pipeline bubble of each.
+G, LAYERS = 64, 80                  # GPUs, transformer layers (a constructed model)
+GLOBAL_BATCH, MICRO = 512, 2        # sequences per optimizer step, sequences per micro-batch
+TP_MAX = 8                          # tensor parallelism stays inside one server of 8 GPUs (Megatron takeaway #1)
 
-rng = np.random.default_rng(0)
-N_PARAMS, WORLD, STEPS = 1000, 4, 50
-LR, B1, B2, EPS = 0.05, 0.9, 0.999, 1e-8
-target = rng.standard_normal(N_PARAMS)
-theta0 = np.zeros(N_PARAMS)
-noise = rng.standard_normal((STEPS, WORLD, N_PARAMS)) * 0.1      # each rank sees different data -> different gradient
-
-
-def local_gradient(theta, step, rank):                           # gradient of 0.5*|theta-target|^2 plus per-rank noise
-    return (theta - target) + noise[step, rank]
-
-
-def adam_update(theta, g, m, v, t):                              # element-wise Adam; works on any slice
-    m[:] = B1 * m + (1 - B1) * g
-    v[:] = B2 * v + (1 - B2) * g * g
-    return theta - LR * (m / (1 - B1 ** t)) / (np.sqrt(v / (1 - B2 ** t)) + EPS)
-
-
-# --- Plain data parallelism: every rank keeps full theta, full m, full v; gradients all-reduced (averaged).
-theta_dp = [theta0.copy() for _ in range(WORLD)]
-m_dp = [np.zeros(N_PARAMS) for _ in range(WORLD)]
-v_dp = [np.zeros(N_PARAMS) for _ in range(WORLD)]
-for step in range(STEPS):
-    g_avg = np.mean([local_gradient(theta_dp[r], step, r) for r in range(WORLD)], axis=0)
-    for r in range(WORLD):
-        theta_dp[r] = adam_update(theta_dp[r], g_avg, m_dp[r], v_dp[r], step + 1)
-
-# --- ZeRO stage 1/2 style: rank r owns shard r of the optimizer state (m, v) and of the gradient.
-shards = np.array_split(np.arange(N_PARAMS), WORLD)
-theta_z = [theta0.copy() for _ in range(WORLD)]                  # parameters still replicated (stage 1/2)
-m_z = [np.zeros(len(s)) for s in shards]                         # only 1/WORLD of the Adam state per rank
-v_z = [np.zeros(len(s)) for s in shards]
-for step in range(STEPS):
-    grads = [local_gradient(theta_z[r], step, r) for r in range(WORLD)]
-    new_shards = []
-    for r, idx in enumerate(shards):
-        g_shard = np.mean([g[idx] for g in grads], axis=0)       # reduce-scatter: rank r gets ONLY its shard, averaged
-        new_shards.append(adam_update(theta_z[r][idx], g_shard, m_z[r], v_z[r], step + 1))
-    full = np.empty(N_PARAMS)
-    for idx, piece in zip(shards, new_shards):                   # all-gather: everyone receives every updated shard
-        full[idx] = piece
-    theta_z = [full.copy() for _ in range(WORLD)]
-
-print("plain DP: all ranks identical      :", all(np.array_equal(theta_dp[0], t) for t in theta_dp))
-print("ZeRO-style: all ranks identical    :", all(np.array_equal(theta_z[0], t) for t in theta_z))
-print("max |ZeRO-style - plain DP|        :", f"{np.abs(theta_z[0] - theta_dp[0]).max():.2e}")
-print("mean |theta - target|, start -> end :", f"{np.abs(theta0 - target).mean():.3f} -> {np.abs(theta_dp[0] - target).mean():.3f}")
-print(f"Adam state per rank (m + v), plain DP : {m_dp[0].size + v_dp[0].size:,} numbers")
-print(f"Adam state per rank (m + v), ZeRO-style: {m_z[0].size + v_z[0].size:,} numbers")
+print(f"G={G}, layers={LAYERS}, global batch={GLOBAL_BATCH}, micro-batch={MICRO}")
+print(f"{'t':>2} {'p':>3} {'d':>3} | {'layers/stage':>12} {'m = B/(b*d)':>12} {'bubble':>8}")
+for t in (1, 2, 4, 8):
+    for p in (1, 2, 4, 8, 16):
+        if G % (t * p):
+            continue
+        d = G // (t * p)
+        if LAYERS % p or t > TP_MAX or GLOBAL_BATCH % (MICRO * d):
+            continue
+        m = GLOBAL_BATCH // (MICRO * d)
+        print(f"{t:>2} {p:>3} {d:>3} | {LAYERS // p:>12} {m:>12} {(p - 1) / (m + p - 1):>8.4f}")
 ```
 
-**Verified Output:**
 ```text
-plain DP: all ranks identical      : True
-ZeRO-style: all ranks identical    : True
-max |ZeRO-style - plain DP|        : 0.00e+00
-mean |theta - target|, start -> end : 0.777 -> 0.056
-Adam state per rank (m + v), plain DP : 2,000 numbers
-Adam state per rank (m + v), ZeRO-style: 500 numbers
+G=64, layers=80, global batch=512, micro-batch=2
+ t   p   d | layers/stage  m = B/(b*d)   bubble
+ 1   1  64 |           80            4   0.0000
+ 1   2  32 |           40            8   0.1111
+ 1   4  16 |           20           16   0.1579
+ 1   8   8 |           10           32   0.1795
+ 1  16   4 |            5           64   0.1899
+ 2   1  32 |           80            8   0.0000
+ 2   2  16 |           40           16   0.0588
+ 2   4   8 |           20           32   0.0857
+ 2   8   4 |           10           64   0.0986
+ 2  16   2 |            5          128   0.1049
+ 4   1  16 |           80           16   0.0000
+ 4   2   8 |           40           32   0.0303
+ 4   4   4 |           20           64   0.0448
+ 4   8   2 |           10          128   0.0519
+ 4  16   1 |            5          256   0.0554
+ 8   1   8 |           80           32   0.0000
+ 8   2   4 |           40           64   0.0154
+ 8   4   2 |           20          128   0.0229
+ 8   8   1 |           10          256   0.0266
 ```
 
-Final parameters match bit-for-bit (`0.00e+00`) because Adam acts elementwise. Global cross-tensor operations like global gradient-norm clipping need one small scalar all-reduce across shards.
+At a fixed global batch, a larger `d` leaves fewer micro-batches per pipeline (`m = B/(b d)`), so for the same `p` the bubble grows with `d`. Spending GPUs on tensor parallelism instead of data parallelism keeps `m` large: `t=8, p=4, d=2` has a bubble of 0.0229 while `t=1, p=4, d=16` has 0.1579. The table scores only the bubble. It does not know the cost of tensor-parallel all-reduces, the activation memory or the link speeds, so it can rule out layouts, not choose one.
 
-### Step 6: DeepSpeed ZeRO & PyTorch FSDP2 Production Skeleton (Not Executed Above)
+### Stretch
 
-```python
-# DeepSpeed: ZeRO is a config switch.  ds_config.json fragment (the stage field is the one
-# used in DeepSpeed's ZeRO tutorial):
-#   { "zero_optimization": { "stage": 2 } }          # 1, 2 or 3
+Extend `schedule_ops` with an interleaved schedule of `v = 2` chunks per stage and check whether the simulated idle share matches `(1/v)(p-1)/m` of ideal time for `p=4, m=16`. Decide for yourself how a chunk's dependency on the chunk before it should be modelled. No solution is given.
 
-# PyTorch FSDP2, following PyTorch's FSDP tutorial.  Launch: torchrun --nproc_per_node=8 train.py
-import torch
-import torch.distributed as dist
-from torch.distributed.fsdp import fully_shard
+### What you should have noticed
 
-dist.init_process_group("nccl")
-model = Transformer(...)                 # placeholder: any model with a list of blocks, model.layers
-for layer in model.layers:
-    fully_shard(layer)                   # shard each block: gathered just before it runs, freed after
-fully_shard(model)                       # then the root, which covers the remaining parameters
-opt = torch.optim.AdamW(model.parameters(), lr=3e-4)    # the optimizer sees only this rank's shards
-# the training loop is the ordinary one: loss.backward(); opt.step(); opt.zero_grad()
-```
+The bubble depends on `p` and `m` only, and a slow stage or a small `m` raise it; 1F1B changes the memory and nothing else; ZeRO's memory formulas match the paper cell for cell, and sharding the optimizer does not change a single parameter value. In the FSDP2 run the sharding was exactly a quarter per rank, and wrapping only the root put the whole model back in memory at once.
 
 ---
 
-## 4. Production War Story Post-Mortem: 70B Root-Only FSDP OOM & 46.7% Pipeline Bubble Stall
+## Operational Validation Checkpoints
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (70B Pre-Training Job Crash-Looping on Startup + $46.7\%$ Idle GPU Cluster) |
-| **Detection / Resolution Time** | Immediate crash on FSDP run / Fixed root-wrapping in 20 minutes, resolved 1F1B bubble misconfiguration in 1 hour |
-| **Impact** | 64x 80 GB A100 GPUs ($\$150/\text{hr}$) failed at step 0 with `CUDA out of memory`; fallback PP=8 run left nearly half the GPUs idle due to $m=8$ |
+<details>
+<summary><b>Checkpoint 1: An FSDP2 job uses almost as much memory on the first forward as plain DDP did</b></summary>
 
-### What Happened
+**Situation.** You switched a training script from DDP to FSDP2, expecting the parameter memory per GPU to fall to `1/N_d`, but the memory right after the first forward pass is close to the DDP number.
 
-An infrastructure team attempted to launch a 70B parameter training run across 64 x 80 GB A100 GPUs ($N_d = 64$). First, they chose PyTorch FSDP2 (`fully_shard`) expecting the model states to take `17.5 GB/GPU`. However, a refactor wrapped **only the top-level root module** (`fully_shard(model)`) and skipped wrapping individual `model.layers` transformer blocks. On the very first forward pass, FSDP all-gathered all 70B BF16 parameters (`140 GB`) simultaneously into every GPU's 80 GB VRAM, crashing immediately.
+**Question.** What do you check first?
 
-While debugging FSDP, they fell back to a 3D setup with `TP=1, PP=8, DP=8` using 1F1B pipelining and `m = 8` micro-batches. Engineers assumed switching from GPipe to 1F1B would cut the pipeline bubble, only to watch GPU utilization sit near $53\%$—matching $(p-1)/(m+p-1) = 7/15 = 46.7\%$ idle bubble.
-
-**Part 1: FSDP2 Root-Only Wrapping OOM**
-
-```mermaid
-sequenceDiagram
-    participant Script as Launcher (64x A100)
-    participant FSDP as FSDP2 Root Wrapper
-    participant CUDA as GPU VRAM (80 GB)
-
-    Script->>FSDP: fully_shard(model) skips model.layers
-    FSDP->>CUDA: All-Gathers all 70B BF16 (140 GB) at layer 0
-    CUDA-->>Script: CUDA OutOfMemoryError at step 0
-```
-
-**Part 2: Fallback 1F1B Pipeline Bubble**
-
-```mermaid
-sequenceDiagram
-    participant Script as Launcher
-    participant Pipe as 1F1B Pipeline (p=8, m=8)
-
-    Script->>Pipe: Expects 1F1B to shrink bubble vs GPipe
-    Pipe->>Pipe: Caps activations at p=8, bubble = 7/15 (46.7%)
-    Pipe-->>Script: 53.3% efficiency until m scales to 64
-```
-
-### Root Cause Analysis
-
-1. **Root-only FSDP wrapping defeats layer-by-layer freeing:** When `fully_shard` is applied only to the root `model`, FSDP treats all 80 Transformer layers as one monolithic unit—all-gathering all `140 GB` of parameters before layer 0 and holding them until the end of the backward pass.
-2. **Misunderstanding 1F1B vs. bubble size:** Switching GPipe to 1F1B caps peak held activations at $p$ micro-batches instead of $m$, leaving the pipeline idle fraction $\frac{p-1}{m+p-1}$ completely unchanged. With $p=8$ and $m=8$, $46.7\%$ of GPU cycles were guaranteed to sit empty.
-
-### The Fix & Architectural Hardening
-
-- Applied `fully_shard(layer)` to every `TransformerBlock` **before** calling `fully_shard(model)` on the root, keeping transient full-weight materialization to a single block (~`1.75 GB` instead of `140 GB`) and total per-GPU states near `17.5 GB`.
-- For the hybrid 3D run (`TP=8, PP=4, DP=2` or `PP=8`), enforced a pre-flight validation rule requiring $m \ge 8p$ (e.g., `m = 64` at `p = 8`, dropping the bubble under $10\%$) alongside activation checkpointing and 1F1B to bound activation memory.
-
----
-
-## 5. Multi-Language Production Implementation: 3D Parallelism, Bubble & ZeRO Planners
-
-````carousel
-```go
-package parallelism
-
-import "fmt"
-
-type ZeroMemoryReport struct {
-	BaselineGB float64
-	Zero1GB    float64
-	Zero2GB    float64
-	Zero3GB    float64
-	BubbleFrac float64
-}
-
-// Plan3D computes per-GPU model-state memory (GB = 10^9 bytes) across ZeRO stages
-// and the flushed pipeline bubble fraction (p-1)/(m+p-1).
-func Plan3D(params float64, tp, pp, dp, microBatches int) ZeroMemoryReport {
-	// Effective parameters owned per stage-and-TP slice
-	localPsi := params / float64(tp*pp)
-	k := 12.0 // FP32 master weights + Adam momentum + Adam variance
-	nd := float64(dp)
-	gb := 1e9
-
-	return ZeroMemoryReport{
-		BaselineGB: (4.0 + k) * localPsi / gb,
-		Zero1GB:    (4.0 + k/nd) * localPsi / gb,
-		Zero2GB:    (2.0 + (2.0+k)/nd) * localPsi / gb,
-		Zero3GB:    ((4.0 + k) / nd) * localPsi / gb,
-		BubbleFrac: float64(pp-1) / float64(microBatches+pp-1),
-	}
-}
-
-func Example70B() string {
-	r := Plan3D(70e9, 1, 1, 64, 1)
-	return fmt.Sprintf("70B DP=64 -> DP=%.1fGB, Z1=%.1fGB, Z2=%.1fGB, Z3=%.1fGB",
-		r.BaselineGB, r.Zero1GB, r.Zero2GB, r.Zero3GB)
-}
-```
-<!-- slide -->
-```typescript
-export interface ScheduleSummary {
-  kind: "gpipe" | "1f1b";
-  stages: number;
-  microBatches: number;
-  bubbleFraction: number;
-  peakHeldMicroBatches: number;
-  needsMoreMicroBatchesWarning: boolean;
-}
-
-export class PipelinePlanner {
-  public static analyze(
-    kind: "gpipe" | "1f1b",
-    stages: number,
-    microBatches: number
-  ): ScheduleSummary {
-    const bubbleFraction = (stages - 1) / (microBatches + stages - 1);
-    const peakHeldMicroBatches =
-      kind === "gpipe" ? microBatches : Math.min(stages, microBatches);
-
-    return {
-      kind,
-      stages,
-      microBatches,
-      bubbleFraction: Number(bubbleFraction.toFixed(4)),
-      peakHeldMicroBatches,
-      needsMoreMicroBatchesWarning: microBatches < 4 * stages,
-    };
-  }
-
-  public static minMicroBatchesForMaxBubble(stages: number, maxBubble: number): number {
-    // Solve (p - 1) / (m + p - 1) <= maxBubble  =>  m >= (p - 1)*(1 - maxBubble)/maxBubble
-    return Math.ceil(((stages - 1) * (1 - maxBubble)) / maxBubble);
-  }
-}
-```
-<!-- slide -->
-```python
-"""Production PyTorch FSDP2 (fully_shard per block + root) and DeepSpeed config builder."""
-
-import torch
-import torch.nn as nn
-from torch.distributed.fsdp import MixedPrecisionPolicy, fully_shard
-
-
-def wrap_model_fsdp2(model: nn.Module) -> nn.Module:
-    """Wraps every transformer block individually BEFORE root wrapping so FSDP2
-    all-gathers and frees weights one block at a time instead of OOMing."""
-    mp_policy = MixedPrecisionPolicy(
-        param_dtype=torch.bfloat16,
-        reduce_dtype=torch.float32,
-    )
-    if not hasattr(model, "layers"):
-        raise AttributeError("Expected model.layers sequence of transformer blocks")
-
-    for block in model.layers:
-        fully_shard(block, mp_policy=mp_policy)
-
-    # Root module wraps remaining embeddings / LM head parameters
-    fully_shard(model, mp_policy=mp_policy)
-    return model
-
-
-def build_deepspeed_zero_config(stage: int, micro_batch: int, grad_accum: int) -> dict:
-    assert stage in (1, 2, 3)
-    return {
-        "train_micro_batch_size_per_gpu": micro_batch,
-        "gradient_accumulation_steps": grad_accum,
-        "bf16": {"enabled": True},
-        "zero_optimization": {"stage": stage},
-    }
-```
-<!-- slide -->
-```csharp
-using System;
-
-namespace DistributedTraining;
-
-public static class ZeroMemoryEstimator
-{
-    public record ZeroBreakdown(double BaselineGb, double Stage1Gb, double Stage2Gb, double Stage3Gb);
-
-    /// <summary>
-    /// Computes per-GPU model-state memory (GB = 10^9 bytes) under ZeRO stages 1-3
-    /// for mixed-precision Adam (2B weights, 2B grads, 12B optimizer states).
-    /// </summary>
-    public static ZeroBreakdown Compute(double numParams, int dpDegree)
-    {
-        const double k = 12.0;
-        const double gb = 1e9;
-
-        double baseline = (2.0 + 2.0 + k) * numParams / gb;
-        double stage1 = (2.0 + 2.0 + k / dpDegree) * numParams / gb;
-        double stage2 = (2.0 + (2.0 + k) / dpDegree) * numParams / gb;
-        double stage3 = ((2.0 + 2.0 + k) / dpDegree) * numParams / gb;
-
-        return new ZeroBreakdown(
-            Math.Round(baseline, 2),
-            Math.Round(stage1, 2),
-            Math.Round(stage2, 2),
-            Math.Round(stage3, 2));
-    }
-}
-```
-````
-
----
-
-## 6. Practical Hands-On Verification CLI Workflows
-
-### Verification 1: ZeRO Table 1 Parity & Pipeline Bubble Solver (CLI)
-
-Run this one-liner to verify the exact ZeRO-3 minimum $N_d$ for 70B on 80 GB GPUs, the 7.5B Table 1 row at $N_d=64$, and the 10%-bubble micro-batch threshold for $p=8$:
-
-```bash
-python -c "
-psi_7_5, psi_70, k, nd = 7.5e9, 70e9, 12, 64
-print('7.5B @ Nd=64 (GB):',
-      round((4+k)*psi_7_5/1e9, 2),
-      round((4+k/nd)*psi_7_5/1e9, 2),
-      round((2+(2+k)/nd)*psi_7_5/1e9, 2),
-      round((4+k)/nd*psi_7_5/1e9, 2))
-min_nd_70b = next(n for n in range(1, 256) if (4+k)*psi_70/n/1e9 <= 80)
-print('70B ZeRO-3 min Nd for <= 80 GB:', min_nd_70b, '-> GB/GPU:', round((4+k)*psi_70/min_nd_70b/1e9, 2))
-p = 8
-m_10pct = next(m for m in range(1, 1000) if (p-1)/(m+p-1) <= 0.10)
-print(f'p={p}: min m for <=10% bubble is {m_10pct} (bubble={(p-1)/(m_10pct+p-1):.4f})')
-"
-```
-
-**Expected Output:**
-```text
-7.5B @ Nd=64 (GB): 120.0 31.41 16.64 1.88
-70B ZeRO-3 min Nd for <= 80 GB: 14 -> GB/GPU: 80.0
-p=8: min m for <=10% bubble is 63 (bubble=0.1000)
-```
-
-### Hands-On Practice Exercises
-
-#### 1. How many micro-batches for a 10% bubble?
-With $p = 8$ stages, how many micro-batches does the GPipe schedule need for at most $10\%$ idle time? Check it with `simulate` from Step 1.
-
-<details><summary>Answer</summary>
-
-$(p-1)/(m+p-1) \le 0.1$ gives $7 / (m + 7) \le 0.1$, so **$m \ge 63$**. At $m = 63$ the idle share is exactly `7/70 = 10%`. Call `simulate(8, 63, "gpipe")[1]` to confirm (`0.1000`). Compare Step 2's output: even $m = 64$ leaves about `9.9%` at $p = 8$.
+**Answer.** Whether `fully_shard` was applied to the individual blocks before the root. In the lab's `root-only` run the number of un-sharded parameters at the start of every block was the full 131,072, as against 32,768 with each block wrapped. Print which modules are `FSDPModule` instances, count them against the number of transformer blocks, and compare the un-sharded numbers as the lab does. The fix is the order from the PyTorch tutorial: each layer first, then the root.
 
 </details>
 
-#### 2. Which ZeRO stage can ever fit a 70B model on 80 GB cards?
-Using the formulas in Step 4: for a 70B-parameter model, what is the smallest data-parallel degree at which ZeRO-3 fits the model states in `80 GB`? Can ZeRO-2 ever fit, however many GPUs you use?
+<details>
+<summary><b>Checkpoint 2: A pipeline job's GPUs show 55 percent utilization after you doubled the number of micro-batches</b></summary>
 
-<details><summary>Answer</summary>
+**Situation.** `p = 8` stages, `m` doubled from 8 to 16, utilization improved less than you expected.
 
-ZeRO-3 needs `16 x 70 GB / N_d <= 80 GB`, so **$N_d \ge 1120 / 80 = 14$**. (At $N_d = 64$ the script gives `17.5 GB`.) ZeRO-2 keeps the 16-bit parameters on every GPU: $2\Psi = 140\,\text{GB}$, which already exceeds `80 GB`, so **no number of GPUs can make ZeRO-2 fit**. ZeRO-1 is worse still (its floor is $4\Psi = 280\,\text{GB}$). Only stage 3 (or combining with tensor/pipeline parallelism) reduces the parameter term. States only: activations are extra.
+**Question.** What do the formulas say should happen, and what do you measure?
 
-</details>
-
-#### 3. Price the memory saving of 1F1B
-At $p = 4$ and $m = 16$, suppose one micro-batch's activations on one stage take `1 GB`. What does stage 0 hold at its peak under GPipe versus 1F1B, and what happens to the idle fraction?
-
-<details><summary>Answer</summary>
-
-Step 3's table gives `held = 16` for GPipe and `held = 4` for 1F1B, so **`16 GB` versus `4 GB`**, with the **same idle fraction (`0.1579`)** in both. 1F1B is a memory optimization, not a speed one.
+**Answer.** From the table in Program A: `p=8, m=8` idles `0.4667`, `p=8, m=16` idles `0.3043`: a utilization gain from 53.3 to 69.6 percent if the stages are balanced. If the measured gain is smaller, suspect one slow stage (lab step 1: one stage twice as slow cuts the pipeline to 84 percent busy on that stage and about half on the others), or a micro-batch so small that the kernels lose efficiency (Megatron-LM takeaway #3). Measure the per-stage time of a forward and backward pass for each stage before changing `m` again.
 
 </details>
 
-#### 4. Convert between bubble definitions
-A paper says the bubble is `(p - 1) / m` of ideal time. For $p = 4$ and $m = 16$, what idle share of the whole timeline is that? Compare with the table in Step 2.
+<details>
+<summary><b>Checkpoint 3: ZeRO-2 or ZeRO-3 for a 13B model on eight cards</b></summary>
 
-<details><summary>Answer</summary>
+**Situation.** The constructed case of section 2: 13B, 8 GPUs, 80 GB each.
 
-$x = 3/16 = 0.1875$; as a share of the timeline it is $x / (1 + x) = 0.1875 / 1.1875 = 0.1579$, which equals `3/19` and matches the `p = 4, m = 16` row (`0.1579`).
+**Question.** What do you compare, and what could make you choose the other one?
 
-</details>
-
-### Independent Project: 3D Parallelism Cluster Planner
-
-Build a **parallelism planner** in Python, with no starting code. Inputs: parameter count, number of layers, hidden size, number of GPUs $G$, GPU memory, and a global batch size. Enumerate every factorization $G = t \times p \times d$ (tensor, pipeline, data degrees) and, for each, report:
-
-1. Per-GPU model-state memory under each ZeRO stage applied across the data-parallel dimension (state your assumption about how tensor and pipeline parallelism divide the parameters), and whether it fits.
-2. The micro-batch count $m$ implied by your global batch and per-GPU micro-batch size, and the pipeline bubble $(p-1)/(m+p-1)$.
-3. A tensor-parallel communication-to-compute estimate from [Module 10](../10-model-and-tensor-parallelism/README.md)'s method, flagging configurations whose tensor-parallel group is larger than one server.
-
-Validate the planner by reproducing the ZeRO paper's `7.5B / N_d = 64` numbers, and by checking its bubble numbers against the simulator from Step 1. Finish with a short written recommendation for one model size of your choice, listing every assumption.
-
----
-
-## 7. Common Mistakes & Troubleshooting
-
-- **Too few micro-batches and a pipeline that sits idle.** Symptom: throughput far below the single-stage rate. Check $m$ against $p$; Step 2 shows $m = 4, p = 8$ idles `64%` of the time.
-- **Expecting 1F1B to be faster.** It has the exact same idle fraction; the benefit is lower activation memory (`p` held instead of `m`, Step 3).
-- **Reading ZeRO memory as total memory and still hitting out-of-memory errors.** The numbers cover parameters, gradients, and optimizer states only; activations and buffers come on top.
-- **Choosing ZeRO-2 for a model whose 16-bit weights alone exceed GPU memory.** Stage 2 keeps full parameters on every GPU ($2\Psi$ floor); you need ZeRO-3 / FSDP or model splitting.
-- **Wrapping only the root module in FSDP.** Apply `fully_shard` to each submodule (`model.layers`) *before* wrapping the root `model`, so parameters are gathered layer by layer rather than all at once.
-- **Mixing up bubble definitions.** `(p - 1)/m` and `(p - 1)/(m + p - 1)` are both valid conventions; verify whether the denominator is ideal time or total timeline makespan.
-
----
-
-## 8. Operational Validation Checkpoints & Interview Prep
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing Why FSDP2 OOMs Immediately on Layer 0</strong></summary>
-
-If `fully_shard(model)` uses near-identical VRAM to plain DDP on the first forward pass, inspect whether submodules (`model.layers`) were individually wrapped prior to wrapping the root module; root-only wrapping forces FSDP to all-gather 100% of weights simultaneously instead of streaming one block at a time.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Why Doubling Micro-Batches Helped Pipeline Efficiency Only Under 1F1B</strong></summary>
-
-Increasing micro-batches from `m=8` to `m=32` at `p=8` shrinks the bubble from `46.7%` to `17.95%`, but under GPipe it quadruples activation VRAM (`32x` held micro-batches) and triggers OOM; 1F1B keeps peak held activations flat at `p=8` micro-batches regardless of how large `m` grows.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Choosing Between ZeRO-2 and ZeRO-3 for a 13B Model on 8 x 80 GB GPUs</strong></summary>
-
-For a 13B model ($208\text{ GB}$ states, $26\text{ GB}$ BF16 parameters) on $8 \times 80\text{ GB}$ GPUs ($N_d=8$): ZeRO-2 takes $26 + (26 + 156)/8 = 48.75\text{ GB/GPU}$ for states (leaving tight room for activations), whereas ZeRO-3 drops states to $208/8 = 26.0\text{ GB/GPU}$ at $1.5\times$ communication (`3*psi` vs `2*psi`). Choosing ZeRO-2 + activation checkpointing avoids the extra parameter all-gathers if activations fit; otherwise ZeRO-3/FSDP wins.
-
-</details>
-
-### Checkpoint Quiz
-
-1. In the GPipe schedule with $p$ stages and $m$ micro-batches, how many time slots does the forward phase take, and why?
-2. Why does increasing $m$ shrink the bubble, and what does it cost?
-3. What does 1F1B change and what does it leave alone?
-4. What is sharded at ZeRO stages 1, 2, and 3?
-5. Why does stage 3 cost 1.5x the communication while stages 1 and 2 cost nothing extra?
-
-<details><summary>Answers</summary>
-
-1. `m + p - 1`: the first micro-batch needs $p$ slots to traverse the stages and each of the other $m-1$ follows one slot behind.
-2. The fixed `p - 1` slots of fill and drain are spread over more useful work (idle share `(p - 1) / (m + p - 1)`); costs are smaller micro-batches and, in the all-forward schedule, more activations held at once.
-3. It changes the order so at most $p$ micro-batches are in flight (lower activation memory); the bubble and the total time are unchanged.
-4. Optimizer states; plus gradients; plus parameters (cumulative).
-5. Baseline DP moves $2\Psi$ (reduce-scatter plus all-gather inside the all-reduce). Stages 1–2 replace that with a reduce-scatter of gradients plus an all-gather of updated parameters: also $2\Psi$. Stage 3 adds a parameter all-gather in the forward and another in the backward pass: $3\Psi$ in total.
-
-</details>
-
-> [!TIP]
-> **Self-Verification Checklist**
-> - [ ] I can derive `(p - 1)/(m + p - 1)` and state what each term means.
-> - [ ] I can say what 1F1B changes and what it does not.
-> - [ ] I can compute per-GPU model-state memory for ZeRO stages 1, 2, and 3 from $\Psi$, $K$, and $N_d$.
-> - [ ] I can state the communication volume of each stage relative to plain data parallelism.
-> - [ ] I can explain FSDP as PyTorch's ZeRO-3-style sharding and say what it gathers and when.
-
-### Interview Practice Questions
-
-> **Question 1:** Derive the pipeline bubble. What can you do about it?
-
-<details><summary>What a strong answer covers</summary>
-
-- $p$ stages, $m$ micro-batches: fill and drain cost `p - 1` slots each way, total `(m + p - 1)(t_f + t_b)`, useful `m(t_f + t_b)`, idle share `(p - 1)/(m + p - 1)`; independent of `t_b / t_f`.
-- Remedies: more micro-batches ($m \gg p$; mention the smaller-micro-batch efficiency and activation-memory costs), interleaved stages (divides the bubble by chunks per GPU, more communication), fewer stages.
-- 1F1B reduces activation memory, not the bubble. Mentions the `(p - 1)/m` convention difference.
-
-</details>
-
-> **Question 2:** Explain ZeRO stages 1, 2 and 3: what is sharded, what is the memory per GPU, and what does it cost?
-
-<details><summary>What a strong answer covers</summary>
-
-- Cumulative sharding of optimizer states, then gradients, then parameters across data-parallel ranks; formulas `(4 + K/N_d) * psi`, `2 * psi + (2 + K) * psi / N_d`, `(2 + 2 + K) * psi / N_d` with $K = 12$ for mixed-precision Adam.
-- Worked example: 7.5B at $N_d = 64$ gives `120 -> 31.4 -> 16.6 -> 1.88 GB`.
-- Communication: stages 1–2 equal baseline DP ($2\Psi$), stage 3 is 1.5x ($3\Psi$).
-- Caveats: model states only (activations separate); the maths is unchanged (same updates).
-
-</details>
-
-> **Question 3:** When would you choose FSDP/ZeRO-3 over tensor plus pipeline parallelism?
-
-<details><summary>What a strong answer covers</summary>
-
-- FSDP/ZeRO-3 needs no model rewrite and works with data parallelism's simple structure, but communicates parameters every step (about 1.5x DP) and relies on good interconnect.
-- Tensor parallelism needs fast intra-node links and model-code changes; pipeline needs micro-batching and tolerates slower inter-node links with a bubble to manage.
-- For moderately large models inside one well-connected node FSDP is often the simplest; at the largest scales these are combined. A good answer states this as a trade-off and says to measure.
+**Answer.** Per-GPU states (48.75 GB for ZeRO-2, 26 GB for ZeRO-3), the room each leaves for activations (31.25 GB against 54 GB) and the communication (about 52 GB per step per GPU against 78 GB for 2-byte elements, using the paper's units). If activations fit in 31 GB with checkpointing on, ZeRO-2 avoids the extra gathers; if the micro-batch you need does not fit, or the weights alone cannot be kept whole, ZeRO-3 is the one. The measurement that settles it is the step time of each, on your interconnect.
 
 </details>
 
 ---
 
-## 9. Further Reading & Sources
+## Key takeaways
 
-- [ZeRO: Memory Optimizations Toward Training Trillion Parameter Models](https://arxiv.org/abs/1910.02054) — the source of the stage definitions, the memory formulas, Table 1 (the 7.5B example reproduced above) and the $2\Psi$ / $3\Psi$ communication analysis.
-- [GPipe: Efficient Training of Giant Neural Networks using Pipeline Parallelism](https://arxiv.org/abs/1811.06965) — micro-batch pipelining with a flush, and the $\mathcal{O}((K-1)/(M+K-1))$ bubble overhead.
-- [Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM](https://arxiv.org/abs/2104.04473) — the 1F1B (PipeDream-Flush) and interleaved schedules, the `(p - 1)/m` bubble convention, and combining tensor, pipeline and data parallelism.
-- [PyTorch FSDP: Experiences on Scaling Fully Sharded Data Parallel](https://arxiv.org/abs/2304.11277) — the FSDP paper, which credits ZeRO as an inspiration and describes the all-gather / reduce-scatter design.
-- [Getting Started with Fully Sharded Data Parallel (FSDP2)](https://docs.pytorch.org/tutorials/intermediate/FSDP_tutorial.html) — official tutorial for the `fully_shard` API and the gather / reduce-scatter cycle used in the skeleton above.
-- [DeepSpeed ZeRO tutorial](https://www.deepspeed.ai/tutorials/zero/) — official description of ZeRO stages 1–3 and the `zero_optimization` / `stage` configuration.
+- **What is the pipeline bubble?** The idle share of a synchronous pipeline is `(p-1)/(m+p-1)`: 3/7 = 0.4286 for `p=4, m=4`, and the simulator matched the formula over 84 combinations to `5.6e-17`.
+- **Does 1F1B shrink the bubble?** No: both schedules idle 0.2727 for `p=4, m=8`, and 1F1B only holds at most `p` micro-batches' activations (4) instead of `m` (8).
+- **How many micro-batches does a small bubble need?** About 15 to 18 times `p` for under 5 percent idle (58 at `p=4`, 134 at `p=8`, 286 at `p=16`), and one slow stage can raise the idle share from 0.2727 to 0.4737.
+- **What does each ZeRO stage shard?** Stage 1 the optimizer state (12 bytes per parameter), stage 2 also the gradients, stage 3 also the parameters, giving 120, 31.4, 16.6 and 1.88 GB for 7.5B parameters at 64 GPUs.
+- **What are the floors?** Stage 1 cannot go below 4 bytes per parameter and stage 2 below 2, so a 70B model cannot fit an 80 GB card with either; stage 3 fits from 14 GPUs.
+- **What does ZeRO cost in communication?** Stages 1 and 2 move 2 Ψ per step, the same as plain data parallelism, and stage 3 moves 3 Ψ, 1.5 times as much.
+- **Why wrap each block in FSDP2?** Wrapping only the root gathered all 131,072 parameters of the lab model at the first block, instead of the 32,768 of one block.
+- **Does sharding the optimizer change the training result?** No: ZeRO-style Adam matched plain data-parallel Adam bit for bit (`0.00e+00`), while keeping a quarter of the optimizer numbers per rank.
+
+## Glossary: terms in one line
+
+- **pipeline stage**: a group of consecutive layers placed on one GPU (or one tensor-parallel group), which passes its activations to the next stage.
+- **micro-batch**: one slice of the global batch sent through the pipeline as a unit, so that several stages can work at once.
+- **pipeline bubble**: the idle time at the start and the end of each batch while the pipeline fills and drains; `(p-1)/(m+p-1)` of the timeline for a flushed schedule.
+- **1F1B**: a schedule where each stage alternates one forward and one backward pass after a warm-up, freeing activations early; also called PipeDream-Flush.
+- **ZeRO**: a family of sharding techniques that removes redundant copies of the optimizer state (stage 1), gradients (stage 2) and parameters (stage 3) across data-parallel ranks.
+- **FSDP**: PyTorch's fully sharded data parallel, which shards parameters, gradients and optimizer state and gathers each layer's weights just before it runs.
+- **reduce-scatter**: a collective that sums a tensor across ranks and leaves each rank with one shard of the result; the gradient step of ZeRO-2 and ZeRO-3.
+- **all-gather**: a collective that gives every rank the concatenation of all ranks' shards; used to rebuild a layer's full weights.
+- **model state**: the parameters, gradients and optimizer state of a model, as distinct from activations and buffers.
+
+---
+
+## Further Reading & Sources
+
+All five pages were opened while writing this lesson (papers as PDFs, the two documentation pages on 2026-12-24).
+
+- [ZeRO: Memory Optimizations Toward Training Trillion Parameter Models](https://arxiv.org/abs/1910.02054) - sections 3.1 (the 16 bytes per parameter and `K = 12`), 3.2 (activations: 60 GB and 8 GB for GPT-2 1.5B), 5 (the three stages and Table 1), 7.2 (the 2 Ψ and 3 Ψ communication analysis).
+- [GPipe: Efficient Training of Giant Neural Networks using Pipeline Parallelism](https://arxiv.org/abs/1811.06965) - section 2.3: re-materialization and the `O((K-1)/(M+K-1))` bubble.
+- [Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM](https://arxiv.org/abs/2104.04473) - sections 2.2.1 and 2.2.2 (default, 1F1B and interleaved schedules) and the takeaways of section 3.
+- [DeepSpeed ZeRO tutorial](https://www.deepspeed.ai/tutorials/zero/) - the stage descriptions, the `zero_optimization` field and the offload options.
+- [Getting Started with Fully Sharded Data Parallel (FSDP2)](https://docs.pytorch.org/tutorials/intermediate/FSDP_tutorial.html) - the `fully_shard` usage and the gather and reduce-scatter description.
 
 ## Next
 
-[Module 12: Choosing GPUs: Consumer vs. Datacenter](../12-choosing-gpus-consumer-vs-datacenter/README.md)
+Continue to **[12-choosing-gpus-consumer-vs-datacenter](../12-choosing-gpus-consumer-vs-datacenter/README.md)** to turn these memory and bandwidth numbers into a hardware choice.
