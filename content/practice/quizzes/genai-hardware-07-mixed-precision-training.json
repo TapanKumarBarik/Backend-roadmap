@@ -1,0 +1,480 @@
+{
+  "title": "GenAI Hardware 07: Mixed Precision Training",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/05-gpus-and-genai-hardware/07-mixed-precision-training/README.md",
+  "description": "Why training mixes 16-bit and 32-bit arithmetic: FP32 master weights, loss scaling and the dynamic scaler, BF16 without a scaler, the autocast dtype policy, clipping after unscale, and what mixed precision does and does not save.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is training not done entirely in FP16, even though the matrix units are much faster in 16 bits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FP16 matrix units cannot accumulate any products at all"
+        },
+        {
+          "id": "b",
+          "text": "Small gradients vanish and small updates are absorbed"
+        },
+        {
+          "id": "c",
+          "text": "FP16 weights cannot be stored in GPU memory at all"
+        },
+        {
+          "id": "d",
+          "text": "FP16 is slower than FP32 for everything except inference work"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two things break: range (gradients below about 6e-8 become 0) and precision (an update below half a step is rounded away). Each needs its own fix: loss scaling for the first and an FP32 master copy for the second."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the lesson's run of 1,000 updates of -1e-4 on a weight of 1.0, where did the FP16 weight end up, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At 0.9, as in FP32, since FP16 is accurate enough here"
+        },
+        {
+          "id": "b",
+          "text": "At 0.0, since the updates add up faster than they round"
+        },
+        {
+          "id": "c",
+          "text": "At inf, because the repeated updates overflow the format"
+        },
+        {
+          "id": "d",
+          "text": "At 1.0: each update rounds back"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The spacing of FP16 numbers just below 1.0 is 0.00049, so a 1e-4 update is below half a step and the sum rounds back to 1.0 every time. BF16 behaves the same way. The FP32 weight reached 0.8999834."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The Mixed Precision Training paper states a ratio at which an FP16 weight can no longer feel an update. What is it, and what does bisection on the rounding rule give for BF16?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,048 for FP16 and 256 for BF16"
+        },
+        {
+          "id": "b",
+          "text": "1,024 for FP16 and 128 for BF16 (half as many)"
+        },
+        {
+          "id": "c",
+          "text": "65,504 for FP16 and 3.4e38 for BF16 (the maxima)"
+        },
+        {
+          "id": "d",
+          "text": "2,048 for both formats, since the exponent does not matter"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "FP16 has 10 mantissa bits, so a weight at least 2^11 = 2,048 times larger than the update absorbs it; BF16 has 7, giving 2^8 = 256. The lab's bisection found exactly those ratios."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does loss scaling do, mathematically?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It multiplies the weights by S before the forward pass starts"
+        },
+        {
+          "id": "b",
+          "text": "It divides the learning rate by S so that the updates grow"
+        },
+        {
+          "id": "c",
+          "text": "It scales the loss by S, so every gradient is S times larger"
+        },
+        {
+          "id": "d",
+          "text": "It rounds each gradient to the nearest power of two first"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Scaling the loss by S scales every gradient in the backward pass by S, which slides the FP16 window of representable gradients down by S. The gradients are divided by S in FP32 before clipping and the optimiser step."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For a gradient whose largest entry is 8.5e-3, which static power-of-two scale is the highest safe one for FP16 in the lesson's Step 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2^22, since 65,504 / 8.5e-3 is about 7.7e6"
+        },
+        {
+          "id": "b",
+          "text": "2^37, the value found for a much smaller gradient"
+        },
+        {
+          "id": "c",
+          "text": "2^13, the value found for a gradient of 4.0"
+        },
+        {
+          "id": "d",
+          "text": "2^16, the PyTorch default, whatever the gradient"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The scaled entry must stay at or below 65,504. 65,504 / 8.5e-3 = 7,706,353, and the highest power of two below that is 2^22 = 4,194,304; at 2^23 the scaled entry is 71,303 and overflows."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does PyTorch's GradScaler do when the gradients contain inf or NaN?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It clips the gradients to 65,504 and takes the step"
+        },
+        {
+          "id": "b",
+          "text": "It skips the optimiser step and halves the scale"
+        },
+        {
+          "id": "c",
+          "text": "It doubles the scale to push the values back into range"
+        },
+        {
+          "id": "d",
+          "text": "It switches the whole model to FP32 from then on"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "On inf or NaN it skips optimizer.step() and multiplies the scale by the backoff factor (0.5). After growth_interval clean steps (2,000 by default) it multiplies the scale by the growth factor (2.0)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lesson's replay of the dynamic scaler (growth interval 5, overflows at steps 7 and 12, start at 2^16), what is the scale after step 17?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2^15, after the second halving, with no growth since"
+        },
+        {
+          "id": "b",
+          "text": "2^17, since two doublings happened in the run"
+        },
+        {
+          "id": "c",
+          "text": "2^14, since halving happens twice in the run"
+        },
+        {
+          "id": "d",
+          "text": "2^16: steps 13 to 17 doubled 2^15"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Step 4 doubles to 2^17, step 7 halves to 2^16, step 12 halves to 2^15, and the five clean steps 13 to 17 double it to 2^16 at step 17."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "'BF16 training needs no FP32 master copy of the weights because its range equals FP32's.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. BF16 removes the need for a loss scale (range), but its 7-bit mantissa still absorbs updates smaller than 1/256 of the weight. In Step 4 a BF16-only weight stalled at 2.625, 0.375 from the target, while an FP32 master reached 3.0."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Under torch.autocast(float16), what dtype does softmax return, and what does an unlisted operation such as logits + 1 return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "softmax returns float16, while logits + 1 returns float32"
+        },
+        {
+          "id": "b",
+          "text": "softmax returns float32, logits + 1 stays float16"
+        },
+        {
+          "id": "c",
+          "text": "Both return float32, because autocast always promotes"
+        },
+        {
+          "id": "d",
+          "text": "Both return float16, because autocast demotes everything"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "softmax, log_softmax, cross_entropy, exp, sum and norms are on the float32 list. Operations in neither list run in their input's dtype, so logits + 1 stays float16. The hook printout in the lesson shows both."
+    },
+    {
+      "id": "q10",
+      "type": "multiple",
+      "text": "Which two statements about autocast are correct? Select two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model's parameters stay in FP32, so you should not call half() on the model"
+        },
+        {
+          "id": "b",
+          "text": "backward() should be called inside the autocast block so gradients are 16-bit"
+        },
+        {
+          "id": "c",
+          "text": "Matmuls and linear layers run in 16 bits while softmax and losses run in FP32"
+        },
+        {
+          "id": "d",
+          "text": "Autocast keeps every operation in FP32 until the optimiser step"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The PyTorch documentation advises against half() on the model under autocast and says autocast should wrap only the forward pass and loss, with backward outside. The dtype policy sends matmul-shaped operations to 16 bits and softmax, norms, sums and losses to FP32."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The lesson measured the gradient norm before and after scaler.unscale_(optimizer): 99,501.51 and 1.518273. What follows for clipping?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Clip before unscale_, since a larger number is easier to clip"
+        },
+        {
+          "id": "b",
+          "text": "Clipping order does not matter, because the norm is linear"
+        },
+        {
+          "id": "c",
+          "text": "Clip after unscale_, on the true norm"
+        },
+        {
+          "id": "d",
+          "text": "Do not clip at all when a GradScaler is in use, ever"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Before unscale_ the gradient carries the scale factor (here 65,536), so max_norm=1.0 would shrink the real gradient by about 99,502 times. The documented order is backward, unscale_, clip_grad_norm_, step, update."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With gradient accumulation over 4 micro-batches and a GradScaler, where does unscale_ go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After every micro-batch, so each one is clipped by itself"
+        },
+        {
+          "id": "b",
+          "text": "Never: step() always unscales accumulated gradients itself"
+        },
+        {
+          "id": "c",
+          "text": "Before every backward call, so the accumulated gradients stay small"
+        },
+        {
+          "id": "d",
+          "text": "Once, just before step(), after all 4"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The gradients must stay scaled, with a constant scale, until the effective batch is complete. Calling unscale_ twice between updates raises a RuntimeError. Call it once, then clip, step and update."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A model has 7,241,732,096 parameters. How many bytes per parameter do the model states need with Adam in all-FP32 versus the mixed scheme of 16-bit copies, FP32 master and FP32 moments?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16 bytes both ways, no shrinkage"
+        },
+        {
+          "id": "b",
+          "text": "16 bytes all-FP32 and 8 bytes mixed, so half as much"
+        },
+        {
+          "id": "c",
+          "text": "4 bytes all-FP32 and 2 bytes mixed, per tensor"
+        },
+        {
+          "id": "d",
+          "text": "16 bytes all-FP32 and 12 bytes mixed, with a saved moment"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "All-FP32: 4 + 4 + 4 + 4 = 16. Mixed: 2 + 2 + 4 + 4 + 4 = 16. The saving of mixed precision is in activations (and matmul speed). The measured 50M-parameter model used 16.0 bytes per parameter in every setting."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the lesson's measurement, peak memory fell from 2,496 MiB to 1,880 MiB under autocast, with 768 MiB of model states in both. What does that tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model states were halved by autocast, from 1,536 to 768 MiB"
+        },
+        {
+          "id": "b",
+          "text": "The rest shrank from 1,728 to 1,112 MiB, the states did not"
+        },
+        {
+          "id": "c",
+          "text": "Autocast saved nothing, since the peak did not exactly halve"
+        },
+        {
+          "id": "d",
+          "text": "The optimiser state moved to the CPU, off the GPU"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Model states stayed at 16.0 bytes per parameter (768 MiB). The rest of the peak, mostly activations, fell by 36%, less than half partly because autocast also keeps a 16-bit copy of each weight (96 MiB here)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Program 3, with the loss divided by 2^24, FP16 autocast without a scaler ended at cross-entropy 0.6628 while FP32 reached 0.0411. What explains it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FP16 has too few exponent bits for the forward pass here"
+        },
+        {
+          "id": "b",
+          "text": "The learning rate was too high for FP16 to cope"
+        },
+        {
+          "id": "c",
+          "text": "The first-layer gradient was all zeros at step 0"
+        },
+        {
+          "id": "d",
+          "text": "BF16 was accidentally used instead of FP16 in that row"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With the loss divided by 2^24 the activation gradients are far below FP16's smallest subnormal, so 100% of the first layer's gradient was zero at step 0. GradScaler fixed it (0.0411) and so did BF16."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A GradScaler's get_scale() falls every step (65,536, 32,768, 16,384 ...) while the loss stays flat and max|hidden| prints inf. What is the diagnosis?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The learning rate is too small to move the weights"
+        },
+        {
+          "id": "b",
+          "text": "The overflow is in the forward pass: no scale fixes it"
+        },
+        {
+          "id": "c",
+          "text": "The scale is shrinking as designed and training is fine"
+        },
+        {
+          "id": "d",
+          "text": "The scaler's growth interval is too long for this run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Loss scaling only multiplies the backward pass. An activation above 65,504 in the forward pass makes the loss non-finite whatever the scale, so the scaler skips every step. Run that module in FP32 or the model in BF16."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "'Adam's epsilon of 1e-8 can be stored in FP16 without any effect.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. 1e-8 is below half the smallest FP16 subnormal (5.96e-8), so torch.tensor(1e-8, dtype=torch.float16) is exactly 0.0, and Adam's denominator sqrt(v) + eps can be 0. In BF16 it survives as 1.0012e-8."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Why does the profile of a training step with autocast show kernels named tensorop_f16 where the FP32 step showed simt_sgemm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Autocast moved all the matmuls onto the CPU for more speed"
+        },
+        {
+          "id": "b",
+          "text": "Autocast converts the whole model to INT8 weights and activations"
+        },
+        {
+          "id": "c",
+          "text": "16-bit matmuls ran on tensor cores, FP32 on CUDA cores"
+        },
+        {
+          "id": "d",
+          "text": "The profiler renames kernels whenever autocast is on"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In CUTLASS kernel names tensorop means tensor-core instructions and simt means the ordinary CUDA cores. Kernel time dropped from 166.5 ms to 38.8 ms for that step, and the top kernels were tensorop_f16_s16816gemm."
+    }
+  ]
+}
