@@ -1,0 +1,433 @@
+{
+  "title": "GenAI Hardware 15: Capstone, size, choose and cost an LLM deployment",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/05-gpus-and-genai-hardware/15-capstone-project/README.md",
+  "description": "The sizing-report capstone: labelled numbers (sourced, measured, estimated, assumed), the reference 70B analysis, sensitivity and assumption registers, and validating one estimate against a measurement.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the capstone, what does the label 'estimated' require on a number?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The formula and the units used to compute it"
+        },
+        {
+          "id": "b",
+          "text": "A URL and the date it was read"
+        },
+        {
+          "id": "c",
+          "text": "The hardware and software used to measure it"
+        },
+        {
+          "id": "d",
+          "text": "A reason and a tested range"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Estimated numbers carry their formula and units (GB against GiB). Sourced needs a URL and date, measured needs the setup, assumed needs a reason and a range."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The cost per million tokens of a configuration is built from a sourced price, a sourced bandwidth, an assumed efficiency and an estimated weight size. Which label should a reader look at first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sourced price, since prices change"
+        },
+        {
+          "id": "b",
+          "text": "The estimated weight size, since it is computed"
+        },
+        {
+          "id": "c",
+          "text": "None: the labels cancel out"
+        },
+        {
+          "id": "d",
+          "text": "The weakest one: here the assumed efficiency"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A result inherits the labels of its inputs, and the weakest is the one that most limits trust. Efficiency is an assumption that moved the cost by a factor of 4 in the register."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the reference analysis (Llama 3 70B, 8 users at 8,192 tokens, efficiency 0.5, datacenter use), which configuration had the lowest cost per million tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The bf16 model on one H200, $9.23"
+        },
+        {
+          "id": "b",
+          "text": "The 4-bit model on one H100 NVL, $3.47"
+        },
+        {
+          "id": "c",
+          "text": "The 8-bit model on one RTX 5090, $1.39"
+        },
+        {
+          "id": "d",
+          "text": "The 4-bit model on four RTX 4090 cards, $0.89"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The tool ranked 13 passing pairs; the 4-bit model on one 94 GB H100 NVL won at $3.47 per million tokens, ahead of the A100 PCIe ($4.59) and the H200 ($4.68)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why were the RTX 4090 and RTX 5090 excluded from the reference serving analysis?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are slower than every datacenter card in every column of the hardware table"
+        },
+        {
+          "id": "b",
+          "text": "GeForce driver terms (clause 2.8) for datacenter use, and no listed NVLink"
+        },
+        {
+          "id": "c",
+          "text": "Their prices were not shown anywhere on the RunPod pricing page that was read"
+        },
+        {
+          "id": "d",
+          "text": "They cannot run 4-bit quantised models because they lack the Tensor Core formats"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The tool applies the gates of lesson 12: it excludes GeForce cards when datacenter=True and any layout of several cards without a listed NVLink. The prices of both were on the page."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How much model state does a full fine-tune of the 70.55B-parameter model with mixed-precision Adam need, and how many H200 cards (141 GB, 20 GB reserved) does ZeRO-3 need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 141 GB, so that one card of 141 GB is enough for the whole job"
+        },
+        {
+          "id": "b",
+          "text": "About 565 GB, so 5 cards would hold all of it with the activation reserve"
+        },
+        {
+          "id": "c",
+          "text": "About 2,258 GB, so 19 cards of 141 GB would be needed to hold the state"
+        },
+        {
+          "id": "d",
+          "text": "About 1,129 GB, so 10 cards (16 as 8-GPU servers)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "16 bytes x 70.55e9 = 1,129 GB; 1,129 / (141 - 20) = 9.3, so 10 cards, or 16 rounded to servers of 8. On 80 GB cards the same arithmetic gives 19, then 24."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the efficiency assumption do in the sensitivity analysis?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It scales cost inversely ($6.95 at 0.25, $1.74 at 1.0), winner unchanged"
+        },
+        {
+          "id": "b",
+          "text": "It changes the winning card from the H100 NVL to the H200 at high values"
+        },
+        {
+          "id": "c",
+          "text": "It changes the number of cards of the winner from one to two at low values"
+        },
+        {
+          "id": "d",
+          "text": "It has no effect on the cost per token, which depends only on the price"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Throughput is proportional to efficiency in the tool, so cost is inversely proportional to it. The winner was the same 4-bit model on one H100 NVL at every value tested."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What moved the reference winner from one H100 NVL to two?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Halving the efficiency from 0.5 to 0.25 for the whole of the serving workload"
+        },
+        {
+          "id": "b",
+          "text": "Raising the memory reserved per card from 1 GB to 2 GB for the driver context"
+        },
+        {
+          "id": "c",
+          "text": "32 concurrent users, or a 32,768-token context"
+        },
+        {
+          "id": "d",
+          "text": "Lowering the overhead for activations from 10 percent to only 5 percent"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At 32 users or 32k tokens the eight-user or 32-user caches no longer fit with the weights on one 94 GB card; efficiency, overhead and reserve did not move the card count."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which assumption changed the reference cost by a factor of 2.7, and why can the tool not decide it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The context length, which the tool measures directly on the real hardware"
+        },
+        {
+          "id": "b",
+          "text": "The price of an H100 per hour, which changes from one month to the next one"
+        },
+        {
+          "id": "c",
+          "text": "The quality constraint ($9.23 bf16 only against $3.47 4-bit); it needs an evaluation"
+        },
+        {
+          "id": "d",
+          "text": "The efficiency, which the tool measures directly on each of the cards it ranks"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Allowing only bf16 forces two H100 NVL cards at $9.23; 8-bit gives $5.23 and 4-bit $3.47. Whether 4-bit is acceptable is a quality question for an evaluation, not for a sizing tool."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the memory validation of Qwen2.5-0.5B on the laptop GPU, how close was the prediction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Weights within 0.8 percent after loading, the peak within 4.7 percent of the total"
+        },
+        {
+          "id": "b",
+          "text": "Exact to the byte in both cases, because the formulas are exact for this model"
+        },
+        {
+          "id": "c",
+          "text": "Within 50 percent in both, which the lesson called good enough for a first pass"
+        },
+        {
+          "id": "d",
+          "text": "The prediction was lower than the measurement by a factor of 13 for the weights"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Predicted weights 988.1 MB against 996.3 measured; predicted total 991.2 MB against a measured peak of 1,037.7 MB. The difference after the weights was 41.4 MB against 3.15 MB of predicted cache."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The measured peak exceeded the predicted weights plus cache by 41.4 MB, 13 times the predicted KV cache. What does the lesson say about it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The KV cache formula is wrong by a factor of 13 for models with grouped attention"
+        },
+        {
+          "id": "b",
+          "text": "The GPU leaked memory during the run, which the lesson showed with a profiler"
+        },
+        {
+          "id": "c",
+          "text": "Not the KV cache; the output logits (about 30 MB for 100 tokens) are a likely term"
+        },
+        {
+          "id": "d",
+          "text": "The model was loaded twice, once for each call that the script made to generate"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "100 tokens x 151,936 vocabulary entries x 2 bytes is 30.4 MB. The lesson names it as a candidate and says it did not itemise the buffers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For the same 0.5B model, how did the throughput estimate compare with the measurement, and what does that imply for the report?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The ceiling matched the measured speed to within 5 percent for this small model"
+        },
+        {
+          "id": "b",
+          "text": "The ceiling of about 197 tokens/s was about 8 times the measured 22 to 26"
+        },
+        {
+          "id": "c",
+          "text": "The measured speed was higher than the ceiling, which the lesson explained away"
+        },
+        {
+          "id": "d",
+          "text": "The ceiling was never computed for the GPU, only for the CPU of the same laptop"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "195 GB/s over 988 MB gives about 197 tokens per second; the measured rate was 13 percent of that. Memory estimates held to 5 percent and speed estimates did not: a report should say which numbers are which."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which of these is NOT modelled by the reference tool, as the lesson lists its gaps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Weights and KV cache memory for each precision that the tool is asked about"
+        },
+        {
+          "id": "b",
+          "text": "Communication over links, training throughput, availability and quality"
+        },
+        {
+          "id": "c",
+          "text": "The precision choices of bf16, 8-bit and 4-bit that the tool loops over"
+        },
+        {
+          "id": "d",
+          "text": "The per-card price per hour read from the RunPod pricing page of that day"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The tool computes memory, precision, card counts and cost from sourced prices. It does not model all-reduce or all-gather traffic, training step time, whether the card can actually be rented, or model quality."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With one user instead of 8, what happened to the winner's cost per million tokens in the reference analysis, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It fell to $1.00, since the KV cache of a single sequence is so much smaller"
+        },
+        {
+          "id": "b",
+          "text": "It stayed at $3.47, because the cost per token does not depend on the batch"
+        },
+        {
+          "id": "c",
+          "text": "It doubled to $6.95, which is the same change as halving the efficiency"
+        },
+        {
+          "id": "d",
+          "text": "It rose to $19.25 (5.5 times): one sequence cannot amortise the weight streaming"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each decode step streams the weights once whatever the batch, so one sequence pays for them alone. This is the batching effect of lesson 13 in the tool's numbers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the register.py tornado table, which assumptions did not change the winner's cost at all in the ranges tested?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The overhead (5 to 20 percent) and the per-card reserve (0.5 to 2 GB)"
+        },
+        {
+          "id": "b",
+          "text": "The efficiency and the number of users, which had the largest effects of all"
+        },
+        {
+          "id": "c",
+          "text": "The context length and the efficiency, which were both moved in the table"
+        },
+        {
+          "id": "d",
+          "text": "All of the assumptions changed the cost, each by at least a factor of two"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 94 GB card had room to spare, so neither the overhead nor the reserve changed the card count or the cost ($3.47 in every case). Efficiency, users and context all moved it."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: a sensitivity analysis in which no numeric assumption changes the winning card is a failed analysis and should be redone until something flips.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. It is a statement of robustness, provided the range tested is stated. In the reference analysis the card is robust and the cost level is not, and the one assumption that matters (quality) is outside the tool."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the required order of a capstone report, according to the brief and the skeleton?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Background first, then the evidence, with the decision on the very last page"
+        },
+        {
+          "id": "b",
+          "text": "Cost tables first, then the decision, with no limit on the length of the report"
+        },
+        {
+          "id": "c",
+          "text": "Decision first, then evidence, ending with risks and what to measure, in four pages"
+        },
+        {
+          "id": "d",
+          "text": "Memory tables only, with the decision left to the reader of the report to make"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The brief asks for the decision first in one paragraph, at most four pages, an assumption register, and a closing list of what would change the recommendation and what to measure before spending money."
+    }
+  ]
+}
