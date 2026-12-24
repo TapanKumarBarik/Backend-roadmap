@@ -1,0 +1,83 @@
+{
+  "title": "Department staffing levels",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Count all assigned employees by department and label groups of at least three as large and others as small.",
+  "statement": "Count all assigned employees by department and label groups of at least three as large and others as small. Exclude empty teams. Order by department ID.\n\nUse this column order — `dept_id`, `staff`, `size`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET dept_id=2 WHERE id=110"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "dept_id",
+        "staff",
+        "size"
+      ],
+      "rows": [
+        [
+          1,
+          4,
+          "large"
+        ],
+        [
+          2,
+          2,
+          "small"
+        ],
+        [
+          3,
+          2,
+          "small"
+        ],
+        [
+          5,
+          1,
+          "small"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "dept_id",
+        "staff",
+        "size"
+      ],
+      "rows": [
+        [
+          1,
+          4,
+          "large"
+        ],
+        [
+          2,
+          3,
+          "large"
+        ],
+        [
+          3,
+          2,
+          "small"
+        ],
+        [
+          5,
+          1,
+          "small"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Classification depends on the final count.",
+    "Preserve the numeric count next to the label so the cutoff can be checked."
+  ],
+  "solution": "SELECT dept_id, COUNT(*) AS staff, CASE\nWHEN COUNT(*)>=3 THEN 'large'\nELSE 'small' END AS size\nFROM employees\nWHERE dept_id IS NOT NULL\nGROUP BY dept_id\nORDER BY dept_id;\n",
+  "explanation": "Classification depends on the final count. Preserve the numeric count next to the label so the cutoff can be checked."
+}

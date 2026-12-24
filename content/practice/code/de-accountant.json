@@ -1,0 +1,121 @@
+{
+  "title": "Flag the accountants",
+  "topic": "sql-querying",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "For every employee return 1 for the exact role Accountant and 0 otherwise.",
+  "statement": "For every employee return 1 for the exact role Accountant and 0 otherwise. Order by ID.\n\nUse this column order — `id`, `is_accountant`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET role='Accountant' WHERE id=102"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "is_accountant"
+      ],
+      "rows": [
+        [
+          101,
+          0
+        ],
+        [
+          102,
+          0
+        ],
+        [
+          103,
+          0
+        ],
+        [
+          104,
+          0
+        ],
+        [
+          105,
+          0
+        ],
+        [
+          106,
+          0
+        ],
+        [
+          107,
+          0
+        ],
+        [
+          108,
+          0
+        ],
+        [
+          109,
+          1
+        ],
+        [
+          110,
+          0
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "is_accountant"
+      ],
+      "rows": [
+        [
+          101,
+          0
+        ],
+        [
+          102,
+          1
+        ],
+        [
+          103,
+          0
+        ],
+        [
+          104,
+          0
+        ],
+        [
+          105,
+          0
+        ],
+        [
+          106,
+          0
+        ],
+        [
+          107,
+          0
+        ],
+        [
+          108,
+          0
+        ],
+        [
+          109,
+          1
+        ],
+        [
+          110,
+          0
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "CASE preserves all employees.",
+    "Filtering for a role would remove the required zero rows."
+  ],
+  "solution": "SELECT id, CASE\nWHEN role='Accountant' THEN 1\nELSE 0 END AS is_accountant\nFROM employees\nORDER BY id;\n",
+  "explanation": "CASE preserves all employees. Filtering for a role would remove the required zero rows."
+}

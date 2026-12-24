@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 454,
-    "todo": 306
+    "exists": 533,
+    "todo": 227
   },
   "problems": [
     {
@@ -2140,10 +2140,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on the Variety characteristic of big data (structured, semi-structured and unstructured data).",
+      "description": "A shop must combine JSON clicks, photos and a customer table. Which property causes the integration work?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-pipelines",
+      "status": "exists"
     },
     {
       "slug": "6-v-s-of-big-data-volume",
@@ -2153,10 +2153,10 @@
       "kind": "quiz",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Objective question on the Volume characteristic of big data.",
+      "description": "Events keep the same shape and daily rate. What changes when retention increases from one month to twelve?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-pipelines",
+      "status": "exists"
     },
     {
       "slug": "acc-snapshot-fact-table",
@@ -2166,10 +2166,10 @@
       "kind": "quiz",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Objective question on accumulating snapshot fact tables (one row per process instance, updated over milestones).",
+      "description": "One row per shipment gains packed, dispatched and delivered dates over time. Which fact design fits?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-dimensional-models",
+      "status": "exists"
     },
     {
       "slug": "access-sparksession",
@@ -2205,10 +2205,10 @@
       "kind": "quiz",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Objective question on additive, semi-additive and non-additive facts.",
+      "description": "Which measure can be added across days and stores for one currency?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-dimensional-models",
+      "status": "exists"
     },
     {
       "slug": "aggregate-function-in-spark",
@@ -2452,10 +2452,10 @@
       "kind": "quiz",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Need more info: only the title is visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "How should a slowly changing dimension preserve the region at sale time after a customer moves?",
+      "needs_more_info": false,
+      "existing_slug": "de-dimensional-models",
+      "status": "exists"
     },
     {
       "slug": "d-b-cache-and-persist",
@@ -2569,10 +2569,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on the layers of a modern data platform (ingestion, storage, processing, serving).",
+      "description": "A source changes its price format. What lets you repair last week’s reports without calling the source again?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-olap-oltp",
+      "status": "exists"
     },
     {
       "slug": "data-processing",
@@ -2582,10 +2582,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on batch vs stream data processing and when to use each.",
+      "description": "A daily invoice includes all events received by midnight. Which approach gives a reproducible total after a retry?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-pipelines",
+      "status": "exists"
     },
     {
       "slug": "data-stored-in-namenode",
@@ -2647,10 +2647,10 @@
       "kind": "quiz",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Objective question on why dimensional models are denormalized.",
+      "description": "Why repeat a category label in a product dimension?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-dimensional-models",
+      "status": "exists"
     },
     {
       "slug": "dis-adv-of-denormalization",
@@ -2660,10 +2660,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on the disadvantages of denormalization (redundancy, update anomalies, storage).",
+      "description": "A manager renames a category copied onto many product rows. What risk does this add?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-dimensional-models",
+      "status": "exists"
     },
     {
       "slug": "distributed-systems",
@@ -2673,10 +2673,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on distributed systems fundamentals in big data (partitioning, replication, fault tolerance).",
+      "description": "A worker saves a payment, crashes before acknowledging it and receives it again. What protects the total?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-olap-oltp",
+      "status": "exists"
     },
     {
       "slug": "distribution-keys-in-redshift",
@@ -2725,10 +2725,10 @@
       "kind": "quiz",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Objective question on the stages of an Extract-Transform-Load pipeline.",
+      "description": "Which pipeline performs ETL in that order?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-pipelines",
+      "status": "exists"
     },
     {
       "slug": "evaluation-in-spark",
@@ -2751,10 +2751,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on fact tables: measures, grain and foreign keys to dimensions.",
+      "description": "The grain is one delivered order line. Which field is a measure on that fact?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-dimensional-models",
+      "status": "exists"
     },
     {
       "slug": "fault-tolerance-in-redshift",
@@ -3206,10 +3206,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on OLAP systems (analytical, read-heavy, columnar).",
+      "description": "Which workload is a good fit for an analytical store?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-olap-oltp",
+      "status": "exists"
     },
     {
       "slug": "olap-2",
@@ -3219,10 +3219,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on OLAP cubes and operations (roll-up, drill-down, slice, dice).",
+      "description": "A report goes from one quarterly total to three monthly totals for the same region. What operation is this?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-olap-oltp",
+      "status": "exists"
     },
     {
       "slug": "oltp",
@@ -3232,10 +3232,10 @@
       "kind": "quiz",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Objective question on OLTP systems (transactional, write-heavy, normalized).",
+      "description": "Which action most needs a short OLTP transaction?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-olap-oltp",
+      "status": "exists"
     },
     {
       "slug": "operations-in-spark",
@@ -3414,10 +3414,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on relationships between fact and dimension tables in data modelling.",
+      "description": "Many order lines reference one product version. How should they join?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-dimensional-models",
+      "status": "exists"
     },
     {
       "slug": "replicate-partitions",
@@ -3661,10 +3661,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on the star schema (one fact table surrounded by dimension tables).",
+      "description": "What makes this design a star schema?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-dimensional-models",
+      "status": "exists"
     },
     {
       "slug": "state-of-task",
@@ -3765,10 +3765,10 @@
       "kind": "quiz",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Objective question on surrogate keys in dimension tables.",
+      "description": "A customer ID remains fixed across two historical versions. What distinguishes them in a Type 2 dimension?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-dimensional-models",
+      "status": "exists"
     },
     {
       "slug": "task-stuck-in-running-state",
@@ -3817,10 +3817,10 @@
       "kind": "quiz",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Objective question on keeping rows unique in a dimensional schema (natural vs surrogate keys).",
+      "description": "An order can contain several lines and line numbers restart per order. What identifies a line?",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-dimensional-models",
+      "status": "exists"
     },
     {
       "slug": "update-location-in-hdfs",
@@ -7912,10 +7912,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query to find the third highest salary without GROUP BY.",
+      "description": "Return the third highest distinct salary in the employee register without grouping. Return no rows if there are fewer than three levels.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-3rd-highest",
+      "status": "exists"
     },
     {
       "slug": "4-or-more-employees",
@@ -7925,10 +7925,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query with GROUP BY and HAVING to find departments with four or more employees.",
+      "description": "Return non-null department IDs with at least four employee records and their headcount. Sort by department ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-4-or-more-employees",
+      "status": "exists"
     },
     {
       "slug": "ad-free-sessions",
@@ -7938,10 +7938,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query (LEFT JOIN) to find user sessions during which no ad was shown.",
+      "description": "List session IDs with no ad for that user at or after opening and strictly before closing. Order by session ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-ad-free-sessions",
+      "status": "exists"
     },
     {
       "slug": "african-cities",
@@ -7951,10 +7951,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query (INNER JOIN of CITY and COUNTRY) listing cities in Africa.",
+      "description": "Return city and country names for cities on the African continent. Order by city name then city ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-african-cities",
+      "status": "exists"
     },
     {
       "slug": "atleast-9000",
@@ -7964,10 +7964,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using MIN with GROUP BY and HAVING to find groups whose minimum salary is at least 9000.",
+      "description": "List populated departments whose lowest salary is at least 9000 and show that minimum. Ignore unassigned staff. Sort by department ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-atleast-9000",
+      "status": "exists"
     },
     {
       "slug": "bonus-less-than-1000",
@@ -7977,10 +7977,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query (LEFT JOIN) to list employees whose bonus is under 1000 or missing.",
+      "description": "List employees whose bonus is below 1000 or missing. Preserve NULL for a missing bonus. Sort by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-bonus-less-than-1000",
+      "status": "exists"
     },
     {
       "slug": "candidates-skills",
@@ -7990,10 +7990,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query with GROUP BY and HAVING to find candidates who have all the required skills.",
+      "description": "Find candidates with SQL and Python. Other skills and duplicate entries are allowed. Sort by candidate ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-candidates-skills",
+      "status": "exists"
     },
     {
       "slug": "department-no-emp",
@@ -8003,10 +8003,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query (LEFT JOIN) to list departments that have no employees.",
+      "description": "Return departments without any matching employee record, in department ID order.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-department-no-emp",
+      "status": "exists"
     },
     {
       "slug": "department-level",
@@ -8016,10 +8016,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query using COUNT with GROUP BY to count employees per department.",
+      "description": "Count all assigned employees by department and label groups of at least three as large and others as small. Exclude empty teams. Order by department ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-department-level",
+      "status": "exists"
     },
     {
       "slug": "europe",
@@ -8029,10 +8029,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query using multiple inner joins to list employees or departments located in Europe.",
+      "description": "List employees assigned to departments in Europe. Return the city and employee ID, sorted by city then ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-europe",
+      "status": "exists"
     },
     {
       "slug": "job-like-sales",
@@ -8042,10 +8042,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query using an advanced inner join to find employees whose job title contains 'Sales'.",
+      "description": "Return staff whose role contains Sales and their department name. Include only matched departments and order by employee ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-job-like-sales",
+      "status": "exists"
     },
     {
       "slug": "joined-first",
@@ -8055,10 +8055,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using a self join to find employees who joined before their manager.",
+      "description": "Return each employee hired strictly before their recorded manager, and the manager ID. Sort by employee ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-joined-first",
+      "status": "exists"
     },
     {
       "slug": "manager-left",
@@ -8068,10 +8068,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using a self join to find employees whose manager has left the company.",
+      "description": "List current employees whose manager has a recorded end date. Return employee and manager IDs in employee ID order.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-manager-left",
+      "status": "exists"
     },
     {
       "slug": "no-of-employees",
@@ -8081,10 +8081,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query joining departments and employees to count employees per department.",
+      "description": "Return each department’s name and number of current employees, including zero counts. Order by department ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-no-of-employees",
+      "status": "exists"
     },
     {
       "slug": "product-sales",
@@ -8094,10 +8094,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query (INNER JOIN) listing product names with their sales details.",
+      "description": "Show the sale ID, product name and amount for every matched sale. List sale IDs in ascending order.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-product-sales",
+      "status": "exists"
     },
     {
       "slug": "products-recommendation",
@@ -8107,10 +8107,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query joining purchases to recommend products bought by similar customers.",
+      "description": "For buyer 10, find other buyers with at least one shared product. Recommend products they bought that buyer 10 never bought. Count distinct supporting buyers and order by that count descending then product ID ascending.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-products-recommendation",
+      "status": "exists"
     },
     {
       "slug": "rearranging-products",
@@ -8120,10 +8120,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query using UNION to turn a wide products table (one column per store) into rows.",
+      "description": "Turn the east, west and north price columns into product_id, store and price rows. Use lowercase store names. Omit NULL prices but retain zero. Sort by product ID then store.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-rearranging-products",
+      "status": "exists"
     },
     {
       "slug": "salary-40",
@@ -8133,10 +8133,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query to find employees or departments where salary exceeds 40% of a total.",
+      "description": "Find assigned employees earning strictly over 40% of their own department payroll. Include all employee records in payroll. Sort by employee ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-salary-40",
+      "status": "exists"
     },
     {
       "slug": "25-yrs-experience",
@@ -8146,10 +8146,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using DATEDIFF to find employees with 25 or more years of experience.",
+      "description": "Return current employees hired at least 25 full years before or on 2025-01-01. Sort by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-25-yrs-experience",
+      "status": "exists"
     },
     {
       "slug": "28-years",
@@ -8159,10 +8159,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query using DATEDIFF to find people aged 28 years (or employed 28 years).",
+      "description": "Return employees exactly 28 completed years old on 2025-01-01. Include former employees. Sort by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-28-years",
+      "status": "exists"
     },
     {
       "slug": "accountant",
@@ -8172,10 +8172,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using CASE WHEN to label or count accountants.",
+      "description": "For every employee return 1 for the exact role Accountant and 0 otherwise. Order by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-accountant",
+      "status": "exists"
     },
     {
       "slug": "actors-and-their-movies",
@@ -8198,10 +8198,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query to compute the average salary (overall or per department).",
+      "description": "Return the mean salary per populated department rounded to two decimals. Exclude unassigned staff and order by department ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-average-salary",
+      "status": "exists"
     },
     {
       "slug": "day-month-year",
@@ -8211,10 +8211,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using EXTRACT to split dates into day, month and year.",
+      "description": "Return employee ID and integer day, month and year of hire. Sort by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-day-month-year",
+      "status": "exists"
     },
     {
       "slug": "department-in-us",
@@ -8224,10 +8224,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query to list departments located in the United States.",
+      "description": "Return US departments including empty ones. Sort by department name then department ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-department-in-us",
+      "status": "exists"
     },
     {
       "slug": "employee-salary",
@@ -8250,10 +8250,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query using EXTRACT to get the year from a date.",
+      "description": "Extract each employee’s hiring year as an integer. Return ID and year in ID order.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-extract-year",
+      "status": "exists"
     },
     {
       "slug": "fb-comments",
@@ -8263,10 +8263,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query using DATE_SUB to count comments posted within a recent window.",
+      "description": "Count comments per user in the seven complete days before 2025-01-01. Exclude users without comments in the interval. Order by user ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-fb-comments",
+      "status": "exists"
     },
     {
       "slug": "grand-slam",
@@ -8276,10 +8276,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query counting Grand Slam titles won by each player across tournaments.",
+      "description": "Each season lists four tournament winners. Count every non-null title for each winning player across seasons, including multiple wins in the same year. Order by title count descending then player ascending.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-grand-slam",
+      "status": "exists"
     },
     {
       "slug": "here-in-india",
@@ -8315,10 +8315,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query to list movies of the Horror genre.",
+      "description": "Return every Horror film from newest to oldest. Break ties by ascending ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-horror-genre",
+      "status": "exists"
     },
     {
       "slug": "human-resources",
@@ -8328,10 +8328,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query to list employees in the Human Resources department.",
+      "description": "List every employee assigned to Human Resources, including former employees. Sort by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-human-resources",
+      "status": "exists"
     },
     {
       "slug": "keywords",
@@ -8341,10 +8341,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query using LIKE wildcards to find rows containing given keywords.",
+      "description": "Find films containing night anywhere in the title or description, ignoring ASCII case. Return each film once in ID order.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-keywords",
+      "status": "exists"
     },
     {
       "slug": "less-than-a-year",
@@ -8354,10 +8354,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using DATEDIFF to find employees who have worked less than a year.",
+      "description": "Return current employees with less than one completed year of service on 2025-01-01. Exclude future hires and sort by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-less-than-a-year",
+      "status": "exists"
     },
     {
       "slug": "movie-character",
@@ -8380,10 +8380,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query to list movies with an odd id whose description is not 'boring', ordered by rating.",
+      "description": "Return films with odd IDs and a known description other than boring. Order by rating descending, then ID ascending.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-movies-not-boring",
+      "status": "exists"
     },
     {
       "slug": "movies-released-after-2014",
@@ -8393,10 +8393,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query using AND to list movies released after 2014 that meet another condition.",
+      "description": "Show films released after 2014 with rating at least 8. Sort by release year then ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-movies-released-after-2014",
+      "status": "exists"
     },
     {
       "slug": "neutral-reviewers",
@@ -8419,10 +8419,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query computing a new salary inline (for example a percentage raise).",
+      "description": "For employees with no end date, preview a 7.5% raise rounded to two decimals. Sort by ID. Leave stored salaries unchanged.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-new-salary",
+      "status": "exists"
     },
     {
       "slug": "not-alone",
@@ -8445,10 +8445,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using IS NULL to find employees who are not currently working (no department or end date).",
+      "description": "An end date marks a former employee. List them by ID, including those without a department.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-not-working-employee",
+      "status": "exists"
     },
     {
       "slug": "placements",
@@ -8458,10 +8458,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "SQL query on student placement data; exact statement not visible.",
-      "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "description": "Return the highest package per student with the employer. On a tie choose the alphabetically first employer. Sort by student.",
+      "needs_more_info": false,
+      "existing_slug": "de-placements",
+      "status": "exists"
     },
     {
       "slug": "replace-the-employee-id",
@@ -8471,10 +8471,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query showing each employee's unique id (from a second table) or NULL if missing (LEFT JOIN).",
+      "description": "For every employee show their badge or NULL and their name. Order by the underlying employee ID ascending.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-replace-the-employee-id",
+      "status": "exists"
     },
     {
       "slug": "short-films",
@@ -8497,10 +8497,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using DATE_SUB to find records from the last six months.",
+      "description": "Return sale IDs and dates in the six complete months before 2025-01-01, sorted by date then ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-six-months",
+      "status": "exists"
     },
     {
       "slug": "special-test",
@@ -8601,10 +8601,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using DATE_ADD to find dates three months after a given date.",
+      "description": "Return ID and review date three calendar months after hire using SQLite date with the +3 months modifier and its default overflow rule. Sort by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-three-months",
+      "status": "exists"
     },
     {
       "slug": "total-sales",
@@ -8614,10 +8614,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query to compute total sales per product or salesperson.",
+      "description": "Include every product, even when unsold. Return product ID, product name and total sale amount, using zero for no sales. Sort by product ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-total-sales",
+      "status": "exists"
     },
     {
       "slug": "upgrad-content-ml-coding-04",
@@ -8653,10 +8653,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query computing a weighted average rating, rounded with ROUND.",
+      "description": "For each film with positive total vote weight, compute the weighted mean rounded to two decimals. Order by film ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-weighted-avg-rating",
+      "status": "exists"
     },
     {
       "slug": "5th-highest",
@@ -8666,10 +8666,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query using DENSE_RANK to find the 5th highest salary.",
+      "description": "Return all employees earning the fifth highest distinct salary. Include unassigned staff. Sort by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-5th-highest",
+      "status": "exists"
     },
     {
       "slug": "department-name",
@@ -8679,10 +8679,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query using a subquery with IN to list employees in particular departments.",
+      "description": "List employees assigned to Sales or Data using department membership. Sort by employee ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-department-name",
+      "status": "exists"
     },
     {
       "slug": "department-wise-salary-analysis",
@@ -8692,10 +8692,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query using DENSE_RANK to rank salaries within each department.",
+      "description": "Return assigned employee IDs, departments and dense ranks by descending salary within department. Order by department, rank and employee ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-department-wise-salary-analysis",
+      "status": "exists"
     },
     {
       "slug": "emp-view",
@@ -8705,10 +8705,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Create a SQL view exposing selected employee columns.",
+      "description": "Create a view named directory that exposes only id, name and dept_id for current employees. End with a SELECT from it in ascending ID order. The grader checks the final result.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-emp-view",
+      "status": "exists"
     },
     {
       "slug": "employee-107",
@@ -8718,10 +8718,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query with a subquery using = to find details related to employee 107.",
+      "description": "List the other employees assigned to the department of employee 107. Order by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-employee-107",
+      "status": "exists"
     },
     {
       "slug": "first-day-job",
@@ -8731,10 +8731,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using FIRST_VALUE to find each employee's first job.",
+      "description": "For every non-null employee ID in jobs show the employee’s earliest job title once. Order by employee ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-first-day-job",
+      "status": "exists"
     },
     {
       "slug": "first-job-salary",
@@ -8744,10 +8744,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using FIRST_VALUE to find the salary of each employee's first job.",
+      "description": "Return each job history row with employee ID, start date, pay and the earliest recorded pay for that employee. Sort by employee ID then start date. Exclude missing IDs.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-first-job-salary",
+      "status": "exists"
     },
     {
       "slug": "human-traffic",
@@ -8757,10 +8757,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query using LEAD to find three or more consecutive rows with high visitor counts.",
+      "description": "An ID is a day number. Return every ID and visit count in any run of at least three consecutive IDs with at least 100 visitors each. A missing ID breaks the run. Sort by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-human-traffic",
+      "status": "exists"
     },
     {
       "slug": "less-salary",
@@ -8770,10 +8770,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using a join and a subquery to find employees earning less than a reference salary.",
+      "description": "Find assigned employees earning strictly less than their own department average. Return ID and salary, sorted by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-less-salary",
+      "status": "exists"
     },
     {
       "slug": "manager-details",
@@ -8783,10 +8783,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Create a SQL view that shows managers with their details.",
+      "description": "Create a view named managers for employees with at least one direct report. Include all staff regardless of end date. Return manager ID, name and direct report count from the view sorted by manager ID. The grader checks the final result.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-manager-details",
+      "status": "exists"
     },
     {
       "slug": "net-salary",
@@ -8796,10 +8796,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query using a CTE to compute each employee's net salary.",
+      "description": "For all employees add any bonus to salary, treat a missing bonus as zero, then deduct a fictional flat 10% from the combined amount. Round to two decimals. Sort by ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-net-salary",
+      "status": "exists"
     },
     {
       "slug": "no-job-history",
@@ -8809,10 +8809,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query using NOT IN to find employees with no job-history records.",
+      "description": "Return employees with no matching job history, ordered by ID. Ignore any job row without an employee ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-no-job-history",
+      "status": "exists"
     },
     {
       "slug": "quartile",
@@ -8822,10 +8822,10 @@
       "kind": "code",
       "difficulty": "Easy",
       "companies": [],
-      "description": "Write a SQL query using NTILE to split employees into salary quartiles.",
+      "description": "Assign every employee to one of four NTILE buckets ordered by pay descending and employee ID ascending. Return ID, salary and quartile in the same order.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-quartile",
+      "status": "exists"
     },
     {
       "slug": "salaries-after-taxes",
@@ -8835,10 +8835,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using window aggregates (PARTITION BY) to compute salaries after taxes.",
+      "description": "For assigned staff apply a flat 20% deduction if the team maximum salary is at least 15000 and 10% otherwise. Return ID and net pay rounded to two decimals in ID order. This is a fictional payroll rule.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-salaries-after-taxes",
+      "status": "exists"
     },
     {
       "slug": "sales-person",
@@ -8848,10 +8848,10 @@
       "kind": "code",
       "difficulty": "Hard",
       "companies": [],
-      "description": "Write a SQL query using a join and a subquery to find salespeople matching a condition.",
+      "description": "Find sellers who have never sold a Lamp. Include sellers with no sales. Sort by seller ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-sales-person",
+      "status": "exists"
     },
     {
       "slug": "same-salaries",
@@ -8861,10 +8861,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using DENSE_RANK to find employees who share a salary.",
+      "description": "Show the employee ID, salary and global dense salary rank for employees whose salary occurs at least twice. Rank all salaries high to low before filtering. Order by rank and ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-same-salaries",
+      "status": "exists"
     },
     {
       "slug": "seattle",
@@ -8874,10 +8874,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using a subquery with IN to list employees whose department is located in Seattle.",
+      "description": "Find employees assigned to any Seattle department. Order by employee ID.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-seattle",
+      "status": "exists"
     },
     {
       "slug": "third-highest-revenue",
@@ -8887,10 +8887,10 @@
       "kind": "code",
       "difficulty": "Medium",
       "companies": [],
-      "description": "Write a SQL query using ORDER BY with OFFSET to find the third highest revenue.",
+      "description": "Return the third largest distinct individual sale amount. Return no rows if fewer than three values exist.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-third-highest-revenue",
+      "status": "exists"
     },
     {
       "slug": "winning-streak",
@@ -8900,10 +8900,10 @@
       "kind": "code",
       "difficulty": "Very Hard",
       "companies": [],
-      "description": "Write a SQL query using RANK or window functions to find the longest winning streak.",
+      "description": "For each player return the longest sequence of W results in game ID order. Missing game IDs do not break a run. Both D and L break it. Return zero for players with no wins. Order by player.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "de-winning-streak",
+      "status": "exists"
     },
     {
       "slug": "another-coin-problem",

@@ -1,0 +1,105 @@
+{
+  "title": "Preview a raise",
+  "topic": "sql-querying",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "For employees with no end date, preview a 7.5% raise rounded to two decimals.",
+  "statement": "For employees with no end date, preview a 7.5% raise rounded to two decimals. Sort by ID. Leave stored salaries unchanged.\n\nUse this column order — `id`, `new_salary`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET salary=9201 WHERE id=102"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "new_salary"
+      ],
+      "rows": [
+        [
+          101,
+          16125
+        ],
+        [
+          102,
+          9675
+        ],
+        [
+          103,
+          10750
+        ],
+        [
+          104,
+          9675
+        ],
+        [
+          106,
+          8600
+        ],
+        [
+          107,
+          13975
+        ],
+        [
+          108,
+          16125
+        ],
+        [
+          109,
+          11825
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "new_salary"
+      ],
+      "rows": [
+        [
+          101,
+          16125
+        ],
+        [
+          102,
+          9891.07
+        ],
+        [
+          103,
+          10750
+        ],
+        [
+          104,
+          9675
+        ],
+        [
+          106,
+          8600
+        ],
+        [
+          107,
+          13975
+        ],
+        [
+          108,
+          16125
+        ],
+        [
+          109,
+          11825
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Multiply by 1.075 in the projection.",
+    "Round only after applying the full percentage."
+  ],
+  "solution": "SELECT id, ROUND(salary*1.075,2) AS new_salary\nFROM employees\nWHERE ended IS NULL\nORDER BY id;\n",
+  "explanation": "Multiply by 1.075 in the projection. Round only after applying the full percentage."
+}

@@ -1,0 +1,118 @@
+{
+  "title": "Employee directory view",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Create a view named directory that exposes only id, name and dept_id for current employees.",
+  "statement": "Create a view named directory that exposes only id, name and dept_id for current employees. End with a SELECT from it in ascending ID order. The grader checks the final result.\n\nUse this column order — `id`, `name`, `dept_id`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET ended='2024-10-06' WHERE id=103"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "name",
+        "dept_id"
+      ],
+      "rows": [
+        [
+          101,
+          "Mia",
+          1
+        ],
+        [
+          102,
+          "Ari",
+          1
+        ],
+        [
+          103,
+          "Bo",
+          1
+        ],
+        [
+          104,
+          "Cy",
+          1
+        ],
+        [
+          106,
+          "Eli",
+          2
+        ],
+        [
+          107,
+          "Fay",
+          3
+        ],
+        [
+          108,
+          "Gio",
+          3
+        ],
+        [
+          109,
+          "Han",
+          5
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "name",
+        "dept_id"
+      ],
+      "rows": [
+        [
+          101,
+          "Mia",
+          1
+        ],
+        [
+          102,
+          "Ari",
+          1
+        ],
+        [
+          104,
+          "Cy",
+          1
+        ],
+        [
+          106,
+          "Eli",
+          2
+        ],
+        [
+          107,
+          "Fay",
+          3
+        ],
+        [
+          108,
+          "Gio",
+          3
+        ],
+        [
+          109,
+          "Han",
+          5
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "A view stores a query definition.",
+    "End the definition with a semicolon before selecting."
+  ],
+  "solution": "CREATE VIEW directory AS\nSELECT id,name,dept_id\nFROM employees\nWHERE ended IS NULL;\n\nSELECT id,name,dept_id\nFROM directory\nORDER BY id;\n",
+  "explanation": "A view stores a query definition. Keep ordering in the outer query. End the definition with a semicolon before selecting."
+}

@@ -1,0 +1,61 @@
+{
+  "title": "Salary floor of 9000",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "List populated departments whose lowest salary is at least 9000 and show that minimum.",
+  "statement": "List populated departments whose lowest salary is at least 9000 and show that minimum. Ignore unassigned staff. Sort by department ID.\n\nUse this column order — `dept_id`, `minimum`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET salary=8999 WHERE id=104"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "dept_id",
+        "minimum"
+      ],
+      "rows": [
+        [
+          1,
+          9000
+        ],
+        [
+          3,
+          13000
+        ],
+        [
+          5,
+          11000
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "dept_id",
+        "minimum"
+      ],
+      "rows": [
+        [
+          3,
+          13000
+        ],
+        [
+          5,
+          11000
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Removing low salaries before grouping would hide the disqualifying employee.",
+    "Test the full group minimum."
+  ],
+  "solution": "SELECT dept_id, MIN(salary) AS minimum\nFROM employees\nWHERE dept_id IS NOT NULL\nGROUP BY dept_id\nHAVING MIN(salary)>=9000\nORDER BY dept_id;\n",
+  "explanation": "Removing low salaries before grouping would hide the disqualifying employee. Test the full group minimum."
+}

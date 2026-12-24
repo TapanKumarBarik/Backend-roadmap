@@ -1,0 +1,93 @@
+{
+  "title": "Sales totals by product",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+  "language": "sql",
+  "dataset": "market",
+  "description": "Include every product, even when unsold.",
+  "statement": "Include every product, even when unsold. Return product ID, product name and total sale amount, using zero for no sales. Sort by product ID.\n\nUse this column order — `id`, `product`, `total`.",
+  "starter": "SELECT * FROM sales;\n",
+  "variants": [
+    [
+      "INSERT INTO sales VALUES (9,5,1,14,'2024-12-12',80)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "product",
+        "total"
+      ],
+      "rows": [
+        [
+          1,
+          "Bag",
+          240
+        ],
+        [
+          2,
+          "Cup",
+          160
+        ],
+        [
+          3,
+          "Lamp",
+          20
+        ],
+        [
+          4,
+          "Mat",
+          10
+        ],
+        [
+          5,
+          "Box",
+          0
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "product",
+        "total"
+      ],
+      "rows": [
+        [
+          1,
+          "Bag",
+          240
+        ],
+        [
+          2,
+          "Cup",
+          160
+        ],
+        [
+          3,
+          "Lamp",
+          20
+        ],
+        [
+          4,
+          "Mat",
+          10
+        ],
+        [
+          5,
+          "Box",
+          80
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "A left join retains unsold products.",
+    "SUM of a group with only null values is NULL, so apply COALESCE to the aggregate."
+  ],
+  "solution": "SELECT p.id,p.product,COALESCE(SUM(s.amount),0) AS total\nFROM products p\nLEFT JOIN sales s ON s.product_id=p.id\nGROUP BY p.id,p.product\nORDER BY p.id;\n",
+  "explanation": "A left join retains unsold products. SUM of a group with only null values is NULL, so apply COALESCE to the aggregate."
+}

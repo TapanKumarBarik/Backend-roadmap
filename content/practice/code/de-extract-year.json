@@ -1,0 +1,121 @@
+{
+  "title": "Hiring year",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Extract each employee’s hiring year as an integer.",
+  "statement": "Extract each employee’s hiring year as an integer. Return ID and year in ID order.\n\nUse this column order — `id`, `hire_year`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET hired='1988-01-01' WHERE id=104"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "hire_year"
+      ],
+      "rows": [
+        [
+          101,
+          2010
+        ],
+        [
+          102,
+          2000
+        ],
+        [
+          103,
+          2024
+        ],
+        [
+          104,
+          2020
+        ],
+        [
+          105,
+          1999
+        ],
+        [
+          106,
+          2024
+        ],
+        [
+          107,
+          2024
+        ],
+        [
+          108,
+          2012
+        ],
+        [
+          109,
+          2019
+        ],
+        [
+          110,
+          2023
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "hire_year"
+      ],
+      "rows": [
+        [
+          101,
+          2010
+        ],
+        [
+          102,
+          2000
+        ],
+        [
+          103,
+          2024
+        ],
+        [
+          104,
+          1988
+        ],
+        [
+          105,
+          1999
+        ],
+        [
+          106,
+          2024
+        ],
+        [
+          107,
+          2024
+        ],
+        [
+          108,
+          2012
+        ],
+        [
+          109,
+          2019
+        ],
+        [
+          110,
+          2023
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Use the full year format and convert the resulting digits to an integer.",
+    "Use the requested output aliases and order."
+  ],
+  "solution": "SELECT id,CAST(strftime('%Y',hired) AS INTEGER) AS hire_year\nFROM employees\nORDER BY id;\n",
+  "explanation": "Use the full year format and convert the resulting digits to an integer."
+}

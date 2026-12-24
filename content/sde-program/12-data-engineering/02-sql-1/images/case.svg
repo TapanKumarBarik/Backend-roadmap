@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="132" viewBox="0 0 428 132" role="img">
+<title>The upper band starts at 10,000.</title>
+<rect x=".5" y=".5" width="427" height="131" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<text x="214" y="26" font-size="14" fill="#233654">First qualifying salary</text>
+<rect x="18" y="42" width="162" height="30" rx="5" fill="#e2ebfa"/>
+<text x="99" y="62" font-size="14" fill="#233654">9,999</text>
+<path d="M181 57 L245 57" stroke="#61718b" stroke-width="1.8"/>
+<path d="M245 57 L239 61" stroke="#61718b" stroke-width="1.8"/>
+<path d="M245 57 L239 53" stroke="#61718b" stroke-width="1.8"/>
+<rect x="247" y="42" width="166" height="30" rx="5" fill="#096959"/>
+<text x="330" y="62" font-size="14" fill="white">standard</text>
+<rect x="18" y="85" width="162" height="30" rx="5" fill="#e2ebfa"/>
+<text x="99" y="105" font-size="14" fill="#233654">10,000</text>
+<path d="M181 100 L245 100" stroke="#61718b" stroke-width="1.8"/>
+<path d="M245 100 L239 104" stroke="#61718b" stroke-width="1.8"/>
+<path d="M245 100 L239 96" stroke="#61718b" stroke-width="1.8"/>
+<rect x="247" y="85" width="166" height="30" rx="5" fill="#f6e5ca"/>
+<text x="330" y="105" font-size="14" fill="#233654">upper</text>
+</g></svg>

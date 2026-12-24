@@ -1,0 +1,113 @@
+{
+  "title": "Take-home pay by team",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/06-sql-5-window-functions/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "For assigned staff apply a flat 20% deduction if the team maximum salary is at least 15000 and 10% otherwise.",
+  "statement": "For assigned staff apply a flat 20% deduction if the team maximum salary is at least 15000 and 10% otherwise. Return ID and net pay rounded to two decimals in ID order. This is a fictional payroll rule.\n\nUse this column order — `id`, `net`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET salary=14999 WHERE id=101"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "net"
+      ],
+      "rows": [
+        [
+          101,
+          12000
+        ],
+        [
+          102,
+          7200
+        ],
+        [
+          103,
+          8000
+        ],
+        [
+          104,
+          7200
+        ],
+        [
+          105,
+          10800
+        ],
+        [
+          106,
+          7200
+        ],
+        [
+          107,
+          10400
+        ],
+        [
+          108,
+          12000
+        ],
+        [
+          109,
+          9900
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "net"
+      ],
+      "rows": [
+        [
+          101,
+          13499.1
+        ],
+        [
+          102,
+          8100
+        ],
+        [
+          103,
+          9000
+        ],
+        [
+          104,
+          8100
+        ],
+        [
+          105,
+          10800
+        ],
+        [
+          106,
+          7200
+        ],
+        [
+          107,
+          10400
+        ],
+        [
+          108,
+          12000
+        ],
+        [
+          109,
+          9900
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Calculate one maximum per team without an ORDER BY.",
+    "Every employee in that team must use the same rate."
+  ],
+  "solution": "SELECT id, ROUND(salary*CASE\nWHEN MAX(salary) OVER(PARTITION BY dept_id)>=15000 THEN 0.8\nELSE 0.9 END,2) AS net\nFROM employees\nWHERE dept_id IS NOT NULL\nORDER BY id;\n",
+  "explanation": "Calculate one maximum per team without an ORDER BY. Every employee in that team must use the same rate."
+}

@@ -1,0 +1,128 @@
+{
+  "title": "Product sales detail",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+  "language": "sql",
+  "dataset": "market",
+  "description": "Show the sale ID, product name and amount for every matched sale.",
+  "statement": "Show the sale ID, product name and amount for every matched sale. List sale IDs in ascending order.\n\nUse this column order — `id`, `product`, `amount`.",
+  "starter": "SELECT * FROM sales;\n",
+  "variants": [
+    [
+      "INSERT INTO sales VALUES (9,2,2,12,'2024-08-15',0)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "product",
+        "amount"
+      ],
+      "rows": [
+        [
+          1,
+          "Bag",
+          100
+        ],
+        [
+          2,
+          "Bag",
+          100
+        ],
+        [
+          3,
+          "Cup",
+          80
+        ],
+        [
+          4,
+          "Cup",
+          60
+        ],
+        [
+          5,
+          "Bag",
+          40
+        ],
+        [
+          6,
+          "Lamp",
+          20
+        ],
+        [
+          7,
+          "Cup",
+          20
+        ],
+        [
+          8,
+          "Mat",
+          10
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "product",
+        "amount"
+      ],
+      "rows": [
+        [
+          1,
+          "Bag",
+          100
+        ],
+        [
+          2,
+          "Bag",
+          100
+        ],
+        [
+          3,
+          "Cup",
+          80
+        ],
+        [
+          4,
+          "Cup",
+          60
+        ],
+        [
+          5,
+          "Bag",
+          40
+        ],
+        [
+          6,
+          "Lamp",
+          20
+        ],
+        [
+          7,
+          "Cup",
+          20
+        ],
+        [
+          8,
+          "Mat",
+          10
+        ],
+        [
+          9,
+          "Cup",
+          0
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Keep each sale as a separate observation.",
+    "Joining to a unique product key supplies a label without collapsing sales."
+  ],
+  "solution": "SELECT s.id, p.product, s.amount\nFROM sales s\nJOIN products p ON p.id=s.product_id\nORDER BY s.id;\n",
+  "explanation": "Keep each sale as a separate observation. Joining to a unique product key supplies a label without collapsing sales."
+}

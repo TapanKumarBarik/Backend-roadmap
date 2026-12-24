@@ -1,0 +1,45 @@
+{
+  "title": "Third highest salary",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return the third highest distinct salary in the employee register without grouping.",
+  "statement": "Return the third highest distinct salary in the employee register without grouping. Return no rows if there are fewer than three levels.\n\nUse this column order — `salary`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET salary=14200 WHERE id=109"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "salary"
+      ],
+      "rows": [
+        [
+          12000
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "salary"
+      ],
+      "rows": [
+        [
+          13000
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Distinct salary levels are the unit of comparison.",
+    "Skip two levels rather than two employees."
+  ],
+  "solution": "SELECT DISTINCT salary\nFROM employees\nORDER BY salary DESC\nLIMIT 1 OFFSET 2;\n",
+  "explanation": "Distinct salary levels are the unit of comparison. Skip two levels rather than two employees."
+}

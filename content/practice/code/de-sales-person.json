@@ -1,0 +1,53 @@
+{
+  "title": "Sellers without lamp sales",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+  "language": "sql",
+  "dataset": "market",
+  "description": "Find sellers who have never sold a Lamp.",
+  "statement": "Find sellers who have never sold a Lamp. Include sellers with no sales. Sort by seller ID.\n\nUse this column order — `id`, `seller`.",
+  "starter": "SELECT * FROM sellers;\n",
+  "variants": [
+    [
+      "INSERT INTO sales VALUES (9,3,1,18,'2024-07-06',45)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "seller"
+      ],
+      "rows": [
+        [
+          1,
+          "Ray"
+        ],
+        [
+          3,
+          "Pia"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "seller"
+      ],
+      "rows": [
+        [
+          3,
+          "Pia"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Reject a seller if any joined row is a lamp.",
+    "A filter for other products would still admit sellers who sold both."
+  ],
+  "solution": "SELECT id, seller\nFROM sellers r\nWHERE NOT EXISTS (SELECT 1\nFROM sales s\nJOIN products p ON p.id=s.product_id\nWHERE s.seller_id=r.id\nAND p.product='Lamp')\nORDER BY id;\n",
+  "explanation": "Reject a seller if any joined row is a lamp. A filter for other products would still admit sellers who sold both."
+}

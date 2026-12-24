@@ -1,0 +1,73 @@
+{
+  "title": "Grand Slam titles",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+  "language": "sql",
+  "dataset": "scoreboard",
+  "description": "Each season lists four tournament winners.",
+  "statement": "Each season lists four tournament winners. Count every non-null title for each winning player across seasons, including multiple wins in the same year. Order by title count descending then player ascending.\n\nUse this column order — `player`, `titles`.",
+  "starter": "SELECT * FROM championships;\n",
+  "variants": [
+    [
+      "INSERT INTO championships VALUES (2025,'Ana','Ana',NULL,'Bo')"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "player",
+        "titles"
+      ],
+      "rows": [
+        [
+          "Bo",
+          3
+        ],
+        [
+          "Ana",
+          2
+        ],
+        [
+          "Cy",
+          2
+        ],
+        [
+          "Dee",
+          1
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "player",
+        "titles"
+      ],
+      "rows": [
+        [
+          "Ana",
+          4
+        ],
+        [
+          "Bo",
+          4
+        ],
+        [
+          "Cy",
+          2
+        ],
+        [
+          "Dee",
+          1
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Stack the four winner columns with UNION ALL.",
+    "Plain UNION would erase repeated wins and undercount champions."
+  ],
+  "solution": "WITH wins AS (SELECT australian AS player\nFROM championships\nUNION ALL SELECT french\nFROM championships\nUNION ALL SELECT wimbledon\nFROM championships\nUNION ALL SELECT us\nFROM championships)\nSELECT player,COUNT(*) AS titles\nFROM wins\nWHERE player IS NOT NULL\nGROUP BY player\nORDER BY titles DESC,player;\n",
+  "explanation": "Stack the four winner columns with UNION ALL. Plain UNION would erase repeated wins and undercount champions."
+}

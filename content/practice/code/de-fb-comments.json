@@ -1,0 +1,61 @@
+{
+  "title": "Comments in the previous week",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+  "language": "sql",
+  "dataset": "screenings",
+  "description": "Count comments per user in the seven complete days before 2025-01-01.",
+  "statement": "Count comments per user in the seven complete days before 2025-01-01. Exclude users without comments in the interval. Order by user ID.\n\nUse this column order — `user_id`, `comments`.",
+  "starter": "SELECT * FROM comments;\n",
+  "variants": [
+    [
+      "INSERT INTO comments VALUES (6,9,'2024-12-25'),(7,7,'2024-12-24')"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "user_id",
+        "comments"
+      ],
+      "rows": [
+        [
+          5,
+          1
+        ],
+        [
+          7,
+          2
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "user_id",
+        "comments"
+      ],
+      "rows": [
+        [
+          5,
+          1
+        ],
+        [
+          7,
+          2
+        ],
+        [
+          9,
+          1
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Use the start of Dec 25 through the start of Jan 1, excluding Jan 1.",
+    "A single lower bound admits future comments."
+  ],
+  "solution": "SELECT user_id,COUNT(*) AS comments\nFROM comments\nWHERE posted>=date('2025-01-01','-7 days')\nAND posted<'2025-01-01'\nGROUP BY user_id\nORDER BY user_id;\n",
+  "explanation": "Use the start of Dec 25 through the start of Jan 1, excluding Jan 1. A single lower bound admits future comments."
+}

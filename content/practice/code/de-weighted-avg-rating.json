@@ -1,0 +1,61 @@
+{
+  "title": "Weighted average rating",
+  "topic": "sql-querying",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+  "language": "sql",
+  "dataset": "screenings",
+  "description": "For each film with positive total vote weight, compute the weighted mean rounded to two decimals.",
+  "statement": "For each film with positive total vote weight, compute the weighted mean rounded to two decimals. Order by film ID.\n\nUse this column order — `film_id`, `rating`.",
+  "starter": "SELECT * FROM votes;\n",
+  "variants": [
+    [
+      "INSERT INTO votes VALUES (1,3,5),(4,8,2)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "film_id",
+        "rating"
+      ],
+      "rows": [
+        [
+          1,
+          8.33
+        ],
+        [
+          2,
+          4.8
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "film_id",
+        "rating"
+      ],
+      "rows": [
+        [
+          1,
+          5
+        ],
+        [
+          2,
+          4.8
+        ],
+        [
+          4,
+          8
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Multiply each score by its weight before summing.",
+    "A real numerator avoids integer division and the group filter excludes a zero denominator."
+  ],
+  "solution": "SELECT film_id, ROUND(1.0*SUM(score*weight)/SUM(weight),2) AS rating\nFROM votes\nGROUP BY film_id\nHAVING SUM(weight)>0\nORDER BY film_id;\n",
+  "explanation": "Multiply each score by its weight before summing. A real numerator avoids integer division and the group filter excludes a zero denominator."
+}

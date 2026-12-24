@@ -1,0 +1,61 @@
+{
+  "title": "Human Resources roster",
+  "topic": "sql-querying",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "List every employee assigned to Human Resources, including former employees.",
+  "statement": "List every employee assigned to Human Resources, including former employees. Sort by ID.\n\nUse this column order — `id`, `name`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET dept_id=2 WHERE id=107"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          105,
+          "Dee"
+        ],
+        [
+          106,
+          "Eli"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          105,
+          "Dee"
+        ],
+        [
+          106,
+          "Eli"
+        ],
+        [
+          107,
+          "Fay"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Join on department ID and filter by the descriptive name.",
+    "There is no employment-status restriction."
+  ],
+  "solution": "SELECT e.id, e.name\nFROM employees e\nJOIN departments d ON e.dept_id=d.dept_id\nWHERE d.department='Human Resources'\nORDER BY e.id;\n",
+  "explanation": "Join on department ID and filter by the descriptive name. There is no employment-status restriction."
+}

@@ -1,0 +1,101 @@
+{
+  "title": "Small or missing bonus",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "List employees whose bonus is below 1000 or missing.",
+  "statement": "List employees whose bonus is below 1000 or missing. Preserve NULL for a missing bonus. Sort by ID.\n\nUse this column order — `id`, `bonus`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "INSERT INTO bonuses VALUES (103,1050),(110,900)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "bonus"
+      ],
+      "rows": [
+        [
+          102,
+          400
+        ],
+        [
+          103,
+          null
+        ],
+        [
+          105,
+          null
+        ],
+        [
+          106,
+          0
+        ],
+        [
+          107,
+          null
+        ],
+        [
+          108,
+          null
+        ],
+        [
+          109,
+          null
+        ],
+        [
+          110,
+          null
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "bonus"
+      ],
+      "rows": [
+        [
+          102,
+          400
+        ],
+        [
+          105,
+          null
+        ],
+        [
+          106,
+          0
+        ],
+        [
+          107,
+          null
+        ],
+        [
+          108,
+          null
+        ],
+        [
+          109,
+          null
+        ],
+        [
+          110,
+          900
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Keep the unmatched left side with an explicit null branch.",
+    "An actual zero remains distinguishable from a missing bonus."
+  ],
+  "solution": "SELECT e.id, b.bonus\nFROM employees e\nLEFT JOIN bonuses b ON b.employee_id=e.id\nWHERE b.bonus<1000 OR b.bonus IS NULL\nORDER BY e.id;\n",
+  "explanation": "Keep the unmatched left side with an explicit null branch. An actual zero remains distinguishable from a missing bonus."
+}

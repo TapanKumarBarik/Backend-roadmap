@@ -1,0 +1,53 @@
+{
+  "title": "At least 25 years of service",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return current employees hired at least 25 full years before or on 2025-01-01.",
+  "statement": "Return current employees hired at least 25 full years before or on 2025-01-01. Sort by ID.\n\nUse this column order — `id`, `hired`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET hired='1999-12-30' WHERE id=108"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "hired"
+      ],
+      "rows": [
+        [
+          102,
+          "2000-01-01"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "hired"
+      ],
+      "rows": [
+        [
+          102,
+          "2000-01-01"
+        ],
+        [
+          108,
+          "1999-12-30"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Subtract calendar years from the reference date.",
+    "The anniversary itself qualifies, and an ended employment does not."
+  ],
+  "solution": "SELECT id,hired\nFROM employees\nWHERE ended IS NULL\nAND hired<=date('2025-01-01','-25 years')\nORDER BY id;\n",
+  "explanation": "Subtract calendar years from the reference date. The anniversary itself qualifies, and an ended employment does not."
+}

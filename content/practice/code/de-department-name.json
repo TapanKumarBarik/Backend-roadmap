@@ -1,0 +1,85 @@
+{
+  "title": "Staff in Sales or Data",
+  "topic": "sql-querying",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "List employees assigned to Sales or Data using department membership.",
+  "statement": "List employees assigned to Sales or Data using department membership. Sort by employee ID.\n\nUse this column order — `id`, `name`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET dept_id=2 WHERE id=102"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          101,
+          "Mia"
+        ],
+        [
+          102,
+          "Ari"
+        ],
+        [
+          103,
+          "Bo"
+        ],
+        [
+          104,
+          "Cy"
+        ],
+        [
+          107,
+          "Fay"
+        ],
+        [
+          108,
+          "Gio"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          101,
+          "Mia"
+        ],
+        [
+          103,
+          "Bo"
+        ],
+        [
+          104,
+          "Cy"
+        ],
+        [
+          107,
+          "Fay"
+        ],
+        [
+          108,
+          "Gio"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Return department IDs from the inner query.",
+    "Membership accepts multiple matches without repeating an employee."
+  ],
+  "solution": "SELECT id, name\nFROM employees\nWHERE dept_id IN (SELECT dept_id\nFROM departments\nWHERE department IN ('Sales','Data'))\nORDER BY id;\n",
+  "explanation": "Return department IDs from the inner query. Membership accepts multiple matches without repeating an employee."
+}

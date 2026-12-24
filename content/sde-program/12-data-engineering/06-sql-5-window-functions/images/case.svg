@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="130" viewBox="0 0 428 130" role="img">
+<title>A tie occupies two positions but only one pay band.</title>
+<rect x=".5" y=".5" width="427" height="129" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<rect x="16" y="11" width="60" height="30" rx="5" fill="#e2ebfa"/>
+<text x="46" y="31" font-size="14" fill="#233654">Pay</text>
+<rect x="83" y="11" width="60" height="30" rx="5" fill="#e2ebfa"/>
+<text x="113" y="31" font-size="14" fill="#233654">15k</text>
+<rect x="150" y="11" width="60" height="30" rx="5" fill="#e2ebfa"/>
+<text x="180" y="31" font-size="14" fill="#233654">10k</text>
+<rect x="217" y="11" width="60" height="30" rx="5" fill="#f6e5ca"/>
+<text x="247" y="31" font-size="14" fill="#233654">9k</text>
+<rect x="284" y="11" width="60" height="30" rx="5" fill="#f6e5ca"/>
+<text x="314" y="31" font-size="14" fill="#233654">9k</text>
+<rect x="351" y="11" width="60" height="30" rx="5" fill="#e2ebfa"/>
+<text x="381" y="31" font-size="14" fill="#233654">8k</text>
+<rect x="16" y="49" width="60" height="30" rx="5" fill="#e2ebfa"/>
+<text x="46" y="69" font-size="14" fill="#233654">Rank</text>
+<rect x="83" y="49" width="60" height="30" rx="5" fill="#e2ebfa"/>
+<text x="113" y="69" font-size="14" fill="#233654">1</text>
+<rect x="150" y="49" width="60" height="30" rx="5" fill="#e2ebfa"/>
+<text x="180" y="69" font-size="14" fill="#233654">2</text>
+<rect x="217" y="49" width="60" height="30" rx="5" fill="#f6e5ca"/>
+<text x="247" y="69" font-size="14" fill="#233654">3</text>
+<rect x="284" y="49" width="60" height="30" rx="5" fill="#f6e5ca"/>
+<text x="314" y="69" font-size="14" fill="#233654">3</text>
+<rect x="351" y="49" width="60" height="30" rx="5" fill="#096959"/>
+<text x="381" y="69" font-size="14" fill="white">5</text>
+<rect x="16" y="87" width="60" height="30" rx="5" fill="#e2ebfa"/>
+<text x="46" y="107" font-size="14" fill="#233654">Dense</text>
+<rect x="83" y="87" width="60" height="30" rx="5" fill="#e2ebfa"/>
+<text x="113" y="107" font-size="14" fill="#233654">1</text>
+<rect x="150" y="87" width="60" height="30" rx="5" fill="#e2ebfa"/>
+<text x="180" y="107" font-size="14" fill="#233654">2</text>
+<rect x="217" y="87" width="60" height="30" rx="5" fill="#f6e5ca"/>
+<text x="247" y="107" font-size="14" fill="#233654">3</text>
+<rect x="284" y="87" width="60" height="30" rx="5" fill="#f6e5ca"/>
+<text x="314" y="107" font-size="14" fill="#233654">3</text>
+<rect x="351" y="87" width="60" height="30" rx="5" fill="#096959"/>
+<text x="381" y="107" font-size="14" fill="white">4</text>
+</g></svg>

@@ -1,0 +1,48 @@
+{
+  "title": "Candidates with both skills",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+  "language": "sql",
+  "dataset": "market",
+  "description": "Find candidates with SQL and Python.",
+  "statement": "Find candidates with SQL and Python. Other skills and duplicate entries are allowed. Sort by candidate ID.\n\nUse this column order — `candidate`.",
+  "starter": "SELECT * FROM skills;\n",
+  "variants": [
+    [
+      "INSERT INTO skills VALUES (9,'SQL'),(8,'Other')"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "candidate"
+      ],
+      "rows": [
+        [
+          7
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "candidate"
+      ],
+      "rows": [
+        [
+          7
+        ],
+        [
+          9
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Restrict the vocabulary to the required skills.",
+    "Counting distinct values prevents two SQL entries from qualifying."
+  ],
+  "solution": "SELECT candidate\nFROM skills\nWHERE skill IN ('SQL','Python')\nGROUP BY candidate\nHAVING COUNT(DISTINCT skill)=2\nORDER BY candidate;\n",
+  "explanation": "Restrict the vocabulary to the required skills. Counting distinct values prevents two SQL entries from qualifying."
+}

@@ -1,0 +1,49 @@
+{
+  "title": "Fifth highest pay band",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/06-sql-5-window-functions/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return all employees earning the fifth highest distinct salary.",
+  "statement": "Return all employees earning the fifth highest distinct salary. Include unassigned staff. Sort by ID.\n\nUse this column order — `id`, `salary`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET salary=10700 WHERE id=110"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "salary"
+      ],
+      "rows": [
+        [
+          103,
+          10000
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "salary"
+      ],
+      "rows": [
+        [
+          110,
+          10700
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Use dense ranks to avoid gaps.",
+    "Filtering in an outer query retains every tie at the requested level."
+  ],
+  "solution": "WITH bands AS (SELECT id,salary,DENSE_RANK() OVER(ORDER BY salary DESC) AS band\nFROM employees)\nSELECT id,salary\nFROM bands\nWHERE band=5\nORDER BY id;\n",
+  "explanation": "Use dense ranks to avoid gaps. Filtering in an outer query retains every tie at the requested level."
+}

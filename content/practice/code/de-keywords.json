@@ -1,0 +1,69 @@
+{
+  "title": "Find a keyword",
+  "topic": "sql-querying",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+  "language": "sql",
+  "dataset": "screenings",
+  "description": "Find films containing night anywhere in the title or description, ignoring ASCII case.",
+  "statement": "Find films containing night anywhere in the title or description, ignoring ASCII case. Return each film once in ID order.\n\nUse this column order — `id`, `title`.",
+  "starter": "SELECT * FROM films;\n",
+  "variants": [
+    [
+      "INSERT INTO films VALUES (8,'Midnight','Drama',2020,'night bus',8)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "title"
+      ],
+      "rows": [
+        [
+          1,
+          "Blue Night"
+        ],
+        [
+          2,
+          "Last Train"
+        ],
+        [
+          4,
+          "Night Shift"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "title"
+      ],
+      "rows": [
+        [
+          1,
+          "Blue Night"
+        ],
+        [
+          2,
+          "Last Train"
+        ],
+        [
+          4,
+          "Night Shift"
+        ],
+        [
+          8,
+          "Midnight"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Use wildcards on both sides of the fragment.",
+    "One OR expression keeps a double match on a single row."
+  ],
+  "solution": "SELECT id, title\nFROM films\nWHERE LOWER(title) LIKE '%night%' OR LOWER(description) LIKE '%night%'\nORDER BY id;\n",
+  "explanation": "Use wildcards on both sides of the fragment. One OR expression keeps a double match on a single row."
+}

@@ -1,0 +1,133 @@
+{
+  "title": "One row per store",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+  "language": "sql",
+  "dataset": "market",
+  "description": "Turn the east, west and north price columns into product_id, store and price rows.",
+  "statement": "Turn the east, west and north price columns into product_id, store and price rows. Use lowercase store names. Omit NULL prices but retain zero. Sort by product ID then store.\n\nUse this column order — `product_id`, `store`, `price`.",
+  "starter": "SELECT * FROM products;\n",
+  "variants": [
+    [
+      "UPDATE products SET west=0,east=10 WHERE id=5"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "product_id",
+        "store",
+        "price"
+      ],
+      "rows": [
+        [
+          1,
+          "east",
+          20
+        ],
+        [
+          1,
+          "west",
+          22
+        ],
+        [
+          2,
+          "east",
+          5
+        ],
+        [
+          2,
+          "north",
+          6
+        ],
+        [
+          3,
+          "east",
+          40
+        ],
+        [
+          3,
+          "north",
+          44
+        ],
+        [
+          3,
+          "west",
+          40
+        ],
+        [
+          4,
+          "north",
+          0
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "product_id",
+        "store",
+        "price"
+      ],
+      "rows": [
+        [
+          1,
+          "east",
+          20
+        ],
+        [
+          1,
+          "west",
+          22
+        ],
+        [
+          2,
+          "east",
+          5
+        ],
+        [
+          2,
+          "north",
+          6
+        ],
+        [
+          3,
+          "east",
+          40
+        ],
+        [
+          3,
+          "north",
+          44
+        ],
+        [
+          3,
+          "west",
+          40
+        ],
+        [
+          4,
+          "north",
+          0
+        ],
+        [
+          5,
+          "east",
+          10
+        ],
+        [
+          5,
+          "west",
+          0
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Each SELECT contributes one store.",
+    "Zero is a price and must remain."
+  ],
+  "solution": "SELECT id AS product_id,'east' AS store,east AS price\nFROM products\nWHERE east IS NOT NULL\nUNION ALL SELECT id,'west',west\nFROM products\nWHERE west IS NOT NULL\nUNION ALL SELECT id,'north',north\nFROM products\nWHERE north IS NOT NULL\nORDER BY product_id,store;\n",
+  "explanation": "Each SELECT contributes one store. UNION ALL stacks all rows without deduplication. Zero is a price and must remain."
+}

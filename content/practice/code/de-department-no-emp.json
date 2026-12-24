@@ -1,0 +1,53 @@
+{
+  "title": "Departments with no staff",
+  "topic": "sql-querying",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return departments without any matching employee record, in department ID order.",
+  "statement": "Return departments without any matching employee record, in department ID order.\n\nUse this column order — `dept_id`, `department`.",
+  "starter": "SELECT * FROM departments;\n",
+  "variants": [
+    [
+      "INSERT INTO departments VALUES (6,'Ops','Lima','PE','Americas')"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "dept_id",
+        "department"
+      ],
+      "rows": [
+        [
+          4,
+          "Research"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "dept_id",
+        "department"
+      ],
+      "rows": [
+        [
+          4,
+          "Research"
+        ],
+        [
+          6,
+          "Ops"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Preserve departments and look for an absent non-null employee key.",
+    "Test the joined ID rather than the department name."
+  ],
+  "solution": "SELECT d.dept_id, d.department\nFROM departments d\nLEFT JOIN employees e ON e.dept_id=d.dept_id\nWHERE e.id IS NULL\nORDER BY d.dept_id;\n",
+  "explanation": "Preserve departments and look for an absent non-null employee key. Test the joined ID rather than the department name."
+}

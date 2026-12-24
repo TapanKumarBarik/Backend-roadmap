@@ -1,0 +1,68 @@
+{
+  "title": "Horror releases",
+  "topic": "sql-querying",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+  "language": "sql",
+  "dataset": "screenings",
+  "description": "Return every Horror film from newest to oldest.",
+  "statement": "Return every Horror film from newest to oldest. Break ties by ascending ID.\n\nUse this column order — `id`, `title`, `released`.",
+  "starter": "SELECT * FROM films;\n",
+  "variants": [
+    [
+      "INSERT INTO films VALUES (8,'Hill','Horror',2018,'fog',7)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "title",
+        "released"
+      ],
+      "rows": [
+        [
+          1,
+          "Blue Night",
+          2018
+        ],
+        [
+          4,
+          "Night Shift",
+          2011
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "title",
+        "released"
+      ],
+      "rows": [
+        [
+          1,
+          "Blue Night",
+          2018
+        ],
+        [
+          8,
+          "Hill",
+          2018
+        ],
+        [
+          4,
+          "Night Shift",
+          2011
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Test the genre column for equality.",
+    "An explicit secondary order keeps ties reproducible."
+  ],
+  "solution": "SELECT id, title, released\nFROM films\nWHERE genre='Horror'\nORDER BY released DESC,id;\n",
+  "explanation": "Test the genre column for equality. An explicit secondary order keeps ties reproducible."
+}

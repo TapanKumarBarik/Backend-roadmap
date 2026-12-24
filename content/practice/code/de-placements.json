@@ -1,0 +1,73 @@
+{
+  "title": "Best placement offers",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+  "language": "sql",
+  "dataset": "market",
+  "description": "Return the highest package per student with the employer.",
+  "statement": "Return the highest package per student with the employer. On a tie choose the alphabetically first employer. Sort by student.\n\nUse this column order — `student`, `employer`, `package`.",
+  "starter": "SELECT * FROM offers;\n",
+  "variants": [
+    [
+      "INSERT INTO offers VALUES (1,'Alpha',55),(3,'South',81)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "student",
+        "employer",
+        "package"
+      ],
+      "rows": [
+        [
+          1,
+          "West",
+          55
+        ],
+        [
+          2,
+          "East",
+          40
+        ],
+        [
+          3,
+          "East",
+          20
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "student",
+        "employer",
+        "package"
+      ],
+      "rows": [
+        [
+          1,
+          "Alpha",
+          55
+        ],
+        [
+          2,
+          "East",
+          40
+        ],
+        [
+          3,
+          "South",
+          81
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Find the best pay first.",
+    "Join back on student and pay before taking the smallest employer among the tied winners."
+  ],
+  "solution": "WITH best AS (SELECT student,MAX(package) AS pay\nFROM offers\nGROUP BY student)\nSELECT o.student, MIN(o.employer) AS employer, b.pay AS package\nFROM offers o\nJOIN best b ON o.student=b.student\nAND o.package=b.pay\nGROUP BY o.student,b.pay\nORDER BY o.student;\n",
+  "explanation": "Find the best pay first. Join back on student and pay before taking the smallest employer among the tied winners."
+}

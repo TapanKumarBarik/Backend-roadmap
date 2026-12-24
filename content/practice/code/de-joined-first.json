@@ -1,0 +1,53 @@
+{
+  "title": "Hired before the manager",
+  "topic": "sql-querying",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return each employee hired strictly before their recorded manager, and the manager ID.",
+  "statement": "Return each employee hired strictly before their recorded manager, and the manager ID. Sort by employee ID.\n\nUse this column order — `id`, `manager_id`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET hired='1998-11-12' WHERE id=107"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "manager_id"
+      ],
+      "rows": [
+        [
+          102,
+          101
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "manager_id"
+      ],
+      "rows": [
+        [
+          102,
+          101
+        ],
+        [
+          107,
+          108
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Use one alias per role.",
+    "The ISO date strings sort chronologically and equality must be excluded."
+  ],
+  "solution": "SELECT e.id, e.manager_id\nFROM employees e\nJOIN employees m ON m.id=e.manager_id\nWHERE e.hired<m.hired\nORDER BY e.id;\n",
+  "explanation": "Use one alias per role. The ISO date strings sort chronologically and equality must be excluded."
+}

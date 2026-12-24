@@ -1,0 +1,45 @@
+{
+  "title": "Third highest revenue",
+  "topic": "sql-querying",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+  "language": "sql",
+  "dataset": "market",
+  "description": "Return the third largest distinct individual sale amount.",
+  "statement": "Return the third largest distinct individual sale amount. Return no rows if fewer than three values exist.\n\nUse this column order — `revenue`.",
+  "starter": "SELECT * FROM sales;\n",
+  "variants": [
+    [
+      "INSERT INTO sales VALUES (9,2,1,19,'2024-09-11',91)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "revenue"
+      ],
+      "rows": [
+        [
+          60
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "revenue"
+      ],
+      "rows": [
+        [
+          80
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Remove ties before ordering.",
+    "Skipping two distinct values reaches the third revenue level."
+  ],
+  "solution": "SELECT DISTINCT amount AS revenue\nFROM sales\nORDER BY revenue DESC\nLIMIT 1 OFFSET 2;\n",
+  "explanation": "Remove ties before ordering. Skipping two distinct values reaches the third revenue level."
+}

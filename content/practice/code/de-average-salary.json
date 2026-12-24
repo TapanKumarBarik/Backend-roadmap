@@ -1,0 +1,73 @@
+{
+  "title": "Average salary by team",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return the mean salary per populated department rounded to two decimals.",
+  "statement": "Return the mean salary per populated department rounded to two decimals. Exclude unassigned staff and order by department ID.\n\nUse this column order — `dept_id`, `mean_pay`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET salary=15001 WHERE id=108"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "dept_id",
+        "mean_pay"
+      ],
+      "rows": [
+        [
+          1,
+          10750
+        ],
+        [
+          2,
+          10000
+        ],
+        [
+          3,
+          14000
+        ],
+        [
+          5,
+          11000
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "dept_id",
+        "mean_pay"
+      ],
+      "rows": [
+        [
+          1,
+          10750
+        ],
+        [
+          2,
+          10000
+        ],
+        [
+          3,
+          14000.5
+        ],
+        [
+          5,
+          11000
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Group by the stable ID and round the final average.",
+    "Rounding individual inputs can change the answer."
+  ],
+  "solution": "SELECT dept_id, ROUND(AVG(salary),2) AS mean_pay\nFROM employees\nWHERE dept_id IS NOT NULL\nGROUP BY dept_id\nORDER BY dept_id;\n",
+  "explanation": "Group by the stable ID and round the final average. Rounding individual inputs can change the answer."
+}

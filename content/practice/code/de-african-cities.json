@@ -1,0 +1,61 @@
+{
+  "title": "African cities",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+  "language": "sql",
+  "dataset": "places",
+  "description": "Return city and country names for cities on the African continent.",
+  "statement": "Return city and country names for cities on the African continent. Order by city name then city ID.\n\nUse this column order — `city`, `country`.",
+  "starter": "SELECT * FROM cities;\n",
+  "variants": [
+    [
+      "INSERT INTO cities VALUES (4,'Mombasa','KE')"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "city",
+        "country"
+      ],
+      "rows": [
+        [
+          "Accra",
+          "Ghana"
+        ],
+        [
+          "Nairobi",
+          "Kenya"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "city",
+        "country"
+      ],
+      "rows": [
+        [
+          "Accra",
+          "Ghana"
+        ],
+        [
+          "Mombasa",
+          "Kenya"
+        ],
+        [
+          "Nairobi",
+          "Kenya"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Join the country code to the country key.",
+    "Filter on the continent attached to that country."
+  ],
+  "solution": "SELECT c.city, n.country\nFROM cities c\nJOIN countries n ON n.code=c.country_code\nWHERE n.continent='Africa'\nORDER BY c.city,c.id;\n",
+  "explanation": "Join the country code to the country key. Filter on the continent attached to that country."
+}

@@ -1,0 +1,61 @@
+{
+  "title": "Employee 107 and teammates",
+  "topic": "sql-querying",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "List the other employees assigned to the department of employee 107.",
+  "statement": "List the other employees assigned to the department of employee 107. Order by ID.\n\nUse this column order — `id`, `name`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET dept_id=1 WHERE id=107"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          108,
+          "Gio"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          101,
+          "Mia"
+        ],
+        [
+          102,
+          "Ari"
+        ],
+        [
+          103,
+          "Bo"
+        ],
+        [
+          104,
+          "Cy"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "A primary key identifies one employee.",
+    "Use its department as the scalar comparison and exclude the reference employee."
+  ],
+  "solution": "SELECT id, name\nFROM employees\nWHERE dept_id=(SELECT dept_id\nFROM employees\nWHERE id=107)\nAND id<>107\nORDER BY id;\n",
+  "explanation": "A primary key identifies one employee. Use its department as the scalar comparison and exclude the reference employee."
+}

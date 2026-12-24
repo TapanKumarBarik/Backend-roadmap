@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="141" viewBox="0 0 428 141" role="img">
+<title>Each sale links to one version of each dimension.</title>
+<rect x=".5" y=".5" width="427" height="140" rx="12" fill="#fbfbf9" stroke="#deded9"/>
+<g font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">
+<path d="M77 77 L214 77" stroke="#61718b" stroke-width="1.8"/>
+<path d="M351 77 L214 77" stroke="#61718b" stroke-width="1.8"/>
+<path d="M214 25 L214 77" stroke="#61718b" stroke-width="1.8"/>
+<rect x="21" y="62" width="112" height="30" rx="5" fill="#e2ebfa"/>
+<text x="77" y="82" font-size="14" fill="#233654">Product</text>
+<rect x="295" y="62" width="112" height="30" rx="5" fill="#e2ebfa"/>
+<text x="351" y="82" font-size="14" fill="#233654">Date</text>
+<rect x="143" y="10" width="142" height="30" rx="5" fill="#e2ebfa"/>
+<text x="214" y="30" font-size="14" fill="#233654">Buyer version</text>
+<rect x="158" y="62" width="112" height="30" rx="5" fill="#096959"/>
+<text x="214" y="82" font-size="14" fill="white">Sale</text>
+<text x="214" y="122" font-size="14" fill="#233654">One fact per sale ID</text>
+</g></svg>

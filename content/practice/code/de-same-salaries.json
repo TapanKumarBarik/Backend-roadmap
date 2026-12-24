@@ -1,0 +1,93 @@
+{
+  "title": "Shared salaries",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/06-sql-5-window-functions/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Show the employee ID, salary and global dense salary rank for employees whose salary occurs at least twice.",
+  "statement": "Show the employee ID, salary and global dense salary rank for employees whose salary occurs at least twice. Rank all salaries high to low before filtering. Order by rank and ID.\n\nUse this column order — `id`, `salary`, `pay_rank`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET salary=13000 WHERE id=106"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "salary",
+        "pay_rank"
+      ],
+      "rows": [
+        [
+          101,
+          15000,
+          1
+        ],
+        [
+          108,
+          15000,
+          1
+        ],
+        [
+          102,
+          9000,
+          6
+        ],
+        [
+          104,
+          9000,
+          6
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "salary",
+        "pay_rank"
+      ],
+      "rows": [
+        [
+          101,
+          15000,
+          1
+        ],
+        [
+          108,
+          15000,
+          1
+        ],
+        [
+          106,
+          13000,
+          2
+        ],
+        [
+          107,
+          13000,
+          2
+        ],
+        [
+          102,
+          9000,
+          6
+        ],
+        [
+          104,
+          9000,
+          6
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Compute both windows over the whole register.",
+    "Filtering first would remove isolated levels and change the rankings."
+  ],
+  "solution": "WITH ranked AS (SELECT id,salary,DENSE_RANK() OVER(ORDER BY salary DESC) AS pay_rank,COUNT(*) OVER(PARTITION BY salary) AS peers\nFROM employees)\nSELECT id,salary,pay_rank\nFROM ranked\nWHERE peers>1\nORDER BY pay_rank,id;\n",
+  "explanation": "Compute both windows over the whole register. Filtering first would remove isolated levels and change the rankings."
+}

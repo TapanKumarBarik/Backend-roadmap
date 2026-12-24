@@ -1,0 +1,133 @@
+{
+  "title": "Dense salary ranks",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/06-sql-5-window-functions/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return assigned employee IDs, departments and dense ranks by descending salary within department.",
+  "statement": "Return assigned employee IDs, departments and dense ranks by descending salary within department. Order by department, rank and employee ID.\n\nUse this column order — `id`, `dept_id`, `pay_rank`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET salary=15000 WHERE id=103"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "dept_id",
+        "pay_rank"
+      ],
+      "rows": [
+        [
+          101,
+          1,
+          1
+        ],
+        [
+          103,
+          1,
+          2
+        ],
+        [
+          102,
+          1,
+          3
+        ],
+        [
+          104,
+          1,
+          3
+        ],
+        [
+          105,
+          2,
+          1
+        ],
+        [
+          106,
+          2,
+          2
+        ],
+        [
+          108,
+          3,
+          1
+        ],
+        [
+          107,
+          3,
+          2
+        ],
+        [
+          109,
+          5,
+          1
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "dept_id",
+        "pay_rank"
+      ],
+      "rows": [
+        [
+          101,
+          1,
+          1
+        ],
+        [
+          103,
+          1,
+          1
+        ],
+        [
+          102,
+          1,
+          2
+        ],
+        [
+          104,
+          1,
+          2
+        ],
+        [
+          105,
+          2,
+          1
+        ],
+        [
+          106,
+          2,
+          2
+        ],
+        [
+          108,
+          3,
+          1
+        ],
+        [
+          107,
+          3,
+          2
+        ],
+        [
+          109,
+          5,
+          1
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Put only salary in the window order.",
+    "Use ID in the final sort so it does not break ties."
+  ],
+  "solution": "SELECT id, dept_id, DENSE_RANK() OVER(PARTITION BY dept_id\nORDER BY salary DESC) AS pay_rank\nFROM employees\nWHERE dept_id IS NOT NULL\nORDER BY dept_id,pay_rank,id;\n",
+  "explanation": "Put only salary in the window order. Use ID in the final sort so it does not break ties."
+}

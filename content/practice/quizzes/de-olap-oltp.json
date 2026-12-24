@@ -1,0 +1,124 @@
+{
+  "title": "Data platforms, OLAP and OLTP",
+  "topic": "databases",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+  "description": "Match transactional and analytical work to a platform.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which workload is a good fit for an analytical store?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reserve a single seat"
+        },
+        {
+          "id": "b",
+          "text": "Change a delivery address"
+        },
+        {
+          "id": "c",
+          "text": "Compare three years of margin by region"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An analytical query reads many records and reduces them to groups."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A report goes from one quarterly total to three monthly totals for the same region. What operation is this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Slice by country"
+        },
+        {
+          "id": "b",
+          "text": "Roll up"
+        },
+        {
+          "id": "c",
+          "text": "Drill down"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Drilling down adds detail within the same population. Rolling up would combine months."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which action most needs a short OLTP transaction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deduct stock and confirm the order together"
+        },
+        {
+          "id": "b",
+          "text": "Compute an annual cohort report"
+        },
+        {
+          "id": "c",
+          "text": "Rebuild all regional aggregates"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A failure between the two writes would leave inventory and orders inconsistent."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A source changes its price format. What lets you repair last week’s reports without calling the source again?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retain just the average price"
+        },
+        {
+          "id": "b",
+          "text": "Keep raw inputs with source versions and arrival times"
+        },
+        {
+          "id": "c",
+          "text": "Discard rejected rows permanently"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Replay needs the original values and enough metadata to select the correct parser."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A worker saves a payment, crashes before acknowledging it and receives it again. What protects the total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sort by arrival time"
+        },
+        {
+          "id": "b",
+          "text": "Enforce one write per stable payment ID"
+        },
+        {
+          "id": "c",
+          "text": "Add more workers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The acknowledgement and the write can fail independently. A unique ID lets the sink reject a second copy."
+    }
+  ]
+}

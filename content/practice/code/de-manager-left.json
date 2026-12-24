@@ -1,0 +1,61 @@
+{
+  "title": "Manager has left",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "List current employees whose manager has a recorded end date.",
+  "statement": "List current employees whose manager has a recorded end date. Return employee and manager IDs in employee ID order.\n\nUse this column order — `id`, `manager_id`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET ended='2024-11-01' WHERE id=101"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "manager_id"
+      ],
+      "rows": [
+        [
+          106,
+          105
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "manager_id"
+      ],
+      "rows": [
+        [
+          102,
+          101
+        ],
+        [
+          103,
+          101
+        ],
+        [
+          104,
+          101
+        ],
+        [
+          106,
+          105
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Apply the two employment tests to different aliases.",
+    "An employee with no manager is outside the question."
+  ],
+  "solution": "SELECT e.id, e.manager_id\nFROM employees e\nJOIN employees m ON m.id=e.manager_id\nWHERE e.ended IS NULL\nAND m.ended IS NOT NULL\nORDER BY e.id;\n",
+  "explanation": "Apply the two employment tests to different aliases. An employee with no manager is outside the question."
+}

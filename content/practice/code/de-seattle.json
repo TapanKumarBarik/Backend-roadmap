@@ -1,0 +1,81 @@
+{
+  "title": "Seattle teams",
+  "topic": "sql-querying",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Find employees assigned to any Seattle department.",
+  "statement": "Find employees assigned to any Seattle department. Order by employee ID.\n\nUse this column order — `id`, `name`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE departments SET city='Oslo' WHERE dept_id=3"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          101,
+          "Mia"
+        ],
+        [
+          102,
+          "Ari"
+        ],
+        [
+          103,
+          "Bo"
+        ],
+        [
+          104,
+          "Cy"
+        ],
+        [
+          107,
+          "Fay"
+        ],
+        [
+          108,
+          "Gio"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          101,
+          "Mia"
+        ],
+        [
+          102,
+          "Ari"
+        ],
+        [
+          103,
+          "Bo"
+        ],
+        [
+          104,
+          "Cy"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Find the set of Seattle department IDs first.",
+    "A scalar comparison loses a city’s second department."
+  ],
+  "solution": "SELECT id, name\nFROM employees\nWHERE dept_id IN (SELECT dept_id\nFROM departments\nWHERE city='Seattle')\nORDER BY id;\n",
+  "explanation": "Find the set of Seattle department IDs first. A scalar comparison loses a city’s second department."
+}

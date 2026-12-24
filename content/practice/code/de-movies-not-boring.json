@@ -1,0 +1,78 @@
+{
+  "title": "Odd movie IDs",
+  "topic": "sql-querying",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+  "language": "sql",
+  "dataset": "screenings",
+  "description": "Return films with odd IDs and a known description other than boring.",
+  "statement": "Return films with odd IDs and a known description other than boring. Order by rating descending, then ID ascending.\n\nUse this column order — `id`, `title`, `rating`.",
+  "starter": "SELECT * FROM films;\n",
+  "variants": [
+    [
+      "INSERT INTO films VALUES (9,'Peak','Drama',2012,'great',9.5),(11,'Fog','Drama',2012,NULL,9.7)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "title",
+        "rating"
+      ],
+      "rows": [
+        [
+          1,
+          "Blue Night",
+          8.1
+        ],
+        [
+          5,
+          "Open Road",
+          8.1
+        ],
+        [
+          7,
+          "Late",
+          7.2
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "title",
+        "rating"
+      ],
+      "rows": [
+        [
+          9,
+          "Peak",
+          9.5
+        ],
+        [
+          1,
+          "Blue Night",
+          8.1
+        ],
+        [
+          5,
+          "Open Road",
+          8.1
+        ],
+        [
+          7,
+          "Late",
+          7.2
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Use remainder for odd IDs.",
+    "The inequality also filters unknown descriptions through SQL’s three-valued logic."
+  ],
+  "solution": "SELECT id, title, rating\nFROM films\nWHERE id%2=1\nAND description<>'boring'\nORDER BY rating DESC,id;\n",
+  "explanation": "Use remainder for odd IDs. The inequality also filters unknown descriptions through SQL’s three-valued logic."
+}

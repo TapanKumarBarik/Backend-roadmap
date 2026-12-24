@@ -1,0 +1,121 @@
+{
+  "title": "Three-month review",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return ID and review date three calendar months after hire using SQLite date with the +3 months modifier and its default overflow rule.",
+  "statement": "Return ID and review date three calendar months after hire using SQLite date with the +3 months modifier and its default overflow rule. Sort by ID.\n\nUse this column order — `id`, `review_date`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET hired='2024-11-30' WHERE id=109"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "review_date"
+      ],
+      "rows": [
+        [
+          101,
+          "2010-08-01"
+        ],
+        [
+          102,
+          "2000-04-01"
+        ],
+        [
+          103,
+          "2025-01-01"
+        ],
+        [
+          104,
+          "2020-07-14"
+        ],
+        [
+          105,
+          "2000-03-31"
+        ],
+        [
+          106,
+          "2024-04-01"
+        ],
+        [
+          107,
+          "2025-02-05"
+        ],
+        [
+          108,
+          "2012-06-20"
+        ],
+        [
+          109,
+          "2019-05-10"
+        ],
+        [
+          110,
+          "2023-09-01"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "review_date"
+      ],
+      "rows": [
+        [
+          101,
+          "2010-08-01"
+        ],
+        [
+          102,
+          "2000-04-01"
+        ],
+        [
+          103,
+          "2025-01-01"
+        ],
+        [
+          104,
+          "2020-07-14"
+        ],
+        [
+          105,
+          "2000-03-31"
+        ],
+        [
+          106,
+          "2024-04-01"
+        ],
+        [
+          107,
+          "2025-02-05"
+        ],
+        [
+          108,
+          "2012-06-20"
+        ],
+        [
+          109,
+          "2025-03-02"
+        ],
+        [
+          110,
+          "2023-09-01"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Calendar months vary in length.",
+    "Use the exact modifier in the brief because end-of-month overflow conventions differ by SQL engine."
+  ],
+  "solution": "SELECT id,date(hired,'+3 months') AS review_date\nFROM employees\nORDER BY id;\n",
+  "explanation": "Calendar months vary in length. Use the exact modifier in the brief because end-of-month overflow conventions differ by SQL engine."
+}

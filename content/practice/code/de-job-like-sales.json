@@ -1,0 +1,78 @@
+{
+  "title": "Sales roles",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return staff whose role contains Sales and their department name.",
+  "statement": "Return staff whose role contains Sales and their department name. Include only matched departments and order by employee ID.\n\nUse this column order — `id`, `role`, `department`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET role='Inside Sales' WHERE id=109"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "role",
+        "department"
+      ],
+      "rows": [
+        [
+          101,
+          "Sales Lead",
+          "Sales"
+        ],
+        [
+          102,
+          "Sales Rep",
+          "Sales"
+        ],
+        [
+          104,
+          "Sales Rep",
+          "Sales"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "role",
+        "department"
+      ],
+      "rows": [
+        [
+          101,
+          "Sales Lead",
+          "Sales"
+        ],
+        [
+          102,
+          "Sales Rep",
+          "Sales"
+        ],
+        [
+          104,
+          "Sales Rep",
+          "Sales"
+        ],
+        [
+          109,
+          "Inside Sales",
+          "Finance"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Role and department are independent.",
+    "Search the job title rather than assuming every sales title belongs to one team."
+  ],
+  "solution": "SELECT e.id, e.role, d.department\nFROM employees e\nJOIN departments d ON d.dept_id=e.dept_id\nWHERE e.role LIKE '%Sales%'\nORDER BY e.id;\n",
+  "explanation": "Role and department are independent. Search the job title rather than assuming every sales title belongs to one team."
+}

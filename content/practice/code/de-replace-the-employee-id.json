@@ -1,0 +1,121 @@
+{
+  "title": "Replace the employee ID",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "For every employee show their badge or NULL and their name.",
+  "statement": "For every employee show their badge or NULL and their name. Order by the underlying employee ID ascending.\n\nUse this column order — `badge`, `name`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "INSERT INTO badges VALUES (102,'Q7')"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "badge",
+        "name"
+      ],
+      "rows": [
+        [
+          "A9",
+          "Mia"
+        ],
+        [
+          null,
+          "Ari"
+        ],
+        [
+          null,
+          "Bo"
+        ],
+        [
+          null,
+          "Cy"
+        ],
+        [
+          "B2",
+          "Dee"
+        ],
+        [
+          null,
+          "Eli"
+        ],
+        [
+          "C5",
+          "Fay"
+        ],
+        [
+          null,
+          "Gio"
+        ],
+        [
+          null,
+          "Han"
+        ],
+        [
+          null,
+          "Ira"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "badge",
+        "name"
+      ],
+      "rows": [
+        [
+          "A9",
+          "Mia"
+        ],
+        [
+          "Q7",
+          "Ari"
+        ],
+        [
+          null,
+          "Bo"
+        ],
+        [
+          null,
+          "Cy"
+        ],
+        [
+          "B2",
+          "Dee"
+        ],
+        [
+          null,
+          "Eli"
+        ],
+        [
+          "C5",
+          "Fay"
+        ],
+        [
+          null,
+          "Gio"
+        ],
+        [
+          null,
+          "Han"
+        ],
+        [
+          null,
+          "Ira"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "The employee table owns the output rows.",
+    "Let missing badge records produce NULL instead of removing the employee."
+  ],
+  "solution": "SELECT b.badge, e.name\nFROM employees e\nLEFT JOIN badges b ON b.employee_id=e.id\nORDER BY e.id;\n",
+  "explanation": "The employee table owns the output rows. Let missing badge records produce NULL instead of removing the employee."
+}

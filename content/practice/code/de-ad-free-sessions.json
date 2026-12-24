@@ -1,0 +1,48 @@
+{
+  "title": "Ad-free sessions",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+  "language": "sql",
+  "dataset": "screenings",
+  "description": "List session IDs with no ad for that user at or after opening and strictly before closing.",
+  "statement": "List session IDs with no ad for that user at or after opening and strictly before closing. Order by session ID.\n\nUse this column order — `id`.",
+  "starter": "SELECT * FROM sessions;\n",
+  "variants": [
+    [
+      "INSERT INTO ads VALUES (4,7,10),(5,8,9)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id"
+      ],
+      "rows": [
+        [
+          1
+        ],
+        [
+          4
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id"
+      ],
+      "rows": [
+        [
+          4
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Put both time boundaries in the join.",
+    "An ad at closing time belongs outside the session."
+  ],
+  "solution": "SELECT s.id\nFROM sessions s\nLEFT JOIN ads a ON a.user_id=s.user_id\nAND a.shown>=s.opened\nAND a.shown<s.closed\nWHERE a.id IS NULL\nORDER BY s.id;\n",
+  "explanation": "Put both time boundaries in the join. An ad at closing time belongs outside the session."
+}

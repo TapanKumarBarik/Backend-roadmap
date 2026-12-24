@@ -1,0 +1,65 @@
+{
+  "title": "First recorded job",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "For every non-null employee ID in jobs show the employee’s earliest job title once.",
+  "statement": "For every non-null employee ID in jobs show the employee’s earliest job title once. Order by employee ID.\n\nUse this column order — `employee_id`, `first_job`.",
+  "starter": "SELECT * FROM jobs;\n",
+  "variants": [
+    [
+      "INSERT INTO jobs VALUES (107,'2020-07-01','Intern',4000)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "employee_id",
+        "first_job"
+      ],
+      "rows": [
+        [
+          101,
+          "Sales Rep"
+        ],
+        [
+          107,
+          "Engineer"
+        ],
+        [
+          109,
+          "Accountant"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "employee_id",
+        "first_job"
+      ],
+      "rows": [
+        [
+          101,
+          "Sales Rep"
+        ],
+        [
+          107,
+          "Intern"
+        ],
+        [
+          109,
+          "Accountant"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "The window repeats the first title across the partition.",
+    "DISTINCT collapses repeated employee and title pairs after that computation."
+  ],
+  "solution": "SELECT DISTINCT employee_id,FIRST_VALUE(job) OVER(PARTITION BY employee_id\nORDER BY started) AS first_job\nFROM jobs\nWHERE employee_id IS NOT NULL\nORDER BY employee_id;\n",
+  "explanation": "The window repeats the first title across the partition. DISTINCT collapses repeated employee and title pairs after that computation."
+}

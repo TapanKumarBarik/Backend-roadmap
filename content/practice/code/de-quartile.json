@@ -1,0 +1,143 @@
+{
+  "title": "Salary quartiles",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Assign every employee to one of four NTILE buckets ordered by pay descending and employee ID ascending.",
+  "statement": "Assign every employee to one of four NTILE buckets ordered by pay descending and employee ID ascending. Return ID, salary and quartile in the same order.\n\nUse this column order — `id`, `salary`, `quartile`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET salary=18000 WHERE id=110"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "salary",
+        "quartile"
+      ],
+      "rows": [
+        [
+          101,
+          15000,
+          1
+        ],
+        [
+          108,
+          15000,
+          1
+        ],
+        [
+          107,
+          13000,
+          1
+        ],
+        [
+          105,
+          12000,
+          2
+        ],
+        [
+          109,
+          11000,
+          2
+        ],
+        [
+          103,
+          10000,
+          2
+        ],
+        [
+          102,
+          9000,
+          3
+        ],
+        [
+          104,
+          9000,
+          3
+        ],
+        [
+          106,
+          8000,
+          4
+        ],
+        [
+          110,
+          7000,
+          4
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "salary",
+        "quartile"
+      ],
+      "rows": [
+        [
+          110,
+          18000,
+          1
+        ],
+        [
+          101,
+          15000,
+          1
+        ],
+        [
+          108,
+          15000,
+          1
+        ],
+        [
+          107,
+          13000,
+          2
+        ],
+        [
+          105,
+          12000,
+          2
+        ],
+        [
+          109,
+          11000,
+          2
+        ],
+        [
+          103,
+          10000,
+          3
+        ],
+        [
+          102,
+          9000,
+          3
+        ],
+        [
+          104,
+          9000,
+          4
+        ],
+        [
+          106,
+          8000,
+          4
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "NTILE balances row counts.",
+    "A unique tie-break is necessary because peers can land in different buckets."
+  ],
+  "solution": "SELECT id,salary,NTILE(4) OVER(ORDER BY salary DESC,id) AS quartile\nFROM employees\nORDER BY salary DESC,id;\n",
+  "explanation": "NTILE balances row counts. A unique tie-break is necessary because peers can land in different buckets."
+}

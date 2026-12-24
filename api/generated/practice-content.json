@@ -168707,6 +168707,470 @@
     }
    ]
   },
+  "de-dimensional-models": {
+   "title": "Dimensional modelling",
+   "topic": "databases",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/11-data-modelling/README.md",
+   "description": "Check the grain, history and additivity of a sales model.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Many order lines reference one product version. How should they join?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each line carries a foreign key to one dimension row"
+      },
+      {
+       "id": "b",
+       "text": "Join on current product price alone"
+      },
+      {
+       "id": "c",
+       "text": "Each product stores a comma-separated list of lines"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A unique dimension key gives each fact at most one match."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What makes this design a star schema?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A central sales fact joins directly to product, store and day dimensions"
+      },
+      {
+       "id": "b",
+       "text": "All attributes are stored in separate lookup chains"
+      },
+      {
+       "id": "c",
+       "text": "All tables share one column called name"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each dimension supplies descriptive context via a direct join to the fact."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "The grain is one delivered order line. Which field is a measure on that fact?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Customer postcode"
+      },
+      {
+       "id": "b",
+       "text": "Product brand"
+      },
+      {
+       "id": "c",
+       "text": "Units delivered"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Units describe the event and can be summed across compatible lines."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How should a slowly changing dimension preserve the region at sale time after a customer moves?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Overwrite every historical region"
+      },
+      {
+       "id": "b",
+       "text": "Remove the customer from earlier orders"
+      },
+      {
+       "id": "c",
+       "text": "Close the old version and insert a new one with a new key"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Type 2 keeps both versions. The fact references the version effective at event time."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why repeat a category label in a product dimension?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To reduce the joins needed to group by category"
+      },
+      {
+       "id": "b",
+       "text": "To make renames free"
+      },
+      {
+       "id": "c",
+       "text": "To guarantee distinct product IDs"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A flattened dimension makes reads simpler while repeating values."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "An order can contain several lines and line numbers restart per order. What identifies a line?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Order ID and line number together"
+      },
+      {
+       "id": "b",
+       "text": "Line number alone"
+      },
+      {
+       "id": "c",
+       "text": "Date and product alone"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Neither individual field distinguishes every line. Enforce uniqueness on the pair."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "A customer ID remains fixed across two historical versions. What distinguishes them in a Type 2 dimension?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The same business ID as the single primary key"
+      },
+      {
+       "id": "b",
+       "text": "The latest city name"
+      },
+      {
+       "id": "c",
+       "text": "A different surrogate key per version"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "An internal key identifies the exact version even when the source identifier is stable."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "One row per shipment gains packed, dispatched and delivered dates over time. Which fact design fits?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Daily inventory snapshot"
+      },
+      {
+       "id": "b",
+       "text": "Accumulating snapshot"
+      },
+      {
+       "id": "c",
+       "text": "One immutable row per scan"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The row follows one process as milestones arrive. A periodic snapshot instead samples state at fixed times."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which measure can be added across days and stores for one currency?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Closing cash balance"
+      },
+      {
+       "id": "b",
+       "text": "Net sales amount for disjoint order lines"
+      },
+      {
+       "id": "c",
+       "text": "Average selling price"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Summing flows across disjoint events is valid. A balance repeats state and an average needs its denominator."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "A manager renames a category copied onto many product rows. What risk does this add?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All sales measures become non-additive"
+      },
+      {
+       "id": "b",
+       "text": "Joins automatically become impossible"
+      },
+      {
+       "id": "c",
+       "text": "Partial updates produce inconsistent labels"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each copy must follow the same update policy. Check that the intended versions agree after a rename."
+    }
+   ]
+  },
+  "de-olap-oltp": {
+   "title": "Data platforms, OLAP and OLTP",
+   "topic": "databases",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+   "description": "Match transactional and analytical work to a platform.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which workload is a good fit for an analytical store?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reserve a single seat"
+      },
+      {
+       "id": "b",
+       "text": "Change a delivery address"
+      },
+      {
+       "id": "c",
+       "text": "Compare three years of margin by region"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "An analytical query reads many records and reduces them to groups."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A report goes from one quarterly total to three monthly totals for the same region. What operation is this?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Slice by country"
+      },
+      {
+       "id": "b",
+       "text": "Roll up"
+      },
+      {
+       "id": "c",
+       "text": "Drill down"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Drilling down adds detail within the same population. Rolling up would combine months."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which action most needs a short OLTP transaction?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Deduct stock and confirm the order together"
+      },
+      {
+       "id": "b",
+       "text": "Compute an annual cohort report"
+      },
+      {
+       "id": "c",
+       "text": "Rebuild all regional aggregates"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A failure between the two writes would leave inventory and orders inconsistent."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "A source changes its price format. What lets you repair last week’s reports without calling the source again?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Retain just the average price"
+      },
+      {
+       "id": "b",
+       "text": "Keep raw inputs with source versions and arrival times"
+      },
+      {
+       "id": "c",
+       "text": "Discard rejected rows permanently"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Replay needs the original values and enough metadata to select the correct parser."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "A worker saves a payment, crashes before acknowledging it and receives it again. What protects the total?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sort by arrival time"
+      },
+      {
+       "id": "b",
+       "text": "Enforce one write per stable payment ID"
+      },
+      {
+       "id": "c",
+       "text": "Add more workers"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The acknowledgement and the write can fail independently. A unique ID lets the sink reject a second copy."
+    }
+   ]
+  },
+  "de-pipelines": {
+   "title": "Data pipelines and reliable delivery",
+   "topic": "databases",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/01-introduction-to-data-engineering/README.md",
+   "description": "Choose a processing model and handle retries.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "A daily invoice includes all events received by midnight. Which approach gives a reproducible total after a retry?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Append every retry to the total"
+      },
+      {
+       "id": "b",
+       "text": "Keep only the newest event per customer"
+      },
+      {
+       "id": "c",
+       "text": "Batch the closed interval and replace its result"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The cutoff fixes the input. Replacing the result avoids counting a second run twice."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A shop must combine JSON clicks, photos and a customer table. Which property causes the integration work?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Velocity"
+      },
+      {
+       "id": "b",
+       "text": "Volume"
+      },
+      {
+       "id": "c",
+       "text": "Variety"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each representation needs its own parsing and validation rules, even at low traffic."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which pipeline performs ETL in that order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Index a report, then display it"
+      },
+      {
+       "id": "b",
+       "text": "Read orders, land raw rows, convert in the warehouse"
+      },
+      {
+       "id": "c",
+       "text": "Read orders, normalise currency, write clean rows"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "In ETL the transformation happens before the load into the target. Transforming inside the target is ELT."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Events keep the same shape and daily rate. What changes when retention increases from one month to twelve?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Stored volume"
+      },
+      {
+       "id": "b",
+       "text": "Arrival velocity"
+      },
+      {
+       "id": "c",
+       "text": "Number of formats"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "More retained history raises the storage requirement even with steady throughput."
+    }
+   ]
+  },
   "design-patterns-creational-structural-behavioral": {
    "title": "GoF Design Patterns in Practice",
    "topic": "system-design",
@@ -475782,6 +476246,4889 @@
    "solution": "def repair_cost(across, down):\n    rows = len(across)\n    cols = len(across[0]) + 1\n    edges = []\n    for r in range(rows):\n        for c in range(cols - 1):\n            if across[r][c] >= 0:\n                edges.append((across[r][c], r * cols + c, r * cols + c + 1))\n    for r in range(rows - 1):\n        for c in range(cols):\n            if down[r][c] >= 0:\n                edges.append((down[r][c], r * cols + c, (r + 1) * cols + c))\n    edges.sort()\n    parent = list(range(rows * cols))\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    cost = joined = 0\n    for w, a, b in edges:\n        ra, rb = find(a), find(b)\n        if ra != rb:\n            parent[ra] = rb\n            cost += w\n            joined += 1\n    return cost if joined == rows * cols - 1 else -1\n",
    "explanation": "Number each city r x C + c and turn every buildable road into an edge (cost, city, city). Listing only the road to the right and the road below each city gives each road exactly once. The task is then a minimum spanning tree: sort the edges, and accept an edge whose two cities have different leaders in union-find. A road that is already fine costs 0 and sorts first, so those cities are merged before anything is paid for. Count the accepted edges: a connected set of R x C cities needs R x C - 1 of them, and fewer means the answer is -1. O(R x C log(R x C)) time."
   },
+  "de-25-yrs-experience": {
+   "title": "At least 25 years of service",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return current employees hired at least 25 full years before or on 2025-01-01.",
+   "statement": "Return current employees hired at least 25 full years before or on 2025-01-01. Sort by ID.\n\nUse this column order — `id`, `hired`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET hired='1999-12-30' WHERE id=108"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "hired"
+     ],
+     "rows": [
+      [
+       102,
+       "2000-01-01"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "hired"
+     ],
+     "rows": [
+      [
+       102,
+       "2000-01-01"
+      ],
+      [
+       108,
+       "1999-12-30"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Subtract calendar years from the reference date.",
+    "The anniversary itself qualifies, and an ended employment does not."
+   ],
+   "solution": "SELECT id,hired\nFROM employees\nWHERE ended IS NULL\nAND hired<=date('2025-01-01','-25 years')\nORDER BY id;\n",
+   "explanation": "Subtract calendar years from the reference date. The anniversary itself qualifies, and an ended employment does not."
+  },
+  "de-28-years": {
+   "title": "Age 28 on the reference date",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return employees exactly 28 completed years old on 2025-01-01.",
+   "statement": "Return employees exactly 28 completed years old on 2025-01-01. Include former employees. Sort by ID.\n\nUse this column order — `id`, `name`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET birth='1996-12-31' WHERE id=102"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       106,
+       "Eli"
+      ],
+      [
+       107,
+       "Fay"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       102,
+       "Ari"
+      ],
+      [
+       106,
+       "Eli"
+      ],
+      [
+       107,
+       "Fay"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Someone born on 1996-01-01 is already 29.",
+    "Use an open lower boundary and a closed upper birthday."
+   ],
+   "solution": "SELECT id,name\nFROM employees\nWHERE birth>'1996-01-01'\nAND birth<='1997-01-01'\nORDER BY id;\n",
+   "explanation": "Someone born on 1996-01-01 is already 29. Use an open lower boundary and a closed upper birthday."
+  },
+  "de-3rd-highest": {
+   "title": "Third highest salary",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return the third highest distinct salary in the employee register without grouping.",
+   "statement": "Return the third highest distinct salary in the employee register without grouping. Return no rows if there are fewer than three levels.\n\nUse this column order — `salary`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET salary=14200 WHERE id=109"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "salary"
+     ],
+     "rows": [
+      [
+       12000
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "salary"
+     ],
+     "rows": [
+      [
+       13000
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Distinct salary levels are the unit of comparison.",
+    "Skip two levels rather than two employees."
+   ],
+   "solution": "SELECT DISTINCT salary\nFROM employees\nORDER BY salary DESC\nLIMIT 1 OFFSET 2;\n",
+   "explanation": "Distinct salary levels are the unit of comparison. Skip two levels rather than two employees."
+  },
+  "de-4-or-more-employees": {
+   "title": "Departments with four or more people",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return non-null department IDs with at least four employee records and their headcount.",
+   "statement": "Return non-null department IDs with at least four employee records and their headcount. Sort by department ID.\n\nUse this column order — `dept_id`, `headcount`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET dept_id=1 WHERE id=110"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "dept_id",
+      "headcount"
+     ],
+     "rows": [
+      [
+       1,
+       4
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "dept_id",
+      "headcount"
+     ],
+     "rows": [
+      [
+       1,
+       5
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Exclude missing assignments before grouping.",
+    "The inclusive HAVING condition keeps teams of exactly four."
+   ],
+   "solution": "SELECT dept_id, COUNT(*) AS headcount\nFROM employees\nWHERE dept_id IS NOT NULL\nGROUP BY dept_id\nHAVING COUNT(*)>=4\nORDER BY dept_id;\n",
+   "explanation": "Exclude missing assignments before grouping. The inclusive HAVING condition keeps teams of exactly four."
+  },
+  "de-5th-highest": {
+   "title": "Fifth highest pay band",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/06-sql-5-window-functions/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return all employees earning the fifth highest distinct salary.",
+   "statement": "Return all employees earning the fifth highest distinct salary. Include unassigned staff. Sort by ID.\n\nUse this column order — `id`, `salary`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET salary=10700 WHERE id=110"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "salary"
+     ],
+     "rows": [
+      [
+       103,
+       10000
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "salary"
+     ],
+     "rows": [
+      [
+       110,
+       10700
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Use dense ranks to avoid gaps.",
+    "Filtering in an outer query retains every tie at the requested level."
+   ],
+   "solution": "WITH bands AS (SELECT id,salary,DENSE_RANK() OVER(ORDER BY salary DESC) AS band\nFROM employees)\nSELECT id,salary\nFROM bands\nWHERE band=5\nORDER BY id;\n",
+   "explanation": "Use dense ranks to avoid gaps. Filtering in an outer query retains every tie at the requested level."
+  },
+  "de-accountant": {
+   "title": "Flag the accountants",
+   "topic": "sql-querying",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "For every employee return 1 for the exact role Accountant and 0 otherwise.",
+   "statement": "For every employee return 1 for the exact role Accountant and 0 otherwise. Order by ID.\n\nUse this column order — `id`, `is_accountant`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET role='Accountant' WHERE id=102"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "is_accountant"
+     ],
+     "rows": [
+      [
+       101,
+       0
+      ],
+      [
+       102,
+       0
+      ],
+      [
+       103,
+       0
+      ],
+      [
+       104,
+       0
+      ],
+      [
+       105,
+       0
+      ],
+      [
+       106,
+       0
+      ],
+      [
+       107,
+       0
+      ],
+      [
+       108,
+       0
+      ],
+      [
+       109,
+       1
+      ],
+      [
+       110,
+       0
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "is_accountant"
+     ],
+     "rows": [
+      [
+       101,
+       0
+      ],
+      [
+       102,
+       1
+      ],
+      [
+       103,
+       0
+      ],
+      [
+       104,
+       0
+      ],
+      [
+       105,
+       0
+      ],
+      [
+       106,
+       0
+      ],
+      [
+       107,
+       0
+      ],
+      [
+       108,
+       0
+      ],
+      [
+       109,
+       1
+      ],
+      [
+       110,
+       0
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "CASE preserves all employees.",
+    "Filtering for a role would remove the required zero rows."
+   ],
+   "solution": "SELECT id, CASE\nWHEN role='Accountant' THEN 1\nELSE 0 END AS is_accountant\nFROM employees\nORDER BY id;\n",
+   "explanation": "CASE preserves all employees. Filtering for a role would remove the required zero rows."
+  },
+  "de-ad-free-sessions": {
+   "title": "Ad-free sessions",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+   "language": "sql",
+   "dataset": "screenings",
+   "description": "List session IDs with no ad for that user at or after opening and strictly before closing.",
+   "statement": "List session IDs with no ad for that user at or after opening and strictly before closing. Order by session ID.\n\nUse this column order — `id`.",
+   "starter": "SELECT * FROM sessions;\n",
+   "variants": [
+    [
+     "INSERT INTO ads VALUES (4,7,10),(5,8,9)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id"
+     ],
+     "rows": [
+      [
+       1
+      ],
+      [
+       4
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "rows": [
+      [
+       4
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Put both time boundaries in the join.",
+    "An ad at closing time belongs outside the session."
+   ],
+   "solution": "SELECT s.id\nFROM sessions s\nLEFT JOIN ads a ON a.user_id=s.user_id\nAND a.shown>=s.opened\nAND a.shown<s.closed\nWHERE a.id IS NULL\nORDER BY s.id;\n",
+   "explanation": "Put both time boundaries in the join. An ad at closing time belongs outside the session."
+  },
+  "de-african-cities": {
+   "title": "African cities",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+   "language": "sql",
+   "dataset": "places",
+   "description": "Return city and country names for cities on the African continent.",
+   "statement": "Return city and country names for cities on the African continent. Order by city name then city ID.\n\nUse this column order — `city`, `country`.",
+   "starter": "SELECT * FROM cities;\n",
+   "variants": [
+    [
+     "INSERT INTO cities VALUES (4,'Mombasa','KE')"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "city",
+      "country"
+     ],
+     "rows": [
+      [
+       "Accra",
+       "Ghana"
+      ],
+      [
+       "Nairobi",
+       "Kenya"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "city",
+      "country"
+     ],
+     "rows": [
+      [
+       "Accra",
+       "Ghana"
+      ],
+      [
+       "Mombasa",
+       "Kenya"
+      ],
+      [
+       "Nairobi",
+       "Kenya"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Join the country code to the country key.",
+    "Filter on the continent attached to that country."
+   ],
+   "solution": "SELECT c.city, n.country\nFROM cities c\nJOIN countries n ON n.code=c.country_code\nWHERE n.continent='Africa'\nORDER BY c.city,c.id;\n",
+   "explanation": "Join the country code to the country key. Filter on the continent attached to that country."
+  },
+  "de-atleast-9000": {
+   "title": "Salary floor of 9000",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "List populated departments whose lowest salary is at least 9000 and show that minimum.",
+   "statement": "List populated departments whose lowest salary is at least 9000 and show that minimum. Ignore unassigned staff. Sort by department ID.\n\nUse this column order — `dept_id`, `minimum`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET salary=8999 WHERE id=104"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "dept_id",
+      "minimum"
+     ],
+     "rows": [
+      [
+       1,
+       9000
+      ],
+      [
+       3,
+       13000
+      ],
+      [
+       5,
+       11000
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "dept_id",
+      "minimum"
+     ],
+     "rows": [
+      [
+       3,
+       13000
+      ],
+      [
+       5,
+       11000
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Removing low salaries before grouping would hide the disqualifying employee.",
+    "Test the full group minimum."
+   ],
+   "solution": "SELECT dept_id, MIN(salary) AS minimum\nFROM employees\nWHERE dept_id IS NOT NULL\nGROUP BY dept_id\nHAVING MIN(salary)>=9000\nORDER BY dept_id;\n",
+   "explanation": "Removing low salaries before grouping would hide the disqualifying employee. Test the full group minimum."
+  },
+  "de-average-salary": {
+   "title": "Average salary by team",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return the mean salary per populated department rounded to two decimals.",
+   "statement": "Return the mean salary per populated department rounded to two decimals. Exclude unassigned staff and order by department ID.\n\nUse this column order — `dept_id`, `mean_pay`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET salary=15001 WHERE id=108"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "dept_id",
+      "mean_pay"
+     ],
+     "rows": [
+      [
+       1,
+       10750
+      ],
+      [
+       2,
+       10000
+      ],
+      [
+       3,
+       14000
+      ],
+      [
+       5,
+       11000
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "dept_id",
+      "mean_pay"
+     ],
+     "rows": [
+      [
+       1,
+       10750
+      ],
+      [
+       2,
+       10000
+      ],
+      [
+       3,
+       14000.5
+      ],
+      [
+       5,
+       11000
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Group by the stable ID and round the final average.",
+    "Rounding individual inputs can change the answer."
+   ],
+   "solution": "SELECT dept_id, ROUND(AVG(salary),2) AS mean_pay\nFROM employees\nWHERE dept_id IS NOT NULL\nGROUP BY dept_id\nORDER BY dept_id;\n",
+   "explanation": "Group by the stable ID and round the final average. Rounding individual inputs can change the answer."
+  },
+  "de-bonus-less-than-1000": {
+   "title": "Small or missing bonus",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "List employees whose bonus is below 1000 or missing.",
+   "statement": "List employees whose bonus is below 1000 or missing. Preserve NULL for a missing bonus. Sort by ID.\n\nUse this column order — `id`, `bonus`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "INSERT INTO bonuses VALUES (103,1050),(110,900)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "bonus"
+     ],
+     "rows": [
+      [
+       102,
+       400
+      ],
+      [
+       103,
+       null
+      ],
+      [
+       105,
+       null
+      ],
+      [
+       106,
+       0
+      ],
+      [
+       107,
+       null
+      ],
+      [
+       108,
+       null
+      ],
+      [
+       109,
+       null
+      ],
+      [
+       110,
+       null
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "bonus"
+     ],
+     "rows": [
+      [
+       102,
+       400
+      ],
+      [
+       105,
+       null
+      ],
+      [
+       106,
+       0
+      ],
+      [
+       107,
+       null
+      ],
+      [
+       108,
+       null
+      ],
+      [
+       109,
+       null
+      ],
+      [
+       110,
+       900
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Keep the unmatched left side with an explicit null branch.",
+    "An actual zero remains distinguishable from a missing bonus."
+   ],
+   "solution": "SELECT e.id, b.bonus\nFROM employees e\nLEFT JOIN bonuses b ON b.employee_id=e.id\nWHERE b.bonus<1000 OR b.bonus IS NULL\nORDER BY e.id;\n",
+   "explanation": "Keep the unmatched left side with an explicit null branch. An actual zero remains distinguishable from a missing bonus."
+  },
+  "de-candidates-skills": {
+   "title": "Candidates with both skills",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+   "language": "sql",
+   "dataset": "market",
+   "description": "Find candidates with SQL and Python.",
+   "statement": "Find candidates with SQL and Python. Other skills and duplicate entries are allowed. Sort by candidate ID.\n\nUse this column order — `candidate`.",
+   "starter": "SELECT * FROM skills;\n",
+   "variants": [
+    [
+     "INSERT INTO skills VALUES (9,'SQL'),(8,'Other')"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "candidate"
+     ],
+     "rows": [
+      [
+       7
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "candidate"
+     ],
+     "rows": [
+      [
+       7
+      ],
+      [
+       9
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Restrict the vocabulary to the required skills.",
+    "Counting distinct values prevents two SQL entries from qualifying."
+   ],
+   "solution": "SELECT candidate\nFROM skills\nWHERE skill IN ('SQL','Python')\nGROUP BY candidate\nHAVING COUNT(DISTINCT skill)=2\nORDER BY candidate;\n",
+   "explanation": "Restrict the vocabulary to the required skills. Counting distinct values prevents two SQL entries from qualifying."
+  },
+  "de-day-month-year": {
+   "title": "Calendar fields",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return employee ID and integer day, month and year of hire.",
+   "statement": "Return employee ID and integer day, month and year of hire. Sort by ID.\n\nUse this column order — `id`, `day`, `month`, `year`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET hired='2024-02-29' WHERE id=105"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "day",
+      "month",
+      "year"
+     ],
+     "rows": [
+      [
+       101,
+       1,
+       5,
+       2010
+      ],
+      [
+       102,
+       1,
+       1,
+       2000
+      ],
+      [
+       103,
+       1,
+       10,
+       2024
+      ],
+      [
+       104,
+       14,
+       4,
+       2020
+      ],
+      [
+       105,
+       31,
+       12,
+       1999
+      ],
+      [
+       106,
+       1,
+       1,
+       2024
+      ],
+      [
+       107,
+       5,
+       11,
+       2024
+      ],
+      [
+       108,
+       20,
+       3,
+       2012
+      ],
+      [
+       109,
+       10,
+       2,
+       2019
+      ],
+      [
+       110,
+       1,
+       6,
+       2023
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "day",
+      "month",
+      "year"
+     ],
+     "rows": [
+      [
+       101,
+       1,
+       5,
+       2010
+      ],
+      [
+       102,
+       1,
+       1,
+       2000
+      ],
+      [
+       103,
+       1,
+       10,
+       2024
+      ],
+      [
+       104,
+       14,
+       4,
+       2020
+      ],
+      [
+       105,
+       29,
+       2,
+       2024
+      ],
+      [
+       106,
+       1,
+       1,
+       2024
+      ],
+      [
+       107,
+       5,
+       11,
+       2024
+      ],
+      [
+       108,
+       20,
+       3,
+       2012
+      ],
+      [
+       109,
+       10,
+       2,
+       2019
+      ],
+      [
+       110,
+       1,
+       6,
+       2023
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "SQLite returns text for strftime.",
+    "Cast each part to an integer to remove leading zeroes and match the requested types."
+   ],
+   "solution": "SELECT id, CAST(strftime('%d',hired) AS INTEGER) AS day, CAST(strftime('%m',hired) AS INTEGER) AS month, CAST(strftime('%Y',hired) AS INTEGER) AS year\nFROM employees\nORDER BY id;\n",
+   "explanation": "SQLite returns text for strftime. Cast each part to an integer to remove leading zeroes and match the requested types."
+  },
+  "de-department-in-us": {
+   "title": "US departments",
+   "topic": "sql-querying",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return US departments including empty ones.",
+   "statement": "Return US departments including empty ones. Sort by department name then department ID.\n\nUse this column order — `dept_id`, `department`.",
+   "starter": "SELECT * FROM departments;\n",
+   "variants": [
+    [
+     "UPDATE departments SET country='US' WHERE dept_id=4"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "dept_id",
+      "department"
+     ],
+     "rows": [
+      [
+       3,
+       "Data"
+      ],
+      [
+       1,
+       "Sales"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "dept_id",
+      "department"
+     ],
+     "rows": [
+      [
+       3,
+       "Data"
+      ],
+      [
+       4,
+       "Research"
+      ],
+      [
+       1,
+       "Sales"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "The requested grain is one department.",
+    "Reading employees would exclude teams with no current assignments."
+   ],
+   "solution": "SELECT dept_id, department\nFROM departments\nWHERE country='US'\nORDER BY department,dept_id;\n",
+   "explanation": "The requested grain is one department. Reading employees would exclude teams with no current assignments."
+  },
+  "de-department-level": {
+   "title": "Department staffing levels",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Count all assigned employees by department and label groups of at least three as large and others as small.",
+   "statement": "Count all assigned employees by department and label groups of at least three as large and others as small. Exclude empty teams. Order by department ID.\n\nUse this column order — `dept_id`, `staff`, `size`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET dept_id=2 WHERE id=110"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "dept_id",
+      "staff",
+      "size"
+     ],
+     "rows": [
+      [
+       1,
+       4,
+       "large"
+      ],
+      [
+       2,
+       2,
+       "small"
+      ],
+      [
+       3,
+       2,
+       "small"
+      ],
+      [
+       5,
+       1,
+       "small"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "dept_id",
+      "staff",
+      "size"
+     ],
+     "rows": [
+      [
+       1,
+       4,
+       "large"
+      ],
+      [
+       2,
+       3,
+       "large"
+      ],
+      [
+       3,
+       2,
+       "small"
+      ],
+      [
+       5,
+       1,
+       "small"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Classification depends on the final count.",
+    "Preserve the numeric count next to the label so the cutoff can be checked."
+   ],
+   "solution": "SELECT dept_id, COUNT(*) AS staff, CASE\nWHEN COUNT(*)>=3 THEN 'large'\nELSE 'small' END AS size\nFROM employees\nWHERE dept_id IS NOT NULL\nGROUP BY dept_id\nORDER BY dept_id;\n",
+   "explanation": "Classification depends on the final count. Preserve the numeric count next to the label so the cutoff can be checked."
+  },
+  "de-department-name": {
+   "title": "Staff in Sales or Data",
+   "topic": "sql-querying",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "List employees assigned to Sales or Data using department membership.",
+   "statement": "List employees assigned to Sales or Data using department membership. Sort by employee ID.\n\nUse this column order — `id`, `name`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET dept_id=2 WHERE id=102"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       101,
+       "Mia"
+      ],
+      [
+       102,
+       "Ari"
+      ],
+      [
+       103,
+       "Bo"
+      ],
+      [
+       104,
+       "Cy"
+      ],
+      [
+       107,
+       "Fay"
+      ],
+      [
+       108,
+       "Gio"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       101,
+       "Mia"
+      ],
+      [
+       103,
+       "Bo"
+      ],
+      [
+       104,
+       "Cy"
+      ],
+      [
+       107,
+       "Fay"
+      ],
+      [
+       108,
+       "Gio"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Return department IDs from the inner query.",
+    "Membership accepts multiple matches without repeating an employee."
+   ],
+   "solution": "SELECT id, name\nFROM employees\nWHERE dept_id IN (SELECT dept_id\nFROM departments\nWHERE department IN ('Sales','Data'))\nORDER BY id;\n",
+   "explanation": "Return department IDs from the inner query. Membership accepts multiple matches without repeating an employee."
+  },
+  "de-department-no-emp": {
+   "title": "Departments with no staff",
+   "topic": "sql-querying",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return departments without any matching employee record, in department ID order.",
+   "statement": "Return departments without any matching employee record, in department ID order.\n\nUse this column order — `dept_id`, `department`.",
+   "starter": "SELECT * FROM departments;\n",
+   "variants": [
+    [
+     "INSERT INTO departments VALUES (6,'Ops','Lima','PE','Americas')"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "dept_id",
+      "department"
+     ],
+     "rows": [
+      [
+       4,
+       "Research"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "dept_id",
+      "department"
+     ],
+     "rows": [
+      [
+       4,
+       "Research"
+      ],
+      [
+       6,
+       "Ops"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Preserve departments and look for an absent non-null employee key.",
+    "Test the joined ID rather than the department name."
+   ],
+   "solution": "SELECT d.dept_id, d.department\nFROM departments d\nLEFT JOIN employees e ON e.dept_id=d.dept_id\nWHERE e.id IS NULL\nORDER BY d.dept_id;\n",
+   "explanation": "Preserve departments and look for an absent non-null employee key. Test the joined ID rather than the department name."
+  },
+  "de-department-wise-salary-analysis": {
+   "title": "Dense salary ranks",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/06-sql-5-window-functions/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return assigned employee IDs, departments and dense ranks by descending salary within department.",
+   "statement": "Return assigned employee IDs, departments and dense ranks by descending salary within department. Order by department, rank and employee ID.\n\nUse this column order — `id`, `dept_id`, `pay_rank`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET salary=15000 WHERE id=103"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "dept_id",
+      "pay_rank"
+     ],
+     "rows": [
+      [
+       101,
+       1,
+       1
+      ],
+      [
+       103,
+       1,
+       2
+      ],
+      [
+       102,
+       1,
+       3
+      ],
+      [
+       104,
+       1,
+       3
+      ],
+      [
+       105,
+       2,
+       1
+      ],
+      [
+       106,
+       2,
+       2
+      ],
+      [
+       108,
+       3,
+       1
+      ],
+      [
+       107,
+       3,
+       2
+      ],
+      [
+       109,
+       5,
+       1
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "dept_id",
+      "pay_rank"
+     ],
+     "rows": [
+      [
+       101,
+       1,
+       1
+      ],
+      [
+       103,
+       1,
+       1
+      ],
+      [
+       102,
+       1,
+       2
+      ],
+      [
+       104,
+       1,
+       2
+      ],
+      [
+       105,
+       2,
+       1
+      ],
+      [
+       106,
+       2,
+       2
+      ],
+      [
+       108,
+       3,
+       1
+      ],
+      [
+       107,
+       3,
+       2
+      ],
+      [
+       109,
+       5,
+       1
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Put only salary in the window order.",
+    "Use ID in the final sort so it does not break ties."
+   ],
+   "solution": "SELECT id, dept_id, DENSE_RANK() OVER(PARTITION BY dept_id\nORDER BY salary DESC) AS pay_rank\nFROM employees\nWHERE dept_id IS NOT NULL\nORDER BY dept_id,pay_rank,id;\n",
+   "explanation": "Put only salary in the window order. Use ID in the final sort so it does not break ties."
+  },
+  "de-emp-view": {
+   "title": "Employee directory view",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Create a view named directory that exposes only id, name and dept_id for current employees.",
+   "statement": "Create a view named directory that exposes only id, name and dept_id for current employees. End with a SELECT from it in ascending ID order. The grader checks the final result.\n\nUse this column order — `id`, `name`, `dept_id`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET ended='2024-10-06' WHERE id=103"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "name",
+      "dept_id"
+     ],
+     "rows": [
+      [
+       101,
+       "Mia",
+       1
+      ],
+      [
+       102,
+       "Ari",
+       1
+      ],
+      [
+       103,
+       "Bo",
+       1
+      ],
+      [
+       104,
+       "Cy",
+       1
+      ],
+      [
+       106,
+       "Eli",
+       2
+      ],
+      [
+       107,
+       "Fay",
+       3
+      ],
+      [
+       108,
+       "Gio",
+       3
+      ],
+      [
+       109,
+       "Han",
+       5
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "name",
+      "dept_id"
+     ],
+     "rows": [
+      [
+       101,
+       "Mia",
+       1
+      ],
+      [
+       102,
+       "Ari",
+       1
+      ],
+      [
+       104,
+       "Cy",
+       1
+      ],
+      [
+       106,
+       "Eli",
+       2
+      ],
+      [
+       107,
+       "Fay",
+       3
+      ],
+      [
+       108,
+       "Gio",
+       3
+      ],
+      [
+       109,
+       "Han",
+       5
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "A view stores a query definition.",
+    "End the definition with a semicolon before selecting."
+   ],
+   "solution": "CREATE VIEW directory AS\nSELECT id,name,dept_id\nFROM employees\nWHERE ended IS NULL;\n\nSELECT id,name,dept_id\nFROM directory\nORDER BY id;\n",
+   "explanation": "A view stores a query definition. Keep ordering in the outer query. End the definition with a semicolon before selecting."
+  },
+  "de-employee-107": {
+   "title": "Employee 107 and teammates",
+   "topic": "sql-querying",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "List the other employees assigned to the department of employee 107.",
+   "statement": "List the other employees assigned to the department of employee 107. Order by ID.\n\nUse this column order — `id`, `name`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET dept_id=1 WHERE id=107"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       108,
+       "Gio"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       101,
+       "Mia"
+      ],
+      [
+       102,
+       "Ari"
+      ],
+      [
+       103,
+       "Bo"
+      ],
+      [
+       104,
+       "Cy"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "A primary key identifies one employee.",
+    "Use its department as the scalar comparison and exclude the reference employee."
+   ],
+   "solution": "SELECT id, name\nFROM employees\nWHERE dept_id=(SELECT dept_id\nFROM employees\nWHERE id=107)\nAND id<>107\nORDER BY id;\n",
+   "explanation": "A primary key identifies one employee. Use its department as the scalar comparison and exclude the reference employee."
+  },
+  "de-europe": {
+   "title": "European assignments",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "List employees assigned to departments in Europe.",
+   "statement": "List employees assigned to departments in Europe. Return the city and employee ID, sorted by city then ID.\n\nUse this column order — `city`, `id`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET dept_id=4 WHERE id=102"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "city",
+      "id"
+     ],
+     "rows": [
+      [
+       "Paris",
+       105
+      ],
+      [
+       "Paris",
+       106
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "city",
+      "id"
+     ],
+     "rows": [
+      [
+       "Oslo",
+       102
+      ],
+      [
+       "Paris",
+       105
+      ],
+      [
+       "Paris",
+       106
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Use the department’s region to identify eligible rows.",
+    "An empty European department contributes no employees."
+   ],
+   "solution": "SELECT d.city, e.id\nFROM employees e\nJOIN departments d ON e.dept_id=d.dept_id\nWHERE d.region='Europe'\nORDER BY d.city,e.id;\n",
+   "explanation": "Use the department’s region to identify eligible rows. An empty European department contributes no employees."
+  },
+  "de-extract-year": {
+   "title": "Hiring year",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Extract each employee’s hiring year as an integer.",
+   "statement": "Extract each employee’s hiring year as an integer. Return ID and year in ID order.\n\nUse this column order — `id`, `hire_year`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET hired='1988-01-01' WHERE id=104"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "hire_year"
+     ],
+     "rows": [
+      [
+       101,
+       2010
+      ],
+      [
+       102,
+       2000
+      ],
+      [
+       103,
+       2024
+      ],
+      [
+       104,
+       2020
+      ],
+      [
+       105,
+       1999
+      ],
+      [
+       106,
+       2024
+      ],
+      [
+       107,
+       2024
+      ],
+      [
+       108,
+       2012
+      ],
+      [
+       109,
+       2019
+      ],
+      [
+       110,
+       2023
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "hire_year"
+     ],
+     "rows": [
+      [
+       101,
+       2010
+      ],
+      [
+       102,
+       2000
+      ],
+      [
+       103,
+       2024
+      ],
+      [
+       104,
+       1988
+      ],
+      [
+       105,
+       1999
+      ],
+      [
+       106,
+       2024
+      ],
+      [
+       107,
+       2024
+      ],
+      [
+       108,
+       2012
+      ],
+      [
+       109,
+       2019
+      ],
+      [
+       110,
+       2023
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Use the full year format and convert the resulting digits to an integer.",
+    "Use the requested output aliases and order."
+   ],
+   "solution": "SELECT id,CAST(strftime('%Y',hired) AS INTEGER) AS hire_year\nFROM employees\nORDER BY id;\n",
+   "explanation": "Use the full year format and convert the resulting digits to an integer."
+  },
+  "de-fb-comments": {
+   "title": "Comments in the previous week",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+   "language": "sql",
+   "dataset": "screenings",
+   "description": "Count comments per user in the seven complete days before 2025-01-01.",
+   "statement": "Count comments per user in the seven complete days before 2025-01-01. Exclude users without comments in the interval. Order by user ID.\n\nUse this column order — `user_id`, `comments`.",
+   "starter": "SELECT * FROM comments;\n",
+   "variants": [
+    [
+     "INSERT INTO comments VALUES (6,9,'2024-12-25'),(7,7,'2024-12-24')"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "user_id",
+      "comments"
+     ],
+     "rows": [
+      [
+       5,
+       1
+      ],
+      [
+       7,
+       2
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "user_id",
+      "comments"
+     ],
+     "rows": [
+      [
+       5,
+       1
+      ],
+      [
+       7,
+       2
+      ],
+      [
+       9,
+       1
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Use the start of Dec 25 through the start of Jan 1, excluding Jan 1.",
+    "A single lower bound admits future comments."
+   ],
+   "solution": "SELECT user_id,COUNT(*) AS comments\nFROM comments\nWHERE posted>=date('2025-01-01','-7 days')\nAND posted<'2025-01-01'\nGROUP BY user_id\nORDER BY user_id;\n",
+   "explanation": "Use the start of Dec 25 through the start of Jan 1, excluding Jan 1. A single lower bound admits future comments."
+  },
+  "de-first-day-job": {
+   "title": "First recorded job",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "For every non-null employee ID in jobs show the employee’s earliest job title once.",
+   "statement": "For every non-null employee ID in jobs show the employee’s earliest job title once. Order by employee ID.\n\nUse this column order — `employee_id`, `first_job`.",
+   "starter": "SELECT * FROM jobs;\n",
+   "variants": [
+    [
+     "INSERT INTO jobs VALUES (107,'2020-07-01','Intern',4000)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "employee_id",
+      "first_job"
+     ],
+     "rows": [
+      [
+       101,
+       "Sales Rep"
+      ],
+      [
+       107,
+       "Engineer"
+      ],
+      [
+       109,
+       "Accountant"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "employee_id",
+      "first_job"
+     ],
+     "rows": [
+      [
+       101,
+       "Sales Rep"
+      ],
+      [
+       107,
+       "Intern"
+      ],
+      [
+       109,
+       "Accountant"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "The window repeats the first title across the partition.",
+    "DISTINCT collapses repeated employee and title pairs after that computation."
+   ],
+   "solution": "SELECT DISTINCT employee_id,FIRST_VALUE(job) OVER(PARTITION BY employee_id\nORDER BY started) AS first_job\nFROM jobs\nWHERE employee_id IS NOT NULL\nORDER BY employee_id;\n",
+   "explanation": "The window repeats the first title across the partition. DISTINCT collapses repeated employee and title pairs after that computation."
+  },
+  "de-first-job-salary": {
+   "title": "Starting salary",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return each job history row with employee ID, start date, pay and the earliest recorded pay for that employee.",
+   "statement": "Return each job history row with employee ID, start date, pay and the earliest recorded pay for that employee. Sort by employee ID then start date. Exclude missing IDs.\n\nUse this column order — `employee_id`, `started`, `pay`, `first_pay`.",
+   "starter": "SELECT * FROM jobs;\n",
+   "variants": [
+    [
+     "INSERT INTO jobs VALUES (101,'2005-04-04','Assistant',9000)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "employee_id",
+      "started",
+      "pay",
+      "first_pay"
+     ],
+     "rows": [
+      [
+       101,
+       "2010-05-01",
+       7000,
+       7000
+      ],
+      [
+       101,
+       "2017-02-01",
+       15000,
+       7000
+      ],
+      [
+       107,
+       "2024-11-05",
+       13000,
+       13000
+      ],
+      [
+       109,
+       "2019-02-10",
+       11000,
+       11000
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "employee_id",
+      "started",
+      "pay",
+      "first_pay"
+     ],
+     "rows": [
+      [
+       101,
+       "2005-04-04",
+       9000,
+       9000
+      ],
+      [
+       101,
+       "2010-05-01",
+       7000,
+       9000
+      ],
+      [
+       101,
+       "2017-02-01",
+       15000,
+       9000
+      ],
+      [
+       107,
+       "2024-11-05",
+       13000,
+       13000
+      ],
+      [
+       109,
+       "2019-02-10",
+       11000,
+       11000
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "First pay can exceed a later pay.",
+    "Choose by start date rather than taking the smallest value."
+   ],
+   "solution": "SELECT employee_id,started,pay,FIRST_VALUE(pay) OVER(PARTITION BY employee_id\nORDER BY started) AS first_pay\nFROM jobs\nWHERE employee_id IS NOT NULL\nORDER BY employee_id,started;\n",
+   "explanation": "First pay can exceed a later pay. Choose by start date rather than taking the smallest value."
+  },
+  "de-grand-slam": {
+   "title": "Grand Slam titles",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+   "language": "sql",
+   "dataset": "scoreboard",
+   "description": "Each season lists four tournament winners.",
+   "statement": "Each season lists four tournament winners. Count every non-null title for each winning player across seasons, including multiple wins in the same year. Order by title count descending then player ascending.\n\nUse this column order — `player`, `titles`.",
+   "starter": "SELECT * FROM championships;\n",
+   "variants": [
+    [
+     "INSERT INTO championships VALUES (2025,'Ana','Ana',NULL,'Bo')"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "player",
+      "titles"
+     ],
+     "rows": [
+      [
+       "Bo",
+       3
+      ],
+      [
+       "Ana",
+       2
+      ],
+      [
+       "Cy",
+       2
+      ],
+      [
+       "Dee",
+       1
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "player",
+      "titles"
+     ],
+     "rows": [
+      [
+       "Ana",
+       4
+      ],
+      [
+       "Bo",
+       4
+      ],
+      [
+       "Cy",
+       2
+      ],
+      [
+       "Dee",
+       1
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Stack the four winner columns with UNION ALL.",
+    "Plain UNION would erase repeated wins and undercount champions."
+   ],
+   "solution": "WITH wins AS (SELECT australian AS player\nFROM championships\nUNION ALL SELECT french\nFROM championships\nUNION ALL SELECT wimbledon\nFROM championships\nUNION ALL SELECT us\nFROM championships)\nSELECT player,COUNT(*) AS titles\nFROM wins\nWHERE player IS NOT NULL\nGROUP BY player\nORDER BY titles DESC,player;\n",
+   "explanation": "Stack the four winner columns with UNION ALL. Plain UNION would erase repeated wins and undercount champions."
+  },
+  "de-horror-genre": {
+   "title": "Horror releases",
+   "topic": "sql-querying",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+   "language": "sql",
+   "dataset": "screenings",
+   "description": "Return every Horror film from newest to oldest.",
+   "statement": "Return every Horror film from newest to oldest. Break ties by ascending ID.\n\nUse this column order — `id`, `title`, `released`.",
+   "starter": "SELECT * FROM films;\n",
+   "variants": [
+    [
+     "INSERT INTO films VALUES (8,'Hill','Horror',2018,'fog',7)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "title",
+      "released"
+     ],
+     "rows": [
+      [
+       1,
+       "Blue Night",
+       2018
+      ],
+      [
+       4,
+       "Night Shift",
+       2011
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "title",
+      "released"
+     ],
+     "rows": [
+      [
+       1,
+       "Blue Night",
+       2018
+      ],
+      [
+       8,
+       "Hill",
+       2018
+      ],
+      [
+       4,
+       "Night Shift",
+       2011
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Test the genre column for equality.",
+    "An explicit secondary order keeps ties reproducible."
+   ],
+   "solution": "SELECT id, title, released\nFROM films\nWHERE genre='Horror'\nORDER BY released DESC,id;\n",
+   "explanation": "Test the genre column for equality. An explicit secondary order keeps ties reproducible."
+  },
+  "de-human-resources": {
+   "title": "Human Resources roster",
+   "topic": "sql-querying",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "List every employee assigned to Human Resources, including former employees.",
+   "statement": "List every employee assigned to Human Resources, including former employees. Sort by ID.\n\nUse this column order — `id`, `name`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET dept_id=2 WHERE id=107"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       105,
+       "Dee"
+      ],
+      [
+       106,
+       "Eli"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       105,
+       "Dee"
+      ],
+      [
+       106,
+       "Eli"
+      ],
+      [
+       107,
+       "Fay"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Join on department ID and filter by the descriptive name.",
+    "There is no employment-status restriction."
+   ],
+   "solution": "SELECT e.id, e.name\nFROM employees e\nJOIN departments d ON e.dept_id=d.dept_id\nWHERE d.department='Human Resources'\nORDER BY e.id;\n",
+   "explanation": "Join on department ID and filter by the descriptive name. There is no employment-status restriction."
+  },
+  "de-human-traffic": {
+   "title": "Consecutive busy days",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+   "language": "sql",
+   "dataset": "scoreboard",
+   "description": "An ID is a day number.",
+   "statement": "An ID is a day number. Return every ID and visit count in any run of at least three consecutive IDs with at least 100 visitors each. A missing ID breaks the run. Sort by ID.\n\nUse this column order — `id`, `visitors`.",
+   "starter": "SELECT * FROM traffic;\n",
+   "variants": [
+    [
+     "INSERT INTO traffic VALUES (8,100),(11,130)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "visitors"
+     ],
+     "rows": [
+      [
+       2,
+       100
+      ],
+      [
+       3,
+       135
+      ],
+      [
+       4,
+       160
+      ],
+      [
+       5,
+       142
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "visitors"
+     ],
+     "rows": [
+      [
+       2,
+       100
+      ],
+      [
+       3,
+       135
+      ],
+      [
+       4,
+       160
+      ],
+      [
+       5,
+       142
+      ],
+      [
+       7,
+       112
+      ],
+      [
+       8,
+       100
+      ],
+      [
+       9,
+       120
+      ],
+      [
+       10,
+       111
+      ],
+      [
+       11,
+       130
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Keep busy days first.",
+    "EXISTS keeps each day once even in overlapping triples."
+   ],
+   "solution": "WITH busy AS (SELECT id,visitors,LEAD(id,2) OVER(ORDER BY id) AS next2\nFROM traffic\nWHERE visitors>=100), starts AS (SELECT id\nFROM busy\nWHERE next2=id+2)\nSELECT id,visitors\nFROM busy b\nWHERE EXISTS (SELECT 1\nFROM starts s\nWHERE b.id BETWEEN s.id\nAND s.id+2)\nORDER BY id;\n",
+   "explanation": "Keep busy days first. Three distinct increasing integers span exactly two only when consecutive. EXISTS keeps each day once even in overlapping triples."
+  },
+  "de-job-like-sales": {
+   "title": "Sales roles",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return staff whose role contains Sales and their department name.",
+   "statement": "Return staff whose role contains Sales and their department name. Include only matched departments and order by employee ID.\n\nUse this column order — `id`, `role`, `department`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET role='Inside Sales' WHERE id=109"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "role",
+      "department"
+     ],
+     "rows": [
+      [
+       101,
+       "Sales Lead",
+       "Sales"
+      ],
+      [
+       102,
+       "Sales Rep",
+       "Sales"
+      ],
+      [
+       104,
+       "Sales Rep",
+       "Sales"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "role",
+      "department"
+     ],
+     "rows": [
+      [
+       101,
+       "Sales Lead",
+       "Sales"
+      ],
+      [
+       102,
+       "Sales Rep",
+       "Sales"
+      ],
+      [
+       104,
+       "Sales Rep",
+       "Sales"
+      ],
+      [
+       109,
+       "Inside Sales",
+       "Finance"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Role and department are independent.",
+    "Search the job title rather than assuming every sales title belongs to one team."
+   ],
+   "solution": "SELECT e.id, e.role, d.department\nFROM employees e\nJOIN departments d ON d.dept_id=e.dept_id\nWHERE e.role LIKE '%Sales%'\nORDER BY e.id;\n",
+   "explanation": "Role and department are independent. Search the job title rather than assuming every sales title belongs to one team."
+  },
+  "de-joined-first": {
+   "title": "Hired before the manager",
+   "topic": "sql-querying",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return each employee hired strictly before their recorded manager, and the manager ID.",
+   "statement": "Return each employee hired strictly before their recorded manager, and the manager ID. Sort by employee ID.\n\nUse this column order — `id`, `manager_id`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET hired='1998-11-12' WHERE id=107"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "manager_id"
+     ],
+     "rows": [
+      [
+       102,
+       101
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "manager_id"
+     ],
+     "rows": [
+      [
+       102,
+       101
+      ],
+      [
+       107,
+       108
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Use one alias per role.",
+    "The ISO date strings sort chronologically and equality must be excluded."
+   ],
+   "solution": "SELECT e.id, e.manager_id\nFROM employees e\nJOIN employees m ON m.id=e.manager_id\nWHERE e.hired<m.hired\nORDER BY e.id;\n",
+   "explanation": "Use one alias per role. The ISO date strings sort chronologically and equality must be excluded."
+  },
+  "de-keywords": {
+   "title": "Find a keyword",
+   "topic": "sql-querying",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+   "language": "sql",
+   "dataset": "screenings",
+   "description": "Find films containing night anywhere in the title or description, ignoring ASCII case.",
+   "statement": "Find films containing night anywhere in the title or description, ignoring ASCII case. Return each film once in ID order.\n\nUse this column order — `id`, `title`.",
+   "starter": "SELECT * FROM films;\n",
+   "variants": [
+    [
+     "INSERT INTO films VALUES (8,'Midnight','Drama',2020,'night bus',8)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "title"
+     ],
+     "rows": [
+      [
+       1,
+       "Blue Night"
+      ],
+      [
+       2,
+       "Last Train"
+      ],
+      [
+       4,
+       "Night Shift"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "title"
+     ],
+     "rows": [
+      [
+       1,
+       "Blue Night"
+      ],
+      [
+       2,
+       "Last Train"
+      ],
+      [
+       4,
+       "Night Shift"
+      ],
+      [
+       8,
+       "Midnight"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Use wildcards on both sides of the fragment.",
+    "One OR expression keeps a double match on a single row."
+   ],
+   "solution": "SELECT id, title\nFROM films\nWHERE LOWER(title) LIKE '%night%' OR LOWER(description) LIKE '%night%'\nORDER BY id;\n",
+   "explanation": "Use wildcards on both sides of the fragment. One OR expression keeps a double match on a single row."
+  },
+  "de-less-salary": {
+   "title": "Below the team average",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Find assigned employees earning strictly less than their own department average.",
+   "statement": "Find assigned employees earning strictly less than their own department average. Return ID and salary, sorted by ID.\n\nUse this column order — `id`, `salary`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET salary=16000 WHERE id=107"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "salary"
+     ],
+     "rows": [
+      [
+       102,
+       9000
+      ],
+      [
+       103,
+       10000
+      ],
+      [
+       104,
+       9000
+      ],
+      [
+       106,
+       8000
+      ],
+      [
+       107,
+       13000
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "salary"
+     ],
+     "rows": [
+      [
+       102,
+       9000
+      ],
+      [
+       103,
+       10000
+      ],
+      [
+       104,
+       9000
+      ],
+      [
+       106,
+       8000
+      ],
+      [
+       108,
+       15000
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Use a grouped relation with one row per team.",
+    "Compare the employee to the matching team mean without rounding."
+   ],
+   "solution": "SELECT e.id, e.salary\nFROM employees e\nJOIN (SELECT dept_id, AVG(salary) AS mean_pay\nFROM employees\nGROUP BY dept_id) d ON d.dept_id=e.dept_id\nWHERE e.salary<d.mean_pay\nORDER BY e.id;\n",
+   "explanation": "Use a grouped relation with one row per team. Compare the employee to the matching team mean without rounding."
+  },
+  "de-less-than-a-year": {
+   "title": "Less than one year",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return current employees with less than one completed year of service on 2025-01-01.",
+   "statement": "Return current employees with less than one completed year of service on 2025-01-01. Exclude future hires and sort by ID.\n\nUse this column order — `id`, `hired`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET hired='2024-01-02' WHERE id=106"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "hired"
+     ],
+     "rows": [
+      [
+       103,
+       "2024-10-01"
+      ],
+      [
+       107,
+       "2024-11-05"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "hired"
+     ],
+     "rows": [
+      [
+       103,
+       "2024-10-01"
+      ],
+      [
+       106,
+       "2024-01-02"
+      ],
+      [
+       107,
+       "2024-11-05"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "A hire exactly one year earlier already completed a year.",
+    "Bound the other end too so future hires cannot appear."
+   ],
+   "solution": "SELECT id,hired\nFROM employees\nWHERE ended IS NULL\nAND hired>'2024-01-01'\nAND hired<='2025-01-01'\nORDER BY id;\n",
+   "explanation": "A hire exactly one year earlier already completed a year. Bound the other end too so future hires cannot appear."
+  },
+  "de-manager-details": {
+   "title": "Manager details view",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Create a view named managers for employees with at least one direct report.",
+   "statement": "Create a view named managers for employees with at least one direct report. Include all staff regardless of end date. Return manager ID, name and direct report count from the view sorted by manager ID. The grader checks the final result.\n\nUse this column order — `manager_id`, `name`, `reports`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET manager_id=109 WHERE id=110"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "manager_id",
+      "name",
+      "reports"
+     ],
+     "rows": [
+      [
+       101,
+       "Mia",
+       3
+      ],
+      [
+       105,
+       "Dee",
+       1
+      ],
+      [
+       108,
+       "Gio",
+       1
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "manager_id",
+      "name",
+      "reports"
+     ],
+     "rows": [
+      [
+       101,
+       "Mia",
+       3
+      ],
+      [
+       105,
+       "Dee",
+       1
+      ],
+      [
+       108,
+       "Gio",
+       1
+      ],
+      [
+       109,
+       "Han",
+       1
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Join employees to their direct managers and group at manager grain.",
+    "An inner join naturally drops employees with no reports."
+   ],
+   "solution": "CREATE VIEW managers AS\nSELECT m.id AS manager_id,m.name,COUNT(*) AS reports\nFROM employees m\nJOIN employees e ON e.manager_id=m.id\nGROUP BY m.id,m.name;\n\nSELECT manager_id,name,reports\nFROM managers\nORDER BY manager_id;\n",
+   "explanation": "Join employees to their direct managers and group at manager grain. An inner join naturally drops employees with no reports."
+  },
+  "de-manager-left": {
+   "title": "Manager has left",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "List current employees whose manager has a recorded end date.",
+   "statement": "List current employees whose manager has a recorded end date. Return employee and manager IDs in employee ID order.\n\nUse this column order — `id`, `manager_id`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET ended='2024-11-01' WHERE id=101"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "manager_id"
+     ],
+     "rows": [
+      [
+       106,
+       105
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "manager_id"
+     ],
+     "rows": [
+      [
+       102,
+       101
+      ],
+      [
+       103,
+       101
+      ],
+      [
+       104,
+       101
+      ],
+      [
+       106,
+       105
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Apply the two employment tests to different aliases.",
+    "An employee with no manager is outside the question."
+   ],
+   "solution": "SELECT e.id, e.manager_id\nFROM employees e\nJOIN employees m ON m.id=e.manager_id\nWHERE e.ended IS NULL\nAND m.ended IS NOT NULL\nORDER BY e.id;\n",
+   "explanation": "Apply the two employment tests to different aliases. An employee with no manager is outside the question."
+  },
+  "de-movies-not-boring": {
+   "title": "Odd movie IDs",
+   "topic": "sql-querying",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+   "language": "sql",
+   "dataset": "screenings",
+   "description": "Return films with odd IDs and a known description other than boring.",
+   "statement": "Return films with odd IDs and a known description other than boring. Order by rating descending, then ID ascending.\n\nUse this column order — `id`, `title`, `rating`.",
+   "starter": "SELECT * FROM films;\n",
+   "variants": [
+    [
+     "INSERT INTO films VALUES (9,'Peak','Drama',2012,'great',9.5),(11,'Fog','Drama',2012,NULL,9.7)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "title",
+      "rating"
+     ],
+     "rows": [
+      [
+       1,
+       "Blue Night",
+       8.1
+      ],
+      [
+       5,
+       "Open Road",
+       8.1
+      ],
+      [
+       7,
+       "Late",
+       7.2
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "title",
+      "rating"
+     ],
+     "rows": [
+      [
+       9,
+       "Peak",
+       9.5
+      ],
+      [
+       1,
+       "Blue Night",
+       8.1
+      ],
+      [
+       5,
+       "Open Road",
+       8.1
+      ],
+      [
+       7,
+       "Late",
+       7.2
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Use remainder for odd IDs.",
+    "The inequality also filters unknown descriptions through SQL’s three-valued logic."
+   ],
+   "solution": "SELECT id, title, rating\nFROM films\nWHERE id%2=1\nAND description<>'boring'\nORDER BY rating DESC,id;\n",
+   "explanation": "Use remainder for odd IDs. The inequality also filters unknown descriptions through SQL’s three-valued logic."
+  },
+  "de-movies-released-after-2014": {
+   "title": "Recent releases",
+   "topic": "sql-querying",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+   "language": "sql",
+   "dataset": "screenings",
+   "description": "Show films released after 2014 with rating at least 8.",
+   "statement": "Show films released after 2014 with rating at least 8. Sort by release year then ID.\n\nUse this column order — `id`, `title`, `released`.",
+   "starter": "SELECT * FROM films;\n",
+   "variants": [
+    [
+     "INSERT INTO films VALUES (8,'One','Drama',2015,'fun',8),(9,'Two','Drama',2014,'fun',9)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "title",
+      "released"
+     ],
+     "rows": [
+      [
+       1,
+       "Blue Night",
+       2018
+      ],
+      [
+       3,
+       "Ring",
+       2019
+      ],
+      [
+       5,
+       "Open Road",
+       2021
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "title",
+      "released"
+     ],
+     "rows": [
+      [
+       8,
+       "One",
+       2015
+      ],
+      [
+       1,
+       "Blue Night",
+       2018
+      ],
+      [
+       3,
+       "Ring",
+       2019
+      ],
+      [
+       5,
+       "Open Road",
+       2021
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Combine both conditions with AND.",
+    "Check the strict year cutoff separately from the inclusive rating threshold."
+   ],
+   "solution": "SELECT id, title, released\nFROM films\nWHERE released>2014\nAND rating>=8\nORDER BY released,id;\n",
+   "explanation": "Combine both conditions with AND. Check the strict year cutoff separately from the inclusive rating threshold."
+  },
+  "de-net-salary": {
+   "title": "Net salary with bonus",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "For all employees add any bonus to salary, treat a missing bonus as zero, then deduct a fictional flat 10% from the combined amount.",
+   "statement": "For all employees add any bonus to salary, treat a missing bonus as zero, then deduct a fictional flat 10% from the combined amount. Round to two decimals. Sort by ID.\n\nUse this column order — `id`, `net`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "INSERT INTO bonuses VALUES (107,325)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "net"
+     ],
+     "rows": [
+      [
+       101,
+       14400
+      ],
+      [
+       102,
+       8460
+      ],
+      [
+       103,
+       9000
+      ],
+      [
+       104,
+       9900
+      ],
+      [
+       105,
+       10800
+      ],
+      [
+       106,
+       7200
+      ],
+      [
+       107,
+       11700
+      ],
+      [
+       108,
+       13500
+      ],
+      [
+       109,
+       9900
+      ],
+      [
+       110,
+       6300
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "net"
+     ],
+     "rows": [
+      [
+       101,
+       14400
+      ],
+      [
+       102,
+       8460
+      ],
+      [
+       103,
+       9000
+      ],
+      [
+       104,
+       9900
+      ],
+      [
+       105,
+       10800
+      ],
+      [
+       106,
+       7200
+      ],
+      [
+       107,
+       11992.5
+      ],
+      [
+       108,
+       13500
+      ],
+      [
+       109,
+       9900
+      ],
+      [
+       110,
+       6300
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Give the gross calculation a name in a CTE.",
+    "Left joining and replacing missing bonus values preserves every employee."
+   ],
+   "solution": "WITH gross AS (SELECT e.id,e.salary+COALESCE(b.bonus,0) AS amount\nFROM employees e\nLEFT JOIN bonuses b ON b.employee_id=e.id)\nSELECT id,ROUND(amount*0.9,2) AS net\nFROM gross\nORDER BY id;\n",
+   "explanation": "Give the gross calculation a name in a CTE. Left joining and replacing missing bonus values preserves every employee."
+  },
+  "de-new-salary": {
+   "title": "Preview a raise",
+   "topic": "sql-querying",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "For employees with no end date, preview a 7.5% raise rounded to two decimals.",
+   "statement": "For employees with no end date, preview a 7.5% raise rounded to two decimals. Sort by ID. Leave stored salaries unchanged.\n\nUse this column order — `id`, `new_salary`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET salary=9201 WHERE id=102"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "new_salary"
+     ],
+     "rows": [
+      [
+       101,
+       16125
+      ],
+      [
+       102,
+       9675
+      ],
+      [
+       103,
+       10750
+      ],
+      [
+       104,
+       9675
+      ],
+      [
+       106,
+       8600
+      ],
+      [
+       107,
+       13975
+      ],
+      [
+       108,
+       16125
+      ],
+      [
+       109,
+       11825
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "new_salary"
+     ],
+     "rows": [
+      [
+       101,
+       16125
+      ],
+      [
+       102,
+       9891.07
+      ],
+      [
+       103,
+       10750
+      ],
+      [
+       104,
+       9675
+      ],
+      [
+       106,
+       8600
+      ],
+      [
+       107,
+       13975
+      ],
+      [
+       108,
+       16125
+      ],
+      [
+       109,
+       11825
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Multiply by 1.075 in the projection.",
+    "Round only after applying the full percentage."
+   ],
+   "solution": "SELECT id, ROUND(salary*1.075,2) AS new_salary\nFROM employees\nWHERE ended IS NULL\nORDER BY id;\n",
+   "explanation": "Multiply by 1.075 in the projection. Round only after applying the full percentage."
+  },
+  "de-no-job-history": {
+   "title": "Missing job history",
+   "topic": "sql-querying",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return employees with no matching job history, ordered by ID.",
+   "statement": "Return employees with no matching job history, ordered by ID. Ignore any job row without an employee ID.\n\nUse this column order — `id`, `name`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "INSERT INTO jobs VALUES (NULL,'2020-01-01','Temp',1),(102,'2010-01-02','Sales',5000)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       102,
+       "Ari"
+      ],
+      [
+       103,
+       "Bo"
+      ],
+      [
+       104,
+       "Cy"
+      ],
+      [
+       105,
+       "Dee"
+      ],
+      [
+       106,
+       "Eli"
+      ],
+      [
+       108,
+       "Gio"
+      ],
+      [
+       110,
+       "Ira"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       103,
+       "Bo"
+      ],
+      [
+       104,
+       "Cy"
+      ],
+      [
+       105,
+       "Dee"
+      ],
+      [
+       106,
+       "Eli"
+      ],
+      [
+       108,
+       "Gio"
+      ],
+      [
+       110,
+       "Ira"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Eliminate unknown IDs before NOT IN.",
+    "A correlated NOT EXISTS is also safe with null keys."
+   ],
+   "solution": "SELECT id, name\nFROM employees\nWHERE id NOT IN (SELECT employee_id\nFROM jobs\nWHERE employee_id IS NOT NULL)\nORDER BY id;\n",
+   "explanation": "Eliminate unknown IDs before NOT IN. A correlated NOT EXISTS is also safe with null keys."
+  },
+  "de-no-of-employees": {
+   "title": "Employee count by department",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return each department’s name and number of current employees, including zero counts.",
+   "statement": "Return each department’s name and number of current employees, including zero counts. Order by department ID.\n\nUse this column order — `department`, `active_staff`.",
+   "starter": "SELECT * FROM departments;\n",
+   "variants": [
+    [
+     "UPDATE employees SET ended='2024-01-02' WHERE id=109"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "department",
+      "active_staff"
+     ],
+     "rows": [
+      [
+       "Sales",
+       4
+      ],
+      [
+       "Human Resources",
+       1
+      ],
+      [
+       "Data",
+       2
+      ],
+      [
+       "Research",
+       0
+      ],
+      [
+       "Finance",
+       1
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "department",
+      "active_staff"
+     ],
+     "rows": [
+      [
+       "Sales",
+       4
+      ],
+      [
+       "Human Resources",
+       1
+      ],
+      [
+       "Data",
+       2
+      ],
+      [
+       "Research",
+       0
+      ],
+      [
+       "Finance",
+       0
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Filter active employees during the join.",
+    "Count non-null IDs so an unmatched department contributes zero."
+   ],
+   "solution": "SELECT d.department, COUNT(e.id) AS active_staff\nFROM departments d\nLEFT JOIN employees e ON e.dept_id=d.dept_id\nAND e.ended IS NULL\nGROUP BY d.dept_id,d.department\nORDER BY d.dept_id;\n",
+   "explanation": "Filter active employees during the join. Count non-null IDs so an unmatched department contributes zero."
+  },
+  "de-not-working-employee": {
+   "title": "Employees who have left",
+   "topic": "sql-querying",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "An end date marks a former employee.",
+   "statement": "An end date marks a former employee. List them by ID, including those without a department.\n\nUse this column order — `id`, `name`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET ended='2024-12-31' WHERE id=107"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       105,
+       "Dee"
+      ],
+      [
+       110,
+       "Ira"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       105,
+       "Dee"
+      ],
+      [
+       107,
+       "Fay"
+      ],
+      [
+       110,
+       "Ira"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Use IS NOT NULL to test a known exit.",
+    "Department assignment alone cannot establish employment status."
+   ],
+   "solution": "SELECT id, name\nFROM employees\nWHERE ended IS NOT NULL\nORDER BY id;\n",
+   "explanation": "Use IS NOT NULL to test a known exit. Department assignment alone cannot establish employment status."
+  },
+  "de-placements": {
+   "title": "Best placement offers",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+   "language": "sql",
+   "dataset": "market",
+   "description": "Return the highest package per student with the employer.",
+   "statement": "Return the highest package per student with the employer. On a tie choose the alphabetically first employer. Sort by student.\n\nUse this column order — `student`, `employer`, `package`.",
+   "starter": "SELECT * FROM offers;\n",
+   "variants": [
+    [
+     "INSERT INTO offers VALUES (1,'Alpha',55),(3,'South',81)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "student",
+      "employer",
+      "package"
+     ],
+     "rows": [
+      [
+       1,
+       "West",
+       55
+      ],
+      [
+       2,
+       "East",
+       40
+      ],
+      [
+       3,
+       "East",
+       20
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "student",
+      "employer",
+      "package"
+     ],
+     "rows": [
+      [
+       1,
+       "Alpha",
+       55
+      ],
+      [
+       2,
+       "East",
+       40
+      ],
+      [
+       3,
+       "South",
+       81
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Find the best pay first.",
+    "Join back on student and pay before taking the smallest employer among the tied winners."
+   ],
+   "solution": "WITH best AS (SELECT student,MAX(package) AS pay\nFROM offers\nGROUP BY student)\nSELECT o.student, MIN(o.employer) AS employer, b.pay AS package\nFROM offers o\nJOIN best b ON o.student=b.student\nAND o.package=b.pay\nGROUP BY o.student,b.pay\nORDER BY o.student;\n",
+   "explanation": "Find the best pay first. Join back on student and pay before taking the smallest employer among the tied winners."
+  },
+  "de-product-sales": {
+   "title": "Product sales detail",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+   "language": "sql",
+   "dataset": "market",
+   "description": "Show the sale ID, product name and amount for every matched sale.",
+   "statement": "Show the sale ID, product name and amount for every matched sale. List sale IDs in ascending order.\n\nUse this column order — `id`, `product`, `amount`.",
+   "starter": "SELECT * FROM sales;\n",
+   "variants": [
+    [
+     "INSERT INTO sales VALUES (9,2,2,12,'2024-08-15',0)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "product",
+      "amount"
+     ],
+     "rows": [
+      [
+       1,
+       "Bag",
+       100
+      ],
+      [
+       2,
+       "Bag",
+       100
+      ],
+      [
+       3,
+       "Cup",
+       80
+      ],
+      [
+       4,
+       "Cup",
+       60
+      ],
+      [
+       5,
+       "Bag",
+       40
+      ],
+      [
+       6,
+       "Lamp",
+       20
+      ],
+      [
+       7,
+       "Cup",
+       20
+      ],
+      [
+       8,
+       "Mat",
+       10
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "product",
+      "amount"
+     ],
+     "rows": [
+      [
+       1,
+       "Bag",
+       100
+      ],
+      [
+       2,
+       "Bag",
+       100
+      ],
+      [
+       3,
+       "Cup",
+       80
+      ],
+      [
+       4,
+       "Cup",
+       60
+      ],
+      [
+       5,
+       "Bag",
+       40
+      ],
+      [
+       6,
+       "Lamp",
+       20
+      ],
+      [
+       7,
+       "Cup",
+       20
+      ],
+      [
+       8,
+       "Mat",
+       10
+      ],
+      [
+       9,
+       "Cup",
+       0
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Keep each sale as a separate observation.",
+    "Joining to a unique product key supplies a label without collapsing sales."
+   ],
+   "solution": "SELECT s.id, p.product, s.amount\nFROM sales s\nJOIN products p ON p.id=s.product_id\nORDER BY s.id;\n",
+   "explanation": "Keep each sale as a separate observation. Joining to a unique product key supplies a label without collapsing sales."
+  },
+  "de-products-recommendation": {
+   "title": "Recommendations from similar buyers",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+   "language": "sql",
+   "dataset": "market",
+   "description": "For buyer 10, find other buyers with at least one shared product.",
+   "statement": "For buyer 10, find other buyers with at least one shared product. Recommend products they bought that buyer 10 never bought. Count distinct supporting buyers and order by that count descending then product ID ascending.\n\nUse this column order — `product_id`, `supporters`.",
+   "starter": "SELECT * FROM sales;\n",
+   "variants": [
+    [
+     "INSERT INTO sales VALUES (9,1,2,13,'2024-09-09',90),(10,3,1,13,'2024-11-01',60)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "product_id",
+      "supporters"
+     ],
+     "rows": [
+      [
+       2,
+       2
+      ],
+      [
+       3,
+       1
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "product_id",
+      "supporters"
+     ],
+     "rows": [
+      [
+       2,
+       2
+      ],
+      [
+       3,
+       2
+      ],
+      [
+       4,
+       1
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Build the peer set once and exclude already owned products.",
+    "Count buyers rather than sale lines so repeat purchases do not inflate support."
+   ],
+   "solution": "WITH own AS (SELECT DISTINCT product_id\nFROM sales\nWHERE buyer_id=10), peers AS (SELECT DISTINCT buyer_id\nFROM sales\nWHERE buyer_id<>10\nAND product_id IN (SELECT product_id\nFROM own))\nSELECT product_id, COUNT(DISTINCT buyer_id) AS supporters\nFROM sales\nWHERE buyer_id IN (SELECT buyer_id\nFROM peers)\nAND product_id NOT IN (SELECT product_id\nFROM own)\nGROUP BY product_id\nORDER BY supporters DESC,product_id;\n",
+   "explanation": "Build the peer set once and exclude already owned products. Count buyers rather than sale lines so repeat purchases do not inflate support."
+  },
+  "de-quartile": {
+   "title": "Salary quartiles",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Assign every employee to one of four NTILE buckets ordered by pay descending and employee ID ascending.",
+   "statement": "Assign every employee to one of four NTILE buckets ordered by pay descending and employee ID ascending. Return ID, salary and quartile in the same order.\n\nUse this column order — `id`, `salary`, `quartile`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET salary=18000 WHERE id=110"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "salary",
+      "quartile"
+     ],
+     "rows": [
+      [
+       101,
+       15000,
+       1
+      ],
+      [
+       108,
+       15000,
+       1
+      ],
+      [
+       107,
+       13000,
+       1
+      ],
+      [
+       105,
+       12000,
+       2
+      ],
+      [
+       109,
+       11000,
+       2
+      ],
+      [
+       103,
+       10000,
+       2
+      ],
+      [
+       102,
+       9000,
+       3
+      ],
+      [
+       104,
+       9000,
+       3
+      ],
+      [
+       106,
+       8000,
+       4
+      ],
+      [
+       110,
+       7000,
+       4
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "salary",
+      "quartile"
+     ],
+     "rows": [
+      [
+       110,
+       18000,
+       1
+      ],
+      [
+       101,
+       15000,
+       1
+      ],
+      [
+       108,
+       15000,
+       1
+      ],
+      [
+       107,
+       13000,
+       2
+      ],
+      [
+       105,
+       12000,
+       2
+      ],
+      [
+       109,
+       11000,
+       2
+      ],
+      [
+       103,
+       10000,
+       3
+      ],
+      [
+       102,
+       9000,
+       3
+      ],
+      [
+       104,
+       9000,
+       4
+      ],
+      [
+       106,
+       8000,
+       4
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "NTILE balances row counts.",
+    "A unique tie-break is necessary because peers can land in different buckets."
+   ],
+   "solution": "SELECT id,salary,NTILE(4) OVER(ORDER BY salary DESC,id) AS quartile\nFROM employees\nORDER BY salary DESC,id;\n",
+   "explanation": "NTILE balances row counts. A unique tie-break is necessary because peers can land in different buckets."
+  },
+  "de-rearranging-products": {
+   "title": "One row per store",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+   "language": "sql",
+   "dataset": "market",
+   "description": "Turn the east, west and north price columns into product_id, store and price rows.",
+   "statement": "Turn the east, west and north price columns into product_id, store and price rows. Use lowercase store names. Omit NULL prices but retain zero. Sort by product ID then store.\n\nUse this column order — `product_id`, `store`, `price`.",
+   "starter": "SELECT * FROM products;\n",
+   "variants": [
+    [
+     "UPDATE products SET west=0,east=10 WHERE id=5"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "product_id",
+      "store",
+      "price"
+     ],
+     "rows": [
+      [
+       1,
+       "east",
+       20
+      ],
+      [
+       1,
+       "west",
+       22
+      ],
+      [
+       2,
+       "east",
+       5
+      ],
+      [
+       2,
+       "north",
+       6
+      ],
+      [
+       3,
+       "east",
+       40
+      ],
+      [
+       3,
+       "north",
+       44
+      ],
+      [
+       3,
+       "west",
+       40
+      ],
+      [
+       4,
+       "north",
+       0
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "product_id",
+      "store",
+      "price"
+     ],
+     "rows": [
+      [
+       1,
+       "east",
+       20
+      ],
+      [
+       1,
+       "west",
+       22
+      ],
+      [
+       2,
+       "east",
+       5
+      ],
+      [
+       2,
+       "north",
+       6
+      ],
+      [
+       3,
+       "east",
+       40
+      ],
+      [
+       3,
+       "north",
+       44
+      ],
+      [
+       3,
+       "west",
+       40
+      ],
+      [
+       4,
+       "north",
+       0
+      ],
+      [
+       5,
+       "east",
+       10
+      ],
+      [
+       5,
+       "west",
+       0
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Each SELECT contributes one store.",
+    "Zero is a price and must remain."
+   ],
+   "solution": "SELECT id AS product_id,'east' AS store,east AS price\nFROM products\nWHERE east IS NOT NULL\nUNION ALL SELECT id,'west',west\nFROM products\nWHERE west IS NOT NULL\nUNION ALL SELECT id,'north',north\nFROM products\nWHERE north IS NOT NULL\nORDER BY product_id,store;\n",
+   "explanation": "Each SELECT contributes one store. UNION ALL stacks all rows without deduplication. Zero is a price and must remain."
+  },
+  "de-replace-the-employee-id": {
+   "title": "Replace the employee ID",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "beginner",
+   "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "For every employee show their badge or NULL and their name.",
+   "statement": "For every employee show their badge or NULL and their name. Order by the underlying employee ID ascending.\n\nUse this column order — `badge`, `name`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "INSERT INTO badges VALUES (102,'Q7')"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "badge",
+      "name"
+     ],
+     "rows": [
+      [
+       "A9",
+       "Mia"
+      ],
+      [
+       null,
+       "Ari"
+      ],
+      [
+       null,
+       "Bo"
+      ],
+      [
+       null,
+       "Cy"
+      ],
+      [
+       "B2",
+       "Dee"
+      ],
+      [
+       null,
+       "Eli"
+      ],
+      [
+       "C5",
+       "Fay"
+      ],
+      [
+       null,
+       "Gio"
+      ],
+      [
+       null,
+       "Han"
+      ],
+      [
+       null,
+       "Ira"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "badge",
+      "name"
+     ],
+     "rows": [
+      [
+       "A9",
+       "Mia"
+      ],
+      [
+       "Q7",
+       "Ari"
+      ],
+      [
+       null,
+       "Bo"
+      ],
+      [
+       null,
+       "Cy"
+      ],
+      [
+       "B2",
+       "Dee"
+      ],
+      [
+       null,
+       "Eli"
+      ],
+      [
+       "C5",
+       "Fay"
+      ],
+      [
+       null,
+       "Gio"
+      ],
+      [
+       null,
+       "Han"
+      ],
+      [
+       null,
+       "Ira"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "The employee table owns the output rows.",
+    "Let missing badge records produce NULL instead of removing the employee."
+   ],
+   "solution": "SELECT b.badge, e.name\nFROM employees e\nLEFT JOIN badges b ON b.employee_id=e.id\nORDER BY e.id;\n",
+   "explanation": "The employee table owns the output rows. Let missing badge records produce NULL instead of removing the employee."
+  },
+  "de-salaries-after-taxes": {
+   "title": "Take-home pay by team",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/06-sql-5-window-functions/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "For assigned staff apply a flat 20% deduction if the team maximum salary is at least 15000 and 10% otherwise.",
+   "statement": "For assigned staff apply a flat 20% deduction if the team maximum salary is at least 15000 and 10% otherwise. Return ID and net pay rounded to two decimals in ID order. This is a fictional payroll rule.\n\nUse this column order — `id`, `net`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET salary=14999 WHERE id=101"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "net"
+     ],
+     "rows": [
+      [
+       101,
+       12000
+      ],
+      [
+       102,
+       7200
+      ],
+      [
+       103,
+       8000
+      ],
+      [
+       104,
+       7200
+      ],
+      [
+       105,
+       10800
+      ],
+      [
+       106,
+       7200
+      ],
+      [
+       107,
+       10400
+      ],
+      [
+       108,
+       12000
+      ],
+      [
+       109,
+       9900
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "net"
+     ],
+     "rows": [
+      [
+       101,
+       13499.1
+      ],
+      [
+       102,
+       8100
+      ],
+      [
+       103,
+       9000
+      ],
+      [
+       104,
+       8100
+      ],
+      [
+       105,
+       10800
+      ],
+      [
+       106,
+       7200
+      ],
+      [
+       107,
+       10400
+      ],
+      [
+       108,
+       12000
+      ],
+      [
+       109,
+       9900
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Calculate one maximum per team without an ORDER BY.",
+    "Every employee in that team must use the same rate."
+   ],
+   "solution": "SELECT id, ROUND(salary*CASE\nWHEN MAX(salary) OVER(PARTITION BY dept_id)>=15000 THEN 0.8\nELSE 0.9 END,2) AS net\nFROM employees\nWHERE dept_id IS NOT NULL\nORDER BY id;\n",
+   "explanation": "Calculate one maximum per team without an ORDER BY. Every employee in that team must use the same rate."
+  },
+  "de-salary-40": {
+   "title": "More than 40 percent of payroll",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Find assigned employees earning strictly over 40% of their own department payroll.",
+   "statement": "Find assigned employees earning strictly over 40% of their own department payroll. Include all employee records in payroll. Sort by employee ID.\n\nUse this column order — `id`, `dept_id`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET salary=11999 WHERE id=105"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "dept_id"
+     ],
+     "rows": [
+      [
+       105,
+       2
+      ],
+      [
+       107,
+       3
+      ],
+      [
+       108,
+       3
+      ],
+      [
+       109,
+       5
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "dept_id"
+     ],
+     "rows": [
+      [
+       105,
+       2
+      ],
+      [
+       106,
+       2
+      ],
+      [
+       107,
+       3
+      ],
+      [
+       108,
+       3
+      ],
+      [
+       109,
+       5
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Cross-multiply a positive total to compare exactly with two fifths.",
+    "A salary equal to the threshold does not pass."
+   ],
+   "solution": "WITH totals AS (SELECT dept_id,SUM(salary) AS total\nFROM employees\nGROUP BY dept_id)\nSELECT e.id, e.dept_id\nFROM employees e\nJOIN totals t ON e.dept_id=t.dept_id\nWHERE e.salary*5>t.total*2\nORDER BY e.id;\n",
+   "explanation": "Cross-multiply a positive total to compare exactly with two fifths. A salary equal to the threshold does not pass."
+  },
+  "de-sales-person": {
+   "title": "Sellers without lamp sales",
+   "topic": "sql-joins-aggregates",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+   "language": "sql",
+   "dataset": "market",
+   "description": "Find sellers who have never sold a Lamp.",
+   "statement": "Find sellers who have never sold a Lamp. Include sellers with no sales. Sort by seller ID.\n\nUse this column order — `id`, `seller`.",
+   "starter": "SELECT * FROM sellers;\n",
+   "variants": [
+    [
+     "INSERT INTO sales VALUES (9,3,1,18,'2024-07-06',45)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "seller"
+     ],
+     "rows": [
+      [
+       1,
+       "Ray"
+      ],
+      [
+       3,
+       "Pia"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "seller"
+     ],
+     "rows": [
+      [
+       3,
+       "Pia"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Reject a seller if any joined row is a lamp.",
+    "A filter for other products would still admit sellers who sold both."
+   ],
+   "solution": "SELECT id, seller\nFROM sellers r\nWHERE NOT EXISTS (SELECT 1\nFROM sales s\nJOIN products p ON p.id=s.product_id\nWHERE s.seller_id=r.id\nAND p.product='Lamp')\nORDER BY id;\n",
+   "explanation": "Reject a seller if any joined row is a lamp. A filter for other products would still admit sellers who sold both."
+  },
+  "de-same-salaries": {
+   "title": "Shared salaries",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/06-sql-5-window-functions/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Show the employee ID, salary and global dense salary rank for employees whose salary occurs at least twice.",
+   "statement": "Show the employee ID, salary and global dense salary rank for employees whose salary occurs at least twice. Rank all salaries high to low before filtering. Order by rank and ID.\n\nUse this column order — `id`, `salary`, `pay_rank`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET salary=13000 WHERE id=106"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "salary",
+      "pay_rank"
+     ],
+     "rows": [
+      [
+       101,
+       15000,
+       1
+      ],
+      [
+       108,
+       15000,
+       1
+      ],
+      [
+       102,
+       9000,
+       6
+      ],
+      [
+       104,
+       9000,
+       6
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "salary",
+      "pay_rank"
+     ],
+     "rows": [
+      [
+       101,
+       15000,
+       1
+      ],
+      [
+       108,
+       15000,
+       1
+      ],
+      [
+       106,
+       13000,
+       2
+      ],
+      [
+       107,
+       13000,
+       2
+      ],
+      [
+       102,
+       9000,
+       6
+      ],
+      [
+       104,
+       9000,
+       6
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Compute both windows over the whole register.",
+    "Filtering first would remove isolated levels and change the rankings."
+   ],
+   "solution": "WITH ranked AS (SELECT id,salary,DENSE_RANK() OVER(ORDER BY salary DESC) AS pay_rank,COUNT(*) OVER(PARTITION BY salary) AS peers\nFROM employees)\nSELECT id,salary,pay_rank\nFROM ranked\nWHERE peers>1\nORDER BY pay_rank,id;\n",
+   "explanation": "Compute both windows over the whole register. Filtering first would remove isolated levels and change the rankings."
+  },
+  "de-seattle": {
+   "title": "Seattle teams",
+   "topic": "sql-querying",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Find employees assigned to any Seattle department.",
+   "statement": "Find employees assigned to any Seattle department. Order by employee ID.\n\nUse this column order — `id`, `name`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE departments SET city='Oslo' WHERE dept_id=3"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       101,
+       "Mia"
+      ],
+      [
+       102,
+       "Ari"
+      ],
+      [
+       103,
+       "Bo"
+      ],
+      [
+       104,
+       "Cy"
+      ],
+      [
+       107,
+       "Fay"
+      ],
+      [
+       108,
+       "Gio"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "name"
+     ],
+     "rows": [
+      [
+       101,
+       "Mia"
+      ],
+      [
+       102,
+       "Ari"
+      ],
+      [
+       103,
+       "Bo"
+      ],
+      [
+       104,
+       "Cy"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Find the set of Seattle department IDs first.",
+    "A scalar comparison loses a city’s second department."
+   ],
+   "solution": "SELECT id, name\nFROM employees\nWHERE dept_id IN (SELECT dept_id\nFROM departments\nWHERE city='Seattle')\nORDER BY id;\n",
+   "explanation": "Find the set of Seattle department IDs first. A scalar comparison loses a city’s second department."
+  },
+  "de-six-months": {
+   "title": "Six complete months of sales",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+   "language": "sql",
+   "dataset": "market",
+   "description": "Return sale IDs and dates in the six complete months before 2025-01-01, sorted by date then ID.",
+   "statement": "Return sale IDs and dates in the six complete months before 2025-01-01, sorted by date then ID.\n\nUse this column order — `id`, `sold`.",
+   "starter": "SELECT * FROM sales;\n",
+   "variants": [
+    [
+     "INSERT INTO sales VALUES (9,1,1,15,'2024-12-31',11),(10,1,2,18,'2024-06-30',40)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "sold"
+     ],
+     "rows": [
+      [
+       2,
+       "2024-07-01"
+      ],
+      [
+       8,
+       "2024-09-01"
+      ],
+      [
+       7,
+       "2024-10-10"
+      ],
+      [
+       5,
+       "2024-11-04"
+      ],
+      [
+       3,
+       "2024-12-05"
+      ],
+      [
+       4,
+       "2024-12-06"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "sold"
+     ],
+     "rows": [
+      [
+       2,
+       "2024-07-01"
+      ],
+      [
+       8,
+       "2024-09-01"
+      ],
+      [
+       7,
+       "2024-10-10"
+      ],
+      [
+       5,
+       "2024-11-04"
+      ],
+      [
+       3,
+       "2024-12-05"
+      ],
+      [
+       4,
+       "2024-12-06"
+      ],
+      [
+       9,
+       "2024-12-31"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "The interval begins on July 1.",
+    "Comparing the stored date directly also makes this a useful range-index exercise."
+   ],
+   "solution": "SELECT id,sold\nFROM sales\nWHERE sold>=date('2025-01-01','-6 months')\nAND sold<'2025-01-01'\nORDER BY sold,id;\n",
+   "explanation": "The interval begins on July 1. Comparing the stored date directly also makes this a useful range-index exercise."
+  },
+  "de-third-highest-revenue": {
+   "title": "Third highest revenue",
+   "topic": "sql-querying",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+   "language": "sql",
+   "dataset": "market",
+   "description": "Return the third largest distinct individual sale amount.",
+   "statement": "Return the third largest distinct individual sale amount. Return no rows if fewer than three values exist.\n\nUse this column order — `revenue`.",
+   "starter": "SELECT * FROM sales;\n",
+   "variants": [
+    [
+     "INSERT INTO sales VALUES (9,2,1,19,'2024-09-11',91)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "revenue"
+     ],
+     "rows": [
+      [
+       60
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "revenue"
+     ],
+     "rows": [
+      [
+       80
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Remove ties before ordering.",
+    "Skipping two distinct values reaches the third revenue level."
+   ],
+   "solution": "SELECT DISTINCT amount AS revenue\nFROM sales\nORDER BY revenue DESC\nLIMIT 1 OFFSET 2;\n",
+   "explanation": "Remove ties before ordering. Skipping two distinct values reaches the third revenue level."
+  },
+  "de-three-months": {
+   "title": "Three-month review",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "intermediate",
+   "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+   "language": "sql",
+   "dataset": "workforce",
+   "description": "Return ID and review date three calendar months after hire using SQLite date with the +3 months modifier and its default overflow rule.",
+   "statement": "Return ID and review date three calendar months after hire using SQLite date with the +3 months modifier and its default overflow rule. Sort by ID.\n\nUse this column order — `id`, `review_date`.",
+   "starter": "SELECT * FROM employees;\n",
+   "variants": [
+    [
+     "UPDATE employees SET hired='2024-11-30' WHERE id=109"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "review_date"
+     ],
+     "rows": [
+      [
+       101,
+       "2010-08-01"
+      ],
+      [
+       102,
+       "2000-04-01"
+      ],
+      [
+       103,
+       "2025-01-01"
+      ],
+      [
+       104,
+       "2020-07-14"
+      ],
+      [
+       105,
+       "2000-03-31"
+      ],
+      [
+       106,
+       "2024-04-01"
+      ],
+      [
+       107,
+       "2025-02-05"
+      ],
+      [
+       108,
+       "2012-06-20"
+      ],
+      [
+       109,
+       "2019-05-10"
+      ],
+      [
+       110,
+       "2023-09-01"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "review_date"
+     ],
+     "rows": [
+      [
+       101,
+       "2010-08-01"
+      ],
+      [
+       102,
+       "2000-04-01"
+      ],
+      [
+       103,
+       "2025-01-01"
+      ],
+      [
+       104,
+       "2020-07-14"
+      ],
+      [
+       105,
+       "2000-03-31"
+      ],
+      [
+       106,
+       "2024-04-01"
+      ],
+      [
+       107,
+       "2025-02-05"
+      ],
+      [
+       108,
+       "2012-06-20"
+      ],
+      [
+       109,
+       "2025-03-02"
+      ],
+      [
+       110,
+       "2023-09-01"
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Calendar months vary in length.",
+    "Use the exact modifier in the brief because end-of-month overflow conventions differ by SQL engine."
+   ],
+   "solution": "SELECT id,date(hired,'+3 months') AS review_date\nFROM employees\nORDER BY id;\n",
+   "explanation": "Calendar months vary in length. Use the exact modifier in the brief because end-of-month overflow conventions differ by SQL engine."
+  },
+  "de-total-sales": {
+   "title": "Sales totals by product",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+   "language": "sql",
+   "dataset": "market",
+   "description": "Include every product, even when unsold.",
+   "statement": "Include every product, even when unsold. Return product ID, product name and total sale amount, using zero for no sales. Sort by product ID.\n\nUse this column order — `id`, `product`, `total`.",
+   "starter": "SELECT * FROM sales;\n",
+   "variants": [
+    [
+     "INSERT INTO sales VALUES (9,5,1,14,'2024-12-12',80)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "id",
+      "product",
+      "total"
+     ],
+     "rows": [
+      [
+       1,
+       "Bag",
+       240
+      ],
+      [
+       2,
+       "Cup",
+       160
+      ],
+      [
+       3,
+       "Lamp",
+       20
+      ],
+      [
+       4,
+       "Mat",
+       10
+      ],
+      [
+       5,
+       "Box",
+       0
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "id",
+      "product",
+      "total"
+     ],
+     "rows": [
+      [
+       1,
+       "Bag",
+       240
+      ],
+      [
+       2,
+       "Cup",
+       160
+      ],
+      [
+       3,
+       "Lamp",
+       20
+      ],
+      [
+       4,
+       "Mat",
+       10
+      ],
+      [
+       5,
+       "Box",
+       80
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "A left join retains unsold products.",
+    "SUM of a group with only null values is NULL, so apply COALESCE to the aggregate."
+   ],
+   "solution": "SELECT p.id,p.product,COALESCE(SUM(s.amount),0) AS total\nFROM products p\nLEFT JOIN sales s ON s.product_id=p.id\nGROUP BY p.id,p.product\nORDER BY p.id;\n",
+   "explanation": "A left join retains unsold products. SUM of a group with only null values is NULL, so apply COALESCE to the aggregate."
+  },
+  "de-weighted-avg-rating": {
+   "title": "Weighted average rating",
+   "topic": "sql-querying",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+   "language": "sql",
+   "dataset": "screenings",
+   "description": "For each film with positive total vote weight, compute the weighted mean rounded to two decimals.",
+   "statement": "For each film with positive total vote weight, compute the weighted mean rounded to two decimals. Order by film ID.\n\nUse this column order — `film_id`, `rating`.",
+   "starter": "SELECT * FROM votes;\n",
+   "variants": [
+    [
+     "INSERT INTO votes VALUES (1,3,5),(4,8,2)"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "film_id",
+      "rating"
+     ],
+     "rows": [
+      [
+       1,
+       8.33
+      ],
+      [
+       2,
+       4.8
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "film_id",
+      "rating"
+     ],
+     "rows": [
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       4.8
+      ],
+      [
+       4,
+       8
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "Multiply each score by its weight before summing.",
+    "A real numerator avoids integer division and the group filter excludes a zero denominator."
+   ],
+   "solution": "SELECT film_id, ROUND(1.0*SUM(score*weight)/SUM(weight),2) AS rating\nFROM votes\nGROUP BY film_id\nHAVING SUM(weight)>0\nORDER BY film_id;\n",
+   "explanation": "Multiply each score by its weight before summing. A real numerator avoids integer division and the group filter excludes a zero denominator."
+  },
+  "de-winning-streak": {
+   "title": "Longest winning streak",
+   "topic": "sql-subqueries-windows",
+   "difficulty": "advanced",
+   "module": "sde-program/12-data-engineering/06-sql-5-window-functions/README.md",
+   "language": "sql",
+   "dataset": "scoreboard",
+   "description": "For each player return the longest sequence of W results in game ID order.",
+   "statement": "For each player return the longest sequence of W results in game ID order. Missing game IDs do not break a run. Both D and L break it. Return zero for players with no wins. Order by player.\n\nUse this column order — `player`, `longest`.",
+   "starter": "SELECT * FROM matches;\n",
+   "variants": [
+    [
+     "INSERT INTO matches VALUES ('Ana',6,'W'),('Ana',7,'W'),('Bo',3,'W'),('Cy',4,'D'),('Cy',5,'W')"
+    ]
+   ],
+   "orderMatters": true,
+   "expected": [
+    {
+     "columns": [
+      "player",
+      "longest"
+     ],
+     "rows": [
+      [
+       "Ana",
+       2
+      ],
+      [
+       "Bo",
+       0
+      ],
+      [
+       "Cy",
+       3
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "player",
+      "longest"
+     ],
+     "rows": [
+      [
+       "Ana",
+       3
+      ],
+      [
+       "Bo",
+       1
+      ],
+      [
+       "Cy",
+       3
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    "A cumulative count of non-wins identifies islands.",
+    "Keep losses in the input until after assigning block numbers so separate streaks cannot merge."
+   ],
+   "solution": "WITH marks AS (SELECT player,result,SUM(CASE\nWHEN result='W' THEN 0\nELSE 1 END) OVER(PARTITION BY player\nORDER BY game_id ROWS UNBOUNDED PRECEDING) AS block\nFROM matches), runs AS (SELECT player,block,SUM(CASE\nWHEN result='W' THEN 1\nELSE 0 END) AS wins\nFROM marks\nGROUP BY player,block)\nSELECT player,MAX(wins) AS longest\nFROM runs\nGROUP BY player\nORDER BY player;\n",
+   "explanation": "A cumulative count of non-wins identifies islands. Keep losses in the input until after assigning block numbers so separate streaks cannot merge."
+  },
   "deadlock-detection": {
    "title": "Detect a Deadlock",
    "topic": "distributed-systems",
@@ -529713,7 +535060,12 @@
   "company": "-- A company: its departments and its employees, each with the employee they report to. Dates are text, YYYY-MM-DD.\n-- Made by scripts/dev/make-sql-data.py: do not edit by hand.\n\nCREATE TABLE departments (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nINSERT INTO departments VALUES\n  (1, 'Engineering'),\n  (2, 'Product'),\n  (3, 'Sales'),\n  (4, 'Support'),\n  (5, 'Legal');\n\nCREATE TABLE employees (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept_id INTEGER REFERENCES departments(id),  -- NULL for people in no department\n  manager_id INTEGER REFERENCES employees(id),  -- NULL for the head of the company\n  salary INTEGER NOT NULL,\n  hired_on TEXT NOT NULL\n);\nINSERT INTO employees VALUES\n  (1, 'Maya Chen', NULL, NULL, 250000, '2019-01-10'),\n  (2, 'Omar Haddad', 1, 1, 190000, '2019-03-04'),\n  (3, 'Priya Nair', 2, 1, 185000, '2019-06-17'),\n  (4, 'Lucas Meyer', 3, 1, 170000, '2020-02-01'),\n  (5, 'Sofia Rossi', 1, 2, 150000, '2020-05-11'),\n  (6, 'Ethan Brooks', 1, 5, 120000, '2021-01-18'),\n  (7, 'Aiko Tanaka', 1, 5, 120000, '2021-04-26'),\n  (8, 'Noah Kim', 1, 5, 105000, '2022-09-05'),\n  (9, 'Zara Ali', 1, 5, 155000, '2020-11-23'),\n  (10, 'Hugo Martin', 2, 3, 98000, '2022-02-14'),\n  (11, 'Isla Novak', 2, 3, 112000, '2021-08-30'),\n  (12, 'Mateo Silva', 3, 4, 90000, '2022-06-06'),\n  (13, 'Chloe Dubois', 3, 4, 90000, '2023-01-09'),\n  (14, 'Ravi Patel', 3, 4, 85000, '2023-04-17'),\n  (15, 'Elena Popov', 4, 3, 80000, '2021-10-11'),\n  (16, 'Tom Becker', 4, 15, 62000, '2023-07-03'),\n  (17, 'Nina Costa', 4, 15, 60000, '2024-02-12'),\n  (18, 'Felix Wagner', NULL, 2, 70000, '2024-05-20');\n",
   "events": "-- Product analytics: the users of an app, and what they did and when. Times are text, YYYY-MM-DD HH:MM:SS.\n-- Made by scripts/dev/make-sql-data.py: do not edit by hand.\n\nCREATE TABLE users (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  plan TEXT NOT NULL,  -- free, pro or team\n  signed_up TEXT NOT NULL\n);\nINSERT INTO users VALUES\n  (1, 'Ada', 'pro', '2025-02-03'),\n  (2, 'Alan', 'free', '2025-02-03'),\n  (3, 'Grace', 'team', '2025-02-04'),\n  (4, 'Linus', 'free', '2025-02-04'),\n  (5, 'Margaret', 'pro', '2025-02-05'),\n  (6, 'Dennis', 'free', '2025-02-06'),\n  (7, 'Barbara', 'pro', '2025-02-06'),\n  (8, 'Ken', 'free', '2025-02-07'),\n  (9, 'Radia', 'team', '2025-02-07'),\n  (10, 'Tim', 'free', '2025-02-10'),\n  (11, 'Donald', 'free', '2025-02-10'),\n  (12, 'Edsger', 'pro', '2025-02-11');\n\nCREATE TABLE events (\n  id INTEGER PRIMARY KEY,\n  user_id INTEGER NOT NULL REFERENCES users(id),\n  name TEXT NOT NULL,  -- signup, login, view_pricing, start_trial, purchase or export\n  at TEXT NOT NULL  -- YYYY-MM-DD HH:MM:SS\n);\nINSERT INTO events VALUES\n  (1, 1, 'signup', '2025-02-03 10:59:00'),\n  (2, 2, 'signup', '2025-02-03 11:11:00'),\n  (3, 1, 'view_pricing', '2025-02-03 11:49:00'),\n  (4, 4, 'signup', '2025-02-04 09:35:00'),\n  (5, 3, 'view_pricing', '2025-02-04 10:01:00'),\n  (6, 4, 'view_pricing', '2025-02-04 11:33:00'),\n  (7, 3, 'signup', '2025-02-04 12:25:00'),\n  (8, 3, 'start_trial', '2025-02-04 14:51:00'),\n  (9, 1, 'start_trial', '2025-02-04 14:57:00'),\n  (10, 2, 'login', '2025-02-05 09:11:00'),\n  (11, 2, 'view_pricing', '2025-02-05 09:36:00'),\n  (12, 2, 'export', '2025-02-05 10:01:00'),\n  (13, 5, 'signup', '2025-02-05 10:21:00'),\n  (14, 5, 'view_pricing', '2025-02-05 12:35:00'),\n  (15, 2, 'login', '2025-02-05 14:01:00'),\n  (16, 6, 'signup', '2025-02-06 11:51:00'),\n  (17, 7, 'view_pricing', '2025-02-06 11:53:00'),\n  (18, 7, 'signup', '2025-02-06 12:39:00'),\n  (19, 7, 'start_trial', '2025-02-06 14:11:00'),\n  (20, 5, 'login', '2025-02-06 20:34:00'),\n  (21, 5, 'login', '2025-02-07 00:34:00'),\n  (22, 3, 'login', '2025-02-07 08:34:00'),\n  (23, 3, 'export', '2025-02-07 08:36:00'),\n  (24, 3, 'login', '2025-02-07 08:38:00'),\n  (25, 3, 'view_pricing', '2025-02-07 08:50:00'),\n  (26, 8, 'signup', '2025-02-07 09:13:00'),\n  (27, 9, 'signup', '2025-02-07 10:02:00'),\n  (28, 3, 'login', '2025-02-07 10:20:00'),\n  (29, 9, 'view_pricing', '2025-02-07 10:42:00'),\n  (30, 8, 'view_pricing', '2025-02-07 12:27:00'),\n  (31, 5, 'start_trial', '2025-02-07 14:53:00'),\n  (32, 1, 'purchase', '2025-02-07 16:01:00'),\n  (33, 5, 'login', '2025-02-07 17:17:00'),\n  (34, 7, 'login', '2025-02-07 20:10:00'),\n  (35, 5, 'login', '2025-02-08 08:09:00'),\n  (36, 5, 'export', '2025-02-08 08:13:00'),\n  (37, 5, 'login', '2025-02-08 08:17:00'),\n  (38, 6, 'login', '2025-02-08 08:26:00'),\n  (39, 5, 'export', '2025-02-08 08:29:00'),\n  (40, 6, 'export', '2025-02-08 08:51:00'),\n  (41, 1, 'login', '2025-02-08 09:12:00'),\n  (42, 6, 'export', '2025-02-08 09:16:00'),\n  (43, 6, 'login', '2025-02-08 09:18:00'),\n  (44, 1, 'export', '2025-02-08 09:24:00'),\n  (45, 1, 'login', '2025-02-08 09:28:00'),\n  (46, 6, 'login', '2025-02-08 10:48:00'),\n  (47, 9, 'start_trial', '2025-02-08 14:28:00'),\n  (48, 1, 'login', '2025-02-09 08:05:00'),\n  (49, 1, 'export', '2025-02-09 08:17:00'),\n  (50, 1, 'login', '2025-02-09 08:42:00'),\n  (51, 1, 'export', '2025-02-09 08:51:00'),\n  (52, 1, 'login', '2025-02-09 09:22:00'),\n  (53, 3, 'purchase', '2025-02-09 16:43:00'),\n  (54, 2, 'login', '2025-02-10 08:36:00'),\n  (55, 2, 'export', '2025-02-10 09:01:00'),\n  (56, 7, 'login', '2025-02-10 09:01:00'),\n  (57, 2, 'export', '2025-02-10 09:26:00'),\n  (58, 7, 'view_pricing', '2025-02-10 09:26:00'),\n  (59, 6, 'login', '2025-02-10 09:32:00'),\n  (60, 6, 'login', '2025-02-10 09:34:00'),\n  (61, 6, 'export', '2025-02-10 09:36:00'),\n  (62, 2, 'login', '2025-02-10 10:56:00'),\n  (63, 10, 'signup', '2025-02-10 11:51:00'),\n  (64, 11, 'signup', '2025-02-10 12:42:00'),\n  (65, 11, 'view_pricing', '2025-02-10 12:46:00'),\n  (66, 5, 'login', '2025-02-10 13:30:00'),\n  (67, 5, 'export', '2025-02-10 13:55:00'),\n  (68, 5, 'login', '2025-02-10 14:26:00'),\n  (69, 8, 'login', '2025-02-10 20:27:00'),\n  (70, 8, 'view_pricing', '2025-02-10 20:52:00'),\n  (71, 8, 'export', '2025-02-10 21:17:00'),\n  (72, 12, 'login', '2025-02-11 09:13:00'),\n  (73, 12, 'view_pricing', '2025-02-11 09:15:00'),\n  (74, 12, 'view_pricing', '2025-02-11 09:19:00'),\n  (75, 12, 'signup', '2025-02-11 09:32:00'),\n  (76, 12, 'view_pricing', '2025-02-11 10:35:00'),\n  (77, 6, 'login', '2025-02-11 17:00:00'),\n  (78, 10, 'login', '2025-02-11 17:09:00'),\n  (79, 10, 'export', '2025-02-11 17:11:00'),\n  (80, 6, 'login', '2025-02-11 17:31:00'),\n  (81, 10, 'view_pricing', '2025-02-11 17:36:00'),\n  (82, 1, 'login', '2025-02-11 20:23:00'),\n  (83, 1, 'view_pricing', '2025-02-11 20:48:00'),\n  (84, 11, 'login', '2025-02-12 09:13:00'),\n  (85, 11, 'view_pricing', '2025-02-12 09:15:00'),\n  (86, 4, 'login', '2025-02-12 09:16:00'),\n  (87, 11, 'export', '2025-02-12 09:24:00'),\n  (88, 6, 'login', '2025-02-12 09:36:00'),\n  (89, 6, 'login', '2025-02-12 09:38:00'),\n  (90, 6, 'export', '2025-02-12 09:40:00'),\n  (91, 6, 'export', '2025-02-12 09:44:00'),\n  (92, 11, 'login', '2025-02-12 09:49:00'),\n  (93, 12, 'start_trial', '2025-02-12 14:00:00'),\n  (94, 9, 'login', '2025-02-12 17:01:00'),\n  (95, 9, 'view_pricing', '2025-02-12 17:26:00'),\n  (96, 9, 'view_pricing', '2025-02-12 17:38:00'),\n  (97, 9, 'export', '2025-02-12 17:50:00'),\n  (98, 2, 'login', '2025-02-12 20:19:00'),\n  (99, 2, 'view_pricing', '2025-02-12 20:44:00'),\n  (100, 2, 'view_pricing', '2025-02-12 20:53:00'),\n  (101, 2, 'export', '2025-02-12 20:55:00'),\n  (102, 9, 'login', '2025-02-13 08:25:00'),\n  (103, 9, 'export', '2025-02-13 08:34:00'),\n  (104, 9, 'login', '2025-02-13 08:36:00'),\n  (105, 9, 'export', '2025-02-13 08:48:00'),\n  (106, 2, 'login', '2025-02-13 17:15:00'),\n  (107, 2, 'view_pricing', '2025-02-13 17:40:00'),\n  (108, 2, 'export', '2025-02-13 18:05:00'),\n  (109, 4, 'login', '2025-02-15 08:28:00'),\n  (110, 12, 'login', '2025-02-15 08:39:00'),\n  (111, 4, 'view_pricing', '2025-02-15 08:40:00'),\n  (112, 5, 'login', '2025-02-15 09:03:00'),\n  (113, 12, 'view_pricing', '2025-02-15 09:04:00'),\n  (114, 4, 'login', '2025-02-15 09:05:00'),\n  (115, 12, 'view_pricing', '2025-02-15 09:08:00'),\n  (116, 12, 'export', '2025-02-15 09:10:00'),\n  (117, 5, 'export', '2025-02-15 09:15:00'),\n  (118, 8, 'login', '2025-02-15 09:22:00'),\n  (119, 5, 'login', '2025-02-15 09:27:00'),\n  (120, 2, 'login', '2025-02-15 09:28:00'),\n  (121, 8, 'export', '2025-02-15 09:31:00'),\n  (122, 5, 'export', '2025-02-15 09:36:00'),\n  (123, 8, 'login', '2025-02-15 09:43:00'),\n  (124, 4, 'login', '2025-02-15 09:50:00'),\n  (125, 8, 'view_pricing', '2025-02-15 09:52:00'),\n  (126, 2, 'login', '2025-02-15 13:28:00'),\n  (127, 7, 'login', '2025-02-15 13:30:00'),\n  (128, 7, 'export', '2025-02-15 13:55:00'),\n  (129, 7, 'export', '2025-02-15 13:57:00'),\n  (130, 12, 'login', '2025-02-16 08:37:00'),\n  (131, 12, 'login', '2025-02-16 08:39:00'),\n  (132, 7, 'login', '2025-02-16 09:22:00'),\n  (133, 10, 'login', '2025-02-16 09:22:00'),\n  (134, 10, 'export', '2025-02-16 09:31:00'),\n  (135, 10, 'login', '2025-02-16 09:43:00'),\n  (136, 7, 'login', '2025-02-16 10:07:00'),\n  (137, 9, 'login', '2025-02-16 13:10:00'),\n  (138, 9, 'export', '2025-02-16 13:35:00'),\n  (139, 1, 'login', '2025-02-16 13:36:00'),\n  (140, 1, 'export', '2025-02-16 14:01:00'),\n  (141, 1, 'export', '2025-02-16 14:10:00'),\n  (142, 3, 'login', '2025-02-16 17:35:00'),\n  (143, 3, 'export', '2025-02-16 17:47:00'),\n  (144, 3, 'login', '2025-02-16 18:18:00'),\n  (145, 8, 'login', '2025-02-16 20:10:00'),\n  (146, 4, 'login', '2025-02-16 20:18:00'),\n  (147, 8, 'login', '2025-02-16 20:19:00'),\n  (148, 4, 'export', '2025-02-16 20:30:00'),\n  (149, 4, 'export', '2025-02-16 20:55:00'),\n  (150, 4, 'export', '2025-02-16 21:04:00'),\n  (151, 4, 'login', '2025-02-16 21:49:00'),\n  (152, 7, 'purchase', '2025-02-18 16:39:00'),\n  (153, 10, 'login', '2025-02-18 20:18:00'),\n  (154, 10, 'view_pricing', '2025-02-18 20:20:00'),\n  (155, 10, 'view_pricing', '2025-02-18 20:45:00'),\n  (156, 10, 'login', '2025-02-18 21:30:00'),\n  (157, 8, 'login', '2025-02-19 08:20:00'),\n  (158, 8, 'view_pricing', '2025-02-19 08:32:00'),\n  (159, 8, 'login', '2025-02-19 08:57:00'),\n  (160, 8, 'view_pricing', '2025-02-19 09:06:00'),\n  (161, 12, 'login', '2025-02-20 09:32:00'),\n  (162, 12, 'export', '2025-02-20 09:41:00'),\n  (163, 12, 'view_pricing', '2025-02-20 09:45:00'),\n  (164, 12, 'login', '2025-02-20 09:54:00'),\n  (165, 11, 'login', '2025-02-20 20:36:00'),\n  (166, 11, 'export', '2025-02-20 20:38:00'),\n  (167, 11, 'view_pricing', '2025-02-20 20:42:00'),\n  (168, 11, 'export', '2025-02-20 20:44:00'),\n  (169, 10, 'login', '2025-02-21 08:19:00'),\n  (170, 10, 'export', '2025-02-21 08:21:00'),\n  (171, 10, 'export', '2025-02-21 08:23:00'),\n  (172, 12, 'login', '2025-02-21 09:35:00'),\n  (173, 12, 'export', '2025-02-21 09:44:00'),\n  (174, 10, 'login', '2025-02-22 08:32:00'),\n  (175, 10, 'login', '2025-02-22 08:41:00'),\n  (176, 10, 'view_pricing', '2025-02-22 08:43:00'),\n  (177, 12, 'purchase', '2025-02-24 16:05:00');\n",
   "llm_calls": "-- Telemetry of an app that calls language models: every call (who, which feature, which model, tokens, latency, cost) and the feedback some of them got.\n-- Made by scripts/dev/make-sql-data.py: do not edit by hand.\n\nCREATE TABLE models (\n  name TEXT PRIMARY KEY,\n  input_per_1k REAL NOT NULL,  -- dollars per 1,000 prompt tokens\n  output_per_1k REAL NOT NULL  -- dollars per 1,000 completion tokens\n);\nINSERT INTO models VALUES\n  ('small', 0.0002, 0.0006),\n  ('medium', 0.001, 0.003),\n  ('large', 0.005, 0.015);\n\nCREATE TABLE llm_calls (\n  id INTEGER PRIMARY KEY,\n  user_id INTEGER NOT NULL,\n  feature TEXT NOT NULL,  -- chat, search, summarize or agent\n  model TEXT NOT NULL REFERENCES models(name),\n  prompt_tokens INTEGER NOT NULL,\n  completion_tokens INTEGER NOT NULL,\n  latency_ms INTEGER NOT NULL,\n  status TEXT NOT NULL,  -- ok, error or timeout\n  cost_usd REAL NOT NULL,  -- 0 when the call failed\n  created_at TEXT NOT NULL  -- YYYY-MM-DD HH:MM:SS\n);\nINSERT INTO llm_calls VALUES\n  (1, 4, 'chat', 'medium', 4294, 901, 3439, 'ok', 0.006997, '2025-03-01 13:38:00'),\n  (2, 1, 'chat', 'small', 960, 144, 804, 'ok', 0.000278, '2025-03-01 19:30:00'),\n  (3, 3, 'chat', 'small', 1520, 48, 535, 'ok', 0.000333, '2025-03-02 02:04:00'),\n  (4, 4, 'agent', 'small', 441, 138, 569, 'ok', 0.000171, '2025-03-02 02:24:00'),\n  (5, 5, 'agent', 'large', 1538, 63, 4725, 'ok', 0.008635, '2025-03-02 04:17:00'),\n  (6, 6, 'chat', 'large', 2600, 943, 3232, 'ok', 0.027145, '2025-03-02 05:10:00'),\n  (7, 6, 'search', 'medium', 1560, 123, 2132, 'ok', 0.001929, '2025-03-02 08:06:00'),\n  (8, 10, 'chat', 'medium', 948, 900, 3332, 'ok', 0.003648, '2025-03-02 11:52:00'),\n  (9, 8, 'chat', 'small', 1544, 922, 2168, 'ok', 0.000862, '2025-03-02 13:52:00'),\n  (10, 9, 'search', 'medium', 937, 0, 224, 'error', 0.0, '2025-03-02 15:07:00'),\n  (11, 3, 'chat', 'small', 989, 905, 2173, 'ok', 0.000741, '2025-03-02 20:39:00'),\n  (12, 9, 'search', 'medium', 961, 166, 2291, 'ok', 0.001459, '2025-03-02 21:39:00'),\n  (13, 1, 'chat', 'medium', 932, 521, 1577, 'ok', 0.002495, '2025-03-03 01:26:00'),\n  (14, 3, 'chat', 'small', 4272, 160, 741, 'ok', 0.00095, '2025-03-03 05:58:00'),\n  (15, 9, 'chat', 'small', 1537, 0, 136, 'error', 0.0, '2025-03-03 10:00:00'),\n  (16, 2, 'agent', 'large', 961, 278, 5028, 'ok', 0.008975, '2025-03-03 14:12:00'),\n  (17, 9, 'summarize', 'medium', 500, 501, 2204, 'ok', 0.002003, '2025-03-03 17:45:00'),\n  (18, 9, 'summarize', 'medium', 988, 942, 2801, 'ok', 0.003814, '2025-03-03 22:45:00'),\n  (19, 1, 'search', 'large', 998, 281, 3833, 'ok', 0.009205, '2025-03-04 05:05:00'),\n  (20, 6, 'search', 'small', 4235, 498, 1556, 'ok', 0.001146, '2025-03-04 09:27:00'),\n  (21, 6, 'chat', 'medium', 1544, 164, 1335, 'ok', 0.002036, '2025-03-04 12:45:00'),\n  (22, 7, 'chat', 'large', 466, 498, 4787, 'ok', 0.0098, '2025-03-04 17:30:00'),\n  (23, 5, 'search', 'large', 2685, 499, 4995, 'ok', 0.02091, '2025-03-04 19:17:00'),\n  (24, 3, 'agent', 'medium', 2656, 941, 3493, 'ok', 0.005479, '2025-03-05 01:45:00'),\n  (25, 8, 'summarize', 'large', 441, 48, 4816, 'ok', 0.002925, '2025-03-05 07:28:00'),\n  (26, 6, 'search', 'medium', 948, 904, 2621, 'ok', 0.00366, '2025-03-05 09:27:00'),\n  (27, 5, 'chat', 'large', 1514, 0, 30000, 'timeout', 0.0, '2025-03-05 09:47:00'),\n  (28, 9, 'chat', 'medium', 2637, 268, 2229, 'ok', 0.003441, '2025-03-05 10:55:00'),\n  (29, 6, 'search', 'small', 1572, 0, 30000, 'timeout', 0.0, '2025-03-05 14:24:00'),\n  (30, 10, 'chat', 'small', 2678, 909, 2514, 'ok', 0.001081, '2025-03-05 20:22:00'),\n  (31, 3, 'chat', 'large', 1537, 525, 5744, 'ok', 0.01556, '2025-03-05 23:54:00'),\n  (32, 5, 'search', 'medium', 963, 286, 2468, 'ok', 0.001821, '2025-03-06 05:19:00'),\n  (33, 3, 'agent', 'medium', 195, 928, 2367, 'ok', 0.002979, '2025-03-06 09:50:00'),\n  (34, 3, 'chat', 'medium', 931, 482, 1823, 'ok', 0.002377, '2025-03-06 13:30:00'),\n  (35, 2, 'agent', 'medium', 2660, 941, 3679, 'ok', 0.005483, '2025-03-06 19:59:00'),\n  (36, 8, 'summarize', 'medium', 2690, 299, 1858, 'ok', 0.003587, '2025-03-06 20:27:00'),\n  (37, 2, 'chat', 'medium', 2616, 40, 1227, 'ok', 0.002736, '2025-03-06 23:46:00'),\n  (38, 8, 'search', 'small', 1576, 944, 2439, 'ok', 0.000882, '2025-03-07 05:57:00'),\n  (39, 1, 'search', 'medium', 4225, 289, 1129, 'ok', 0.005092, '2025-03-07 09:34:00'),\n  (40, 9, 'summarize', 'medium', 4299, 499, 2179, 'ok', 0.005796, '2025-03-07 15:49:00'),\n  (41, 2, 'agent', 'large', 1574, 903, 3766, 'ok', 0.021415, '2025-03-07 20:23:00'),\n  (42, 2, 'search', 'small', 4254, 65, 334, 'ok', 0.00089, '2025-03-07 21:15:00'),\n  (43, 3, 'search', 'large', 271, 138, 3014, 'ok', 0.003425, '2025-03-07 23:27:00'),\n  (44, 2, 'chat', 'large', 259, 122, 3813, 'ok', 0.003125, '2025-03-08 04:59:00'),\n  (45, 10, 'chat', 'medium', 4251, 908, 2405, 'ok', 0.006975, '2025-03-08 07:42:00'),\n  (46, 9, 'search', 'large', 907, 164, 3554, 'ok', 0.006995, '2025-03-08 12:12:00'),\n  (47, 5, 'agent', 'large', 2628, 264, 2578, 'ok', 0.0171, '2025-03-08 15:00:00'),\n  (48, 6, 'agent', 'large', 958, 491, 2151, 'ok', 0.012155, '2025-03-08 19:44:00'),\n  (49, 8, 'search', 'small', 244, 929, 2554, 'ok', 0.000606, '2025-03-08 20:47:00'),\n  (50, 7, 'chat', 'medium', 2692, 483, 2861, 'ok', 0.004141, '2025-03-08 23:52:00'),\n  (51, 6, 'summarize', 'medium', 265, 493, 2391, 'ok', 0.001744, '2025-03-09 06:00:00'),\n  (52, 5, 'chat', 'large', 4244, 504, 5216, 'ok', 0.02878, '2025-03-09 08:20:00'),\n  (53, 2, 'chat', 'large', 2604, 936, 3647, 'ok', 0.02706, '2025-03-09 14:03:00'),\n  (54, 7, 'chat', 'small', 425, 510, 1402, 'ok', 0.000391, '2025-03-09 15:12:00'),\n  (55, 3, 'chat', 'large', 1541, 509, 2696, 'ok', 0.01534, '2025-03-09 19:32:00'),\n  (56, 5, 'chat', 'medium', 1519, 916, 3534, 'ok', 0.004267, '2025-03-09 20:28:00'),\n  (57, 8, 'chat', 'medium', 224, 0, 394, 'error', 0.0, '2025-03-10 02:32:00'),\n  (58, 3, 'summarize', 'small', 4241, 289, 1186, 'ok', 0.001022, '2025-03-10 06:53:00'),\n  (59, 6, 'chat', 'small', 504, 79, 912, 'ok', 0.000148, '2025-03-10 07:30:00'),\n  (60, 4, 'chat', 'medium', 908, 490, 1698, 'ok', 0.002378, '2025-03-10 13:38:00'),\n  (61, 3, 'search', 'medium', 900, 483, 2458, 'ok', 0.002349, '2025-03-10 14:20:00'),\n  (62, 8, 'chat', 'large', 2672, 266, 2518, 'ok', 0.01735, '2025-03-10 15:03:00'),\n  (63, 5, 'agent', 'small', 502, 71, 352, 'ok', 0.000143, '2025-03-10 16:10:00'),\n  (64, 9, 'chat', 'medium', 204, 164, 1393, 'ok', 0.000696, '2025-03-10 19:58:00'),\n  (65, 4, 'chat', 'medium', 191, 910, 3580, 'ok', 0.002921, '2025-03-10 22:17:00'),\n  (66, 1, 'chat', 'medium', 1554, 949, 3304, 'ok', 0.004401, '2025-03-11 03:56:00'),\n  (67, 5, 'search', 'large', 490, 48, 1523, 'ok', 0.00317, '2025-03-11 06:53:00'),\n  (68, 10, 'chat', 'small', 240, 164, 758, 'ok', 0.000146, '2025-03-11 10:39:00'),\n  (69, 6, 'chat', 'small', 4231, 85, 515, 'ok', 0.000897, '2025-03-11 16:40:00'),\n  (70, 3, 'chat', 'medium', 1596, 900, 3250, 'ok', 0.004296, '2025-03-11 17:50:00'),\n  (71, 2, 'chat', 'small', 4283, 86, 601, 'ok', 0.000908, '2025-03-11 23:04:00'),\n  (72, 1, 'search', 'medium', 921, 136, 1216, 'ok', 0.001329, '2025-03-12 02:39:00'),\n  (73, 7, 'search', 'medium', 183, 0, 30000, 'timeout', 0.0, '2025-03-12 03:31:00'),\n  (74, 1, 'agent', 'large', 487, 488, 3311, 'ok', 0.009755, '2025-03-12 06:03:00'),\n  (75, 3, 'search', 'large', 4212, 293, 4044, 'ok', 0.025455, '2025-03-12 07:46:00'),\n  (76, 10, 'summarize', 'medium', 1515, 280, 1359, 'ok', 0.002355, '2025-03-12 11:54:00'),\n  (77, 2, 'chat', 'small', 4220, 0, 30000, 'timeout', 0.0, '2025-03-12 15:56:00'),\n  (78, 7, 'summarize', 'medium', 206, 0, 231, 'error', 0.0, '2025-03-12 17:20:00'),\n  (79, 4, 'chat', 'small', 458, 933, 2487, 'ok', 0.000651, '2025-03-12 21:37:00'),\n  (80, 4, 'chat', 'small', 4207, 931, 2122, 'ok', 0.0014, '2025-03-13 01:04:00'),\n  (81, 8, 'chat', 'small', 1512, 272, 1168, 'ok', 0.000466, '2025-03-13 05:34:00'),\n  (82, 10, 'search', 'medium', 205, 524, 2280, 'ok', 0.001777, '2025-03-13 11:43:00'),\n  (83, 8, 'chat', 'medium', 986, 79, 1193, 'ok', 0.001223, '2025-03-13 17:20:00'),\n  (84, 7, 'summarize', 'medium', 2688, 942, 2558, 'ok', 0.005514, '2025-03-13 22:19:00'),\n  (85, 6, 'agent', 'small', 2626, 278, 782, 'ok', 0.000692, '2025-03-14 01:44:00'),\n  (86, 2, 'search', 'medium', 4252, 260, 2065, 'ok', 0.005032, '2025-03-14 07:16:00'),\n  (87, 2, 'summarize', 'medium', 944, 939, 3067, 'ok', 0.003761, '2025-03-14 07:55:00'),\n  (88, 9, 'chat', 'large', 2654, 480, 3473, 'ok', 0.02047, '2025-03-14 09:16:00'),\n  (89, 6, 'agent', 'large', 1541, 84, 3842, 'ok', 0.008965, '2025-03-14 11:22:00'),\n  (90, 7, 'summarize', 'small', 934, 904, 2082, 'ok', 0.000729, '2025-03-14 13:49:00'),\n  (91, 8, 'chat', 'small', 2680, 946, 2204, 'ok', 0.001104, '2025-03-14 15:43:00'),\n  (92, 7, 'search', 'small', 1535, 78, 527, 'ok', 0.000354, '2025-03-14 20:33:00'),\n  (93, 2, 'chat', 'small', 2677, 911, 2191, 'ok', 0.001082, '2025-03-14 21:08:00'),\n  (94, 6, 'summarize', 'medium', 187, 488, 2890, 'ok', 0.001651, '2025-03-15 02:58:00'),\n  (95, 3, 'summarize', 'medium', 509, 930, 2312, 'ok', 0.003299, '2025-03-15 04:54:00'),\n  (96, 3, 'chat', 'small', 2697, 76, 765, 'ok', 0.000585, '2025-03-15 06:11:00'),\n  (97, 4, 'summarize', 'medium', 2680, 63, 674, 'ok', 0.002869, '2025-03-15 12:36:00'),\n  (98, 7, 'chat', 'medium', 4295, 55, 1391, 'ok', 0.00446, '2025-03-15 15:41:00'),\n  (99, 2, 'chat', 'medium', 916, 71, 1116, 'ok', 0.001129, '2025-03-15 16:03:00'),\n  (100, 4, 'summarize', 'medium', 902, 0, 30000, 'timeout', 0.0, '2025-03-15 20:34:00'),\n  (101, 2, 'chat', 'small', 1582, 76, 569, 'ok', 0.000362, '2025-03-15 23:49:00'),\n  (102, 8, 'chat', 'small', 454, 49, 330, 'ok', 0.00012, '2025-03-16 04:34:00'),\n  (103, 1, 'agent', 'large', 1531, 68, 4268, 'ok', 0.008675, '2025-03-16 08:35:00'),\n  (104, 4, 'chat', 'small', 971, 504, 1229, 'ok', 0.000497, '2025-03-16 10:07:00'),\n  (105, 8, 'agent', 'medium', 1566, 57, 1847, 'ok', 0.001737, '2025-03-16 12:06:00'),\n  (106, 1, 'chat', 'small', 2655, 942, 2437, 'ok', 0.001096, '2025-03-16 16:46:00'),\n  (107, 6, 'chat', 'medium', 1555, 0, 30000, 'timeout', 0.0, '2025-03-16 18:56:00'),\n  (108, 8, 'chat', 'small', 227, 145, 626, 'ok', 0.000132, '2025-03-16 20:31:00'),\n  (109, 7, 'chat', 'medium', 278, 168, 899, 'ok', 0.000782, '2025-03-16 23:57:00'),\n  (110, 10, 'summarize', 'large', 502, 87, 4867, 'ok', 0.003815, '2025-03-17 00:35:00'),\n  (111, 5, 'chat', 'small', 979, 40, 510, 'ok', 0.00022, '2025-03-17 04:49:00'),\n  (112, 9, 'summarize', 'medium', 439, 293, 2401, 'ok', 0.001318, '2025-03-17 06:16:00'),\n  (113, 4, 'chat', 'small', 1547, 0, 277, 'error', 0.0, '2025-03-17 07:22:00'),\n  (114, 1, 'chat', 'small', 273, 488, 1546, 'ok', 0.000347, '2025-03-17 12:33:00'),\n  (115, 9, 'chat', 'small', 484, 915, 2038, 'ok', 0.000646, '2025-03-17 12:57:00'),\n  (116, 2, 'chat', 'medium', 999, 75, 1288, 'ok', 0.001224, '2025-03-17 15:19:00'),\n  (117, 2, 'search', 'small', 2676, 504, 1282, 'ok', 0.000838, '2025-03-17 18:48:00'),\n  (118, 6, 'chat', 'medium', 2679, 0, 332, 'error', 0.0, '2025-03-18 00:38:00'),\n  (119, 1, 'chat', 'medium', 1500, 936, 3016, 'ok', 0.004308, '2025-03-18 04:27:00'),\n  (120, 3, 'chat', 'medium', 467, 276, 1742, 'ok', 0.001295, '2025-03-18 11:06:00');\n\nCREATE TABLE feedback (\n  call_id INTEGER NOT NULL REFERENCES llm_calls(id),\n  rating INTEGER NOT NULL,  -- 1 for a thumbs up, -1 for a thumbs down\n  comment TEXT\n);\nINSERT INTO feedback VALUES\n  (2, -1, 'made things up'),\n  (3, 1, NULL),\n  (14, 1, NULL),\n  (20, 1, NULL),\n  (32, 1, NULL),\n  (39, 1, NULL),\n  (42, -1, NULL),\n  (51, -1, 'made things up'),\n  (54, 1, NULL),\n  (61, 1, NULL),\n  (70, 1, NULL),\n  (71, 1, NULL),\n  (74, -1, 'too slow'),\n  (76, 1, NULL),\n  (80, 1, NULL),\n  (81, 1, NULL),\n  (83, 1, NULL),\n  (85, -1, 'off topic'),\n  (86, 1, NULL),\n  (89, 1, NULL),\n  (90, -1, 'made things up'),\n  (91, 1, NULL),\n  (92, 1, NULL),\n  (94, 1, NULL),\n  (99, 1, NULL),\n  (101, 1, NULL),\n  (102, -1, 'made things up'),\n  (103, 1, NULL),\n  (106, -1, 'wrong answer'),\n  (115, 1, NULL);\n",
+  "market": "CREATE TABLE products (id INTEGER PRIMARY KEY, product TEXT, east INTEGER, west INTEGER, north INTEGER);\nCREATE TABLE sales (id INTEGER PRIMARY KEY, product_id INTEGER, seller_id INTEGER, buyer_id INTEGER, sold TEXT, amount INTEGER);\nCREATE TABLE sellers (id INTEGER PRIMARY KEY, seller TEXT);\nCREATE TABLE skills (candidate INTEGER, skill TEXT);\nCREATE TABLE offers (student INTEGER, employer TEXT, package INTEGER);\nINSERT INTO products VALUES (1,'Bag',20,22,NULL),(2,'Cup',5,NULL,6),(3,'Lamp',40,40,44),(4,'Mat',NULL,NULL,0),(5,'Box',NULL,NULL,NULL);\nINSERT INTO sellers VALUES (1,'Ray'),(2,'Ana'),(3,'Pia');\nINSERT INTO sales VALUES (1,1,1,10,'2024-06-30',100),(2,1,1,11,'2024-07-01',100),(3,2,2,11,'2024-12-05',80),(4,2,2,11,'2024-12-06',60),(5,1,1,12,'2024-11-04',40),(6,3,2,12,'2025-01-01',20),(7,2,2,12,'2024-10-10',20),(8,4,1,13,'2024-09-01',10);\nINSERT INTO skills VALUES (7,'SQL'),(7,'Python'),(7,'Spark'),(8,'SQL'),(8,'SQL'),(9,'Python');\nINSERT INTO offers VALUES (1,'North',50),(1,'West',55),(2,'West',40),(2,'East',40),(3,'East',20);\n",
   "ml_runs": "-- Machine learning experiment tracking: experiments, the training runs of each (model, hyperparameters, results) and the validation loss of some runs after every epoch.\n-- Made by scripts/dev/make-sql-data.py: do not edit by hand.\n\nCREATE TABLE experiments (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  task TEXT NOT NULL\n);\nINSERT INTO experiments VALUES\n  (1, 'churn-model', 'classification'),\n  (2, 'search-ranker', 'ranking'),\n  (3, 'demand-forecast', 'forecast');\n\nCREATE TABLE runs (\n  id INTEGER PRIMARY KEY,\n  experiment_id INTEGER NOT NULL REFERENCES experiments(id),\n  model TEXT NOT NULL,\n  learning_rate REAL NOT NULL,\n  batch_size INTEGER NOT NULL,\n  val_accuracy REAL,  -- NULL when the run failed\n  val_loss REAL,  -- NULL when the run failed\n  train_seconds INTEGER NOT NULL,\n  status TEXT NOT NULL  -- done or failed\n);\nINSERT INTO runs VALUES\n  (1, 1, 'transformer', 0.03, 64, 0.8518, 0.3148, 1302, 'done'),\n  (2, 2, 'mlp', 0.1, 64, 0.7892, 0.3992, 789, 'done'),\n  (3, 3, 'xgboost', 0.1, 16, 0.8229, 0.3933, 899, 'done'),\n  (4, 1, 'logreg', 0.001, 128, 0.8015, 0.4472, 780, 'done'),\n  (5, 2, 'transformer', 0.01, 32, 0.8655, 0.3536, 1911, 'done'),\n  (6, 3, 'mlp', 0.001, 16, NULL, NULL, 843, 'failed'),\n  (7, 1, 'xgboost', 0.1, 16, 0.802, 0.3762, 792, 'done'),\n  (8, 2, 'logreg', 0.003, 16, 0.7894, 0.4338, 168, 'done'),\n  (9, 3, 'transformer', 0.1, 16, 0.8034, 0.4379, 2235, 'done'),\n  (10, 1, 'mlp', 0.003, 16, 0.8218, 0.3507, 66, 'done'),\n  (11, 2, 'xgboost', 0.1, 32, 0.8021, 0.4276, 98, 'done'),\n  (12, 3, 'logreg', 0.01, 128, 0.7588, 0.458, 456, 'done'),\n  (13, 1, 'transformer', 0.001, 128, NULL, NULL, 1332, 'failed'),\n  (14, 2, 'mlp', 0.003, 16, 0.811, 0.3468, 785, 'done'),\n  (15, 3, 'xgboost', 0.03, 128, 0.8499, 0.3281, 68, 'done'),\n  (16, 1, 'logreg', 0.001, 128, 0.7639, 0.4, 107, 'done'),\n  (17, 2, 'transformer', 0.001, 16, 0.9038, 0.3167, 1389, 'done'),\n  (18, 3, 'mlp', 0.001, 128, 0.8407, 0.3192, 287, 'done'),\n  (19, 1, 'xgboost', 0.003, 128, 0.8476, 0.3484, 779, 'done'),\n  (20, 2, 'logreg', 0.03, 128, 0.743, 0.4739, 595, 'done'),\n  (21, 3, 'transformer', 0.003, 32, 0.8624, 0.3773, 1119, 'done'),\n  (22, 1, 'mlp', 0.1, 128, NULL, NULL, 846, 'failed'),\n  (23, 2, 'xgboost', 0.01, 128, 0.8739, 0.2975, 208, 'done'),\n  (24, 3, 'logreg', 0.003, 16, 0.7593, 0.4376, 286, 'done'),\n  (25, 1, 'transformer', 0.001, 32, 0.8775, 0.3348, 1632, 'done'),\n  (26, 2, 'mlp', 0.01, 16, 0.8237, 0.3939, 161, 'done'),\n  (27, 3, 'xgboost', 0.03, 32, NULL, NULL, 605, 'failed'),\n  (28, 1, 'logreg', 0.03, 128, 0.7962, 0.4432, 881, 'done'),\n  (29, 2, 'transformer', 0.01, 16, 0.8607, 0.3601, 591, 'done'),\n  (30, 3, 'mlp', 0.003, 32, 0.8305, 0.4168, 113, 'done');\n\nCREATE TABLE metrics (\n  run_id INTEGER NOT NULL REFERENCES runs(id),\n  epoch INTEGER NOT NULL,\n  val_loss REAL NOT NULL\n);\nINSERT INTO metrics VALUES\n  (1, 1, 0.9471),\n  (1, 2, 0.8504),\n  (1, 3, 0.7518),\n  (1, 4, 0.6869),\n  (1, 5, 0.7128),\n  (1, 6, 0.7601),\n  (1, 7, 0.8083),\n  (1, 8, 0.8297),\n  (2, 1, 0.9319),\n  (2, 2, 0.8553),\n  (2, 3, 0.7891),\n  (2, 4, 0.7305),\n  (2, 5, 0.6311),\n  (2, 6, 0.5376),\n  (2, 7, 0.5642),\n  (2, 8, 0.5903),\n  (3, 1, 0.9156),\n  (3, 2, 0.806),\n  (3, 3, 0.7492),\n  (3, 4, 0.6663),\n  (3, 5, 0.5854),\n  (3, 6, 0.5016),\n  (3, 7, 0.3883),\n  (3, 8, 0.3179),\n  (4, 1, 0.9327),\n  (4, 2, 0.8497),\n  (4, 3, 0.7599),\n  (4, 4, 0.6836),\n  (4, 5, 0.5909),\n  (4, 6, 0.6408),\n  (4, 7, 0.6835),\n  (4, 8, 0.7149),\n  (5, 1, 0.897),\n  (5, 2, 0.8029),\n  (5, 3, 0.724),\n  (5, 4, 0.7539),\n  (5, 5, 0.8007),\n  (5, 6, 0.8339),\n  (5, 7, 0.861),\n  (5, 8, 0.8716),\n  (6, 1, 0.9384),\n  (6, 2, 0.8453),\n  (6, 3, 0.7673),\n  (6, 4, 0.7154),\n  (6, 5, 0.6241),\n  (6, 6, 0.5479),\n  (6, 7, 0.4815),\n  (6, 8, 0.3721),\n  (7, 1, 0.9065),\n  (7, 2, 0.8175),\n  (7, 3, 0.7307),\n  (7, 4, 0.6634),\n  (7, 5, 0.5626),\n  (7, 6, 0.5095),\n  (7, 7, 0.4366),\n  (7, 8, 0.3509),\n  (8, 1, 0.9371),\n  (8, 2, 0.8826),\n  (8, 3, 0.795),\n  (8, 4, 0.7422),\n  (8, 5, 0.6663),\n  (8, 6, 0.6874),\n  (8, 7, 0.7009),\n  (8, 8, 0.7372);\n",
-  "shop": "-- An online shop: customers, the products it sells, their orders and what was in each order. Dates are text, YYYY-MM-DD.\n-- Made by scripts/dev/make-sql-data.py: do not edit by hand.\n\nCREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  email TEXT,\n  country TEXT,\n  signed_up TEXT\n);\nINSERT INTO customers VALUES\n  (1, 'Ada Lovelace', 'ada.lovelace@example.com', 'US', '2024-08-23'),\n  (2, 'Alan Turing', 'alan.turing@example.com', 'DE', '2024-10-17'),\n  (3, 'Grace Hopper', 'grace.hopper@example.com', 'IN', '2024-08-30'),\n  (4, 'Linus Torvalds', NULL, 'BR', '2024-08-23'),\n  (5, 'Margaret Hamilton', 'margaret.hamilton@example.com', 'JP', '2024-09-21'),\n  (6, 'Dennis Ritchie', 'dennis.ritchie@example.com', 'GB', '2024-10-31'),\n  (7, 'Barbara Liskov', 'barbara.liskov@example.com', 'US', '2024-04-11'),\n  (8, 'Ken Thompson', 'ken.thompson@example.com', 'DE', '2024-04-08'),\n  (9, 'Radia Perlman', NULL, 'IN', '2024-09-23'),\n  (10, 'Tim Berners-Lee', 'tim.berners-lee@example.com', NULL, '2024-09-04'),\n  (11, 'Donald Knuth', 'donald.knuth@example.com', 'US', '2024-04-09'),\n  (12, 'Edsger Dijkstra', NULL, 'JP', '2024-02-22'),\n  (13, 'Frances Allen', 'frances.allen@example.com', NULL, '2024-08-20'),\n  (14, 'John McCarthy', 'john.mccarthy@example.com', 'GB', '2024-06-08');\n\nCREATE TABLE products (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  category TEXT NOT NULL,\n  price REAL NOT NULL\n);\nINSERT INTO products VALUES\n  (1, 'Pro Keyboard', 'electronics', 89.0),\n  (2, 'Pocket Notebook', 'books', 6.5),\n  (3, 'Pro Monitor', 'electronics', 329.0),\n  (4, 'Desk Lamp', 'home', 24.99),\n  (5, 'SQL for Developers', 'books', 39.0),\n  (6, 'Wooden Blocks', 'toys', 18.0),\n  (7, 'USB Cable', 'electronics', 9.99),\n  (8, 'Coffee Mug', 'home', 12.5),\n  (9, 'Puzzle 1000', 'toys', 24.99),\n  (10, 'Backend Handbook', 'books', 45.0),\n  (11, 'Standing Desk', 'home', 399.0),\n  (12, 'Pro Mouse', 'electronics', 59.0);\n\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL REFERENCES customers(id),\n  ordered_at TEXT NOT NULL,\n  status TEXT NOT NULL  -- paid, shipped, cancelled or refunded\n);\nINSERT INTO orders VALUES\n  (1, 12, '2025-01-04', 'paid'),\n  (2, 10, '2025-01-09', 'shipped'),\n  (3, 8, '2025-01-10', 'cancelled'),\n  (4, 5, '2025-01-13', 'paid'),\n  (5, 2, '2025-01-15', 'paid'),\n  (6, 8, '2025-01-16', 'paid'),\n  (7, 7, '2025-01-18', 'paid'),\n  (8, 3, '2025-01-18', 'paid'),\n  (9, 10, '2025-01-19', 'paid'),\n  (10, 5, '2025-01-19', 'refunded'),\n  (11, 4, '2025-01-22', 'paid'),\n  (12, 3, '2025-01-25', 'paid'),\n  (13, 9, '2025-01-30', 'paid'),\n  (14, 2, '2025-02-03', 'paid'),\n  (15, 8, '2025-02-08', 'shipped'),\n  (16, 2, '2025-02-12', 'shipped'),\n  (17, 6, '2025-02-13', 'paid'),\n  (18, 6, '2025-02-17', 'paid'),\n  (19, 8, '2025-02-19', 'paid'),\n  (20, 7, '2025-02-19', 'cancelled'),\n  (21, 7, '2025-02-21', 'cancelled'),\n  (22, 2, '2025-02-21', 'paid'),\n  (23, 6, '2025-02-26', 'shipped'),\n  (24, 6, '2025-02-27', 'cancelled'),\n  (25, 5, '2025-02-27', 'shipped'),\n  (26, 8, '2025-02-28', 'cancelled'),\n  (27, 6, '2025-02-28', 'shipped'),\n  (28, 3, '2025-02-28', 'shipped'),\n  (29, 6, '2025-03-05', 'paid'),\n  (30, 8, '2025-03-07', 'paid'),\n  (31, 4, '2025-03-10', 'cancelled'),\n  (32, 1, '2025-03-11', 'paid'),\n  (33, 2, '2025-03-14', 'paid'),\n  (34, 6, '2025-03-14', 'refunded'),\n  (35, 1, '2025-03-17', 'shipped'),\n  (36, 3, '2025-03-18', 'paid'),\n  (37, 4, '2025-03-21', 'shipped'),\n  (38, 5, '2025-03-25', 'cancelled'),\n  (39, 2, '2025-03-27', 'shipped'),\n  (40, 2, '2025-03-27', 'paid');\n\nCREATE TABLE order_items (\n  order_id INTEGER NOT NULL REFERENCES orders(id),\n  product_id INTEGER NOT NULL REFERENCES products(id),\n  quantity INTEGER NOT NULL,\n  unit_price REAL NOT NULL\n);\nINSERT INTO order_items VALUES\n  (1, 10, 2, 40.5),\n  (2, 9, 1, 24.99),\n  (3, 8, 3, 12.5),\n  (3, 10, 1, 45.0),\n  (4, 9, 1, 24.99),\n  (4, 2, 3, 6.5),\n  (5, 2, 1, 6.5),\n  (5, 5, 1, 39.0),\n  (6, 7, 1, 9.99),\n  (6, 12, 1, 59.0),\n  (7, 3, 1, 329.0),\n  (8, 4, 1, 24.99),\n  (8, 8, 2, 12.5),\n  (8, 9, 2, 24.99),\n  (9, 1, 3, 89.0),\n  (9, 4, 1, 24.99),\n  (10, 10, 1, 45.0),\n  (11, 10, 3, 45.0),\n  (12, 3, 1, 329.0),\n  (12, 12, 1, 59.0),\n  (13, 12, 2, 53.1),\n  (14, 9, 1, 22.49),\n  (15, 9, 1, 22.49),\n  (15, 3, 2, 329.0),\n  (16, 4, 1, 24.99),\n  (16, 12, 2, 59.0),\n  (17, 10, 2, 45.0),\n  (17, 3, 3, 296.1),\n  (17, 2, 1, 6.5),\n  (18, 1, 1, 89.0),\n  (18, 12, 1, 59.0),\n  (19, 6, 1, 18.0),\n  (19, 1, 2, 89.0),\n  (19, 3, 2, 296.1),\n  (20, 10, 1, 45.0),\n  (20, 1, 1, 89.0),\n  (21, 8, 1, 12.5),\n  (21, 12, 3, 59.0),\n  (21, 10, 3, 45.0),\n  (22, 10, 1, 45.0),\n  (22, 8, 1, 12.5),\n  (23, 8, 1, 12.5),\n  (23, 4, 2, 24.99),\n  (24, 3, 1, 329.0),\n  (25, 2, 1, 6.5),\n  (26, 10, 1, 45.0),\n  (26, 8, 3, 12.5),\n  (27, 12, 1, 59.0),\n  (27, 10, 1, 45.0),\n  (28, 12, 1, 59.0),\n  (29, 12, 2, 59.0),\n  (30, 1, 1, 89.0),\n  (30, 3, 3, 329.0),\n  (30, 4, 1, 24.99),\n  (31, 7, 2, 8.99),\n  (32, 9, 3, 24.99),\n  (32, 10, 1, 45.0),\n  (33, 4, 2, 24.99),\n  (34, 1, 1, 89.0),\n  (34, 6, 3, 18.0),\n  (35, 2, 1, 6.5),\n  (36, 3, 3, 296.1),\n  (36, 9, 2, 24.99),\n  (37, 9, 3, 24.99),\n  (37, 12, 3, 59.0),\n  (38, 10, 1, 45.0),\n  (38, 4, 3, 22.49),\n  (39, 1, 1, 89.0),\n  (39, 10, 2, 45.0),\n  (39, 7, 3, 9.99),\n  (40, 8, 2, 12.5),\n  (40, 7, 1, 9.99),\n  (40, 10, 2, 45.0);\n"
+  "places": "CREATE TABLE countries (code TEXT PRIMARY KEY, country TEXT, continent TEXT);\nCREATE TABLE cities (id INTEGER PRIMARY KEY, city TEXT, country_code TEXT);\nINSERT INTO countries VALUES ('KE','Kenya','Africa'),('GH','Ghana','Africa'),('FR','France','Europe');\nINSERT INTO cities VALUES (1,'Accra','GH'),(2,'Nairobi','KE'),(3,'Paris','FR');\n",
+  "scoreboard": "CREATE TABLE matches (player TEXT, game_id INTEGER, result TEXT, PRIMARY KEY(player,game_id));\nCREATE TABLE traffic (id INTEGER PRIMARY KEY, visitors INTEGER);\nCREATE TABLE championships (season INTEGER PRIMARY KEY, australian TEXT, french TEXT, wimbledon TEXT, us TEXT);\nINSERT INTO matches VALUES ('Ana',1,'W'),('Ana',2,'W'),('Ana',3,'L'),('Ana',5,'W'),('Bo',1,'L'),('Bo',2,'D'),('Cy',1,'W'),('Cy',2,'W'),('Cy',3,'W');\nINSERT INTO traffic VALUES (1,99),(2,100),(3,135),(4,160),(5,142),(6,80),(7,112),(9,120),(10,111);\nINSERT INTO championships VALUES (2023,'Ana','Bo','Ana','Cy'),(2024,'Bo','Bo','Cy','Dee');\n",
+  "screenings": "CREATE TABLE films (id INTEGER PRIMARY KEY, title TEXT, genre TEXT, released INTEGER, description TEXT, rating REAL);\nCREATE TABLE votes (film_id INTEGER, score INTEGER, weight INTEGER);\nCREATE TABLE sessions (id INTEGER PRIMARY KEY, user_id INTEGER, opened INTEGER, closed INTEGER);\nCREATE TABLE ads (id INTEGER PRIMARY KEY, user_id INTEGER, shown INTEGER);\nCREATE TABLE comments (id INTEGER PRIMARY KEY, user_id INTEGER, posted TEXT);\nINSERT INTO films VALUES (1,'Blue Night','Horror',2018,'ghost story',8.1),(2,'Last Train','Drama',2014,'night train',9.5),(3,'Ring','Drama',2019,'boring',8.9),(4,'Night Shift','Horror',2011,'ghost',6.1),(5,'Open Road','Drama',2021,'road trip',8.1),(7,'Late','Comedy',2020,'bus',7.2);\nINSERT INTO votes VALUES (1,10,2),(1,5,1),(2,4,4),(2,8,1),(4,9,0);\nINSERT INTO sessions VALUES (1,7,10,20),(2,7,20,25),(3,9,10,15),(4,8,5,9);\nINSERT INTO ads VALUES (1,7,20),(2,9,11),(3,9,12);\nINSERT INTO comments VALUES (1,7,'2024-12-25'),(2,7,'2024-12-31'),(3,9,'2024-12-24'),(4,9,'2025-01-01'),(5,5,'2024-12-26');\n",
+  "shop": "-- An online shop: customers, the products it sells, their orders and what was in each order. Dates are text, YYYY-MM-DD.\n-- Made by scripts/dev/make-sql-data.py: do not edit by hand.\n\nCREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  email TEXT,\n  country TEXT,\n  signed_up TEXT\n);\nINSERT INTO customers VALUES\n  (1, 'Ada Lovelace', 'ada.lovelace@example.com', 'US', '2024-08-23'),\n  (2, 'Alan Turing', 'alan.turing@example.com', 'DE', '2024-10-17'),\n  (3, 'Grace Hopper', 'grace.hopper@example.com', 'IN', '2024-08-30'),\n  (4, 'Linus Torvalds', NULL, 'BR', '2024-08-23'),\n  (5, 'Margaret Hamilton', 'margaret.hamilton@example.com', 'JP', '2024-09-21'),\n  (6, 'Dennis Ritchie', 'dennis.ritchie@example.com', 'GB', '2024-10-31'),\n  (7, 'Barbara Liskov', 'barbara.liskov@example.com', 'US', '2024-04-11'),\n  (8, 'Ken Thompson', 'ken.thompson@example.com', 'DE', '2024-04-08'),\n  (9, 'Radia Perlman', NULL, 'IN', '2024-09-23'),\n  (10, 'Tim Berners-Lee', 'tim.berners-lee@example.com', NULL, '2024-09-04'),\n  (11, 'Donald Knuth', 'donald.knuth@example.com', 'US', '2024-04-09'),\n  (12, 'Edsger Dijkstra', NULL, 'JP', '2024-02-22'),\n  (13, 'Frances Allen', 'frances.allen@example.com', NULL, '2024-08-20'),\n  (14, 'John McCarthy', 'john.mccarthy@example.com', 'GB', '2024-06-08');\n\nCREATE TABLE products (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  category TEXT NOT NULL,\n  price REAL NOT NULL\n);\nINSERT INTO products VALUES\n  (1, 'Pro Keyboard', 'electronics', 89.0),\n  (2, 'Pocket Notebook', 'books', 6.5),\n  (3, 'Pro Monitor', 'electronics', 329.0),\n  (4, 'Desk Lamp', 'home', 24.99),\n  (5, 'SQL for Developers', 'books', 39.0),\n  (6, 'Wooden Blocks', 'toys', 18.0),\n  (7, 'USB Cable', 'electronics', 9.99),\n  (8, 'Coffee Mug', 'home', 12.5),\n  (9, 'Puzzle 1000', 'toys', 24.99),\n  (10, 'Backend Handbook', 'books', 45.0),\n  (11, 'Standing Desk', 'home', 399.0),\n  (12, 'Pro Mouse', 'electronics', 59.0);\n\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL REFERENCES customers(id),\n  ordered_at TEXT NOT NULL,\n  status TEXT NOT NULL  -- paid, shipped, cancelled or refunded\n);\nINSERT INTO orders VALUES\n  (1, 12, '2025-01-04', 'paid'),\n  (2, 10, '2025-01-09', 'shipped'),\n  (3, 8, '2025-01-10', 'cancelled'),\n  (4, 5, '2025-01-13', 'paid'),\n  (5, 2, '2025-01-15', 'paid'),\n  (6, 8, '2025-01-16', 'paid'),\n  (7, 7, '2025-01-18', 'paid'),\n  (8, 3, '2025-01-18', 'paid'),\n  (9, 10, '2025-01-19', 'paid'),\n  (10, 5, '2025-01-19', 'refunded'),\n  (11, 4, '2025-01-22', 'paid'),\n  (12, 3, '2025-01-25', 'paid'),\n  (13, 9, '2025-01-30', 'paid'),\n  (14, 2, '2025-02-03', 'paid'),\n  (15, 8, '2025-02-08', 'shipped'),\n  (16, 2, '2025-02-12', 'shipped'),\n  (17, 6, '2025-02-13', 'paid'),\n  (18, 6, '2025-02-17', 'paid'),\n  (19, 8, '2025-02-19', 'paid'),\n  (20, 7, '2025-02-19', 'cancelled'),\n  (21, 7, '2025-02-21', 'cancelled'),\n  (22, 2, '2025-02-21', 'paid'),\n  (23, 6, '2025-02-26', 'shipped'),\n  (24, 6, '2025-02-27', 'cancelled'),\n  (25, 5, '2025-02-27', 'shipped'),\n  (26, 8, '2025-02-28', 'cancelled'),\n  (27, 6, '2025-02-28', 'shipped'),\n  (28, 3, '2025-02-28', 'shipped'),\n  (29, 6, '2025-03-05', 'paid'),\n  (30, 8, '2025-03-07', 'paid'),\n  (31, 4, '2025-03-10', 'cancelled'),\n  (32, 1, '2025-03-11', 'paid'),\n  (33, 2, '2025-03-14', 'paid'),\n  (34, 6, '2025-03-14', 'refunded'),\n  (35, 1, '2025-03-17', 'shipped'),\n  (36, 3, '2025-03-18', 'paid'),\n  (37, 4, '2025-03-21', 'shipped'),\n  (38, 5, '2025-03-25', 'cancelled'),\n  (39, 2, '2025-03-27', 'shipped'),\n  (40, 2, '2025-03-27', 'paid');\n\nCREATE TABLE order_items (\n  order_id INTEGER NOT NULL REFERENCES orders(id),\n  product_id INTEGER NOT NULL REFERENCES products(id),\n  quantity INTEGER NOT NULL,\n  unit_price REAL NOT NULL\n);\nINSERT INTO order_items VALUES\n  (1, 10, 2, 40.5),\n  (2, 9, 1, 24.99),\n  (3, 8, 3, 12.5),\n  (3, 10, 1, 45.0),\n  (4, 9, 1, 24.99),\n  (4, 2, 3, 6.5),\n  (5, 2, 1, 6.5),\n  (5, 5, 1, 39.0),\n  (6, 7, 1, 9.99),\n  (6, 12, 1, 59.0),\n  (7, 3, 1, 329.0),\n  (8, 4, 1, 24.99),\n  (8, 8, 2, 12.5),\n  (8, 9, 2, 24.99),\n  (9, 1, 3, 89.0),\n  (9, 4, 1, 24.99),\n  (10, 10, 1, 45.0),\n  (11, 10, 3, 45.0),\n  (12, 3, 1, 329.0),\n  (12, 12, 1, 59.0),\n  (13, 12, 2, 53.1),\n  (14, 9, 1, 22.49),\n  (15, 9, 1, 22.49),\n  (15, 3, 2, 329.0),\n  (16, 4, 1, 24.99),\n  (16, 12, 2, 59.0),\n  (17, 10, 2, 45.0),\n  (17, 3, 3, 296.1),\n  (17, 2, 1, 6.5),\n  (18, 1, 1, 89.0),\n  (18, 12, 1, 59.0),\n  (19, 6, 1, 18.0),\n  (19, 1, 2, 89.0),\n  (19, 3, 2, 296.1),\n  (20, 10, 1, 45.0),\n  (20, 1, 1, 89.0),\n  (21, 8, 1, 12.5),\n  (21, 12, 3, 59.0),\n  (21, 10, 3, 45.0),\n  (22, 10, 1, 45.0),\n  (22, 8, 1, 12.5),\n  (23, 8, 1, 12.5),\n  (23, 4, 2, 24.99),\n  (24, 3, 1, 329.0),\n  (25, 2, 1, 6.5),\n  (26, 10, 1, 45.0),\n  (26, 8, 3, 12.5),\n  (27, 12, 1, 59.0),\n  (27, 10, 1, 45.0),\n  (28, 12, 1, 59.0),\n  (29, 12, 2, 59.0),\n  (30, 1, 1, 89.0),\n  (30, 3, 3, 329.0),\n  (30, 4, 1, 24.99),\n  (31, 7, 2, 8.99),\n  (32, 9, 3, 24.99),\n  (32, 10, 1, 45.0),\n  (33, 4, 2, 24.99),\n  (34, 1, 1, 89.0),\n  (34, 6, 3, 18.0),\n  (35, 2, 1, 6.5),\n  (36, 3, 3, 296.1),\n  (36, 9, 2, 24.99),\n  (37, 9, 3, 24.99),\n  (37, 12, 3, 59.0),\n  (38, 10, 1, 45.0),\n  (38, 4, 3, 22.49),\n  (39, 1, 1, 89.0),\n  (39, 10, 2, 45.0),\n  (39, 7, 3, 9.99),\n  (40, 8, 2, 12.5),\n  (40, 7, 1, 9.99),\n  (40, 10, 2, 45.0);\n",
+  "workforce": "CREATE TABLE departments (dept_id INTEGER PRIMARY KEY, department TEXT, city TEXT, country TEXT, region TEXT);\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, dept_id INTEGER, role TEXT, salary INTEGER, manager_id INTEGER, hired TEXT, birth TEXT, ended TEXT);\nCREATE TABLE jobs (employee_id INTEGER, started TEXT, job TEXT, pay INTEGER, PRIMARY KEY(employee_id,started));\nCREATE TABLE bonuses (employee_id INTEGER PRIMARY KEY, bonus INTEGER);\nCREATE TABLE badges (employee_id INTEGER PRIMARY KEY, badge TEXT);\nINSERT INTO departments VALUES (1,'Sales','Seattle','US','Americas'),(2,'Human Resources','Paris','FR','Europe'),(3,'Data','Seattle','US','Americas'),(4,'Research','Oslo','NO','Europe'),(5,'Finance','Lima','PE','Americas');\nINSERT INTO employees VALUES\n(101,'Mia',1,'Sales Lead',15000,NULL,'2010-05-01','1980-10-10',NULL),\n(102,'Ari',1,'Sales Rep',9000,101,'2000-01-01','1974-05-06',NULL),\n(103,'Bo',1,'Analyst',10000,101,'2024-10-01','1996-01-01',NULL),\n(104,'Cy',1,'Sales Rep',9000,101,'2020-04-14','1995-07-15',NULL),\n(105,'Dee',2,'Partner',12000,NULL,'1999-12-31','1970-02-10','2024-04-05'),\n(106,'Eli',2,'Recruiter',8000,105,'2024-01-01','1996-01-02',NULL),\n(107,'Fay',3,'Engineer',13000,108,'2024-11-05','1997-01-01',NULL),\n(108,'Gio',3,'Lead',15000,NULL,'2012-03-20','1984-04-15',NULL),\n(109,'Han',5,'Accountant',11000,NULL,'2019-02-10','1988-06-01',NULL),\n(110,'Ira',NULL,'Analyst',7000,NULL,'2023-06-01','1995-09-15','2024-06-01');\nINSERT INTO jobs VALUES (101,'2010-05-01','Sales Rep',7000),(101,'2017-02-01','Sales Lead',15000),(107,'2024-11-05','Engineer',13000),(109,'2019-02-10','Accountant',11000);\nINSERT INTO bonuses VALUES (101,1000),(102,400),(104,2000),(106,0);\nINSERT INTO badges VALUES (101,'A9'),(105,'B2'),(107,'C5');\n"
  }
 }

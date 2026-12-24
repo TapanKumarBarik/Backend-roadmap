@@ -552,6 +552,18 @@
       "source": "488c5ddd2292095d",
       "pages": 10,
       "bytes": 603593
+    },
+    "12-data-engineering/01-introduction-to-data-engineering": {
+      "file": "notes/sde-program/12-data-engineering/01-introduction-to-data-engineering.pdf",
+      "source": "34906bc13aa1956d",
+      "pages": 10,
+      "bytes": 619203
+    },
+    "12-data-engineering/06-sql-5-window-functions": {
+      "file": "notes/sde-program/12-data-engineering/06-sql-5-window-functions.pdf",
+      "source": "036e646e90796e7e",
+      "pages": 11,
+      "bytes": 623315
     }
   }
 }

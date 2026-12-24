@@ -1,0 +1,78 @@
+{
+  "title": "Recent releases",
+  "topic": "sql-querying",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+  "language": "sql",
+  "dataset": "screenings",
+  "description": "Show films released after 2014 with rating at least 8.",
+  "statement": "Show films released after 2014 with rating at least 8. Sort by release year then ID.\n\nUse this column order — `id`, `title`, `released`.",
+  "starter": "SELECT * FROM films;\n",
+  "variants": [
+    [
+      "INSERT INTO films VALUES (8,'One','Drama',2015,'fun',8),(9,'Two','Drama',2014,'fun',9)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "title",
+        "released"
+      ],
+      "rows": [
+        [
+          1,
+          "Blue Night",
+          2018
+        ],
+        [
+          3,
+          "Ring",
+          2019
+        ],
+        [
+          5,
+          "Open Road",
+          2021
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "title",
+        "released"
+      ],
+      "rows": [
+        [
+          8,
+          "One",
+          2015
+        ],
+        [
+          1,
+          "Blue Night",
+          2018
+        ],
+        [
+          3,
+          "Ring",
+          2019
+        ],
+        [
+          5,
+          "Open Road",
+          2021
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Combine both conditions with AND.",
+    "Check the strict year cutoff separately from the inclusive rating threshold."
+  ],
+  "solution": "SELECT id, title, released\nFROM films\nWHERE released>2014\nAND rating>=8\nORDER BY released,id;\n",
+  "explanation": "Combine both conditions with AND. Check the strict year cutoff separately from the inclusive rating threshold."
+}

@@ -1,0 +1,61 @@
+{
+  "title": "Less than one year",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return current employees with less than one completed year of service on 2025-01-01.",
+  "statement": "Return current employees with less than one completed year of service on 2025-01-01. Exclude future hires and sort by ID.\n\nUse this column order — `id`, `hired`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET hired='2024-01-02' WHERE id=106"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "hired"
+      ],
+      "rows": [
+        [
+          103,
+          "2024-10-01"
+        ],
+        [
+          107,
+          "2024-11-05"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "hired"
+      ],
+      "rows": [
+        [
+          103,
+          "2024-10-01"
+        ],
+        [
+          106,
+          "2024-01-02"
+        ],
+        [
+          107,
+          "2024-11-05"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "A hire exactly one year earlier already completed a year.",
+    "Bound the other end too so future hires cannot appear."
+  ],
+  "solution": "SELECT id,hired\nFROM employees\nWHERE ended IS NULL\nAND hired>'2024-01-01'\nAND hired<='2025-01-01'\nORDER BY id;\n",
+  "explanation": "A hire exactly one year earlier already completed a year. Bound the other end too so future hires cannot appear."
+}

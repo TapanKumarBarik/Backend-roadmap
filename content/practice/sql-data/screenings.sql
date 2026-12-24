@@ -1,0 +1,10 @@
+CREATE TABLE films (id INTEGER PRIMARY KEY, title TEXT, genre TEXT, released INTEGER, description TEXT, rating REAL);
+CREATE TABLE votes (film_id INTEGER, score INTEGER, weight INTEGER);
+CREATE TABLE sessions (id INTEGER PRIMARY KEY, user_id INTEGER, opened INTEGER, closed INTEGER);
+CREATE TABLE ads (id INTEGER PRIMARY KEY, user_id INTEGER, shown INTEGER);
+CREATE TABLE comments (id INTEGER PRIMARY KEY, user_id INTEGER, posted TEXT);
+INSERT INTO films VALUES (1,'Blue Night','Horror',2018,'ghost story',8.1),(2,'Last Train','Drama',2014,'night train',9.5),(3,'Ring','Drama',2019,'boring',8.9),(4,'Night Shift','Horror',2011,'ghost',6.1),(5,'Open Road','Drama',2021,'road trip',8.1),(7,'Late','Comedy',2020,'bus',7.2);
+INSERT INTO votes VALUES (1,10,2),(1,5,1),(2,4,4),(2,8,1),(4,9,0);
+INSERT INTO sessions VALUES (1,7,10,20),(2,7,20,25),(3,9,10,15),(4,8,5,9);
+INSERT INTO ads VALUES (1,7,20),(2,9,11),(3,9,12);
+INSERT INTO comments VALUES (1,7,'2024-12-25'),(2,7,'2024-12-31'),(3,9,'2024-12-24'),(4,9,'2025-01-01'),(5,5,'2024-12-26');

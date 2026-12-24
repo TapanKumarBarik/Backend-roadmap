@@ -1,0 +1,239 @@
+{
+  "title": "Dimensional modelling",
+  "topic": "databases",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/11-data-modelling/README.md",
+  "description": "Check the grain, history and additivity of a sales model.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Many order lines reference one product version. How should they join?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each line carries a foreign key to one dimension row"
+        },
+        {
+          "id": "b",
+          "text": "Join on current product price alone"
+        },
+        {
+          "id": "c",
+          "text": "Each product stores a comma-separated list of lines"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A unique dimension key gives each fact at most one match."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What makes this design a star schema?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A central sales fact joins directly to product, store and day dimensions"
+        },
+        {
+          "id": "b",
+          "text": "All attributes are stored in separate lookup chains"
+        },
+        {
+          "id": "c",
+          "text": "All tables share one column called name"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each dimension supplies descriptive context via a direct join to the fact."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The grain is one delivered order line. Which field is a measure on that fact?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Customer postcode"
+        },
+        {
+          "id": "b",
+          "text": "Product brand"
+        },
+        {
+          "id": "c",
+          "text": "Units delivered"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Units describe the event and can be summed across compatible lines."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should a slowly changing dimension preserve the region at sale time after a customer moves?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Overwrite every historical region"
+        },
+        {
+          "id": "b",
+          "text": "Remove the customer from earlier orders"
+        },
+        {
+          "id": "c",
+          "text": "Close the old version and insert a new one with a new key"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Type 2 keeps both versions. The fact references the version effective at event time."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why repeat a category label in a product dimension?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To reduce the joins needed to group by category"
+        },
+        {
+          "id": "b",
+          "text": "To make renames free"
+        },
+        {
+          "id": "c",
+          "text": "To guarantee distinct product IDs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A flattened dimension makes reads simpler while repeating values."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An order can contain several lines and line numbers restart per order. What identifies a line?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Order ID and line number together"
+        },
+        {
+          "id": "b",
+          "text": "Line number alone"
+        },
+        {
+          "id": "c",
+          "text": "Date and product alone"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Neither individual field distinguishes every line. Enforce uniqueness on the pair."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A customer ID remains fixed across two historical versions. What distinguishes them in a Type 2 dimension?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same business ID as the single primary key"
+        },
+        {
+          "id": "b",
+          "text": "The latest city name"
+        },
+        {
+          "id": "c",
+          "text": "A different surrogate key per version"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An internal key identifies the exact version even when the source identifier is stable."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "One row per shipment gains packed, dispatched and delivered dates over time. Which fact design fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Daily inventory snapshot"
+        },
+        {
+          "id": "b",
+          "text": "Accumulating snapshot"
+        },
+        {
+          "id": "c",
+          "text": "One immutable row per scan"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The row follows one process as milestones arrive. A periodic snapshot instead samples state at fixed times."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which measure can be added across days and stores for one currency?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Closing cash balance"
+        },
+        {
+          "id": "b",
+          "text": "Net sales amount for disjoint order lines"
+        },
+        {
+          "id": "c",
+          "text": "Average selling price"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Summing flows across disjoint events is valid. A balance repeats state and an average needs its denominator."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A manager renames a category copied onto many product rows. What risk does this add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All sales measures become non-additive"
+        },
+        {
+          "id": "b",
+          "text": "Joins automatically become impossible"
+        },
+        {
+          "id": "c",
+          "text": "Partial updates produce inconsistent labels"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each copy must follow the same update policy. Check that the intended versions agree after a rename."
+    }
+  ]
+}

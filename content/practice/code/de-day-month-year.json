@@ -1,0 +1,165 @@
+{
+  "title": "Calendar fields",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return employee ID and integer day, month and year of hire.",
+  "statement": "Return employee ID and integer day, month and year of hire. Sort by ID.\n\nUse this column order — `id`, `day`, `month`, `year`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET hired='2024-02-29' WHERE id=105"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "day",
+        "month",
+        "year"
+      ],
+      "rows": [
+        [
+          101,
+          1,
+          5,
+          2010
+        ],
+        [
+          102,
+          1,
+          1,
+          2000
+        ],
+        [
+          103,
+          1,
+          10,
+          2024
+        ],
+        [
+          104,
+          14,
+          4,
+          2020
+        ],
+        [
+          105,
+          31,
+          12,
+          1999
+        ],
+        [
+          106,
+          1,
+          1,
+          2024
+        ],
+        [
+          107,
+          5,
+          11,
+          2024
+        ],
+        [
+          108,
+          20,
+          3,
+          2012
+        ],
+        [
+          109,
+          10,
+          2,
+          2019
+        ],
+        [
+          110,
+          1,
+          6,
+          2023
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "day",
+        "month",
+        "year"
+      ],
+      "rows": [
+        [
+          101,
+          1,
+          5,
+          2010
+        ],
+        [
+          102,
+          1,
+          1,
+          2000
+        ],
+        [
+          103,
+          1,
+          10,
+          2024
+        ],
+        [
+          104,
+          14,
+          4,
+          2020
+        ],
+        [
+          105,
+          29,
+          2,
+          2024
+        ],
+        [
+          106,
+          1,
+          1,
+          2024
+        ],
+        [
+          107,
+          5,
+          11,
+          2024
+        ],
+        [
+          108,
+          20,
+          3,
+          2012
+        ],
+        [
+          109,
+          10,
+          2,
+          2019
+        ],
+        [
+          110,
+          1,
+          6,
+          2023
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "SQLite returns text for strftime.",
+    "Cast each part to an integer to remove leading zeroes and match the requested types."
+  ],
+  "solution": "SELECT id, CAST(strftime('%d',hired) AS INTEGER) AS day, CAST(strftime('%m',hired) AS INTEGER) AS month, CAST(strftime('%Y',hired) AS INTEGER) AS year\nFROM employees\nORDER BY id;\n",
+  "explanation": "SQLite returns text for strftime. Cast each part to an integer to remove leading zeroes and match the requested types."
+}

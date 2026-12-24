@@ -2,7 +2,7 @@
 
 A day-by-day software engineering program: problem solving and DSA from basics to advanced, CS fundamentals, low-level and high-level design, and data engineering, with practice problems for every lecture.
 
-> **Build status:** 146 of 182 lectures are written across 14 tracks. The first eleven tracks are complete. [High-Level Design](11-high-level-design/README.md) covers scaling, storage, messaging and design interviews.
+> **Build status:** 157 of 182 lectures are written across 14 tracks. The first eleven tracks are complete. [Data Engineering](12-data-engineering/README.md) is ready through lecture 11, Data Modelling.
 
 ## Tracks (14 tracks, 182 lectures)
 

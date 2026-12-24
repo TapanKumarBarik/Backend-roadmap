@@ -1,0 +1,61 @@
+{
+  "title": "US departments",
+  "topic": "sql-querying",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return US departments including empty ones.",
+  "statement": "Return US departments including empty ones. Sort by department name then department ID.\n\nUse this column order — `dept_id`, `department`.",
+  "starter": "SELECT * FROM departments;\n",
+  "variants": [
+    [
+      "UPDATE departments SET country='US' WHERE dept_id=4"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "dept_id",
+        "department"
+      ],
+      "rows": [
+        [
+          3,
+          "Data"
+        ],
+        [
+          1,
+          "Sales"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "dept_id",
+        "department"
+      ],
+      "rows": [
+        [
+          3,
+          "Data"
+        ],
+        [
+          4,
+          "Research"
+        ],
+        [
+          1,
+          "Sales"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "The requested grain is one department.",
+    "Reading employees would exclude teams with no current assignments."
+  ],
+  "solution": "SELECT dept_id, department\nFROM departments\nWHERE country='US'\nORDER BY department,dept_id;\n",
+  "explanation": "The requested grain is one department. Reading employees would exclude teams with no current assignments."
+}

@@ -1,0 +1,61 @@
+{
+  "title": "Recommendations from similar buyers",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+  "language": "sql",
+  "dataset": "market",
+  "description": "For buyer 10, find other buyers with at least one shared product.",
+  "statement": "For buyer 10, find other buyers with at least one shared product. Recommend products they bought that buyer 10 never bought. Count distinct supporting buyers and order by that count descending then product ID ascending.\n\nUse this column order — `product_id`, `supporters`.",
+  "starter": "SELECT * FROM sales;\n",
+  "variants": [
+    [
+      "INSERT INTO sales VALUES (9,1,2,13,'2024-09-09',90),(10,3,1,13,'2024-11-01',60)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "product_id",
+        "supporters"
+      ],
+      "rows": [
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          1
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "product_id",
+        "supporters"
+      ],
+      "rows": [
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          4,
+          1
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Build the peer set once and exclude already owned products.",
+    "Count buyers rather than sale lines so repeat purchases do not inflate support."
+  ],
+  "solution": "WITH own AS (SELECT DISTINCT product_id\nFROM sales\nWHERE buyer_id=10), peers AS (SELECT DISTINCT buyer_id\nFROM sales\nWHERE buyer_id<>10\nAND product_id IN (SELECT product_id\nFROM own))\nSELECT product_id, COUNT(DISTINCT buyer_id) AS supporters\nFROM sales\nWHERE buyer_id IN (SELECT buyer_id\nFROM peers)\nAND product_id NOT IN (SELECT product_id\nFROM own)\nGROUP BY product_id\nORDER BY supporters DESC,product_id;\n",
+  "explanation": "Build the peer set once and exclude already owned products. Count buyers rather than sale lines so repeat purchases do not inflate support."
+}

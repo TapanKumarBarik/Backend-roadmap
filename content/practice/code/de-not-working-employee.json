@@ -1,0 +1,61 @@
+{
+  "title": "Employees who have left",
+  "topic": "sql-querying",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/02-sql-1/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "An end date marks a former employee.",
+  "statement": "An end date marks a former employee. List them by ID, including those without a department.\n\nUse this column order — `id`, `name`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET ended='2024-12-31' WHERE id=107"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          105,
+          "Dee"
+        ],
+        [
+          110,
+          "Ira"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          105,
+          "Dee"
+        ],
+        [
+          107,
+          "Fay"
+        ],
+        [
+          110,
+          "Ira"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Use IS NOT NULL to test a known exit.",
+    "Department assignment alone cannot establish employment status."
+  ],
+  "solution": "SELECT id, name\nFROM employees\nWHERE ended IS NOT NULL\nORDER BY id;\n",
+  "explanation": "Use IS NOT NULL to test a known exit. Department assignment alone cannot establish employment status."
+}

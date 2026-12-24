@@ -1,0 +1,121 @@
+{
+  "title": "Net salary with bonus",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "For all employees add any bonus to salary, treat a missing bonus as zero, then deduct a fictional flat 10% from the combined amount.",
+  "statement": "For all employees add any bonus to salary, treat a missing bonus as zero, then deduct a fictional flat 10% from the combined amount. Round to two decimals. Sort by ID.\n\nUse this column order — `id`, `net`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "INSERT INTO bonuses VALUES (107,325)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "net"
+      ],
+      "rows": [
+        [
+          101,
+          14400
+        ],
+        [
+          102,
+          8460
+        ],
+        [
+          103,
+          9000
+        ],
+        [
+          104,
+          9900
+        ],
+        [
+          105,
+          10800
+        ],
+        [
+          106,
+          7200
+        ],
+        [
+          107,
+          11700
+        ],
+        [
+          108,
+          13500
+        ],
+        [
+          109,
+          9900
+        ],
+        [
+          110,
+          6300
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "net"
+      ],
+      "rows": [
+        [
+          101,
+          14400
+        ],
+        [
+          102,
+          8460
+        ],
+        [
+          103,
+          9000
+        ],
+        [
+          104,
+          9900
+        ],
+        [
+          105,
+          10800
+        ],
+        [
+          106,
+          7200
+        ],
+        [
+          107,
+          11992.5
+        ],
+        [
+          108,
+          13500
+        ],
+        [
+          109,
+          9900
+        ],
+        [
+          110,
+          6300
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Give the gross calculation a name in a CTE.",
+    "Left joining and replacing missing bonus values preserves every employee."
+  ],
+  "solution": "WITH gross AS (SELECT e.id,e.salary+COALESCE(b.bonus,0) AS amount\nFROM employees e\nLEFT JOIN bonuses b ON b.employee_id=e.id)\nSELECT id,ROUND(amount*0.9,2) AS net\nFROM gross\nORDER BY id;\n",
+  "explanation": "Give the gross calculation a name in a CTE. Left joining and replacing missing bonus values preserves every employee."
+}

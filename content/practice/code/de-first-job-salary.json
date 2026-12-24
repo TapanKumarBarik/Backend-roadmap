@@ -1,0 +1,99 @@
+{
+  "title": "Starting salary",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return each job history row with employee ID, start date, pay and the earliest recorded pay for that employee.",
+  "statement": "Return each job history row with employee ID, start date, pay and the earliest recorded pay for that employee. Sort by employee ID then start date. Exclude missing IDs.\n\nUse this column order — `employee_id`, `started`, `pay`, `first_pay`.",
+  "starter": "SELECT * FROM jobs;\n",
+  "variants": [
+    [
+      "INSERT INTO jobs VALUES (101,'2005-04-04','Assistant',9000)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "employee_id",
+        "started",
+        "pay",
+        "first_pay"
+      ],
+      "rows": [
+        [
+          101,
+          "2010-05-01",
+          7000,
+          7000
+        ],
+        [
+          101,
+          "2017-02-01",
+          15000,
+          7000
+        ],
+        [
+          107,
+          "2024-11-05",
+          13000,
+          13000
+        ],
+        [
+          109,
+          "2019-02-10",
+          11000,
+          11000
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "employee_id",
+        "started",
+        "pay",
+        "first_pay"
+      ],
+      "rows": [
+        [
+          101,
+          "2005-04-04",
+          9000,
+          9000
+        ],
+        [
+          101,
+          "2010-05-01",
+          7000,
+          9000
+        ],
+        [
+          101,
+          "2017-02-01",
+          15000,
+          9000
+        ],
+        [
+          107,
+          "2024-11-05",
+          13000,
+          13000
+        ],
+        [
+          109,
+          "2019-02-10",
+          11000,
+          11000
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "First pay can exceed a later pay.",
+    "Choose by start date rather than taking the smallest value."
+  ],
+  "solution": "SELECT employee_id,started,pay,FIRST_VALUE(pay) OVER(PARTITION BY employee_id\nORDER BY started) AS first_pay\nFROM jobs\nWHERE employee_id IS NOT NULL\nORDER BY employee_id,started;\n",
+  "explanation": "First pay can exceed a later pay. Choose by start date rather than taking the smallest value."
+}

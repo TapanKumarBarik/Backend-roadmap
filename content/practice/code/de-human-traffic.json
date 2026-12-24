@@ -1,0 +1,93 @@
+{
+  "title": "Consecutive busy days",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+  "language": "sql",
+  "dataset": "scoreboard",
+  "description": "An ID is a day number.",
+  "statement": "An ID is a day number. Return every ID and visit count in any run of at least three consecutive IDs with at least 100 visitors each. A missing ID breaks the run. Sort by ID.\n\nUse this column order — `id`, `visitors`.",
+  "starter": "SELECT * FROM traffic;\n",
+  "variants": [
+    [
+      "INSERT INTO traffic VALUES (8,100),(11,130)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "visitors"
+      ],
+      "rows": [
+        [
+          2,
+          100
+        ],
+        [
+          3,
+          135
+        ],
+        [
+          4,
+          160
+        ],
+        [
+          5,
+          142
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "visitors"
+      ],
+      "rows": [
+        [
+          2,
+          100
+        ],
+        [
+          3,
+          135
+        ],
+        [
+          4,
+          160
+        ],
+        [
+          5,
+          142
+        ],
+        [
+          7,
+          112
+        ],
+        [
+          8,
+          100
+        ],
+        [
+          9,
+          120
+        ],
+        [
+          10,
+          111
+        ],
+        [
+          11,
+          130
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Keep busy days first.",
+    "EXISTS keeps each day once even in overlapping triples."
+  ],
+  "solution": "WITH busy AS (SELECT id,visitors,LEAD(id,2) OVER(ORDER BY id) AS next2\nFROM traffic\nWHERE visitors>=100), starts AS (SELECT id\nFROM busy\nWHERE next2=id+2)\nSELECT id,visitors\nFROM busy b\nWHERE EXISTS (SELECT 1\nFROM starts s\nWHERE b.id BETWEEN s.id\nAND s.id+2)\nORDER BY id;\n",
+  "explanation": "Keep busy days first. Three distinct increasing integers span exactly two only when consecutive. EXISTS keeps each day once even in overlapping triples."
+}

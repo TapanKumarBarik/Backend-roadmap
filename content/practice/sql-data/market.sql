@@ -1,0 +1,10 @@
+CREATE TABLE products (id INTEGER PRIMARY KEY, product TEXT, east INTEGER, west INTEGER, north INTEGER);
+CREATE TABLE sales (id INTEGER PRIMARY KEY, product_id INTEGER, seller_id INTEGER, buyer_id INTEGER, sold TEXT, amount INTEGER);
+CREATE TABLE sellers (id INTEGER PRIMARY KEY, seller TEXT);
+CREATE TABLE skills (candidate INTEGER, skill TEXT);
+CREATE TABLE offers (student INTEGER, employer TEXT, package INTEGER);
+INSERT INTO products VALUES (1,'Bag',20,22,NULL),(2,'Cup',5,NULL,6),(3,'Lamp',40,40,44),(4,'Mat',NULL,NULL,0),(5,'Box',NULL,NULL,NULL);
+INSERT INTO sellers VALUES (1,'Ray'),(2,'Ana'),(3,'Pia');
+INSERT INTO sales VALUES (1,1,1,10,'2024-06-30',100),(2,1,1,11,'2024-07-01',100),(3,2,2,11,'2024-12-05',80),(4,2,2,11,'2024-12-06',60),(5,1,1,12,'2024-11-04',40),(6,3,2,12,'2025-01-01',20),(7,2,2,12,'2024-10-10',20),(8,4,1,13,'2024-09-01',10);
+INSERT INTO skills VALUES (7,'SQL'),(7,'Python'),(7,'Spark'),(8,'SQL'),(8,'SQL'),(9,'Python');
+INSERT INTO offers VALUES (1,'North',50),(1,'West',55),(2,'West',40),(2,'East',40),(3,'East',20);

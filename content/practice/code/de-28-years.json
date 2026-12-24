@@ -1,0 +1,61 @@
+{
+  "title": "Age 28 on the reference date",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return employees exactly 28 completed years old on 2025-01-01.",
+  "statement": "Return employees exactly 28 completed years old on 2025-01-01. Include former employees. Sort by ID.\n\nUse this column order — `id`, `name`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET birth='1996-12-31' WHERE id=102"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          106,
+          "Eli"
+        ],
+        [
+          107,
+          "Fay"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          102,
+          "Ari"
+        ],
+        [
+          106,
+          "Eli"
+        ],
+        [
+          107,
+          "Fay"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Someone born on 1996-01-01 is already 29.",
+    "Use an open lower boundary and a closed upper birthday."
+  ],
+  "solution": "SELECT id,name\nFROM employees\nWHERE birth>'1996-01-01'\nAND birth<='1997-01-01'\nORDER BY id;\n",
+  "explanation": "Someone born on 1996-01-01 is already 29. Use an open lower boundary and a closed upper birthday."
+}

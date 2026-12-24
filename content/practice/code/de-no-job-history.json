@@ -1,0 +1,93 @@
+{
+  "title": "Missing job history",
+  "topic": "sql-querying",
+  "difficulty": "beginner",
+  "module": "sde-program/12-data-engineering/03-sql-2/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Return employees with no matching job history, ordered by ID.",
+  "statement": "Return employees with no matching job history, ordered by ID. Ignore any job row without an employee ID.\n\nUse this column order — `id`, `name`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "INSERT INTO jobs VALUES (NULL,'2020-01-01','Temp',1),(102,'2010-01-02','Sales',5000)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          102,
+          "Ari"
+        ],
+        [
+          103,
+          "Bo"
+        ],
+        [
+          104,
+          "Cy"
+        ],
+        [
+          105,
+          "Dee"
+        ],
+        [
+          106,
+          "Eli"
+        ],
+        [
+          108,
+          "Gio"
+        ],
+        [
+          110,
+          "Ira"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "name"
+      ],
+      "rows": [
+        [
+          103,
+          "Bo"
+        ],
+        [
+          104,
+          "Cy"
+        ],
+        [
+          105,
+          "Dee"
+        ],
+        [
+          106,
+          "Eli"
+        ],
+        [
+          108,
+          "Gio"
+        ],
+        [
+          110,
+          "Ira"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Eliminate unknown IDs before NOT IN.",
+    "A correlated NOT EXISTS is also safe with null keys."
+  ],
+  "solution": "SELECT id, name\nFROM employees\nWHERE id NOT IN (SELECT employee_id\nFROM jobs\nWHERE employee_id IS NOT NULL)\nORDER BY id;\n",
+  "explanation": "Eliminate unknown IDs before NOT IN. A correlated NOT EXISTS is also safe with null keys."
+}

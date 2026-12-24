@@ -1,0 +1,101 @@
+{
+  "title": "Data pipelines and reliable delivery",
+  "topic": "databases",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/01-introduction-to-data-engineering/README.md",
+  "description": "Choose a processing model and handle retries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A daily invoice includes all events received by midnight. Which approach gives a reproducible total after a retry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Append every retry to the total"
+        },
+        {
+          "id": "b",
+          "text": "Keep only the newest event per customer"
+        },
+        {
+          "id": "c",
+          "text": "Batch the closed interval and replace its result"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The cutoff fixes the input. Replacing the result avoids counting a second run twice."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A shop must combine JSON clicks, photos and a customer table. Which property causes the integration work?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Velocity"
+        },
+        {
+          "id": "b",
+          "text": "Volume"
+        },
+        {
+          "id": "c",
+          "text": "Variety"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each representation needs its own parsing and validation rules, even at low traffic."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which pipeline performs ETL in that order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Index a report, then display it"
+        },
+        {
+          "id": "b",
+          "text": "Read orders, land raw rows, convert in the warehouse"
+        },
+        {
+          "id": "c",
+          "text": "Read orders, normalise currency, write clean rows"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In ETL the transformation happens before the load into the target. Transforming inside the target is ELT."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Events keep the same shape and daily rate. What changes when retention increases from one month to twelve?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stored volume"
+        },
+        {
+          "id": "b",
+          "text": "Arrival velocity"
+        },
+        {
+          "id": "c",
+          "text": "Number of formats"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "More retained history raises the storage requirement even with steady throughput."
+    }
+  ]
+}

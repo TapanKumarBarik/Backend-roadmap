@@ -1,0 +1,78 @@
+{
+  "title": "Manager details view",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/08-optimised-queries-indexes-and-partitioning/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Create a view named managers for employees with at least one direct report.",
+  "statement": "Create a view named managers for employees with at least one direct report. Include all staff regardless of end date. Return manager ID, name and direct report count from the view sorted by manager ID. The grader checks the final result.\n\nUse this column order — `manager_id`, `name`, `reports`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET manager_id=109 WHERE id=110"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "manager_id",
+        "name",
+        "reports"
+      ],
+      "rows": [
+        [
+          101,
+          "Mia",
+          3
+        ],
+        [
+          105,
+          "Dee",
+          1
+        ],
+        [
+          108,
+          "Gio",
+          1
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "manager_id",
+        "name",
+        "reports"
+      ],
+      "rows": [
+        [
+          101,
+          "Mia",
+          3
+        ],
+        [
+          105,
+          "Dee",
+          1
+        ],
+        [
+          108,
+          "Gio",
+          1
+        ],
+        [
+          109,
+          "Han",
+          1
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Join employees to their direct managers and group at manager grain.",
+    "An inner join naturally drops employees with no reports."
+  ],
+  "solution": "CREATE VIEW managers AS\nSELECT m.id AS manager_id,m.name,COUNT(*) AS reports\nFROM employees m\nJOIN employees e ON e.manager_id=m.id\nGROUP BY m.id,m.name;\n\nSELECT manager_id,name,reports\nFROM managers\nORDER BY manager_id;\n",
+  "explanation": "Join employees to their direct managers and group at manager grain. An inner join naturally drops employees with no reports."
+}

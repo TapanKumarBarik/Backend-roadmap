@@ -1,0 +1,77 @@
+{
+  "title": "More than 40 percent of payroll",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Find assigned employees earning strictly over 40% of their own department payroll.",
+  "statement": "Find assigned employees earning strictly over 40% of their own department payroll. Include all employee records in payroll. Sort by employee ID.\n\nUse this column order — `id`, `dept_id`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET salary=11999 WHERE id=105"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "dept_id"
+      ],
+      "rows": [
+        [
+          105,
+          2
+        ],
+        [
+          107,
+          3
+        ],
+        [
+          108,
+          3
+        ],
+        [
+          109,
+          5
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "dept_id"
+      ],
+      "rows": [
+        [
+          105,
+          2
+        ],
+        [
+          106,
+          2
+        ],
+        [
+          107,
+          3
+        ],
+        [
+          108,
+          3
+        ],
+        [
+          109,
+          5
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Cross-multiply a positive total to compare exactly with two fifths.",
+    "A salary equal to the threshold does not pass."
+  ],
+  "solution": "WITH totals AS (SELECT dept_id,SUM(salary) AS total\nFROM employees\nGROUP BY dept_id)\nSELECT e.id, e.dept_id\nFROM employees e\nJOIN totals t ON e.dept_id=t.dept_id\nWHERE e.salary*5>t.total*2\nORDER BY e.id;\n",
+  "explanation": "Cross-multiply a positive total to compare exactly with two fifths. A salary equal to the threshold does not pass."
+}

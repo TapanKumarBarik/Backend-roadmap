@@ -1,0 +1,61 @@
+{
+  "title": "European assignments",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/04-sql-3/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "List employees assigned to departments in Europe.",
+  "statement": "List employees assigned to departments in Europe. Return the city and employee ID, sorted by city then ID.\n\nUse this column order — `city`, `id`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET dept_id=4 WHERE id=102"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "city",
+        "id"
+      ],
+      "rows": [
+        [
+          "Paris",
+          105
+        ],
+        [
+          "Paris",
+          106
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "city",
+        "id"
+      ],
+      "rows": [
+        [
+          "Oslo",
+          102
+        ],
+        [
+          "Paris",
+          105
+        ],
+        [
+          "Paris",
+          106
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Use the department’s region to identify eligible rows.",
+    "An empty European department contributes no employees."
+  ],
+  "solution": "SELECT d.city, e.id\nFROM employees e\nJOIN departments d ON e.dept_id=d.dept_id\nWHERE d.region='Europe'\nORDER BY d.city,e.id;\n",
+  "explanation": "Use the department’s region to identify eligible rows. An empty European department contributes no employees."
+}

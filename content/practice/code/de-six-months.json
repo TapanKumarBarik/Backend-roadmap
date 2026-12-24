@@ -1,0 +1,93 @@
+{
+  "title": "Six complete months of sales",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/07-window-functions-with-date-and-time/README.md",
+  "language": "sql",
+  "dataset": "market",
+  "description": "Return sale IDs and dates in the six complete months before 2025-01-01, sorted by date then ID.",
+  "statement": "Return sale IDs and dates in the six complete months before 2025-01-01, sorted by date then ID.\n\nUse this column order — `id`, `sold`.",
+  "starter": "SELECT * FROM sales;\n",
+  "variants": [
+    [
+      "INSERT INTO sales VALUES (9,1,1,15,'2024-12-31',11),(10,1,2,18,'2024-06-30',40)"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "sold"
+      ],
+      "rows": [
+        [
+          2,
+          "2024-07-01"
+        ],
+        [
+          8,
+          "2024-09-01"
+        ],
+        [
+          7,
+          "2024-10-10"
+        ],
+        [
+          5,
+          "2024-11-04"
+        ],
+        [
+          3,
+          "2024-12-05"
+        ],
+        [
+          4,
+          "2024-12-06"
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "sold"
+      ],
+      "rows": [
+        [
+          2,
+          "2024-07-01"
+        ],
+        [
+          8,
+          "2024-09-01"
+        ],
+        [
+          7,
+          "2024-10-10"
+        ],
+        [
+          5,
+          "2024-11-04"
+        ],
+        [
+          3,
+          "2024-12-05"
+        ],
+        [
+          4,
+          "2024-12-06"
+        ],
+        [
+          9,
+          "2024-12-31"
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "The interval begins on July 1.",
+    "Comparing the stored date directly also makes this a useful range-index exercise."
+  ],
+  "solution": "SELECT id,sold\nFROM sales\nWHERE sold>=date('2025-01-01','-6 months')\nAND sold<'2025-01-01'\nORDER BY sold,id;\n",
+  "explanation": "The interval begins on July 1. Comparing the stored date directly also makes this a useful range-index exercise."
+}

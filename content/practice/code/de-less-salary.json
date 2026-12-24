@@ -1,0 +1,81 @@
+{
+  "title": "Below the team average",
+  "topic": "sql-joins-aggregates",
+  "difficulty": "intermediate",
+  "module": "sde-program/12-data-engineering/05-sql-4/README.md",
+  "language": "sql",
+  "dataset": "workforce",
+  "description": "Find assigned employees earning strictly less than their own department average.",
+  "statement": "Find assigned employees earning strictly less than their own department average. Return ID and salary, sorted by ID.\n\nUse this column order — `id`, `salary`.",
+  "starter": "SELECT * FROM employees;\n",
+  "variants": [
+    [
+      "UPDATE employees SET salary=16000 WHERE id=107"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "id",
+        "salary"
+      ],
+      "rows": [
+        [
+          102,
+          9000
+        ],
+        [
+          103,
+          10000
+        ],
+        [
+          104,
+          9000
+        ],
+        [
+          106,
+          8000
+        ],
+        [
+          107,
+          13000
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "id",
+        "salary"
+      ],
+      "rows": [
+        [
+          102,
+          9000
+        ],
+        [
+          103,
+          10000
+        ],
+        [
+          104,
+          9000
+        ],
+        [
+          106,
+          8000
+        ],
+        [
+          108,
+          15000
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "Use a grouped relation with one row per team.",
+    "Compare the employee to the matching team mean without rounding."
+  ],
+  "solution": "SELECT e.id, e.salary\nFROM employees e\nJOIN (SELECT dept_id, AVG(salary) AS mean_pay\nFROM employees\nGROUP BY dept_id) d ON d.dept_id=e.dept_id\nWHERE e.salary<d.mean_pay\nORDER BY e.id;\n",
+  "explanation": "Use a grouped relation with one row per team. Compare the employee to the matching team mean without rounding."
+}

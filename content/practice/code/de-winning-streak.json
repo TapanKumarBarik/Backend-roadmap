@@ -1,0 +1,65 @@
+{
+  "title": "Longest winning streak",
+  "topic": "sql-subqueries-windows",
+  "difficulty": "advanced",
+  "module": "sde-program/12-data-engineering/06-sql-5-window-functions/README.md",
+  "language": "sql",
+  "dataset": "scoreboard",
+  "description": "For each player return the longest sequence of W results in game ID order.",
+  "statement": "For each player return the longest sequence of W results in game ID order. Missing game IDs do not break a run. Both D and L break it. Return zero for players with no wins. Order by player.\n\nUse this column order — `player`, `longest`.",
+  "starter": "SELECT * FROM matches;\n",
+  "variants": [
+    [
+      "INSERT INTO matches VALUES ('Ana',6,'W'),('Ana',7,'W'),('Bo',3,'W'),('Cy',4,'D'),('Cy',5,'W')"
+    ]
+  ],
+  "orderMatters": true,
+  "expected": [
+    {
+      "columns": [
+        "player",
+        "longest"
+      ],
+      "rows": [
+        [
+          "Ana",
+          2
+        ],
+        [
+          "Bo",
+          0
+        ],
+        [
+          "Cy",
+          3
+        ]
+      ]
+    },
+    {
+      "columns": [
+        "player",
+        "longest"
+      ],
+      "rows": [
+        [
+          "Ana",
+          3
+        ],
+        [
+          "Bo",
+          1
+        ],
+        [
+          "Cy",
+          3
+        ]
+      ]
+    }
+  ],
+  "hints": [
+    "A cumulative count of non-wins identifies islands.",
+    "Keep losses in the input until after assigning block numbers so separate streaks cannot merge."
+  ],
+  "solution": "WITH marks AS (SELECT player,result,SUM(CASE\nWHEN result='W' THEN 0\nELSE 1 END) OVER(PARTITION BY player\nORDER BY game_id ROWS UNBOUNDED PRECEDING) AS block\nFROM matches), runs AS (SELECT player,block,SUM(CASE\nWHEN result='W' THEN 1\nELSE 0 END) AS wins\nFROM marks\nGROUP BY player,block)\nSELECT player,MAX(wins) AS longest\nFROM runs\nGROUP BY player\nORDER BY player;\n",
+  "explanation": "A cumulative count of non-wins identifies islands. Keep losses in the input until after assigning block numbers so separate streaks cannot merge."
+}
