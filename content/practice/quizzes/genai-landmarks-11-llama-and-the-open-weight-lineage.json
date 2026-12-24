@@ -1,0 +1,543 @@
+{
+  "title": "GenAI Landmarks 11: Llama and the Open-Weight Lineage",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/03-landmark-models-bert-gpt-and-moe/11-llama-and-the-open-weight-lineage/README.md",
+  "description": "What the Llama architecture changed, five checkpoints counted to the last parameter, grouped-query cache savings, the training budgets of GPT-3 and three Llama generations, and what the licence texts say.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which set lists the components Llama uses in place of GPT-2's?",
+      "options": [
+        {
+          "id": "a",
+          "text": "LayerNorm, a GELU MLP, learned positions, full multi-head attention"
+        },
+        {
+          "id": "b",
+          "text": "RMSNorm, a ReLU MLP, sinusoidal positions, and no attention at all"
+        },
+        {
+          "id": "c",
+          "text": "RMSNorm, a SwiGLU MLP with no biases, rotary positions, grouped-query attention"
+        },
+        {
+          "id": "d",
+          "text": "LayerNorm, SwiGLU, learned positions, and cross-attention in each layer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The first Llama paper credits pre-normalisation to GPT-3, SwiGLU to PaLM and rotary embeddings to GPT-Neo. Grouped-query attention came in with Llama 2's larger models."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On the lab's vector with mean 1.25, what are the output means of LayerNorm and RMSNorm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0 for both, since both normalise their input"
+        },
+        {
+          "id": "b",
+          "text": "About 0 for LayerNorm and +0.5976 for RMSNorm"
+        },
+        {
+          "id": "c",
+          "text": "+0.5976 for LayerNorm and 0 for RMSNorm, the other way round"
+        },
+        {
+          "id": "d",
+          "text": "1.25 for both, since the mean of the input is kept"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "LayerNorm subtracts the mean, so its output is centred. RMSNorm only divides by the root mean square, so its output keeps a positive mean."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the rotary check, the score was +1.115306 for a query at 2 and a key at 0. What was it for 100,002 and 100,000 with base 10,000?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Smaller, because the positions are so much larger now"
+        },
+        {
+          "id": "b",
+          "text": "Zero, since far-apart rotations cancel out entirely"
+        },
+        {
+          "id": "c",
+          "text": "Unrelated, because the rotation angles are random"
+        },
+        {
+          "id": "d",
+          "text": "The same, +1.115306, since only the distance counts"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Rotating queries and keys by position-proportional angles makes the dot product depend on the difference of positions only."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With a head width of 128, how many positions does the slowest rotating pair need for one full turn at base 10,000 and at base 500,000?",
+      "options": [
+        {
+          "id": "a",
+          "text": "54,410 and 2,559,196"
+        },
+        {
+          "id": "b",
+          "text": "128 and 128, one for each of the numbers in a head"
+        },
+        {
+          "id": "c",
+          "text": "10,000 and 500,000, the values of the two bases"
+        },
+        {
+          "id": "d",
+          "text": "1,024 and 4,096, the context sizes of two releases"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The slowest pair's wavelength is 2 pi times base to the power 126/128. A larger base stretches it, which is the geometry behind raising the base for longer contexts."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The formula N = L(2d^2 + 2 d d_kv + 3 d d_ff + 2d) + 2Vd + d was applied to Llama 3 8B. What did it give compared with the weight files?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8,030,261,248, exactly the total of the weight files"
+        },
+        {
+          "id": "b",
+          "text": "8,030,261,248 plus 4,096 for the rotary buffers in each"
+        },
+        {
+          "id": "c",
+          "text": "7,500,000,000, about 7% below the files' total"
+        },
+        {
+          "id": "d",
+          "text": "About 8 billion, with no way to compare with the files"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Llama 3 8B and 70B matched to the last number (70,553,706,496 for the 70B)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For the Llama 2 checkpoints, the files' total exceeds the formula by 128 per layer. What fits that difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A bias vector in every one of the attention layers of each block"
+        },
+        {
+          "id": "b",
+          "text": "A second copy of the token embedding matrix kept for the output"
+        },
+        {
+          "id": "c",
+          "text": "One stored inv_freq buffer per layer, absent from Llama 3 files"
+        },
+        {
+          "id": "d",
+          "text": "A tied output layer that gets counted a second time in the files"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Llama 2 weight index lists one inv_freq entry per layer. 128 sixteen-bit slots are 64 float32 numbers, half of the head width of 128. The lesson says this fits and did not read the dtype."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The Llama 1 paper uses a SwiGLU width of 2/3 of 4d. For d = 4096, what is the file's width and what is it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16,384, which is 4d, the classic width for a GELU MLP in older models"
+        },
+        {
+          "id": "b",
+          "text": "11,008, which is 43 x 256, the next multiple of 256 above 10,922.67"
+        },
+        {
+          "id": "c",
+          "text": "10,922, which is 2/3 of 4d rounded down to a whole number of units"
+        },
+        {
+          "id": "d",
+          "text": "14,336, which is 3.5 times d, the width found in Llama 3 8B"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Three matrices of width 11,008 cost 135,266,304 parameters against 134,217,728 for the classic two of width 4d. 14,336 is Llama 3 8B's width."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many key-value heads does Llama 2 70B have, and what is its cache per token in 16-bit numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "64 heads, 2,621,440 bytes"
+        },
+        {
+          "id": "b",
+          "text": "8 heads, 2,621,440 bytes"
+        },
+        {
+          "id": "c",
+          "text": "64 heads, 327,680 bytes"
+        },
+        {
+          "id": "d",
+          "text": "8 heads, 327,680 bytes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "2 x 80 layers x 8 heads x 128 x 2 bytes = 327,680. With 64 key-value heads it would be 8 times that, 20 GiB for 8,192 tokens."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is Llama 2 70B's cache per token smaller than Llama 2 7B's?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 70B stores its cache in 8-bit numbers while the 7B uses 16-bit"
+        },
+        {
+          "id": "b",
+          "text": "Grouped-query attention: 8 key-value heads in the 70B, 32 in the 7B"
+        },
+        {
+          "id": "c",
+          "text": "The 70B has fewer layers than the 7B model has in its stack"
+        },
+        {
+          "id": "d",
+          "text": "The 70B has a much shorter context than the 7B model supports"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 7B needs 524,288 bytes per token, the 70B 327,680. The 70B has more layers and a wider model but far fewer key-value heads."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Roughly how many tokens per parameter did GPT-3 175B, Llama 1 7B and Llama 3 8B see?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 17, 14 and 19, all within one band"
+        },
+        {
+          "id": "b",
+          "text": "About 1.7, 1.7 and 1.7, all the same"
+        },
+        {
+          "id": "c",
+          "text": "About 300, 1,000 and 15,000, the token counts"
+        },
+        {
+          "id": "d",
+          "text": "About 1.7, 149 and 1,875"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "300B/175B, 1.0T/6.7B and 15T/8B. The Llama project aimed at the best performance for a given inference budget, so it trained smaller models for longer."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The Llama 1 paper recommends comparing with Hoffmann et al.'s rule of 10B parameters on 200B tokens. What ratio is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20 tokens per parameter"
+        },
+        {
+          "id": "b",
+          "text": "200 tokens per parameter"
+        },
+        {
+          "id": "c",
+          "text": "2 tokens per parameter"
+        },
+        {
+          "id": "d",
+          "text": "0.05 tokens per parameter"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "200B divided by 10B is 20. Llama 1 65B, at 21.5, is near that line, and the 7B model far above it."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The lesson computes 1.4T tokens at 380 tokens/s/GPU on 2,048 GPUs. What does it get and what does the paper say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "208 days, against 'approximately 21 days'"
+        },
+        {
+          "id": "b",
+          "text": "2.1 days, against 'approximately 21 days'"
+        },
+        {
+          "id": "c",
+          "text": "20.8 days, against 'approximately 21 days'"
+        },
+        {
+          "id": "d",
+          "text": "21 hours, against 'about three weeks'"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "1.4e12 / (380 x 2,048) seconds is about 20.8 days, which agrees with the paper."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does 6 x parameters x tokens give for Llama 3 405B on 15.6T tokens, and how does it compare with the paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.8e23 operations, a hundred times lower than the paper"
+        },
+        {
+          "id": "b",
+          "text": "3.79e25 operations, matching the paper's 3.8e25"
+        },
+        {
+          "id": "c",
+          "text": "3.8e27 operations, a hundred times higher than the paper"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be computed from the figures in the paper"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "6 x 4.05e11 x 1.56e13 = 3.79e25. The same rule gave GPT-3's 3.14e23."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the Llama 2 paper say about its 34B model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was released together with the 7B, 13B and 70B models then"
+        },
+        {
+          "id": "b",
+          "text": "It was never trained, and the paper only plans such a model"
+        },
+        {
+          "id": "c",
+          "text": "Trained, but its release was delayed for lack of time to red team it"
+        },
+        {
+          "id": "d",
+          "text": "It was released for research use only, under a separate licence"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Llama 2 was released in 7B, 13B and 70B sizes. The 34B appears in the paper's tables but is described as not released."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the monthly-active-users clause of the Llama 2 and Llama 3 licences say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Above 700 million monthly active users on the release date, ask Meta, which decides at its sole discretion"
+        },
+        {
+          "id": "b",
+          "text": "Products with fewer than 700 million users must pay Meta a fee"
+        },
+        {
+          "id": "c",
+          "text": "The model may not be used by any company that has users at all"
+        },
+        {
+          "id": "d",
+          "text": "Above 700 million parameters a separate licence is needed here"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The clause is evaluated on the monthly active users of your products on the version's release date."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which sentence do both licence files contain about outputs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All outputs belong to Meta and must be handed over to it later"
+        },
+        {
+          "id": "b",
+          "text": "Outputs must be labelled as AI generated in every kind of use"
+        },
+        {
+          "id": "c",
+          "text": "Outputs may not be stored on any server of the licensee after use"
+        },
+        {
+          "id": "d",
+          "text": "Do not use the materials or any output to improve another LLM (except Llama)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each excludes its own family and derivatives. Whether and how this applies to a product is for counsel."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What does the Llama 1 model card give as its licence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Apache 2.0"
+        },
+        {
+          "id": "b",
+          "text": "Non-commercial bespoke license"
+        },
+        {
+          "id": "c",
+          "text": "MIT"
+        },
+        {
+          "id": "d",
+          "text": "The Llama 2 Community License"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The line was read from the model card in the llama_v1 branch of the repository. The Llama 1 paper itself says the models are released to the research community."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The Llama 3 paper's Table 3 lists a vocabulary of 128,000 while the mirror's config has 128,256 rows. How does the lesson treat that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both are right about different things, the extra 256 unexplained in the text"
+        },
+        {
+          "id": "b",
+          "text": "An error in the config that has to be corrected by the user"
+        },
+        {
+          "id": "c",
+          "text": "Proof that two different models were used for the two files"
+        },
+        {
+          "id": "d",
+          "text": "Not mentioned at all anywhere in the lesson's own text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson reports both and does not explain the difference beyond what the paper says. It also notes that the Llama 3 paper gives 1.8T tokens for Llama 2 while the Llama 2 paper says 2T."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements are supported by what the lesson read? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The config and weight index of an open-weight checkpoint let you recount its parameters"
+        },
+        {
+          "id": "b",
+          "text": "The licence and the config are separate documents that both need reading"
+        },
+        {
+          "id": "c",
+          "text": "Llama 3 8B has 8 key-value heads in the config of the mirror read"
+        },
+        {
+          "id": "d",
+          "text": "Llama 2's config on the mirrors lists a rope_theta of 500,000"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "Llama 2's configs have no rope_theta in the file (Llama 3's is 500,000). The other three are shown in the lab."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: in the lab, the formula's parameter count for a tiny Llama built from scratch equalled the count PyTorch reported, and no parameter had a bias.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Both were 260,544, `biases anywhere` printed False, and the key projection had 16 rows (2 key-value heads of 8 numbers)."
+    }
+  ]
+}

@@ -554,6 +554,29 @@ The Llama papers describe a small number of component swaps and a long training 
 
 ---
 
+## Key takeaways
+
+- **What did the Llama architecture change relative to GPT-2?** Pre-norm RMSNorm (one learned vector, no centring), a SwiGLU MLP with three matrices and no biases, rotary positions instead of a learned table, and grouped-query attention in the larger models.
+- **Can you rebuild a Llama parameter count?** Yes: $N = L(2d^2 + 2dd_{kv} + 3dd_{ff} + 2d) + 2Vd + d$ reproduces Llama 3 8B (8,030,261,248) and 70B (70,553,706,496) exactly, and the Llama 2 files by 128 per layer, the size of the stored rotary buffers.
+- **What does grouped-query attention save?** Llama 2 70B's 8 key-value heads give 327,680 bytes of cache per token, 8 times less than 64 heads, and less than the 524,288 of the 7B model.
+- **Why does the rotary base matter?** Scores depend only on distance (+1.115306 at distance 2 at any position), and raising the base from 10,000 to 500,000 stretches the slowest rotation from 54,410 to 2,559,196 positions.
+- **How do the Llama training budgets differ from GPT-3's?** GPT-3 saw about 1.7 tokens per parameter, Llama 1 7B about 149, Llama 3 8B about 1,875, because the goal was the best model at a given inference cost.
+- **What do the licences say?** Llama 2 and Llama 3 both require a licence from Meta above 700 million monthly active users on the release date and bar using the outputs to improve another large language model; the Llama 1 model card names a non-commercial bespoke licence.
+- **What does open-weight not give you?** The training data, the training code and a licence without conditions; the config and the weights are checkable, the rest is described in papers or governed by a contract.
+
+## Glossary: terms in one line
+
+- **RMSNorm**: normalisation that divides by the root mean square without subtracting the mean, with one learned scale vector.
+- **SwiGLU**: an MLP whose hidden layer is a gate (SiLU of one projection) times another projection, with three matrices in all.
+- **rotary position embedding (RoPE)**: rotating pairs of query and key numbers by position-dependent angles so that scores depend on distance.
+- **grouped-query attention (GQA)**: several query heads sharing one key-value head, which shrinks the key-value cache.
+- **tokens per parameter**: training tokens divided by parameters, a measure of how long a model was trained for its size.
+- **open-weight**: a model whose weights can be downloaded under a licence, as distinct from one whose data, code and terms are all unrestricted.
+- **monthly active users clause**: the licence term that requires a separate licence from Meta above 700 million monthly active users.
+- **weight index**: the JSON file listing every tensor of a sharded checkpoint and the total size in bytes.
+
+---
+
 ## Further Reading & Sources
 
 - [LLaMA: Open and Efficient Foundation Language Models (Touvron et al., 2023)](https://arxiv.org/abs/2302.13971) - Sections 1 and 2 (data, architecture, Table 1 and Table 2), Section 2.4 (training speed).
