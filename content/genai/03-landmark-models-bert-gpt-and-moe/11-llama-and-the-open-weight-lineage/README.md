@@ -429,7 +429,7 @@ The two licences read very alike. Each carries the 700-million threshold, evalua
 
 **Goal.** By the end you will have checked three components by arithmetic, rebuilt five parameter counts from public configs, priced the cache under grouped-query attention, compared training budgets with the papers' own numbers, and read the licence clauses from the source.
 
-**Setup.** Steps 1 to 3 are standard-library Python (Run button). Step 4 needs `torch` and `transformers` (nothing is downloaded: the model is built from a tiny config with random weights). Step 5 needs `curl` and network access.
+**Setup.** Steps 1 and 2 are standard-library Python (Run button). Step 3 needs `torch` and `transformers` (nothing is downloaded: the model is built from a tiny config with random weights). Step 4 needs `curl` and network access.
 
 ### Step 1: RMSNorm and rotary positions
 
@@ -467,15 +467,13 @@ Llama 3 70B          8      327,680             2.50               20.00 GiB (8x
 ```
 </details>
 
-### Step 2: Rebuild the counts
+### Step 2: Rebuild the counts and compare the budgets
 
-Run the program of Section 3 and confirm the diff column: zero for Llama 3 and 128 per layer for Llama 2. Then make up a config of your own (say 24 layers, width 2,048, 16 heads, 4 key-value heads, MLP width 5,632, vocabulary 32,000), count it, and say what the cache is per token.
+Run the programs of Sections 3 and 4. For Section 3, confirm the diff column: zero for Llama 3 and 128 per layer for Llama 2. Then make up a config of your own (say 24 layers, width 2,048, 16 heads, 4 key-value heads, MLP width 5,632, vocabulary 32,000), count it, and say what the cache is per token.
 
-### Step 3: Compare the budgets
+For Section 4: which model has the highest tokens per parameter, and which has the lowest among the Llama models? Use the 6 x parameters x tokens rule to compute the training compute of Llama 3 8B on 15T tokens and write down how it compares with GPT-3's 3.14e23.
 
-Run the program of Section 4. Which model has the highest tokens per parameter, and which has the lowest among the Llama models? Use the 6 x parameters x tokens rule to compute the training compute of Llama 3 8B on 15T tokens and write down how it compares with GPT-3's 3.14e23.
-
-### Step 4: Check the formula in the library
+### Step 3: Check the formula in the library
 
 Run the real program below: it builds a tiny Llama with `transformers`, counts its parameters, looks for biases, lists the MLP matrices and compares the library's RMSNorm with the lesson's by-hand version.
 
@@ -518,7 +516,7 @@ LlamaRMSNorm output: [0.9562, -0.4781, 0.239, 1.6733]  by hand: [0.9562, -0.4781
 
 The formula matches the library's count (260,544 both ways), there are no bias parameters anywhere, the MLP has `gate_proj`, `up_proj` and `down_proj`, the key projection has 16 rows (2 key-value heads of 8 numbers) instead of 64, and `LlamaRMSNorm` gives the same numbers as the hand computation.
 
-### Step 5: Licences and indexes
+### Step 4: Licences and indexes
 
 Run the three CLI workflows. Find the sentence in each licence that limits what you may do with the model's *outputs*, and write down in your own words one condition of the Llama 3 licence that a product team would need to track.
 
@@ -537,7 +535,7 @@ The Llama papers describe a small number of component swaps and a long training 
 <details>
 <summary><b>Checkpoint 1: A teammate's fused kernel for normalisation "subtracts the mean first, to be safe". The model's JSON outputs get worse. What do you check?</b></summary>
 
-**Whether it is RMSNorm or LayerNorm that the weights expect.** Llama-family checkpoints use RMSNorm, whose output is not centred (mean +0.5976 on the lab's vector against 0 for LayerNorm). A kernel that centres first computes a different function from the one the weights were trained with. Compare the kernel's output with the library's `LlamaRMSNorm` on a random tensor, as in Step 4, before testing on the task.
+**Whether it is RMSNorm or LayerNorm that the weights expect.** Llama-family checkpoints use RMSNorm, whose output is not centred (mean +0.5976 on the lab's vector against 0 for LayerNorm). A kernel that centres first computes a different function from the one the weights were trained with. Compare the kernel's output with the library's `LlamaRMSNorm` on a random tensor, as in Step 3, before testing on the task.
 </details>
 
 <details>
