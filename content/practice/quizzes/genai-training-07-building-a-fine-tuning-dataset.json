@@ -1,0 +1,541 @@
+{
+  "title": "GenAI Training 07: Building a Fine-Tuning Dataset",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/07-building-a-fine-tuning-dataset/README.md",
+  "description": "Sources of instruction data, a cleaning pipeline and why rule order matters, auditing public datasets (Alpaca and Dolly), contamination checks, licences, and the token budget of a run (truncation, padding, packing).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "FLAN built its instruction data by taking 62 existing public datasets and writing templates for them. Which source type is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Written by a model"
+        },
+        {
+          "id": "b",
+          "text": "Converted from existing datasets"
+        },
+        {
+          "id": "c",
+          "text": "Written by people for the purpose"
+        },
+        {
+          "id": "d",
+          "text": "Collected from user conversations"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson's three sources: written by people (InstructGPT's labelers, LIMA's 250), converted from existing datasets (FLAN's 62, T0's 177) and written by a model (Self-Instruct). FLAN re-expressed labelled datasets as instructions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many human-written seed tasks does the Self-Instruct pipeline start with?",
+      "options": [
+        {
+          "id": "a",
+          "text": "175"
+        },
+        {
+          "id": "b",
+          "text": "82,439"
+        },
+        {
+          "id": "c",
+          "text": "52,445"
+        },
+        {
+          "id": "d",
+          "text": "1,000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Self-Instruct starts a task pool with 175 seed tasks. 52,445 is the number of instructions it generated after filtering and 82,439 the number of instances; 1,000 is LIMA's training-set size."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A new instruction generated in the Self-Instruct loop has ROUGE-L similarity 0.74 with an instruction already in the pool. What happens to it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is rejected, because the rule rejects at 0.7 or more"
+        },
+        {
+          "id": "b",
+          "text": "It is kept, because only exact duplicates are ever rejected by the loop"
+        },
+        {
+          "id": "c",
+          "text": "It is kept, because 0.74 is below the 0.7 similarity threshold"
+        },
+        {
+          "id": "d",
+          "text": "It replaces the older, similar instruction already in the pool"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The filter adds a new instruction to the pool only when its ROUGE-L similarity with every existing instruction is below 0.7. 0.74 is at or above that threshold, so the instruction is rejected."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Self-Instruct's authors reviewed 200 generated examples. What did they find about quality?",
+      "options": [
+        {
+          "id": "a",
+          "text": "58% of instructions made sense and 92% of outputs were correct and acceptable"
+        },
+        {
+          "id": "b",
+          "text": "Almost all of it was wrong, so the authors kept it only for its format"
+        },
+        {
+          "id": "c",
+          "text": "92% of instructions made sense, but only 58% of outputs were correct and acceptable"
+        },
+        {
+          "id": "d",
+          "text": "Every field was valid in 92% of the examples that were reviewed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Table 2: 92% of instructions made sense, the output was correct and acceptable in 58% of instances, and all fields were valid in 54%. The instructions are far cleaner than the instances."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did Self-Instruct add an output-first approach for classification tasks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Classification outputs are usually longer than their inputs are"
+        },
+        {
+          "id": "b",
+          "text": "Input-first generation produced inputs biased toward one label"
+        },
+        {
+          "id": "c",
+          "text": "Input-first generation produced too many duplicate instructions"
+        },
+        {
+          "id": "d",
+          "text": "Output-first generation is cheaper for the generating model to run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Section 2.2 reports that writing the input first gave inputs biased toward one label (a grammar task mostly got grammatical inputs), so for classification they first generate the class labels and then an input for each label."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the lesson's eleven-line cleaning example, how many lines survive all eight rules?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Eight lines are dropped (one for each rule) and the three clean lines survive. 8 is the number dropped, not kept."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the cleaning example, the near-duplicate rule is moved in front of the exact-duplicate rule. What does the report then show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two near-duplicates and no exact duplicate; the kept count stays 3"
+        },
+        {
+          "id": "b",
+          "text": "Three near-duplicates, and the kept count drops from 3 to 2"
+        },
+        {
+          "id": "c",
+          "text": "Two exact duplicates and no near-duplicates; the kept count stays 3"
+        },
+        {
+          "id": "d",
+          "text": "One exact duplicate and one near-duplicate, exactly as before the swap"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Line 1 is an exact copy of line 0, so its ROUGE-L is 1.0 and the near-duplicate rule catches it first. The final file is identical (3 kept), but the report would say there were no exact duplicates."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A training instruction shares no eight-word sequence with a held-out evaluation prompt, but has ROUGE-L 0.59 with it ('Convert 5 km to miles.' against the same plus 'and show your working step by step'). What is the right conclusion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ROUGE-L is unreliable for this purpose, so the check should be dropped"
+        },
+        {
+          "id": "b",
+          "text": "The pair is clean, because no eight-word sequence is shared between them"
+        },
+        {
+          "id": "c",
+          "text": "An eight-gram check alone would call it clean, so add a second signal and review pairs"
+        },
+        {
+          "id": "d",
+          "text": "The pair is a duplicate, because any ROUGE-L value above 0.5 means a copy"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson's point is that contamination is not only exact text: n-gram overlap and a similarity score catch different things, and neither proves absence. A human should look at the top pairs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The Hub metadata for tatsu-lab/alpaca lists which licence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "mit"
+        },
+        {
+          "id": "b",
+          "text": "cc-by-nc-4.0"
+        },
+        {
+          "id": "c",
+          "text": "cc-by-sa-3.0"
+        },
+        {
+          "id": "d",
+          "text": "apache-2.0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Alpaca is marked cc-by-nc-4.0 (non-commercial). cc-by-sa-3.0 is Dolly's licence."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lesson's 600-row audit, Alpaca had 0 near-duplicate instruction pairs at ROUGE-L 0.7 and Dolly had 45. What does the lesson conclude about the threshold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It catches real duplicates but also flags different questions that share a template"
+        },
+        {
+          "id": "b",
+          "text": "It is set too high, because Dolly clearly has hundreds more duplicates than it finds"
+        },
+        {
+          "id": "c",
+          "text": "It is meaningless, because both datasets would give the same count at any threshold"
+        },
+        {
+          "id": "d",
+          "text": "It only works on model-generated data and should not be used on human-written data"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The Dolly hits include a true duplicate (1.00) but also different questions on a shared template ('What is the difference between a shrub and a tree?' against '...a paint and a pinto?' at 0.80). It is a good first pass and a poor final decision."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the first 600 rows of Alpaca, how many outputs had fewer than three words?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "324"
+        },
+        {
+          "id": "c",
+          "text": "54"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "54 of 600. 5 is the number of outputs over 200 words, 324 the number with an empty input and 2 the number with refusal phrases."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "'Auditing the first 600 rows of Alpaca shows the full 52,002-row file has no near duplicates.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Only the first 600 rows were read and the pair comparison only covered instructions within 5 words of each other length-wise. The lesson says not to extend those rates to the whole file; run the audit on the full file."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What share of tokens carried loss in the 600 Alpaca examples under the GPT-2 tokenizer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11%"
+        },
+        {
+          "id": "b",
+          "text": "100%"
+        },
+        {
+          "id": "c",
+          "text": "49.2%"
+        },
+        {
+          "id": "d",
+          "text": "92%"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "49.2% of tokens overall (median example 36.4%) were response tokens; the rest is the fixed preamble and the instruction, which are context."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "With the GPT-2 tokenizer on those 600 rows, what does max_length 128 do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It truncates 26.3% of the examples and loses 7,245 tokens in total"
+        },
+        {
+          "id": "b",
+          "text": "It truncates 44.4% of the examples and loses about half of all tokens"
+        },
+        {
+          "id": "c",
+          "text": "It truncates nothing, because the longest example is 428 tokens"
+        },
+        {
+          "id": "d",
+          "text": "It truncates 2.0% of the examples and loses 742 tokens in total"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At 128, 158 examples (26.3%) are longer and 7,245 tokens are lost; at 256, 12 examples (2.0%); at 512 none. 44.4% is the padding share with random batches."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Random batches of 8 wasted 44.4% of computed positions on padding, and batches sorted by length wasted 2.3%. What is the practical lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting by length changes the loss values, so it should be avoided in training"
+        },
+        {
+          "id": "b",
+          "text": "Padding is always close to zero whenever the batch size is as small as 8"
+        },
+        {
+          "id": "c",
+          "text": "Padding only matters for very long examples and can be ignored for short ones"
+        },
+        {
+          "id": "d",
+          "text": "Length-aware batching can remove most wasted compute without touching the model"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Same 600 rows, same cap of 512: only the batching changed. Sorting (or packing, 1.6%) removed almost all padding. Packing needs attention masks that keep examples separate."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "LIMA's 1,000 training examples are made up of:",
+      "options": [
+        {
+          "id": "a",
+          "text": "500 mined from community forums and 500 generated by a language model"
+        },
+        {
+          "id": "b",
+          "text": "All 1,000 taken from one source, the Stack Exchange network of sites"
+        },
+        {
+          "id": "c",
+          "text": "All 1,000 written by hired crowd workers from detailed guidelines"
+        },
+        {
+          "id": "d",
+          "text": "750 mined from community forums and 250 written by the authors themselves"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Section 2 of LIMA: 750 top questions and answers from forums such as Stack Exchange and wikiHow (and Reddit), plus 250 examples the authors wrote."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In LIMA's ablations at a fixed 2,000 examples, what did data diversity and quality do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adding more examples always gave larger gains"
+        },
+        {
+          "id": "b",
+          "text": "Wikihow's homogeneous prompts beat Stack Exchange's diverse prompts"
+        },
+        {
+          "id": "c",
+          "text": "Unfiltered data matched filtered data"
+        },
+        {
+          "id": "d",
+          "text": "More diverse sources and quality-filtered data scored higher"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Section 5: the diverse Stack Exchange data beat the homogeneous wikiHow data, and quality-filtered Stack Exchange beat unfiltered by about 0.5 points."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "After tuning on a model-generated dataset, a model starts answering ordinary requests with 'As an AI language model, I cannot...'. What is the first check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add more examples of the same kind to dilute the refusal rows"
+        },
+        {
+          "id": "b",
+          "text": "Raise the learning rate so that the model forgets the refusals sooner"
+        },
+        {
+          "id": "c",
+          "text": "Count and read the refusal-boilerplate rows in the training outputs"
+        },
+        {
+          "id": "d",
+          "text": "Switch to a tokenizer with a larger vocabulary and retrain from scratch"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Boilerplate refusals in training outputs teach the model that refusing is normal. The audit found 2 of 600 Alpaca outputs with such phrases; grep the outputs, count them as a share, and remove or rewrite them."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "What does the OpenAssistant Conversations dataset contain, according to its paper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "52,445 instructions generated by GPT-3 from 175 human-written seed tasks"
+        },
+        {
+          "id": "b",
+          "text": "161,443 messages in 35 languages across 66,497 conversation trees"
+        },
+        {
+          "id": "c",
+          "text": "1,000 carefully curated prompts and responses from forums and the authors"
+        },
+        {
+          "id": "d",
+          "text": "15,011 records written by employees of one company in eight categories"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "OASST: 161,443 messages (91,829 prompter and 69,614 assistant), 66,497 trees, 35 languages, 461,292 quality ratings, from over 13,500 volunteers. The other numbers belong to Self-Instruct, Dolly and LIMA."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "Why keep a source tag, a stable ID and a licence tag on every raw record?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the trainer refuses to start unless every record carries all three"
+        },
+        {
+          "id": "b",
+          "text": "Because the tokenizer reads them to choose a template for each record"
+        },
+        {
+          "id": "c",
+          "text": "To make the file smaller, because tags compress better than free text"
+        },
+        {
+          "id": "d",
+          "text": "So you can later say which rows a behaviour came from and filter by licence"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Section 2: dropping them early is the most common reason a team cannot answer 'where did this behaviour come from?'. Licence tags let you filter before training, not after shipping."
+    }
+  ]
+}
