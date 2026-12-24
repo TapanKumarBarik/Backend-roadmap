@@ -179,6 +179,8 @@ Six words gave five causal pairs; the masked pair hides `cat` and asks for it ba
 
 The last two lines are the warning. The honest model (shifted labels) scores 0.792 on its own training text and 1.696 on a sentence it has not seen, well under the blind-guess cost of 2.303 but nowhere near zero. The leaky model (token `t` predicts token `t`) scores 0.025 and 0.030: it looks far better and has learned nothing, because the answer is the input. Its held-out loss is as low as its training loss because the leak works on any text.
 
+<!-- play: genai-training-pairs -->
+
 ---
 
 ## 5. Practical CLI Workflows: Read a Pretrained Model Before You Train on It

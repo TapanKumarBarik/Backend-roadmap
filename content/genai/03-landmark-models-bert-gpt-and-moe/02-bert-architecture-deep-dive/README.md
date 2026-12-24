@@ -288,6 +288,8 @@ For the 11-token pair the model returns 12 attention tensors, one per layer, eac
 
 **Post-norm.** BERT normalises *after* adding each sub-layer's output (the original Transformer's order), unlike Llama 3, which normalises before each sub-layer. This is why the embedding block also ends in a LayerNorm.
 
+<!-- play: genai-block-steps -->
+
 **What the paper trained with.** For 90% of the steps the sequences were 128 tokens long, and only for the last 10% of the steps 512, "to learn the positional embeddings" (Appendix A.2). Attention cost grows with the square of the length, so most of the training used the cheap length. The paper gives BERT-base as 110M parameters and BERT-large (24 layers, 1024 wide, 16 heads) as 340M; this lesson's formula gives 109.5M for the base config, and 335.1M for the large one, so the 340M in the paper is a looser figure.
 
 **Pooler versus mean.** The pooler is one dense layer and a `tanh`, 590,592 parameters, applied to the `[CLS]` vector only. It was trained by the next-sentence task. A pooled or averaged vector from an off-the-shelf BERT is not a good sentence embedding by default; Module 05 shows what changes with sentence-transformers training.

@@ -101,6 +101,8 @@ Two lessons are in that table. First, similarity is not truth: "taking off" is t
 
 A cross-encoder re-ranking the top 10 for "a man plays a guitar" kept the same top three, which says the bi-encoder had already put the paraphrases first. Re-ranking earns its cost when the shortlist is noisy, not when it is clean.
 
+<!-- play: genai-bi-vs-cross -->
+
 ---
 
 ## 4. Runnable Python Example: Pooling, Cosine, and the Cost Arithmetic

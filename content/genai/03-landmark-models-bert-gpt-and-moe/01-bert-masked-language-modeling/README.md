@@ -163,6 +163,8 @@ expected scored positions in a 512-token sequence: 76.8
 
 In the second input position 3 shows `river` where the sentence has `of`: a random replacement, and the model is still asked for `of`. The counts match the rule: 15.0% chosen, about 80/10/10 inside them, and a literal `[MASK]` in only 12% of the text, because the other chosen positions carry a random or the original word. A 512-token sequence has about 77 scored positions, which is why a single pass teaches the model less than a causal pass that scores all 511.
 
+<!-- play: genai-mlm-masking -->
+
 ---
 
 ## 5. Practical CLI Workflows: Read the Vocabulary, Ask the Pipeline, Score the Masked Loss
