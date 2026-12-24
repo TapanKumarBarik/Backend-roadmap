@@ -1,0 +1,487 @@
+{
+  "title": "GenAI Hardware 04: VRAM: The Real Constraint",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/05-gpus-and-genai-hardware/04-vram-the-real-constraint/README.md",
+  "description": "The six things that occupy GPU memory, when each appears in a real training step and a real prefill, why the optimizer state arrives on the first step, how the allocator's reserved memory differs from tensors, and how to read an out-of-memory error.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which categories exist in inference but not in training, and the reverse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Optimizer states are inference-only; the KV cache and gradients are training-only"
+        },
+        {
+          "id": "b",
+          "text": "Weights are inference-only; activations, gradients and the KV cache are training-only"
+        },
+        {
+          "id": "c",
+          "text": "KV cache is inference-only; gradients and optimizer states are training-only"
+        },
+        {
+          "id": "d",
+          "text": "There is no category that exists in only one of the two modes of a model's use"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Weights and runtime overhead exist in both. Training adds gradients, optimizer states and kept activations; inference adds the KV cache."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does running out of VRAM end a job while running out of compute only slows it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Everything must be resident at once, so one byte too many is a failed allocation"
+        },
+        {
+          "id": "b",
+          "text": "Memory errors are checked by the driver and compute errors are silently retried later"
+        },
+        {
+          "id": "c",
+          "text": "The GPU slows its clocks to zero when memory is full, which stops the job outright"
+        },
+        {
+          "id": "d",
+          "text": "Compute can be borrowed from the CPU, and memory can never be borrowed from it at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Compute is a rate (less of it means more time); memory is a capacity. The lesson also notes the Windows driver on the test laptop sometimes paged instead of failing, which is a slowdown, not a rule."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the training-step table, when did AdamW's moment tensors appear in memory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "During the forward pass, together with the activations that backward needs later"
+        },
+        {
+          "id": "b",
+          "text": "During backward(), as each gradient is produced, +1,053 MiB in total for that call"
+        },
+        {
+          "id": "c",
+          "text": "At model loading, which is why the weights alone were reported as 521 MiB then"
+        },
+        {
+          "id": "d",
+          "text": "At the first optimizer.step(): +1,053 MiB, nothing before it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "PyTorch optimizers create their state lazily. A job can therefore survive forward and backward and fail on the first step()."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "After the first step and zero_grad(set_to_none=True), the model sat at 1,638 MiB. What is in it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Weights plus gradients plus the activations of the last batch, about 3.2 copies"
+        },
+        {
+          "id": "b",
+          "text": "Weights plus two moments: about 3.2 copies of the parameters"
+        },
+        {
+          "id": "c",
+          "text": "Weights only, since the optimizer states are freed after every update step"
+        },
+        {
+          "id": "d",
+          "text": "Weights, gradients and optimizer moments, about 4 copies of the parameters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Gradients are freed by set_to_none, activations are freed after backward, and the optimizer states stay. 521 + 1,053 + a small remainder is 1,638."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For 1,024 tokens through the 135M model, the activations kept for backward were 1,546 MiB. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are always about equal to the weights, since each layer stores its input"
+        },
+        {
+          "id": "b",
+          "text": "They can exceed the weights several times; they scale with batch x sequence"
+        },
+        {
+          "id": "c",
+          "text": "They scale with the number of parameters only and not with the batch size"
+        },
+        {
+          "id": "d",
+          "text": "They are freed during the forward pass and only the weights remain for backward"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The weights were 521 MiB, so activations were 3x the weights for only 1,024 tokens. Activations are what backward consumes, so they exist from the end of the forward pass until backward passes each layer."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did activation checkpointing do at batch 4 in the measurement?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Peak down about 58% and time up about 32%, for the same batch of 1,024 tokens"
+        },
+        {
+          "id": "b",
+          "text": "Peak unchanged, and the step about 58% faster per token at every batch"
+        },
+        {
+          "id": "c",
+          "text": "Lowered both the peak and the time, because recomputation is cheaper than storage"
+        },
+        {
+          "id": "d",
+          "text": "Peak down about 32% (3,536 to 2,396 MiB), time up about 58%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Checkpointing keeps each layer's input and recomputes the rest during backward: 600 ms against 379 ms. At batch 1 the peak did not move (2,395 against 2,398 MiB) because the fixed states dominate."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why was the peak with checkpointing nearly the same (about 2,398 MiB) for batch 1, 2 and 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was dominated by the fixed part: weights, optimizer states and gradients"
+        },
+        {
+          "id": "b",
+          "text": "Checkpointing caps the batch at 1 internally, which fixes the memory use"
+        },
+        {
+          "id": "c",
+          "text": "The allocator reserves 2,398 MiB for training and never allocates beyond it"
+        },
+        {
+          "id": "d",
+          "text": "The activations of every batch size were identical, because sequence length was fixed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With activations mostly discarded, the peak is the model states plus the gradients plus one layer's recomputation. Without checkpointing the peak grew to 2,613 and 3,536 MiB."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The optimizer comparison measured the memory added by the first step. Which pairing is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SGD: 1 copy; with momentum: 2; AdamW: 3, one per tensor it keeps"
+        },
+        {
+          "id": "b",
+          "text": "SGD: 0 copies; with momentum: 2; AdamW: about 1, with the moments fused"
+        },
+        {
+          "id": "c",
+          "text": "SGD: 0 copies; with momentum: about 1; AdamW: about 2"
+        },
+        {
+          "id": "d",
+          "text": "All of them about 2 copies, since every optimizer stores two moments each"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Momentum SGD keeps one buffer per parameter (518 MiB, 1.01 copies); AdamW keeps two (1,043 MiB, 2.03). Adafactor's factored statistics added only 2 MiB."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The KV cache formula for SmolLM2-360M gave 40,960 bytes per token. Which inputs produced it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 x 32 layers x 15 query heads x head dimension 64 x 2 bytes"
+        },
+        {
+          "id": "b",
+          "text": "32 layers x 5 key/value heads x head dimension 64 x 4 bytes"
+        },
+        {
+          "id": "c",
+          "text": "2 (K and V) x 32 layers x 5 key/value heads x head dimension 64 x 2 bytes"
+        },
+        {
+          "id": "d",
+          "text": "2 x 960 hidden size x 32 layers x 2 bytes, as for plain multi-head attention"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model shares each key/value head among three query heads (15 over 5), so the cache uses 5 heads. The measured cache matched the formula in all five rows (for example 640.0 MiB for 16 x 1,024 tokens)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Sixteen users of 1,024 tokens each held 640 MiB of KV cache on a model whose weights were 704 MiB. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cache is negligible next to the weights at any realistic traffic level there is"
+        },
+        {
+          "id": "b",
+          "text": "The cache can equal the weights at modest traffic: plan for it"
+        },
+        {
+          "id": "c",
+          "text": "The cache is held in system RAM, so the VRAM figure is only an estimate of it"
+        },
+        {
+          "id": "d",
+          "text": "Quantising the weights to 4 bits would shrink the cache by the same ratio too"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The cache scales with users x length and not with how the weights are stored. In the worked example 16 x 4,096 tokens on an 8B model needed 8,192 MiB, twice the 4-bit weights."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "After `del x` of a 512 MiB tensor the program printed tensors 256 MiB and allocator 770 MiB. What does that mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tensor was not really deleted, because all 512 MiB of it was still alive"
+        },
+        {
+          "id": "b",
+          "text": "The driver has leaked 514 MiB that only a process restart can return"
+        },
+        {
+          "id": "c",
+          "text": "Python's garbage collector has not yet run, so the memory is merely pending"
+        },
+        {
+          "id": "d",
+          "text": "Freed blocks stay reserved by the allocator until reuse or empty_cache()"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "memory_allocated counts live tensors, memory_reserved counts what the allocator holds. empty_cache() brought the reserved figure from 770 down to 256 MiB. The PyTorch docs note nvidia-smi shows cached memory as used."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The out-of-memory error listed 'Process 42268 has 17179869184.00 GiB memory in use'. How should you read it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A placeholder: Windows reports no per-process memory, so read the totals"
+        },
+        {
+          "id": "b",
+          "text": "As a real figure: that process is using sixteen billion gibibytes of memory"
+        },
+        {
+          "id": "c",
+          "text": "As proof that another process leaked memory and caused the failure"
+        },
+        {
+          "id": "d",
+          "text": "As the size of the failed allocation, expressed in an unusual unit"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "17179869184 GiB is 2^34 GiB, clearly not real. The same message's totals (5.94 GiB capacity, 2.71 GiB free, 608.57 MiB allowed) are meaningful, as is the 'Tried to allocate 1024.00 MiB'."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A job loads the model, runs forward and backward, and dies in optimizer.step(). What is the likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The optimizer's states were created on that first call and did not fit"
+        },
+        {
+          "id": "b",
+          "text": "The gradients were freed too early, so the step had no data to apply"
+        },
+        {
+          "id": "c",
+          "text": "The KV cache grew during the step, which only happens in inference jobs"
+        },
+        {
+          "id": "d",
+          "text": "Activations from the forward pass were still held and have grown beyond the pool"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Forward and backward had already succeeded, so weights, activations and gradients fit. What is new at step() is the optimizer state. Fixes: LoRA, sharded states, or an optimizer with less state."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "An inference server works with one user and crashes with many concurrent users minutes in. Which category is growing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The weights, which are reloaded for each additional user session"
+        },
+        {
+          "id": "b",
+          "text": "The gradients, because the server updates the model with every request"
+        },
+        {
+          "id": "c",
+          "text": "The KV cache, which scales with concurrent sequences x their lengths"
+        },
+        {
+          "id": "d",
+          "text": "The optimizer states, because the server tracks per-user running averages"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Weights are constant, and there are no gradients or optimizer states in serving. The vLLM paper reports about 30% of memory going to this dynamic request state for a 13B model on a 40 GB card."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the ledger, 8B weights in 4 bits fit the 6,086 MiB card for one user but not for sixteen. What is the limiting category?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The weights: 4-bit weights still take 15,317 MiB on this card, so even one user fails"
+        },
+        {
+          "id": "b",
+          "text": "The KV cache: 16 x 4,096 tokens need 8,192 MiB, over twice the weights"
+        },
+        {
+          "id": "c",
+          "text": "The overhead: 4-bit kernels need 8,192 MiB of workspace for sixteen users"
+        },
+        {
+          "id": "d",
+          "text": "The optimizer states: sixteen users need sixteen separate copies of Adam's moments"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Weights in 4 bits take 3,829 MiB. Each user adds 512 MiB of cache (131,072 bytes per token x 4,096), so 16 users add 8,192 MiB. The lever is the cache, not the weights."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Mixed-precision Adam on the 8B model counted 122,532 MiB in the ledger. Why is that so much larger than the 15,317 MiB of weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Activations add 107,215 MiB for the first batch, and the ledger includes them already"
+        },
+        {
+          "id": "b",
+          "text": "The KV cache of the training batches adds the remaining 107,215 MiB to the total"
+        },
+        {
+          "id": "c",
+          "text": "Gradients are stored in 64 bits, which is eight times the width of 16-bit weights"
+        },
+        {
+          "id": "d",
+          "text": "Gradients add one copy; the fp32 master copy and two moments add six"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "16-bit weights (2 bytes), 16-bit gradients (2) and 12 bytes of optimizer state (4-byte master weights plus two 4-byte moments) is 16 bytes per parameter, 8 times the weights. Activations are extra and not counted."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Accelerate's documentation lists 'training using Adam' for bert-base-cased as 1.61 GB against 413 MB in float32. What does the ratio say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 2 times the model: weights and one Adam moment, with gradients kept separately"
+        },
+        {
+          "id": "b",
+          "text": "About 8 times the model: 16-bit copies plus the 32-bit master copies of every tensor"
+        },
+        {
+          "id": "c",
+          "text": "About 20% more than the model: the rule of thumb for inference overhead alone"
+        },
+        {
+          "id": "d",
+          "text": "About 4x: weights, gradients and two Adam moments, one copy each"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In float32 everything is 4 bytes: 4 + 4 + 4 + 4 = 16 bytes per parameter, four copies. That matches this lesson's 521 MiB of weights plus 513 of gradients plus about 1,043 of AdamW state."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: on every system a request for more memory than the GPU has fails with an out-of-memory error.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "On Linux it typically does, but on the Windows laptop used here a 10 GiB request on a 6 GiB card was accepted and an oversubscribed copy ran about 25 times slower, which suggests paging into system memory. That was an observation about one system, not a rule."
+    }
+  ]
+}
