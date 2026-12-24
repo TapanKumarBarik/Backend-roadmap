@@ -1,0 +1,541 @@
+{
+  "title": "GenAI Hardware 10: Model and Tensor Parallelism",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/05-gpus-and-genai-hardware/10-model-and-tensor-parallelism/README.md",
+  "description": "Splitting a model across GPUs: layer splitting versus tensor parallelism, the Megatron-LM column-then-row split of MLP and attention, the four all-reduces per layer and their size, why it stays inside a server, and which degrees a model admits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A model is split by layers over 4 GPUs and one batch is run with no micro-batching. What share of the time is each GPU computing in a forward pass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25%, one stage runs at a time"
+        },
+        {
+          "id": "b",
+          "text": "50%, since half the layers are in use at once"
+        },
+        {
+          "id": "c",
+          "text": "75%, since three of the four stages overlap"
+        },
+        {
+          "id": "d",
+          "text": "100%, since every GPU works the whole time"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Stage s cannot start before stage s - 1 has finished, so with one batch each of the 4 GPUs works a quarter of the time. Micro-batches raise it (57.1% with 4, 84.2% with 16 in the idealised forward-only schedule), which is Module 11's pipeline."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In tensor parallelism of the MLP Y = GeLU(XA)B, how is the first matrix A split, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By columns, so GeLU acts on each GPU's own columns"
+        },
+        {
+          "id": "b",
+          "text": "By rows, because GeLU is a linear function of its input"
+        },
+        {
+          "id": "c",
+          "text": "By rows, so each GPU holds part of the input features of X"
+        },
+        {
+          "id": "d",
+          "text": "It is replicated on every GPU, so no split is ever needed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With A = [A1, A2], XA = [XA1, XA2] and each GPU applies GeLU to its own block independently. Splitting by rows would need the full sum first because GeLU(a + b) is not GeLU(a) + GeLU(b)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How is the second MLP matrix B split, and how many all-reduces does the MLP block need in the forward pass?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is replicated, with one all-gather of the activations"
+        },
+        {
+          "id": "b",
+          "text": "By rows, with no all-reduce at all in the forward pass"
+        },
+        {
+          "id": "c",
+          "text": "By columns, with two all-reduces over the hidden size"
+        },
+        {
+          "id": "d",
+          "text": "By rows, with one all-reduce summing partial outputs"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each GPU's GeLU output multiplies its own rows of B, giving a full-shaped partial output, and one all-reduce adds them (Megatron-LM's g operator). The backward pass has one more (the f operator)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lesson's check of the MLP split, splitting A by rows (partial sums before GeLU) differed from the dense MLP by what, against rounding-size differences for the column split?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1e-15, the same as the column split"
+        },
+        {
+          "id": "b",
+          "text": "About 0.01, against 1e-15"
+        },
+        {
+          "id": "c",
+          "text": "About 3.55, against 1e-15"
+        },
+        {
+          "id": "d",
+          "text": "About 100, against 1e-3"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "GeLU was applied to partial sums, which is a different function, so the output is off by an amount of the same size as the output itself. The column-then-row split was exact to 9e-16 for P = 1, 2, 4 and 8."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Megatron-LM split multi-head attention?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By heads: Q, K, V by columns, output by rows"
+        },
+        {
+          "id": "b",
+          "text": "By head dimension, so each head is cut across every GPU"
+        },
+        {
+          "id": "c",
+          "text": "By tokens, so each GPU gets one part of the sequence"
+        },
+        {
+          "id": "d",
+          "text": "By layers, so each GPU runs a different attention layer each"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each GPU runs H/P whole heads with its columns of the query, key and value matrices, and the matching rows of the output projection. The partial outputs are summed by one all-reduce."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many all-reduces does one tensor-parallel transformer layer need, according to the Megatron-LM paper, and which did the lesson's two-process run count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Four: two forward and two backward"
+        },
+        {
+          "id": "b",
+          "text": "Eight: one per attention head in each of the passes"
+        },
+        {
+          "id": "c",
+          "text": "Two in total, one per block, in the forward pass only, and none after"
+        },
+        {
+          "id": "d",
+          "text": "One per weight matrix, so six per layer in total"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each block has one g (all-reduce forward) and one f (all-reduce backward); with attention and MLP that is 4 per layer. The run printed 2 in the forward pass and 2 in the backward pass, each of 1,024 numbers (16 tokens x 64 hidden)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What are Megatron-LM's f and g operators?",
+      "options": [
+        {
+          "id": "a",
+          "text": "f is an all-gather and g is a scatter, in both passes"
+        },
+        {
+          "id": "b",
+          "text": "f: identity forward, all-reduce backward; g: the reverse"
+        },
+        {
+          "id": "c",
+          "text": "f is identity in both passes and g is all-reduce in both"
+        },
+        {
+          "id": "d",
+          "text": "f and g are both all-reduce forward and identity backward"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "They are conjugates. f sits where the input enters a split block (its gradient is the sum of the GPUs' contributions), and g sits where the partial results are summed. The lesson implemented both as custom autograd functions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does Megatron-LM fuse the parallel output layer with the cross-entropy loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is required for any FP16 training run"
+        },
+        {
+          "id": "b",
+          "text": "It lets the vocabulary grow larger than the hidden size"
+        },
+        {
+          "id": "c",
+          "text": "It makes the logits more precise than before"
+        },
+        {
+          "id": "d",
+          "text": "It avoids gathering all b x s x v logits"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For batch 8, sequence 1,024 and vocabulary 51,200, the all-gather would move 419,430,400 numbers; the fused loss communicates b x s = 8,192, which is 51,200 times fewer."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For Mistral-7B shapes (hidden size 4,096) and a micro-batch of 8,192 tokens in BF16, how large is one tensor-parallel all-reduce tensor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "64 MiB, which is 8,192 x 4,096 x 2 bytes"
+        },
+        {
+          "id": "b",
+          "text": "14.5 GB, which is the size of the weights"
+        },
+        {
+          "id": "c",
+          "text": "448 MiB, which is the cost of a whole layer"
+        },
+        {
+          "id": "d",
+          "text": "6.4 MiB, which is 8,192 x 4,096 bits"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Tokens x hidden x 2 bytes = 64 MiB. A layer has four such all-reduces, which cost 448 MiB per GPU at P = 8 with the ring factor 2(P-1)/P."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does the all-reduce traffic of tensor parallelism scale, compared with that of data parallelism?",
+      "options": [
+        {
+          "id": "a",
+          "text": "TP's grows with the parameter count, DP's with the tokens"
+        },
+        {
+          "id": "b",
+          "text": "TP's grows with tokens, DP's with parameters"
+        },
+        {
+          "id": "c",
+          "text": "Neither depends on the model itself, only on the GPU count"
+        },
+        {
+          "id": "d",
+          "text": "Both grow with the parameter count and occur once per step"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the lesson's numbers a micro-batch of 8,192 tokens costs 15.03 GB per GPU in tensor-parallel all-reduces for Mistral-7B at P = 8, while the data-parallel gradient all-reduce is 25.35 GB per GPU per optimiser step."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is tensor parallelism normally kept inside one server?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It only works with 8 GPUs and never with more than that many"
+        },
+        {
+          "id": "b",
+          "text": "The weights cannot be moved between servers by any means"
+        },
+        {
+          "id": "c",
+          "text": "Its all-reduces are frequent and need a fast link"
+        },
+        {
+          "id": "d",
+          "text": "Servers refuse to run more than one process per GPU there"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Megatron-LM's cluster had 300 GB/s between GPUs inside a server and 100 GB/s between servers. The follow-up paper's Takeaway #1: use tensor parallelism up to the server's GPU count, then pipeline parallelism across servers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did the Megatron-LM paper report for its 8.3-billion-parameter model on 512 GPUs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100% scaling efficiency, because the model was split perfectly evenly"
+        },
+        {
+          "id": "b",
+          "text": "15.1 PetaFLOPs sustained at 76% scaling efficiency"
+        },
+        {
+          "id": "c",
+          "text": "1 PetaFLOP of throughput at only 10% scaling efficiency"
+        },
+        {
+          "id": "d",
+          "text": "A 3,072-GPU run at 502 PetaFLOPs of throughput"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "8-way model parallel groups with 64-way data parallelism gave 15.1 PetaFLOPs at 76% efficiency against a baseline sustaining 39 TFLOPs (30% of peak). The 502 PetaFLOPs on 3,072 GPUs is the 1-trillion-parameter result of the follow-up paper."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Table 8 of Megatron-LM (1.2B model, fixed batch) gives a speed-up of 2.98 on 8 GPUs. What does it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Well below 8: communication does not shrink with the work"
+        },
+        {
+          "id": "b",
+          "text": "The result is wrong, since speed-ups cannot be below the GPU count"
+        },
+        {
+          "id": "c",
+          "text": "Tensor parallelism is perfectly linear in the number of GPUs used"
+        },
+        {
+          "id": "d",
+          "text": "Tensor parallelism makes training slower than one GPU would be"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Strong scaling with a fixed model and batch gives 1.0, 1.64, 2.34 and 2.98 on 1, 2, 4 and 8 GPUs. Tensor parallelism exists to fit models that do not fit on one GPU, which is the weak-scaling case where the paper reports 77%."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For a 7,241,732,096-parameter model with 16 bytes per parameter of states, how much do the states take per GPU at tensor-parallel degree 8?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 54.0 GiB, a half"
+        },
+        {
+          "id": "b",
+          "text": "About 107.9 GiB, unchanged by the split"
+        },
+        {
+          "id": "c",
+          "text": "About 13.5 GiB, an eighth of 107.9 GiB"
+        },
+        {
+          "id": "d",
+          "text": "About 0.5 GiB, because activations are split too"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each GPU holds one eighth of every big matrix: 107.9 / 8 = 13.5 GiB. Small replicated tensors and the activations are not reduced by the same factor."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Qwen2.5-7B has 28 query heads and 4 key/value heads. Which tensor-parallel degrees does the whole-head split admit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, 2 and 4: 8 does not divide 28 or 4"
+        },
+        {
+          "id": "b",
+          "text": "1, 2, 4, 7, 14 and 28"
+        },
+        {
+          "id": "c",
+          "text": "Any degree, since attention can be cut inside a head"
+        },
+        {
+          "id": "d",
+          "text": "1, 2, 4 and 8"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The head split needs whole query and key/value heads per GPU, so the degree must divide both counts: the common divisors of 28 and 4 are 1, 2 and 4. Mistral-7B (32 and 8) admits up to 8."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the Hugging Face weight shape [out_features, in_features], which Mistral-7B layer-0 tensors does the Megatron plan cut by their first dimension (columns of the product)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "input_layernorm and post_attention_layernorm alone"
+        },
+        {
+          "id": "b",
+          "text": "o_proj and down_proj, the two output projections"
+        },
+        {
+          "id": "c",
+          "text": "None: every tensor is replicated on every GPU"
+        },
+        {
+          "id": "d",
+          "text": "q_proj, k_proj, v_proj, gate_proj, up_proj"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Those five produce the block's wide intermediate outputs and are cut by output features; o_proj and down_proj, the two output projections are cut by input features (rows), and the layer norms are replicated. Each of 8 GPUs then holds 12.50% of the layer's 218,112,000 numbers."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "When k_proj has only 1,024 output features (8 key/value heads of width 128), what happens at tensor-parallel degree 8 and what would degree 16 need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "k_proj is replicated at degree 8; degree 16 is fine too"
+        },
+        {
+          "id": "b",
+          "text": "Degree 8 is impossible, and degree 16 splits each head into halves"
+        },
+        {
+          "id": "c",
+          "text": "One key/value head per GPU; degree 16 needs copies"
+        },
+        {
+          "id": "d",
+          "text": "Each GPU gets two key/value heads; degree 16 is fine too"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "1,024 / 8 = 128: one key/value head per GPU. At degree 16 there are fewer key/value heads than GPUs, so they must be replicated, which is a constraint of grouped-query attention on the head split."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "'Tensor parallelism of degree P reduces every kind of GPU memory, including activations, by a factor of P.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The weights and their optimiser states shrink by about 1/P, but the ZeRO paper (Section 4.2) notes that model parallelism by design requires replication of the activations, which is a separate problem that its ZeRO-R part addresses."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "On the 8.3B model with 8-way model parallelism, Megatron-LM's Table 7 shows scaling efficiency of 82%, 80% and 77% for 16, 24 and 32 attention heads. What is the explanation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "More heads means a larger hidden size per head, which wastes memory"
+        },
+        {
+          "id": "b",
+          "text": "More heads means fewer all-reduces per layer, which hurts overlap"
+        },
+        {
+          "id": "c",
+          "text": "Smaller matrix multiplies and a larger softmax cost some efficiency"
+        },
+        {
+          "id": "d",
+          "text": "More heads means more GPUs, so there is more communication in total"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The hidden size per head falls from 192 to 128 to 96 as heads rise from 16 to 32, so some GEMMs in the self-attention layer get smaller and the number of softmax elements grows. The paper advises being wary of this hyperparameter."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "In the lesson's two-process run of a tensor-parallel layer, how did the gradients of the weight shards compare with the dense computation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They could not be compared, since the shards have different shapes from it"
+        },
+        {
+          "id": "b",
+          "text": "They were identical on both ranks but unrelated to the dense gradient"
+        },
+        {
+          "id": "c",
+          "text": "They matched to about 1e-16 to 1e-15 relative error"
+        },
+        {
+          "id": "d",
+          "text": "They differed by about 10%, which is the cost of communicating"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Output differed by 2.5e-14 and the gradients of the input and of four weight shards by relative errors of 4e-16 to 8e-16 in float64. The f and g operators therefore give the right backward pass, and each rank held 50% of the matrix weights."
+    }
+  ]
+}
