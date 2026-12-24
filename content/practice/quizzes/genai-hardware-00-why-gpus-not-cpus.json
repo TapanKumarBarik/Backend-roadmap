@@ -1,0 +1,549 @@
+{
+  "title": "GenAI Hardware 00: Why GPUs, Not CPUs",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/05-gpus-and-genai-hardware/00-why-gpus-not-cpus/README.md",
+  "description": "Latency versus throughput silicon, why a matmul is independent work and a recurrence is not, the two numbers (FLOP/s and bytes/s), the 2N and 6N rules, and a budget for a 7B model measured against a laptop CPU and GPU.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which design goal best describes a GPU compared with a CPU?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Finish one serial task as fast as possible, using large caches and deep branch prediction logic"
+        },
+        {
+          "id": "b",
+          "text": "Minimise the time to first byte by keeping all data in registers"
+        },
+        {
+          "id": "c",
+          "text": "Finish a huge number of similar, independent operations per second, with slower single threads"
+        },
+        {
+          "id": "d",
+          "text": "Run general-purpose operating system code with the lowest possible latency"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A CPU spends silicon on caches, branch prediction and out-of-order logic so one thread finishes quickly. A GPU spends it on many math lanes and wide memory, trading single-thread speed for total throughput, which is how NVIDIA's CUDA guide describes the difference."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can the cells of a matrix product be computed in any order, or all at once?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each output cell is its own dot product, and no cell reads another cell's result"
+        },
+        {
+          "id": "b",
+          "text": "The cells are stored in different memory banks, so reads and writes never conflict at all"
+        },
+        {
+          "id": "c",
+          "text": "The result is only approximate, so small differences from reordering the work do not matter"
+        },
+        {
+          "id": "d",
+          "text": "Matrix multiplication is commutative, so A times B equals B times A"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every cell of C needs only a row of A and a column of B. Nothing is shared except read-only inputs, which is why tiles can be given to different workers. Commutativity is a different (and false for matrices) property."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Program 1 the four 4x4 tiles of an 8x8 product were computed in the order [1, 3, 2, 0]. What did the program conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The answer differed slightly, which is why GPU results need floating-point tolerances"
+        },
+        {
+          "id": "b",
+          "text": "The tile order mattered, so tile 0 had to be computed first and the rest after it"
+        },
+        {
+          "id": "c",
+          "text": "The program could not finish until all four tiles had shared their partial results"
+        },
+        {
+          "id": "d",
+          "text": "The answer equalled the plain loop's, since no tile uses another tile's output"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The check printed True. Order independence is exactly the property that lets thousands of lanes work at once. Contrast the recurrence in the same program, where step 10 started from a wrong step-9 value gives 0.099668 instead of 0.893812."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A 1,000-step recurrence h = tanh(1.5h + 0.1) took 0.06 to 0.14 ms on the CPU and tens to hundreds of milliseconds on the laptop GPU. What is the best explanation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The GPU's tanh is less accurate, so it needs many more iterations to converge on the answer"
+        },
+        {
+          "id": "b",
+          "text": "Each step needs the previous one, so nothing runs in parallel and every step pays a launch"
+        },
+        {
+          "id": "c",
+          "text": "The CPU had cached the final answer from an earlier run, so it did not compute the steps"
+        },
+        {
+          "id": "d",
+          "text": "The GPU ran out of memory and quietly fell back to the CPU for most of the steps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It is a dependency chain of tiny operations. The GPU has no parallel work to exploit and pays launch cost for each kernel; the measured ratio ranged from 644x to 3,471x across runs, so only the direction is reliable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does a job's time on a processor have as its lower bound?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sum of operations / FLOP/s and bytes moved / bandwidth"
+        },
+        {
+          "id": "b",
+          "text": "The larger of operations / FLOP/s and bytes moved / bandwidth"
+        },
+        {
+          "id": "c",
+          "text": "Operations divided by the number of cores, whatever the memory does"
+        },
+        {
+          "id": "d",
+          "text": "Bytes moved divided by the clock frequency of the processor, whatever it computes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The math units and the memory system work at the same time, so the slower of the two sets the time. A job limited by the first term is compute-bound; by the second, memory-bound. This is the idea Lesson 03 turns into the roofline."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the difference between FLOPs and FLOP/s?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FLOPs is for 32-bit numbers and FLOP/s is for 16-bit numbers"
+        },
+        {
+          "id": "b",
+          "text": "FLOPs counts multiplications only; FLOP/s counts additions as well"
+        },
+        {
+          "id": "c",
+          "text": "They are the same quantity written two ways, one for CPUs and one for GPUs"
+        },
+        {
+          "id": "d",
+          "text": "FLOPs is a count of operations (work); FLOP/s is a rate (a chip's speed)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A matmul costs some number of FLOPs; a chip delivers some number of FLOP/s; dividing the first by the second gives seconds. Mixing them up is a common spreadsheet error."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Using about 6N operations per training token, roughly how many operations does training a 7-billion-parameter model on 10^12 tokens need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 4.2 x 10^22"
+        },
+        {
+          "id": "b",
+          "text": "About 1.4 x 10^22"
+        },
+        {
+          "id": "c",
+          "text": "About 7 x 10^21"
+        },
+        {
+          "id": "d",
+          "text": "About 4.2 x 10^12"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "6 x 7e9 x 1e12 = 4.2e22. The factor 6 is about 2N for the forward pass plus about 4N for the backward pass (Kaplan et al., 2020). 1.4e22 would be the 2N forward-only figure."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The lesson's budget program gives this laptop's GPU a 7B bf16 model. What does it print in the 'weights fit?' column and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "yes: the weights are 13.04 GiB and the GPU can swap the excess to CPU RAM automatically"
+        },
+        {
+          "id": "b",
+          "text": "yes: bf16 weights are 1 byte per parameter, so 7 GB fits in 6 GiB"
+        },
+        {
+          "id": "c",
+          "text": "NO: the weights are 13.04 GiB and the GPU reports 6,086 MiB"
+        },
+        {
+          "id": "d",
+          "text": "NO: the GPU lacks tensor cores that can read bf16 numbers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "7e9 parameters x 2 bytes = 14e9 bytes = 13.04 GiB, more than twice the card's 6,086 MiB. Nothing swaps automatically, and the weights alone already exceed the card before any cache or activations are counted."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Generating one token for one user needs every weight once. If the weights are 14 GB and the memory system moves 20.7 GB/s, what is the best-case speed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 20 tokens per second"
+        },
+        {
+          "id": "b",
+          "text": "About 0.15 tokens per second"
+        },
+        {
+          "id": "c",
+          "text": "About 1.5 tokens per second"
+        },
+        {
+          "id": "d",
+          "text": "About 14 tokens per second"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "20.7e9 / 14e9 = 1.48 tokens per second. It is a ceiling: it ignores the KV cache, launch overheads and everything else. Moving to 4-bit weights (3.5 GB) raises it to about 5.9."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Quantising a model to 4 bits changes which of these numbers in the budget table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 6ND training time, but not the decode ceiling or the weight size"
+        },
+        {
+          "id": "b",
+          "text": "The weight size and the decode ceiling, but not the 6ND training time"
+        },
+        {
+          "id": "c",
+          "text": "All three equally, each by a factor of four, since all depend on the weights' size"
+        },
+        {
+          "id": "d",
+          "text": "None of them, because quantisation changes only the accuracy of the answers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Decode at batch 1 is bytes-bound, so fewer bytes per weight raise the ceiling. The 6ND time counts operations, and the arithmetic is still done at 16 or 32 bits, so it does not move (the table shows the same 7,875 and 60 years)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "At n = 128 the GPU's 16-bit matmul reached only a few hundred GFLOP/s although it reached about 22,000 at larger sizes. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tensor cores only work on matrices larger than 1,000 by 1,000, below which they switch off"
+        },
+        {
+          "id": "b",
+          "text": "The GPU throttles its own clocks whenever the whole matrix fits inside its cache"
+        },
+        {
+          "id": "c",
+          "text": "Float16 numbers cannot represent the entries of matrices as large as 128 by 128"
+        },
+        {
+          "id": "d",
+          "text": "The product is just 4.2 million operations: launch costs dominate and lanes sit idle"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A GPU needs a large amount of independent work per launch. At n = 128 the kernel does little work and the cost of starting and finishing it is a large part of the time. By n = 512 the same GPU reaches several TFLOP/s."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the table the 16-thread CPU column was sometimes far below the 1-thread column (6 against 35 GFLOP/s at n = 2048). What is the most likely reason?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Other jobs kept cores busy, so threads wait on descheduled ones"
+        },
+        {
+          "id": "b",
+          "text": "Sixteen threads always make matmuls slower, because they contend for the tensor cores"
+        },
+        {
+          "id": "c",
+          "text": "The CPU lowers its arithmetic precision whenever more threads are running at once"
+        },
+        {
+          "id": "d",
+          "text": "PyTorch limits every matmul to one thread unless the GPU is idle at that moment"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "This is thread oversubscription on a shared machine: the CPU was 70 to 90% busy with other work in every run. The 1-thread column was steady. The lesson's table is therefore what a loaded CPU delivers, not its peak."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The pure-Python loop took about 518 ms for a 128x128 product and NumPy's A @ B took 0.2 ms on the same CPU. What does the roughly 2,365x ratio show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How much is interpreter overhead and vector code; it is no GPU measurement"
+        },
+        {
+          "id": "b",
+          "text": "That a GPU is roughly 2,000 times faster than a CPU at matrix multiplication"
+        },
+        {
+          "id": "c",
+          "text": "That NumPy automatically runs its matrix products on the GPU when one is present"
+        },
+        {
+          "id": "d",
+          "text": "That a floating-point addition is about 2,000 times slower in Python than it is in C"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "All three versions ran on the same CPU. The factor comes from removing interpreter overhead and using optimised multi-core vector code, which illustrates data-parallel execution but says nothing about a GPU's ratio."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The lesson measured CPU-to-GPU copies at 4.7 GB/s from ordinary memory and 11.7 GB/s from pinned memory, against about 200 GB/s inside the GPU. What follows for a model that does not fit in VRAM?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: the link is fast enough that the amount of VRAM no longer matters for serving"
+        },
+        {
+          "id": "b",
+          "text": "Pinned memory makes the link about as fast as the GPU's own memory, so offloading is cheap"
+        },
+        {
+          "id": "c",
+          "text": "Streaming weights per token over the link is slow, so they should cross once"
+        },
+        {
+          "id": "d",
+          "text": "Keep the model in CPU memory and copy each layer to the GPU once per token as needed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At 11.7 GB/s a 14 GB model takes about 1.2 s to move, and doing it for every token would cost that much again per token. Pinned memory helped (11.7 versus 4.7) but is still more than 15 times slower than the GPU's own memory."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A vendor page lists '1,979 TFLOPS BF16' for an H100 SXM with an asterisk. What should you plan with for dense models?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,979 TFLOPS, since the asterisk only marks a boost clock and the rate is sustained"
+        },
+        {
+          "id": "b",
+          "text": "About 989: the asterisk means 'with sparsity', twice the dense figure"
+        },
+        {
+          "id": "c",
+          "text": "About 3,958 TFLOPS, since BF16 runs at twice the rate of FP16 on this chip"
+        },
+        {
+          "id": "d",
+          "text": "About 67 TFLOPS, since the dense tensor rate equals the FP32 non-tensor rate"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The NVIDIA H100 page footnotes the tensor-core rows 'With sparsity'. The A100 datasheet and the Hopper white paper both list the sparse figure as exactly twice the dense one, so dense BF16 is about 989 TFLOPS. 67 TFLOPS is the FP32 (non-tensor) rate."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "PyTorch's FLOP counter measured 268,959,744 operations per token for SmolLM2-135M with fused attention, against 2N = 269,030,016. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 2N rule is wrong by about 3% for small models, and it should use 3N"
+        },
+        {
+          "id": "b",
+          "text": "The model really has 2N parameters, because its input and output matrices are separate"
+        },
+        {
+          "id": "c",
+          "text": "FLOP counters cannot be trusted below one billion parameters because of rounding in the counter"
+        },
+        {
+          "id": "d",
+          "text": "2N matches the weights' matmul work to within 0.03% when attention scores are not counted"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The ratio was 0.9997. With the eager attention implementation the counter also saw the score matmuls and reported 1.0326 times 2N, the difference being the context-length-dependent attention term minus the 70,272 operations 2N charges for norm weights."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Where does the factor 6 in 6N per training token come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two operations per weight, times three layers in each transformer block"
+        },
+        {
+          "id": "b",
+          "text": "Six bytes per weight: two for the weight, two for the gradient and two for the optimizer"
+        },
+        {
+          "id": "c",
+          "text": "Six passes over the training data in every epoch, one per attention head group"
+        },
+        {
+          "id": "d",
+          "text": "About 2N for the forward pass plus about 4N for the backward pass"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The backward pass computes a gradient with respect to the activations and one with respect to the weights, each about the cost of the forward pass. Six bytes per weight is a different (and incorrect) count of memory; training memory is a later lesson."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A request path has parsing, routing, tokenisation, a vector lookup and a language-model call. Where should each stage run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Branchy, small stages on the CPU; the model's matrix work on the GPU"
+        },
+        {
+          "id": "b",
+          "text": "Everything on the GPU, because it has far more cores than the CPU does"
+        },
+        {
+          "id": "c",
+          "text": "Everything on the CPU, because the GPU's memory is a separate address space"
+        },
+        {
+          "id": "d",
+          "text": "The model on the CPU and the small stages on the GPU, to balance the load between them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Serial, branchy, latency-sensitive work is what CPUs are built for; the 1,000-step chain ran hundreds of times slower on the GPU. The large independent matrix work belongs on the GPU. Hops between them cross a slow link, so keep them few."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "A teammate says a GPU's CUDA cores are just CPU cores in larger numbers. Is that right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes: each CUDA core is a full CPU core with its own cache and a branch predictor of its own"
+        },
+        {
+          "id": "b",
+          "text": "Yes, except that CUDA cores only run integer instructions, and tensor cores do floats"
+        },
+        {
+          "id": "c",
+          "text": "No: a CUDA core is one FP32 lane sharing an instruction stream with other lanes"
+        },
+        {
+          "id": "d",
+          "text": "No: CUDA cores are the units of the GPU that handle memory traffic, not arithmetic"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "This laptop's GPU has 14 multiprocessors of 128 FP32 lanes each (1,792 'cores'). The lanes do not fetch and decode their own instruction streams the way a CPU core does, so core counts from the two families cannot be compared."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "The lesson's single-thread CPU against GPU loop found the GPU ahead from n = 128 but behind at n = 64. What is the right conclusion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GPUs are always faster than CPUs as soon as a CUDA driver has been installed"
+        },
+        {
+          "id": "b",
+          "text": "Below some size a GPU matmul does not pay, and you can measure it on your machine"
+        },
+        {
+          "id": "c",
+          "text": "The crossover size is a fixed property of the GPU model and is the same on every machine"
+        },
+        {
+          "id": "d",
+          "text": "The CPU is faster whenever n is a power of two, because of cache line alignment"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At n = 64 the CPU thread did 38.8 GFLOP/s against the GPU's 20.8; at n = 128 it was 69.9 against 170.5. The crossover depends on both processors and on how the library launches work, so measure it rather than quoting one."
+    }
+  ]
+}
