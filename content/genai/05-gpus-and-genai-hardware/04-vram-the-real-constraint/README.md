@@ -1,864 +1,593 @@
-# Module 04: VRAM: The Real Constraint
+# VRAM: The Real Constraint
 
-> **Prerequisites:** [Module 03: Memory Hierarchy and Bandwidth](../03-memory-hierarchy-and-bandwidth/README.md), [Track 02: Transformer Architecture](../../02-transformer-architecture/README.md)  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** AI Backend Engineers, ML Infrastructure Engineers, Systems Architects
+> **Difficulty**: Intermediate | **Estimated Time**: 65m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of GPU Memory Capacity**  
-> Running out of compute makes a GPU job slower; running out of VRAM makes it fail. Everything that must be resident at the same moment (weights, plus gradients and optimizer states in training, plus activations or the KV cache, plus runtime overhead) has to fit inside one fixed-size pool, so capacity is almost always the first hardware wall you hit.
+> **The Golden Rule of GPU Memory Capacity:** Running short of compute makes a job slower; running short of VRAM makes it **fail**. Everything that must be present at the same moment, the **weights**, plus the **gradients and optimizer states** in training, plus the **activations** or the **KV cache**, plus **runtime overhead**, has to fit in one fixed-size pool. Weights are the floor, not the total: in the measurements below the optimizer's first step added two more copies of the model, and the KV cache of a modest server was as large as the weights. When a job dies, *where* it died names the category that ran out.
 
 ---
 
-## 1. Visual Mental Models & Architecture
+## 1. The question this lesson answers
 
-Every later hardware decision (which GPU, how many cards, whether to quantize, how many users one GPU can serve) is a memory capacity decision first and a speed decision second. You are in Track 05, GPUs & GenAI Hardware: [Module 03](../03-memory-hierarchy-and-bandwidth/README.md) explained how *fast* data moves between a GPU's memory levels; this module is about how *much* fits, and the next module turns these categories into exact formulas.
+[Lesson 03](../03-memory-hierarchy-and-bandwidth/README.md) explained how *fast* data moves between a GPU's memory levels. This lesson is about how *much* fits. Every later decision, which GPU, how many cards, whether to quantise, how many users one GPU can serve, is a capacity decision first and a speed decision second. The question is: **what exactly occupies GPU memory during inference and training, which parts grow with the work, and how do I read a memory failure?**
 
-After this module, you will be able to:
-- Name the six things that occupy GPU memory and identify which exist in inference, which in training, and which grow with batch size and sequence length.
-- Explain why running out of VRAM kills a job instead of slowing it down.
-- Read an out-of-memory (OOM) error as a forensic clue about *which* memory category ran out.
-- Pick an optimization lever (precision, batch, context, checkpointing, offload, parallelism) and state what it costs.
+After this lesson you will be able to:
 
-**Fixed Model Footprint (Weights, Gradients, Optimizer States)**
+- name the six things that occupy GPU memory and say which exist in inference, which in training, and which grow with batch size and sequence length;
+- measure them on a real model with PyTorch's counters: weights, gradients, optimizer states, activations, the KV cache;
+- explain why the optimizer's memory appears only at the first `optimizer.step()` and why activation checkpointing trades time for memory;
+- read an out-of-memory error as a forensic clue, and explain why `nvidia-smi` and PyTorch report different numbers;
+- pick the lever (precision, batch, context, checkpointing, offload, parallelism) that shrinks the category that is too big, and say what it costs.
 
-```mermaid
-flowchart LR
-    Pool["GPU VRAM Pool<br/>(24–94 GB)"] --> Fixed["Fixed Model<br/>Footprint"]
-    Fixed --> W["1. Weights<br/>(Inference & Training)"]
-    Fixed --> G["2. Gradients<br/>(Training Only)"]
-    Fixed --> O["3. Optimizer States<br/>(Training Only)"]
-```
+The next lesson turns each category into an exact formula. This one measures them first, because a formula you have never seen agree with a counter is easy to misapply.
 
-**Variable Workload & Runtime Overhead**
-
-```mermaid
-flowchart LR
-    Pool2["VRAM Pool<br/>(24–94 GB)"] --> Variable["Variable<br/>Footprint"]
-    Pool2 --> Overhead["Runtime<br/>Overhead"]
-    Variable --> A["4. Activations<br/>(Batch x Seq x L)"]
-    Variable --> K["5. KV Cache<br/>(Per Token)"]
-    Overhead --> C["6. CUDA Context,<br/>Frag."]
-```
-
-When an out-of-memory crash occurs, the phase where the process died pinpoints the exact pool that overflowed:
-
-**OOM Forensics: Load, Forward, and Backward**
-
-```mermaid
-flowchart LR
-    Phase1{"Where did<br/>OOM occur?"} -->|"Model load"| Load["Weights too large<br/>(Quantize or shard)"]
-    Phase1 -->|"First fwd /<br/>long prompt"| Fwd["Activations or prompt KV<br/>(Lower batch / FlashAttn)"]
-    Phase1 -->|"Backward pass"| Bwd["Gradients + activations<br/>(Act. checkpointing)"]
-```
-
-**OOM Forensics: Optimizer, Serving, and Long-Run**
-
-```mermaid
-flowchart LR
-    Phase2{"Where did<br/>OOM occur?"} -->|"First step()"| Opt["Lazy Adam m & v<br/>(LoRA or ZeRO)"]
-    Phase2 -->|"Serving load"| Srv["KV cache growth<br/>(Cap conc. / quantize KV)"]
-    Phase2 -->|"Hours later"| Leak["Fragmentation / leak<br/>(expandable_segments)"]
-```
-
-### Capacity Ledger Across Workloads (ASCII Reference)
-
-The same 7B-class model under four workloads, drawn from Listing 1 below. One character is about 2 GiB (`W` weights, `G` gradients, `O` optimizer states, `K` KV cache, `H` overhead). Activations are omitted because they depend on batch and sequence length.
-
-```text
-                      24 GiB card                 80 GiB card
-                                ▼                           ▼
-                    ············│···························│···············
- serve x1,  FP16    WWWWWWKH   17.6 GiB
- serve x16, FP16    WWWWWWKKKKKKKKKKKKKKKKH   47.6 GiB
- serve x16, INT4    WWKKKKKKKKKKKKKKKKH   35.9 GiB
- train, mixed Adam  WWWWWWGGGGGGOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO   104.3 GiB + activations
-```
-
-And the forensic triage map when an OOM appears:
-
-```text
- where did it die?                         most likely category
- ─────────────────────────────────────     ─────────────────────────────────
- while loading the model             ───►  weights (too big, or loaded in a wider format)
- first forward / first long prompt   ───►  activations or prompt KV cache
- inside backward()                   ───►  gradients + activations held so far
- at the first optimizer.step()       ───►  optimizer states
- in a server, only under load        ───►  KV cache growing with users x length
- later, after hours, in a loop       ───►  fragmentation / memory leak (steady growth in memory_reserved)
-```
+**What was measured.** Specifications were read from vendor documents on 2026-12-24 (named where used). Measurements ran on one **shared** laptop (Intel Core Ultra 7 255H, 32 GiB RAM, **NVIDIA RTX PRO 500 Blackwell Generation Laptop GPU** with 6,086 MiB of VRAM as the driver reports it, PyTorch 2.14.1 with CUDA 13.0, transformers 5.27.1, Windows) while other jobs held between 0.6 and 5.2 GiB of its VRAM; each program prints what was already in use. The models are real but small, SmolLM2-135M and SmolLM2-360M, because a 6 GiB card cannot hold a large one: the accounting is identical at any size, only the numbers change.
 
 ---
 
-## 2. Core Mechanics & Systematic Reference Matrices
+## 2. Visual Mental Models: Six Things in One Pool
 
-### Why You Hit the Memory Wall Before the Compute Wall
+Six categories occupy VRAM. Three are fixed by the model, two vary with the work, and one is the runtime's own:
 
-A compute shortage is a *soft* limit. If a GPU has half the arithmetic throughput you wanted, the same program runs in twice the time. A memory shortage is a *hard* limit. If the program asks for one more byte than the card has, the allocation fails and the process stops. There is no "run at half memory" mode.
+```mermaid
+flowchart TD
+    P["VRAM: one fixed-size pool"] --> F["Fixed by the model: weights, gradients (training), optimizer states (training)"]
+    P --> V["Vary with the work: activations (training), KV cache (inference)"]
+    P --> O["Runtime: CUDA context, kernel workspaces, allocator slack"]
+```
 
-Three facts make the hard limit bite early:
+1. **Weights.** Parameters x bytes per parameter. Always present, independent of batch and sequence.
+2. **Gradients.** Training only: one per trainable parameter, produced by `backward()` and consumed by the optimizer. Frozen parameters (the base model under LoRA) have none.
+3. **Optimizer states.** Training only. Adam keeps two extra numbers per parameter, a running average of the gradient and of its square. In the ZeRO paper's accounting for mixed-precision Adam the optimizer states are 12 of the 16 bytes per parameter.
+4. **Activations.** Training: the intermediate results of the forward pass that backward needs, kept for every layer until backward reaches them; they scale with batch x sequence x layers. Inference: nothing has to be kept, so only a couple of working buffers are alive at once.
+5. **KV cache.** Inference of autoregressive models: the attention keys and values of every earlier token, stored to avoid recomputing them. It grows while the model generates. In the vLLM paper's example (a 13B model on a 40 GB A100) about 65% of memory is weights and close to 30% is this dynamic request state.
+6. **Runtime overhead and fragmentation.** The CUDA context, workspaces, and the framework's caching allocator, which holds on to freed blocks. The hardest category to predict, so plans always add a margin.
 
-1. **Weights must be resident.** Every forward pass reads every weight. Parking them in CPU RAM and fetching on demand crosses a far slower link than the GPU's own memory (the numbers are in Module 03), so in practice the weights live on the card.
-2. **Memory per model grows faster than memory per card.** A 7-billion-parameter model in 16-bit numbers is about 13 GiB of weights alone (Module 05 does the arithmetic). The cards below hold between 24 and 94 GB.
-3. **Training multiplies the footprint.** Gradients, optimizer states, and activations come on top of the weights (Listing 1 below puts a number on it).
-
-| Card | GPU Memory | Source (Checked Oct 2026) |
-| :--- | :--- | :--- |
-| **GeForce RTX 4090** | 24 GB GDDR6X | [NVIDIA product page](https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4090/) |
-| **A100** | 40 GB (HBM2) or 80 GB (HBM2e) | [NVIDIA A100 datasheet](https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf) |
-| **H100** | 80 GB (SXM) or 94 GB (NVL) | [NVIDIA H100 page](https://www.nvidia.com/en-us/data-center/h100/) |
-
-These are marketed capacities; the usable amount on a real card is a little lower because the driver and runtime take their share first. Specs change with each hardware generation, so treat the table as an illustration of scale and check the vendor page before you buy or rent.
-
-### The Six Things That Live in VRAM
-
-1. **Weights.** The model's parameters. Always present. Size = number of parameters $\times$ bytes per parameter. Does not change with batch size or sequence length.
-2. **Gradients.** Training only. One gradient per trainable parameter, produced by the backward pass and consumed by the optimizer. Frozen parameters (for example, the base model under [LoRA](../../04-training-fine-tuning-and-alignment/12-lora-low-rank-adaptation/README.md)) have none.
-3. **Optimizer states.** Training only. The Adam optimizer keeps two extra numbers per parameter (a running average of the gradient and of its square), and mixed-precision training adds a full-precision master copy of the weights (Module 07). The ZeRO paper observes that, among the parameter-sized tensors, the optimizer states usually consume the most memory.
-4. **Activations.** Training: the intermediate results of the forward pass that the backward pass needs, kept for *every layer* until backward reaches them. They scale with $\text{batch} \times \text{sequence length} \times \text{layers}$. Inference: nothing needs to be kept, so only a couple of working buffers are alive at once (Listing 2 measures the difference).
-5. **KV cache.** Inference of autoregressive models. To produce each new token the model needs the attention keys and values of all earlier tokens; storing them avoids recomputing them. The cache scales with $\text{batch} \times \text{sequence length} \times \text{layers}$ and *grows while the model generates*. In the vLLM paper's example (a 13B model on a 40 GB A100), roughly 65% of memory is weights and close to 30% is this dynamic request state.
-6. **Runtime overhead and fragmentation.** The CUDA context, temporary workspace buffers for kernels, and the framework's caching allocator, which holds on to freed blocks and can leave unusable gaps between live ones. This category is the hardest to predict, which is why capacity planning always adds a margin.
-
-> [!NOTE]
-> **Fixed Cost vs. Variable Cost**  
-> Weights, gradients, and optimizer states are *fixed* by the model: they decide whether the model fits at all. Activations and the KV cache are *variable* with the work: $\text{batch} \times \text{tokens}$ decides how much you can do per GPU. When someone says "it fits but I can't raise the batch size," the fixed costs are eating the pool and leaving no room for the variable ones.
-
-| Category | Inference | Training | Grows With |
+| Category | Inference | Training | Grows with |
 | :--- | :--- | :--- | :--- |
-| **Weights** | Yes | Yes | Parameters $\times$ bytes per parameter |
-| **Gradients** | No | Yes | Trainable parameters |
-| **Optimizer states** | No | Yes | Trainable parameters |
-| **Activations** | Transient only | Yes, all layers kept | Batch $\times$ sequence $\times$ layers |
-| **KV cache** | Yes | No | Batch $\times$ sequence $\times$ layers (and KV width) |
-| **Overhead / fragmentation** | Yes | Yes | Roughly fixed, plus allocator behavior |
+| Weights | yes | yes | parameters x bytes per parameter |
+| Gradients | no | yes | trainable parameters |
+| Optimizer states | no | yes | trainable parameters (and the optimizer) |
+| Activations | transient only | yes, all layers kept | batch x sequence x layers |
+| KV cache | yes | no | batch x sequence x layers x KV width |
+| Overhead | yes | yes | roughly fixed, plus allocator behaviour |
 
-### What "Out of Memory" Actually Means
+**Fixed against variable.** Weights, gradients and optimizer states decide *whether the model fits at all*. Activations and the KV cache decide *how much work you can do per GPU*. "It fits but I cannot raise the batch size" means the fixed costs are eating the pool.
 
-PyTorch raises `torch.cuda.OutOfMemoryError` when its allocator asks CUDA for a block and cannot get one. Three things are worth knowing about that moment:
+### Reading an out-of-memory error
 
-- **The failing request is the last straw, not the culprit.** The error names the allocation that did not fit, but the memory was already taken by everything allocated earlier. *When* it fails is the clue:
-  - During model load: the weights themselves are too big (check the precision they are loaded in).
-  - On the first forward pass or the first larger batch: activations (training) or the prompt's KV cache (inference).
-  - In the backward pass: gradients plus the activations still held.
-  - At the first optimizer step: optimizer states. PyTorch's built-in optimizers typically create their state tensors lazily on the first `step()`, so a job that survives forward and backward and then dies there is often a sign that optimizer states did not fit.
-  - In a server, after minutes or hours of fine behavior: the KV cache grew as requests arrived or lengthened.
-- **"Free" and "reserved" are different.** PyTorch uses a caching allocator: memory it has finished with stays reserved so the next allocation is fast. The PyTorch documentation notes that this unused-but-cached memory still shows as used in `nvidia-smi`; `memory_allocated()` reports bytes occupied by tensors and `memory_reserved()` reports what the allocator is holding.
-- **Fragmentation can fail an allocation that "should" fit.** The PyTorch documentation describes how a workload whose batch size changes slightly from step to step leaves slivers of unusable free memory inside existing segments; its `expandable_segments` allocator option exists to reduce this. Some GPU memory is also taken outside PyTorch's allocator entirely (the docs name NCCL, the multi-GPU communication library, as an example), so PyTorch's own counters can sit below what `nvidia-smi` reports.
+PyTorch raises `torch.cuda.OutOfMemoryError` when its allocator asks the driver for a block and cannot get one. The failing request is the last straw, not the culprit; the memory was taken by everything allocated earlier. So *when* it fails is the clue:
 
-> [!WARNING]
-> **"The model is 14 GB and the card has 24 GB, so it fits."**  
-> Weights are the floor, not the total. Add the KV cache for the number of users and context length you want, add overhead, and for training multiply by roughly 8 or more (Module 05 derives the exact 16-byte-per-parameter factor).
+```mermaid
+flowchart TD
+    A["Where did the job die?"] --> B["While loading: weights too big, or loaded wider than expected"]
+    A --> C["First forward or first long prompt: activations or the prompt's KV cache"]
+    A --> D["Inside backward: gradients plus the activations still held"]
+```
 
-### The Optimization Levers & Trade-Off Matrix
+```mermaid
+flowchart TD
+    E["Where did the job die?"] --> F["At the first optimizer.step(): optimizer states, created on that call"]
+    E --> G["In a server, only under load: KV cache growing with users x length"]
+    E --> H["Hours later in a loop: fragmentation, or something keeping tensors alive"]
+```
 
-Once you know which category is too big, you know which lever to pull. Every lever trades memory against another resource:
-
-| Lever | What It Shrinks | What It Costs |
-| :--- | :--- | :--- |
-| **Lower-precision weights (FP16 to INT8 to INT4)** | Weights (and the KV cache, if quantized too) | Some accuracy; needs kernel support. See [Module 06](../06-numeric-formats-fp32-fp16-bf16/README.md) and [Track 04 quantization](../../04-training-fine-tuning-and-alignment/15-quantization-int8-int4-gguf/README.md) |
-| **Smaller batch** | Activations, KV cache | Fewer sequences processed at once, so lower throughput |
-| **Shorter context** | KV cache, activations | Less history the model can attend to |
-| **Activation checkpointing** | Activations | Recomputes part of the forward pass (the ZeRO paper cites about 33% extra compute); see Module 05 |
-| **Freeze most parameters (LoRA)** | Gradients, optimizer states | Limits what can be learned; see [Module 12](../../04-training-fine-tuning-and-alignment/12-lora-low-rank-adaptation/README.md) of Track 04 |
-| **Memory-efficient attention kernels** | Attention-score activations | None in the result; see [Module 08](../08-flashattention-and-memory-efficient-kernels/README.md) |
-| **Offload to CPU RAM or disk** | Weights, optimizer states | Much slower, because data now crosses a slower link (Module 03) |
-| **Parallelism across GPUs** | Each GPU's share of everything | More GPUs plus communication; see Modules 09 to 11 |
-| **A bigger or more numerous GPU** | Everything | Money; see Modules 12 and 13 |
-
-The cheapest levers (in quality and in money) are the ones that remove waste: a lower-precision format that does not hurt accuracy, or a kernel that computes the same result with less scratch memory. The expensive ones change what the system can do: shorter context, smaller batch, or slower CPU offload.
+**Reserved is not used.** PyTorch uses a caching allocator: memory it has finished with stays reserved for the next allocation. The PyTorch documentation says "the unused memory managed by the allocator will still show as if used in nvidia-smi", that `memory_allocated()` and `memory_reserved()` report the tensors' bytes and the allocator's bytes respectively, and that `empty_cache()` releases only unused cached memory. Section 5 shows the three counters moving.
 
 ---
 
-## 3. Production War Story: Incident Post-Mortem
-
-### Silent KV Cache & Allocator Fragmentation Cascade in Multi-Tenant Chat Serving
-
-- **Severity:** SEV-1 (Complete Multi-Tenant Inference Outage)
-- **Time to Detect:** 3 hours 40 minutes (gradual tail latency spike followed by full pod crash-loop)
-- **Time to Resolve:** 52 minutes
-- **Impact:** All 8 enterprise inference replicas running on A100-40GB GPUs entered `CrashLoopBackOff` during peak business hours, dropping 14,200 active chat sessions and incurring ~\$18,500 in SLA credits and emergency cluster failover costs.
-
-#### What Happened
-
-An AI backend team deployed a 13B-parameter FP16 chat model (~24.2 GiB of weights) onto A100-40GB nodes. Load testing in staging had passed cleanly with `batch=1` and short 512-token prompts, showing ~28 GiB used in `nvidia-smi` and leaving ~12 GiB untouched.
-
-During afternoon traffic, enterprise users uploaded long 4K–6K token documents simultaneously (`batch=8` concurrent requests of mixed sequence lengths). The dynamic KV cache expanded by ~11 GiB while variable-shape prefill attention buffers allocated and freed uneven tensor slabs inside PyTorch's CUDA caching allocator. Even though `nvidia-smi` reported 39.2 GiB used out of 40 GB (seemingly leaving ~800 MiB "free") and `torch.cuda.memory_allocated()` showed only 35.4 GiB live, a 640 MiB KV allocation threw `torch.cuda.OutOfMemoryError` because the remaining cached segments were fragmented into slivers smaller than 640 MiB.
-
-#### The Failure Sequence Diagram
-
-**Step 1: Fixed Baseline & Prefill Slabs**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Sched as Batch Scheduler
-    participant Alloc as CUDA Allocator
-    participant VRAM as A100 40GB VRAM
-
-    Note over VRAM: 24.2 GiB Weights + 2.6 GiB CUDA Context fixed
-    Sched->>Alloc: Burst of 8 x 6K-token prefill prompts
-    Alloc->>VRAM: Reserve contiguous 2 GiB & 1 GiB slabs
-```
-
-**Step 2: Fragmentation OOM Under KV Growth**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Sched as Batch Scheduler
-    participant Alloc as CUDA Allocator
-    participant VRAM as A100 40GB VRAM
-
-    loop Decode Arrivals & Completions
-        Sched->>Alloc: Request 512 MiB KV expansion block
-        Alloc->>VRAM: Cached slivers cannot fit 512 MiB contiguous
-    end
-    Alloc-->>Sched: OutOfMemoryError (3.1 GiB trapped) -> HTTP 503
-```
-
-#### Root Cause Analysis
-
-1. **Weights-Only Sizing Fallacy:** Capacity planning checked only `weights < 40 GB` (24.2 GiB < 40 GB) without budgeting variable KV cache (`concurrency * seq_len`) or PyTorch/NCCL runtime overhead.
-2. **Unbounded Concurrency & Variable Tensor Shapes:** Varying prompt lengths allocated non-uniform prefill scratch buffers, fragmenting the caching allocator's segment pool until contiguous allocations failed.
-
-#### The Fix & Architectural Hardening
-
-1. **Paged KV Cache & Fixed Block Sizing:** Migrated serving to a PagedAttention engine ([Kwon et al., 2023](https://arxiv.org/abs/2309.06180)) that allocates KV cache in uniform fixed-size blocks, eliminating external fragmentation.
-2. **Expandable Segments Allocator:** Enabled `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` for custom PyTorch workers so virtual address reservations map non-contiguous physical pages cleanly.
-3. **Admission Control From Exact KV Budget:** Enforced hard max concurrent token limits computed from `(VRAM_usable - weights * 1.2) / kv_bytes_per_token`, leaving a mandatory 15% safety margin for CUDA workspaces and NCCL buffers.
-
----
-
-## 4. Verified Python Experiments
-
-All numbers below come from running the listings with Python 3.13 and numpy 2.4. No GPU is involved: a byte is a byte whether it sits in VRAM or in CPU RAM, so counting bytes on the CPU shows the same accounting.
-
-### Listing 1: A Ledger of the Six Categories
-
-This is a table of byte counts. The KV-cache-per-token figure (`512 * 1024`) is the value for a Llama-2-7B-shaped model in FP16, taken as given here; Module 05 derives it. The overhead line uses a rule of thumb from the Hugging Face Accelerate documentation (inference needs up to about 20% more than the loaded weights, a figure they attribute to EleutherAI). Activations are marked `n/a` because they depend on $\text{batch} \times \text{sequence}$ and are measured in Listing 2.
-
-```python
-import numpy as np
-
-GIB = 1024 ** 3
-P = 7e9                          # a "7B-class" model; the exact count does not change the picture
-KV_PER_TOKEN = 512 * 1024        # bytes of KV cache per token: Llama-2-7B-shaped, FP16 (module 05 derives it)
-OVERHEAD = 0.20                  # runtime overhead as a fraction of the weights: a rule of thumb, see text
-
-categories = ["weights", "gradients", "optimizer states", "KV cache", "activations", "runtime overhead"]
-scenarios = ["serve x1", "serve x16", "serve x16", "train"]
-details   = ["FP16", "FP16", "INT4", "mixed Adam"]
-nan = np.nan
-
-# rows = categories, columns = scenarios, bytes. NaN = depends on batch x sequence; not counted here.
-table = np.array([
-    [2 * P,            2 * P,             0.5 * P,           2 * P ],   # weights: 2 B (FP16), 0.5 B (INT4), 16-bit copy in training
-    [0,                0,                 0,                 2 * P ],   # gradients, 16-bit
-    [0,                0,                 0,                 12 * P],   # fp32 master copy + Adam m + Adam v = 4 + 4 + 4 B
-    [KV_PER_TOKEN * 4096 * 1, KV_PER_TOKEN * 4096 * 16, KV_PER_TOKEN * 4096 * 16, 0],   # 4096-token contexts
-    [nan,              nan,               nan,               nan   ],   # activations: measured in the next listing
-    [OVERHEAD * 2 * P, OVERHEAD * 2 * P,  OVERHEAD * 0.5 * P, nan  ],
-])
-total = np.nansum(table, axis=0)
-
-print(f"{'GiB':18s}" + "".join(f"{s:>12s}" for s in scenarios))
-print(f"{'':18s}" + "".join(f"{d:>12s}" for d in details))
-for name, row in zip(categories, table / GIB):
-    print(f"{name:18s}" + "".join(f"{'n/a' if np.isnan(v) else f'{v:.1f}':>12s}" for v in row))
-print(f"{'counted total':18s}" + "".join(f"{v / GIB:12.1f}" for v in total))
-for budget in (24, 80):
-    print(f"{f'fits in {budget} GiB?':18s}" + "".join(f"{'yes' if v / GIB <= budget else 'NO':>12s}" for v in total))
-```
-
-**Output:**
-
-```text
-GiB                   serve x1   serve x16   serve x16       train
-                          FP16        FP16        INT4  mixed Adam
-weights                   13.0        13.0         3.3        13.0
-gradients                  0.0         0.0         0.0        13.0
-optimizer states           0.0         0.0         0.0        78.2
-KV cache                   2.0        32.0        32.0         0.0
-activations                n/a         n/a         n/a         n/a
-runtime overhead           2.6         2.6         0.7         n/a
-counted total             17.6        47.6        35.9       104.3
-fits in 24 GiB?            yes          NO          NO          NO
-fits in 80 GiB?            yes         yes         yes          NO
-```
+## 3. Worked Example: Why 4-bit Weights Did Not Let Sixteen Users In
 
 > [!NOTE]
-> **Read the table column by column:** One user on a 24 GiB card fits with room to spare. Sixteen users: the weights did not change, but the KV cache went from 2 GiB to 32 GiB and the 24 GiB card is out. Quantizing the weights to INT4 (third column) saved about 10 GiB but did nothing for the 32 GiB cache, so it still does not fit. Training the same model: gradients and optimizer states add up to seven times the 16-bit weights, bringing the total to 104 GiB before a single activation is counted, which does not fit even an 80 GiB card.
+> **A constructed planning exercise, not a real incident.** The users (16 concurrent sequences of 4,096 tokens) and the models are assumptions chosen to show where the bytes go. The bytes per token come from each model's real `config.json`. The program in Section 4 prints the table; it is a ledger of formulas, and Section 5 checks the formulas against counters.
 
-The INT4 column uses 0.5 bytes per parameter. Real 4-bit formats also store scale factors, so their true size is a little larger; Track 04's quantization module covers that.
+**Setup.** Someone wants to serve Llama 3 8B on one card and reasons: "8 billion parameters in 16 bits is 15 GiB, too big, so quantise to 4 bits and it will fit." Check each step with the ledger.
 
-### Listing 2: Activations Scale With the Work, Weights Do Not
+| Scenario | Weights | KV cache | Counted total | Fits 6,086 MiB? | Fits 80 GiB? |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 8B in bf16, 1 user x 4,096 tokens | 15,317 MiB | 512 MiB | 15,829 MiB | NO | yes |
+| 8B 4-bit, 1 user x 4,096 | 3,829 MiB | 512 MiB | 4,341 MiB | yes | yes |
+| 8B 4-bit, 16 users x 4,096 | 3,829 MiB | 8,192 MiB | 12,021 MiB | **NO** | yes |
 
-A toy stack of 8 dense layers (width 512, FP32) run on `tokens` rows. "Train" keeps each layer's input for the backward pass, as training must. "Infer" keeps only what the current layer needs: its input and its output. The sizes are the real `nbytes` of the real arrays.
+Two bounds are visible. **Quantising the weights to 4 bits** cut them from 15,317 to 3,829 MiB and made one user fit on the 6 GiB card. **Sixteen users** then cost 16 times the KV cache: 8,192 MiB, which is twice the 4-bit weights. The cache does not care how the weights are stored (here it is held in 16 bits: 131,072 bytes per token, from 32 layers, 8 key/value heads, head dimension 128). To serve sixteen users on that card the lever is the cache (shorter context, fewer users, a quantised cache, a model with fewer key/value heads), not the weights.
+
+The same ledger on the *training* side says why people are surprised: full fine-tuning of the 8B model with mixed-precision Adam has 15,317 MiB of weights but 15,317 of gradients and 91,899 of optimizer state, a counted total of 122,532 MiB before one activation: about 8 times the weights, and over the 80 GiB of a large card. It is training, not serving, that is the capacity problem.
+
+**What the ledger does not count.** The "n/a" rows are activations and overhead, which depend on the work and the runtime, never zero. Treat "yes" as "might fit" and leave headroom.
+
+---
+
+## 4. Runnable Python Example: A Six-Category Ledger
+
+This program uses only the standard library, so the Run button runs it in your browser. The parameter counts and bytes of KV cache per token are embedded: the SmolLM2 counts come from the model files used in Section 5, Llama 3 8B's from its safetensors index and `config.json`. It prints the ledger for six scenarios, whether each fits this laptop's 6,086 MiB and an 80 GiB card, and the triage table from Section 2.
 
 ```python
-import numpy as np
+MIB, GIB = 2**20, 2**30
 
-rng = np.random.default_rng(0)
-D, LAYERS = 512, 8                                   # width and depth of a toy stack of dense layers
-weights = [(rng.normal(size=(D, D)) / np.sqrt(D)).astype(np.float32) for _ in range(LAYERS)]
-weight_bytes = sum(w.nbytes for w in weights)
+# name: (parameters, KV-cache bytes per token in 16 bits). Parameter counts: SmolLM2 from the model files (lessons 00 and 04), Llama 3 8B from its safetensors index.
+# KV per token = 2 (K and V) x layers x kv_heads x head_dim x 2 bytes, from each model's config.json.
+MODELS = {
+    "SmolLM2-135M":  (134_515_008,   2 * 30 * 3 * 64 * 2),
+    "SmolLM2-360M":  (361_821_120,   2 * 32 * 5 * 64 * 2),
+    "Llama-3-8B":    (8_030_261_248, 2 * 32 * 8 * 128 * 2),
+}
+# (label, model, mode, bytes per weight, batch, context tokens); training rows use AdamW
+SCENARIOS = [
+    ("serve 360M 16x1024", "SmolLM2-360M", "infer", 2.0, 16, 1024),
+    ("serve 8B bf16 1x4096",    "Llama-3-8B",   "infer", 2.0, 1, 4096),
+    ("serve 8B 4bit 1x4096",   "Llama-3-8B",   "infer", 0.5, 1, 4096),
+    ("serve 8B 4bit 16x4k",  "Llama-3-8B",   "infer", 0.5, 16, 4096),
+    ("train 135M fp32",     "SmolLM2-135M", "train", 4.0, 0, 0),
+    ("train 8B mixed",      "Llama-3-8B",   "train", 2.0, 0, 0),
+]
 
-def forward(x, keep_for_backward):
-    """Run the stack. Training must keep every layer's input for the backward pass; inference may drop it."""
-    saved, peak_live = [], 0
-    for w in weights:
-        if keep_for_backward:
-            saved.append(x)                          # held until backward runs
-        y = np.maximum(x @ w, 0)
-        peak_live = max(peak_live, x.nbytes + y.nbytes)   # input and output are alive together
-        x = y
-    return sum(a.nbytes for a in saved), peak_live
+def ledger(model, mode, bpw, batch, ctx):
+    params, kv_tok = MODELS[model]
+    w = params * bpw
+    if mode == "infer":
+        return dict(weights=w, gradients=0, optimizer=0, kv=kv_tok * batch * ctx)
+    if bpw == 4.0:                                   # all float32: weights + gradients + Adam m + Adam v = 4 + 4 + 4 + 4 bytes
+        return dict(weights=w, gradients=params * 4, optimizer=params * 8, kv=0)
+    return dict(weights=w, gradients=params * 2, optimizer=params * 12, kv=0)      # 16-bit weights and grads + fp32 master copy + Adam m, v
 
-MIB = 1024 ** 2
-print(f"weights: {weight_bytes / MIB:.1f} MiB (same in every row)")
-print(f"{'tokens':>8s} {'train: saved acts':>19s} {'infer: peak live':>18s} {'saved / weights':>16s}")
-for tokens in (128, 1024, 4096, 16384):
-    x = rng.normal(size=(tokens, D)).astype(np.float32)
-    saved, _ = forward(x, keep_for_backward=True)
-    _, live = forward(x, keep_for_backward=False)
-    print(f"{tokens:8d} {saved / MIB:16.1f} MiB {live / MIB:15.1f} MiB {saved / weight_bytes:15.1f}x")
+cols = [(label, ledger(m, mode, bpw, b, c)) for label, m, mode, bpw, b, c in SCENARIOS]
+print(f"{'MiB':<14}" + "".join(f"{label:>21}" for label, _ in cols))
+for cat in ("weights", "gradients", "optimizer", "kv"):
+    print(f"{({'kv': 'KV cache'}.get(cat, cat)):<14}" + "".join(f"{d[cat] / MIB:>21,.0f}" for _, d in cols))
+print(f"{'activations':<14}" + "".join(f"{'n/a':>21}" for _ in cols))
+print(f"{'overhead':<14}" + "".join(f"{'n/a':>21}" for _ in cols))
+totals = [sum(d.values()) for _, d in cols]
+print(f"{'counted total':<14}" + "".join(f"{t / MIB:>21,.0f}" for t in totals))
+for label, cap in (("fits 6,086 MiB?", 6086 * MIB), ("fits 80 GiB?", 80 * GIB)):
+    print(f"{label:<14}" + "".join(f"{('yes' if t <= cap else 'NO'):>21}" for t in totals))
+print("\n'n/a' means 'depends on batch x sequence or on the runtime' (measured in the lab), never zero.")
+
+# Where did it die? phase -> the category that grew most recently
+print("\nOOM triage")
+for phase, cat in (("while loading the model", "weights (too big, or loaded wider than you thought)"),
+                   ("first forward or first long prompt", "activations, or the prompt's KV cache"),
+                   ("inside backward()", "gradients plus the activations still held"),
+                   ("at the first optimizer.step()", "optimizer states (created lazily on that call)"),
+                   ("in a server, only under load", "KV cache growing with users x length"),
+                   ("hours later, in a loop", "fragmentation, or a tensor kept alive by a reference")):
+    print(f"  {phase:<36} -> {cat}")
 ```
 
 **Output:**
 
 ```text
-weights: 8.0 MiB (same in every row)
-  tokens   train: saved acts   infer: peak live  saved / weights
-     128              2.0 MiB             0.5 MiB             0.2x
-    1024             16.0 MiB             4.0 MiB             2.0x
-    4096             64.0 MiB            16.0 MiB             8.0x
-   16384            256.0 MiB            64.0 MiB            32.0x
+MiB              serve 360M 16x1024 serve 8B bf16 1x4096 serve 8B 4bit 1x4096  serve 8B 4bit 16x4k      train 135M fp32       train 8B mixed
+weights                         690               15,317                3,829                3,829                  513               15,317
+gradients                         0                    0                    0                    0                  513               15,317
+optimizer                         0                    0                    0                    0                1,026               91,899
+KV cache                        640                  512                  512                8,192                    0                    0
+activations                     n/a                  n/a                  n/a                  n/a                  n/a                  n/a
+overhead                        n/a                  n/a                  n/a                  n/a                  n/a                  n/a
+counted total                 1,330               15,829                4,341               12,021                2,053              122,532
+fits 6,086 MiB?                  yes                   NO                  yes                   NO                  yes                   NO
+fits 80 GiB?                    yes                  yes                  yes                  yes                  yes                   NO
+
+'n/a' means 'depends on batch x sequence or on the runtime' (measured in the lab), never zero.
+
+OOM triage
+  while loading the model              -> weights (too big, or loaded wider than you thought)
+  first forward or first long prompt   -> activations, or the prompt's KV cache
+  inside backward()                    -> gradients plus the activations still held
+  at the first optimizer.step()        -> optimizer states (created lazily on that call)
+  in a server, only under load         -> KV cache growing with users x length
+  hours later, in a loop               -> fragmentation, or a tensor kept alive by a reference
 ```
 
-The weights stay at 8 MiB. Training's saved activations grow in lockstep with `tokens` and pass the weights' size around 512 tokens; here they reach 32 times the weights at 16,384 tokens. The inference working set also grows with tokens, but it does not grow with the number of layers: it is two buffers, not eight. A real transformer layer stores several tensors per layer rather than one, so real activation memory is larger than this toy's; Module 05 gives a published estimate.
+What to notice: the 360M model served to sixteen users of 1,024 tokens has a KV cache (640 MiB) almost as large as its weights (690 MiB); quantising the 8B model did nothing for the 8,192 MiB cache in the fourth column; and training the small 135M model in float32 needs about four times its 513 MiB of weights even before activations. Section 5 measures each of these.
 
-### Listing 3: Inspect Real GPU Memory in PyTorch (Reference Pattern)
+---
 
-This listing needs PyTorch and a CUDA GPU, neither of which was available in the CPU verification environment, so it was **not executed** here and no output is shown. The function names were checked against the PyTorch documentation index.
+## 5. Practical CLI Workflows: Watch Each Category Appear
+
+### The allocator: allocated, reserved, and the driver's view
+
+The first program allocates and frees tensors and prints PyTorch's two counters next to what the driver says is free. It ends by producing a *real* out-of-memory error safely: the process caps its own share of the card at 10% (`torch.cuda.set_per_process_memory_fraction`) and then asks for a 1 GiB tensor.
 
 ```python
 import torch
+from common import load_report
 
-free, total = torch.cuda.mem_get_info()                  # bytes the driver reports for the current GPU
-print(f"driver: {free / 2**30:.1f} GiB free of {total / 2**30:.1f} GiB")
+MIB = 2**20
+def show(tag):
+    free, total = torch.cuda.mem_get_info()
+    print(f"{tag:<34} tensors {torch.cuda.memory_allocated() / MIB:7.0f} MiB | allocator holds {torch.cuda.memory_reserved() / MIB:7.0f} MiB | driver: {free / MIB:6.0f} MiB free of {total / MIB:,.0f}")
 
-x = torch.empty(1024, 1024, 256, device="cuda")          # 1 GiB of float32
-print("allocated by tensors :", torch.cuda.memory_allocated() / 2**30, "GiB")
-print("reserved by allocator:", torch.cuda.memory_reserved() / 2**30, "GiB")
-
+print(f"torch {torch.__version__} | {load_report()}")
+torch.zeros(1, device="cuda")                       # starts the CUDA context
+show("after the first CUDA call")
+x = torch.empty(512 * MIB // 4, device="cuda")      # 512 MiB of float32
+show("after allocating a 512 MiB tensor")
+y = torch.empty(256 * MIB // 4, device="cuda")
+show("... and a 256 MiB tensor")
 del x
-print("after del, allocated :", torch.cuda.memory_allocated() / 2**30, "GiB")
-print("after del, reserved  :", torch.cuda.memory_reserved() / 2**30, "GiB   (cached, still shows in nvidia-smi)")
+show("after `del x` (512 MiB tensor)")
+torch.cuda.empty_cache()
+show("after torch.cuda.empty_cache()")
+del y
+torch.cuda.empty_cache()
 
-torch.cuda.reset_peak_memory_stats()
-# ... run one training step or one generation here ...
-print("peak allocated       :", torch.cuda.max_memory_allocated() / 2**30, "GiB")
+# A real out-of-memory error, produced safely: cap THIS process at 10% of the card, then ask for more than the cap.
+torch.cuda.set_per_process_memory_fraction(0.10)
+print(f"\nprocess memory capped at 10% of the card ({0.10 * torch.cuda.get_device_properties(0).total_memory / MIB:.0f} MiB); asking for a 1 GiB tensor:")
+try:
+    torch.empty(2**30 // 4, device="cuda")
+except torch.OutOfMemoryError as e:
+    print(type(e).__name__ + ":", str(e))
+show("after the failed request")
 ```
 
-For a timeline of what held memory when, the PyTorch guide "Understanding CUDA Memory Usage" (linked in Further Reading) shows how to record a snapshot with `torch.cuda.memory._record_memory_history()` and view it.
+```text
+torch 2.14.1+cu130 | background load before the run: CPU 53% busy, GPU 70% busy with 4967 MiB of VRAM already in use
+after the first CUDA call          tensors       0 MiB | allocator holds       2 MiB | driver:   3412 MiB free of 6,086
+after allocating a 512 MiB tensor  tensors     512 MiB | allocator holds     514 MiB | driver:   2900 MiB free of 6,086
+... and a 256 MiB tensor           tensors     768 MiB | allocator holds     770 MiB | driver:   2132 MiB free of 6,086
+after `del x` (512 MiB tensor)     tensors     256 MiB | allocator holds     770 MiB | driver:   1876 MiB free of 6,086
+after torch.cuda.empty_cache()     tensors     256 MiB | allocator holds     256 MiB | driver:   2518 MiB free of 6,086
 
----
-
-## 5. Multi-Language Production Implementation
-
-````carousel
-### Go: VRAM Preflight Admission Controller
-
-```go
-// vram_preflight.go
-// Evaluates the six GPU VRAM categories before scheduling a training or serving pod.
-package main
-
-import (
-	"fmt"
-	"math"
-)
-
-const GiB = 1024.0 * 1024.0 * 1024.0
-
-type WorkloadConfig struct {
-	Name              string
-	Mode              string // "infer" or "train"
-	Params            float64
-	WeightBytes       float64
-	KVBytesPerToken   float64
-	SeqLen            int
-	BatchSize         int
-	OverheadFraction  float64
-	GpuVramGiB        float64
-	TrainableFraction float64 // 1.0 for full fine-tune, ~0.002 for LoRA
-}
-
-type VramLedger struct {
-	WeightsGiB        float64
-	GradientsGiB      float64
-	OptimizerGiB      float64
-	KVCacheGiB        float64
-	OverheadGiB       float64
-	TotalCountedGiB   float64
-	HeadroomGiB       float64
-	Fits              bool
-}
-
-func EvaluatePreflight(cfg WorkloadConfig) VramLedger {
-	weights := cfg.Params * cfg.WeightBytes
-	var grads, opt, kv float64
-
-	if cfg.Mode == "train" {
-		trainable := cfg.Params * cfg.TrainableFraction
-		grads = trainable * 2.0  // 16-bit gradients
-		opt = trainable * 12.0   // FP32 master copy (4B) + Adam m (4B) + Adam v (4B)
-	} else {
-		kv = cfg.KVBytesPerToken * float64(cfg.SeqLen) * float64(cfg.BatchSize)
-	}
-
-	overhead := weights * cfg.OverheadFraction
-	total := (weights + grads + opt + kv + overhead) / GiB
-	headroom := cfg.GpuVramGiB - total
-
-	return VramLedger{
-		WeightsGiB:      weights / GiB,
-		GradientsGiB:    grads / GiB,
-		OptimizerGiB:    opt / GiB,
-		KVCacheGiB:      kv / GiB,
-		OverheadGiB:     overhead / GiB,
-		TotalCountedGiB: total,
-		HeadroomGiB:     math.Round(headroom*100) / 100,
-		Fits:            headroom >= 0,
-	}
-}
-
-func main() {
-	configs := []WorkloadConfig{
-		{"Serve 7B FP16 x1", "infer", 7e9, 2.0, 512 * 1024, 4096, 1, 0.20, 24, 0},
-		{"Serve 7B INT4 x16", "infer", 7e9, 0.5, 512 * 1024, 4096, 16, 0.20, 24, 0},
-		{"LoRA 7B 80GiB", "train", 7e9, 2.0, 0, 4096, 1, 0.15, 80, 0.002},
-	}
-
-	for _, c := range configs {
-		res := EvaluatePreflight(c)
-		fmt.Printf("%-20s | Total: %6.2f GiB | Headroom: %+6.2f GiB | Fits: %v\n",
-			c.Name, res.TotalCountedGiB, res.HeadroomGiB, res.Fits)
-	}
-}
+process memory capped at 10% of the card (609 MiB); asking for a 1 GiB tensor:
+OutOfMemoryError: CUDA out of memory. Tried to allocate 1024.00 MiB. GPU 0 has a total capacity of 5.94 GiB of which 2.71 GiB is free. Process 42268 has 17179869184.00 GiB memory in use. Process 48476 has 17179869184.00 GiB memory in use. Process 2104 has 17179869184.00 GiB memory in use. Process 20424 has 17179869184.00 GiB memory in use. Process 57464 has 17179869184.00 GiB memory in use. Including non-PyTorch memory, this process has 17179869184.00 GiB memory in use. 608.57 MiB allowed; Of the allocated memory 0 bytes is allocated by PyTorch, and 0 bytes is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+after the failed request           tensors       0 MiB | allocator holds       0 MiB | driver:   2774 MiB free of 6,086
 ```
-<!-- slide -->
-### TypeScript: OOM Forensic Classifier & Allocator Telemetry
 
-```typescript
-// oomClassifier.ts
-// Maps OOM crash timing and PyTorch allocator metrics to root cause and remediation levers.
+- **Allocated against reserved.** A 512 MiB tensor made the allocator hold 514 MiB (2 MiB of that was already reserved by the first CUDA call). After `del x` the tensors held only 256 MiB but the allocator still held **770 MiB**: freed memory stays reserved. `torch.cuda.empty_cache()` returned it (770 to 256), and the driver's free figure grew accordingly (the driver's number also moves when other jobs allocate, so use the PyTorch columns for your own accounting). This is why "`nvidia-smi` still shows the memory after I deleted the model" is normal.
+- **The OOM message.** It names the request that failed (1,024 MiB), the card's total (5.94 GiB), how much was free, and how much of that the process was *allowed* (608.57 MiB), and it hints at `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` for fragmentation. The per-process lines ("Process 42268 has 17179869184.00 GiB memory in use") are **nonsense on this machine**: Windows' display-driver model does not report per-process GPU memory, and the number printed is the placeholder for "unknown". Do not read them; read the totals.
+- **A caveat about this machine.** On Linux a request beyond the card typically fails at once. On this Windows system, while writing this lesson, a plain 10 GiB request on the 6 GiB card was *accepted* (the driver reported 0 MiB free afterwards, and the process was ended immediately), and an earlier two-buffer copy test that did not fit alongside other jobs' memory ran at 8 GB/s instead of about 200. The driver appears to oversubscribe VRAM by paging into system memory, which turns an out-of-memory failure into a slowdown of a factor of ten or more. I did not investigate this further (and did not repeat it, to avoid starving the other jobs on the card), so treat it as an observation about this system, not a rule; the rest of this lesson uses the cap above to get a deterministic error.
 
-export type CrashPhase =
-  | "model_load"
-  | "first_forward_prefill"
-  | "backward_pass"
-  | "first_optimizer_step"
-  | "steady_serving_under_load"
-  | "long_running_loop";
+### Training: when each category appears
 
-export interface CudaMemorySnapshot {
-  crashPhase: CrashPhase;
-  allocatedGiB: number;
-  reservedGiB: number;
-  driverUsedGiB: number;
-  totalVramGiB: number;
-}
-
-export interface ForensicDiagnosis {
-  suspectedCategory: string;
-  fragmentationRatio: number;
-  externalOverheadGiB: number;
-  recommendedLevers: string[];
-}
-
-export function diagnoseOom(snap: CudaMemorySnapshot): ForensicDiagnosis {
-  const fragRatio =
-    snap.reservedGiB > 0
-      ? Number((snap.reservedGiB / Math.max(snap.allocatedGiB, 0.01)).toFixed(2))
-      : 1.0;
-  const externalOverheadGiB = Number(
-    Math.max(0, snap.driverUsedGiB - snap.reservedGiB).toFixed(2)
-  );
-
-  const leverMap: Record<CrashPhase, { cat: string; levers: string[] }> = {
-    model_load: {
-      cat: "Weights",
-      levers: ["Load in BF16/FP16 instead of FP32", "Quantize weights to INT8/INT4", "Shard with Tensor Parallelism"],
-    },
-    first_forward_prefill: {
-      cat: "Activations or Prompt KV Cache",
-      levers: ["Enable FlashAttention kernels", "Reduce micro-batch size or max prompt length"],
-    },
-    backward_pass: {
-      cat: "Gradients + Retained Activations",
-      levers: ["Enable activation checkpointing", "Reduce micro-batch and use gradient accumulation"],
-    },
-    first_optimizer_step: {
-      cat: "Lazy Optimizer States (Adam m, v)",
-      levers: ["Freeze base weights with LoRA", "Shard optimizer states with ZeRO/FSDP"],
-    },
-    steady_serving_under_load: {
-      cat: "Growing Dynamic KV Cache",
-      levers: ["Cap max concurrent sequences", "Use PagedAttention", "Quantize KV cache to INT8/FP8"],
-    },
-    long_running_loop: {
-      cat: "Allocator Fragmentation or Tensor Leak",
-      levers: ["Set PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True", "Audit python lists/globals retaining graphs"],
-    },
-  };
-
-  const match = leverMap[snap.crashPhase];
-  const levers = [...match.levers];
-  if (fragRatio > 1.25 && !levers.some((l) => l.includes("expandable_segments"))) {
-    levers.push(`High fragmentation ratio (${fragRatio}x reserved/allocated): enable expandable_segments:True`);
-  }
-
-  return {
-    suspectedCategory: match.cat,
-    fragmentationRatio: fragRatio,
-    externalOverheadGiB,
-    recommendedLevers: levers,
-  };
-}
-
-console.log(
-  diagnoseOom({
-    crashPhase: "steady_serving_under_load",
-    allocatedGiB: 31.2,
-    reservedGiB: 37.8,
-    driverUsedGiB: 39.4,
-    totalVramGiB: 40.0,
-  })
-);
-```
-<!-- slide -->
-### Python: PyTorch VRAM & Allocator Fragmentation Profiler
+The second program trains SmolLM2-135M in float32 with AdamW on random token ids, one step of 4 sequences of 256 tokens, printing the memory held by tensors at each stage. It then measures the peak of one forward and backward pass at batch sizes 1, 2 and 4 with and without activation checkpointing (it needs `torch` and `transformers`).
 
 ```python
-"""
-cuda_vram_profiler.py
-Audits PyTorch CUDA allocated vs. reserved vs. driver memory and tracks
-peak VRAM across forward/backward or inference steps, with a CPU dry-run fallback.
-"""
-import os
+import time, torch, transformers
+from transformers import AutoModelForCausalLM
+from common import load_report
 
+MIB = 2**20
+name = "HuggingFaceTB/SmolLM2-135M"
+torch.manual_seed(0)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).cuda()
+torch.nn.Module.train(model, True)      # plain nn.Module.train: transformers' own train() tries to fetch hub kernels
+n_params = sum(p.numel() for p in model.parameters())
+opt = torch.optim.AdamW(model.parameters(), lr=1e-4)
+print(f"transformers {transformers.__version__}, torch {torch.__version__} | {load_report()}")
+print(f"{name}: {n_params:,} parameters in float32 = {n_params * 4 / MIB:.0f} MiB per copy (weights, gradients, Adam m, Adam v)\n")
 
-def inspect_vram_state(tag: str) -> None:
-    try:
-        import torch
-    except ImportError:
-        print(f"[{tag}] PyTorch not installed; install torch with CUDA for live allocator telemetry.")
-        return
+def mib(): return torch.cuda.memory_allocated() / MIB
+def batch(B, S=256):
+    ids = torch.randint(0, model.config.vocab_size, (B, S), device="cuda")
+    return ids
 
-    if not torch.cuda.is_available():
-        print(f"[{tag}] CUDA GPU unavailable; analytical byte accounting applies identically on CPU.")
-        return
+print("one training step, batch 4 x 256 tokens, memory held by tensors at each point:")
+base = mib()
+print(f"  {'after loading the model':<44}{base:8.0f} MiB   (weights)")
+ids = batch(4)
+loss = model(input_ids=ids, labels=ids).loss
+after_fwd = mib()
+print(f"  {'after the forward pass (loss computed)':<44}{after_fwd:8.0f} MiB   (+{after_fwd - base:.0f}: activations kept for backward)")
+loss.backward()
+del loss                                                  # the loss tensor still references part of the graph until it is dropped
+after_bwd = mib()
+print(f"  {'after backward()':<44}{after_bwd:8.0f} MiB   (activations freed, gradients added: +{after_bwd - base:.0f})")
+print(f"  {'peak so far':<44}{torch.cuda.max_memory_allocated() / MIB:8.0f} MiB")
+opt.step()
+after_step1 = mib()
+print(f"  {'after the FIRST optimizer.step()':<44}{after_step1:8.0f} MiB   (Adam m and v are created now: +{after_step1 - after_bwd:.0f})")
+opt.zero_grad(set_to_none=True)
+print(f"  {'after zero_grad(set_to_none=True)':<44}{mib():8.0f} MiB   (gradients freed)")
+loss = model(input_ids=ids, labels=ids).loss; loss.backward(); opt.step(); opt.zero_grad(set_to_none=True)
+print(f"  {'after a second full step':<44}{mib():8.0f} MiB   (nothing new: the states already exist)")
+steady = mib()
+print(f"\nmodel states at rest: {steady:.0f} MiB = {steady / (n_params * 4 / MIB):.2f} x one float32 copy of the parameters (weights + m + v; gradients are freed between steps)")
 
-    gib = 1024 ** 3
-    free_drv, total_drv = torch.cuda.mem_get_info()
-    used_drv = total_drv - free_drv
-    alloc = torch.cuda.memory_allocated()
-    reserved = torch.cuda.memory_reserved()
-    peak = torch.cuda.max_memory_allocated()
+def peak(B, S, checkpointing, repeats=3):
+    if checkpointing: model.gradient_checkpointing_enable()
+    else: model.gradient_checkpointing_disable()
+    ids = batch(B, S)
+    best, p = 1e9, 0
+    for r in range(repeats + 1):                                   # the first run is a warm-up
+        torch.cuda.synchronize(); torch.cuda.reset_peak_memory_stats()
+        t0 = time.perf_counter()
+        model(input_ids=ids, labels=ids).loss.backward()
+        torch.cuda.synchronize(); dt = time.perf_counter() - t0
+        p = torch.cuda.max_memory_allocated() / MIB
+        opt.zero_grad(set_to_none=True)
+        if r: best = min(best, dt)
+    return p, best
 
-    frag_gap = max(0, reserved - alloc)
-    external = max(0, used_drv - reserved)
-
-    print(f"=== VRAM Telemetry [{tag}] ===")
-    print(f"  Driver Total / Used   : {total_drv / gib:6.2f} GiB / {used_drv / gib:6.2f} GiB")
-    print(f"  PyTorch Reserved      : {reserved / gib:6.2f} GiB")
-    print(f"  PyTorch Allocated     : {alloc / gib:6.2f} GiB (Peak: {peak / gib:6.2f} GiB)")
-    print(f"  Allocator Cached Gap  : {frag_gap / gib:6.2f} GiB (freed blocks held for reuse)")
-    print(f"  External (CUDA/NCCL)  : {external / gib:6.2f} GiB")
-    print(f"  PYTORCH_CUDA_ALLOC_CONF: {os.getenv('PYTORCH_CUDA_ALLOC_CONF', 'default')}")
-
-
-if __name__ == "__main__":
-    inspect_vram_state("preflight")
+print("\npeak memory of one forward + backward, sequence length 256, with and without activation checkpointing:")
+print(f"{'batch':>6}{'tokens':>8} | {'peak MiB':>9}{'ms':>7} | {'peak MiB, checkpointed':>23}{'ms':>7}")
+for B in (1, 2, 4):
+    p0, t0 = peak(B, 256, False)
+    p1, t1 = peak(B, 256, True)
+    print(f"{B:>6}{B * 256:>8} | {p0:>9.0f}{t0 * 1e3:>7.0f} | {p1:>23.0f}{t1 * 1e3:>7.0f}")
 ```
-<!-- slide -->
-### C#: GPU Cluster Capacity & Lever Cost Ranker
-
-```csharp
-// VramCapacityPlanner.cs
-// Models fixed vs. variable VRAM pools and ranks optimization levers by operational cost.
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
-public record VramBudget(
-    double WeightsGiB,
-    double GradientsGiB,
-    double OptimizerStatesGiB,
-    double KvCacheGiB,
-    double ActivationsGiB,
-    double OverheadGiB,
-    double CardCapacityGiB)
-{
-    public double TotalGiB =>
-        WeightsGiB + GradientsGiB + OptimizerStatesGiB + KvCacheGiB + ActivationsGiB + OverheadGiB;
-    public double ShortfallGiB => Math.Max(0, TotalGiB - CardCapacityGiB);
-    public bool Fits => TotalGiB <= CardCapacityGiB;
-}
-
-public record MitigationLever(string Name, int CostRank, Func<VramBudget, VramBudget> Apply);
-
-public static class VramCapacityPlanner
-{
-    public static void Main()
-    {
-        // 7B FP16 model serving 16 concurrent 4K contexts on a 24 GiB card
-        var baseline = new VramBudget(
-            WeightsGiB: 13.0, GradientsGiB: 0, OptimizerStatesGiB: 0,
-            KvCacheGiB: 32.0, ActivationsGiB: 0.2, OverheadGiB: 2.6, CardCapacityGiB: 24.0);
-
-        var levers = new List<MitigationLever>
-        {
-            new("Quantize Weights (FP16 -> INT4)", 1, b => b with { WeightsGiB = b.WeightsGiB * 0.25, OverheadGiB = b.OverheadGiB * 0.25 }),
-            new("Quantize KV Cache (FP16 -> INT8)", 2, b => b with { KvCacheGiB = b.KvCacheGiB * 0.50 }),
-            new("Halve Concurrent Batch (16 -> 8)", 3, b => b with { KvCacheGiB = b.KvCacheGiB * 0.50 }),
-            new("Halve Context Length (4K -> 2K)", 4, b => b with { KvCacheGiB = b.KvCacheGiB * 0.50 })
-        };
-
-        Console.WriteLine($"Baseline: {baseline.TotalGiB:F1} GiB / {baseline.CardCapacityGiB:F1} GiB (Fits: {baseline.Fits})");
-        foreach (var lever in levers.OrderBy(l => l.CostRank))
-        {
-            var next = lever.Apply(baseline);
-            Console.WriteLine($"[Rank {lever.CostRank}] {lever.Name,-36} -> {next.TotalGiB,5:F1} GiB (Fits: {next.Fits})");
-        }
-    }
-}
-```
-````
-
----
-
-## 6. Practical Hands-On Verification Workflows & Exercises
-
-### Verification Workflow 1: Run the 6-Category VRAM Ledger (Python)
-
-Verify the exact difference between weight quantization alone and combined weight + KV cache quantization on a 24 GiB card:
-
-```bash
-python -c "
-GIB = 1024**3; P = 7e9; KV_TOK = 512*1024
-w_int4 = 0.5 * P; ov_int4 = 0.20 * w_int4
-kv_fp16 = KV_TOK * 4096 * 16
-kv_int8 = (KV_TOK // 2) * 4096 * 16
-print(f'INT4 weights + FP16 KV (x16): {(w_int4 + kv_fp16 + ov_int4)/GIB:.1f} GiB')
-print(f'INT4 weights + INT8 KV (x16): {(w_int4 + kv_int8 + ov_int4)/GIB:.1f} GiB')
-"
-```
-
-**Expected Output:**
 
 ```text
-INT4 weights + FP16 KV (x16): 35.9 GiB
-INT4 weights + INT8 KV (x16): 19.9 GiB
+transformers 5.27.1, torch 2.14.1+cu130 | background load before the run: CPU 56% busy, GPU 51% busy with 1907 MiB of VRAM already in use
+HuggingFaceTB/SmolLM2-135M: 134,515,008 parameters in float32 = 513 MiB per copy (weights, gradients, Adam m, Adam v)
+
+one training step, batch 4 x 256 tokens, memory held by tensors at each point:
+  after loading the model                          521 MiB   (weights)
+  after the forward pass (loss computed)          2067 MiB   (+1546: activations kept for backward)
+  after backward()                                1141 MiB   (activations freed, gradients added: +621)
+  peak so far                                     2451 MiB
+  after the FIRST optimizer.step()                2195 MiB   (Adam m and v are created now: +1053)
+  after zero_grad(set_to_none=True)               1638 MiB   (gradients freed)
+  after a second full step                        1638 MiB   (nothing new: the states already exist)
+
+model states at rest: 1638 MiB = 3.19 x one float32 copy of the parameters (weights + m + v; gradients are freed between steps)
+
+peak memory of one forward + backward, sequence length 256, with and without activation checkpointing:
+ batch  tokens |  peak MiB     ms |  peak MiB, checkpointed     ms
+     1     256 |      2395    154 |                    2398    354
+     2     512 |      2613    233 |                    2399    409
+     4    1024 |      3536    379 |                    2396    600
 ```
 
-### Verification Workflow 2: GPU Allocator Fragmentation Check (`nvidia-smi` + Env Config)
+Reading it stage by stage:
 
-On any CUDA host, launch training or serving with expandable allocator segments and monitor driver-level memory alongside PyTorch's caching pool:
+1. **Weights: 521 MiB.** The parameters are 134,515,008 x 4 bytes = 513 MiB, plus 8 MiB the model holds besides its parameters (I did not trace it; non-parameter buffers are the likely owner).
+2. **After the forward pass: +1,546 MiB of activations**, three times the weights, for only 1,024 tokens. This memory exists for backward to use.
+3. **After backward: activations are gone and gradients arrive**, +621 MiB, which is the 513 MiB of gradients plus about 108 MiB that I did not trace (the size equals this model's shared 28.3M-parameter embedding matrix, 108 MiB). The peak so far, 2,451 MiB, was during backward.
+4. **The first `optimizer.step()` adds 1,053 MiB** (about two copies: AdamW's two moments; two exact copies would be 1,026). Nothing in forward or backward allocated this: **optimizer states are created lazily on the first step**, which is why a job can survive forward and backward and die on `step()`.
+5. **After `zero_grad(set_to_none=True)` the gradients are freed** and the model sits at 1,638 MiB, which is 3.19 times one copy of the parameters, and a second full step allocates nothing new.
+6. **The peak table.** Without checkpointing, the peak of forward plus backward grew with the batch: 2,395, 2,613 and 3,536 MiB for 256, 512 and 1,024 tokens. With **activation checkpointing** (`gradient_checkpointing_enable()`: keep only each layer's input and recompute the rest during backward) the peak stayed at about 2,398 MiB for all three: at batch 4 that is **32% lower, for 600 ms against 379 ms** (about 58% more time in this run, the price of re-running the forward pass). At batch 1 nothing is saved (2,395 against 2,398) because the peak is the fixed part (weights, optimizer states and gradients), not the activations. The timings were taken on a shared GPU; treat the percentages as indicative.
 
-```bash
-PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python cuda_vram_profiler.py
-nvidia-smi --query-gpu=index,name,memory.total,memory.used,memory.free --format=csv,noheader
+### Different optimizers, different state
+
+The "first step creates the state" rule is a property of the optimizer, and the size is too. This program makes one step with four optimizers on the same model:
+
+```python
+import gc, torch
+from transformers import AutoModelForCausalLM
+
+MIB = 2**20
+model = AutoModelForCausalLM.from_pretrained("HuggingFaceTB/SmolLM2-135M", dtype=torch.float32).cuda()
+torch.nn.Module.train(model, True)
+copy = sum(p.numel() for p in model.parameters()) * 4 / MIB
+ids = torch.randint(0, model.config.vocab_size, (1, 128), device="cuda")
+print(f"one float32 copy of the parameters = {copy:.0f} MiB; memory the optimizer adds on its first step():")
+for label, make in (("SGD, no momentum", lambda ps: torch.optim.SGD(ps, lr=1e-3)),
+                    ("SGD, momentum 0.9", lambda ps: torch.optim.SGD(ps, lr=1e-3, momentum=0.9)),
+                    ("AdamW", lambda ps: torch.optim.AdamW(ps, lr=1e-4)),
+                    ("Adafactor", lambda ps: torch.optim.Adafactor(ps, lr=1e-3))):
+    opt = make(model.parameters())
+    model(input_ids=ids, labels=ids).loss.backward()
+    before = torch.cuda.memory_allocated()
+    opt.step()
+    added = (torch.cuda.memory_allocated() - before) / MIB
+    print(f"  {label:<20}{added:8.0f} MiB  = {added / copy:5.2f} copies")
+    opt.zero_grad(set_to_none=True); del opt; gc.collect(); torch.cuda.empty_cache()
 ```
-
-**Expected Output (Sample on an 80 GB A100 Node):**
 
 ```text
-=== VRAM Telemetry [preflight] ===
-  Driver Total / Used   :  79.15 GiB /   0.42 GiB
-  PyTorch Reserved      :   0.00 GiB
-  PyTorch Allocated     :   0.00 GiB (Peak:   0.00 GiB)
-  Allocator Cached Gap  :   0.00 GiB (freed blocks held for reuse)
-  External (CUDA/NCCL)  :   0.42 GiB
-  PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
-0, NVIDIA A100-SXM4-80GB, 81920 MiB, 430 MiB, 81490 MiB
+one float32 copy of the parameters = 513 MiB; memory the optimizer adds on its first step():
+  SGD, no momentum           0 MiB  =  0.00 copies
+  SGD, momentum 0.9        518 MiB  =  1.01 copies
+  AdamW                   1043 MiB  =  2.03 copies
+  Adafactor                  2 MiB  =  0.00 copies
 ```
 
----
+Plain SGD keeps no state (0 copies), SGD with momentum keeps one copy of the parameters, AdamW two, and Adafactor, which stores factored row and column statistics instead of full matrices, added 2 MiB. The state of the optimizer you use, not "optimizer memory in general", is the number to put in a budget. The ledger above used the Adam figures.
 
-### Hands-On Practice Exercises
+### Inference: the KV cache is the variable cost
 
-#### 1. Classify the Footprint (No Code)
+The third program loads SmolLM2-360M in bf16 and runs a prefill (the prompt pass) for several batch sizes and prompt lengths with the cache switched on, comparing the cache's real size with the formula $2 \times L \times g \times d_h \times 2$ bytes per token ($L$ layers, $g$ key/value heads, $d_h$ head dimension). It keeps only the last position's logits so the logits do not distort the measurement.
 
-For each situation, list which of the six categories are present and which one will grow if you double the batch size: (a) chatting with a model through a local server, one user; (b) full fine-tuning of a 1B-parameter model; (c) LoRA fine-tuning of the same model; (d) running a model's forward pass once to compute embeddings, with no generation.
+```python
+import torch, transformers
+from transformers import AutoModelForCausalLM
+from common import load_report
 
-<details><summary><strong>Answer</strong></summary>
+MIB = 2**20
+name = "HuggingFaceTB/SmolLM2-360M"
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.bfloat16).cuda().eval()
+c = model.config
+head_dim = c.hidden_size // c.num_attention_heads
+per_token = 2 * c.num_hidden_layers * c.num_key_value_heads * head_dim * 2        # K and V, every layer, 2 bytes each
+weights = torch.cuda.memory_allocated()
+print(f"transformers {transformers.__version__}, torch {torch.__version__} | {load_report()}")
+print(f"{name}: {sum(p.numel() for p in model.parameters()):,} parameters, weights in bf16 hold {weights / MIB:.0f} MiB of GPU memory")
+print(f"config: {c.num_hidden_layers} layers, {c.num_attention_heads} query heads, {c.num_key_value_heads} key/value heads, head dim {head_dim} "
+      f"-> formula: 2 x {c.num_hidden_layers} x {c.num_key_value_heads} x {head_dim} x 2 bytes = {per_token:,} bytes of cache per token\n")
+print(f"{'batch':>6}{'tokens':>8} | {'cache by formula':>17}{'cache tensors summed':>22}{'memory growth':>15}{'peak above weights':>20}")
+for B, S in ((1, 512), (1, 2048), (8, 512), (8, 1024), (16, 1024)):
+    ids = torch.randint(0, c.vocab_size, (B, S), device="cuda")
+    torch.cuda.synchronize(); torch.cuda.reset_peak_memory_stats()
+    with torch.no_grad():
+        out = model(input_ids=ids, use_cache=True, logits_to_keep=1)
+    held = torch.cuda.memory_allocated() - weights - out.logits.numel() * out.logits.element_size() - ids.numel() * ids.element_size()
+    cache_bytes = sum(t.numel() * t.element_size() for layer in out.cache.layers for t in (layer.keys, layer.values))
+    peak = torch.cuda.max_memory_allocated() - weights
+    print(f"{B:>6}{S:>8} | {B * S * per_token / MIB:>14.1f} MiB{cache_bytes / MIB:>19.1f} MiB{held / MIB:>12.1f} MiB{peak / MIB:>17.1f} MiB")
+    del out, ids
+```
 
-(a) Weights, KV cache, overhead. Doubling the batch (more simultaneous users) doubles the KV cache. (b) All six: weights, gradients, optimizer states, activations, overhead; no KV cache. Doubling the batch doubles activations. (c) Weights (all of them, frozen), plus gradients and optimizer states for the small adapter only, activations (still needed to backpropagate through the frozen layers), overhead. Doubling the batch still doubles activations; the adapter's gradient and optimizer memory is tiny. (d) Weights, overhead, and a couple of transient working buffers. There is no KV cache because nothing is generated token by token, and no gradients because nothing is trained. Doubling the batch doubles only the transient buffers.
+```text
+transformers 5.27.1, torch 2.14.1+cu130 | background load before the run: CPU 45% busy, GPU 66% busy with 4075 MiB of VRAM already in use
+HuggingFaceTB/SmolLM2-360M: 361,821,120 parameters, weights in bf16 hold 704 MiB of GPU memory
+config: 32 layers, 15 query heads, 5 key/value heads, head dim 64 -> formula: 2 x 32 x 5 x 64 x 2 bytes = 40,960 bytes of cache per token
 
-</details>
+ batch  tokens |  cache by formula  cache tensors summed  memory growth  peak above weights
+     1     512 |           20.0 MiB               20.0 MiB        52.0 MiB             63.4 MiB
+     1    2048 |           80.0 MiB               80.0 MiB       112.6 MiB            158.6 MiB
+     8     512 |          160.0 MiB              160.0 MiB       192.6 MiB            283.8 MiB
+     8    1024 |          320.0 MiB              320.0 MiB       352.6 MiB            533.9 MiB
+    16    1024 |          640.0 MiB              640.0 MiB       672.6 MiB           1033.0 MiB
+```
 
-#### 2. Predict, Then Run
+The formula matches the cache's real size to the digit in every row (20.0, 80.0, 160.0, 320.0 and 640.0 MiB), from the model's configuration alone: 32 layers, 5 key/value heads (this model shares them among 15 query heads), head dimension 64, 40,960 bytes per token. The "memory growth" column is the cache plus a constant 32 MiB of other things I did not trace; the peak is higher again (up to 1,033 MiB above the weights at 16 x 1,024 tokens) because the prefill also holds working buffers. The weights themselves held 704 MiB, against 690 MiB from parameters x 2 bytes: the 14 MiB difference is memory the model holds besides its parameters (probably buffers; not traced).
 
-In Listing 2, change `D` from 512 to 1024 and predict two things before running: the weight size, and the `saved / weights` ratio at 4096 tokens. Then run it.
+### Read the counters from the command line
 
-<details><summary><strong>Answer</strong></summary>
+```bash
+nvidia-smi --query-gpu=memory.total,memory.used,memory.free --format=csv
+python -c "import torch; free,total=torch.cuda.mem_get_info(); print(f'driver: {free/2**20:,.0f} MiB free of {total/2**20:,.0f} MiB;  torch: {torch.cuda.memory_allocated()} bytes allocated, {torch.cuda.memory_reserved()} reserved')"
+```
 
-Each weight matrix is $D \times D$, so weights grow 4x: $8 \text{ layers} \times 1024 \times 1024 \times 4 \text{ bytes} = 32 \text{ MiB}$. Saved activations are $\text{tokens} \times D \times 4 \text{ bytes}$ per layer, so they grow only 2x (64 MiB becomes 128 MiB at 4096 tokens). The ratio therefore halves, from `8.0x` to `4.0x`. Running the modified listing gave exactly this: `weights: 32.0 MiB`, and at 4096 tokens `128.0 MiB` saved, ratio `4.0x`. The lesson: wider models put proportionally more memory into weights and less into activations per token; more tokens push the other way.
+```text
+memory.total [MiB], memory.used [MiB], memory.free [MiB]
+6113 MiB, 3280 MiB, 2597 MiB
+```
 
-</details>
+```text
+driver: 5,050 MiB free of 6,086 MiB;  torch: 0 bytes allocated, 0 reserved
+```
 
-#### 3. Diagnose From the Symptom
-
-(a) A fine-tuning script runs at batch size 1 but dies inside `backward()` at batch size 8. (b) A chat server starts fine and serves one request after another happily, then dies when many users connect at once. (c) A job survives forward and backward and dies on the first `optimizer.step()`. Name the category for each and one lever.
-
-<details><summary><strong>Answer</strong></summary>
-
-(a) Activations: they scale with batch, and backward is where they are all held at once. Levers: smaller batch (use gradient accumulation to keep the effective batch), activation checkpointing. (b) KV cache: it scales with concurrent users $\times$ context length. Levers: cap concurrent sequences or context length, quantize or page the cache, use a model with fewer KV heads (Module 05). (c) Optimizer states, which are typically allocated on the first step. Levers: freeze most parameters (LoRA), lower-memory optimizer variants, shard the states across GPUs (Module 11).
-
-</details>
-
-#### 4. Add a Scenario to the Ledger
-
-Add a fifth column to Listing 1: "serve x16 with INT4 weights and an INT8 KV cache" (the cache needs half the bytes per token). Does it fit in 24 GiB?
-
-<details><summary><strong>Answer</strong></summary>
-
-Weights $0.5 \times 7\times 10^9 \text{ bytes} = 3.26 \text{ GiB}$; KV cache: half of 512 KiB per token is 256 KiB, $\times 4096 \text{ tokens} \times 16 \text{ users} = 16.0 \text{ GiB}$; overhead 20% of the weights $= 0.65 \text{ GiB}$. Total $= 19.9 \text{ GiB}$ (computed with Python), which fits in 24 GiB, though with little spare room. The point: weight quantization alone did not rescue the 16-user case, but quantizing weights *and* the cache did.
-
-</details>
-
-### Independent Challenge: `vram_ledger.py`
-
-Write `vram_ledger.py`, a small command-line tool that takes a scenario and prints a memory ledger in the style of Listing 1, then helps you fix a scenario that does not fit.
-
-Requirements:
-- Input (command-line flags or a small JSON file): parameter count, bytes per parameter for the weights, mode (`infer` or `train`), batch size, context length, KV bytes per token, and the GPU's memory in GiB.
-- Output: a ledger with the six categories. Categories you cannot compute from the inputs must print as `not counted`, never as zero. End with `fits` or `does not fit` and the headroom or shortfall in GiB.
-- If the scenario does not fit, try each lever from the table in this module (lower weight precision, halve the batch, halve the context, quantize the KV cache, freeze 99% of parameters) one at a time, recompute, and print the levers that make it fit, cheapest first by your own judgement of cost. Say what you ranked by.
-- Stretch: add a `--gpus N` flag that divides weights, gradients, and optimizer states perfectly across $N$ GPUs and report the smallest $N$ that fits. State clearly in the output that real sharding is never perfect.
-
-There is no reference solution. Test it on the four columns of Listing 1 and check that your totals match.
-
-<details><summary><strong>Discussion: Design Notes & Sanity Checks for vram_ledger.py</strong></summary>
-
-1. **Distinguish `0` from `not counted`:** Inference genuinely has `0.0 GiB` gradients, `0.0 GiB` optimizer states, and `0.0 GiB` retained training activations, whereas training without an activation formula should print `not counted` (or `n/a`) for activations rather than pretending they cost `0.0`.
-2. **Cheapest-first lever ranking:** A sensible default cost hierarchy is: (1) memory-efficient kernels / KV quantization (little or no model swap), (2) smaller micro-batch + gradient accumulation (trades throughput, preserves math), (3) activation checkpointing (~33% compute overhead), (4) weight quantization or LoRA (changes trainable capacity / accuracy), (5) shorter context or CPU offload (degrades capability or severe latency hit).
-3. **Sharding caveats:** Even with `--gpus N`, CUDA context (~0.5–1.5 GiB per GPU) and NCCL communication buffers are *replicated* on every GPU rather than divided by $N$, which is why real multi-GPU headroom is always tighter than $1/N$ arithmetic.
-
-</details>
-
----
-
-## 7. Operational Validation Checkpoints & Quizzes
-
-### Operational Validation Scenarios
-
-<details><summary><strong>Scenario 1: The "Unexplained" 3 GB Discrepancy Between PyTorch and nvidia-smi</strong></summary>
-
-**Question:** A teammate checks `torch.cuda.memory_allocated()` inside a distributed 4-GPU training job and sees 69.5 GiB on an 80 GB A100, yet the job crashes with `OutOfMemoryError` and `nvidia-smi` reports 79.1 GiB used. How do you explain the 9.6 GiB gap?
-
-**Answer:** Two independent pools sit between `memory_allocated()` and physical VRAM exhaustion:
-1. **Caching Allocator Reserved Slabs:** PyTorch retains freed blocks in its caching pool (`memory_reserved()`), which `nvidia-smi` counts as used VRAM even when no live tensor points to them. If varying tensor shapes cause fragmentation, a new large contiguous allocation fails even with gigabytes cached.
-2. **External Allocations Outside PyTorch:** The CUDA driver context (~0.5–1.0 GiB per process) and **NCCL** communication ring buffers for multi-GPU all-reduce live outside PyTorch's caching allocator completely, inflating `nvidia-smi` above `memory_reserved()`.
-
-</details>
-
-<details><summary><strong>Scenario 2: Why Quantizing Weights to INT4 Didn't Unblock Concurrent Users</strong></summary>
-
-**Question:** You deploy a 7B model in FP16 on a 24 GB RTX 4090. One user works cleanly, but at 16 concurrent 4096-token sessions it crashes with OOM. Your colleague suggests quantizing weights from FP16 to INT4 (saving ~10 GiB). Will that make 16 users fit?
-
-**Answer:** No. From Listing 1, 7B weights drop from `13.0 GiB` (FP16) to `3.3 GiB` (INT4), saving ~9.7 GiB plus ~1.9 GiB overhead—totaling ~35.9 GiB because the FP16 KV cache for 16 users at 4096 tokens still consumes **`32.0 GiB`** by itself! To fit 16 users in 24 GiB, you must target the **KV cache** category directly (e.g., INT8 KV cache brings the total down to `19.9 GiB`, or switch to a GQA model with 4x–8x fewer KV heads).
-
-</details>
-
-<details><summary><strong>Scenario 3: Post-Warmup Crash at Step 1 `optimizer.step()`</strong></summary>
-
-**Question:** A full fine-tuning script successfully loads the 7B model, completes the forward pass, computes the loss, and finishes `loss.backward()` without error—then immediately throws `torch.cuda.OutOfMemoryError` on `optimizer.step()`. Why did it fail *there* instead of during `forward()`?
-
-**Answer:** PyTorch optimizers like `torch.optim.AdamW` allocate their state tensors (`exp_avg` first moment `m` and `exp_avg_sq` second moment `v`, 8 bytes/param in FP32) **lazily on the very first call to `optimizer.step()`**. Before `step()` executes, only weights, gradients, and activations are resident; on step 1, Adam suddenly demands another `~52+ GiB` for a 7B model, pushing VRAM past the hard limit. Fixes: LoRA/QLoRA (only tiny adapters allocate optimizer states) or ZeRO/FSDP optimizer state sharding.
-
-</details>
-
-### Checkpoint Quiz
-
-1. Why does running out of VRAM end a job while running out of compute only slows it?
-2. Which categories exist in inference but not in training, and the reverse?
-3. A server's memory climbs steadily as users arrive. Which category is growing, and with what?
-4. `nvidia-smi` shows the card full after you `del` a large model in a notebook. Is that necessarily a leak?
-5. Name two levers that shrink activations and say what each costs.
-
-<details><summary><strong>Answers</strong></summary>
-
-1. Compute is a rate: less of it means the same work takes longer. Memory is a capacity: the data must all be resident, and an allocation beyond the capacity fails.
-2. Inference only: the KV cache. Training only: gradients, optimizer states, and the full set of saved activations. Weights and overhead exist in both.
-3. The KV cache, growing with the number of concurrent sequences times their lengths.
-4. No. PyTorch's caching allocator keeps freed memory reserved for reuse, and `nvidia-smi` shows reserved memory as used. `memory_allocated()` shows what tensors really hold; `torch.cuda.empty_cache()` releases the unused cache.
-5. A smaller batch (costs throughput) and activation checkpointing (costs recomputation, roughly an extra forward pass); memory-efficient attention kernels (cost nothing in the result, Module 08) are a third.
-
-</details>
-
-> [!TIP]
-> **Self-Check Before Moving On**  
-> - I can name the six categories of GPU memory and say which exist in inference, in training, or both.
-> - I can say which categories grow with batch size and sequence length and which do not.
-> - I can explain why an OOM is a hard failure and why `nvidia-smi` can overstate real use.
-> - I can map "where did it die" to the likely category.
-> - I can name a lever for each category and what it costs.
-
-### Interview Questions
-
-**Question 1:** A 7B-parameter model needs about 14 GB in 16-bit weights. A team tries to fine-tune it fully on a 24 GB GPU and gets an out-of-memory error. Explain why, using the categories of GPU memory, and propose two fixes.
-
-<details><summary><strong>What a strong answer covers</strong></summary>
-
-Weights are only the floor. Training also needs gradients (same size as the trainable weights), optimizer states (Adam keeps two more values per parameter, plus a full-precision master copy in mixed precision), and activations (scaling with $\text{batch} \times \text{sequence} \times \text{layers}$). The standard accounting is about 16 bytes per parameter for the first three, which is more than 100 GiB for 7B parameters before activations. Fixes: freeze most parameters with LoRA or QLoRA so gradients and optimizer states cover a tiny adapter; shard states across several GPUs; shrink activations with checkpointing and a smaller micro-batch; or move to a bigger card. A strong answer names what each fix costs.
-
-</details>
-
-**Question 2:** An inference server works in testing but runs out of memory in production under load. What do you suspect first, and how do you confirm and mitigate it?
-
-<details><summary><strong>What a strong answer covers</strong></summary>
-
-Suspect the KV cache: it grows with concurrent requests and with context length, while the weights are constant. Confirm by logging allocated versus reserved memory and the number of active sequences over time; steady growth that tracks load points to the cache, and growth in reserved-but-unallocated memory points to fragmentation. Mitigate with a cap on concurrent sequences or context, a cache-aware scheduler or paged cache (the vLLM paper's subject; Track 14), a model with grouped-query attention, a quantized cache, or more/larger GPUs. Mentioning that weights quantization alone does not shrink the cache is a good sign.
-
-</details>
-
-**Question 3:** People say "LLMs are memory-bound, not compute-bound." Is that precise? What are the two different senses of "memory" in that claim?
-
-<details><summary><strong>What a strong answer covers</strong></summary>
-
-Two separate constraints: capacity (does everything fit in VRAM at all, the subject of this module) and bandwidth (how fast data moves between memory and the compute units, Module 03, which limits token-by-token generation speed). They are related but different: you can fit a model and still be slow because every token reads all the weights, and you can be bandwidth-rich and still OOM. A strong answer also notes that capacity is a hard cliff while bandwidth and compute are soft limits that set speed.
-
-</details>
+Both are "the driver's view", and both include other processes' memory. This laptop had other jobs using the card, which is why `memory.used` was not near zero while the fresh Python process held nothing. The two commands also ran a moment apart, and other jobs' allocations moved in between, so they do not agree with each other to the megabyte; for your own process, trust `torch.cuda.memory_allocated()`, `memory_reserved()` and `max_memory_allocated()`.
 
 ---
 
-## 8. Common Mistakes & Troubleshooting
+## Going deeper: the optimization levers and what they cost
 
-| Symptom | Likely Cause | What to Do |
+Once you know which category is too big, you know which lever to pull. Every lever trades memory against something else:
+
+| Lever | Shrinks | Costs |
 | :--- | :--- | :--- |
-| **`nvidia-smi` still shows many GiB used after `del model`** | The caching allocator keeps freed blocks reserved | Compare `memory_allocated()` with `memory_reserved()`; call `torch.cuda.empty_cache()` if another process needs the memory |
-| **Works at batch 1, fails at batch 2** | Activations or KV cache scale with batch | Lower the batch, use gradient accumulation (training), or cap concurrent sequences (serving) |
-| **OOM appears at step 300, not step 1** | Variable sequence lengths grew a batch; or fragmentation from changing shapes | Pad or bucket to a fixed maximum length; try the allocator option `expandable_segments` described in the PyTorch CUDA notes |
-| **OOM message says plenty of memory is free** | Free memory is scattered in pieces too small for the request | Same as above; also check memory used outside PyTorch's allocator (for example NCCL buffers) |
-| **Total memory in `nvidia-smi` is higher than PyTorch's `memory_reserved()`** | Some libraries allocate GPU memory outside PyTorch's allocator | Expect a gap; leave headroom |
-| **Server dies after a few hours** | KV cache growth under load, or a reference that keeps tensors alive | Log memory against active sequences; look for tensors stored in lists or globals |
+| Lower-precision weights (16 to 8 to 4 bits) | weights (and the cache, if quantised too) | some accuracy; needs kernel support |
+| Smaller batch | activations, KV cache | lower throughput |
+| Shorter context | KV cache, activations | less history the model can attend to |
+| Activation checkpointing | activations | recomputation: 600 against 379 ms at batch 4 here |
+| Freeze most parameters (LoRA) | gradients, optimizer states | limits what can be learned |
+| Memory-efficient attention (Lesson 08) | attention-score activations | nothing in the result |
+| Offload to CPU RAM or disk | weights, optimizer states | much slower: the link ran at 4.7 to 11.7 GB/s against about 200 inside the GPU (Lesson 00) |
+| Parallelism across GPUs | each GPU's share of everything | more GPUs and communication (Lessons 09 to 11) |
+| A larger or more numerous GPU | everything | money (Lessons 12 and 13) |
+
+The cheapest levers remove waste (a format that does not hurt accuracy, a kernel that needs less scratch space); the expensive ones change what the system can do.
+
+**The ZeRO paper's accounting.** The ZeRO paper (Rajbhandari et al.) splits training memory into "model states" (parameters, gradients, optimizer states) and "residual states" (activations, temporary buffers, fragmentation), and notes that model states "often consume the largest amount of memory"; for mixed-precision Adam the optimizer states are 12 of the 16 bytes per parameter. This lesson's measurements are the single-precision analogue: weights 1 copy, gradients 1, Adam 2, for 4 copies in all, which is also what the Accelerate documentation's "training using Adam" column prints for `bert-base-cased` (1.61 GB against a 413 MB model in float32, four times). Lesson 05 derives the mixed-precision count of 16 bytes per parameter.
+
+**Why serving systems page the KV cache.** The vLLM paper (Kwon et al.) reports that for a 13B model on a 40 GB A100 roughly 65% of memory holds the static weights and close to 30% the dynamic request state, and that naive cache allocation wastes much of it to fragmentation and over-reservation. Its remedy, PagedAttention, allocates the cache in fixed-size blocks. The measurement above shows why that matters: the cache is the only category that grows with traffic.
+
+**Fragmentation.** The PyTorch documentation describes how a workload whose allocation sizes change from step to step can leave unusable gaps inside the allocator's segments, and offers `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` ("instead of making one segment per allocation, it tries to make one segment (per stream) that grows as necessary"). I did not reproduce a fragmentation failure here: on a shared GPU it cannot be set up deterministically, and PyTorch retries an allocation after freeing its cached blocks, which hides small cases. For diagnosing one on a real job, `torch.cuda.memory._record_memory_history()` followed by `torch.cuda.memory._dump_snapshot(...)` records every allocation with a stack trace and the result opens in PyTorch's memory visualiser, which also shows out-of-memory events.
+
+**The inference overhead rule of thumb.** Hugging Face's Accelerate documentation says that when performing inference "you can expect to add up to an additional 20%" beyond the memory needed to load the weights, attributed to an EleutherAI article, and that the loading estimate itself is "accurate within a few %" (413.68 MB measured against 413.18 MB estimated for `bert-base-cased` in float32). In this lesson's measurements the weights' own overhead was 14 MiB of 690, 2%, and the prefill peak was 1,033 MiB above the weights at the largest batch, so the right margin depends entirely on the workload.
+
+**What this lesson did not measure.** The CUDA context's own size was not isolated (other jobs' memory on a shared card hides it), larger models were not run, and the speed cost of the Windows paging behaviour was observed but not measured in a controlled way.
+
+---
+
+## Hands-on lab: A Memory Ledger From Counters
+
+**Goal.** By the end you will have watched weights, activations, gradients and optimizer states appear in a real training step, compared the KV-cache formula with the real cache, and produced an out-of-memory error on purpose.
+
+**Setup.** Python with `torch` (CUDA build) and `transformers`, and the SmolLM2-135M and SmolLM2-360M model files (about 270 MB and 720 MB). Step 1 is standard-library Python. This lesson used `torch 2.14.1+cu130` and `transformers 5.27.1`. Keep your own runs small on a shared GPU.
+
+### Step 1: Put your own scenario in the ledger
+
+Copy `l04_ledger.py` and change `SCENARIOS` to a model and workload you care about (the parameter count from the model's safetensors index and the KV bytes per token from its `config.json`). Say which category dominates and which lever you would pull first.
+
+### Step 2: Watch the allocator
+
+Run `l04_alloc.py`. Write down tensors, reserved and driver-free after each line, and explain the line where reserved stays high after a `del`.
+
+### Step 3: One training step
+
+Run `l04_train.py` and fill in the stage table. Predict, before reading the output, whether the first `optimizer.step()` will increase memory and by about how many copies of the parameters.
+
+### Step 4: The cache formula
+
+Run `l04_kv.py`. Pick one row and reproduce the cache size by hand from the model's `config.json`.
+
+### Change one thing and predict
+
+In `l04_train.py` the optimizer is `AdamW`. **Before you run it**, predict the memory the first `step()` adds if it is plain SGD without momentum, and if it is SGD with momentum 0.9.
+
+<details>
+<summary>Answer</summary>
+
+`l04_optim.py` ran all four and printed:
+
+```text
+one float32 copy of the parameters = 513 MiB; memory the optimizer adds on its first step():
+  SGD, no momentum           0 MiB  =  0.00 copies
+  SGD, momentum 0.9        518 MiB  =  1.01 copies
+  AdamW                   1043 MiB  =  2.03 copies
+  Adafactor                  2 MiB  =  0.00 copies
+```
+
+SGD without momentum keeps no state: 0 MiB. SGD with momentum keeps one buffer per parameter: 518 MiB, about one copy (1.01). AdamW, 1,043 MiB, about two copies. Adafactor, with factored statistics, 2 MiB. The first step is where the state appears in every case that has any.
+</details>
+
+### Stretch
+
+Using the measured training peaks, work out the largest batch of 256-token sequences that this float32 135M model could train on a card with 6,086 MiB if nothing else were using it, with and without checkpointing, extrapolating linearly from the table. State the assumptions you make. No solution is given.
+
+### What you should have noticed
+
+The weights were the smallest part of the training footprint: 521 MiB of weights against 1,053 MiB of optimizer state, 513 MiB of gradients and up to 1,546 MiB of activations for a 1,024-token batch. The KV cache followed a formula exactly, and was as large as the weights at sixteen users. Freed memory stayed reserved. And on this Windows system the usual rule "out of memory means an error" was not what the driver always did.
+
+---
+
+## 6. Operational Validation Checkpoints
+
+<details>
+<summary><b>Checkpoint 1: A full fine-tune of a 7B model fits an 80 GiB card for forward and backward but fails at the first optimizer step. What happened, and what are two fixes?</b></summary>
+
+**Scenario.** The job loads, runs forward and backward, and raises an out-of-memory error inside `optimizer.step()`.
+
+**Answer.** Adam's states are created on the first step (this lesson's training table: nothing at forward or backward, +1,053 MiB on the first `step()` for a 513 MiB model). For 7B parameters that is two more copies on top of the weights and gradients already held. Fixes: freeze most parameters so only a small adapter has gradients and states (LoRA), or shard the states across GPUs (Lesson 11), or use an optimizer with less state (the table above: SGD with momentum one copy, Adafactor almost none). **Check to run:** print `torch.cuda.memory_allocated()` before and after the first `step()`.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: A chat server runs fine in a test with one user and dies in production under load. Which category do you suspect, and how do you confirm it?</b></summary>
+
+**Scenario.** One request at a time is fine; many concurrent requests crash it with an out-of-memory error some minutes in.
+
+**Answer.** The KV cache, which scales with concurrent sequences x their length while the weights are constant (16 x 1,024 tokens held 640 MiB against 20 MiB for one 512-token user). Confirm by logging allocated and reserved memory against the number of active sequences: steady growth tracking load points to the cache; growth in reserved but not allocated memory points to fragmentation. **Check to run:** the KV formula from the model's `config.json` times the sequences you admit, compared with the free memory after loading. Quantising only the weights would not help.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: `nvidia-smi` still shows several GiB used after `del model` in a notebook. Is that a leak?</b></summary>
+
+**Scenario.** A model was deleted, and the card still looks full.
+
+**Answer.** Not necessarily. PyTorch's caching allocator keeps freed blocks reserved (this lesson: 770 MiB held with only 256 MiB in tensors after a `del`, back to 256 after `empty_cache()`). Compare `memory_allocated()` with `memory_reserved()`: if allocated is small and reserved is large it is cache; if allocated stays large something still references tensors (a list, a global, a traceback). The notebook's last exception also keeps references alive. **Check to run:** `torch.cuda.empty_cache()` and then the two counters.
+</details>
+
+---
+
+## Key takeaways
+
+- **What occupies GPU memory?** Weights, gradients and optimizer states (training), activations (training), the KV cache (inference), and runtime overhead; the first three are fixed by the model, the next two scale with the work.
+- **When does the optimizer's memory appear?** At the first `optimizer.step()`: AdamW added 1,043 to 1,053 MiB (about two copies of a 513 MiB model) at that call, none during forward or backward.
+- **How big are activations?** For 1,024 tokens through a 135M model they were 1,546 MiB, three times the weights, and activation checkpointing cut the peak by 32% at batch 4 for about 58% more time.
+- **What is the KV cache formula?** $2 \times \text{layers} \times \text{KV heads} \times \text{head dimension} \times \text{bytes}$ per token; it matched the real cache exactly (40,960 bytes per token, 640 MiB for 16 x 1,024 tokens).
+- **Why did 4-bit weights not fit sixteen users?** The 8B model's cache for 16 x 4,096 tokens is 8,192 MiB, twice the 4-bit weights, and quantising weights does not touch it.
+- **Is `nvidia-smi` the same as PyTorch's memory?** No: the allocator keeps freed blocks reserved (770 MiB held with 256 MiB in tensors), and the driver's view includes other processes.
+- **Does optimizer choice matter?** Yes: SGD kept 0 copies, SGD with momentum 1.01, AdamW 2.03 and Adafactor about 0.
+- **Does out of memory always mean an error?** Not on this Windows driver: requests beyond the card were accepted and the system paged, which is a slowdown rather than a crash.
+
+## Glossary: terms in one line
+
+- **VRAM**: the GPU's own memory, a fixed-size pool shared by everything on the device.
+- **activations**: intermediate forward results kept for the backward pass; grow with batch x sequence x layers.
+- **KV cache**: stored keys and values of earlier tokens, so generation does not recompute them.
+- **optimizer state**: per-parameter running statistics (Adam's two moments) created on the first step.
+- **caching allocator**: PyTorch's pool that keeps freed GPU memory reserved for reuse.
+- **allocated vs reserved**: bytes held by live tensors versus bytes held by the allocator.
+- **activation checkpointing**: keeping only layer inputs and recomputing the rest in backward, trading time for memory.
+- **OOM (out of memory)**: an allocation request the device cannot satisfy; the point of failure names the category.
 
 ---
 
 ## Further Reading & Sources
 
-- [ZeRO: Memory Optimizations Toward Training Trillion Parameter Models](https://arxiv.org/abs/1910.02054) — the clearest published accounting of training memory (weights, gradients, optimizer states, activations, buffers, fragmentation); this module's categories and the "optimizer states dominate" observation come from it.
-- [Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180) — quantifies the KV cache's share of serving memory and the waste from fragmentation; cited for the 65% / 30% split.
-- [PyTorch notes: CUDA semantics, memory management](https://docs.pytorch.org/docs/stable/notes/cuda.html) — official description of the caching allocator, allocated versus reserved memory, and the `expandable_segments` option.
-- [PyTorch: Understanding CUDA Memory Usage](https://docs.pytorch.org/docs/stable/torch_cuda_memory.html) — how to record and visualize a memory snapshot, including OOM events; the tool to reach for in the Code Listing 3 scenario.
-- [Hugging Face Accelerate: Model memory estimator](https://huggingface.co/docs/accelerate/usage_guides/model_size_estimator) — a practical estimator and the source of the "up to 20% more for inference" rule of thumb used in Listing 1.
-- [NVIDIA A100 datasheet](https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/pdf/nvidia-a100-datasheet-us-nvidia-1758950-r4-web.pdf) — source for the A100 memory capacities in the table.
-- [NVIDIA H100 Tensor Core GPU](https://www.nvidia.com/en-us/data-center/h100/) — source for the H100 SXM and NVL capacities.
-- [NVIDIA GeForce RTX 4090](https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4090/) — source for the 24 GB consumer-card figure.
+- [ZeRO: Memory Optimizations Toward Training Trillion Parameter Models (Rajbhandari et al., 2019)](https://arxiv.org/abs/1910.02054) (read 2026-12-24) - model states against residual states, and the optimizer states' share.
+- [Efficient Memory Management for Large Language Model Serving with PagedAttention (Kwon et al., 2023)](https://arxiv.org/abs/2309.06180) (read 2026-12-24) - the 65% weights and about 30% request-state split for a 13B model on a 40 GB A100.
+- [PyTorch notes: CUDA semantics, memory management](https://docs.pytorch.org/docs/2.16/notes/cuda.html) (read 2026-12-24) - the caching allocator, why `nvidia-smi` shows cached memory as used, `expandable_segments`.
+- [PyTorch: Understanding CUDA Memory Usage](https://docs.pytorch.org/docs/2.16/torch_cuda_memory.html) (read 2026-12-24) - recording and visualising memory snapshots, including out-of-memory events.
+- [Hugging Face Accelerate: Model memory estimator](https://huggingface.co/docs/accelerate/usage_guides/model_size_estimator) (read 2026-12-24) - the "training using Adam" column and the "up to 20% more for inference" note.
+- [SmolLM2-135M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M) and [SmolLM2-360M](https://huggingface.co/HuggingFaceTB/SmolLM2-360M) - the models measured here; their `config.json` files give the layer, head and width numbers used for the KV formula.
+
+---
 
 ## Next
 
-[Module 05: Calculating a Model's Memory Requirements](../05-calculating-a-models-memory-requirements/README.md)
+Continue to **[05-calculating-a-models-memory-requirements](../05-calculating-a-models-memory-requirements/README.md)** to turn each category into an exact formula computed from a model's `config.json` and check it against real parameter counts, real file sizes and real counters.
