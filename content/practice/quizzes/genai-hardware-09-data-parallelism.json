@@ -1,0 +1,514 @@
+{
+  "title": "GenAI Hardware 09: Data Parallelism",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/05-gpus-and-genai-hardware/09-data-parallelism/README.md",
+  "description": "Data-parallel training: why averaged shard gradients equal the full-batch gradient, ring all-reduce cost, what DDP adds (buckets, overlap, no_sync), how the equality breaks, and the memory limit of replication.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In data parallelism, what does each GPU hold and process?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A different layer of the model, and the whole batch"
+        },
+        {
+          "id": "b",
+          "text": "A full copy of the model, and a different slice of the batch"
+        },
+        {
+          "id": "c",
+          "text": "A different slice of the weights, and the whole batch"
+        },
+        {
+          "id": "d",
+          "text": "A full copy of the model, and the identical batch as every other GPU"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Data parallelism replicates the model on every device and divides the mini-batch across them. The ZeRO paper (Section 2.1) says the model parameters are replicated on each device and the averaged gradients are used to update the model locally."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does averaging the shard gradients give the full-batch gradient?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Floating-point addition is exact for gradients, so nothing is lost"
+        },
+        {
+          "id": "b",
+          "text": "Each GPU computes the gradient of the whole batch anyway, then discards most"
+        },
+        {
+          "id": "c",
+          "text": "The all-reduce later corrects errors in the shard gradients it receives"
+        },
+        {
+          "id": "d",
+          "text": "A mean loss's gradient is the mean of equal shards' gradients"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With equal-size shards, the mean over all samples equals the mean of the shard means, and gradients are linear. In the lesson, 2, 4 and 8 workers matched the full-batch gradient to about 1e-15."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A batch of 10 samples is split over 4 workers as 3, 3, 2 and 2. Taking the plain mean of the four shard gradients gave what, compared with the true batch gradient?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly the true gradient, since every worker averages its shard"
+        },
+        {
+          "id": "b",
+          "text": "A gradient off by 0.24 in the toy, with no error raised"
+        },
+        {
+          "id": "c",
+          "text": "A gradient that is twice as large as the true one is"
+        },
+        {
+          "id": "d",
+          "text": "A gradient of zero, since uneven shards cancel"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Samples in the smaller shards get more weight than they should. Weighting each shard's gradient by its size restored the true gradient to 1.8e-15."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An all-reduce sums the gradients of K workers and nobody divides by K. What is the effect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing at all, because the optimiser normalises the gradient"
+        },
+        {
+          "id": "b",
+          "text": "Training is K times faster at the very same final accuracy"
+        },
+        {
+          "id": "c",
+          "text": "The gradient is K times too small, so training stalls out"
+        },
+        {
+          "id": "d",
+          "text": "It acts like a K times larger learning rate: divergence"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In the lesson's toy, stability needed lr below 2 / lambda_max = 0.750. With lr 0.1, a sum over 8 workers is an effective 0.8 and the loss reached 1.9e7."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the lesson's toy with lr = 0.1 and a SUM reduction, which worker counts trained stably?",
+      "options": [
+        {
+          "id": "a",
+          "text": "K up to 7: 0.7 is under 0.750"
+        },
+        {
+          "id": "b",
+          "text": "Only K = 1, a single worker"
+        },
+        {
+          "id": "c",
+          "text": "K up to 4 only, since 0.4 is the limit"
+        },
+        {
+          "id": "d",
+          "text": "Every K, because the toy loss is convex in w"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "K = 6 and 7 gave losses of 0.011993 and 0.011994, equal to K = 1, and K = 8 (effective lr 0.8) diverged. The limit is set by the largest Hessian eigenvalue of the problem."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many bytes does each GPU send in a ring all-reduce of G bytes over P GPUs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 (P - 1) / P times G, under 2 G for any P"
+        },
+        {
+          "id": "b",
+          "text": "(P - 1) times G, growing with the number of GPUs"
+        },
+        {
+          "id": "c",
+          "text": "G divided by P, shrinking as GPUs are added"
+        },
+        {
+          "id": "d",
+          "text": "P times G, since every GPU sends to every other"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each of the two phases moves (P - 1) chunks of size G / P per GPU. The total is 1.0 G for 2 GPUs, 1.75 G for 8 and 1.998 G for 1,024."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "For 7.24 billion BF16 gradients (14.48 GB) on 8 GPUs, how much does each GPU send per step in a ring all-reduce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14.48 GB, as for 2 GPUs"
+        },
+        {
+          "id": "b",
+          "text": "About 25.35 GB"
+        },
+        {
+          "id": "c",
+          "text": "About 101 GB, which is 7 times the gradient"
+        },
+        {
+          "id": "d",
+          "text": "About 1.8 GB, an eighth of the gradient"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "2 x 7/8 x 14.48 GB = 25.35 GB. For 64 GPUs it is 28.51 GB, only 12% more, which is why per-GPU communication barely grows with the number of GPUs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What are the two phases of the ring all-reduce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Broadcast of the weights, then a reduction of the loss value"
+        },
+        {
+          "id": "b",
+          "text": "All-gather of the inputs, then a scatter of the outputs back"
+        },
+        {
+          "id": "c",
+          "text": "Reduce-scatter, then all-gather"
+        },
+        {
+          "id": "d",
+          "text": "Compression of the gradients, then decompression on arrival at rank 0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In reduce-scatter each GPU ends up owning the finished sum of one chunk, and in all-gather the finished chunks circulate so every GPU has all of them. Lab Step 1 traced both on 4 ranks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the DDP constructor do about the replicas' starting weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It broadcasts rank 0's state once, at construction"
+        },
+        {
+          "id": "b",
+          "text": "It broadcasts the parameters from rank 0 again at every training step"
+        },
+        {
+          "id": "c",
+          "text": "It does nothing, so you must seed every rank the same way yourself"
+        },
+        {
+          "id": "d",
+          "text": "It averages the weights of all ranks after every optimiser step finishes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In the lesson's run, ranks starting with parameter sums 1.6482 and -8.0738 both had 1.6482 after wrapping. The PyTorch documentation says parameters are never broadcast again; buffers such as batch-norm statistics are broadcast from rank 0."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lesson's measurement of DDP buckets on a 24.02 MiB gradient, what happened in the first backward pass and from the second on with bucket_cap_mb = 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three buckets in the first pass, and one bucket from the second pass on"
+        },
+        {
+          "id": "b",
+          "text": "One bucket first, then three buckets of 8.01 MiB"
+        },
+        {
+          "id": "c",
+          "text": "Six buckets of 4 MiB in both of the passes"
+        },
+        {
+          "id": "d",
+          "text": "No all-reduce in the first pass, then a single one in the second pass"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In this torch version the buckets are rebuilt after the first backward, so the first pass used a single bucket whatever the cap. From the second pass a 5 MB cap gave 3 buckets of 8.01 MiB and a 1 MB cap gave 6 of 4.00 MiB. Measure from the second iteration."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With 4 micro-batches per optimiser step, how many all-reduces did DDP perform with and without no_sync() on the first three micro-batches?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 without no_sync and 4 with it"
+        },
+        {
+          "id": "b",
+          "text": "4 either way, because every backward synchronises"
+        },
+        {
+          "id": "c",
+          "text": "4 without no_sync and 1 with it"
+        },
+        {
+          "id": "d",
+          "text": "0 without no_sync and 1 with it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "no_sync() disables the hooks, so the gradients accumulate locally, and the first backward pass outside the context synchronises them. The program counted 4 calls and 1."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the lesson's efficiency model, how much of the all-reduce time can be hidden behind the backward pass of one micro-batch of compute time T?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All of it, for any T"
+        },
+        {
+          "id": "b",
+          "text": "At most the backward pass's share, about 2/3 of T"
+        },
+        {
+          "id": "c",
+          "text": "None of it, because communication starts after the backward pass"
+        },
+        {
+          "id": "d",
+          "text": "At most 1/3 of T, the forward pass's share"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Backward does about twice the FLOPs of forward, so it is 2/3 of the compute. Communication can only overlap with it. The rest of the all-reduce is exposed and adds to the step time."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does efficiency fall as GPUs are added when the global batch is fixed (strong scaling)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compute per GPU shrinks as 1/P, communication stays flat"
+        },
+        {
+          "id": "b",
+          "text": "The ring all-reduce sends far more data per GPU with every GPU added"
+        },
+        {
+          "id": "c",
+          "text": "The gradients become larger and larger as the batch is split further"
+        },
+        {
+          "id": "d",
+          "text": "Memory per GPU grows steadily with the number of GPUs in use"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In the model with an assumed 25 GB/s, efficiency stayed at 100% up to 64 GPUs and fell to 67% at 128 and 38% at 256 because the compute time per GPU dropped below the all-reduce time."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which remedy for exposed communication does the DDP paper's Section 5.3 test, and what did it report for ResNet50 on 256 GPUs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Gradient compression, giving a 2x speed-up on every backend tested"
+        },
+        {
+          "id": "b",
+          "text": "Fewer buckets, giving a 10% speed-up on the NCCL backend alone"
+        },
+        {
+          "id": "c",
+          "text": "Syncing every 8 iterations: 38% (NCCL), 57% (Gloo) faster"
+        },
+        {
+          "id": "d",
+          "text": "Larger models, which hide all the communication time by design"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper reports 38% and 57% speed-ups at 256 GPUs when gradients are reduced every 8 iterations, and notes that with a larger batch and skipped syncs the final training loss got worse, which implies a smaller learning rate."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How much memory do the model states of a 7,241,732,096-parameter model need per GPU under plain data parallelism with mixed-precision Adam, on 8 or on 512 GPUs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 13.5 GiB on 8 GPUs and 0.2 GiB on 512 GPUs"
+        },
+        {
+          "id": "b",
+          "text": "About 107.9 GiB on either: 16 bytes per parameter"
+        },
+        {
+          "id": "c",
+          "text": "About 54 GiB on 8 GPUs and 0.8 GiB on 512 GPUs"
+        },
+        {
+          "id": "d",
+          "text": "About 26.9 GiB on either, since only the weights are replicated"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Replication means every GPU holds 2 + 2 + 12 = 16 bytes per parameter (ZeRO paper, Section 3.1), so 107.9 GiB whatever the number of GPUs. That does not fit in 80 GiB."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "11 test samples are evaluated on 2 ranks with a DistributedSampler that pads. The lesson's model got sample 0 right. What happens to a summed accuracy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is unchanged, because the padding adds no new information"
+        },
+        {
+          "id": "b",
+          "text": "It is computed on 10 samples, since the last one is dropped"
+        },
+        {
+          "id": "c",
+          "text": "12 samples, sample 0 twice: 0.7500 instead of 0.7273"
+        },
+        {
+          "id": "d",
+          "text": "It becomes undefined, since the two ranks disagree on it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The sampler repeats sample 0 so both ranks see 6 samples. The metric reads 9/12 = 0.7500 against the true 8/11 = 0.7273. The distortion shrinks with dataset size but never vanishes."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Four micro-batches of 16 are accumulated and each micro-batch loss is NOT divided by 4. How does the gradient compare with that of one batch of 64?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exactly 4 times larger"
+        },
+        {
+          "id": "b",
+          "text": "Exactly the same"
+        },
+        {
+          "id": "c",
+          "text": "4 times smaller"
+        },
+        {
+          "id": "d",
+          "text": "Different in direction, not in size"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The sum of four micro-batch mean gradients is 4 times the batch mean. Dividing each loss by 4 gives the full-batch gradient to 9e-16. It is the sum-instead-of-mean error in time instead of across GPUs."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "'Adding more data-parallel GPUs lets you train a larger model, because the work is divided.' Is this true?",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Each GPU holds the full model states, so memory per GPU is the same on 8 or 512 GPUs. Data parallelism grows the batch, not the model. Splitting the model is the job of tensor and pipeline parallelism and ZeRO."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "On the lesson's laptop, dist.is_nccl_available() was False. How did the lesson run its multi-process DDP program?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On the GPU, using NCCL through a compatibility layer on Windows"
+        },
+        {
+          "id": "b",
+          "text": "Two CPU processes, connected through gloo"
+        },
+        {
+          "id": "c",
+          "text": "On two GPUs, because the laptop has two of them installed"
+        },
+        {
+          "id": "d",
+          "text": "It did not run at all, and the outputs are copied from the paper"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The laptop has one GPU and the Windows PyTorch build has no NCCL, so the program spawned 2 processes with gloo on the CPU. torchrun's TCP rendezvous also failed on this build, so a file rendezvous was used."
+    }
+  ]
+}
