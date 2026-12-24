@@ -1,0 +1,522 @@
+{
+  "title": "GenAI Training 13: QLoRA and quantized fine-tuning",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/13-qlora-and-quantized-fine-tuning/README.md",
+  "description": "NF4 and its construction, block scales and double quantization with the bits-per-weight arithmetic, the memory of a 4-bit base measured against prediction, what prepare_model_for_kbit_training does, and when QLoRA does and does not save memory.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In QLoRA, which precision is used to store the frozen base weights and which to compute the matrix multiplies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stored in 4-bit NF4, dequantized to bfloat16 for the computation"
+        },
+        {
+          "id": "b",
+          "text": "Stored in 8-bit integers, dequantized to float32 for the computation"
+        },
+        {
+          "id": "c",
+          "text": "Stored in bfloat16, quantized to 4-bit only while the matrix multiply runs"
+        },
+        {
+          "id": "d",
+          "text": "Stored and multiplied in 4-bit, with no dequantization at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The paper: one storage data type (usually NF4) and one computation data type (bfloat16); weights are dequantized for the forward and backward pass."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which parameters receive weight gradients in a QLoRA training step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every parameter, with the 4-bit codes updated by rounding"
+        },
+        {
+          "id": "b",
+          "text": "The 4-bit base weights and the block scales, but not the adapter"
+        },
+        {
+          "id": "c",
+          "text": "Only the embedding table, because it is kept in 16 bits"
+        },
+        {
+          "id": "d",
+          "text": "Only the 16-bit LoRA matrices; the 4-bit base is frozen"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The paper says gradients flow through the quantized base but weight gradients are computed only for the LoRA parameters."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is NF4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 16-level 4-bit code with evenly spaced levels between -1 and 1, chosen for speed"
+        },
+        {
+          "id": "b",
+          "text": "A 16-level 4-bit code built from normal quantiles, with an exact zero"
+        },
+        {
+          "id": "c",
+          "text": "A 4-bit floating point format with a sign bit, two exponent bits and one mantissa bit"
+        },
+        {
+          "id": "d",
+          "text": "An 8-bit integer code that is stored as two separate 4-bit halves in memory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lesson rebuilt the table from normal quantiles and matched Appendix E of the paper to 1.1e-07; zero is an exact level."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the paper normalise weights by the absolute maximum of each block before applying NF4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So the weights fit the fixed [-1, 1] range of the normal quantiles"
+        },
+        {
+          "id": "b",
+          "text": "So that every weight in the block becomes exactly +1 or -1 before it is stored"
+        },
+        {
+          "id": "c",
+          "text": "So that the gradient reaching the adapter is larger and training is faster"
+        },
+        {
+          "id": "d",
+          "text": "So that the whole block can be stored in float32 without any rounding loss"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "After dividing by the block's absmax the values lie in [-1, 1] and are approximately one fixed distribution, so one precomputed table serves every block."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the cost in bits per weight of float32 scales with block size 64?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32 / 4 = 8 bits, for 12 bits per weight in total"
+        },
+        {
+          "id": "b",
+          "text": "64 / 32 = 2 bits, for 6 bits per weight in total"
+        },
+        {
+          "id": "c",
+          "text": "32 / 64 = 0.5 bits, for 4.5 bits per weight in total"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, because the scales are shared across the whole model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One 32-bit scale per 64 weights adds 0.5 bits per weight: 4 + 0.5 = 4.5, which the library measured exactly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does double quantization do, and what is the resulting bits per weight in the paper's formula?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It quantizes the weights twice, giving 2 bits per weight"
+        },
+        {
+          "id": "b",
+          "text": "It stores the weights in 4 bits and the activations in 4 bits, giving 4 bits in total"
+        },
+        {
+          "id": "c",
+          "text": "It removes the scales entirely, giving exactly 4 bits per weight"
+        },
+        {
+          "id": "d",
+          "text": "It stores scales in 8 bits, giving 4 + 8/64 + 32/(64 x 256) = 4.127"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The overhead drops from 0.5 to 0.127 bits per weight, a saving of 0.373 bits."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The library measured 4.1348 bits per weight with double quantization, not 4.127. What explains the difference in this version?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The library uses a block size of 32 instead of 64 for the second-level scales"
+        },
+        {
+          "id": "b",
+          "text": "The weights themselves are stored in 5 bits instead of 4 in this version"
+        },
+        {
+          "id": "c",
+          "text": "It keeps a 256-entry float32 code table, adding about 0.0078 bits per weight here"
+        },
+        {
+          "id": "d",
+          "text": "The measurement also included the activations of one forward pass of the model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The paper describes 8-bit floats for the scales; this version uses uint8 indices into a 256-entry table, a small constant overhead."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "One weight in a block of 64 is 20 standard deviations from the mean. What happens to the other 63 weights' quantization error compared with using one scale for 16,384 weights?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stays near its clean value (0.00191) instead of rising to 0.00986"
+        },
+        {
+          "id": "b",
+          "text": "It is the same in both cases, since the outlier is a single weight out of many"
+        },
+        {
+          "id": "c",
+          "text": "It is lower with one scale for 16,384 weights, because there are fewer scales to store"
+        },
+        {
+          "id": "d",
+          "text": "It becomes undefined, because the scale overflows when an outlier is present"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A small block contains the damage of an outlier to its own block; with one scale for the whole tensor the outlier sets the scale for everyone."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does Llama-3-8B's NF4 base come to 5.70 GB rather than 16.06 / 3.9 = 4.1 GB?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Double quantization adds 1.6 GB of scales on top of the 4-bit weights of the base model"
+        },
+        {
+          "id": "b",
+          "text": "The 2.10 GB embedding and head are assumed to stay in 16 bits"
+        },
+        {
+          "id": "c",
+          "text": "The activations of one training batch are included in the figure for the base"
+        },
+        {
+          "id": "d",
+          "text": "The adapter weights and their Adam state are included in the figure for the base"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "6,979,321,856 block weights x 4.127 bits = 3.60 GB, plus 1,050,673,152 embedding and head weights x 2 bytes = 2.10 GB."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The paper says regular 16-bit fine-tuning of LLaMA 65B needs more than 780 GB. How many bytes per parameter is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16, which includes a 4-byte master copy of the weights as used in Module 12"
+        },
+        {
+          "id": "b",
+          "text": "4, which is one float32 value stored for every parameter of the model"
+        },
+        {
+          "id": "c",
+          "text": "2, which is the size of the 16-bit weight alone with nothing else counted"
+        },
+        {
+          "id": "d",
+          "text": "12: 2 for the weight, 2 for the gradient, 8 for the Adam moments"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "780 GB / 65B = 12 bytes. Module 12 used 16 bytes by adding a master copy; both are written-down accountings."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "On Qwen2.5-0.5B, how many Linear4bit modules did the loader create, and what stayed in 16 bits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "494, one for each million parameters of the model, embeddings included"
+        },
+        {
+          "id": "b",
+          "text": "168 (24 x 7); the embedding stayed bfloat16 and lm_head stayed Linear"
+        },
+        {
+          "id": "c",
+          "text": "48, because the model is described as having 48 attention heads in total"
+        },
+        {
+          "id": "d",
+          "text": "0, because bitsandbytes cannot run on this laptop GPU and falls back to bf16"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The count equals 24 x 7. The 259.7 MiB embedding was bfloat16 and lm_head was a plain Linear."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "After loading Qwen2.5-0.5B in NF4, torch.cuda.memory_allocated was 451.9 MiB without double quantization and 436.3 MiB with it. What does the 15.6 MiB difference represent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The adapter weights that were added after loading and kept in float32"
+        },
+        {
+          "id": "b",
+          "text": "The activations of the first batch that was pushed through the model"
+        },
+        {
+          "id": "c",
+          "text": "The float32 block scales (about 21 MiB) shrunk to bytes"
+        },
+        {
+          "id": "d",
+          "text": "The embedding table being moved to the CPU to save GPU memory"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "357,826,560 / 64 scales x 4 bytes = 21.3 MiB at float32; as bytes they take about a quarter, saving roughly 16 MiB."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "get_memory_footprint reported 430.4 MiB for both double-quantization settings. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It leaves out the block scales, so use the allocator or the formula"
+        },
+        {
+          "id": "b",
+          "text": "Double quantization saves nothing, so the setting can be left off in practice"
+        },
+        {
+          "id": "c",
+          "text": "The two settings produced identical weights and identical block scales"
+        },
+        {
+          "id": "d",
+          "text": "The model was loaded twice and the second load reused the first one"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The scales live in the quant_state and were not in the footprint number; memory_allocated showed 451.9 against 436.3 MiB."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did prepare_model_for_kbit_training do to the 122 non-quantized parameters in the lesson's census?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It quantized them to 4 bits as well, so that the whole model is in NF4"
+        },
+        {
+          "id": "b",
+          "text": "It cast them from bfloat16 to float32, raising weights from 436 to 730 MiB"
+        },
+        {
+          "id": "c",
+          "text": "It deleted them from the model to save memory, since they are small"
+        },
+        {
+          "id": "d",
+          "text": "It moved them to the CPU, where they are computed in float64 instead"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The census changed from {Parameter bfloat16: 122} to {Parameter float32: 122}, with the 168 Params4bit unchanged."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the lesson's one-step test on Qwen2.5-0.5B, how did QLoRA compare with 16-bit LoRA at batch 8 x 128?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Much lower peak memory (about 1.5 GB) and the same speed as 16-bit LoRA"
+        },
+        {
+          "id": "b",
+          "text": "The same peak memory and a step about three times faster than 16-bit LoRA"
+        },
+        {
+          "id": "c",
+          "text": "Lower peak memory and a faster step, as the paper predicts for every model size"
+        },
+        {
+          "id": "d",
+          "text": "Higher peak (5,359 against 5,141 MiB) and slower steps (0.88 s against 0.58 s)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The 4-bit base saved only about 500 MiB of weights, the float32 casts cost some back, and activations (about 4 GB) were identical."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the best reading of that result for choosing QLoRA?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It pays when frozen weights dominate memory, so compute sizes first"
+        },
+        {
+          "id": "b",
+          "text": "QLoRA never reduces memory in any setting, so it should not be used"
+        },
+        {
+          "id": "c",
+          "text": "QLoRA is always preferable, because of the paper's 65B result on one 48 GB card"
+        },
+        {
+          "id": "d",
+          "text": "Activations are irrelevant in fine-tuning, so only weight memory matters"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "On a 0.5B model with a 152k vocabulary, activations dominate; on a 65B model the weights do, which is the paper's headline."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which data type had the lowest mean perplexity in the paper's Table 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Int4, the plain integer data type (34.34)"
+        },
+        {
+          "id": "b",
+          "text": "Float4 with E2M1 layout, a 4-bit float (31.07)"
+        },
+        {
+          "id": "c",
+          "text": "NFloat4 with double quantization (27.41)"
+        },
+        {
+          "id": "d",
+          "text": "Float4 with E3M0 layout, a 4-bit float (29.48)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Table 2: Int4 34.34, Float4 E2M1 31.07, Float4 E3M0 29.48, NFloat4 + DQ 27.41; lower is better."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "On Qwen's real weights, how did block-wise NF4 at block 64 compare with evenly spaced 4-bit levels at the same block size?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Uniform levels were lower on every tensor, because the weights are not Gaussian"
+        },
+        {
+          "id": "b",
+          "text": "They were identical, because both data types use 16 levels per block"
+        },
+        {
+          "id": "c",
+          "text": "NF4 failed outright on every tensor whose kurtosis was above that of a Gaussian"
+        },
+        {
+          "id": "d",
+          "text": "NF4 had lower error (about 0.095 against 0.11 to 0.12) despite heavy tails"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The four tested tensors had kurtosis 4 to 23 and max/std of 10 to 20; NF4 at block 64 still beat uniform on all four."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Your QLoRA adapter was trained against the 4-bit base. Which statement is the safest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It can always be merged into the 16-bit original with identical results to the 4-bit run"
+        },
+        {
+          "id": "b",
+          "text": "Measure on your data before merging it into a different base version"
+        },
+        {
+          "id": "c",
+          "text": "It is useless outside the machine that trained it, because of the CUDA kernels"
+        },
+        {
+          "id": "d",
+          "text": "Merging is impossible for any adapter once the base has been quantized at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The quantized base is a slightly different model (perplexity 8.624 to 9.360 on one text); an adapter merged into another base meets weights it was never trained against."
+    }
+  ]
+}
