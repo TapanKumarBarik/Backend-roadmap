@@ -256,6 +256,8 @@ memory accesses per element, counted: safe softmax 3 reads + 1 write = 4; online
 
 Four things in the output. First, the online result differs from the three-pass one by at most $4 \times 10^{-16}$, so it is the same function. Second, the running pair $(m, d) = (10.7148, 2.2628)$ is identical for every chunk size, which is what lets a kernel choose its chunk (tile) size freely. Third, the bug: without `* exp(m - m_new)` the sum is 6.5702 instead of 2.2628 and the first output is 0.000057 instead of 0.000166, wrong by a factor of about 3, with no error message. Fourth, merging two halves gives the same $(m, d)$ as one pass over the whole row, which is the property a tile loop relies on. The last line counts 4 accesses per element for the three-pass version and 3 for the online one, the paper's numbers.
 
+<!-- play: genai-online-softmax -->
+
 ### Program 2: FlashAttention's forward pass, checked against the textbook version
 
 This program implements Algorithm 0 (naive) and Algorithm 1 (tiled, with online softmax) with plain lists. Every load from or store to the big lists counts as an HBM access, and the local variables of one tile are the "SRAM". The first part runs both on a small input (37 rows, which is not a multiple of the block size on purpose) and compares output, FLOPs and traffic. The second part runs only the counting loops for larger $N$, with $d = 64$ and $M = 50{,}000$ elements (100 KB of FP16), the paper's setting of "$M$ around 100 KB".
