@@ -267,6 +267,8 @@ Read it as a story in four parts.
 - **Zero penalty did not hack within 150 iterations, and that is a trap, not a safety result.** With $\beta = 0$ the policy ended at "padded" (proxy 2.60, true 1.20, KL 3.163), not at the exploit, because the exploit starts at 1% probability and is rarely sampled early, so early updates favour the response with the next-best score. See the next section for what happens if you run longer.
 - **The proxy and true rewards only diverge where the proxy is wrong.** For the six honest responses the two agree, so more optimisation helps both. The danger is concentrated at the tail where the reward model has seen few examples, which is exactly where an optimiser looks.
 
+<!-- play: genai-kl-leash -->
+
 **Change one thing in Program 3:** run `ppo(0.0, iters=600)` and `ppo(0.0, iters=1500)`. The program above stops at 150 iterations; what do the longer runs print? (The answer is in the lab.)
 
 ---
