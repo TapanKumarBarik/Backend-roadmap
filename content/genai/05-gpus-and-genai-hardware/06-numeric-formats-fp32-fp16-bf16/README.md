@@ -343,6 +343,8 @@ special FP16 patterns
 
 Read the rows. `1.0` is exponent `01111111` = 127 = the bias, so the power is $2^0$, with an all-zero mantissa. `0.1` is not exactly representable in any format: FP32 stores `0.10000000149`, FP16 `0.09997559`, BF16 `0.10009766`. `65504`, the largest finite FP16 value, does not survive BF16: it rounds *up* to `65536` because BF16 has only 7 mantissa bits. The special-pattern table at the end is worth a second look: the smallest subnormal is `5.96e-08` (this is the "any value below $2^{-24}$ becomes zero" threshold from the Mixed Precision paper) and the next pattern up after the largest finite value, `0x7C00`, is `inf`.
 
+<!-- play: genai-bit-fields -->
+
 ### Program 2: one rounding function for every format
 
 You can write a rounding function from the layout alone: find the binade of the value, compute the step $2^{e - m}$, round the value to a whole number of steps with ties to even, and turn anything above the largest finite value into infinity. The same function, given `(ebits, mbits)`, covers FP32, FP16, BF16 and both FP8 formats. The program first validates it against `struct` and a bit trick on 200,000 random numbers, prints the format table, and then shows what happens to the same numbers in each format.
