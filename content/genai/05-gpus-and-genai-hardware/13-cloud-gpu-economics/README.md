@@ -110,6 +110,8 @@ sensitivity: cost per million tokens of an always-on GPU as utilisation falls
 
 **What this example does not show.** The on-demand line is an optimistic bound. It assumes the work is batched perfectly within each hour, that nobody waits while the 40-second load happens, and that there is one wake-up in the whole day; real traffic has bursts and needs warm capacity to answer the first request quickly. The honest conclusion is the direction and the size of the effect, not the $7.25.
 
+<!-- play: genai-cloud-cost -->
+
 ---
 
 ## 3. Runnable Python Example
