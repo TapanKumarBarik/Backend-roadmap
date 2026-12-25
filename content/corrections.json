@@ -1,6 +1,104 @@
 {
   "corrections": [
     {
+      "date": "2026-12-25",
+      "page": "genai/05-gpus-and-genai-hardware/12-choosing-gpus-consumer-vs-datacenter",
+      "title": "Choosing GPUs: Consumer vs. Datacenter",
+      "wrong": "The lesson said NVIDIA does not list NVLink for the RTX 4090 and 5090. The product pages of both print \"NVIDIA NVLink (SLI-Ready): No\". It also told an invented incident with figures.",
+      "changed": "The lesson now reads its specifications from the NVIDIA pages opened on 2026-12-24 with the URL for each, marks what those pages do not settle as unchecked, and scores each card through six gates computed on the page."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/05-gpus-and-genai-hardware/11-pipeline-parallelism-and-zero",
+      "title": "Pipeline Parallelism and ZeRO",
+      "wrong": "The lesson said the pipeline bubble stays under 5% with \"m of 4p to 19p\" micro-batches. The bubble formula (p-1)/(m+p-1) needs about 15p to 18p micro-batches for 5% (58, 134 and 286 at p = 4, 8 and 16). The GPipe paper says only that the overhead is negligible at M of at least 4K in its experiments.",
+      "changed": "The lesson checks the bubble formula against a simulator over 84 combinations, checks the ZeRO memory table against all 54 cells of Table 1 of the ZeRO paper, and states the GPipe claim as the paper words it."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/05-gpus-and-genai-hardware/08-flashattention-and-memory-efficient-kernels",
+      "title": "Module 08: FlashAttention and Memory-Efficient Kernels",
+      "wrong": "The lesson attributed \"192 KB of SRAM per SM (108 SMs)\" to the FlashAttention paper. Figure 1 of the paper gives only \"19 TB/s (20 MB)\" for SRAM. It also quoted an O(log N) result for Rabe and Staats and a \"13-17% more arithmetic\" figure that could not be traced to a source.",
+      "changed": "The lesson implements the paper's Algorithm 1 and checks it against naive attention, measures memory on this laptop's GPU, and quotes every speed figure from the paper's tables."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/05-gpus-and-genai-hardware/05-calculating-a-models-memory-requirements",
+      "title": "Calculating a Model's Memory Requirements",
+      "wrong": "The lesson used a Llama 3 vocabulary of 128,000. The model's config.json says 128,256, so the parameter and memory figures were slightly off. The correct counts are 8,030,261,248 parameters for the 8B model and 70,553,706,496 for the 70B (131.42 GiB in bf16).",
+      "changed": "The lesson checks its formula against ten real weight files (nine match exactly), measures training memory per parameter on this laptop's GPU, and shows why `accelerate estimate-memory` undercounts Llama 3 8B (it leaves out the 525,336,576 parameters of the output layer)."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/05-gpus-and-genai-hardware/04-vram-the-real-constraint",
+      "title": "VRAM: The Real Constraint",
+      "wrong": "The lesson said the ZeRO paper shows optimizer states are usually the largest memory consumer. The paper says \"model states often consume the largest amount of memory\": the optimizer states are 12 of the 16 bytes per parameter for Adam in mixed precision, but the claim is about model states as a whole.",
+      "changed": "The lesson states it as the paper does and measures the phases of a training step on a real GPU."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/04-training-fine-tuning-and-alignment/04-compute-budgets-and-chinchilla-optimality",
+      "title": "Compute Budgets and Chinchilla Optimality",
+      "wrong": "The lesson said Hoffmann et al. \"proved\" a rule of about 20 tokens per parameter and called it the rule of thumb the paper reports. The paper fits exponents (0.50, 0.49 and 0.46 for model size across its three approaches) and gives Table 3, whose tokens-per-parameter ratios run from 20.0 to 21.6; it does not state 20 as a rule and does not prove it.",
+      "changed": "The lesson compares four allocation rules at four budgets from the paper's tables and fits, and says what each source fitted."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/04-training-fine-tuning-and-alignment/03-scaling-laws",
+      "title": "Scaling Laws",
+      "wrong": "The lesson said the Kaplan power laws were fitted \"across roughly seven orders of magnitude of parameter count\". The models had 768 to 1.5 billion non-embedding parameters, which the paper's own summary calls six orders of magnitude in N.",
+      "changed": "The lesson states the fitted range as the paper gives it and shows what an extrapolation outside it can do."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/04-training-fine-tuning-and-alignment/01-pretraining-data-collection-and-cleaning",
+      "title": "Pretraining Data: Collection and Cleaning",
+      "wrong": "The lesson said CCNet was used for RoBERTa's and LLaMA's training data. The RoBERTa paper never mentions CCNet (its data are BookCorpus, Wikipedia, CC-News, OpenWebText and Stories); the LLaMA paper says it used the CCNet pipeline (Section 2.1).",
+      "changed": "The lesson builds MinHash deduplication from scratch and runs the C4 and Gopher page rules on 5,000 raw C4 pages and 5,000 FineWeb pages."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/00-genai-foundations",
+      "title": "Track 00: GenAI Foundations",
+      "wrong": "Lessons in this track carried a \"Production War Story\" or \"Post-Mortem\" section: an outage or loss with a severity level, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the track's lessons were presented as if they were drawn from production.",
+      "changed": "Every lesson of the track was rebuilt. Each incident is replaced by a \"Worked Example\" that says it is constructed and whose numbers are computed in the lesson, or by measurements from a real run. Claims about named models and papers were re-checked against the paper, model card or configuration file, and the ones that could not be checked were removed."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/01-tokens-and-language-modeling",
+      "title": "Track 01: Tokens & Language Modeling",
+      "wrong": "Lessons in this track carried a \"Production War Story\" or \"Post-Mortem\" section: an outage or loss with a severity level, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the track's lessons were presented as if they were drawn from production.",
+      "changed": "Every lesson of the track was rebuilt. Each incident is replaced by a \"Worked Example\" that says it is constructed and whose numbers are computed in the lesson, or by measurements from a real run. Claims about named models and papers were re-checked against the paper, model card or configuration file, and the ones that could not be checked were removed."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/02-transformer-architecture",
+      "title": "Track 02: Transformer Architecture",
+      "wrong": "Lessons in this track carried a \"Production War Story\" or \"Post-Mortem\" section: an outage or loss with a severity level, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the track's lessons were presented as if they were drawn from production.",
+      "changed": "Every lesson of the track was rebuilt. Each incident is replaced by a \"Worked Example\" that says it is constructed and whose numbers are computed in the lesson, or by measurements from a real run. Claims about named models and papers were re-checked against the paper, model card or configuration file, and the ones that could not be checked were removed."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/03-landmark-models-bert-gpt-and-moe",
+      "title": "Track 03: Landmark Models — BERT, GPT & Mixture-of-Experts",
+      "wrong": "Lessons in this track carried a \"Production War Story\" or \"Post-Mortem\" section: an outage or loss with a severity level, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the track's lessons were presented as if they were drawn from production.",
+      "changed": "Every lesson of the track was rebuilt. Each incident is replaced by a \"Worked Example\" that says it is constructed and whose numbers are computed in the lesson, or by measurements from a real run. Claims about named models and papers were re-checked against the paper, model card or configuration file, and the ones that could not be checked were removed."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/04-training-fine-tuning-and-alignment",
+      "title": "Track 04: Training, Fine-Tuning & Alignment",
+      "wrong": "Lessons in this track carried a \"Production War Story\" or \"Post-Mortem\" section: an outage or loss with a severity level, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the track's lessons were presented as if they were drawn from production.",
+      "changed": "Every lesson of the track was rebuilt. Each incident is replaced by a \"Worked Example\" that says it is constructed and whose numbers are computed in the lesson, or by measurements from a real run. Claims about named models and papers were re-checked against the paper, model card or configuration file, and the ones that could not be checked were removed."
+    },
+    {
+      "date": "2026-12-25",
+      "page": "genai/05-gpus-and-genai-hardware",
+      "title": "Track 05: GPUs & GenAI Hardware",
+      "wrong": "Lessons in this track carried a \"Production War Story\" or \"Post-Mortem\" section: an outage or loss with a severity level, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the track's lessons were presented as if they were drawn from production.",
+      "changed": "Every lesson of the track was rebuilt. Each incident is replaced by a \"Worked Example\" that says it is constructed and whose numbers are computed in the lesson, or by measurements from a real run. Claims about named models and papers were re-checked against the paper, model card or configuration file, and the ones that could not be checked were removed."
+    },
+    {
       "date": "2026-12-24",
       "page": "genai/03-landmark-models-bert-gpt-and-moe/14-mixtral-and-moe-in-practice",
       "title": "Mixtral and MoE in Practice",
