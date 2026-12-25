@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Training 17: Capstone project",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/17-capstone-project/README.md",
+  "description": "A small-model capstone from budget to model card: a memory lower bound from the config, baselines, intervals and gates, why easy tests cannot rank candidates, a harder set that separates a 4-bit file from the 8-bit and 16-bit files, and a stop-token mismatch that turns 100/100 into 0/100.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the capstone, what is the first thing the memory budget program computes, and from what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Parameter counts and static memory, from the model's config.json"
+        },
+        {
+          "id": "b",
+          "text": "Peak step memory, measured by a profiler run of one real training step on the card"
+        },
+        {
+          "id": "c",
+          "text": "The training time per step, from the card's rated throughput"
+        },
+        {
+          "id": "d",
+          "text": "The final accuracy, from the size of the training set"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Program 1 uses hidden size, heads, key-value heads, intermediate size, layers and vocabulary from config.json; it prints a lower bound, not a measured peak."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Program 1 gives 1,077 MiB static plus 890 MiB of logits for Qwen2.5-0.5B, but the measured LoRA peak was 5,141 MiB. What does the gap show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The budget formula has an arithmetic error of about 3,200 MiB that has to be found and fixed"
+        },
+        {
+          "id": "b",
+          "text": "The adapter's optimizer state was counted once instead of twice"
+        },
+        {
+          "id": "c",
+          "text": "The GPU reserves 3,200 MiB for the display and is never usable"
+        },
+        {
+          "id": "d",
+          "text": "The budget is a lower bound; about 3,200 MiB is activations and temporaries not profiled"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "5,141 - 1,077 - 890 is about 3,174 MiB. The lesson says it did not profile that part, so the budget can rule models out but not in."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why can Llama-3-8B with NF4 not be trained at batch 8 x 128 tokens on the 6,113 MiB card, although its static figure is 6,078 MiB?",
+      "options": [
+        {
+          "id": "a",
+          "text": "NF4 is not supported by the library for models with more than 7 billion parameters"
+        },
+        {
+          "id": "b",
+          "text": "The 752 MiB of logits for that batch is added, giving 6,830 MiB before any activation"
+        },
+        {
+          "id": "c",
+          "text": "The adapter for the 8B model alone needs 6,000 MiB of memory"
+        },
+        {
+          "id": "d",
+          "text": "The static figure counts the vocabulary twice, so it is too low"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "6,078 + 752 = 6,830 MiB, which is above 6,113 MiB before one activation is stored."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a perfect score of 100/100 on the easy test sets establish?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only that the lower end of the interval is 0.963; it cannot rank candidates"
+        },
+        {
+          "id": "b",
+          "text": "That the candidate is certainly better than every other candidate scoring 98/100 or less"
+        },
+        {
+          "id": "c",
+          "text": "That the model has learned the task for any input"
+        },
+        {
+          "id": "d",
+          "text": "That the training loss was low enough to stop early"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "On the easy sets the adapter, merged, 8-bit and 4-bit files all scored 100/100, and a two-example prompt scored 100 and 98."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which systems passed the 0.90 lower-bound gate on the two easy sets in Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the adapter and the merged NF4 file, because both scored 100/100 twice"
+        },
+        {
+          "id": "b",
+          "text": "Every system except the base model with no examples"
+        },
+        {
+          "id": "c",
+          "text": "Two-example prompt, adapter, and the merged NF4 file; not the no-example and one-example prompts"
+        },
+        {
+          "id": "d",
+          "text": "None, because 100 examples are too few for any gate"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The printed gate gave True for 2 examples, the adapter and NF4; the 1-example prompt failed because its template score of 90/100 has a lower bound of 0.826."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "About how many examples per arm does the sample-size formula give for telling 0.98 from 0.96?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 26, against 1,137 for telling 0.88 from 0.55"
+        },
+        {
+          "id": "b",
+          "text": "About 100 per arm, whatever the two accuracies are, because 100 is the usual size"
+        },
+        {
+          "id": "c",
+          "text": "About 11, against 432 for telling 0.88 from 0.55"
+        },
+        {
+          "id": "d",
+          "text": "About 1,137, against 26 for telling 0.88 from 0.55"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Program 2 printed 1137 for 0.98 vs 0.96, 432 for 0.95 vs 0.90, 197 for 0.90 vs 0.80 and 26 for 0.88 vs 0.55."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A model answers all 30 test examples correctly. Why does it fail a 0.90 gate on the Wilson lower bound?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Wilson interval is always at most 0.85 for any test with fewer than 100 examples"
+        },
+        {
+          "id": "b",
+          "text": "A gate requires at least one failure to show the test is fair"
+        },
+        {
+          "id": "c",
+          "text": "The lower bound for 30 of 30 is 0.886, under 0.90"
+        },
+        {
+          "id": "d",
+          "text": "The bound for 30 of 30 is 0.963, the same as for 100"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The last table of Program 3: 30 of 30 gives 0.886; 35 of 35 is the smallest perfect score that gives 0.901 and passes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the smallest all-correct test that passes a 0.90 lower-bound gate in the lesson's computation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "35 examples (0.901), while 34 gives 0.898"
+        },
+        {
+          "id": "b",
+          "text": "50 examples (0.929), while 49 examples would not pass the gate"
+        },
+        {
+          "id": "c",
+          "text": "20 examples (0.839), which passes with margin"
+        },
+        {
+          "id": "d",
+          "text": "100 examples, because 99 gives a lower bound below 0.90"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The Change-one-thing exercise computed 25, 34, 35 and 40 of the same number correct and every size from 30 to 44."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What was different about the harder held-out set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A much larger number of examples drawn from the same name, city and role lists"
+        },
+        {
+          "id": "b",
+          "text": "New names, cities and roles and two sentence shapes never seen in training"
+        },
+        {
+          "id": "c",
+          "text": "A different language and a different JSON schema"
+        },
+        {
+          "id": "d",
+          "text": "Prompts with typing mistakes injected into every field"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It used 12 new names, 10 new cities, 8 new roles and two new shapes; it is still four fields in ASCII, so it is harder, not hard."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "On the harder set, how did the two-example prompt and the adapter compare?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100/100 for the prompt against 48/100 for the adapter, with every failure a wrong age"
+        },
+        {
+          "id": "b",
+          "text": "48/100 each, with the same fields wrong"
+        },
+        {
+          "id": "c",
+          "text": "47/100 against 76/100, with failures in the role field"
+        },
+        {
+          "id": "d",
+          "text": "48/100 against 100/100, and every prompt failure was extra keys"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The two-example prompt failed 52 times, all with extra keys; the lesson did not read the outputs one by one and claims no cause."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which file lost accuracy on the harder set, and where?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The merged 8-bit file: 76/100, with the errors spread over all four fields of the record"
+        },
+        {
+          "id": "b",
+          "text": "The merged NF4 file: 76/100, with all 24 errors in the role field"
+        },
+        {
+          "id": "c",
+          "text": "The unmerged adapter: 76/100, with errors in the age field"
+        },
+        {
+          "id": "d",
+          "text": "The merged 16-bit file: 76/100, with the extra-keys error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "NF4 plus double quantization scored 76/100 (0.668-0.833); the lesson says it did not investigate why the role field."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is it wrong to conclude that 4-bit quantization costs 24 points on this kind of task?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The NF4 run used a different base model and a different test set from the other runs"
+        },
+        {
+          "id": "b",
+          "text": "The 24 points are fully explained by the harder set containing typos"
+        },
+        {
+          "id": "c",
+          "text": "It is one adapter, one seed and one file, so it shows a risk to test, not a rate"
+        },
+        {
+          "id": "d",
+          "text": "Quantization error is known to be identical for every adapter"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson ran the quantized and harder-set tests once, with the seed-0 adapter, and did not measure variation between seeds."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What do the memory figures 942, 976, 942, 430 and 601 MiB measure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "get_memory_footprint of the base, adapter on top, merged, NF4 and 8-bit models"
+        },
+        {
+          "id": "b",
+          "text": "Peak GPU memory reached during a training step of each of those models at batch 8"
+        },
+        {
+          "id": "c",
+          "text": "The disk size of each saved file in mebibytes"
+        },
+        {
+          "id": "d",
+          "text": "The key-value cache of each model at 2,048 tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "They count parameters and buffers only, not activations or the cache; the merged file on disk is 988,097,824 bytes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What changed between the two rows of the stop-token test, and what was the result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The adapter weights: a second adapter trained on the Instruct model scored 0/100"
+        },
+        {
+          "id": "b",
+          "text": "Only the stop id: 151643 gave 100/100, 151645 gave 0/100"
+        },
+        {
+          "id": "c",
+          "text": "The prompts: the second row used Instruct chat prompts"
+        },
+        {
+          "id": "d",
+          "text": "The scoring rule: the second row used a stricter parser"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The model emitted its end-of-text token but generate did not stop on it, ran to 64 tokens and the first line carried a continuation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did loading the base-trained adapter onto the Instruct sibling show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raised a shape error, which is how the library protects against loading the wrong base"
+        },
+        {
+          "id": "b",
+          "text": "It scored 0/100 because the weights are different models"
+        },
+        {
+          "id": "c",
+          "text": "It scored 76/100 because the Instruct model is quantized"
+        },
+        {
+          "id": "d",
+          "text": "It loaded and scored 100/100 with the right stop id, so loading proves nothing about provenance"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The adapter loaded in the run without an error; check base_model_name_or_path in adapter_config.json and use the training tokenizer."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which decision did the constructed team make, and on what evidence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ship the 8-bit file (601 MiB); the NF4 file's lower bound was 0.668 on the harder set"
+        },
+        {
+          "id": "b",
+          "text": "Ship the NF4 file (430 MiB) because it is the smallest and scored 100/100 on both easy sets"
+        },
+        {
+          "id": "c",
+          "text": "Ship the unmerged adapter because it is only 35 MB"
+        },
+        {
+          "id": "d",
+          "text": "Ship the prompt with two examples because it passed the easy gate"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The easy sets could not rank the files; the harder set separated NF4 from the 8-bit and 16-bit files, and the card notes speed was not measured."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which items does the capstone's model card list as not measured?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Training loss, held-out accuracy, adapter size and the stop id used"
+        },
+        {
+          "id": "b",
+          "text": "Leakage between training and test, and the stop token"
+        },
+        {
+          "id": "c",
+          "text": "Generation speed, other tasks, real user text, and more seeds for quantized files"
+        },
+        {
+          "id": "d",
+          "text": "The base model's name and the library versions"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A card that lists only what passed is a sales page; the lesson's card ends with a Not measured line."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What did the leakage check print for the two easy test sets?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 shared pairs, which the scorer then removed from both of the test sets before scoring"
+        },
+        {
+          "id": "b",
+          "text": "0 shared pairs, but 40 prompts appear in both sets"
+        },
+        {
+          "id": "c",
+          "text": "100 shared prompts, because the sets use the same templates"
+        },
+        {
+          "id": "d",
+          "text": "0 shared (name, city) pairs and 0 shared prompts"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The evaluation printed both counts as 0 before any model was scored, which is what lets the test measure generalisation instead of recall."
+    }
+  ]
+}
