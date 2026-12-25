@@ -124,6 +124,8 @@ The last two rows are the honest part: tensor parallelism is not free. The stron
 
 With the Megatron plan, each GPU holds $1/P$ of every big matrix and so $1/P$ of the model states: 107.9 GiB becomes 54.0, 27.0 and 13.5 GiB per GPU at $P$ = 2, 4 and 8 for a 7.24-billion-parameter model, and 80 GiB of states holds up to 42.9 billion parameters at $P = 8$ (`mp_memory_util.py`, 16 bytes per parameter). Small tensors (layer-norm weights, some biases) are replicated, and the activations are not necessarily reduced by the same factor: the ZeRO paper (Section 4.2) notes that model parallelism "by design requires a replication of the activations", the problem its ZeRO-R part attacks. Memory is the reason to use tensor parallelism; communication is its price.
 
+<!-- play: genai-tp-split -->
+
 ---
 
 ## 4. Worked Example

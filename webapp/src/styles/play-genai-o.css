@@ -1,0 +1,94 @@
+/* Three pieces of the GPU track (group "genaio": lib/play/widgets/genai{TpSplit,PipelineSchedule,CloudCost}.js: cutting an MLP across GPUs, a pipeline timeline, the cost of a million tokens).
+   The frame, buttons, number boxes and the step bar are in play.css and play-pieces.css; the classes here start with go__ so they do not depend on any other genai sheet being loaded. */
+
+#content .lec-play { --go-a: #1d4ed8; --go-b: #a8400a; --go-bad: #b3261e; --go-warn: #946200; }
+html[data-theme="dark"] #content .lec-play { --go-a: #7aa2ff; --go-b: #f0a35e; --go-bad: #ff8a80; --go-warn: #e8bd55; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --go-a: #7aa2ff; --go-b: #f0a35e; --go-bad: #ff8a80; --go-warn: #e8bd55; }
+}
+
+#content .lec-play .go__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .go__toy b { color: var(--fg); }
+#content .lec-play .go__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .go__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .go__h { margin: 22px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lec-field, #content .lec-play .lec-seg { max-width: 100%; min-width: 0; }
+#content .lec-play .lec-seg .ui-btn, #content .lec-play .go__btnrow .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .lec-seg.go__segwrap { flex-wrap: wrap; }
+#content .lec-play .go__btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+#content .lec-play .go__num { width: 110px; min-width: 0; }
+#content .lec-play .go__select { width: 100%; min-width: 0; max-width: 100%; font-size: 14px; }
+#content .lec-play .go__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .go__slide { display: grid; gap: 4px; margin: 0; }
+#content .lec-play .go__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .go__slide b { color: var(--fg); }
+#content .lec-play .go__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+
+/* facts: a label, a number and how it was made */
+#content .lec-play .go__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .go__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--area); min-width: 0; }
+#content .lec-play .go__fact--bad { border-left-color: var(--go-bad); background: color-mix(in srgb, var(--go-bad) 10%, transparent); }
+#content .lec-play .go__fact--warn { border-left-color: var(--go-warn); background: color-mix(in srgb, var(--go-warn) 12%, transparent); }
+#content .lec-play .go__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .go__fact b { font: 800 17px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .go__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+/* the two matrices of the tensor-parallel piece: strips numbered by GPU (the number is the meaning, the shade only helps) */
+#content .lec-play .go__mats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 18px; margin: 6px 0; }
+#content .lec-play .go__mat { margin: 0; }
+#content .lec-play .go__mat figcaption { margin: 0 0 4px; font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .go__strips { display: flex; height: 64px; border: 2px solid var(--fg); }
+#content .lec-play .go__strips--col { flex-direction: column; height: 112px; }
+#content .lec-play .go__strip { flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; font: 800 12px var(--mono); font-style: normal; color: var(--fg); border-right: 1px solid var(--fg); overflow: hidden; }
+#content .lec-play .go__strips--col .go__strip { border-right: 0; border-bottom: 1px solid var(--fg); }
+#content .lec-play .go__strip:last-child { border: 0; }
+#content .lec-play .go__strip--0 { background: color-mix(in srgb, var(--go-a) 28%, var(--bg)); }
+#content .lec-play .go__strip--1 { background: color-mix(in srgb, var(--go-b) 28%, var(--bg)); }
+#content .lec-play .go__strip--2 { background: color-mix(in srgb, var(--go-a) 14%, var(--bg)); }
+#content .lec-play .go__strip--3 { background: color-mix(in srgb, var(--go-b) 14%, var(--bg)); }
+
+/* the pipeline timeline: one row per stage, one cell per tick, a digit for a forward, a letter for a backward, a dot for idle */
+#content .lec-play .go__gridwrap { max-width: 100%; overflow-x: auto; padding-bottom: 4px; }
+#content .lec-play .go__grid { display: grid; gap: 3px; }
+#content .lec-play .go__row { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: stretch; gap: 0; }
+#content .lec-play .go__stage { position: sticky; left: 0; z-index: 1; background: var(--bg-sunken); font: 800 12px var(--mono); color: var(--fg-muted); align-self: center; }
+#content .lec-play .go__cells { display: grid; gap: 1px; }
+#content .lec-play .go__cell { display: flex; align-items: center; justify-content: center; height: 24px; min-width: 0; font: 700 12px var(--mono); font-style: normal; color: var(--fg); border: 1px solid transparent; }
+#content .lec-play .go__cell--f { background: color-mix(in srgb, var(--go-a) 26%, var(--bg)); border-color: var(--go-a); }
+#content .lec-play .go__cell--b { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--go-b) 30%, var(--bg)) 0 4px, color-mix(in srgb, var(--go-b) 14%, var(--bg)) 4px 8px); border-color: var(--go-b); }
+#content .lec-play .go__cell.is-future { background: transparent; border-color: var(--border); }
+#content .lec-play .go__cell.is-now { outline: 2px solid var(--fg); outline-offset: -2px; }
+#content .lec-play .go__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; font: 700 12px var(--sans); color: var(--fg); }
+#content .lec-play .go__legend li { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+#content .lec-play .go__sw { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; font: 700 12px var(--mono); font-style: normal; border: 1px solid var(--border-strong); }
+#content .lec-play .go__sw--f { background: color-mix(in srgb, var(--go-a) 26%, var(--bg)); border-color: var(--go-a); }
+#content .lec-play .go__sw--b { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--go-b) 30%, var(--bg)) 0 4px, color-mix(in srgb, var(--go-b) 14%, var(--bg)) 4px 8px); border-color: var(--go-b); }
+
+/* the chain of the bill */
+#content .lec-play .go__chain { margin: 6px 0; padding: 0; list-style: none; display: grid; gap: 0; }
+#content .lec-play .go__link { display: grid; gap: 2px; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-left: 4px solid var(--area); background: var(--bg-sunken); min-width: 0; }
+#content .lec-play .go__link + .go__link { margin-top: 12px; position: relative; }
+#content .lec-play .go__link + .go__link::before { content: "\2193"; position: absolute; left: 12px; top: -15px; font: 800 13px var(--mono); color: var(--fg-muted); }
+#content .lec-play .go__link b { font: 800 17px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .go__link small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .go__link--result { border-left-color: var(--go-b); background: color-mix(in srgb, var(--go-b) 10%, transparent); }
+#content .lec-play .go__list { margin: 6px 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--fg); }
+#content .lec-play .go__list li { margin: 0 0 6px; overflow-wrap: anywhere; }
+
+/* tables */
+#content .lec-play .go__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; }
+#content .lec-play .go__table { display: table; width: 100%; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .go__table th, #content .lec-play .go__table td { white-space: normal; padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; }
+#content .lec-play .go__table thead th:first-child, #content .lec-play .go__table tbody th { text-align: left; }
+#content .lec-play .go__table thead th { font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; }
+#content .lec-play .go__table tbody th { font-weight: 700; }
+#content .lec-play .go__table--num td { white-space: nowrap; }
+#content .lec-play .go__table td.is-now { background: var(--area-tint); }
+
+#content .lec-play .go__hint, #content .lec-play .go__fact, #content .lec-play .go__table, #content .lec-play .go__link, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .go__table { font-size: 11.5px; }
+  #content .lec-play .go__table th, #content .lec-play .go__table td { padding: 4px 3px; }
+  #content .lec-play .go__table thead th { font-size: 10px; }
+}
