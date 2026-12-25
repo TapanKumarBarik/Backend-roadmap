@@ -126,6 +126,8 @@ The first example has a prompt of 9 tokens and an answer of 8; its labels are -1
 
 In the denominators block, a single large batch of 15 tokens would average 1.200 per token. If the same batch is split into micro-batches (one with 3 tokens at loss 2.0 and one with 12 tokens at 1.0), computing each micro-batch's mean and averaging the means gives 1.500, and each token of the short micro-batch weighs four times as much as each token of the long one. This is the "gradient accumulation" discrepancy: the Tulu 3 paper describes it ("changing gradient accumulation can have large effects on performance due to effectively changing sample weightings"), and its fix was to use a **sum loss** with no denominator, which weights every token equally, together with an adjusted learning rate. The sum here is 18.000; with a sum, the learning rate must be rescaled because the gradient is no longer divided by the number of tokens.
 
+<!-- play: genai-sft-label-mask -->
+
 ---
 
 ## 5. Practical CLI Workflows: Real Templates, Real Boundaries, a Real Fine-Tune
