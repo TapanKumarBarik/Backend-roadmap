@@ -163,6 +163,8 @@ same weights with ONE outlier at 0.4, RMS error measured on the other 16,383 wei
 
 Reading it. The construction follows the paper's recipe: take quantiles of a standard normal, build 8 positive and 7 negative levels plus an exact zero (the paper adds the zero so that padding and zero-valued weights quantize without error), and normalise to [-1, 1]. The paper gives the levels but not the spacing parameter of the quantile grid; I used the spacing constant 0.9677083 that the `bitsandbytes` source uses (from memory, not re-read this session) and verified the result against the paper's table: the largest gap over all 16 levels is 1.1e-07. On Gaussian weights NF4 has a lower error than 16 evenly spaced levels at every block size (0.00181 against 0.00200 at 64), and both get worse as blocks grow: a larger block means a larger absmax and coarser levels for the typical weight. The last two lines are the reason for the block size: with the outlier in a block of 64, the 63 neighbours see an error of 0.00191, close to the clean figure; with one scale for all 16,384 weights the other weights' error is 0.00986, five times worse, because the single scale was set by the outlier. A block size of 64 contains the damage.
 
+<!-- play: genai-nf4-quantizer -->
+
 ### Python (`qlora_memory.py`)
 
 ```python
