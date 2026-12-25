@@ -110,6 +110,8 @@ Two consequences. **Mixed precision does not shrink model states**: plain float3
 
 The rest of the lesson is checking these steps: that the count matches files for other models, that the bytes match counters on a real GPU, and where the estimate is only an estimate.
 
+<!-- play: genai-config-memory -->
+
 ---
 
 ## 4. Runnable Python Example: A Config-Driven Memory Calculator
