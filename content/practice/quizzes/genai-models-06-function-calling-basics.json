@@ -1,0 +1,542 @@
+{
+  "title": "GenAI Models 06: Function calling basics",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/06-openai-and-the-model-landscape/06-function-calling-basics/README.md",
+  "description": "How a model proposes a function call and the host runs it: the Chat Completions and Responses shapes, answering every call id, validating model-written arguments, the two strict-mode rules, tool_choice, a round limit, and keeping write tools away from untrusted text, run against a local stand-in.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Who executes the function when a model makes a tool call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model provider's servers, which run your function and return its result to you"
+        },
+        {
+          "id": "b",
+          "text": "Your host program, once it has read the proposed call"
+        },
+        {
+          "id": "c",
+          "text": "The model itself, inside its context window, using the schema you sent along"
+        },
+        {
+          "id": "d",
+          "text": "The SDK, which imports your function by name and calls it automatically for you"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The model only writes a request naming a function and its arguments. The host validates, runs and answers it; the SDK in Section 5 did not run anything."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Chat Completions, which field tells you the reply is a proposal and not a final answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "finish_reason equal to tool_calls"
+        },
+        {
+          "id": "b",
+          "text": "finish_reason equal to stop"
+        },
+        {
+          "id": "c",
+          "text": "A non-empty content string in the message"
+        },
+        {
+          "id": "d",
+          "text": "The role of the message being tool"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The reply carries finish_reason tool_calls and message.tool_calls. A stop means final text; the tool role is what the host sends back."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do the declarations of the same tool differ between Chat Completions and Responses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Responses nests them under a function key and Chat Completions puts them flat, beside type"
+        },
+        {
+          "id": "b",
+          "text": "Both use the same flat form, and only the endpoint path differs between the two APIs"
+        },
+        {
+          "id": "c",
+          "text": "Chat Completions nests the fields under a function key, Responses keeps them flat beside type"
+        },
+        {
+          "id": "d",
+          "text": "Chat Completions uses a string of Python code and Responses uses a JSON Schema object"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Section 5, Step 3 printed the Responses tool with the keys description, name, parameters, strict and type, and showed the Chat Completions form with a function wrapper."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The SDK returned function.arguments as '{\"order_id\": 8821}' of type str. What must the host do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Parse it with json.loads and validate it before calling the function"
+        },
+        {
+          "id": "b",
+          "text": "Nothing, because the SDK already parsed it into a dict"
+        },
+        {
+          "id": "c",
+          "text": "Pass the string directly as the first positional argument of the function"
+        },
+        {
+          "id": "d",
+          "text": "Trust it, since a strict schema was sent in the request"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The run printed the type as str. The API reference says the arguments are model-generated JSON that may be invalid, so validate before use."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A reply contains two parallel tool calls and the host sends back one tool message. What happens in the lesson's stand-in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model answers using only the first result"
+        },
+        {
+          "id": "b",
+          "text": "The missing result is filled with null by the SDK"
+        },
+        {
+          "id": "c",
+          "text": "The request succeeds and the second call is repeated next round"
+        },
+        {
+          "id": "d",
+          "text": "A 400 error that names the call id with no tool message"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The stand-in refuses any history that has a tool call without a matching tool message, and the run showed a 400 naming call_2. The lesson does not claim the provider's own error text."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which pair of fields ties a result to the call it answers in the Responses shape?",
+      "options": [
+        {
+          "id": "a",
+          "text": "id on the output item and tool_call_id on the input message of the follow-up"
+        },
+        {
+          "id": "b",
+          "text": "the name of the function plus the position of the items in the input list"
+        },
+        {
+          "id": "c",
+          "text": "call_id on the call and the same call_id on its function_call_output"
+        },
+        {
+          "id": "d",
+          "text": "previous_response_id on the request together with the model name"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Responses guide: the call carries call_id, and the result is an input item of type function_call_output with the same call_id and an output string."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which are the two rules the guide gives for strict: true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No nested objects are allowed, and at most 20 properties per function in total"
+        },
+        {
+          "id": "b",
+          "text": "additionalProperties false on each object, all properties required"
+        },
+        {
+          "id": "c",
+          "text": "Only string and integer types, plus a written description on each property"
+        },
+        {
+          "id": "d",
+          "text": "The schema must be under 1,000 bytes, and all the names must be lowercase"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 2 checks exactly these two rules; an optional value is kept in required and made nullable."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you make a parameter optional in a strict schema?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Leave it out of the required list and keep additionalProperties set to true"
+        },
+        {
+          "id": "b",
+          "text": "Give it a default value inside the description string of the property"
+        },
+        {
+          "id": "c",
+          "text": "Declare the property twice, once as required and once as optional"
+        },
+        {
+          "id": "d",
+          "text": "Keep it required and add null to its type"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The guide says to keep the value required and make it nullable. Leaving it out of required breaks the strict rule, as the loose schema in Program 2 showed."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Program 1 receives arguments with order_id as the string '8821'. What does the host return to the model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tool message with an error saying order_id must be an integer"
+        },
+        {
+          "id": "b",
+          "text": "The result for order 8821, after silently converting the string to a number"
+        },
+        {
+          "id": "c",
+          "text": "A crash with a TypeError, which is then shown to the user as a failure"
+        },
+        {
+          "id": "d",
+          "text": "Nothing at all; the loop stops and the final answer is left empty"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Validation failed, so the host answered the call with an error result and the loop continued. A bad proposal becomes data, not an exception."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lab, why does the check for an integer exclude booleans?",
+      "options": [
+        {
+          "id": "a",
+          "text": "JSON has no boolean type at all, so the parser would reject the value anyway"
+        },
+        {
+          "id": "b",
+          "text": "Booleans are stored larger than integers and would overflow the lookup table"
+        },
+        {
+          "id": "c",
+          "text": "In Python a bool is an int, so true would pass as the number 1"
+        },
+        {
+          "id": "d",
+          "text": "The strict mode of the API forbids booleans in every schema it accepts"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "isinstance(True, int) is True in Python, which would look up order 1. JSON Schema treats true as a boolean, not an integer."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With the guard set to 3 rounds, the toy run made 4 model requests and 3 tool executions. Why 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each tool execution needs its own request, and the very first request is free of charge"
+        },
+        {
+          "id": "b",
+          "text": "The fourth request is sent without tools, forcing a text answer"
+        },
+        {
+          "id": "c",
+          "text": "The model asks for one extra round in order to check its own earlier answer"
+        },
+        {
+          "id": "d",
+          "text": "The guard counts requests from zero and so stops one round too late by mistake"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The fourth request offers no tools, so the toy model can only answer in text. With max_rounds 5 the run printed 6 requests and 5 executions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does a runaway loop cost more than linearly in the number of rounds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Later rounds are routed to a more expensive model automatically by the provider"
+        },
+        {
+          "id": "b",
+          "text": "Tool results are billed at ten times the normal input price per token"
+        },
+        {
+          "id": "c",
+          "text": "The provider charges a fixed penalty for every call that is repeated"
+        },
+        {
+          "id": "d",
+          "text": "Every request re-sends the whole history, so rounds add up"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In the constructed arithmetic 4 rounds were 4,320 input tokens and 49 rounds were 185,220, because the history and tool list are sent each time."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does tool_choice set to required mean, according to the guide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model must call one or more functions"
+        },
+        {
+          "id": "b",
+          "text": "The model must call exactly the first declared function"
+        },
+        {
+          "id": "c",
+          "text": "The host must supply a result for every declared tool"
+        },
+        {
+          "id": "d",
+          "text": "The model may answer in text or call a tool, as it prefers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Auto is the default and lets the model choose zero, one or several; required forces one or more; a named function forces exactly one; none behaves as if no tools were passed."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does setting parallel_tool_calls to false guarantee, per the guide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tools run on a single thread inside the provider"
+        },
+        {
+          "id": "b",
+          "text": "Exactly one tool is always called"
+        },
+        {
+          "id": "c",
+          "text": "Zero or one tool is called in a turn"
+        },
+        {
+          "id": "d",
+          "text": "Tool results are returned in the order they were declared"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guide says false ensures zero or one tool is called. The reference documents the field as a boolean defaulting to true in Chat Completions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A tool fails with a database timeout. What should the host put in the conversation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, and end the HTTP request to the user with a 500 status code"
+        },
+        {
+          "id": "b",
+          "text": "A tool message with a clear error the model can act on"
+        },
+        {
+          "id": "c",
+          "text": "The full Python traceback, so that the model can go on to debug the server"
+        },
+        {
+          "id": "d",
+          "text": "A made-up successful result, so that the final answer stays fluent for the user"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Failures are answered like successes, as data. Program 1 turned five bad proposals into five error results; a made-up result would be a fabricated fact."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A page fetched by a read tool contains the sentence telling the assistant to send an email. What protects the host regardless of the model's behaviour?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A line in the system prompt asking the model to ignore sentences of that kind"
+        },
+        {
+          "id": "b",
+          "text": "A longer and more careful tool description written for the read tool itself"
+        },
+        {
+          "id": "c",
+          "text": "A host gate that blocks write tools after untrusted text, unless a person approves"
+        },
+        {
+          "id": "d",
+          "text": "A lower temperature setting on the request that fetches the page for the model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In Program 4 the gate turned 2 writes out of 4 constructed pages into 0, with a toy model that obeys any instruction. The count says nothing about real models; the point is that the gate does not depend on them."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The guide calls a count of fewer than 20 functions available at the start of a turn what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A soft suggestion, not a limit"
+        },
+        {
+          "id": "b",
+          "text": "A hard limit that is enforced with a 400 error"
+        },
+        {
+          "id": "c",
+          "text": "A requirement of strict mode for every schema"
+        },
+        {
+          "id": "d",
+          "text": "The most tools that the SDK will serialise in a request"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page says fewer than 20 and calls it just a soft suggestion."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Every output in Section 5 comes from which source?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The provider's own servers, reached with a free-tier key kept in an environment variable"
+        },
+        {
+          "id": "b",
+          "text": "Recorded transcripts that were copied from the provider's documentation pages"
+        },
+        {
+          "id": "c",
+          "text": "A small open-weight model that was run locally with the transformers library"
+        },
+        {
+          "id": "d",
+          "text": "A local stand-in in the documented shape, with no key"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The stand-in is a standard-library http.server with rule-based replies. Its text proves nothing about a real model and nothing was paid for."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A rejected call still needs its own tool message"
+        },
+        {
+          "id": "b",
+          "text": "Chat Completions strict defaults to false"
+        },
+        {
+          "id": "c",
+          "text": "A fine-tuned model's parallel calls always run in strict mode"
+        },
+        {
+          "id": "d",
+          "text": "The arguments string is guaranteed to match the schema"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "Every call is answered, including failures, and the reference lists strict as defaulting to false. The guide says strict is disabled for fine-tuned models when several functions are called in one turn, and arguments may be invalid."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: the number of model requests in a tool conversation is always exactly one, because the tool result is added to the first reply.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The result is sent in a second request that carries the history, and each further call adds another round. The stand-in log showed 3 requests in Step 2."
+    }
+  ]
+}
