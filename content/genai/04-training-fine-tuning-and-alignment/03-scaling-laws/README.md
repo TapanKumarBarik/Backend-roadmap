@@ -418,6 +418,8 @@ for reference, Kaplan et al. fitted an exponent of 0.076 on WebText2 with models
 
 A plain power law fitted to the six points has an exponent of 0.120, the same for either seed, which is higher than Kaplan et al.'s 0.076 (their models were 3,000 times larger, trained to near convergence on far more data, with a different tokenizer, so the number does not transfer in either direction). The grid search for a floor chose a floor of 0.00: with this range of sizes the data do not call for one. But the line is not straight. The local exponent between neighbours is 0.046, then 0.106, 0.176, 0.186 and 0.118: the loss falls slowly at the very smallest sizes, fastest in the middle, and more slowly again at the largest. When one fit is made to such a curve its exponent is an average of a changing slope, and extrapolating that average is a guess about which part of the curve you are on. The leave-one-out test shows the cost: fitted on the five smaller models, the line predicts 1.638 for the largest, which actually reached 1.550, an error of 0.088, more than 20 times the seed-to-seed difference at that size (0.004). Two likely reasons are that the largest model, with 600 steps, is not trained to the point where size is the only limit, and that the smallest models are too small to be in the power-law regime at all; this run does not separate them. This is one run on one machine, on character-level text, and is not evidence for or against Kaplan's exponents; it is evidence that a fit made on a narrow range of small models is fragile.
 
+<!-- play: genai-power-law-fit -->
+
 ---
 
 ## 6. Going Deeper: What the Papers Claim, and What Came Next
