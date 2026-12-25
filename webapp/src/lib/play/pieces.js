@@ -5,7 +5,7 @@
 const divisors = () => import('./widgets/divisorScan.js');
 
 // The groups of styles a piece can ask for (`export const SHEET`), one file per group of lectures; mount.js has the files, pieces.test.js checks the two lists agree.
-export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai', 'genaif', 'genaib', 'genaic', 'genaii', 'genaig', 'genaie', 'genaid', 'genaih'];
+export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai', 'genaif', 'genaib', 'genaic', 'genaii', 'genaig', 'genaie', 'genaid', 'genaih', 'genaij', 'genail', 'genaim', 'genain', 'genaio', 'genaik'];
 
 export const PIECES = {
   'cache-budget': () => import('./widgets/cacheBudget.js'),
@@ -245,6 +245,24 @@ export const PIECES = {
   'genai-swiglu': () => import('./widgets/genaiSwiglu.js'),
   'genai-norm': () => import('./widgets/genaiNorm.js'),
   'genai-moe-router': () => import('./widgets/genaiMoeRouter.js'),
+  'genai-reward-pairs': () => import('./widgets/genaiRewardPairs.js'),
+  'genai-kl-leash': () => import('./widgets/genaiKlLeash.js'),
+  'genai-dpo-tabular': () => import('./widgets/genaiDpoTabular.js'),
+  'genai-tp-split': () => import('./widgets/genaiTpSplit.js'),
+  'genai-pipeline-schedule': () => import('./widgets/genaiPipelineSchedule.js'),
+  'genai-cloud-cost': () => import('./widgets/genaiCloudCost.js'),
+  'genai-bit-fields': () => import('./widgets/genaiBitFields.js'),
+  'genai-online-softmax': () => import('./widgets/genaiOnlineSoftmax.js'),
+  'genai-ring-allreduce': () => import('./widgets/genaiRingAllreduce.js'),
+  'genai-roofline-batch': () => import('./widgets/genaiRooflineBatch.js'),
+  'genai-vram-ledger': () => import('./widgets/genaiVramLedger.js'),
+  'genai-config-memory': () => import('./widgets/genaiConfigMemory.js'),
+  'genai-lora-size': () => import('./widgets/genaiLoraSize.js'),
+  'genai-nf4-quantizer': () => import('./widgets/genaiNf4Quantizer.js'),
+  'genai-quant-block': () => import('./widgets/genaiQuantBlock.js'),
+  'genai-power-law-fit': () => import('./widgets/genaiPowerLawFit.js'),
+  'genai-budget-split': () => import('./widgets/genaiBudgetSplit.js'),
+  'genai-sft-label-mask': () => import('./widgets/genaiSftMask.js'),
   'genai-capacity': () => import('./widgets/genaiCapacity.js'),
   'genai-experts-touched': () => import('./widgets/genaiExpertsTouched.js'),
   'genai-kv-heads': () => import('./widgets/genaiKvHeads.js'),

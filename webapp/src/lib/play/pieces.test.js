@@ -17,7 +17,7 @@ test('every piece a lecture can name has a script that exports mount, and no scr
     if (piece.SHEET) assert.ok(SHEET_NAMES.includes(piece.SHEET), `${name} asks for a stylesheet group that pieces.js does not list`);
   }
   // a script nobody loads is a piece somebody forgot to register
-  const used = Object.values(PIECES).map((load) => /import\('\.\/widgets\/([A-Za-z]+)\.js'\)/.exec(String(load))?.[1]).filter(Boolean);
+  const used = Object.values(PIECES).map((load) => /import\('\.\/widgets\/([A-Za-z0-9]+)\.js'\)/.exec(String(load))?.[1]).filter(Boolean);
   used.push('divisorScan'); // the factor and the prime pieces share one script, behind a helper
   const files = fs.readdirSync(new URL('./widgets/', import.meta.url)).map((f) => f.replace(/\.js$/, ''));
   assert.deepEqual(files.filter((f) => !used.includes(f)), [], 'a script in widgets/ that no piece loads');
