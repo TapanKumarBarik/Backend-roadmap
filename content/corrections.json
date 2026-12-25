@@ -2,6 +2,13 @@
   "corrections": [
     {
       "date": "2026-12-25",
+      "page": "genai/04-training-fine-tuning-and-alignment/13-qlora-and-quantized-fine-tuning",
+      "title": "Module 13: QLoRA and Quantized Fine-Tuning",
+      "wrong": "The lesson said QLoRA is \"about 25% to 35% slower\" than bf16 LoRA, that a 70B model fits on one 48 GB GPU, that bitsandbytes skips GPT-2's Conv1D layers, and that double-quantization scales are stored in FP8. None of these was supported. The QLoRA paper says a 65B model fits on a 48 GB GPU. In a measurement on a 0.5B model QLoRA took about 1.5 times as long per step and peaked higher than LoRA (5,359 against 5,141 MiB). With bitsandbytes 0.51.0 and transformers 5.27.1 all 48 GPT-2 Conv1D modules were converted. The paper says the second-level scales are 8-bit floats; this library version stores them as uint8 through a 256-entry table (4.1348 bits per weight with double quantization against 4.5000 without). The lesson also told an invented incident.",
+      "changed": "The lesson rebuilds the NF4 table and matches Appendix E of the paper to 1.1e-07, reports the measured bits per weight, the timing and the memory peaks with the library versions they were run on, and quotes the paper for what it states."
+    },
+    {
+      "date": "2026-12-25",
       "page": "genai/05-gpus-and-genai-hardware/12-choosing-gpus-consumer-vs-datacenter",
       "title": "Choosing GPUs: Consumer vs. Datacenter",
       "wrong": "The lesson said NVIDIA does not list NVLink for the RTX 4090 and 5090. The product pages of both print \"NVIDIA NVLink (SLI-Ready): No\". It also told an invented incident with figures.",
