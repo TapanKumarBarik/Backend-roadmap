@@ -118,6 +118,8 @@ step 2000  loss 0.4447  pi = [0.007, 0.041, 0.203, 0.749]  max|pi - pi*| = 0.000
 
 (The step-1 row shows the policy after the first update, which is why the loss printed there is still the starting value.) Two points. DPO never saw the reward, only which answer won each comparison, and it still recovered the policy that is optimal for that reward: this is what "the reward model is implicit" means. And the *loss floor* is 0.4447, not 0: because the labeler is noisy (a Bradley-Terry labeler prefers the higher-reward answer only with probability $\sigma(\Delta r)$), no policy can drive the loss to zero, and a run that does so on real data has probably memorised its pairs.
 
+<!-- play: genai-dpo-tabular -->
+
 ---
 
 ## 4. Runnable Python Example: The Tabular DPO and the Losses Side by Side
