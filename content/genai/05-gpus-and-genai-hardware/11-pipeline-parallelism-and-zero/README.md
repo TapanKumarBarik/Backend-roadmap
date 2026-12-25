@@ -60,6 +60,8 @@ The pipeline schedule that Megatron-LM calls **PipeDream-Flush** gives each stag
 
 The Megatron-LM paper (Narayanan et al., 2021, section 2.2.1) says the same: the time spent in the bubble is the same for this new schedule, but the number of outstanding forward passes is at most the number of pipeline stages. In the run above the idle share is 0.2727 for `p=4, m=8` in either schedule. What changes is the `held` number on the first line of each block: with 1F1B a stage holds at most 4 micro-batches' activations at once. GPipe, with the same `m=8`, would hold 8.
 
+<!-- play: genai-pipeline-schedule -->
+
 ### ZeRO: stop storing the same thing on every GPU
 
 With mixed-precision Adam and `Ψ` parameters, each data-parallel GPU holds three kinds of **model state**: the 16-bit parameters (2 bytes each), the 16-bit gradients (2 bytes each) and the optimizer state. The optimizer state is an fp32 copy of the parameters, the momentum and the variance: 4 + 4 + 4 = 12 bytes per parameter, which the ZeRO paper (Rajbhandari et al., section 3.1) calls `K = 12`. Together that is 2 + 2 + 12 = 16 bytes per parameter on every GPU. ZeRO shards these three kinds cumulatively across the `N_d` data-parallel GPUs:
