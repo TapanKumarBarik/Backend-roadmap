@@ -185,6 +185,8 @@ floor of the noisy loss: 0.0513 (the model is never asked to be more than 95% su
 
 A pair the model confidently ranks the wrong way ($d = -6$, i.e. the model thinks the rejected answer is far better) pulls with gradient $-0.9975$ under the plain loss but only $-0.0425$ under the noisy one. If one label in ten is a slip, the plain loss lets the worst-labelled pairs dominate the update; the noisy loss treats them as probable errors. The cost is that the model can never be rewarded for confidence beyond 95%.
 
+<!-- play: genai-reward-pairs -->
+
 **Program 3: a reward model trained from noisy choices, its ceiling, and what a labeler's length taste does**
 
 A response is three numbers (helpfulness, accuracy, length). A hidden labeler has true weights $(1, 2, 0)$: it cares about accuracy twice as much as helpfulness and does not care about length. Choices are sampled from Bradley-Terry, so even the true weights are not always right. The reward model is linear, trained by full-batch gradient descent on the loss above.

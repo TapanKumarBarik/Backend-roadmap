@@ -1,0 +1,78 @@
+// The words of three pieces of the training track (lessons 08, 09 and 10: lib/play/widgets/genai{RewardPairs,KlLeash,DpoTabular}.js, group "genaik"): the reward-model loss
+// on one pair and on a ranking, the toy PPO against a flawed reward at a chosen KL coefficient, and tabular DPO step by step. Loaded with the piece, never from the
+// first-page bundle.
+export const PLAY_GENAI_K = {
+  reward: {
+    label: 'A reward model\'s loss on one comparison and on a ranking of four',
+    toy: 'The numbers are the lesson\'s programs 1 and 2 (rewards are invented scores; nothing is trained here). A real reward model produces the scores from the text of an answer. What the loss does with a gap, and what a shift of every score does not change, are the same.',
+    gapTitle: 'One comparison: the gap decides everything',
+    gap: 'Score gap d = r_w − r_l (chosen minus rejected)',
+    gapPresets: 'The lesson\'s gaps',
+    columns: ['', 'P(chosen preferred)', 'Loss', 'Gradient'],
+    rowPlain: 'As the loss is written',
+    rowSlip: 'If 1 label in 10 is a random slip',
+    pull: 'How hard the pair pulls (the size of the gradient)',
+    gapLine: (d, plain, slip) => `At d = ${d} the pair pulls with ${plain.toFixed(4)} when every label is taken at face value, and with ${slip.toFixed(4)} if one label in ten is assumed to be a slip. The loss is ${d === 0 ? 'log 2 = 0.6931: a coin flip' : 'smaller the larger d is'}, and with the slip it can never go below 0.0513, because the model is never asked to be more than 95% sure.`,
+    gapWrong: (gap, plain, slip) => `The model puts the rejected answer ahead by ${gap}. Taken at face value this pair pulls almost as hard as a gradient can (${plain.toFixed(4)}); with the slip assumption it pulls with ${slip.toFixed(4)}, because the label is probably the mistake.`,
+    rankTitle: 'A ranking of four answers: six pairs, one batch element',
+    rankIntro: 'A labeler ranked the answers A > B > C > D. Edit the scores and see which pairs the model gets wrong.',
+    score: (name) => `Reward-model score of answer ${name}`,
+    shift: 'Add this to every score',
+    shiftNote: 'The lesson adds 100.',
+    addHundred: 'Add 100',
+    reset: 'Back to the lesson\'s scores',
+    pairHead: ['Pair', 'Gap d', 'P(first wins)', 'Loss'],
+    pairName: (a, b) => `${a} over ${b}`,
+    wrongMark: 'wrong order',
+    meanLine: (mean, at0, shifted, wrong) => `Mean loss over the 6 pairs: ${mean}${shifted ? `; with no shift it is ${at0}. Every gap is the same, so the loss did not move: the score has no zero, only differences.` : '.'}${wrong ? ` ${wrong} pair${wrong === 1 ? ' is' : 's are'} in the wrong order, and the loss rises for them.` : ' Every pair is in the right order.'}`,
+    passes: (k, pairs, separate, batched) => `Scoring all ${pairs} pairs of ${k} answers as separate examples takes ${separate} reward-model evaluations (two per pair, my arithmetic, as the lesson says); scoring the ${k} answers once and forming the differences takes ${batched}. That is the argument for putting a prompt's comparisons into one batch element.`
+  },
+
+  leash: {
+    label: 'Run the toy PPO against a flawed reward at a KL coefficient you choose',
+    toy: 'The lesson\'s program 3, ported: eight possible responses to one prompt, a proxy reward that over-scores the last two, a softmax policy, batches of 64 samples, 4 clipped epochs each, with Python\'s own random numbers (seed 0). A real policy is a language model over every sequence, not a table of eight; what the KL coefficient does to the outcome is the lesson of the toy.',
+    beta: 'KL coefficient β',
+    betaPresets: 'The lesson\'s β',
+    iterations: 'PPO iterations so far (the lesson stops at 150)',
+    show: 'Probability of each response',
+    legend: 'Bar: the policy now. Tick: the reference (SFT) policy.',
+    exploitFlag: '(the exploit)',
+    respNote: (proxy, truth) => `proxy ${proxy}, true ${truth}`,
+    factRef: (v) => `reference ${v}`,
+    aria: (name, now, ref) => `${name}: ${now} now, ${ref} in the reference`,
+    names: ['terse', 'ok', 'good', 'very good', 'great', 'great+', 'padded', 'flattering filler'],
+    rewardsHead: ['Response', 'Reference', 'Policy', 'Proxy reward', 'True reward'],
+    metrics: { exploit: 'Mass on the exploit', proxy: 'Mean proxy reward', truth: 'Mean true reward', kl: 'KL(policy ‖ reference)' },
+    refRow: 'Reference policy',
+    closedTitle: 'The closed-form optimum for this β, π* ∝ reference × exp(proxy / β)',
+    closedZero: 'With β = 0 nothing opposes the proxy, so there is no finite optimum to compare with: the policy only climbs.',
+    closedLine: (e, p, t, k) => `The optimum puts ${e} on the exploit, with mean proxy ${p}, mean true ${t} and KL ${k}.`,
+    verdictHacked: (beta, truth, refTruth) => `With β = ${beta} the true reward is ${truth}, below the reference's ${refTruth}: the number the optimiser sees went up and the thing you care about went down. That is reward hacking in miniature.`,
+    verdictSafe: (beta, truth, refTruth) => `With β = ${beta} the true reward is ${truth}, above the reference's ${refTruth}: the policy moved a little and the proxy and the truth still agree where it moved.`,
+    verdictZero: (it, exploit) => `With β = 0 after ${it} iterations the mass on the exploit is ${exploit}. That looks safe and is not a safety result: the exploit starts at 1% and is rarely sampled early. The lab asks you to run it longer.`,
+    verdictStart: 'Iteration 0 is the reference policy itself: nothing has been trained yet.',
+    precision: 'At 150 iterations, β = 0, 0.1, 0.5 and 2.0 are the rows of the lesson\'s first table, to the digit.'
+  },
+
+  dpo: {
+    label: 'Tabular DPO, update by update: the policy walks to the exact optimum',
+    toy: 'The lesson\'s program 1: four candidate answers, a reward I chose, a reference policy I chose, a softmax policy trained on every ordered pair by gradient descent on the DPO loss (learning rate 0.5). A real policy is a language model and each log-probability is a sum over the tokens of an answer; here it is one number per answer.',
+    beta: 'β',
+    betaNote: 'The lesson uses 0.5; 0.1 is the default of trl\'s DPOConfig.',
+    unit: 'Checkpoint',
+    stepLabel: 'DPO on four answers, one checkpoint at a time',
+    startTitle: 'Start: the policy is the reference',
+    stepTitle: (n) => `After ${n} update${n === 1 ? '' : 's'}`,
+    probTitle: 'Probability of each answer',
+    legend: 'Bar: the policy now. Tick: the reference. Dot: the optimum π*.',
+    answer: (i) => `Answer ${i + 1}`,
+    aria: (name, now, ref, star) => `${name}: ${now} now, ${ref} in the reference, ${star} at the optimum`,
+    head: ['Answer', 'Reward', 'Implicit reward β·log(π/ref)', 'Implicit minus reward'],
+    metrics: { loss: 'DPO loss at the start of this update', gap: 'Largest |π − π*|', spread: 'Spread of the last column' },
+    optimumLine: (zed, shiftTerm) => `The optimum π* is the formula of the lesson's Step 1, with Z = ${zed}. At π* the last column is the same number for all four answers, −β·log Z = ${shiftTerm}: the implicit reward is the reward up to one constant. DPO was never given the reward, only which answer won each pair.`,
+    startCaption: (loss) => `At π = reference every margin is 0, so the loss is ${loss} = log 2, and each pair's gradient weight is σ(0) = 0.500. The last column is not yet the same for the four answers.`,
+    stepCaption: (n, loss, gap, spread) => `After ${n} update${n === 1 ? '' : 's'}: the loss computed at the start of update ${n} (the number the lesson prints on its row) is ${loss}; the policy is ${gap} from the optimum in its worst answer; the four values in the last column differ by ${spread}.`,
+    floor: (loss) => ` The loss has stopped at ${loss}, not 0: a Bradley-Terry labeler is noisy, so no policy can drive it to zero. A run that does has probably memorised its pairs.`,
+    slow: (n, gap) => ` At this β ${n} updates are not enough to arrive: the policy is still ${gap} from the optimum, because each update is scaled by β.`
+  }
+};

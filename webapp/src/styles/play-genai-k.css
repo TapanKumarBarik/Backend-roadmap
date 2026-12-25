@@ -1,0 +1,75 @@
+/* The GenAI training-track pieces, set K (group "genaik": lib/play/widgets/genaiRewardPairs.js, genaiKlLeash.js, genaiDpoTabular.js). The frame, buttons, number boxes and the step bar
+   are in play.css and play-pieces.css; this file does not use the rules of the other genai sheets, because a piece loads only its own group. */
+
+#content .lec-play {
+  --gk-a: #1d4ed8; --gk-b: #a8400a; --gk-bad: #b3261e; --gk-good: #1a7f37;
+}
+html[data-theme="dark"] #content .lec-play { --gk-a: #7aa2ff; --gk-b: #f0a35e; --gk-bad: #ff8a80; --gk-good: #5fd47f; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gk-a: #7aa2ff; --gk-b: #f0a35e; --gk-bad: #ff8a80; --gk-good: #5fd47f; }
+}
+
+#content .lec-play .gk__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gk__toy b { color: var(--fg); }
+#content .lec-play .gk__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gk__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gk__h { margin: 18px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .gk__steptitle { margin: 0 0 8px; font: 800 14px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gk__cap { margin: 10px 0 4px; font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .lec-field, #content .lec-play .lec-seg { max-width: 100%; min-width: 0; }
+#content .lec-play .lec-seg .ui-btn, #content .lec-play .gk__row .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .gk__row { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+#content .lec-play .gk__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .gk__slide { display: grid; gap: 4px; }
+#content .lec-play .gk__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gk__slide b { color: var(--fg); }
+#content .lec-play .gk__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gk__number { width: 92px; }
+
+/* tables */
+#content .lec-play .gk__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; }
+#content .lec-play .gk__table { display: table; width: 100%; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gk__table th, #content .lec-play .gk__table td { white-space: normal; padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; }
+#content .lec-play .gk__table thead th:first-child, #content .lec-play .gk__table tbody th { text-align: left; }
+#content .lec-play .gk__table thead th { font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; }
+#content .lec-play .gk__table tbody th { font-weight: 700; }
+#content .lec-play .gk__table th small { font: 700 11px var(--sans); color: var(--gk-bad); }
+#content .lec-play .gk__table tr.is-wrong th, #content .lec-play .gk__table tr.is-wrong td { background: color-mix(in srgb, var(--gk-bad) 13%, transparent); }
+
+/* bars: the pull of one pair, the probability of a response */
+#content .lec-play .gk__bars { display: grid; gap: 6px; margin: 6px 0 8px; }
+#content .lec-play .gk__bar { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2.2fr) 56px; gap: 4px 12px; align-items: center; margin: 0; font-size: 13px; }
+#content .lec-play .gk__barlabel, #content .lec-play .gk__respname { font: 700 12.5px var(--sans); color: var(--fg); min-width: 0; overflow-wrap: anywhere; }
+#content .lec-play .gk__respname small { display: block; font: 600 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gk__track { position: relative; display: block; height: 16px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .gk__track i { display: block; height: 100%; background: var(--gk-a); }
+#content .lec-play .gk__bar--slip .gk__track i { background: var(--gk-b); }
+#content .lec-play .gk__barvalue { font: 800 13px var(--mono); text-align: right; color: var(--fg); }
+#content .lec-play .gk__resps { display: grid; gap: 6px; margin: 6px 0 8px; }
+#content .lec-play .gk__resp { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2.2fr) 56px; gap: 4px 12px; align-items: center; }
+#content .lec-play .gk__resp.is-exploit .gk__track i { background: var(--gk-bad); }
+#content .lec-play .gk__flag { font-weight: 800; color: var(--gk-bad); }
+#content .lec-play .gk__tick { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; background: var(--fg); text-decoration: none; }
+#content .lec-play .gk__dot { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--gk-b); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--fg); text-decoration: none; }
+
+/* facts: a label, a number and how it compares */
+#content .lec-play .gk__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .gk__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--area); min-width: 0; }
+#content .lec-play .gk__fact.is-bad { border-left-color: var(--gk-bad); background: color-mix(in srgb, var(--gk-bad) 10%, transparent); }
+#content .lec-play .gk__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gk__fact b { font: 800 16px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gk__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); }
+
+#content .lec-play .gk__hint, #content .lec-play .gk__fact, #content .lec-play .gk__table, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gk__bar, #content .lec-play .gk__resp { grid-template-columns: minmax(0, 1fr) auto; }
+  #content .lec-play .gk__track { grid-column: 1 / -1; grid-row: 2; }
+  #content .lec-play .gk__table { font-size: 11.5px; }
+  #content .lec-play .gk__table th, #content .lec-play .gk__table td { padding: 4px 3px; }
+  #content .lec-play .gk__table thead th { font-size: 10px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #content .lec-play .gk__track i { transition: width .15s ease; }
+}
