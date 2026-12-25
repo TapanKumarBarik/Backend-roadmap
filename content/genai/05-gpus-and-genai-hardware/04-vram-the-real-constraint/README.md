@@ -95,6 +95,8 @@ The same ledger on the *training* side says why people are surprised: full fine-
 
 **What the ledger does not count.** The "n/a" rows are activations and overhead, which depend on the work and the runtime, never zero. Treat "yes" as "might fit" and leave headroom.
 
+<!-- play: genai-vram-ledger -->
+
 ---
 
 ## 4. Runnable Python Example: A Six-Category Ledger
