@@ -1,0 +1,495 @@
+{
+  "title": "GenAI Training 14: Running a real fine-tune",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/04-training-fine-tuning-and-alignment/14-running-a-real-fine-tune/README.md",
+  "description": "A complete small LoRA fine-tune measured end to end: the task, scorer and leakage check, label masking on real tokens, the real loss and held-out curves of three seeds, LoRA against QLoRA, and what a too-high or too-low learning rate, a rank of 1, 8 examples and no mask do.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the lesson's task, what makes an output count as correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It contains all four field names, whatever their values are and the match is judged by a person reading it"
+        },
+        {
+          "id": "b",
+          "text": "Its first line parses as JSON and equals the record"
+        },
+        {
+          "id": "c",
+          "text": "Its text is within a small edit distance of the target string"
+        },
+        {
+          "id": "d",
+          "text": "A larger model rates it as acceptable after reading it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The scorer parses the first line and compares it with the record, which makes the metric strict: a wrong age gives (False, True) and prose gives (False, False)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is the train/test split made by (name, city) pair rather than by example?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the tokenizer cannot handle names that repeat and the training set would then be halved"
+        },
+        {
+          "id": "b",
+          "text": "Because splitting by pair makes the training set larger"
+        },
+        {
+          "id": "c",
+          "text": "So a model that memorised who lives where gains nothing"
+        },
+        {
+          "id": "d",
+          "text": "Because the metric requires every city to be unique"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The leakage check printed 0 shared pairs between training and test; a per-example split would let the same pair appear on both sides."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a label of -100 do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The loss ignores that position, so it gives no gradient"
+        },
+        {
+          "id": "b",
+          "text": "It tells the model to predict the token 100 positions earlier for the whole run, as the loss is reported"
+        },
+        {
+          "id": "c",
+          "text": "It hides the token in the input so the model cannot see it"
+        },
+        {
+          "id": "d",
+          "text": "It doubles the weight of that position in the loss"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The prompt's 20 tokens get -100 so only the 22 answer tokens, including end-of-text, are graded."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many tokens of the first training example were masked, and how many were in the loss?",
+      "options": [
+        {
+          "id": "a",
+          "text": "22 masked and 20 in the loss, 42 in total because the tokenizer adds ten tokens at each end"
+        },
+        {
+          "id": "b",
+          "text": "42 masked and 0 in the loss"
+        },
+        {
+          "id": "c",
+          "text": "10 masked and 32 in the loss, 42 in total"
+        },
+        {
+          "id": "d",
+          "text": "20 masked and 22 in the loss, 42 in total"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The tokenizer printed 20 prompt tokens (label -100) plus 22 answer tokens including <|endoftext|>."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does the answer end with the end-of-text token in the labels?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It marks where the prompt ends so the mask can start for the library, which adds no end token itself"
+        },
+        {
+          "id": "b",
+          "text": "It teaches the model to stop after the JSON"
+        },
+        {
+          "id": "c",
+          "text": "It is required by the LoRA library to build the adapter"
+        },
+        {
+          "id": "d",
+          "text": "It makes the reported loss smaller than it really is"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without a trained stop token the model would continue writing after the JSON and the scorer would have to cut it."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What were the held-out exact-match scores of the base model at step 0, and how often was its output valid JSON?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.00 on both sets, valid JSON for 63% and 35%"
+        },
+        {
+          "id": "b",
+          "text": "0.63 on both sets, valid JSON for 100%"
+        },
+        {
+          "id": "c",
+          "text": "0.00 on both sets, valid JSON for 0% on both sets, since the model never ran"
+        },
+        {
+          "id": "d",
+          "text": "0.35 and 0.63, valid JSON for 100% of outputs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Step 0 of the main run: exact 0.00 and 0.00, valid-JSON 0.63 and 0.35."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happened between step 5 and step 10 of the main run (held-out exact match)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stayed at 0.00 until step 100"
+        },
+        {
+          "id": "b",
+          "text": "It went from 0.98 and 1.00 down to 0.10 and 0.05"
+        },
+        {
+          "id": "c",
+          "text": "It went from about 0.10 and 0.05 to 0.98 and 1.00"
+        },
+        {
+          "id": "d",
+          "text": "It went from 0.50 to 0.55"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The per-step log showed exact 0.10 and 0.05 at step 5 and 0.98 and 1.00 at step 10 while the loss fell from 0.43 to 0.004."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The training loss at step 250 prints as 0.0000. What should you do first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Celebrate and ship the model because a lower loss is the only thing to tune"
+        },
+        {
+          "id": "b",
+          "text": "Double the learning rate to get lower loss"
+        },
+        {
+          "id": "c",
+          "text": "Remove the label mask"
+        },
+        {
+          "id": "d",
+          "text": "Check for leakage and whether the test is hard enough to separate models"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A perfect curve says the training set is fit, not that the test is meaningful; the lesson checks 0 shared pairs and Module 17 builds a harder test."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After training, how did the lesson check that the base model was not modified?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The loss was lower at the end than at the start of training because training always updates all the base weights"
+        },
+        {
+          "id": "b",
+          "text": "The adapter file was much smaller than the base model"
+        },
+        {
+          "id": "c",
+          "text": "One base weight had the same digest before and after"
+        },
+        {
+          "id": "d",
+          "text": "The held-out score was 1.00 at the end of the run"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The log ended with 'base probe tensor digest before aed26a3ce52f / after aed26a3ce52f'."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What was the size of the saved adapter, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "35,237,104 bytes: 8,798,208 float32 numbers plus header"
+        },
+        {
+          "id": "b",
+          "text": "988 MB, because it contains a copy of the whole model"
+        },
+        {
+          "id": "c",
+          "text": "8.8 MB, because every number is stored in 8 bits because the weights are stored in eight bits each"
+        },
+        {
+          "id": "d",
+          "text": "494 MB, because it stores the whole embedding table"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "4 bytes x 8,798,208 = 35,192,832 bytes, and the rest is the safetensors header."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How did LoRA and QLoRA compare over three seeds each?",
+      "options": [
+        {
+          "id": "a",
+          "text": "QLoRA stayed below 0.5 on both sets for all three seeds"
+        },
+        {
+          "id": "b",
+          "text": "All six reached 1.00 by step 25; the 4-bit base started worse"
+        },
+        {
+          "id": "c",
+          "text": "LoRA failed on two of the three seeds that were tried"
+        },
+        {
+          "id": "d",
+          "text": "QLoRA used four times less peak GPU memory than LoRA"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The final scores were identical; peak memory was 2,235 against 2,338 MiB, a saving of about 100 MiB."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did a learning rate of 2e-3 (10 times higher) do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, the run was identical to the baseline run because the loss then rises above its starting value"
+        },
+        {
+          "id": "b",
+          "text": "The loss stayed flat at its initial value for 100 steps"
+        },
+        {
+          "id": "c",
+          "text": "It made the model reach 1.00 on both sets by step 5"
+        },
+        {
+          "id": "d",
+          "text": "Exact match collapsed to 0.00 at step 25, then ended at 0.84 on the new template"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "At step 25 exact match and valid JSON were near zero, and the final training loss, 0.0001, still looked normal."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did a learning rate of 1e-5 (20 times lower) show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It never learned the task in 100 steps"
+        },
+        {
+          "id": "b",
+          "text": "It learned later: about 0 until step 25, then 0.99 and 0.81 at step 50"
+        },
+        {
+          "id": "c",
+          "text": "It learned faster than the main recipe did because it was slower and the lesson skipped it"
+        },
+        {
+          "id": "d",
+          "text": "It produced valid JSON at 0% for all 100 steps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Stopping at step 25 would have misjudged it: the run reached (1.00, 0.98) at step 100."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did the rank-1 adapter show compared with rank 16?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It failed on both sets for the whole run of 100 steps"
+        },
+        {
+          "id": "b",
+          "text": "It reached 1.00 on both sets already at step 5 because its adapter has too few numbers to learn"
+        },
+        {
+          "id": "c",
+          "text": "It needed more steps (0.00 at step 10, 0.99 at step 25), then matched"
+        },
+        {
+          "id": "d",
+          "text": "It used more trainable parameters than rank 16 does"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Rank 1 has 549,888 trainable numbers; Module 12's finding that low ranks work held."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With only 8 training examples, what happened on new (name, city) pairs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It plateaued at 0.96; 32 examples reached 1.00 from step 10"
+        },
+        {
+          "id": "b",
+          "text": "It scored 0.00 for the whole run of 100 steps"
+        },
+        {
+          "id": "c",
+          "text": "It reached 1.00 while the template set stayed at 0.00"
+        },
+        {
+          "id": "d",
+          "text": "It scored the same as with 400 examples at every step at any size, since a smaller set is always too noisy"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 8-example run read (0.89, 0.99) at step 10 and (0.96, 1.00) at steps 50 and 100."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the no-mask run, why was the final loss (0.378) so much larger than the masked run's (0.0001)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model was much worse, which the held-out score confirmed because the task gives it a bigger loss at the end"
+        },
+        {
+          "id": "b",
+          "text": "It averaged over unpredictable prompt tokens too; accuracy was equal"
+        },
+        {
+          "id": "c",
+          "text": "Masking is required for any loss to get close to zero"
+        },
+        {
+          "id": "d",
+          "text": "The no-mask run used a much higher learning rate"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Exact match was 1.00 in both runs; the loss values are not comparable because they average different tokens."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The CPU timing trial took about 8 to 10 seconds per step. What can you conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "CPUs cannot run LoRA training of a model this size"
+        },
+        {
+          "id": "b",
+          "text": "The GPU run took the same time as the CPU one so that no extra tooling would be needed at all"
+        },
+        {
+          "id": "c",
+          "text": "Training must always be done on a GPU, never a CPU"
+        },
+        {
+          "id": "d",
+          "text": "250 steps take over half an hour on this CPU; 10 steps about 90 s"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The trial used a close variant (r=8); the useful stopping point of this task was around step 10."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A model's valid-JSON rate is high but its exact match is low. Which check is most informative?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Parse the outputs; see which fields differ and if keys are extra"
+        },
+        {
+          "id": "b",
+          "text": "Lower the learning rate by a factor of ten and retrain by checking only how long the output text was"
+        },
+        {
+          "id": "c",
+          "text": "Remove the end-of-text token from the training labels"
+        },
+        {
+          "id": "d",
+          "text": "Switch to sampling with a temperature of 1 and retry"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "On the harder set, a two-example prompt failed 52 times by adding extra keys, none by wrong values."
+    }
+  ]
+}
