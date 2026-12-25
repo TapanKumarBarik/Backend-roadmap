@@ -314,6 +314,8 @@ gradient size 14.48 GB (BF16); bytes each GPU sends per all-reduce, and the time
 
 For every $P$ the result is the correct sum on every rank, and each rank sent exactly $2(P-1)/P \times S$ numbers. The second table is the argument for the ring: the naive scheme's root handles $P-1$ times the data, the ring's every GPU handles under 2 times, whatever $P$. The third table converts that to a real gradient: 14.48 GB, 25.35 GB per GPU for 8 GPUs and 28.51 GB for 64. The times are the ceilings implied by the link rates on the A100 data sheet; they are lower bounds on real transfer times, not predictions.
 
+<!-- play: genai-ring-allreduce -->
+
 ### Program 3: the memory that data parallelism does not save
 
 ```python
