@@ -1,0 +1,95 @@
+/* Three pieces of the training and fine-tuning track (group "genail": lib/play/widgets/genai{LoraSize,Nf4Quantizer,QuantBlock}.js). The frame, buttons, number boxes and the step
+   bar are in play.css and play-pieces.css; the classes here start with gl__ so they do not depend on any other genai sheet being loaded. */
+
+#content .lec-play {
+  --gl-a: #1d4ed8; --gl-b: #a8400a; --gl-bad: #b3261e;
+}
+html[data-theme="dark"] #content .lec-play { --gl-a: #7aa2ff; --gl-b: #f0a35e; --gl-bad: #ff8a80; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gl-a: #7aa2ff; --gl-b: #f0a35e; --gl-bad: #ff8a80; }
+}
+
+#content .lec-play .gl__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gl__toy b { color: var(--fg); }
+#content .lec-play .gl__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gl__hint[hidden], #content .lec-play .gl__facts[hidden], #content .lec-play .gl__cells[hidden], #content .lec-play .gl__bytes[hidden] { display: none; }
+#content .lec-play .gl__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gl__h { margin: 18px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .gl__steptitle { margin: 0 0 8px; font: 800 14px var(--mono); color: var(--fg); }
+#content .lec-play .lec-field, #content .lec-play .lec-seg { max-width: 100%; min-width: 0; }
+#content .lec-play .lec-seg .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .lec-seg.gl__segwrap { flex-wrap: wrap; }
+#content .lec-play .gl__slide { display: grid; gap: 4px; margin: 8px 0; }
+#content .lec-play .gl__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gl__slide b { color: var(--fg); }
+#content .lec-play .gl__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gl__check { display: inline-flex; align-items: center; gap: 6px; margin: 0 14px 6px 0; font: 700 12.5px var(--mono); color: var(--fg); }
+#content .lec-play .gl__check input { width: 18px; height: 18px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gl__checks { display: flex; flex-wrap: wrap; gap: 4px 0; padding: 6px 0; }
+
+/* the numbers under a control */
+#content .lec-play .gl__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .gl__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--area); min-width: 0; }
+#content .lec-play .gl__fact--bad { border-left-color: var(--gl-bad); }
+#content .lec-play .gl__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gl__fact b { font: 800 16px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gl__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+/* a table */
+#content .lec-play .gl__tablewrap { width: 0; min-width: 100%; margin: 6px 0 10px; overflow-x: auto; }
+#content .lec-play .gl__table { display: table; width: 100%; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gl__table th, #content .lec-play .gl__table td { padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; }
+#content .lec-play .gl__table thead th:first-child, #content .lec-play .gl__table tbody th { text-align: left; }
+#content .lec-play .gl__table thead th { font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; white-space: normal; }
+#content .lec-play .gl__table tbody th, #content .lec-play .gl__table td { font-size: inherit; }
+#content .lec-play .gl__table tbody th { font-weight: 700; white-space: nowrap; }
+#content .lec-play .gl__table td { white-space: nowrap; }
+#content .lec-play .gl__table td:nth-child(2) { white-space: normal; }
+#content .lec-play .gl__table tr.is-now th, #content .lec-play .gl__table tr.is-now td { background: var(--area-tint); font-weight: 800; }
+
+/* memory bars: the length is the number of gigabytes, the number is written beside it */
+#content .lec-play .gl__bar { display: grid; grid-template-columns: 112px minmax(0, 1fr) 76px; gap: 4px 10px; align-items: center; margin: 0 0 6px; font-size: 13px; }
+#content .lec-play .gl__barlabel { font-weight: 700; color: var(--fg); }
+#content .lec-play .gl__track { display: flex; height: 16px; background: var(--bg-sunken); border: 1px solid var(--border); overflow: hidden; }
+#content .lec-play .gl__seg { display: block; height: 100%; flex: none; }
+#content .lec-play .gl__seg--full { background: var(--gl-b); }
+#content .lec-play .gl__seg--base { background: var(--gl-a); }
+#content .lec-play .gl__seg--adapter { background: var(--gl-b); border-left: 2px solid var(--bg); min-width: 2px; }
+#content .lec-play .gl__bar b { text-align: right; color: var(--fg); }
+
+/* the rulers: the 16 levels between -1 and +1 */
+#content .lec-play .gl__rulerbox { display: grid; gap: 12px; margin: 8px 0 12px; }
+#content .lec-play .gl__rulerrow { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: center; }
+#content .lec-play .gl__rowname { font: 800 12px var(--mono); color: var(--fg); }
+#content .lec-play .gl__ruler { position: relative; display: block; height: 30px; margin: 0 6px; border-bottom: 2px solid var(--border-strong); }
+#content .lec-play .gl__tick { position: absolute; bottom: 0; width: 2px; height: 14px; margin-left: -1px; background: var(--fg-muted); }
+#content .lec-play .gl__tick.is-hit { height: 28px; width: 4px; margin-left: -2px; background: var(--gl-a); }
+#content .lec-play .gl__marker { position: absolute; top: 0; bottom: -6px; width: 0; margin-left: 0; border-left: 2px dashed var(--gl-b); }
+
+/* the cells of one block of weights, the bytes after packing */
+#content .lec-play .gl__cells { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin: 8px 0; }
+#content .lec-play .gl__cell { display: grid; gap: 1px; min-width: 0; padding: 3px 4px; background: var(--bg-sunken); border: 1px solid var(--border); text-align: center; font-size: 11px; }
+#content .lec-play .gl__cell b { font-size: 11.5px; color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gl__cell small { font-size: 10px; color: var(--fg-muted); min-height: 12px; overflow-wrap: anywhere; }
+#content .lec-play .gl__idx { font: 700 10px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gl__cell.is-top { border-color: var(--gl-a); background: color-mix(in srgb, var(--gl-a) 14%, transparent); box-shadow: inset 0 -3px 0 var(--gl-a); }
+#content .lec-play .gl__cell.is-worst { border-color: var(--gl-bad); background: color-mix(in srgb, var(--gl-bad) 12%, transparent); box-shadow: inset 0 -3px 0 var(--gl-bad); }
+#content .lec-play .gl__bytes { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+#content .lec-play .gl__byte { padding: 2px 6px; font: 700 12.5px var(--mono); background: var(--bg-sunken); border: 1px solid var(--border); color: var(--fg); }
+#content .lec-play .gl__byte.is-scale { border-color: var(--gl-b); border-width: 2px; }
+
+#content .lec-play .gl__hint, #content .lec-play .gl__fact, #content .lec-play .gl__table, #content .lec-play .gl__cell, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gl__bar { grid-template-columns: minmax(0, 1fr) 70px; }
+  #content .lec-play .gl__bar .gl__track { grid-column: 1 / -1; grid-row: 2; }
+  #content .lec-play .gl__table { font-size: 11px; }
+  #content .lec-play .gl__table th, #content .lec-play .gl__table td { padding: 4px 3px; }
+  #content .lec-play .gl__table thead th { font-size: 10px; }
+  #content .lec-play .gl__cells { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #content .lec-play .gl__rulerrow { grid-template-columns: 40px minmax(0, 1fr); gap: 4px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #content .lec-play .gl__seg { transition: width .2s ease; }
+}
