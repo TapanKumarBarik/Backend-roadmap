@@ -33,8 +33,8 @@
 </header>
 
 <main class="tool-main tool-main--lab">
-  <h1>SQL Query &amp; Index Optimizer Playground</h1>
-  <p class="tool-lead">How do query planners in PostgreSQL and MySQL decide whether to use an index or scan all 100,000 rows on disk? Toggle indexes ON and OFF, observe left-prefix rule violations, test covering index-only scans, and watch query costs drop live in your browser.</p>
+  <h1>SQL query optimizer</h1>
+  <p class="tool-lead">A query touches a table of 100,000 orders. Toggle indexes and watch the plan, estimated cost and heap reads change.</p>
 
   <section aria-labelledby="sql-opt-h" class="tool-card" id="sql-lab">
     <h2 id="sql-opt-h">Interactive Query Plan Analyzer</h2>
@@ -104,7 +104,7 @@
     <div class="tool-grid">
       <article>
         <h3>Sequential Scan vs Index Scan</h3>
-        <p>A <strong>Sequential Scan</strong> reads every 8KB table page sequentially from disk ($O(N)$). When a query filters for high selectivity ($< 5\%$ of rows), an <strong>Index Scan</strong> navigates the B-Tree root-to-leaf in 3–4 seeks and reads only matching heap pages ($O(\log N)$).</p>
+        <p>A <strong>Sequential Scan</strong> reads every 8KB table page sequentially from disk (O(N)). When a query filters for high selectivity (&lt; 5% of rows), an <strong>Index Scan</strong> navigates the B-Tree root-to-leaf in 3–4 seeks and reads only matching heap pages (O(log N)).</p>
       </article>
       <article>
         <h3>The Left-Prefix Rule</h3>
@@ -112,7 +112,7 @@
       </article>
       <article>
         <h3>Covering Index (Index-Only Scan)</h3>
-        <p>When all columns requested in both the <code>WHERE</code> clause and the <code>SELECT</code> projection exist within the index leaf nodes, the engine executes an <strong>Index-Only Scan</strong>, bypassing heap table pages entirely ($0$ heap reads).</p>
+        <p>When all columns requested in both the <code>WHERE</code> clause and the <code>SELECT</code> projection exist within the index leaf nodes, the engine executes an <strong>Index-Only Scan</strong>, bypassing heap table pages entirely (0 heap reads).</p>
       </article>
       <article>
         <h3>Hash Join vs Nested Loop</h3>

@@ -19,7 +19,9 @@ export function saveList(key, values) {
   } catch { return false; }
 }
 
-export function matchesLab({ text, completed, total, saved }, filters) {
+export function matchesLab({ text, completed, total, saved, solved }, filters) {
+  if (filters.status === 'solved' && !solved) return false;
+  if (filters.status === 'unsolved' && solved) return false;
   if (filters.savedOnly && !saved) return false;
   if (filters.status === 'new' && completed !== 0) return false;
   if (filters.status === 'active' && (!completed || completed === total)) return false;

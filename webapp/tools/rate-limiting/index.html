@@ -33,8 +33,8 @@
 </header>
 
 <main class="tool-main tool-main--lab">
-  <h1>Rate Limiting &amp; Traffic Shaping Simulator</h1>
-  <p class="tool-lead">How do API gateways, Stripe, and Cloudflare stop scrapers and traffic surges from taking down backend microservices? Compare Token Bucket, Leaky Bucket, and Sliding Window algorithms side-by-side under realistic bursty web traffic.</p>
+  <h1>Rate limiting and traffic shaping</h1>
+  <p class="tool-lead">A burst of requests hits your API. Change the algorithm and limits to see which requests pass, wait or get rejected.</p>
 
   <section aria-labelledby="sim-h" class="tool-card" id="lab">
     <h2 id="sim-h">Interactive Simulator</h2>
@@ -132,8 +132,8 @@
     <h2 id="learn-h">Token Bucket vs. Leaky Bucket: Key Differences</h2>
     <p>Both algorithms enforce rate limits, but they serve fundamentally different architectural purposes:</p>
     <ul>
-      <li><strong>Token Bucket (Burst Tolerant):</strong> Tokens are deposited into a bucket at a fixed rate $r$ up to capacity $b$. Each incoming request consumes 1 token. If the bucket has tokens, requests are processed <em>immediately</em> with zero queuing latency. This makes Token Bucket ideal for <strong>user-facing API gateways</strong> (e.g. AWS API Gateway, Stripe) where legitimate users frequently trigger bursts (e.g. opening a dashboard that fires 8 parallel queries).</li>
-      <li><strong>Leaky Bucket (Traffic Shaper):</strong> Requests enter a FIFO queue (the bucket) of capacity $b$. The queue drains to downstream services at an unvarying, strictly constant rate $r$. If the queue is full, incoming packets are dropped. This transforms jagged spikes into a perfectly smooth stream, protecting fragile legacy databases and downstream third-party APIs from sudden concurrency surges.</li>
+      <li><strong>Token Bucket (Burst Tolerant):</strong> Tokens are deposited into a bucket at a fixed rate r up to capacity b. Each incoming request consumes 1 token. If the bucket has tokens, requests are processed <em>immediately</em> with zero queuing latency. This makes Token Bucket ideal for <strong>user-facing API gateways</strong> (e.g. AWS API Gateway, Stripe) where legitimate users frequently trigger bursts (e.g. opening a dashboard that fires 8 parallel queries).</li>
+      <li><strong>Leaky Bucket (Traffic Shaper):</strong> Requests enter a FIFO queue (the bucket) of capacity b. The queue drains to downstream services at an unvarying, strictly constant rate r. If the queue is full, incoming packets are dropped. This transforms jagged spikes into a perfectly smooth stream, protecting fragile legacy databases and downstream third-party APIs from sudden concurrency surges.</li>
       <li><strong>Sliding Window Counter:</strong> Computes the request rate over a rolling time window, eliminating boundary-burst vulnerabilities inherent in naive Fixed Window counters without requiring unbounded memory.</li>
     </ul>
 

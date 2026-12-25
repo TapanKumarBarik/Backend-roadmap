@@ -34,8 +34,8 @@
 </header>
 
 <main class="tool-main tool-main--lab">
-  <h1>Raft Distributed Consensus Simulator</h1>
-  <p class="tool-lead">How do distributed databases like etcd, CockroachDB, and TiKV agree on values across servers that can crash or disconnect at any second? Explore Raft consensus live: watch leader election, randomized election timeouts, split-vote ties, and majority quorum log replication right in your browser.</p>
+  <h1>Raft consensus simulator</h1>
+  <p class="tool-lead">Five servers need to agree on a log. Crash their leader, split the network and see which nodes can still commit a write.</p>
 
   <section aria-labelledby="raft-lab-h" class="tool-card" id="raft-lab">
     <h2 id="raft-lab-h">5-Node Cluster Simulation</h2>
@@ -122,7 +122,7 @@
     <div class="tool-grid">
       <article>
         <h3>Leader Election</h3>
-        <p>A node starts as a <strong>Follower</strong>. If it hears no heartbeats within a randomized timeout (150–300 ms), it increments its <strong>Term</strong>, becomes a <strong>Candidate</strong>, and asks peers for votes. Winning a majority ($\lfloor N/2 \rfloor + 1$) transitions it to <strong>Leader</strong>.</p>
+        <p>A node starts as a <strong>Follower</strong>. If it hears no heartbeats within a randomized timeout (150–300 ms), it increments its <strong>Term</strong>, becomes a <strong>Candidate</strong>, and asks peers for votes. Winning a majority (⌊N/2⌋ + 1) transitions it to <strong>Leader</strong>.</p>
       </article>
       <article>
         <h3>Randomized Election Timeouts</h3>

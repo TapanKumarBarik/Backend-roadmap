@@ -100,6 +100,18 @@
       <div class="demo-labels"><span>100 requests</span><span>Expired key</span><strong id="db-reads"></strong></div>
     </div>
   </section>
+  <section id="lab-trail" hidden aria-label="Challenge picker">
+    <div class="trail-status">
+      <div><b>Lab challenges</b><small></small></div>
+      <div class="trail-track" role="group" aria-label="Choose a challenge"></div>
+    </div>
+    <div class="trail-nav">
+      <button type="button" class="trail-prev" aria-label="Previous challenge">‹</button>
+      <button type="button" class="trail-next" aria-label="Next challenge">›</button>
+    </div>
+    <div class="trail-selection" aria-live="polite"><strong></strong><span class="trail-name"></span></div>
+    <a href="/tools/">Try challenge →</a>
+  </section>
   <div id="hub-resume" hidden></div>
   <div class="tool-hub-controls">
     <div class="tool-hub-search-wrap">
@@ -110,6 +122,7 @@
     </div>
     <select id="lab-status" aria-label="Filter by progress">
       <option value="all">All progress</option><option value="new">Not started</option><option value="active">In progress</option><option value="done">Completed</option>
+      <option value="unsolved">Challenges left</option><option value="solved">Challenges solved</option>
     </select>
     <button id="lab-saved" type="button" aria-pressed="false">Saved <span></span></button>
     <div class="tool-hub-tabs" role="group" aria-label="Filter labs by category">

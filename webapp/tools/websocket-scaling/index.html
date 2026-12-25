@@ -33,8 +33,8 @@
 </header>
 
 <main class="tool-main tool-main--lab">
-  <h1>Real-Time Connection &amp; WebSocket Scaling Lab</h1>
-  <p class="tool-lead">How do Discord, Slack, and Binance hold millions of open TCP connections simultaneously? Calculate socket buffer memory overhead (<code>rmem</code>/<code>wmem</code>), Linux file descriptor limits (<code>ulimit -n</code>), pub/sub backplanes, and reconnection storm mitigations.</p>
+  <h1>WebSocket capacity planner</h1>
+  <p class="tool-lead">Size a gateway fleet for thousands of open connections. Change socket buffers and file descriptor limits to find the bottleneck.</p>
 
   <section aria-labelledby="ws-lab-h" class="tool-card" id="ws-lab">
     <h2 id="ws-lab-h">WebSocket Gateway Sizing Simulator</h2>
@@ -131,7 +131,7 @@
       </div>
       <div class="tool-card-inner">
         <h3>3. Pub/Sub Broker Backplane</h3>
-        <p>Since client $A$ on Gateway Server 1 needs to chat with client $B$ connected to Gateway Server 4, gateways cannot operate in isolation. A high-throughput horizontal pub/sub backplane (Redis Pub/Sub, NATS, Apache Kafka) distributes incoming channel messages to all connected gateway nodes.</p>
+        <p>Since client A on Gateway Server 1 needs to chat with client B connected to Gateway Server 4, gateways cannot operate in isolation. A high-throughput horizontal pub/sub backplane (Redis Pub/Sub, NATS, Apache Kafka) distributes incoming channel messages to all connected gateway nodes.</p>
       </div>
       <div class="tool-card-inner">
         <h3>4. Reconnection Stampedes (Thundering Herd)</h3>

@@ -33,8 +33,8 @@
 </header>
 
 <main class="tool-main tool-main--lab">
-  <h1>Kafka &amp; Event Streaming Architecture Simulator</h1>
-  <p class="tool-lead">How do distributed event streaming logs scale horizontally while maintaining strict partition ordering? Publish events across hashed keys, inspect append-only partition logs, crash consumers to trigger group rebalances, and observe consumer lag live.</p>
+  <h1>Kafka and event streaming</h1>
+  <p class="tool-lead">Orders keep arriving after a worker fails. Watch partitions change hands, drain the backlog and replay an invoice after a crash.</p>
 
   <section aria-labelledby="stream-lab-h" class="tool-card" id="stream-lab">
     <h2 id="stream-lab-h">Event Log &amp; Consumer Group Simulator</h2>
@@ -75,9 +75,9 @@
         <select id="stream-semantics-select" class="tool-select">
           <option value="atLeastOnce">At-Least-Once (Default)</option>
           <option value="atMostOnce">At-Most-Once</option>
-          <option value="idempotent">Exactly-Once / Idempotent</option>
+          <option value="idempotent">Idempotent invoice write</option>
         </select>
-        <button id="stream-btn-consume" type="button" class="tool-btn tool-btn-primary">Poll &amp; Consume Batch</button>
+        <button id="stream-btn-consume" type="button" class="tool-btn tool-btn-primary">Poll · 3 per worker</button>
         <button id="stream-btn-add-consumer" type="button" class="tool-btn tool-btn-secondary">+ Add Consumer</button>
       </div>
     </div>
@@ -99,6 +99,17 @@
     <div class="stream-semantics-info">
       <span class="tool-note">Semantics Guarantee: </span>
       <span id="stream-semantics-desc" class="stream-semantics-desc-text">Offsets committed after successful processing.</span>
+    </div>
+
+    <div class="stream-actions-toolbar">
+      <strong>Crash replay · one order, one invoice?</strong>
+      <p class="tool-note">This separate replay uses the selected delivery policy. Start at offset 0 and crash between the invoice write and the offset commit.</p>
+      <div class="tool-row">
+        <button id="invoice-step" class="tool-btn" type="button">Crash after first action</button>
+        <span>Committed offset <strong id="invoice-offset">0</strong></span>
+        <span>Invoices <strong id="invoice-count">0</strong></span>
+      </div>
+      <p id="invoice-result" class="tool-note" aria-live="polite"></p>
     </div>
 
     <!-- Layout: Partitions and Consumers Grid -->
@@ -137,15 +148,15 @@
       </div>
       <div class="tool-card-inner">
         <h3>2. Partitioning &amp; Key Routing</h3>
-        <p>A topic is sharded into multiple partitions. Kafka computes <code>hash(key) % num_partitions</code> to assign messages with the same key (such as <code>order_id</code> or <code>user_id</code>) to the exact same partition, guaranteeing total causal ordering for that entity while enabling parallel consumption across partitions.</p>
+        <p>A topic is sharded into multiple partitions. This model uses <code>hash(key) % num_partitions</code>. With a fixed partitioner and partition count, events for a key stay in one ordered log. Other partitions can progress independently.</p>
       </div>
       <div class="tool-card-inner">
         <h3>3. Consumer Groups &amp; Dynamic Rebalancing</h3>
-        <p>Consumers belonging to the same group coordinate partition ownership. When a consumer joins or crashes, the Group Coordinator detects heartbeat failure and triggers a <strong>rebalance</strong>, reassigning orphan partitions to remaining active members without downtime.</p>
+        <p>Consumers belonging to the same group coordinate partition ownership. When a consumer joins or crashes, the Group Coordinator detects heartbeat failure and triggers a <strong>rebalance</strong>, reassigning partitions to active members. This lab skips the detection delay and any pauses during reassignment.</p>
       </div>
       <div class="tool-card-inner">
         <h3>4. Consumer Lag &amp; Delivery Guarantees</h3>
-        <p><strong>Consumer lag</strong> is the delta between the latest log offset produced and the current committed offset of the consumer. High lag signals downstream processing bottlenecks. Changing commit timing dictates guarantees: committing before processing causes message loss (At-Most-Once), while committing after processing causes duplicates upon crash (At-Least-Once).</p>
+        <p><strong>Consumer lag</strong> is the delta between the latest log offset produced and the current committed offset of the consumer. High lag signals downstream processing bottlenecks. Changing commit timing dictates guarantees: committing first risks skipped work. Writing first risks duplicate effects after a retry. <a href="https://kafka.apache.org/41/design/design/#message-delivery-semantics" rel="noopener" target="_blank">Kafka delivery semantics</a>.</p>
       </div>
     </div>
   </section>

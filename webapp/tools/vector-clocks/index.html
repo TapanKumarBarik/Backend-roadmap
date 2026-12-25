@@ -34,8 +34,8 @@
 </header>
 
 <main class="tool-main tool-main--lab">
-  <h1>Vector Clocks &amp; Distributed Causality Lab</h1>
-  <p class="tool-lead">Physical wall-clock time is unreliable across distributed nodes due to clock skew and NTP drift. How do systems like Amazon DynamoDB and Riak determine whether event $X$ caused event $Y$, or whether two writes happened concurrently? Explore Lamport logical timestamps, vector clock rules, and conflict resolution live.</p>
+  <h1>Vector clocks and causality</h1>
+  <p class="tool-lead">Two replicas update the same record. Add events and send messages to find out which writes are concurrent.</p>
 
   <section aria-labelledby="vc-lab-h" class="tool-card" id="vc-lab">
     <h2 id="vc-lab-h">Space-Time Diagram &amp; Message Passing</h2>
@@ -75,7 +75,7 @@
     <!-- Live Pairwise Causal Matrix -->
     <div class="vc-matrix-section">
       <h3>Pairwise Causal Relationship Matrix</h3>
-      <p class="tool-note">Evaluates whether current node states have a strict partial order ($V_1 \le V_2$) or represent concurrent divergent branches ($V_1 \parallel V_2$).</p>
+      <p class="tool-note">Evaluates whether current node states have a strict partial order (V<sub>1</sub> ≤ V<sub>2</sub>) or represent concurrent divergent branches (V<sub>1</sub> ∥ V<sub>2</sub>).</p>
       <div class="tool-table-scroll">
         <table class="tool-table">
           <thead>
@@ -99,19 +99,19 @@
     <div class="tool-grid">
       <article>
         <h3>Local Event Rule</h3>
-        <p>Before node $i$ produces any internal event, it increments its own logical component in its vector clock: $V_i[i] \leftarrow V_i[i] + 1$.</p>
+        <p>Before node i produces any internal event, it increments its own logical component in its vector clock: V<sub>i</sub>[i] ← V<sub>i</sub>[i] + 1.</p>
       </article>
       <article>
         <h3>Message Passing &amp; Merge Rule</h3>
-        <p>When sending, node $i$ increments $V_i[i]$ and attaches $V_i$ to the message. When receiving, node $j$ computes the component-wise maximum and increments its own clock: $V_j[k] \leftarrow \max(V_j[k], V_{msg}[k]), \forall k$, followed by $V_j[j] \leftarrow V_j[j] + 1$.</p>
+        <p>When sending, node i increments V<sub>i</sub>[i] and attaches V<sub>i</sub> to the message. When receiving, node j computes the component-wise maximum and increments its own clock: V<sub>j</sub>[k] ← max(V<sub>j</sub>[k], V<sub>msg</sub>[k]), ∀ k, followed by V<sub>j</sub>[j] ← V<sub>j</sub>[j] + 1.</p>
       </article>
       <article>
-        <h3>Happens-Before ($\le$)</h3>
-        <p>$V_A \le V_B$ if and only if $\forall k, V_A[k] \le V_B[k]$. If $V_A \le V_B$ and $V_A \ne V_B$, event $A$ strictly preceded $B$ in the causal timeline ($A \to B$).</p>
+        <h3>Happens-Before (≤)</h3>
+        <p>V<sub>A</sub> ≤ V<sub>B</sub> if and only if ∀ k, V<sub>A</sub>[k] ≤ V<sub>B</sub>[k]. If V<sub>A</sub> ≤ V<sub>B</sub> and V<sub>A</sub> ≠ V<sub>B</sub>, event A strictly preceded B in the causal timeline (A → B).</p>
       </article>
       <article>
-        <h3>Concurrent Conflicts ($\parallel$)</h3>
-        <p>If neither $V_A \le V_B$ nor $V_B \le V_A$ holds, the events are <strong>concurrent</strong> ($V_A \parallel V_B$). Distributed databases (e.g. DynamoDB shopping carts) return siblings to the client or invoke conflict resolution (CRDTs or Last-Write-Wins).</p>
+        <h3>Concurrent Conflicts (∥)</h3>
+        <p>If neither V<sub>A</sub> ≤ V<sub>B</sub> nor V<sub>B</sub> ≤ V<sub>A</sub> holds, the events are <strong>concurrent</strong> (V<sub>A</sub> ∥ V<sub>B</sub>). Distributed databases (e.g. DynamoDB shopping carts) return siblings to the client or invoke conflict resolution (CRDTs or Last-Write-Wins).</p>
       </article>
     </div>
   </section>

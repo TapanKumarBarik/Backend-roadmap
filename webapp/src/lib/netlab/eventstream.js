@@ -91,6 +91,9 @@ export function createConsumerGroup(groupId, consumerCount, partitionCount) {
 
 /** Rebalances partition assignments when consumers fail or scale out */
 export function rebalanceGroup(group, activeConsumers, partitionCount) {
+  for (const consumer of group.consumers) {
+    if (!activeConsumers.includes(consumer)) consumer.assignedPartitions = [];
+  }
   const assignments = assignPartitions(activeConsumers.length, partitionCount);
   activeConsumers.forEach((c, idx) => {
     c.assignedPartitions = assignments[idx];
@@ -118,22 +121,30 @@ export function calculateLag(broker, group) {
  * - 'atLeastOnce': commits offset after processing
  * - 'idempotent': uses dedupCache to prevent duplicate side-effects
  */
-export function consumeBatch(group, broker, semantics = 'atLeastOnce') {
+export function consumeBatch(group, broker, semantics = 'atLeastOnce', limitPerWorker = Infinity) {
   const processed = [];
   const activeConsumers = group.consumers.filter((c) => c.isAlive);
 
   for (const consumer of activeConsumers) {
-    for (const pId of consumer.assignedPartitions) {
+    let remaining = limitPerWorker;
+    const lanes = consumer.assignedPartitions;
+    const cursor = consumer.firstLane || 0;
+    for (let i = 0; i < lanes.length && remaining > 0; i++) {
+      const lane = (cursor + i) % lanes.length;
+      const pId = lanes[lane];
       const part = broker.partitions[pId];
       const startOffset = group.committedOffsets[pId] || 0;
 
       // Available messages
-      const unconsumed = part.messages.slice(startOffset);
+      const endOffset = Math.min(startOffset + remaining, part.nextOffset);
+      const unconsumed = part.messages.slice(startOffset, endOffset);
       if (!unconsumed.length) continue;
+      remaining -= unconsumed.length;
+      consumer.firstLane = (lane + 1) % lanes.length;
 
       if (semantics === 'atMostOnce') {
-        // Pre-commit offsets before processing
-        group.committedOffsets[pId] = part.nextOffset;
+        // Only advance past this batch.
+        group.committedOffsets[pId] = endOffset;
       }
 
       for (const msg of unconsumed) {
@@ -152,11 +163,30 @@ export function consumeBatch(group, broker, semantics = 'atLeastOnce') {
       }
 
       if (semantics === 'atLeastOnce' || semantics === 'idempotent') {
-        // Post-commit offsets after processing
-        group.committedOffsets[pId] = part.nextOffset;
+        group.committedOffsets[pId] = endOffset;
       }
     }
   }
 
   return processed;
+}
+
+// Isolated invoice experiment. The durable ledger survives a worker restart.
+// In idempotent mode the insert and the unique event ID are one atomic write.
+export function replayInvoice(policy, stage) {
+  const ledger = [];
+  let committed = 0;
+  const write = () => {
+    if (policy !== 'idempotent' || !ledger.includes('order:101')) ledger.push('order:101');
+  };
+  if (stage >= 1) {
+    if (policy === 'atMostOnce') committed = 1;
+    else write();
+  }
+  const retried = stage >= 2 && committed === 0;
+  if (retried) {
+    write();
+    committed = 1;
+  }
+  return { committed, retried, invoices: ledger.length };
 }

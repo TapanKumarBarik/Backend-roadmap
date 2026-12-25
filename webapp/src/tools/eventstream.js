@@ -9,7 +9,8 @@ import {
   publish,
   rebalanceGroup,
   calculateLag,
-  consumeBatch
+  consumeBatch,
+  replayInvoice
 } from '../lib/netlab/eventstream.js';
 
 const $ = (id) => document.getElementById(id);
@@ -85,7 +86,8 @@ function renderPartitions() {
       const empty = make('div', 'stream-queue-empty', 'Log empty');
       queue.appendChild(empty);
     } else {
-      part.messages.forEach((msg) => {
+      if (part.messages.length > 8) queue.append(make('span', 'tool-note', '+' + (part.messages.length - 8) + ' earlier'));
+      part.messages.slice(-8).forEach((msg) => {
         const isCommitted = msg.offset < committed;
         const msgPill = make(
           'div',
@@ -138,7 +140,7 @@ function renderConsumers() {
     header.appendChild(toggleBtn);
     card.appendChild(header);
 
-    const assignedText = c.assignedPartitions.length > 0
+    const assignedText = !c.isAlive ? 'Offline' : c.assignedPartitions.length > 0
       ? c.assignedPartitions.map((p) => `P${p}`).join(', ')
       : 'None (Idle)';
 
@@ -155,6 +157,7 @@ function renderAll() {
   renderPartitions();
   renderConsumers();
   renderSemanticsDescription();
+  renderInvoice();
 }
 
 function renderSemanticsDescription() {
@@ -184,7 +187,7 @@ function consumeNextBatch() {
     return;
   }
 
-  const processed = consumeBatch(consumerGroup, broker, currentSemantics);
+  const processed = consumeBatch(consumerGroup, broker, currentSemantics, 3);
   if (processed.length === 0) {
     logActivity('Consumer group polled: 0 new messages available (caught up).');
   } else {
@@ -252,6 +255,8 @@ function setupControls() {
   if (semanticsSelect) {
     semanticsSelect.addEventListener('change', (e) => {
       currentSemantics = e.target.value;
+      invoiceStage = 0;
+      renderInvoice();
       logActivity(`Delivery semantics changed to: ${currentSemantics}`);
       renderSemanticsDescription();
     });
@@ -337,14 +342,39 @@ function setupControls() {
     for (const c of consumerGroup.consumers) c.isAlive = true;
     const active = consumerGroup.consumers.filter((c) => c.isAlive);
     rebalanceGroup(consumerGroup, active, partitionCount);
-    consumeNextBatch();
-    consumeNextBatch();
+    let batches = 0;
+    while (calculateLag(broker, consumerGroup).totalLag > 0) {
+      consumeBatch(consumerGroup, broker, currentSemantics, 3);
+      batches++;
+    }
     const lag = calculateLag(broker, consumerGroup).totalLag;
-    logActivity(`All ${active.length} consumers restarted & rebalanced; drained batches (remaining lag: ${lag}).`, true);
-    streamNotice(`<strong>What happened:</strong> All ${active.length} consumers are active again. Partitions rebalanced across the group and two batches were consumed (remaining lag: <strong>${lag}</strong>). <a href="/backend/17-kafka-and-streaming/">Read Kafka &amp; Event Streaming &rarr;</a>`);
+    logActivity(`All ${active.length} consumers restarted & rebalanced; drained ${batches} batches (remaining lag: ${lag}).`, true);
+    streamNotice(`<strong>What happened:</strong> All ${active.length} consumers are active again. Partitions rebalanced across the group and ${batches} batch polls ran (remaining lag: <strong>${lag}</strong>). <a href="/backend/17-kafka-and-streaming/">Read Kafka &amp; Event Streaming &rarr;</a>`);
     renderAll();
   });
 }
+
+// Replay one isolated order. Each policy encounters a crash after its first operation.
+let invoiceStage = 0;
+function renderInvoice() {
+  const { invoices, retried, committed } = replayInvoice(currentSemantics, invoiceStage);
+  const first = currentSemantics === 'atMostOnce' ? 'Commit offset' : 'Write invoice';
+  $('invoice-offset').textContent = String(committed);
+  $('invoice-count').textContent = String(invoices);
+  $('invoice-step').textContent = ['Crash after first action', 'Restart worker', 'Reset replay'][invoiceStage];
+  const action = invoices === 0 ? 'The offset advanced before the write. Restarting skips this order.'
+    : invoices === 2 ? 'Two invoices. The retry repeated a write that had already succeeded.'
+      : 'One invoice. The retry found the existing order ID and skipped the extra write.';
+  $('invoice-result').textContent = [
+    'First action · ' + first + '. The worker will crash before the second action.',
+    committed ? 'Worker stopped after the commit. Will this order be retried?' : 'Worker stopped after the write. What will happen when the same offset returns?',
+    (retried ? 'Replayed offset 0. ' : 'Resumed at offset 1. ') + action
+  ][invoiceStage];
+}
+$('invoice-step').addEventListener('click', () => {
+  invoiceStage = (invoiceStage + 1) % 3;
+  renderInvoice();
+});
 
 function init() {
   setupControls();

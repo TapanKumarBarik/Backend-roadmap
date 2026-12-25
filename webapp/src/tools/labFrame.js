@@ -1,5 +1,6 @@
 // The individual simulators keep their own controls and calculations.
 import '../styles/lab-modern.css';
+import { mountChallenge } from './labChallenge.js';
 import { LABS, CATS, CHECKS } from '../config/labCatalog.js';
 import { labProgress, saveList, RECENT } from '../lib/netlab/library.js';
 
@@ -116,6 +117,7 @@ if (lab && main) {
     }
   });
   back.addEventListener('click', () => {
+    guide.hidden = false;
     setOpen(true);
     toggle.focus({ preventScroll: true });
   });
@@ -138,4 +140,5 @@ if (lab && main) {
   }
   next.append(grid);
   main.append(next);
+  mountChallenge(main, lab, guide, picks[0], el);
 }

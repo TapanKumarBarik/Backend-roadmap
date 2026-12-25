@@ -49,9 +49,9 @@ export const LABS = [
     ['Press "Split Network (3 / 2)", append a log entry, then Heal Network.', 'Only the side with three nodes can commit; the minority side catches up after the heal.']
   ] },
   { id: 'event-streaming', cat: 'distributed', name: 'Kafka and event streaming simulator', blurb: 'Partitions, consumer groups, lag and delivery.', try: [
-    ['Press "Publish Burst (5x)" and then "Poll & Consume Batch".', 'Events with the same key always go to the same partition, so their order is kept.'],
-    ['Press "Stop Consumer & Spike Lag".', 'The lag for that consumer’s partitions climbs until you restart and drain it.'],
-    ['Pick a delivery semantics, crash a consumer, and poll again.', 'At-least-once can deliver an event twice after a crash; idempotent delivery hides the repeat.']
+    ['Publish a burst and poll once. Which partitions still have lag?', 'Events with the same key always go to the same partition, so their order is kept.'],
+    ['Press "Stop Consumer & Spike Lag".', 'The remaining workers take over. A poll handles up to three messages per active worker.'],
+    ['Try Crash replay with each delivery policy. Restart the worker and compare invoice counts.', 'At-least-once can deliver an event twice after a crash; idempotent delivery hides the repeat.']
   ] },
   { id: 'distributed-transactions', cat: 'distributed', name: 'Distributed transactions and sagas', blurb: '2PC against sagas, with failures.', try: [
     ['Choose Two-Phase Commit and the "Payment Declined" scenario.', 'The coordinator asks every service to vote; one no aborts all of them.'],

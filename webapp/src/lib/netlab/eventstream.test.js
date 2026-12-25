@@ -9,7 +9,8 @@ import {
   createConsumerGroup,
   rebalanceGroup,
   calculateLag,
-  consumeBatch
+  consumeBatch,
+  replayInvoice
 } from './eventstream.js';
 
 test('hashKey routes identical keys to identical partitions deterministically', () => {
@@ -97,4 +98,28 @@ test('consumeBatch respects idempotent deduplication semantics', () => {
   const batch2 = consumeBatch(group, broker, 'idempotent');
   assert.equal(batch2.length, 0);
   assert.equal(group.consumers[0].processedCount, 1);
+});
+
+test('a poll has a per-worker budget and the next poll starts on the next assigned lane', () => {
+  const broker = createBroker(4);
+  const group = createConsumerGroup('billing', 2, 4);
+  for (let i = 0; i < 4; i++) {
+    for (const key of ['order:100', 'order:101', 'order:102', 'order:103']) publish(broker, key, i);
+  }
+  assert.equal(consumeBatch(group, broker, 'atLeastOnce', 3).length, 6);
+  assert.deepEqual(group.committedOffsets, { 0: 3, 1: 3, 2: 0, 3: 0 });
+  group.consumers[1].isAlive = false;
+  rebalanceGroup(group, [group.consumers[0]], 4);
+  assert.deepEqual(group.consumers[1].assignedPartitions, []);
+  assert.equal(consumeBatch(group, broker, 'atMostOnce', 3).length, 3);
+  assert.equal(calculateLag(broker, group).totalLag, 7);
+  consumeBatch(group, broker);
+  assert.equal(calculateLag(broker, group).totalLag, 0);
+});
+
+test('invoice effects depend on the operation that survives a crash', () => {
+  assert.deepEqual(replayInvoice('atMostOnce', 1), { invoices: 0, committed: 1, retried: false });
+  assert.deepEqual(replayInvoice('atMostOnce', 2), { invoices: 0, committed: 1, retried: false });
+  assert.deepEqual(replayInvoice('atLeastOnce', 2), { invoices: 2, committed: 1, retried: true });
+  assert.deepEqual(replayInvoice('idempotent', 2), { invoices: 1, committed: 1, retried: true });
 });

@@ -12,17 +12,17 @@ export const STREAM_CONFIG = {
     },
     atMostOnce: {
       name: 'At-Most-Once',
-      description: 'Offsets are committed immediately upon fetch before processing starts. If a consumer crashes mid-processing, the message is permanently skipped and lost.'
+      description: 'Offsets are committed immediately upon fetch before processing starts. If a consumer crashes mid-processing, this group can skip unprocessed work when it resumes.'
     },
     idempotent: {
-      name: 'Exactly-Once / Idempotent',
-      description: 'Combines transactional offset commits with unique message deduplication keys (idempotency tokens), guaranteeing each event is processed exactly once even across consumer crashes.'
+      name: 'Idempotent invoice write',
+      description: 'A unique order ID prevents a second invoice when a worker retries a write. This example assumes a durable, atomic insert.'
     }
   },
   scenarios: {
     balanced: {
       name: 'Balanced Group (4 Partitions, 2 Consumers)',
-      description: 'Each consumer handles exactly 2 partitions (C1 -> P0, P1; C2 -> P2, P3).'
+      description: 'Each consumer handles exactly 2 partitions (C1 gets P0 and P2, C2 gets P1 and P3).'
     },
     scaleOut: {
       name: 'Scale Out (4 Partitions, 4 Consumers)',

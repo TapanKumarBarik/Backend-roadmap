@@ -33,8 +33,8 @@
 </header>
 
 <main class="tool-main tool-main--lab">
-  <h1>System Design Capacity Estimator &amp; Whiteboard Workbench</h1>
-  <p class="tool-lead">Back-of-the-envelope calculations are the foundation of every senior distributed systems interview. Plug in Daily Active Users, read/write ratios, and retention goals to instantly size QPS, peak ingress/egress network pipes, multi-year storage clusters, and Redis cache memory.</p>
+  <h1>System design capacity estimator</h1>
+  <p class="tool-lead">Turn daily users and request sizes into peak QPS, bandwidth and storage estimates. Change one assumption and compare the results.</p>
 
   <section aria-labelledby="est-lab-h" class="tool-card" id="est-lab">
     <h2 id="est-lab-h">Interactive Capacity Sizing Workbench</h2>
@@ -175,8 +175,8 @@
         <p>A standard day has <code>24 &times; 3600 = 86,400</code> seconds. In high-pressure interviews, round up to <strong>100,000 seconds</strong> for lightning-fast mental math. For example, 10 million daily requests divided by 100k seconds equals approximately 100 QPS.</p>
       </div>
       <div class="tool-card-inner">
-        <h3>2. Peak vs. Average Traffic ($2\times$ to $5\times$)</h3>
-        <p>User traffic is never evenly distributed. Daily diurnal curves, timezone bursts, and notification pushes create sharp peaks. System engineers typically size infrastructure for <strong>$2.5\times$ to $3\times$ average QPS</strong>, and up to $5\times$ for flash sales or breaking news.</p>
+        <h3>2. Peak vs. Average Traffic (2× to 5×)</h3>
+        <p>User traffic is never evenly distributed. Daily diurnal curves, timezone bursts, and notification pushes create sharp peaks. System engineers typically size infrastructure for <strong>2.5× to 3× average QPS</strong>, and up to 5× for flash sales or breaking news.</p>
       </div>
       <div class="tool-card-inner">
         <h3>3. The Pareto 80/20 Memory Cache Rule</h3>

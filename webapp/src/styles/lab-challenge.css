@@ -1,0 +1,94 @@
+/* Shared lab stage. The simulator owns its controls and its results. */
+.tool-main--lab {
+  --mission-ink: color-mix(in srgb,var(--lab-cat) 63%,var(--fg));
+  --mission-wash: color-mix(in srgb,var(--lab-cat) 7%,var(--bg-raised));
+  --mission-rule: color-mix(in srgb,var(--lab-cat) 30%,var(--border));
+}
+.tool-main--lab .lab-crumbs { margin-bottom:12px; scroll-margin-top:calc(var(--frame-top,52px) + 12px); }
+.lab-crumbs button, .mission button, .tool-main--lab .tool-pill {
+  font:600 13px/1.25 var(--sans); cursor:pointer; color:var(--fg);
+  padding:8px 12px; border:1px solid var(--border-strong); background:var(--bg-raised);
+}
+.lab-crumbs .mission-mode { margin-left:auto; }
+.lab-crumbs .mission-expand::before { content:'⛶'; font-size:15px; margin-right:7px; vertical-align:middle; }
+.lab-crumbs button:hover, .mission button:hover, .tool-main--lab .tool-pill:hover,
+.tool-main--lab .tool-pill.is-active, .lab-crumbs button[aria-pressed=true] {
+  color:var(--mission-ink); border-color:var(--lab-cat); background:var(--mission-wash);
+}
+.mission-intro { display:grid; grid-template-columns:1fr 230px; align-items:center; gap:26px; margin:12px 0 20px; }
+.mission-intro h1 { font:800 clamp(28px,2.55vw,40px)/1.1 var(--sans); letter-spacing:-.04em; margin:0 0 8px; }
+.mission-intro .tool-lead { font:400 16px/1.45 var(--sans); max-width:80ch; margin:0; }
+.mission-art {
+  color:var(--mission-ink); --paper:var(--bg-raised); --tint:color-mix(in srgb,var(--lab-cat) 23%,var(--paper));
+  padding:6px; background-image:radial-gradient(color-mix(in srgb,var(--lab-cat) 22%,transparent) 1px,transparent 1px);
+  background-size:12px 12px; mask-image:linear-gradient(90deg,transparent,black 9%,black 92%,transparent);
+}
+.mission-art svg { display:block; width:100%; }
+.mission {
+  display:flex; flex-wrap:wrap; align-items:center; gap:12px 18px; position:sticky; top:var(--frame-top,52px); z-index:8;
+  padding:14px 18px; border:1px solid var(--mission-rule); background:var(--mission-wash);
+  box-shadow:0 5px 14px #0f142409; margin-bottom:16px;
+}
+.tool-main--lab .mission[hidden], .mission [hidden], .tool-main--lab .lab-guide[hidden], .lab-focus .mission-intro { display:none; }
+.mission-progress, .mission-title, .mission-actions { display:flex; align-items:center; }
+.mission-progress { gap:0; }
+.mission-progress span { display:grid; place-items:center; position:relative; width:29px; height:29px; border:1px solid var(--mission-rule); border-radius:50%; font:600 13px var(--mono); color:var(--fg-muted); background:var(--bg-raised); }
+.mission-progress span + span { margin-left:16px; }
+.mission-progress span + span::before { content:''; position:absolute; right:100%; width:17px; height:2px; background:var(--mission-rule); }
+.mission-progress .current, .mission .mission-jump { background:var(--mission-ink); color:var(--bg-raised); border-color:var(--mission-ink); }
+.mission-progress .past { background:#087553; border-color:#087553; color:white; }
+.mission-win { --lab-cat:#06916e; --mission-rule:color-mix(in srgb,#059669 50%,var(--border)); --mission-wash:color-mix(in srgb,#059669 9%,var(--bg-raised)); --mission-ink:color-mix(in srgb,#059669 62%,var(--fg)); }
+.mission-body { flex:1; min-width:0; }
+.lab-crumbs button[aria-expanded=true] { background:var(--mission-wash); border-color:var(--mission-ink); }
+.mission-compare { flex-basis:100%; border-top:1px solid var(--mission-rule); padding-top:10px; display:grid; grid-template-columns:repeat(3,1fr) auto; gap:12px; align-items:center; }
+.mission-compare div { color:var(--fg-muted); font:13px/1.4 var(--sans); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.mission-compare small { display:block; font-size:12px; margin-bottom:2px; }
+.mission-compare strong { color:var(--fg); }
+.mission-compare .changed strong { color:var(--mission-ink); background:var(--bg-raised); box-shadow:0 0 0 2px var(--bg-raised); }
+.mission-title { gap:12px; flex-wrap:wrap; font:600 16px/1.3 var(--sans); }
+.mission-step { color:var(--mission-ink); font:700 11px/1.4 var(--mono); letter-spacing:.06em; text-transform:uppercase; }
+.mission-goal, .mission-help, .mission-warning { margin:4px 0 0; font:400 14px/1.45 var(--sans); }
+.mission-help, .mission-warning { color:var(--mission-ink); }
+.mission-actions { gap:7px; margin-left:auto; flex:none; }
+.mission-actions button { min-height:37px; }
+.mission .mission-jump:hover { background:var(--fg); color:var(--bg); }
+.mission-target { outline:3px solid var(--lab-cat) !important; outline-offset:4px; }
+.tool-main--lab > .mission + .lab-guide + .tool-card { margin-top:0; }
+.tool-main--lab.lab-focus { max-width:1600px; }
+.tool-main--lab .tool-btn.is-active { border-color:var(--lab-cat); color:var(--mission-ink); background:var(--mission-wash); }
+@media (prefers-reduced-motion:no-preference) {
+  .mission-progress .past { animation:lab-solved .38s ease-out; }
+  @keyframes lab-solved { 50% { transform:scale(1.15); box-shadow:0 0 0 6px #00ae7b33; } }
+}
+@media(max-width:1000px) {
+  .mission-progress { display:none; }
+  .mission-intro { grid-template-columns:1fr 160px; }
+}
+@media(max-width:740px) {
+  .mission-art { display:none; }
+  .tool-main--lab .tool-grid { grid-template-columns:minmax(0,1fr); }
+  .tool-main--lab .tool-card { overflow-wrap:anywhere; }
+  .mission-compare { grid-template-columns:repeat(3,1fr); gap:8px; margin-top:8px; }
+  .mission-compare strong { display:block; }
+  .mission-compare button { grid-column:1/-1; }
+  .mission:has(.mission-compare:not([hidden])) { position:static; }
+  .lab-crumbs .lab-chip { margin-right:auto; }
+  .lab-crumbs:has(.mission-mode)::before { content:''; flex-basis:100%; order:1; height:0; }
+  .lab-crumbs button { flex:1 0 auto; order:2; }
+  .tool-main--lab .lab-crumbs { gap:6px; }
+  .mission-intro { display:block; margin:12px 0; }
+  .mission-intro h1 { font-size:26px; }
+  .mission-intro .tool-lead { font-size:14px; }
+  .lab-crumbs .mission-mode { margin-left:0; }
+  .lab-crumbs button { font-size:12px; padding:7px 9px; }
+  .mission { display:block; padding:10px 12px; }
+  .mission-title { gap:3px 10px; font-size:15px; }
+  .mission-goal, .mission-help { font-size:13px; }
+  .mission-actions { margin-top:8px; }
+  .mission-actions button { padding:5px 11px; min-height:33px; }
+  .mission .mission-jump { flex:1; }
+  .mission:has(.mission-help:not([hidden])) { position:relative; top:0; }
+}
+@media(max-height:560px) {
+  .mission { position:relative; top:0; }
+}

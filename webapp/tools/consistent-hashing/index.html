@@ -33,8 +33,8 @@
 </header>
 
 <main class="tool-main tool-main--lab">
-  <h1>Consistent Hashing &amp; Ring Partitioning Lab</h1>
-  <p class="tool-lead">How do distributed caches and storage systems like Redis, DynamoDB, and Cassandra partition millions of keys across clusters without massive cache thrashing when nodes join or leave? Explore circular hash rings, virtual nodes, and minimal key migration in your browser.</p>
+  <h1>Consistent hashing</h1>
+  <p class="tool-lead">Take a server out of a live hash ring. See which keys move and how virtual nodes change the distribution.</p>
 
   <section aria-labelledby="lab-h" class="tool-card" id="lab">
     <h2 id="lab-h">Interactive Hash Ring</h2>
@@ -112,14 +112,14 @@
 
   <section aria-labelledby="learn-h" class="tool-prose">
     <h2 id="learn-h">Why Modulo Hashing Fails at Scale</h2>
-    <p>A naive approach to distributing cached data across $N$ database or cache servers uses the modulo operator: <code>serverIndex = hash(key) % N</code>. While this works fine when the cluster never changes, adding or removing a single node changes the denominator from $N$ to $N+1$ or $N-1$. As a result, almost every existing key hashes to a completely different index&mdash;invalidating roughly <strong>$N / (N+1)$</strong> (typically 80% to 90%+) of all cached data instantly, triggering a catastrophic cache stampede on backend databases.</p>
+    <p>A naive approach to distributing cached data across N database or cache servers uses the modulo operator: <code>serverIndex = hash(key) % N</code>. While this works fine when the cluster never changes, adding or removing a single node changes the denominator from N to N+1 or N-1. As a result, almost every existing key hashes to a completely different index&mdash;invalidating roughly <strong>N / (N+1)</strong> (typically 80% to 90%+) of all cached data instantly, triggering a catastrophic cache stampede on backend databases.</p>
 
     <h2>The Consistent Hash Ring Solution</h2>
-    <p>Consistent hashing (introduced by Karger et al.) solves this by mapping both <strong>servers</strong> and <strong>keys</strong> onto a shared continuous circular integer space (such as a 32-bit integer range $[0, 2^{32} - 1)$):</p>
+    <p>Consistent hashing (introduced by Karger et al.) solves this by mapping both <strong>servers</strong> and <strong>keys</strong> onto a shared continuous circular integer space (such as a 32-bit integer range [0, 2³²)):</p>
     <ul>
       <li>Each physical server is assigned one or more points on the ring using its identifier (e.g. <code>hash("server-A")</code>).</li>
       <li>To find which server owns a key, the client hashes the key and traverses clockwise along the ring until it encounters the first server token.</li>
-      <li>When a new server joins, it only takes ownership of keys that lie in the segment immediately preceding its token. Keys on other parts of the circle remain completely untouched, ensuring that on average only <strong>$1/N$</strong> of the data needs to migrate.</li>
+      <li>When a new server joins, it only takes ownership of keys that lie in the segment immediately preceding its token. Keys on other parts of the circle remain completely untouched, ensuring that on average only <strong>1/N</strong> of the data needs to migrate.</li>
     </ul>
 
     <h2>Why Virtual Nodes (Vnodes) are Essential</h2>

@@ -1,4 +1,6 @@
 import './shell.js';
+import { challengeTrail } from './challengeTrail.js';
+import { CHALLENGES } from '../config/labChallenges.js';
 import '../styles/lab-library.css';
 import { LABS, KEYWORDS } from '../config/labCatalog.js';
 import { BOOKMARKS, RECENT, labProgress, matchesLab, readList, resumeLab, saveList } from '../lib/netlab/library.js';
@@ -42,7 +44,7 @@ const library = LABS.map(({ id, cat, try: steps }) => {
   const link = document.querySelector(`.tool-hub a[href="/tools/${id}/"]`);
   const card = link.closest('.tool-card');
   const name = card.querySelector('h2').textContent;
-  const text = [name, cat, card.querySelector('p').textContent, id, KEYWORDS[id]].join(' ').toLowerCase();
+  const text = [name, cat, card.querySelector('p').textContent, id, KEYWORDS[id], CHALLENGES[id].title].join(' ').toLowerCase();
   const save = document.createElement('button');
   save.type = 'button';
   save.className = 'lab-bookmark';
@@ -58,7 +60,12 @@ const library = LABS.map(({ id, cat, try: steps }) => {
   const action = document.createElement('span');
   link.className = 'lab-open';
   link.replaceChildren(action);
-  footer.append(counter, link);
+  const challenge = document.createElement('button');
+  challenge.type = 'button';
+  challenge.className = 'trail-badge';
+  challenge.setAttribute('aria-label', 'Challenge · ' + CHALLENGES[id].title);
+  challenge.addEventListener('click', () => location.assign('/tools/' + id + '/?challenge=1'));
+  footer.append(counter, challenge, link);
   card.append(footer);
   const item = { card, name, text, save, counter, action, link, id, category: cat, total: steps.length, completed: 0, saved: false };
   save.addEventListener('click', () => {
@@ -73,9 +80,11 @@ const library = LABS.map(({ id, cat, try: steps }) => {
   return item;
 });
 
+const refreshTrail = challengeTrail(library);
 let category = 'all';
 function paintItem(item) {
   const { saved, name, total, completed, counter, save, action, link } = item;
+  link.href = '/tools/' + item.id + '/' + (completed ? '?experiment=resume' : '');
   save.setAttribute('aria-pressed', String(saved));
   save.title = (saved ? 'Unsave ' : 'Save ') + name;
   save.setAttribute('aria-label', save.title);
@@ -87,6 +96,7 @@ function paintItem(item) {
 }
 
 function loadProgress() {
+  refreshTrail();
   const saved = readList(BOOKMARKS);
   let count = 0;
   let total = 0;
