@@ -1,0 +1,101 @@
+/* The GenAI GPU-and-hardware pieces of set M (group "genaim": lib/play/widgets/genai{RooflineBatch,VramLedger,ConfigMemory}.js). The frame, buttons, rows of controls and the
+   caption are in play.css and play-pieces.css; the classes here start with gm__ so they do not depend on another genai sheet being loaded. */
+
+#content .lec-play {
+  --gm-1: #1d4ed8; --gm-2: #a8400a; --gm-3: #0a6c62; --gm-4: #8a2a8a;
+  --gm-1t: #dbe6fd; --gm-2t: #fbe6d6; --gm-3t: #d3f0ec; --gm-4t: #f3dcf3;
+  --gm-bad: #b42318; --gm-badt: #fde8e6; --gm-ok: #0a6c62; --gm-okt: #d3f0ec;
+}
+html[data-theme="dark"] #content .lec-play {
+  --gm-1: #7aa2ff; --gm-2: #f0a35e; --gm-3: #4cc7b8; --gm-4: #d89be0;
+  --gm-1t: #1d2a4a; --gm-2t: #43301d; --gm-3t: #17383a; --gm-4t: #3d2a40;
+  --gm-bad: #ff8a80; --gm-badt: #3f2220; --gm-ok: #4cc7b8; --gm-okt: #17383a;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play {
+    --gm-1: #7aa2ff; --gm-2: #f0a35e; --gm-3: #4cc7b8; --gm-4: #d89be0;
+    --gm-1t: #1d2a4a; --gm-2t: #43301d; --gm-3t: #17383a; --gm-4t: #3d2a40;
+    --gm-bad: #ff8a80; --gm-badt: #3f2220; --gm-ok: #4cc7b8; --gm-okt: #17383a;
+  }
+}
+
+#content .lec-play .gm__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gm__toy b { color: var(--fg); }
+#content .lec-play .gm__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gm__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gm__h { margin: 18px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lec-controls > .lec-field, #content .lec-play .lec-seg { max-width: 100%; }
+#content .lec-play .lec-seg.gm__segwrap { flex-wrap: wrap; }
+#content .lec-play .lec-controls, #content .lec-play .lec-field { min-width: 0; }
+#content .lec-play .ui-btn.gm__wrap { white-space: normal; text-align: left; }
+#content .lec-play .ui-btn[hidden], #content .lec-play .gm__sliders[hidden], #content .lec-play .gm__hint[hidden] { display: none; }
+#content .lec-play .gm__slide { display: grid; gap: 4px; margin: 0; }
+#content .lec-play .gm__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gm__slide b { color: var(--fg); }
+#content .lec-play .gm__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gm__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 22px; margin: 6px 0 10px; }
+#content .lec-play .gm__checks { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 4px 0; }
+#content .lec-play .gm__check { display: inline-flex; align-items: center; gap: 6px; margin: 0; font: 700 12.5px var(--mono); color: var(--fg); }
+#content .lec-play .gm__check input { width: 18px; height: 18px; margin: 0; accent-color: var(--area); }
+
+/* two times as two bars: the longer one sets the step */
+#content .lec-play .gm__bars { display: grid; gap: 6px; margin: 8px 0 10px; }
+#content .lec-play .gm__bar { display: grid; grid-template-columns: minmax(110px, 190px) minmax(0, 1fr) 92px; align-items: center; gap: 4px 10px; font-size: 13px; }
+#content .lec-play .gm__barlabel small { display: block; font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gm__barlabel { font-weight: 600; color: var(--fg); }
+#content .lec-play .gm__bar b { text-align: right; }
+#content .lec-play .gm__track { display: block; height: 14px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .gm__track i { display: block; height: 100%; background: var(--fg-subtle); }
+#content .lec-play .gm__bar.is-step .gm__track i { background: var(--gm-1); }
+#content .lec-play .gm__bar.is-step .gm__barlabel, #content .lec-play .gm__bar.is-step b { font-weight: 800; }
+
+/* rows of a ledger, a count or a few facts */
+#content .lec-play .gm__rows { display: grid; margin: 4px 0 8px; }
+#content .lec-play .gm__row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; margin: 0; padding: 6px 4px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+#content .lec-play .gm__row > span { min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; }
+#content .lec-play .gm__row small { display: block; font-size: 12px; line-height: 1.4; color: var(--fg-muted); }
+#content .lec-play .gm__row b { font-size: 14.5px; text-align: right; }
+#content .lec-play .gm__row.is-total { border-bottom: 2px solid var(--fg); }
+#content .lec-play .gm__row.is-total b { font-size: 16px; }
+#content .lec-play .gm__row.is-zero { color: var(--fg-muted); }
+#content .lec-play .gm__key { display: inline-block; width: 12px; height: 12px; margin: 0 7px 0 0; vertical-align: -1px; border: 1.5px solid var(--fg-muted); background: var(--bg-sunken); }
+#content .lec-play .gm__row--weights .gm__key { background: var(--gm-1); border-color: var(--gm-1); }
+#content .lec-play .gm__row--gradients .gm__key { background: var(--gm-2); border-color: var(--gm-2); }
+#content .lec-play .gm__row--optimizer .gm__key { background: var(--gm-4); border-color: var(--gm-4); }
+#content .lec-play .gm__row--kv .gm__key { background: var(--gm-3); border-color: var(--gm-3); }
+
+/* the stacked bar of categories */
+#content .lec-play .gm__stack { display: flex; height: 22px; margin: 10px 0 4px; background: var(--bg-sunken); border: 1px solid var(--border-strong); overflow: hidden; }
+#content .lec-play .gm__seg { display: block; height: 100%; min-width: 2px; border-right: 2px solid var(--bg); }
+#content .lec-play .gm__seg--weights { background: var(--gm-1); }
+#content .lec-play .gm__seg--gradients { background: var(--gm-2); }
+#content .lec-play .gm__seg--optimizer { background: var(--gm-4); }
+#content .lec-play .gm__seg--kv { background: var(--gm-3); }
+
+/* does it fit: a bar per card, and the word says so */
+#content .lec-play .gm__cards { display: grid; gap: 6px; margin: 8px 0; }
+#content .lec-play .gm__card { display: grid; grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) minmax(96px, auto); align-items: center; gap: 4px 10px; font-size: 13px; }
+#content .lec-play .gm__cardname { font-weight: 600; color: var(--fg); }
+#content .lec-play .gm__card b { text-align: right; }
+#content .lec-play .gm__card.is-ok .gm__track i { background: var(--gm-ok); }
+#content .lec-play .gm__card.is-no .gm__track i { background: var(--gm-bad); }
+#content .lec-play .gm__card.is-no b { color: var(--gm-bad); }
+
+/* tables */
+#content .lec-play .gm__scroll { max-width: 100%; overflow-x: auto; }
+#content .lec-play .gm__tbl { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 13px; }
+#content .lec-play .gm__tbl th, #content .lec-play .gm__tbl td { padding: 5px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); overflow-wrap: normal; }
+#content .lec-play .gm__tbl th { font: 700 11px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--fg-muted); border-bottom: 2px solid var(--fg); white-space: nowrap; }
+#content .lec-play .gm__tbl td.gm__mono { text-align: right; white-space: nowrap; }
+#content .lec-play .gm__tbl.is-wide { font-size: 12px; }
+#content .lec-play .gm__tbl.is-wide th, #content .lec-play .gm__tbl.is-wide td { padding: 4px 4px; }
+#content .lec-play .gm__tbl.is-wide th { letter-spacing: 0; font-size: 10.5px; }
+#content .lec-play .gm__tbl td.gm__name { min-width: 150px; }
+#content .lec-play .gm__tbl tr.is-chosen td { background: var(--gm-1t); font-weight: 800; color: var(--fg); }
+
+@media (max-width: 520px) {
+  #content .lec-play .gm__bar { grid-template-columns: minmax(0, 1fr) auto; }
+  #content .lec-play .gm__bar .gm__track { grid-column: 1 / -1; grid-row: 2; }
+  #content .lec-play .gm__card { grid-template-columns: minmax(0, 1fr) auto; }
+  #content .lec-play .gm__card .gm__track { grid-column: 1 / -1; grid-row: 2; }
+}

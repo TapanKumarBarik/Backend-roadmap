@@ -113,6 +113,8 @@ Three things to read off. **First**, the step time is *flat* while the batch gro
 
 **The same exercise on this laptop**, with a small real model, SmolLM2-135M (269,030,016 bytes in bf16): memory time at 234 GB/s is 1.15 ms, so the ceiling is 870 tokens/s for one user, and the step turns compute-bound between $B = 64$ and $B = 256$ (the program prints 55,667 tokens/s at 64 and 83,262 at 256). Section 5 measures what the model really does. It is far from 870, and the reason is the point of that section.
 
+<!-- play: genai-roofline-batch -->
+
 ---
 
 ## 4. Runnable Python Example: Intensity, Ridge Points and Decode Steps
