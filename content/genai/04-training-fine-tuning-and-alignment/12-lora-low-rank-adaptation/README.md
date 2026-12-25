@@ -97,6 +97,8 @@ Times 32 layers that is 41,943,040 numbers, which is 0.52% of the 8,030,261,248 
 
 **Step 2: the memory.** With the accounting assumptions in Section 4 (16-bit weights, 16-bit gradients, a 32-bit master copy and two 32-bit Adam moments for full fine-tuning; a frozen 16-bit base and 32-bit adapter state for LoRA), full fine-tuning needs 128.5 GB of weight, gradient and optimizer memory and LoRA needs 16.7 GB, of which 16.1 GB is the frozen base. Neither number includes activations. The team's 24 GB card is far from enough for the first and enough, with room for activations, for the second. The ratio of 7.7 is not a law: it comes from the 16 bytes per parameter assumption, and it moves if you train in a different precision or an 8-bit optimizer.
 
+<!-- play: genai-lora-size -->
+
 **Step 3: what they learn.** The decision is not "LoRA is smaller". It is that the adapter is 0.5% of the model while the frozen base is 96% of the memory they will use, so the next saving has to come from the base weights (Module 13), and that the adapter is a file small enough to keep one per task. The next section reproduces each number with code you can run in the browser.
 
 ---
