@@ -31,178 +31,230 @@
   </nav>
 </header>
 
-<main class="tool-main tool-main--wide">
-  <h1>Interactive Labs</h1>
-  <p class="tool-lead">Hands-on simulators for networking, caching, consensus, LLD, Linux, and more. They run in your browser, need no sign-in, and show their working — so you can check every number by hand.</p>
-
+<main class="tool-main tool-main--wide lab-library">
+<header class="labs-heading">
+    <h1>Interactive Labs</h1>
+    <div class="labs-progress" hidden>
+      <div><strong id="labs-progress-label"></strong><span id="labs-total"></span></div>
+      <progress aria-label="Experiments completed" value="0" max="60"></progress>
+    </div>
+  </header>
+  <section class="cache-demo" aria-labelledby="demo-title" hidden>
+    <div class="demo-copy">
+      <span class="demo-kicker">Try it live</span>
+      <h2 id="demo-title">Stop a cache stampede</h2>
+      <p role="status">100 requests arrive just as a popular key expires. Can you protect the database?</p>
+      <div class="demo-actions">
+        <button id="merge" role="switch" aria-checked="false" type="button"><span aria-hidden="true"></span>Coalesce requests</button>
+        <a href="/tools/caching-strategies/?experiment=3">Open lab <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+    <div class="demo-art">
+      <svg viewBox="0 0 520 160" aria-hidden="true" class="demo-scene">
+        <defs>
+          <linearGradient id="client-edge"><stop stop-color="#3561ea"/><stop offset="1" stop-color="#1f43bf"/></linearGradient>
+          <linearGradient id="cache-top" x2="0.8" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#c7daff"/></linearGradient>
+          <linearGradient id="db-body"><stop stop-color="#163cbb"/><stop offset=".25" stop-color="#3969fc"/><stop offset=".7" stop-color="#497bff"/><stop offset="1" stop-color="#2344cb"/></linearGradient>
+          <g id="client-pc" stroke="#2345a9" stroke-width="1.6" stroke-linejoin="round">
+            <path fill="#8fb6ff" d="M0 24l22-12 29 15v4L29 44 0 29z"/>
+            <path fill="#f9fdff" d="M0 24l22-12 29 15-22 13z"/>
+            <path fill="url(#client-edge)" d="M0 0l5-2 28 15v24l-4 3L0 24z"/>
+            <path fill="#c4dbff" d="M0 0l29 15v25L0 24z"/>
+            <path fill="#2248ca" stroke="none" d="M3 5l23 12v17L3 22z"/>
+            <path stroke="#d9edff" fill="none" d="M7 11l4 5-4 1m7 3 6 3"/>
+          </g>
+          <g id="cache-layer" stroke="#2045bd" stroke-linejoin="round" stroke-width="1.7">
+            <path fill="url(#client-edge)" d="M0 0l54-26 54 26v14L54 41 0 14z"/>
+            <path fill="#7096ff" d="M0 0l54 27v14L0 14z"/>
+            <path fill="url(#cache-top)" d="M0 0l54-26 54 26-54 27z"/>
+            <path d="M8 11l15 7" stroke="#eaf7ff" stroke-width="3"/>
+            <circle cx="97" cy="13" r="2" stroke="none" fill="#8ffade"/>
+          </g>
+          <g id="db-layer" stroke="#12369d" stroke-width="1.6">
+            <path fill="url(#db-body)" d="M0 0h90v18a45 16 0 0 1-90 0z"/>
+            <ellipse cx="45" cy="0" rx="45" ry="16" fill="url(#cache-top)"/>
+            <path d="M12 19l8 3" stroke-width="3" stroke="#d0edff"/>
+          </g>
+          <path id="req-a" d="M86 29H123Q132 29 140 37L177 74Q184 81 203 81"/>
+          <path id="req-b" d="M58 81H203"/>
+          <path id="req-c" d="M86 133H123Q132 133 140 125L177 88Q184 81 203 81"/>
+          <path id="read-a" d="M294 81H332Q342 81 350 73L367 56Q374 49 384 49H437"/>
+          <path id="read-b" d="M294 81H437"/>
+          <path id="read-c" d="M294 81H332Q342 81 350 89L367 106Q374 113 384 113H437"/>
+        </defs>
+        <g stroke-width="1.7" fill="none" stroke-linecap="round">
+          <g stroke="#96b2f8"><use href="#req-a"/><use href="#req-b"/><use href="#req-c"/></g>
+          <g stroke="#3269ff" class="flow-lines"><use href="#req-a"/><use href="#req-b"/><use href="#req-c"/></g>
+          <g class="db-traces"><use href="#read-b"/><g class="extra-reads"><use href="#read-a"/><use href="#read-c"/></g></g>
+          <g class="flow-lines db-pulses"><use href="#read-b"/><g class="extra-reads"><use href="#read-a"/><use href="#read-c"/></g></g>
+        </g>
+        <use href="#client-pc" x="49" y="7"/><use href="#client-pc" x="18" y="59"/><use href="#client-pc" x="49" y="109"/>
+        <g class="demo-machine">
+          <use href="#cache-layer" x="193" y="89"/><use href="#cache-layer" x="193" y="68"/><use href="#cache-layer" x="193" y="47"/>
+          <path fill="#2b55e3" d="M253 31l-29 17h19l-6 14 32-20-21 1z"/>
+          <use href="#db-layer" x="411" y="94"/><use href="#db-layer" x="411" y="71"/><use href="#db-layer" x="411" y="48"/>
+          <ellipse cx="456" cy="47" rx="35" ry="10" fill="#658ffa"/>
+          <ellipse cx="456" cy="50" rx="29" ry="7" fill="#94b6ff"/>
+        </g>
+      </svg>
+      <div class="demo-labels"><span>100 requests</span><span>Expired key</span><strong id="db-reads"></strong></div>
+    </div>
+  </section>
+  <div id="hub-resume" hidden></div>
   <div class="tool-hub-controls">
     <div class="tool-hub-search-wrap">
-      <input id="hub-search" class="tool-hub-search" type="search" placeholder="Search labs (e.g. kafka, raft, linux, sql, rate limit)..." aria-label="Search interactive labs">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+      <input id="hub-search" class="tool-hub-search" type="search" placeholder="Search labs, topics or tools" aria-label="Search interactive labs">
+      <kbd aria-hidden="true">/</kbd>
       <button id="hub-search-clear" class="tool-hub-clear" type="button" hidden>Clear</button>
     </div>
+    <select id="lab-status" aria-label="Filter by progress">
+      <option value="all">All progress</option><option value="new">Not started</option><option value="active">In progress</option><option value="done">Completed</option>
+    </select>
+    <button id="lab-saved" type="button" aria-pressed="false">Saved <span></span></button>
     <div class="tool-hub-tabs" role="group" aria-label="Filter labs by category">
-      <button type="button" aria-pressed="true" class="tool-hub-tab is-active" data-cat="all">All 20</button>
+      <button type="button" aria-pressed="true" class="tool-hub-tab is-active" data-cat="all">All labs</button>
       <button type="button" aria-pressed="false" class="tool-hub-tab" data-cat="networking">Networking</button>
-      <button type="button" aria-pressed="false" class="tool-hub-tab" data-cat="distributed">Distributed</button>
+      <button type="button" aria-pressed="false" class="tool-hub-tab" data-cat="distributed">Distributed systems</button>
       <button type="button" aria-pressed="false" class="tool-hub-tab" data-cat="data">Databases &amp; caching</button>
-      <button type="button" aria-pressed="false" class="tool-hub-tab" data-cat="architecture">Architecture &amp; design</button>
+      <button type="button" aria-pressed="false" class="tool-hub-tab" data-cat="architecture">Architecture</button>
       <button type="button" aria-pressed="false" class="tool-hub-tab" data-cat="ops">Linux &amp; ops</button>
     </div>
-    <span id="hub-count" class="tool-hub-count">Showing 20 of 20 labs</span>
+    <span id="hub-count" role="status"></span>
   </div>
 
   <section class="lab-group" data-cat="networking" aria-labelledby="grp-networking">
-    <header class="lab-group__head"><h2 id="grp-networking">Networking & traffic</h2><p>How packets, connections and requests behave on the wire.</p><span class="lab-group__n"></span></header>
+    <header class="lab-group__head"><h2 id="grp-networking">Networking & traffic</h2><span class="lab-group__n"></span></header>
     <div class="tool-hub">
     <section class="tool-card" data-cat="networking" aria-labelledby="load-h">
-      <span class="tool-hub__tag">Networking</span>
-      <h2 id="load-h">Page load latency calculator</h2>
-      <p>Set the distance to the server, the protocol and the size of the page. See DNS, the TCP and TLS handshakes and the request drawn as the messages that cross the network, and what each round trip costs, for TLS 1.2, TLS 1.3 and HTTP/3.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/page-load-latency/">Open the calculator</a>
+      <h2 id="load-h">Page load latency</h2>
+      <p>Switch from TLS 1.2 to HTTP/3 and see how many network round trips you save.</p>
+      <a href="/tools/page-load-latency/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="networking" aria-labelledby="subnet-h">
-      <span class="tool-hub__tag">Networking</span>
-      <h2 id="subnet-h">Subnet calculator and CIDR practice</h2>
-      <p>Type a block like <code>10.0.5.40/29</code> for its network, broadcast and host range with the working written out. Then practise on endless questions, or play the puzzle of the day.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/subnet/">Open the calculator</a>
+      <h2 id="subnet-h">Subnet calculator</h2>
+      <p>Split an IP range into networks and practise finding the first and last usable hosts.</p>
+      <a href="/tools/subnet/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="networking" aria-labelledby="tcp-h">
-      <span class="tool-hub__tag">Networking</span>
-      <h2 id="tcp-h">TCP Congestion &amp; Flow Control Simulator</h2>
-      <p>Explore the AIMD Sawtooth waveform, Slow Start exponential doubling, router bufferbloat, and receiver window flow control. See how TCP dynamically models network pipes and recovers from packet loss.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/tcp-congestion/">Open the simulator</a>
+      <h2 id="tcp-h">TCP congestion control</h2>
+      <p>Trigger packet loss and watch Reno and Tahoe adjust their sending windows.</p>
+      <a href="/tools/tcp-congestion/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="networking" aria-labelledby="rate-h">
-      <span class="tool-hub__tag">Traffic</span>
-      <h2 id="rate-h">Rate Limiting &amp; Traffic Shaping Simulator</h2>
-      <p>Compare Token Bucket, Leaky Bucket, and Sliding Window algorithms under real-world bursty web traffic. See how API gateways and CDNs protect microservices from abuse.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/rate-limiting/">Open the simulator</a>
+      <h2 id="rate-h">Rate limiting</h2>
+      <p>Send a burst of API calls through a token bucket, a leaky bucket and a sliding window.</p>
+      <a href="/tools/rate-limiting/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="networking" aria-labelledby="ws-h">
-      <span class="tool-hub__tag">Realtime</span>
-      <h2 id="ws-h">Real-Time Connection &amp; WebSocket Scaling Lab</h2>
-      <p>Model socket buffer memory overhead (<code>rmem</code>/<code>wmem</code>), Linux file descriptor limits (<code>ulimit -n</code>), pub/sub backplane throughput, and reconnection storm jitter windows.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/websocket-scaling/">Open the lab</a>
+      <h2 id="ws-h">WebSocket scaling</h2>
+      <p>Find out when a surge of live connections runs out of memory or file descriptors.</p>
+      <a href="/tools/websocket-scaling/">Open lab</a>
     </section>
     </div>
   </section>
 
   <section class="lab-group" data-cat="distributed" aria-labelledby="grp-distributed">
-    <header class="lab-group__head"><h2 id="grp-distributed">Distributed systems</h2><p>Agreement, ordering, partitioning and failure across many machines.</p><span class="lab-group__n"></span></header>
+    <header class="lab-group__head"><h2 id="grp-distributed">Distributed systems</h2><span class="lab-group__n"></span></header>
     <div class="tool-hub">
     <section class="tool-card" data-cat="distributed" aria-labelledby="hash-h">
-      <span class="tool-hub__tag">Distributed</span>
-      <h2 id="hash-h">Consistent Hashing &amp; Partitioning Lab</h2>
-      <p>Explore virtual nodes (vnodes), circular hash ring partitioning, failover rebalancing, and minimal key migration across distributed cache and storage clusters.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/consistent-hashing/">Open the simulator</a>
+      <h2 id="hash-h">Consistent hashing</h2>
+      <p>Add or remove a server and trace which keys move around the ring.</p>
+      <a href="/tools/consistent-hashing/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="distributed" aria-labelledby="vc-h">
-      <span class="tool-hub__tag">Causality</span>
-      <h2 id="vc-h">Vector Clocks &amp; Distributed Causality Lab</h2>
-      <p>Explore Lamport timestamps, vector clock rules, happens-before causal ordering (V₁ ≤ V₂), and multi-version concurrent conflict detection (Dynamo-style) across independent nodes.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/vector-clocks/">Open the lab</a>
+      <h2 id="vc-h">Vector clocks</h2>
+      <p>Follow writes across replicas and tell a later update from a concurrent one.</p>
+      <a href="/tools/vector-clocks/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="distributed" aria-labelledby="raft-h">
-      <span class="tool-hub__tag">Consensus</span>
-      <h2 id="raft-h">Raft Distributed Consensus Simulator</h2>
-      <p>Simulate a 5-node distributed cluster running Raft consensus. Watch leader election, split-vote scenarios, heartbeat intervals, and majority quorum log replication in real time.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/raft-consensus/">Open the simulator</a>
+      <h2 id="raft-h">Raft consensus</h2>
+      <p>Elect a leader, split the cluster and see which side can still commit writes.</p>
+      <a href="/tools/raft-consensus/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="distributed" aria-labelledby="stream-h">
-      <span class="tool-hub__tag">Streaming</span>
-      <h2 id="stream-h">Kafka &amp; Event Streaming Simulator</h2>
-      <p>Simulate partitioned commit logs, deterministic hash key routing, dynamic consumer group rebalancing, offset tracking, consumer lag, and delivery semantics (At-Least-Once vs Idempotent).</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/event-streaming/">Open the simulator</a>
+      <h2 id="stream-h">Kafka event streaming</h2>
+      <p>Publish a burst, stop a consumer and measure how quickly the backlog grows.</p>
+      <a href="/tools/event-streaming/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="distributed" aria-labelledby="distxt-h">
-      <span class="tool-hub__tag">Transactions</span>
-      <h2 id="distxt-h">Distributed Transactions &amp; Saga Simulator</h2>
-      <p>Compare strict ACID Two-Phase Commit (2PC) with eventually consistent Sagas. Test microservice partial failures, coordinator timeouts, and backwards compensating rollbacks.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/distributed-transactions/">Open the simulator</a>
+      <h2 id="distxt-h">Distributed transactions</h2>
+      <p>Decline a payment and compare the recovery steps in two-phase commit and sagas.</p>
+      <a href="/tools/distributed-transactions/">Open lab</a>
     </section>
     </div>
   </section>
 
   <section class="lab-group" data-cat="data" aria-labelledby="grp-data">
-    <header class="lab-group__head"><h2 id="grp-data">Databases & caching</h2><p>Indexes, isolation, caches and the data structures behind them.</p><span class="lab-group__n"></span></header>
+    <header class="lab-group__head"><h2 id="grp-data">Databases & caching</h2><span class="lab-group__n"></span></header>
     <div class="tool-hub">
     <section class="tool-card" data-cat="data" aria-labelledby="bloom-h">
-      <span class="tool-hub__tag">Data structures</span>
-      <h2 id="bloom-h">Bloom Filter Simulator &amp; Sizing Calculator</h2>
-      <p>Test probabilistic set membership on an interactive bit array, observe false positive collisions, and calculate optimal memory sizing and hash counts for production databases.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/bloom-filter/">Open the simulator</a>
+      <h2 id="bloom-h">Bloom filters</h2>
+      <p>Insert keys, watch bits change and test how the filter handles false positives.</p>
+      <a href="/tools/bloom-filter/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="data" aria-labelledby="sqlopt-h">
-      <span class="tool-hub__tag">Databases</span>
-      <h2 id="sqlopt-h">SQL Query &amp; Index Optimizer Playground</h2>
-      <p>Visualize database query execution plans. Toggle B-tree indexes, test composite left-prefix rules, observe covering index-only scans, and understand query planner cost models.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/sql-optimizer/">Open the playground</a>
+      <h2 id="sqlopt-h">SQL query plans</h2>
+      <p>Toggle indexes and compare the rows examined by a scan and an index lookup.</p>
+      <a href="/tools/sql-optimizer/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="data" aria-labelledby="dbi-h">
-      <span class="tool-hub__tag">Databases</span>
-      <h2 id="dbi-h">Database MVCC &amp; Locking Visualizer</h2>
-      <p>Watch side-by-side Transaction A &amp; B timelines for Dirty Reads, Non-Repeatable Reads, Phantom Reads, and Deadlocks across SQL isolation levels.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/db-isolation/">Open the visualizer</a>
+      <h2 id="dbi-h">Database isolation</h2>
+      <p>Interleave two transactions to reproduce dirty reads, phantoms and deadlocks.</p>
+      <a href="/tools/db-isolation/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="data" aria-labelledby="cache-h">
-      <span class="tool-hub__tag">Caching</span>
-      <h2 id="cache-h">Caching &amp; Stampede Protection</h2>
-      <p>Step through a hot-key expiration: warm hits, TTL cliff, thundering herd, mutex, and XFetch — live diagram and instruments, one pressure at a time.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/caching-strategies/">Open the lesson</a>
+      <h2 id="cache-h">Cache stampedes</h2>
+      <p>Expire a popular key and compare database load with and without request coalescing.</p>
+      <a href="/tools/caching-strategies/">Open lab</a>
     </section>
     </div>
   </section>
 
   <section class="lab-group" data-cat="architecture" aria-labelledby="grp-architecture">
-    <header class="lab-group__head"><h2 id="grp-architecture">Architecture & design</h2><p>Sizing, modelling and securing a system before you build it.</p><span class="lab-group__n"></span></header>
+    <header class="lab-group__head"><h2 id="grp-architecture">Architecture & design</h2><span class="lab-group__n"></span></header>
     <div class="tool-hub">
     <section class="tool-card" data-cat="architecture" aria-labelledby="est-h">
-      <span class="tool-hub__tag">Estimation</span>
-      <h2 id="est-h">System Design Capacity Estimator</h2>
-      <p>Back-of-the-envelope calculations for distributed architectures. Estimate peak QPS, network ingress/egress bandwidth, multi-year replicated storage, 80/20 RAM cache sizing, and database sharding with 1-click Markdown export.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/system-design-estimator/">Open the estimator</a>
+      <h2 id="est-h">Capacity planning</h2>
+      <p>Size a service from its traffic, retention period and replication factor.</p>
+      <a href="/tools/system-design-estimator/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="architecture" aria-labelledby="lld-h">
-      <span class="tool-hub__tag">LLD</span>
-      <h2 id="lld-h">Low-Level Design (LLD) &amp; Schema Studio</h2>
-      <p>Interactive UML class diagrams, relational ER schemas, and design pattern templates (Parking Lot, Elevator, Payment Gateway) with 1-click code export to Python, TypeScript, Go, SQL DDL, and Mermaid.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/lld-studio/">Open the studio</a>
+      <h2 id="lld-h">Low-level design studio</h2>
+      <p>Explore a parking lot or social network model and export classes or SQL.</p>
+      <a href="/tools/lld-studio/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="architecture" aria-labelledby="auth-h">
-      <span class="tool-hub__tag">Security</span>
-      <h2 id="auth-h">JWT, OAuth 2.0 &amp; RBAC Flow Playground</h2>
-      <p>Inspect and tamper with HS256 JWTs, walk through an OAuth 2.0 PKCE (<code>S256</code>) handshake, and evaluate multi-tenant RBAC + ABAC policies.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/auth-playground/">Open the playground</a>
+      <h2 id="auth-h">Authentication &amp; access</h2>
+      <p>Trace a sign-in and see how roles and tenant rules affect access decisions.</p>
+      <a href="/tools/auth-playground/">Open lab</a>
     </section>
     </div>
   </section>
 
   <section class="lab-group" data-cat="ops" aria-labelledby="grp-ops">
-    <header class="lab-group__head"><h2 id="grp-ops">Linux, Kubernetes & incidents</h2><p>Run, debug and rescue a system under pressure.</p><span class="lab-group__n"></span></header>
+    <header class="lab-group__head"><h2 id="grp-ops">Linux, Kubernetes & incidents</h2><span class="lab-group__n"></span></header>
     <div class="tool-hub">
     <section class="tool-card" data-cat="ops" aria-labelledby="lx-h">
-      <span class="tool-hub__tag">Linux &amp; Git</span>
-      <h2 id="lx-h">Interactive Linux Shell &amp; Git Lab</h2>
-      <p>Type real Linux &amp; Git commands (<code>chmod</code>, <code>grep | awk</code>, <code>ss</code>, <code>kill</code>, <code>systemctl</code>, <code>git rebase</code>, <code>reflog</code>) on a simulated Ubuntu host.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/linux-shell/">Open the shell</a>
+      <h2 id="lx-h">Linux shell &amp; Git</h2>
+      <p>Investigate processes in a simulated terminal and practise recovering a Git branch.</p>
+      <a href="/tools/linux-shell/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="ops" aria-labelledby="k8s-h">
-      <span class="tool-hub__tag">Kubernetes</span>
-      <h2 id="k8s-h">Docker &amp; Kubernetes Pod Debugger</h2>
-      <p>Run <code>kubectl get pods</code>, <code>logs</code>, <code>describe</code>, and <code>rollout undo</code> to fix <code>CrashLoopBackOff</code>, <code>OOMKilled</code>, <code>ImagePullBackOff</code>, and <code>Pending</code> pods.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/k8s-debugger/">Open the debugger</a>
+      <h2 id="k8s-h">Kubernetes pod debugger</h2>
+      <p>Read pod events and logs to diagnose four broken deployments.</p>
+      <a href="/tools/k8s-debugger/">Open lab</a>
     </section>
     <section class="tool-card" data-cat="ops" aria-labelledby="inc-h">
-      <span class="tool-hub__tag">Incidents</span>
-      <h2 id="inc-h">Production Incident Troubleshooting &amp; RCA Simulator</h2>
-      <p>Step into an on-call engineer's shoes during an active P0 backend outage. Inspect database locks, analyze JVM Full GC freezes, and mitigate thundering retry storms live.</p>
-      <a class="tool-btn tool-btn--primary" href="/tools/incident-debugger/">Open the simulator</a>
+      <h2 id="inc-h">Production incidents</h2>
+      <p>Correlate logs and metrics, choose a fix and verify that the service recovers.</p>
+      <a href="/tools/incident-debugger/">Open lab</a>
     </section>
     </div>
   </section>
 
   <div id="hub-empty" class="tool-hub-empty" hidden>
-    <p>No interactive labs match your search.</p>
+    <p>No labs match these filters.</p>
     <button id="hub-reset-empty" type="button" class="tool-btn">Show all 20 labs</button>
   </div>
 

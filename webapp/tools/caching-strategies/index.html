@@ -65,7 +65,7 @@
         <p id="sd-feedback" class="sd-feedback is-empty" aria-live="polite"></p>
       </div>
 
-      <div class="tool-card" style="margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); background: var(--bg-sunken);">
+      <div id="cache-scenarios" class="tool-card" style="margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); background: var(--bg-sunken);">
         <div class="tool-row" style="justify-content: space-between; align-items: center; gap: var(--space-2);">
           <strong>Break the system</strong>
           <div class="tool-row">
@@ -73,8 +73,12 @@
             <button id="cache-btn-coalesce" type="button" class="tool-btn">Enable Request Coalescing</button>
           </div>
         </div>
+        <div id="cache-comparison" hidden>
+          <label>Unprotected <progress id="cache-unprotected" value="0"></progress><span>—</span></label>
+          <label>Coalesced <progress id="cache-coalesced" value="0"></progress><span>—</span></label>
+        </div>
         <p id="cache-notice" class="tool-note" style="margin: var(--space-2) 0 0;" aria-live="polite">
-          <strong>What to notice:</strong> Kill the hot cache key under load to watch every concurrent request stampede the database, then enable Mutex request coalescing to collapse them into 1 DB query. <a href="/backend/05-caching-and-performance/00-caching-fundamentals/">Read Caching Fundamentals &rarr;</a>
+          <span>Run both scenarios to compare database reads for the same burst of requests.</span> <a href="/backend/05-caching-and-performance/00-caching-fundamentals/">Read Caching Fundamentals &rarr;</a>
         </p>
       </div>
 

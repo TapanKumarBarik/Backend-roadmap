@@ -271,6 +271,11 @@ function renderNav() {
     btn.addEventListener('click', () => goTo(i));
     list.append(btn);
   });
+  const active = list.querySelector('.is-current');
+  if (active && list.scrollWidth > list.clientWidth) {
+    const offset = active.getBoundingClientRect().left - list.getBoundingClientRect().left;
+    list.scrollLeft += offset - (list.clientWidth - active.offsetWidth) / 2;
+  }
   const progress = $('sd-progress');
   if (progress) progress.textContent = `Step ${stepIndex + 1} of ${CACHE_LESSON.steps.length}`;
 }
@@ -562,11 +567,11 @@ function runAction(actionId) {
   }
 }
 
-function goTo(index) {
+function goTo(index, focus = true) {
   stepIndex = Math.max(0, Math.min(CACHE_LESSON.steps.length - 1, index));
   applyStepDefaults();
   renderAll(false);
-  $('sd-heading')?.focus?.();
+  if (focus) $('sd-heading')?.focus?.({ preventScroll: true });
 }
 
 function setup() {
@@ -589,22 +594,28 @@ function setup() {
     renderAll(true);
   });
 
-  const cacheNotice = (html) => {
-    const el = $('cache-notice');
-    if (el) el.innerHTML = html;
-  };
-  $('cache-btn-herd')?.addEventListener('click', () => {
-    runAction('mitigation-none');
-    runAction('expire-key');
+  // Compare two actual runs, starting from the same expired key each time.
+  const runs = new Map();
+  function compareBurst(protectedKey) {
+    runAction(protectedKey ? 'mitigation-mutex' : 'mitigation-none');
+    runAction('expire');
     runAction('send-burst');
-    cacheNotice('<strong>What happened:</strong> The hot cache key expired with no stampede protection. Every concurrent request missed the cache and hit the database simultaneously (thundering herd). <a href="/backend/05-caching-and-performance/00-caching-fundamentals/">Read Caching Fundamentals &rarr;</a>');
-  });
-  $('cache-btn-coalesce')?.addEventListener('click', () => {
-    runAction('mitigation-mutex');
-    runAction('expire-key');
-    runAction('send-burst');
-    cacheNotice('<strong>What happened:</strong> Request coalescing (singleflight / mutex) is active. Only 1 request queries the database while concurrent callers wait for and share the singleflight result. <a href="/backend/05-caching-and-performance/00-caching-fundamentals/">Read Caching Fundamentals &rarr;</a>');
-  });
+    const { dbQueries, reqCount } = world.last;
+    runs.set(protectedKey, dbQueries);
+    $('cache-comparison').hidden = false;
+    const bar = $(protectedKey ? 'cache-coalesced' : 'cache-unprotected');
+    bar.max = reqCount;
+    bar.value = dbQueries;
+    bar.nextElementSibling.textContent = dbQueries.toLocaleString('en-US');
+    const saved = runs.get(false) - runs.get(true);
+    const result = runs.size === 2
+      ? `Coalescing saved ${saved} reads (${(100 * saved / runs.get(false)).toFixed(1)}%). One caller loads the value while the others wait.`
+      : protectedKey ? 'Run the unprotected burst to compare.' : 'Enable coalescing to compare.';
+    $('cache-notice').querySelector('span').textContent =
+      `Database reads for ${reqCount.toLocaleString('en-US')} requests. ${result}`;
+  }
+  $('cache-btn-herd')?.addEventListener('click', () => compareBurst(false));
+  $('cache-btn-coalesce')?.addEventListener('click', () => compareBurst(true));
 
   window.addEventListener('keydown', (e) => {
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
@@ -620,7 +631,7 @@ function setup() {
     }
   });
 
-  goTo(0);
+  goTo(0, false);
 }
 
 if (document.readyState === 'loading') {
