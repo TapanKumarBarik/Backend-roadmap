@@ -158,6 +158,8 @@ the block's largest-magnitude weight maps to nibble 0 (value -8): 0.048082386645
 
 Reading it. `Q8_0` costs 34 bytes per 32 weights, which is 8.5 bits, and loses 0.5% of the weights' standard deviation; `Q4_0` costs 18 bytes, 4.5 bits, and loses 8.6%: about sixteen times the error for about half the bytes. The scale of a `Q4_0` block is `max / -8` where `max` is the signed value of largest magnitude, so that value lands exactly on the lowest level, nibble 0, and the scale is negative when that value is positive (the printed `d` is negative, and the largest weight, +0.048, maps to nibble 0). The 4.5 comes from the structure: 16 bytes of nibbles plus a 2-byte scale per 32 weights. In the lesson's Python the packing order is the one in the reference code: the low nibble of byte `j` holds weight `j` and the high nibble holds weight `j + 16`.
 
+<!-- play: genai-quant-block -->
+
 ### Python (`int8_schemes.py`)
 
 ```python
