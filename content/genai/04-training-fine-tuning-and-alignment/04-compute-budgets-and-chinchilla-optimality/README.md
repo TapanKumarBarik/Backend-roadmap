@@ -171,6 +171,8 @@ Four things to read. (1) At every budget the Chinchilla Table 3 row and the $D =
 
 The first line of the output gives the tokens-per-parameter ratio in Chinchilla's Table 3, row by row: 20.0 for 400M parameters (8.0B tokens), 20.2 for 1B (20.2B), 20.5 for 10B (205.1B), 22.4 for 67B (1.5T), 21.1 for 175B (3.7T), 21.1 for 280B (5.9T), 21.2 for 520B (11.0T), 21.2 for 1T (21.2T) and 21.6 for 10T (216.2T). The paper never states "20 tokens per parameter" as a rule; that is a reading of this table, which holds to within about 10% over four orders of magnitude of model size.
 
+<!-- play: genai-budget-split -->
+
 ### Program 2: the loss along a fixed budget, and what over-training buys (`loss_tradeoffs.py`)
 
 Using the fitted formula, the program first checks the Gopher and Chinchilla pair, then scans model sizes at Gopher's budget, then asks what an 8B model trained on 15 trillion tokens is worth.
