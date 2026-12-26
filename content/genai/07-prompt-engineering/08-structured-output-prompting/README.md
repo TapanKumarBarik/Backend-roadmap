@@ -1,748 +1,584 @@
-# Module 08: Structured Output Prompting
+# Structured Output Prompting
 
-> **Prerequisites:** [Module 07: Prompt Templates and Variables](../07-prompt-templates-and-variables/README.md), [Track 06, Module 07: Structured Outputs and JSON Schema](../../06-openai-and-the-model-landscape/07-structured-outputs-and-json-schema/README.md), and [Track 15, Module 11: Guardrails: Output Validation](../../15-evaluation-observability-and-safety/11-guardrails-output-validation/README.md)  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** AI Backend Engineers, API Architects, Inference Platform Engineers
+> **Difficulty**: Intermediate | **Estimated Time**: 60m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Structured Output Prompting:** Never rely on polite prompt instructions (*"Output raw JSON only, no markdown"*) for machine-parsed contracts—enforce **Constrained Decoding (`json_schema` with `strict: true`)** at the token-logit layer for `100%` syntactic and schema compliance, always check `finish_reason == "stop"` before parsing, put **`reasoning_steps` *before* final decision/verdict fields** in schema key order to prevent reasoning collapse, and pair grammar decoding with application-layer **semantic validation** (cross-field invariants and bounded repair).
+> **The Golden Rule of Structured Output:**
+> **Do not ask a model politely for JSON and hope: make the shape impossible to get wrong where you can (constrained decoding), and check everything else in code (completeness, parse, schema, business rules) with a bounded number of repairs.** A prompt can only lower the chance of a bad format; a grammar applied to the next-token choices can remove it; and a schema can never say that an approval above the limit is wrong, so a few lines of your own code must.
 
 ---
 
-## Why This Matters
+After this lesson you can say what constrained decoding does to the model's next-token scores and run it yourself on a real 0.5B model, read a measurement of prompt-only against constrained output on 30 reviews (including a weak prompt, where the difference is 0 of 30 against 30 of 30), explain why a truncated answer defeats both, write the four-layer check (complete, parses, fits the schema, obeys your rules) with a bounded repair loop, and say what the one study of format restrictions I read found about reasoning, plus one measurement here on field order. The OpenAI structured-outputs facts are from its documentation page opened on 2026-12-26; no paid or keyed API was called.
 
-Downstream backend services—database writers, payment webhooks, SQL executors, UI component renderers—cannot consume conversational prose like *"Sure! Here is the extracted JSON: ```json ... ```"*. Historically, teams bridged LLMs to typed software using regex extractors (`re.search(r"\{.*\}", text)`) plus `3`-attempt retry-repair loops.
+## 1. The question this lesson answers
 
-In production systems, prompt-only JSON extraction creates three serious operational failures:
-1. **Tail Parse Failures & Retry Storms:** Even a `3%` markdown-fence or trailing-comma failure rate forces thousands of extra API calls per day; when upstream traffic spikes, retries amplify gateway load into rate-limit cascades.
-2. **JSON Mode Illusion (`type: "json_object"`):** Basic JSON mode only guarantees syntactically valid JSON—it does *not* enforce field names, enums, types, or required keys. A model can emit `{"result": null}` instead of `{"amount": 42.5, "currency": "USD"}` and still satisfy basic JSON mode.
-3. **Structured Output Reasoning Collapse:** Tam et al. (2024, `arXiv:2408.02442`) demonstrated that forcing strict JSON output directly on complex reasoning tasks degrades accuracy measurably when the schema forces the model to emit a classification or numeric answer *before* generating intermediate reasoning tokens.
+Software downstream of a model wants a value, not a paragraph: `{"decision": "ESCALATE", "amount": 750}` that it can parse and act on. A model produces text one token at a time, and nothing in a plain prompt stops it from writing a markdown fence, a trailing comma, a friendly sentence first, or stopping halfway. What are the layers of defence, what does each one guarantee, and what does each one cost?
 
 ---
 
-## 1. Architectural Mental Model & Constrained Decoding
+## 2. Visual Mental Models
 
-### Logit Masking via Finite-State Machines & Context-Free Grammars
-
-Modern inference engines (OpenAI `strict: true`, Anthropic Structured Outputs / strict tool schemas, Google Gemini `response_schema`, and vLLM with `xgrammar` / `outlines`) do **not** ask the model nicely to write valid JSON—they compile your JSON Schema into a **Finite-State Machine (FSM)** or **Context-Free Grammar (CFG)** pushdown automaton.
-
-At every autoregressive decoding step $t$, the engine inspects the current grammar state $s_t$ and computes a binary vocabulary mask $m_{t,v}$ across every token $v \in V$ before applying `softmax`:
-
-$$P(y_t = v \mid y_{<t}, x) = \frac{\exp\!\left((z_{t,v} + m_{t,v}) / T\right)}{\sum_{u \in V} \exp\!\left((z_{t,u} + m_{t,u}) / T\right)}, \qquad m_{t,v} = \begin{cases} 0 & \text{if token } v \text{ is valid from grammar state } s_t \\ -\infty & \text{otherwise} \end{cases}$$
-
-Tokens that would emit conversational preambles (`"Sure"`), markdown fences (`` "```json" ``), unknown keys, or unescaped quotes receive $m_{t,v} = -\infty \implies P(y_t = v) = 0$.
-
-**Step 1: Grammar Compile & Logit Masking**
+### Four checks between the model and your code
 
 ```mermaid
 flowchart TD
-    Schema["Strict JSON Schema"] --> Cache["Grammar Cached?"]
-    Cache -->|No| Compile["Compile CFG Mask"] --> Step["Decode Step t"]
-    Cache -->|Yes| Step
-    Step --> Mask["Mask Invalid (-inf) & Sample"]
+    A["Model output text"] --> B{"Finished normally?"}
+    B -- no --> X["Do not parse: retry with a larger limit, or fail"]
+    B -- yes --> C{"Parses as JSON?"}
+    C -- no --> R["Repair: send the error back, at most N times"]
+    C -- yes --> D{"Fits the schema and your rules?"}
+    D -- no --> R
+    D -- yes --> E["Use it"]
 ```
 
-**Step 2: Truncation Guard & Semantic Repair**
+The first check is the one that is forgotten. An answer cut at the token limit is not valid JSON and no grammar can fix it, because the grammar controls which token comes next, not whether the model got to finish. The last check is the one a schema cannot do: "APPROVE is not allowed above 50 dollars" relates two fields.
+
+### What constrained decoding changes in one step
 
 ```mermaid
 flowchart TD
-    Finish["Check finish_reason == length?"]
-    Finish -->|Yes| Abort["Reject Truncated JSON"]
-    Finish -->|No| Parse{"Semantic Check?"}
-    Parse -->|Valid| Return["Return Typed Struct"]
-    Parse -->|Fail| Repair["Bounded Repair (1-2x)"]
+    L["Model scores every token in the vocabulary"] --> M["Grammar state: which tokens may come next?"]
+    M --> N["Add minus infinity to every other token's score"]
+    N --> O["Pick the best allowed token, move the grammar state"]
 ```
 
-### Retry-Repair Cost Amplification vs. Grammar Enforcement
-
-Suppose an unconstrained or JSON-mode endpoint has a per-call syntax/schema violation rate $q_{\text{err}} \in (0, 1)$, and the client runs up to $R_{\max}$ repair retries. Assuming independent retry outcomes, the expected API call multiplier per successful item and residual unrecovered failure rate are:
-
-$$\mathbb{E}[N_{\text{calls}}] = \sum_{k=0}^{R_{\max}} q_{\text{err}}^k = \frac{1 - q_{\text{err}}^{R_{\max}+1}}{1 - q_{\text{err}}}, \qquad P_{\text{drop}} = q_{\text{err}}^{R_{\max}+1}$$
-
-When $q_{\text{err}} = 0.22$ (`22%` prompt-only breakage on nested objects), every `100,000` user requests turns into `127,900` LLM calls (plus error-trace input tokens on each repair attempt), and `~234` requests still crash after `3` retries. Under `strict: true` constrained decoding, $q_{\text{syntax}} = 0$, reducing retries solely to rare domain-level semantic violations.
-
-### Preventing Reasoning Collapse via Field Ordering
-
-Because decoder-only transformers generate JSON **strictly left-to-right**, key order in your schema directly determines causal conditioning!
-- **Broken Key Order (`decision` first):** `{"decision": "DENY", "rationale": "..."}` forces the model to choose `"APPROVE"` or `"DENY"` at token `4` *before* writing any analysis—and subsequent rationale tokens merely rationalize that premature choice.
-- **Reasoning-First Key Order (`analysis` first):** Placing `"reasoning_steps": ["...", "..."]` (or `"evidence_quotes"`) *first* in `properties` lets the grammar emit unconstrained natural-language reasoning inside a JSON string array before the FSM reaches `"decision"`. (Alternatively, run free-form CoT in Stage 1 and extract into strict JSON in Stage 2.)
-
-### Strict-Subset Rules & The Truncation / Refusal Traps
-
-Constrained decoding imposes strict schema subset rules on most providers:
-1. **`additionalProperties: false`** must be set explicitly on every `object` node.
-2. **All properties in `required`:** Optional fields cannot simply be omitted from `required`; represent optionality via union nullability (`"type": ["string", "null"]`).
-3. **Bounded Schema Complexity:** Deeply recursive `$ref` graphs or massive multi-thousand-choice enums spike first-request grammar compilation latency ($T_{\text{compile}}$) or hit provider state-limit errors (`400 Bad Request`).
-4. **Truncation (`finish_reason == "length"`):** Grammar masking guarantees every token emitted *so far* is a valid JSON prefix, **not** that the output reached `}` before hitting `max_tokens`! Always check `finish_reason` and explicit refusal fields (`message.refusal`) *before* `json.loads()`.
+At each position the generator asks a small state machine which tokens would keep the text a valid prefix of the target language. Everything else gets a score of minus infinity before the choice is made. Because the model's own probabilities still decide among the allowed tokens, the content still comes from the model; only the form is forced. This is the idea in the Outlines paper (Willard and Louf, 2023): treat generation as movement between states of a finite-state machine and index the vocabulary so the allowed set is cheap to find.
 
 ---
 
-## 2. Systematic Reference & Comparison Matrix
+## 3. Worked Example: What a Wrong-Token Rate Does to a Pipeline
 
-| Enforcement Strategy | Syntax Guarantee | Schema & Enum Adherence | Impact on Complex Reasoning | Cold-Start / Token Overhead | Semantic Invariant Support | Key Production Pitfall |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Prompt-Only Prose** (`"Output JSON"`) | None (`~75%–95%`) | Unreliable (`~60%–90%`) | High reasoning freedom if CoT precedes JSON | Zero compile overhead; extra fence/prose tokens | None | Markdown fences, trailing commas, conversational preambles break parsers |
-| **Basic JSON Mode** (`json_object`) | `100%` valid JSON (unless truncated) | **None** (wrong keys/types still occur) | Moderate (free key order inside JSON) | Minimal | None | Model invents keys (`"answer"` vs `"verdict"`) or returns `{}` |
-| **Constrained JSON Schema** (`strict: true`) | `100%` (unless `max_tokens` hits) | `100%` keys, types, enums, `required` | Safe **only** if `reasoning_steps` precede final verdict keys | Cold-start CFG compile on first unique schema hash | Structural only (no `end_date > start_date` cross-field logic) | Reasoning collapse if verdict key is first; `length` truncation breaks JSON |
-| **Strict Tool / Function Calling** | `100%` arguments JSON | `100%` parameter schema | Good when tool call follows brief assistant thought | Similar to `strict: true` schema caching | Structural only | Models may skip calling tool or hallucinate multiple parallel tool calls |
-| **Two-Pass: Free CoT -> Strict Extractor** | `100%` on Pass 2 | `100%` on Pass 2 | **Highest** (unconstrained Pass-1 reasoning) | `2x` round-trips + extra Pass-2 extraction tokens | Strong when Pass-1 error checks run mid-way | Higher latency (`TTFT x 2`) and higher total token bill |
-| **Retry-Repair Loop (`Instructor` / Custom)** | High (`> 99.9%` after retries) | High after validation feedback | Preserves reasoning if paired with schema validator | Amplifies cost & latency by $\mathbb{E}[N]$ on errors | **Full** (Pydantic / Zod cross-field & DB checks) | Unbounded or noisy retries create rate-limit storms on systemic prompt bugs |
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The model below is a toy: it writes the 9 tokens of `{"label": "bug", "score": 4}` one by one, and at each position it has a fixed chance `eps` of emitting a wrong token (a markdown fence, a stray comma, a sentence) instead. The rates are made up; the arithmetic is exact.
 
-### Application Validation Layers (Defense in Depth)
+**Setup.** Each position is right with probability `1 - eps`, independent of the others, so a whole answer is valid with probability `(1 - eps) ** 9`. With `eps = 0.005` that is 95.6%, with 0.02 it is 83.4%, with 0.05 it is 63.0% and with 0.10 it is 38.7%. A caller that retries until the output is valid makes `1 / p` calls per valid answer: 1.05, 1.20, 1.59 and 2.57 respectively.
 
-| Layer | What It Enforces | Tooling Examples |
-| :--- | :--- | :--- |
-| **1. Decoding Layer (FSM/CFG)** | Valid JSON grammar, exact property names, enum membership, `additionalProperties: false` | OpenAI `strict: true`, Anthropic structured outputs, Gemini `response_schema`, vLLM `xgrammar` |
-| **2. Transport Guard Layer** | Non-empty payload, `finish_reason == "stop"`, absence of safety `refusal` | Explicit SDK response status checks prior to JSON parsing |
-| **3. Domain Semantic Layer** | Arithmetic totals match line items, `end_date >= start_date`, referenced IDs exist in DB | Pydantic `@model_validator`, Zod `.superRefine()`, Go custom `Validate()`, C# `IValidatableObject` |
+**What this means for a service.** At 1 million requests a day, a 5% per-token slip rate means 370,000 invalid answers a day and 590,000 extra model calls (1.59 calls each on average, minus the 1 million you wanted). A retry loop hides the failure rate in your bill and in your tail latency: the 37% that fail once wait for a second call, and 14% (0.37 squared) wait for a third. A mask removes the first cause entirely: the simulation below gives 100.0% valid at every `eps`, because the wrong tokens are no longer allowed, and exactly 1.00 calls per answer.
+
+**What the mask does not fix.** It fixes form, not content (the label can still be wrong), not truncation (the 9 tokens must fit under the limit), and not a rule that couples two fields. Those are the other three checks of Section 2.
 
 ---
 
-## 3. Production War Story Post-Mortem: Schema Key-Order Collapse & Truncation Retry Storm
+## 4. Runnable Python Example: A Masked Toy Model and a Four-Layer Checker
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (`26%` Triage Accuracy Drop & Gateway Rate-Limit Throttling) |
-| **Detection / Resolution Time** | Flagged by human audit queue after 18 hours / Fixed in 2.5 hours |
-| **Impact** | Automated insurance claim accuracy fell from `89%` to `63%`; `max_tokens=256` truncations triggered a `4.6x` retry storm that exhausted `TPM` quotas |
+Both programs use only the standard library, so the Run button works.
 
-### What Happened
+### Program 1: the toy model with and without a mask
 
-An insurance claims platform migrated from free-form Chain-of-Thought prompts (`89%` accuracy) to `strict: true` JSON Schema structured outputs to eliminate regex parsing errors. The engineering PR defined the schema properties in exact UI display order:
-
-```json
-{"claim_id": "string", "decision": "APPROVE | DENY", "rationale": "string"}
-```
-
-They also kept `max_tokens=256` from the old config and placed `json.loads()` inside a `5`-attempt retry loop (`except Exception: retry`) without inspecting `finish_reason`.
-
-Within 18 hours, senior adjusters spotted massive false approvals on multi-clause exclusions (`63%` accuracy vs `89%` baseline), and gateway logs showed `HTTP 429` throttling spikes whenever complex claims produced rationales longer than `256` tokens.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Parser as 5x Retry Wrapper
-    participant LLM as LLM (max_tokens=256)
-
-    loop Up to 5 Identical Retries on Exception
-        Parser->>LLM: Generate {"claim_id", "decision", "rationale"}
-        LLM-->>Parser: Commits "APPROVE" early, finish_reason="length"
-        Parser->>Parser: json.loads() -> JSONDecodeError
-    end
-    Note over Parser,LLM: 5x spend triggers 429 cascade & 63% accuracy
-```
-
-### Root Cause Analysis
-
-1. **Autoregressive Reasoning Collapse:** Putting `"decision"` *before* `"rationale"` forced the FSM to pick `"APPROVE"` or `"DENY"` before emitting a single reasoning token, erasing the `26%` accuracy advantage of step-by-step analysis.
-2. **Missing `finish_reason` Guard:** Even though constrained decoding guaranteed valid token prefixes, `max_tokens=256` cut off the closing `"}` on verbose claims. Catching `JSONDecodeError` blindly retried the exact same `256`-token limit `5` times in a tight loop!
-3. **Absent Semantic Validator:** Claims with `"decision": "DENY"` occasionally cited `"0"` policy exclusions—a semantic contradiction that syntax-only `strict: true` cannot catch.
-
-### The Fix & Architectural Hardening
-
-- Reordered schema keys so `"policy_checks"` and `"reasoning_steps"` appear **before** `"decision"`, restoring claim evaluation accuracy from `63%` to `91.4%`.
-- Raised `max_tokens` to `1,024` (with `reasoning_steps` capped concisely via prompt instructions to `<= 4` bullets) and added an explicit pre-parse check rejecting `finish_reason == "length"` or `refusal != None` immediately rather than wasting blind retries.
-- Added a deterministic Pydantic/domain semantic validator verifying that `"DENY"` verdicts cite at least one valid policy clause ID, feeding specific error messages into at most `1` targeted semantic repair call.
-
----
-
-## 4. Multi-Language Production Implementation: Strict Schema Guard & Bounded Semantic Repair
-
-Below are production implementations of a **Structured Output Pipeline** enforcing `finish_reason` and refusal guards before deserialization, reasoning-first schema validation, cross-field semantic checks, and bounded (`max 1–2`) error-feedback repair.
-
-````carousel
-
-```go
-package structuredoutput
-
-import (
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"strings"
-)
-
-type Decision string
-
-const (
-	DecisionApprove Decision = "APPROVE"
-	DecisionDeny    Decision = "DENY"
-)
-
-// ClaimEvaluation puts ReasoningSteps BEFORE Decision so autoregressive decoding reasons before committing.
-type ClaimEvaluation struct {
-	ClaimID        string   `json:"claim_id"`
-	ReasoningSteps []string `json:"reasoning_steps"`
-	CitedClauses   []string `json:"cited_clauses"`
-	Decision       Decision `json:"decision"`
-}
-
-type RawCompletion struct {
-	Content      string
-	FinishReason string // "stop", "length", "content_filter"
-	Refusal      string
-}
-
-type LLMCaller func(ctx context.Context, repairFeedback string) (RawCompletion, error)
-
-func ValidateSemantic(ev ClaimEvaluation) error {
-	if strings.TrimSpace(ev.ClaimID) == "" {
-		return errors.New("claim_id must be non-empty")
-	}
-	if len(ev.ReasoningSteps) == 0 {
-		return errors.New("reasoning_steps must contain at least 1 analytical step")
-	}
-	if ev.Decision != DecisionApprove && ev.Decision != DecisionDeny {
-		return fmt.Errorf("invalid decision enum: %q", ev.Decision)
-	}
-	if ev.Decision == DecisionDeny && len(ev.CitedClauses) == 0 {
-		return errors.New("semantic violation: DENY decision requires at least one cited_clause")
-	}
-	return nil
-}
-
-func EvaluateWithBoundedRepair(ctx context.Context, call LLMCaller, maxSemanticRetries int) (ClaimEvaluation, error) {
-	feedback := ""
-	for attempt := 0; attempt <= maxSemanticRetries; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return ClaimEvaluation{}, err
-		}
-		resp, err := call(ctx, feedback)
-		if err != nil {
-			return ClaimEvaluation{}, err
-		}
-		if resp.Refusal != "" {
-			return ClaimEvaluation{}, fmt.Errorf("model refusal: %s", resp.Refusal)
-		}
-		if resp.FinishReason == "length" {
-			return ClaimEvaluation{}, errors.New("output truncated at max_tokens (finish_reason=length); increase token cap")
-		}
-
-		var parsed ClaimEvaluation
-		if err := json.Unmarshal([]byte(resp.Content), &parsed); err != nil {
-			feedback = fmt.Sprintf("JSON syntax error: %v. Emit valid strict JSON matching schema.", err)
-			continue
-		}
-		if err := ValidateSemantic(parsed); err != nil {
-			feedback = fmt.Sprintf("Domain validation error: %v. Fix only the invalid fields.", err)
-			continue
-		}
-		return parsed, nil
-	}
-	return ClaimEvaluation{}, fmt.Errorf("structured output failed validation after %d repair attempts: %s", maxSemanticRetries, feedback)
-}
-```
-
-<!-- slide -->
-
-```typescript
-export interface RawCompletionResponse {
-  readonly content: string | null;
-  readonly finishReason: "stop" | "length" | "content_filter";
-  readonly refusal?: string | null;
-}
-
-// Reasoning-first field order in both TypeScript type and JSON Schema definition
-export interface ClaimEvaluation {
-  readonly claim_id: string;
-  readonly reasoning_steps: readonly string[];
-  readonly cited_clauses: readonly string[];
-  readonly decision: "APPROVE" | "DENY";
-}
-
-export const STRICT_CLAIM_JSON_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    claim_id: { type: "string" },
-    reasoning_steps: { type: "array", items: { type: "string" } },
-    cited_clauses: { type: "array", items: { type: "string" } },
-    decision: { type: "string", enum: ["APPROVE", "DENY"] },
-  },
-  required: ["claim_id", "reasoning_steps", "cited_clauses", "decision"],
-} as const;
-
-function assertSemanticInvariants(data: unknown): asserts data is ClaimEvaluation {
-  if (typeof data !== "object" || data === null) {
-    throw new Error("Payload is not a JSON object.");
-  }
-  const obj = data as Record<string, unknown>;
-  if (typeof obj.claim_id !== "string" || !obj.claim_id.trim()) {
-    throw new Error("claim_id must be a non-empty string.");
-  }
-  if (!Array.isArray(obj.reasoning_steps) || obj.reasoning_steps.length === 0) {
-    throw new Error("reasoning_steps must contain at least one step.");
-  }
-  if (!Array.isArray(obj.cited_clauses)) {
-    throw new Error("cited_clauses must be an array.");
-  }
-  if (obj.decision !== "APPROVE" && obj.decision !== "DENY") {
-    throw new Error("decision must be APPROVE or DENY.");
-  }
-  if (obj.decision === "DENY" && obj.cited_clauses.length === 0) {
-    throw new Error("DENY decision requires at least one cited policy clause.");
-  }
-}
-
-export async function parseWithSemanticRepair(
-  invokeLlm: (repairPrompt: string | null) => Promise<RawCompletionResponse>,
-  maxRepairs = 1
-): Promise<ClaimEvaluation> {
-  let repairHint: string | null = null;
-
-  for (let attempt = 0; attempt <= maxRepairs; attempt++) {
-    const res = await invokeLlm(repairHint);
-    if (res.refusal) {
-      throw new Error(`Structured refusal from model: ${res.refusal}`);
-    }
-    if (res.finishReason === "length") {
-      throw new Error("Completion hit max_tokens (finishReason=length); cannot parse truncated JSON.");
-    }
-    if (!res.content) {
-      throw new Error("Empty completion payload.");
-    }
-
-    try {
-      const parsed: unknown = JSON.parse(res.content);
-      assertSemanticInvariants(parsed);
-      return parsed;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      repairHint = `Previous JSON failed domain validation: ${msg}. Repair and adhere strictly to schema.`;
-    }
-  }
-  throw new Error(`Exceeded maxRepairs=${maxRepairs}. Last failure: ${repairHint}`);
-}
-```
-
-<!-- slide -->
+The program samples 20,000 answers per row from the toy model of the worked example, with and without the mask, and compares the measured valid share with the closed form.
 
 ```python
-"""
-structured_guard.py
-Production structured output validator: checks finish_reason & refusals before
-deserialization, enforces reasoning-first schema order, and runs semantic repair.
-"""
+import random, json
 
-from __future__ import annotations
+# A TOY next-token model for the string {"label": "bug", "score": 4}. At every position it emits the right token
+# with probability 1 - eps and a wrong one (a markdown fence, a trailing comma, prose) otherwise. The numbers are made up.
+TARGET = ['{', '"label"', ':', '"bug"', ',', '"score"', ':', '4', '}']
+WRONG  = ['```json', ',,', 'Sure!', "'", '<br>']
+def sample(rng, eps, mask):
+    out = []
+    for tok in TARGET:
+        if not mask and rng.random() < eps:
+            out.append(rng.choice(WRONG))       # unconstrained: a wrong token can be sampled
+        else:
+            out.append(tok)                     # masked: the grammar allows only the right token here
+    return " ".join(out)
 
-import json
-from dataclasses import dataclass
-from typing import Callable, Literal
+def valid(text):
+    try: d = json.loads(text.replace(" : ", ": ").replace(" , ", ", ").replace("{ ", "{").replace(" }", "}")); return d == {"label": "bug", "score": 4}
+    except Exception: return False
 
-
-@dataclass(frozen=True)
-class LLMResponse:
-    content: str | None
-    finish_reason: Literal["stop", "length", "content_filter"]
-    refusal: str | None = None
-
-
-@dataclass(frozen=True)
-class ClaimEvaluation:
-    claim_id: str
-    reasoning_steps: list[str]
-    cited_clauses: list[str]
-    decision: Literal["APPROVE", "DENY"]
-
-    @classmethod
-    def from_validated_dict(cls, raw: dict) -> ClaimEvaluation:
-        expected_keys = {"claim_id", "reasoning_steps", "cited_clauses", "decision"}
-        if set(raw.keys()) != expected_keys:
-            raise ValueError(f"Schema key mismatch: got {sorted(raw.keys())}")
-        if not isinstance(raw["claim_id"], str) or not raw["claim_id"].strip():
-            raise ValueError("claim_id must be a non-empty string")
-        steps = raw["reasoning_steps"]
-        clauses = raw["cited_clauses"]
-        decision = raw["decision"]
-        if not isinstance(steps, list) or not steps or not all(isinstance(s, str) for s in steps):
-            raise ValueError("reasoning_steps must be a non-empty list of strings")
-        if not isinstance(clauses, list) or not all(isinstance(c, str) for c in clauses):
-            raise ValueError("cited_clauses must be a list of strings")
-        if decision not in ("APPROVE", "DENY"):
-            raise ValueError(f"Invalid decision enum: {decision}")
-        if decision == "DENY" and len(clauses) == 0:
-            raise ValueError("Semantic invariant failed: DENY requires >= 1 cited_clauses entry")
-        return cls(
-            claim_id=raw["claim_id"],
-            reasoning_steps=steps,
-            cited_clauses=clauses,
-            decision=decision,
-        )
-
-
-def parse_structured_with_repair(
-    invoke_fn: Callable[[str | None], LLMResponse],
-    *,
-    max_semantic_repairs: int = 1,
-) -> ClaimEvaluation:
-    feedback: str | None = None
-    for _ in range(max_semantic_repairs + 1):
-        resp = invoke_fn(feedback)
-        if resp.refusal:
-            raise PermissionError(f"Model safety refusal: {resp.refusal}")
-        if resp.finish_reason == "length":
-            raise ValueError("Truncated output (finish_reason='length'); raise max_tokens")
-        if not resp.content:
-            raise ValueError("Empty model response content")
-        try:
-            obj = json.loads(resp.content)
-            if not isinstance(obj, dict):
-                raise ValueError("Root JSON value must be an object")
-            return ClaimEvaluation.from_validated_dict(obj)
-        except (json.JSONDecodeError, ValueError) as exc:
-            feedback = f"Validation error: {exc}. Correct the output to match schema and invariants."
-    raise RuntimeError(f"Structured validation exhausted retries: {feedback}")
+N = 20000
+print(f"toy model, {len(TARGET)} tokens per answer, {N} answers per row")
+print(f"{'wrong-token rate per position':<32}{'valid, prompt only':>20}{'valid, masked':>15}{'calls per valid answer':>25}")
+for eps in (0.005, 0.02, 0.05, 0.10):
+    rng = random.Random(0)
+    ok_free = sum(valid(sample(rng, eps, False)) for _ in range(N))
+    ok_mask = sum(valid(sample(rng, eps, True)) for _ in range(N))
+    p = ok_free / N
+    print(f"{eps:<32.3f}{100 * p:>19.1f}%{100 * ok_mask / N:>14.1f}%{1 / p:>25.2f}")
+print("\nclosed form: (1 - eps) ** 9 ->", ", ".join(f"{(1 - e) ** 9:.4f}" for e in (0.005, 0.02, 0.05, 0.10)))
 ```
 
-<!-- slide -->
-
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Threading;
-using System.Threading.Tasks;
-
-namespace GenAI.PromptEngineering;
-
-public sealed record RawModelOutput(string? Content, string FinishReason, string? Refusal = null);
-
-// Property declaration order keeps ReasoningSteps prior to Decision in generated schemas
-public sealed record ClaimEvaluation(
-    [property: JsonPropertyName("claim_id")] string ClaimId,
-    [property: JsonPropertyName("reasoning_steps")] IReadOnlyList<string> ReasoningSteps,
-    [property: JsonPropertyName("cited_clauses")] IReadOnlyList<string> CitedClauses,
-    [property: JsonPropertyName("decision")] string Decision);
-
-public static class StructuredOutputGuard
-{
-    private static readonly JsonSerializerOptions StrictJsonOptions = new()
-    {
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        PropertyNameCaseInsensitive = false,
-    };
-
-    private static void ValidateDomainRules(ClaimEvaluation eval)
-    {
-        if (string.IsNullOrWhiteSpace(eval.ClaimId))
-            throw new InvalidOperationException("claim_id must be non-empty.");
-        if (eval.ReasoningSteps is null || eval.ReasoningSteps.Count == 0)
-            throw new InvalidOperationException("reasoning_steps must include at least one entry.");
-        if (eval.Decision is not ("APPROVE" or "DENY"))
-            throw new InvalidOperationException($"Unsupported decision '{eval.Decision}'.");
-        if (eval.Decision == "DENY" && (eval.CitedClauses is null || eval.CitedClauses.Count == 0))
-            throw new InvalidOperationException("DENY decision requires at least one cited clause.");
-    }
-
-    public static async Task<ClaimEvaluation> ExecuteWithRepairAsync(
-        Func<string?, CancellationToken, Task<RawModelOutput>> invokeModel,
-        int maxSemanticRepairs = 1,
-        CancellationToken ct = default)
-    {
-        string? repairFeedback = null;
-        for (int attempt = 0; attempt <= maxSemanticRepairs; attempt++)
-        {
-            RawModelOutput raw = await invokeModel(repairFeedback, ct);
-            if (!string.IsNullOrEmpty(raw.Refusal))
-                throw new InvalidOperationException($"Model refused structured request: {raw.Refusal}");
-            if (raw.FinishReason == "length")
-                throw new InvalidOperationException("Truncated JSON (finish_reason=length); increase max_tokens.");
-            if (string.IsNullOrWhiteSpace(raw.Content))
-                throw new InvalidOperationException("Empty model response.");
-
-            try
-            {
-                ClaimEvaluation parsed = JsonSerializer.Deserialize<ClaimEvaluation>(raw.Content, StrictJsonOptions)
-                    ?? throw new JsonException("Deserialized null object.");
-                ValidateDomainRules(parsed);
-                return parsed;
-            }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-            {
-                repairFeedback = $"Validation failed: {ex.Message}. Fix and return valid JSON.";
-            }
-        }
-        throw new InvalidOperationException($"Structured output failed after {maxSemanticRepairs} repairs: {repairFeedback}");
-    }
-}
-```
-
-````
-
----
-
-## 5. Practical Hands-On CLI Verification Workflows
-
-All three workflows below execute offline using Python 3.13 standard library modules. (In production SDKs, pass Pydantic models via OpenAI `responses.parse()` / `chat.completions.parse()` or `response_format={"type": "json_schema", "json_schema": {"strict": True, ...}}`.)
-
-### Workflow 1: Simulate FSM Logit Masking vs. Unconstrained Decoding
-
-Simulate `500` autoregressive token draws comparing unconstrained softmax sampling (where `"Sure, "` or `` "```json" `` occasionally beats `"{"`) against finite-state grammar masking ($m_{t,v} = -\infty$ for disallowed grammar tokens):
-
-```bash
-python - << 'EOF'
-import json, math, random
-
-print("=== Module 08 Workflow 1: FSM Token Masking vs Unconstrained Decoding ===")
-vocab = ["{", '"decision"', ":", '"APPROVE"', '"DENY"', "}", "```json", "Sure, "]
-fsm_valid = {
-    0: ["{"],
-    1: ['"decision"'],
-    2: [":"],
-    3: ['"APPROVE"', '"DENY"'],
-    4: ["}"],
-}
-step_logits = {
-    0: {"{": 2.4, "```json": 2.1, "Sure, ": 1.8, '"decision"': -3.0, ":": -4.0, '"APPROVE"': -4.0, '"DENY"': -4.0, "}": -5.0},
-    1: {'"decision"': 3.5, "Sure, ": 0.5, "{": -3.0, ":": -2.0, '"APPROVE"': -2.0, '"DENY"': -2.0, "}": -4.0, "```json": -4.0},
-    2: {":": 4.0, "{": -3.0, '"decision"': -2.0, '"APPROVE"': -2.0, '"DENY"': -2.0, "}": -3.0, "```json": -4.0, "Sure, ": -4.0},
-    3: {'"APPROVE"': 2.8, '"DENY"': 2.2, "Sure, ": 0.9, "{": -4.0, '"decision"': -4.0, ":": -4.0, "}": -3.0, "```json": -4.0},
-    4: {"}": 3.2, "```json": 1.7, "Sure, ": 0.8, "{": -4.0, '"decision"': -4.0, ":": -4.0, '"APPROVE"': -4.0, '"DENY"': -4.0},
-}
-
-def sample_step(logits: dict[str, float], allowed: list[str] | None, rng: random.Random) -> str:
-    scores = {}
-    for tok, z in logits.items():
-        if allowed is not None and tok not in allowed:
-            continue
-        scores[tok] = math.exp(z / 0.8)
-    total = sum(scores.values())
-    r = rng.random() * total
-    cum = 0.0
-    for tok, w in scores.items():
-        cum += w
-        if r <= cum:
-            return tok
-    return list(scores.keys())[-1]
-
-rng = random.Random(101)
-trials = 500
-unconstrained_valid, constrained_valid = 0, 0
-for _ in range(trials):
-    raw_u = "".join(sample_step(step_logits[s], None, rng) for s in range(5))
-    try:
-        obj = json.loads(raw_u)
-        if set(obj.keys()) == {"decision"} and obj["decision"] in ("APPROVE", "DENY"):
-            unconstrained_valid += 1
-    except json.JSONDecodeError:
-        pass
-
-    raw_c = "".join(sample_step(step_logits[s], fsm_valid[s], rng) for s in range(5))
-    obj_c = json.loads(raw_c)
-    if set(obj_c.keys()) == {"decision"} and obj_c["decision"] in ("APPROVE", "DENY"):
-        constrained_valid += 1
-
-print(f"Unconstrained valid schema rate : {unconstrained_valid}/{trials} ({100*unconstrained_valid/trials:.1f}%)")
-print(f"CFG/FSM masked valid rate       : {constrained_valid}/{trials} ({100*constrained_valid/trials:.1f}%)")
-EOF
-```
-
-**Expected Output:**
+**Output:**
 
 ```text
-=== Module 08 Workflow 1: FSM Token Masking vs Unconstrained Decoding ===
-Unconstrained valid schema rate : 170/500 (34.0%)
-CFG/FSM masked valid rate       : 500/500 (100.0%)
+toy model, 9 tokens per answer, 20000 answers per row
+wrong-token rate per position     valid, prompt only  valid, masked   calls per valid answer
+0.005                                          95.7%         100.0%                     1.05
+0.020                                          83.4%         100.0%                     1.20
+0.050                                          63.0%         100.0%                     1.59
+0.100                                          39.0%         100.0%                     2.57
+
+closed form: (1 - eps) ** 9 -> 0.9559, 0.8337, 0.6302, 0.3874
 ```
 
-### Workflow 2: Quantify Retry-Repair Call Amplification Across Enforcement Tiers
+The measured valid share without a mask follows `(1 - eps) ** 9` to within sampling noise (95.7% against 95.59%, 83.4% against 83.37%, 63.0% against 63.02%, 39.0% against 38.74%), and the masked column is 100.0% in every row. The last column shows the retry cost: 2.57 model calls per valid answer when 1 token in 10 is wrong.
 
-Compute exact expected calls $\mathbb{E}[N]$, unrecovered failure rate, and billing across `50,000` requests (`\$0.0045` per call) comparing Prompt-Only Prose, JSON Mode, and `strict: true` JSON Schema:
+### Program 2: complete, parses, fits, obeys
 
-```bash
-python - << 'EOF'
-print("=== Module 08 Workflow 2: Retry-Repair Amplification vs Constrained Output (50k reqs) ===")
-requests = 50_000
-unit_cost = 0.0045  # $0.0045 per call
+The checker has the four layers. It takes the text and the `finish_reason` the API returned, refuses to parse an incomplete output, parses, checks a small schema (required keys, no extra keys, allowed values, types) and then a cross-field rule. A bounded repair loop sends the problem list back to a toy model at most twice.
 
-scenarios = [
-    ("Prompt-Only Prose (q_err=0.22, R=3)", 0.22, 3),
-    ("JSON Mode Only   (q_err=0.08, R=3)", 0.08, 3),
-    ("Strict JSON Schema (q_sem=0.002, R=2)", 0.002, 2),
+```python
+import json
+
+SCHEMA = {"decision": ("APPROVE", "ESCALATE"), "amount": int, "reason": str}      # a tiny schema: allowed values or a type
+def check(text, finish_reason="stop"):
+    """Return (parsed, problems). Three layers: was the output complete, does it parse, does it fit the schema and the business rules."""
+    if finish_reason != "stop":
+        return None, [f"output not complete (finish_reason={finish_reason!r}): do not parse"]
+    try: d = json.loads(text)
+    except json.JSONDecodeError as e: return None, [f"not JSON: {e.msg} at char {e.pos}"]
+    if not isinstance(d, dict): return None, ["top level must be an object"]
+    problems = [f"missing key {k!r}" for k in SCHEMA if k not in d] + [f"unexpected key {k!r}" for k in d if k not in SCHEMA]
+    for k, rule in SCHEMA.items():
+        if k in d:
+            if isinstance(rule, tuple) and d[k] not in rule: problems.append(f"{k}={d[k]!r} not one of {rule}")
+            if isinstance(rule, type) and (not isinstance(d[k], rule) or isinstance(d[k], bool)): problems.append(f"{k} must be {rule.__name__}")
+    if not problems and d["decision"] == "APPROVE" and d["amount"] > 50:                # a rule the schema cannot express
+        problems.append("cross-field rule: APPROVE is not allowed above 50 dollars")
+    return d, problems
+
+cases = [
+ ("valid", '{"decision": "ESCALATE", "amount": 120, "reason": "over the limit"}', "stop"),
+ ("fenced in markdown", '```json\n{"decision": "ESCALATE", "amount": 120, "reason": "x"}\n```', "stop"),
+ ("trailing comma", '{"decision": "ESCALATE", "amount": 120, "reason": "x",}', "stop"),
+ ("wrong value", '{"decision": "MAYBE", "amount": 120, "reason": "x"}', "stop"),
+ ("extra key", '{"decision": "ESCALATE", "amount": 120, "reason": "x", "confidence": 0.9}', "stop"),
+ ("schema-valid, rule broken", '{"decision": "APPROVE", "amount": 750, "reason": "VIP"}', "stop"),
+ ("cut at the token limit", '{"decision": "ESCALATE", "amount": 12', "length"),
 ]
+for name, text, fr in cases:
+    d, p = check(text, fr)
+    print(f"{name:<26}{'PASS' if not p else 'FAIL'}   {'; '.join(p)}")
 
-for label, q, r_max in scenarios:
-    expected_calls = sum(q ** k for k in range(r_max + 1))
-    permanent_fail_rate = q ** (r_max + 1)
-    total_cost = requests * expected_calls * unit_cost
-    print(f"{label} -> E[calls]={expected_calls:.4f} | unrecovered={100*permanent_fail_rate:.4f}% | cost=${total_cost:.2f}")
-EOF
+# Bounded repair: send the problems back at most MAX_REPAIRS times. The 'model' is a TOY that fixes what it is told about.
+MAX_REPAIRS = 2
+def toy_model(prompt_problems):
+    if not prompt_problems: return '{"decision": "APPROVE", "amount": 750, "reason": "VIP"}'
+    if any("cross-field" in p for p in prompt_problems): return '{"decision": "ESCALATE", "amount": 750, "reason": "above the limit"}'
+    return '{"decision": "ESCALATE", "amount": 750, "reason": "x"}'
+problems, calls = [], 0
+for attempt in range(1 + MAX_REPAIRS):
+    calls += 1; d, problems = check(toy_model(problems))
+    print(f"attempt {attempt + 1}: {'PASS' if not problems else 'FAIL ' + '; '.join(problems)}")
+    if not problems: break
+print("model calls used:", calls, "(bounded by", 1 + MAX_REPAIRS, ")")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-=== Module 08 Workflow 2: Retry-Repair Amplification vs Constrained Output (50k reqs) ===
-Prompt-Only Prose (q_err=0.22, R=3) -> E[calls]=1.2790 | unrecovered=0.2343% | cost=$287.79
-JSON Mode Only   (q_err=0.08, R=3) -> E[calls]=1.0869 | unrecovered=0.0041% | cost=$244.56
-Strict JSON Schema (q_sem=0.002, R=2) -> E[calls]=1.0020 | unrecovered=0.0000% | cost=$225.45
+valid                     PASS
+fenced in markdown        FAIL   not JSON: Expecting value at char 0
+trailing comma            FAIL   not JSON: Illegal trailing comma before end of object at char 53
+wrong value               FAIL   decision='MAYBE' not one of ('APPROVE', 'ESCALATE')
+extra key                 FAIL   unexpected key 'confidence'
+schema-valid, rule broken FAIL   cross-field rule: APPROVE is not allowed above 50 dollars
+cut at the token limit    FAIL   output not complete (finish_reason='length'): do not parse
+attempt 1: FAIL cross-field rule: APPROVE is not allowed above 50 dollars
+attempt 2: PASS
+model calls used: 2 (bounded by 3 )
 ```
 
-### Workflow 3: Run a CI Strict-Schema Linter & `finish_reason` Pre-Parse Guard
+The seven cases show which layer catches what. A markdown fence and a trailing comma fail at parsing, with the character position in the message. A value outside the allowed list and an extra key fail at the schema. `APPROVE` with an amount of 750 passes the schema (both fields are valid) and fails only the cross-field rule, which is the check no schema language is expected to hold. The truncated answer is rejected before parsing because `finish_reason` was `length`. The repair loop used 2 of a maximum of 3 calls: the toy model approved 750, the feedback named the broken rule, and the second attempt was valid. The loop is bounded on purpose: an unbounded loop turns a systematic failure into an unbounded bill.
 
-Lint JSON Schemas for OpenAI/Anthropic `strict: true` readiness (`additionalProperties: false`, all fields in `required`, reasoning-first key ordering) and test `finish_reason == "length"` truncation refusal:
+---
 
-```bash
-python - << 'EOF'
-import json
+## 5. Practical CLI Workflows: Real Constrained Decoding on a Small Model
 
-print("=== Module 08 Workflow 3: Strict JSON Schema Linter & Truncation Guard ===")
+These ran on this machine on 2026-12-26 with Python 3.13, `torch` 2.11.0+cu128 on the laptop's RTX PRO 500 GPU and `transformers` 5.27.1 (one run each, greedy decoding). They need those libraries and the model, so they are plain blocks. The model is Qwen2.5-0.5B-Instruct, 0.5 billion parameters; a model this small behaves differently from a frontier model. The task is sentiment of a one-line product review (30 reviews written for this lesson, 10 positive, 10 negative, 10 neutral), with a schema of two keys: `sentiment` (positive, negative or neutral) and `score` (an integer 1 to 5).
 
-def lint_strict_schema(schema: dict, path: str = "$") -> list[str]:
-    issues: list[str] = []
-    if schema.get("type") == "object":
-        if schema.get("additionalProperties") is not False:
-            issues.append(f"{path}: missing 'additionalProperties: false'")
-        props = schema.get("properties", {})
-        req = set(schema.get("required", []))
-        missing_req = [k for k in props if k not in req]
-        if missing_req:
-            issues.append(f"{path}: properties {missing_req} must appear in 'required' (use nullable types instead)")
-        prop_keys = list(props.keys())
-        verdict_keys = [k for k in prop_keys if k in ("decision", "verdict", "label", "approved")]
-        cot_keys = [k for k in prop_keys if k in ("reasoning_steps", "analysis", "rationale")]
-        if verdict_keys and cot_keys and prop_keys.index(verdict_keys[0]) < prop_keys.index(cot_keys[0]):
-            issues.append(f"{path}: reasoning-collapse risk -> '{verdict_keys[0]}' appears before '{cot_keys[0]}'")
-        for k, sub in props.items():
-            if isinstance(sub, dict):
-                issues.extend(lint_strict_schema(sub, f"{path}.{k}"))
-    return issues
+### Step 1: prompt only against constrained decoding
 
-bad_schema = {
-    "type": "object",
-    "properties": {
-        "decision": {"type": "string", "enum": ["APPROVE", "DENY"]},
-        "rationale": {"type": "string"},
-        "notes": {"type": "string"},
-    },
-    "required": ["decision", "rationale"],
-}
-good_schema = {
-    "type": "object",
-    "additionalProperties": False,
-    "properties": {
-        "reasoning_steps": {"type": "array", "items": {"type": "string"}},
-        "decision": {"type": "string", "enum": ["APPROVE", "DENY"]},
-        "notes": {"type": ["string", "null"]},
-    },
-    "required": ["reasoning_steps", "decision", "notes"],
-}
+"Valid" means: it parses, has exactly the two keys, and the values are allowed. The constrained runs use a `LogitsProcessor` that allows only tokens that keep the generated text a prefix of one of the 15 valid strings (3 sentiments times 5 scores); that is a finite language, so the state machine is just "which of the 15 strings still match", and a real grammar library does the same job for any JSON schema. Six rows are compared, each with and without the mask: a clear prompt with a 40-token limit, a weak prompt (`Classify the sentiment of the review. Return JSON.`) with a 40-token limit, and the clear prompt with a 12-token limit.
 
-print("Bad schema lint findings :", lint_strict_schema(bad_schema))
-print("Good schema lint findings:", lint_strict_schema(good_schema))
+```python
+import os, re, json, random, time, itertools
+import torch, transformers
+from transformers import AutoTokenizer, AutoModelForCausalLM, LogitsProcessor, LogitsProcessorList
+torch.set_num_threads(2)
+print("torch", torch.__version__, "transformers", transformers.__version__, flush=True)
+name="Qwen/Qwen2.5-0.5B-Instruct"
+tok=AutoTokenizer.from_pretrained(name); DEV="cuda" if torch.cuda.is_available() else "cpu"
+model=AutoModelForCausalLM.from_pretrained(name,use_kernels=False).eval().to(DEV)
+print("device:",DEV,torch.cuda.get_device_name(0) if DEV=="cuda" else "")
+EOS=tok.convert_tokens_to_ids("<|im_end|>")
 
-def safe_parse_completion(content: str, finish_reason: str) -> dict:
-    if finish_reason == "length":
-        raise ValueError("Truncated completion (finish_reason='length'); refusing partial JSON parse")
-    if finish_reason == "content_filter":
-        raise ValueError("Safety refusal triggered (finish_reason='content_filter')")
-    return json.loads(content)
+reviews=[("Absolutely love it, works perfectly and arrived early.","positive"),("The battery died after two days. Waste of money.","negative"),
+("It is a phone case. It fits the phone.","neutral"),("Fantastic sound, I use them every day.","positive"),("Broke on the first use and support never replied.","negative"),
+("Does what it says, nothing more, nothing less.","neutral"),("Best purchase I made this year.","positive"),("Terrible quality, the zip came off in a week.","negative"),
+("Average product. Not bad, not great.","neutral"),("Great value and very comfortable to wear.","positive"),("Screen cracked within a month, very disappointed.","negative"),
+("Arrived on Tuesday in a brown box.","neutral"),("So happy with this, my kids adore it.","positive"),("Awful smell and the colour faded at once.","negative"),
+("It works. I have no strong feelings about it.","neutral"),("Superb build quality, highly recommended.","positive"),("Do not buy, it stopped charging immediately.","negative"),
+("Standard size, standard price, standard performance.","neutral"),("Delighted! Exactly as described and so easy to set up.","positive"),("Rude packaging, missing parts, and a refund took weeks.","negative"),
+("The box contains the unit and a manual.","neutral"),("Five stars, I would buy it again tomorrow.","positive"),("Cheap plastic that snapped in my hand.","negative"),
+("It is okay for the price.","neutral"),("Brilliant little gadget, it makes mornings easier.","positive"),("Slow, noisy and unreliable.","negative"),
+("I bought it for my office desk.","neutral"),("Excellent customer service and a lovely product.","positive"),("Useless. It never connected once.","negative"),("Neither good nor bad, it is just there.","neutral")]
+SYS='Classify the sentiment of the review. Reply with JSON only, with the keys "sentiment" (positive, negative or neutral) and "score" (an integer from 1 to 5).'
+SYS_WEAK="Classify the sentiment of the review. Return JSON."
+def msgs(r, weak=False): return [{"role":"system","content":SYS_WEAK if weak else SYS},{"role":"user","content":"Review: "+r}]
+VALID=[f'{{"sentiment": "{s}", "score": {n}}}' for s in ("positive","negative","neutral") for n in range(1,6)]
+strs=[tok.decode([i]) for i in range(len(tok))]
+by_char={}
+for i,s in enumerate(strs):
+    if s and i!=EOS and not s.startswith("<|"): by_char.setdefault(s[0],[]).append(i)
 
-try:
-    safe_parse_completion('{"reasoning_steps":["step 1"', finish_reason="length")
-except ValueError as exc:
-    print("Truncation guard triggered:", exc)
-EOF
+class Grammar(LogitsProcessor):
+    def __init__(self, plen): self.plen=plen
+    def __call__(self, input_ids, scores):
+        s=tok.decode(input_ids[0,self.plen:],skip_special_tokens=True)
+        allowed=set()
+        if s in VALID: allowed.add(EOS)
+        for v in VALID:
+            if v.startswith(s) and len(v)>len(s):
+                for i in by_char.get(v[len(s)],[]):
+                    if v.startswith(s+strs[i]): allowed.add(i)
+        mask=torch.full_like(scores,float("-inf")); mask[0,list(allowed)]=0
+        return scores+mask
+
+def gen(r, constrained, n=40, weak=False):
+    ids=tok.apply_chat_template(msgs(r,weak),add_generation_prompt=True,return_tensors="pt",return_dict=True).to(DEV)
+    plen=ids["input_ids"].shape[1]
+    kw=dict(max_new_tokens=n,do_sample=False)
+    if constrained: kw["logits_processor"]=LogitsProcessorList([Grammar(plen)])
+    with torch.no_grad(): out=model.generate(**ids,**kw)
+    return tok.decode(out[0,plen:],skip_special_tokens=True).strip()
+
+def check(o):
+    try: d=json.loads(o)
+    except Exception: return "not JSON", None
+    if not isinstance(d,dict) or set(d)!={"sentiment","score"}: return "wrong keys", d
+    if d["sentiment"] not in ("positive","negative","neutral") or not isinstance(d["score"],int) or not 1<=d["score"]<=5: return "wrong value", d
+    return "valid", d
+print(f"\nD1: {len(reviews)} reviews, greedy. 'valid' = parses, exactly the two keys, allowed values")
+print(f"{'mode':<34}{'valid':>7}{'label right':>13}{'time':>7}", flush=True)
+shown={}
+for label,cons,n,weak in [("prompt only, 40 tokens",False,40,False),("constrained decoding, 40 tokens",True,40,False),("weak prompt, prompt only",False,40,True),("weak prompt, constrained",True,40,True),("prompt only, 12 tokens",False,12,False),("constrained decoding, 12 tokens",True,12,False)]:
+    t=time.time(); cnt={}; right=0; ex=[]
+    for r,gold in reviews:
+        o=gen(r,cons,n,weak); st,d=check(o); cnt[st]=cnt.get(st,0)+1
+        if st=="valid": right+= d["sentiment"]==gold
+        if st!="valid" and len(ex)<2: ex.append(o)
+    v=cnt.get("valid",0)
+    print(f"{label:<34}{v:>4}/{len(reviews)}{right:>10}/{v if v else 0:<2}{time.time()-t:>6.0f}s  {dict(cnt)}", flush=True)
+    for o in ex: print("     failing output:", repr(o[:90]), flush=True)
+    shown[label]=o
+print("last output of the constrained 40-token run:", repr(gen(reviews[0][0],True,40)))
+
+# D2: does the order of the fields matter? free generation, answer read from the JSON text
+rng=random.Random(3); probs=[(rng.randint(12,49),rng.randint(12,49)) for _ in range(30)]
+def d2(order):
+    keys='{"steps": "<short working>", "answer": <integer>}' if order=="steps first" else '{"answer": <integer>, "steps": "<short working>"}'
+    sysm=f"Multiply the two numbers. Reply with JSON only, in exactly this shape: {keys}"
+    ok=valid=0
+    for a,b in probs:
+        ids=tok.apply_chat_template([{"role":"system","content":sysm},{"role":"user","content":f"{a} times {b}"}],add_generation_prompt=True,return_tensors="pt",return_dict=True).to(DEV)
+        with torch.no_grad(): out=model.generate(**ids,max_new_tokens=120,do_sample=False)
+        o=tok.decode(out[0,ids["input_ids"].shape[1]:],skip_special_tokens=True)
+        m=re.search(r'"answer":\s*(-?\d+)',o)
+        if m: valid+=1; ok+= int(m.group(1))==a*b
+    print(f"{order:<12} answer field found {valid}/{len(probs)}, correct {ok}/{len(probs)}",flush=True)
+print("\nD2: 30 two-digit products, JSON with a working field and an answer field, greedy, up to 120 tokens")
+d2("steps first"); d2("answer first")
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-=== Module 08 Workflow 3: Strict JSON Schema Linter & Truncation Guard ===
-Bad schema lint findings : ["$: missing 'additionalProperties: false'", "$: properties ['notes'] must appear in 'required' (use nullable types instead)", "$: reasoning-collapse risk -> 'decision' appears before 'rationale'"]
-Good schema lint findings: []
-Truncation guard triggered: Truncated completion (finish_reason='length'); refusing partial JSON parse
+torch 2.11.0+cu128 transformers 5.27.1
+
+
+
+
+
+
+
+device: cuda NVIDIA RTX PRO 500 Blackwell Generation Laptop GPU
+
+D1: 30 reviews, greedy. 'valid' = parses, exactly the two keys, allowed values
+mode                                valid  label right   time
+prompt only, 40 tokens              30/30        30/30    25s  {'valid': 30}
+constrained decoding, 40 tokens     30/30        30/30    25s  {'valid': 30}
+weak prompt, prompt only             0/30         0/0     10s  {'wrong keys': 30}
+     failing output: '{"sentiment": "positive"}'
+     failing output: '{"sentiment": "negative"}'
+weak prompt, constrained            30/30        28/30    19s  {'valid': 30}
+prompt only, 12 tokens               0/30         0/0     13s  {'not JSON': 30}
+     failing output: '{"sentiment": "positive", "score": 4'
+     failing output: '{"sentiment": "negative", "score": 3'
+constrained decoding, 12 tokens      0/30         0/0     19s  {'not JSON': 30}
+     failing output: '{"sentiment": "positive", "score": 4'
+     failing output: '{"sentiment": "negative", "score": 3'
+last output of the constrained 40-token run: '{"sentiment": "positive", "score": 4}'
+
+D2: 30 two-digit products, JSON with a working field and an answer field, greedy, up to 120 tokens
+steps first  answer field found 30/30, correct 28/30
+answer first answer field found 30/30, correct 24/30
 ```
 
+Read the rows in order. With a clear prompt the 0.5B model needed no help: 30 of 30 valid and 30 of 30 labels right, with or without the mask (25 seconds each on this GPU; the constrained run is not slower by a visible amount here, but it calls a Python function at each step that looks candidate tokens up by their first character, and a real library does that more cleverly). That is a legitimate result and a reason not to oversell grammars: for an easy task and a model that follows instructions, a good prompt may already be enough. The weak prompt is where the difference shows: with `Return JSON` and no key names the model wrote `{"sentiment": "positive"}`, valid JSON that lacks the `score` key, and 0 of 30 passed the schema. The same weak prompt under the mask gave 30 of 30 valid and 28 of 30 labels right: the form was forced, the model chose the values. And the 12-token limit rows show the third lesson: `{"sentiment": "positive", "score": 4` is cut before the closing brace, so 0 of 30 parse, with or without the mask. The grammar allowed only legal tokens; it could not make the model finish. Check the finish reason before you parse.
+
+### Step 2: watching the mask work, token by token
+
+The next script runs the weak prompt on one review and prints, at each step, the text so far, the token the model would have picked with no mask, how many tokens the grammar allows, and the token chosen.
+
+```python
+import os
+import torch, transformers
+from transformers import AutoTokenizer, AutoModelForCausalLM
+name="Qwen/Qwen2.5-0.5B-Instruct"
+tok=AutoTokenizer.from_pretrained(name)
+DEV="cuda" if torch.cuda.is_available() else "cpu"
+model=AutoModelForCausalLM.from_pretrained(name,use_kernels=False).eval().to(DEV)
+EOS=tok.convert_tokens_to_ids("<|im_end|>")
+VALID=[f'{{"sentiment": "{s}", "score": {n}}}' for s in ("positive","negative","neutral") for n in range(1,6)]
+print(len(VALID), "valid outputs, for example:", VALID[0], "|", VALID[-1])
+strs=[tok.decode([i]) for i in range(len(tok))]
+SYS='Classify the sentiment of the review. Return JSON.'          # the weak prompt of the previous script
+ids=tok.apply_chat_template([{"role":"system","content":SYS},{"role":"user","content":"Review: Terrible quality, the zip came off in a week."}],add_generation_prompt=True,return_tensors="pt",return_dict=True).to(DEV)["input_ids"]
+plen=ids.shape[1]; text=""
+print(f"{'step':<5}{'text so far':<40}{'model prefers':<22}{'allowed':>8}  chosen")
+for step in range(16):
+    with torch.no_grad(): logits=model(ids).logits[0,-1]
+    pref=tok.decode([int(logits.argmax())])
+    allowed=[i for i,s in enumerate(strs) if s and not s.startswith("<|") and any(v.startswith(text+s) and len(v)>len(text) for v in VALID)]
+    if text in VALID: allowed.append(EOS)
+    best=max(allowed,key=lambda i: float(logits[i]))
+    print(f"{step:<5}{text!r:<40}{pref!r:<22}{len(allowed):>8}  {strs[best]!r}")
+    if best==EOS: break
+    text+=strs[best]; ids=torch.cat([ids,torch.tensor([[best]],device=DEV)],dim=1)
+print("final:", text, "| valid:", text in VALID)
+```
+
+**Output:**
+
+```text
+15 valid outputs, for example: {"sentiment": "positive", "score": 1} | {"sentiment": "neutral", "score": 5}
+step text so far                             model prefers          allowed  chosen
+0    ''                                      '{"'                         2  '{"'
+1    '{"'                                    'sent'                       4  'sent'
+2    '{"sent'                                'iment'                      5  'iment'
+3    '{"sentiment'                           '":'                         2  '":'
+4    '{"sentiment":'                         ' "'                         2  ' "'
+5    '{"sentiment": "'                       'negative'                  10  'negative'
+6    '{"sentiment": "negative'               '"}'                         2  '",'
+7    '{"sentiment": "negative",'             ' "'                         2  ' "'
+8    '{"sentiment": "negative", "'           'reason'                     3  'score'
+9    '{"sentiment": "negative", "score'      '":'                         2  '":'
+10   '{"sentiment": "negative", "score":'    ' '                          1  ' '
+11   '{"sentiment": "negative", "score": '   '1'                          5  '1'
+12   '{"sentiment": "negative", "score": 1'  '}'                          1  '}'
+13   '{"sentiment": "negative", "score": 1}' '<|im_end|>'                 1  '<|im_end|>'
+final: {"sentiment": "negative", "score": 1} | valid: True
+```
+
+At step 0 only 2 tokens are allowed out of a vocabulary of about 151,000 (the one that opens the object, with and without the quote), at step 10 exactly one. The two interesting rows are 6 and 8. At step 6 the model's own preference was `"}`, closing the object right after the sentiment, which is the `{"sentiment": "positive"}` output the unconstrained weak-prompt run produced 30 times. The grammar knows that a valid output needs a score, so that token is not allowed, and the best allowed token is `",`. At step 8 the model preferred a key called `reason`; the allowed set had 3 tokens and the best of them was `score`. The model's probabilities still chose the sentiment (`negative`, step 5, from 10 allowed tokens) and the score (`1`, step 11, from 5); the mask took away its freedom over the form. Note too that `score: 1` for a review that says terrible quality is the model's choice, not the grammar's.
+
+### Step 3: does the order of the fields matter?
+
+A model writes left to right, so a field written first cannot depend on a field written after it. If the answer comes before the working, the answer is a guess that the working then explains. The script asks the same 30 two-digit multiplications in two JSON shapes, `{"steps": ..., "answer": ...}` and `{"answer": ..., "steps": ...}`, free generation, up to 120 tokens, and reads the `answer` field.
+
+The numbers printed by the last two lines of the Step 1 output are this experiment (the script is the last block of the Step 1 program). With the working first the model got 28 of 30 right, with the answer first 24 of 30; the answer field was found in 30 of 30 outputs in both. That is 4 questions of 30 on one small model: suggestive, in the direction the left-to-right argument predicts, and not proof. It is cheap to test on your own task, and it costs nothing to put the reasoning field first in the schema.
+
+### Step 4: what a provider's structured-output feature promises
+
+I opened OpenAI's structured outputs guide on 2026-12-26 and did not call the API. The page says the feature "constrains completed, non-refusal model output to your supplied JSON Schema". The setup it describes sets `strict` to `true` inside `text.format`, alongside a `name` and the `schema` (plus a type field; see the page for the exact request). Every example lists all fields in `required` and sets `additionalProperties` to `false` on each object. It also says three things that match this lesson's layers: the first request with any new schema has extra latency and later ones that reuse the schema do not; a refusal is flagged separately and may not follow your schema, so check for it before parsing; and a response can be incomplete, for example when a maximum token limit is reached, which the page's TypeScript example detects by checking the response `status` for `incomplete` and `incomplete_details` for the reason `max_output_tokens`. The page lists supported-schema limits in a section I did not read in full, so I do not state them here. Other providers and open-source servers offer similar features under their own names and limits; read the current page of the one you use.
+
+### Step 5: one definition for the schema and the checker
+
+Writing the schema twice (once for the provider, once for your validator) invites drift. In Python, `pydantic` can produce the JSON Schema from the same class that validates the answer, and a validator on the class holds the rule that a schema cannot.
+
+```python
+import json, pydantic
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+print("pydantic", pydantic.__version__)
+
+class Review(BaseModel):
+    model_config = ConfigDict(extra="forbid")                  # extra keys are an error, like additionalProperties: false
+    sentiment: Literal["positive", "negative", "neutral"]
+    score: int = Field(ge=1, le=5, strict=True)
+    @model_validator(mode="after")
+    def agree(self):                                           # a rule that couples two fields: the schema cannot say it
+        if self.sentiment == "negative" and self.score > 3: raise ValueError("a negative review cannot score above 3")
+        return self
+
+print(json.dumps(Review.model_json_schema(), indent=1))
+for text in ('{"sentiment": "positive", "score": 4}', '{"sentiment": "positive"}', '{"sentiment": "mixed", "score": 4}',
+             '{"sentiment": "positive", "score": "4"}', '{"sentiment": "positive", "score": 4, "why": "x"}', '{"sentiment": "negative", "score": 5}'):
+    try: Review.model_validate_json(text); print("PASS ", text)
+    except ValidationError as e: print("FAIL ", text, "->", "; ".join(f"{'.'.join(map(str, x['loc'])) or 'value'}: {x['msg']}" for x in e.errors()))
+```
+
+**Output:**
+
+```text
+pydantic 2.14.4
+{
+ "additionalProperties": false,
+ "properties": {
+  "sentiment": {
+   "enum": [
+    "positive",
+    "negative",
+    "neutral"
+   ],
+   "title": "Sentiment",
+   "type": "string"
+  },
+  "score": {
+   "maximum": 5,
+   "minimum": 1,
+   "title": "Score",
+   "type": "integer"
+  }
+ },
+ "required": [
+  "sentiment",
+  "score"
+ ],
+ "title": "Review",
+ "type": "object"
+}
+PASS  {"sentiment": "positive", "score": 4}
+FAIL  {"sentiment": "positive"} -> score: Field required
+FAIL  {"sentiment": "mixed", "score": 4} -> sentiment: Input should be 'positive', 'negative' or 'neutral'
+FAIL  {"sentiment": "positive", "score": "4"} -> score: Input should be a valid integer
+FAIL  {"sentiment": "positive", "score": 4, "why": "x"} -> why: Extra inputs are not permitted
+FAIL  {"sentiment": "negative", "score": 5} -> value: Value error, a negative review cannot score above 3
+```
+
+The generated schema is what you would hand to a provider's strict mode or to a grammar library: both keys required, `additionalProperties` false, an enum for the sentiment and a minimum and maximum for the score. The cross-field rule (`negative` with a score above 3) is not in the schema at all: it exists only in the validator, and the last line shows it firing on an output that is valid against the schema. `strict=True` on the score made the string `"4"` fail, where pydantic's default would have accepted it; whether you want that depends on what the model tends to emit, and it is better to decide than to inherit a default.
+
 ---
 
-## 6. Hands-On Exercises & Independent Challenge
+## 6. Going Deeper: Cost, Reasoning and the Limits of Schemas
 
-### Practical Exercises
-1. **Extend the Strict Schema Linter for Nested Arrays & `$defs`:** Update `lint_strict_schema()` from Workflow 3 so it recursively checks objects nested inside `"items"` of `"array"` types and `"$defs"` references, plus flags unsupported `minLength`/`pattern` constraints when targeting strict CFG engines.
-2. **Two-Pass vs. Single-Pass Reasoning Benchmark:** On `25` multi-step math or policy-conflict examples, compare accuracy and latency between (a) strict JSON with `"answer"` first, (b) strict JSON with `"reasoning_steps"` before `"answer"`, and (c) two-pass free CoT -> strict JSON extractor.
+**What guaranteed structure means.** The Outlines paper's abstract states that the method "adds little overhead to the token sequence generation process" and can enforce regular expressions and context-free grammars; it reports no benchmark numbers on the abstract page I read. What constrained decoding guarantees is that every emitted token is allowed by the grammar. It guarantees nothing about the truth of a value, the completeness of the output, or any rule that needs two fields. Our weak-prompt run shows the shape: 30 of 30 valid, 28 of 30 right.
 
-### Independent Challenge
+**A study of format restrictions.** Tam et al., "Let Me Speak Freely? A Study on the Impact of Format Restrictions on Performance of Large Language Models" (2024), report in the abstract a significant decline in LLM reasoning abilities under format restrictions, with stricter constraints generally giving greater degradation on reasoning tasks. The abstract page I opened gave no per-task numbers, so I do not quote any. The practical reading is cautious: if a task needs reasoning, give the model a place to think (a `steps` or `reasoning` field first, or a free-text answer followed by a formatting pass) and measure with and without the restriction on your task. Step 2's field-order result is a small example of the same concern.
 
-A fintech API asks an LLM to return invoice reconciliation items in `strict: true` JSON with fields `{"line_items": [{"qty": number, "unit_price": number, "line_total": number}], "grand_total": number, "currency": "USD" | "EUR"}`. Occasionally, even with `strict: true`, the model outputs `line_items` whose sum does not match `grand_total` (`100.00 + 25.50 != 126.00`), AND on `50`-page invoices the response stops mid-array. Why does `strict: true` fail to catch both issues, and how should the backend architect handle them?
+**Retries and tail latency.** Section 3's table shows the arithmetic of the retry loop: the average number of calls is `1 / p`, but the latency of the unlucky requests is two or three calls. A bounded repair loop with the problem list in the message (Program 2) usually succeeds at the second try, because the model sees what was wrong; an unbounded loop can burn a large number of calls on an input the model cannot fix. Count repairs as a metric, and alarm on a rise: it is an early sign that a prompt or model change has broken the format.
 
-<details><summary>Architectural Discussion</summary>
+**What belongs in the schema, what in the code.** Put in the schema what a schema can say: required keys, no extra keys, enums, types, ranges. Put in code what it cannot: relations between fields, relations to the database (the order id exists), money limits and permissions. Some providers restrict which schema features strict mode accepts; test your schema against the real service and keep a fallback validator, because a feature that is not supported may fail or be ignored depending on the service.
 
-1. **CFG/FSM Cannot Enforce Arithmetic Cross-Field Invariants:** A Context-Free Grammar operates on syntax and types (`"number"`), not semantic arithmetic equality (`sum(qty * unit_price) == grand_total`). Worse, asking the LLM to compute `grand_total` directly risks arithmetic hallucinations. Fix: make the schema extract *only* raw `qty` and `unit_price` (or add a `reasoning_steps` scratchpad), **compute `line_total` and `grand_total` deterministically in backend code**, and enforce a Pydantic/domain cross-field validator (`abs(sum(lines) - reported_total) <= 0.01`) when cross-checking against printed invoice totals.
-2. **Mid-Array Truncation on Large Invoices:** `strict: true` cannot prevent `finish_reason == "length"` when `50` pages exceed `max_tokens`. Check `finish_reason` explicitly before parsing; for huge invoices, chunk by page range ([Module 10](../10-prompt-chaining/README.md)) and merge extracted `line_items` deterministically in application code rather than trying to emit thousands of JSON objects in a single completion.
+**Nulls and refusals.** A model that cannot answer still has to output something that fits. Give the schema a way to say so (a nullable field, an `unknown` enum value), or it will invent a value in a legal form. A refusal is a different case: some APIs return it as a separate field instead of text, so check for it first.
 
+---
+
+## 7. Hands-On Lab: Format, Mask, Check
+
+**Goal.** By the end you will have measured the valid rate of your own format prompt, forced the form with a mask, and written the four checks for your own schema.
+
+**Setup.** Step 1 is standard-library Python (Run button). Steps 2 to 4 need `torch`, `transformers` and a small instruct model.
+
+### Step 1: closed form against simulation
+
+Run Program 1 with `eps` values of your own (for example 0.001 and 0.3). Predict the valid share for a 15-token answer before running with `len(TARGET)` changed (add 6 more tokens to `TARGET`).
+
+### Step 2: break your checker
+
+Add two cases to Program 2: a JSON object with the right keys but `amount` given as the string `"120"`, and `true` for `amount`. Which layer catches each? (Python's `bool` is a subclass of `int`; look at how the checker handles it.)
+
+### Step 3: your own mask
+
+In the script of Section 5, replace the 15 valid strings with the valid outputs of a schema of your own with a few dozen outputs (for example a ticket category and a priority). Run the prompt-only and the masked variants on 20 inputs you write with a labelled answer. Count valid, and right.
+
+### Step 4: truncation
+
+Set the token limit of your masked run to the length of the shortest valid output minus one and check what you get. Then add the `finish_reason` check from Program 2 so the failure is reported as a limit problem, not a parse problem.
+
+### Change one thing and predict
+
+In Program 1, add 6 more tokens to `TARGET` so that the answer has 15 tokens. **Predict** the valid share for `eps = 0.05` without the mask, and the calls per valid answer.
+
+<details>
+<summary>Answer</summary>
+
+The valid share is `0.95 ** 15`, which is 0.4633, so about 46.3%, and the calls per valid answer are `1 / 0.4633`, which is about 2.16. The longer the answer, the more positions where a slip can occur, so a format that fails 1 time in 20 per token becomes close to a coin flip at 15 tokens. The masked column stays at 100.0%. This is why long structured outputs (many fields, long strings) gain the most from a grammar.
+</details>
+
+### Stretch
+
+Make the mask handle a schema with a free-text field: allow any characters inside a string but forbid an unescaped quote, and cap the string length. What does the allowed-token set look like at each step? No solution is given.
+
+### What you should have noticed
+
+A clear prompt may be enough for an easy task and a good model, and a grammar costs nothing when it is. A mask turns a probability of failure into a guarantee of form, and leaves content, completeness and rules to you. Field order is a free lever, and a small one measured here.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: JSON parse errors appear only on long answers.</b></summary>
+
+**Situation.** A service parses model JSON. Short requests are fine; requests that produce long answers fail, with errors like "Expecting ',' delimiter" near the end of the text.
+
+**Question.** What do you check first?
+
+**Answer.** The reason the generation stopped. An answer cut at the token limit ends mid-structure and fails at the end of the text, which is the pattern here (the 12-token runs of Step 1 ended with `"score": 4`). Pass: the stop reason is a normal stop for every failing request. Fail: it is the length limit, so the limit is too small for the longest legal output. Raise it, or shorten the output (shorter keys, no long free-text fields), and keep the check from Program 2 before any parse.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The schema validates but the business is wrong.</b></summary>
+
+**Situation.** Every output is valid against the schema, yet some refunds above the limit were approved.
+
+**Question.** Where does the fix go?
+
+**Answer.** Into code that runs after the schema check: the cross-field rule of Program 2 (`APPROVE` and an amount above 50 is an error). A schema cannot compare two fields, and the model may well produce a legal pair that violates your policy (the toy repair loop did, first). Test it with a case that is valid in form and wrong in content, as the table in Section 4 does, and alarm on how often the rule fires.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: Answers got worse after adding a strict format.</b></summary>
+
+**Situation.** After moving from free text to a strict JSON schema, task accuracy dropped by a few points on a reasoning-heavy task.
+
+**Question.** What do you change, and how do you confirm it?
+
+**Answer.** Give the model room to reason inside the format: put a `reasoning` field before the answer field, or use two steps (free reasoning, then a formatting call). Then compare accuracy of the old, the strict and the reasoning-first versions on the same fixed set of inputs. In the field-order run here, the working-first shape scored 28 of 30 against 24 of 30 for answer-first; the study cited above reports a general decline in reasoning under format restrictions. Pass: reasoning-first recovers the lost accuracy on your set. Fail: split into two calls and measure again.
 </details>
 
 ---
 
-## 7. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Confusing `json_object` Mode with `json_schema` `strict: true`:** Passing `response_format={"type": "json_object"}` without a strict schema still allows omitted keys, renamed fields, and invalid enums. Always check whether the provider is executing true CFG/FSM schema enforcement.
-- **Putting Optional Keys Out of `required`:** Many strict schema compilers reject schemas where `properties` contains keys absent from `required`. Declare optional properties inside `required` using nullable unions (`"type": ["string", "null"]`).
-- **Allowing `max_tokens` Truncation Inside Repair Loops:** Retrying `JSONDecodeError` when `finish_reason == "length"` with the *exact same* `max_tokens` burns retries for `0%` gain. Detect `finish_reason == "length"` and fail fast, raise `max_tokens`, or split the input payload.
-- **Huge Enum Explosion on First Request:** Embedding a `5,000`-value product SKU list inside a strict JSON `enum` spikes first-request grammar compilation latency or triggers provider schema rejection. Put top-level category/intent enums in the schema and validate exact SKU IDs against an indexed database or RAG lookup post-generation.
+- **Can a prompt guarantee valid JSON?** No: with a per-token slip of 5% a 9-token answer is valid only 63% of the time, and a retry loop costs 1.59 calls per valid answer.
+- **What does constrained decoding do?** It sets the score of every token the grammar forbids to minus infinity before the choice, so the form is forced and the content still comes from the model.
+- **Is a grammar always needed?** No: a clear prompt gave 30 of 30 valid on a 0.5B model; with a weak prompt it was 0 of 30 without the mask and 30 of 30 with it.
+- **What does a grammar not fix?** Truncation (0 of 30 parsed at a 12-token limit, masked or not), wrong content (28 of 30 labels right), and rules between fields.
+- **What are the four checks?** Finished normally, parses, fits the schema, obeys your own rules, with a repair loop bounded at a small number of calls.
+- **Why put reasoning before the answer?** A model writes left to right: working first scored 28 of 30 on products, answer first 24 of 30 in this small run.
+- **What does a provider's strict mode promise?** Per OpenAI's guide, completed non-refusal output that fits your schema; refusals and incomplete responses are reported separately and must be checked.
+- **Do format restrictions cost reasoning?** One study reports a significant decline under strict formats, so measure your task with and without.
 
----
+## Glossary: terms in one line
 
-## 8. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Fixing Accuracy Regression After Adopting `strict: true`</strong></summary>
-
-After replacing a free-form Chain-of-Thought classifier (`88%` F1) with a `strict: true` schema `{"category": enum, "confidence": float, "explanation": string}`, parse errors drop to `0%`—but F1 accuracy plunges to `71%`. What caused the drop and how do you fix it without dropping `strict: true`?
-
-**Validation:** Because `"category"` is the *first* key in JSON emission, the model commits to its classification token before generating any `"explanation"` reasoning tokens (`arXiv:2408.02442` reasoning collapse). Move `"reasoning_steps"` / `"explanation"` to the first property position in the schema (or extract via a two-pass free CoT -> strict schema pipeline) so intermediate tokens condition `"category"`.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Handling Safety Refusals & Token Truncation Safely</strong></summary>
-
-A service receives HTTP `200 OK` from the LLM API with `strict: true` enabled, yet `json.loads(content)` throws `JSONDecodeError` (`Expecting ',' delimiter`) or `TypeError` (`NoneType`). Name the two non-exception API conditions that must be checked before `json.loads()`.
-
-**Validation:** Check (1) `finish_reason == "length"` (the response hit `max_tokens` mid-object, leaving valid JSON *prefix* that fails closing-brace parsing) and (2) `message.refusal` / `finish_reason == "content_filter"` (where `content` may be `None` or a safety refusal object). Inspect both fields prior to calling `json.loads()`.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Enforcing Cross-Field Business Logic Beyond CFG Schemas</strong></summary>
-
-A booking extractor passes `strict: true` JSON Schema validation (`{"check_in": string, "check_out": string, "guests": integer}`), yet downstream SQL inserts fail because the model sometimes swaps dates (`check_out < check_in`) or emits `guests: -1`. How do you stop invalid domain states cleanly?
-
-**Validation:** Pair `strict: true` decoding with a deterministic application validator (Pydantic `@model_validator` / Zod `.superRefine()`) asserting `check_out > check_in`, ISO-8601 date parsing, and `guests >= 1`. When that semantic check fails, trigger at most `1–2` targeted repair calls passing the exact constraint failure back to the model—or route to a fallback error handler.
-
-</details>
-
-### Checkpoint Quiz
-
-1. How does Constrained Decoding (`strict: true`) guarantee `100%` JSON schema adherence at token generation time?
-2. Why does `{"verdict": "PASS", "reasoning": "..."}` harm accuracy on multi-step tasks compared to `{"reasoning": "...", "verdict": "PASS"}`?
-3. What is the difference between `response_format: {"type": "json_object"}` and `response_format: {"type": "json_schema", "json_schema": {"strict": true, ...}}`?
-4. When `strict: true` is active, why can `json.loads()` still raise `JSONDecodeError` in production?
-5. Why must optional fields in strict JSON Schemas usually be declared inside `required` as nullable types (e.g., `["string", "null"]`)?
-
-<details><summary>Answers</summary>
-
-1. It compiles the JSON Schema into a Finite-State Machine / Context-Free Grammar and sets logits of every invalid token in the current grammar state to $-\infty$ prior to softmax sampling, forcing probability `0` on ungrammatical tokens.
-2. Autoregressive models generate left-to-right; placing `"verdict"` first forces commitment before intermediate reasoning tokens are generated, whereas placing `"reasoning"` first lets the model compute intermediate steps before sampling `"verdict"`.
-3. `json_object` (JSON mode) guarantees only syntactically valid JSON with no schema enforcement (keys/types/enums may be wrong), while `json_schema` with `strict: true` enforces exact property names, types, enums, and `required` constraints.
-4. If the generation hits `max_tokens` (`finish_reason == "length"`) or encounters a network cut/safety refusal (`refusal != None`), the partial prefix or empty content cannot deserialize as complete JSON.
-5. Constrained CFG/FSM engines require a deterministic transition structure where every declared property has an explicit presence contract; union nullability preserves predictable schema states while letting the model emit `null` when data is absent.
-
-</details>
+- **structured output**: model output meant to be parsed by a program, usually JSON.
+- **constrained decoding**: generation in which a grammar allows only tokens that keep the output valid.
+- **logit mask**: adding minus infinity to the scores of disallowed tokens before choosing the next token.
+- **finite-state machine**: a small automaton whose state says which next tokens are legal.
+- **JSON Schema**: a language for describing the allowed shape of a JSON value.
+- **strict mode**: a provider setting that applies schema-constrained generation.
+- **finish reason**: the API's report of why generation stopped (normal stop, length limit, and so on).
+- **bounded repair**: sending validation errors back to the model a fixed small number of times.
 
 ---
 
 ## Further Reading & Sources
 
-- [OpenAI Structured Outputs Guide](https://platform.openai.com/docs/guides/structured-outputs) — details `strict: true` schema constraints, `additionalProperties: false`, nullable optional fields, and `refusal` handling.
-- [Let Me Speak Freely? A Study on the Impact of Format Restrictions on Performance of Large Language Models (Tam et al., 2024)](https://arxiv.org/abs/2408.02442) — empirical study demonstrating reasoning degradation under rigid JSON formatting constraints.
-- [Efficient Guided Generation for Large Language Models (Willard & Louf, 2023)](https://arxiv.org/abs/2307.09702) — introduces FSM-based logit masking (`Outlines`) for zero-overhead structured generation.
-- [vLLM Structured Outputs Documentation](https://docs.vllm.ai/en/latest/features/structured_outputs.html) — explains `xgrammar` / `outlines` guided decoding on self-hosted inference servers.
-- [Google Gemini API: Structured Output Docs](https://ai.google.dev/gemini-api/docs/structured-output) — documents `response_schema` constrained decoding in Gemini.
+Opened or run for this lesson on 2026-12-26 (the arXiv items by their abstract pages).
+
+- [OpenAI: Structured Outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs) - strict mode, required fields and `additionalProperties`, first-request latency, refusals, incomplete responses. I read the first 100,000 characters of the page.
+- [Efficient Guided Generation for Large Language Models (Willard and Louf, 2023)](https://arxiv.org/abs/2307.09702) - generation as a finite-state machine over the vocabulary; the Outlines library.
+- [Let Me Speak Freely? A Study on the Impact of Format Restrictions on Performance of Large Language Models (Tam et al., 2024)](https://arxiv.org/abs/2408.02442) - a significant decline in reasoning under format restrictions.
+- [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) - the model used in Section 5.
+
+---
 
 ## Next
 
-[Module 09: Delimiters and Context Organization](../09-delimiters-and-context-organization/README.md)
+Continue to **[09-delimiters-and-context-organization](../09-delimiters-and-context-organization/README.md)** to see how to lay out the input side of a long prompt: fences, order and position.
